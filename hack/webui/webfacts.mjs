@@ -18,7 +18,7 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
   // Long names and a maximum-length reason must share the same one-line row.
   const reason=await client.evaluate(`(()=>{
    const list=document.querySelector('.repos');
-   list.replaceChildren(h('div',{class:'row head'},...['Repository','Default branch','Latest on main','When','last runs','Reason'].map(word=>h('span',{},word))),
+   list.replaceChildren(h('div',{class:'row head'},...['Repository','Default branch','Latest on main','When','Last runs','Reason'].map(word=>h('span',{},word))),
     ...['default branch failed','R'.repeat(40),''].map((why,i)=>repoRow({repo:'origin/team/repository-with-a-long-name-'+i,default_branch:'main',branch_count:2,ssh_identity:{source:'upstream'}},why,'repository-with-a-long-name-'+i)));
    fitTabs(main);
    return {page:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,list:list.scrollWidth,room:list.clientWidth,
@@ -44,7 +44,7 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
    borders.push(border);await capture(`runs-${count}-${width}-${theme}`);
   }
   for(const border of borders)if(border.visible){
-   expect(border.frame==='1px'&&border.frameColor===border.expected&&border.radius==='8px'&&Math.abs(border.bottom-border.lastBottom-1)<1,'sidebar floating frame must close its last row',{width,theme,border});
+   expect(border.frame==='1px'&&border.frameColor===border.expected&&border.radius==='12px'&&Math.abs(border.bottom-border.lastBottom-1)<1,'sidebar floating frame must close its last row',{width,theme,border});
    expect(border.line==='rgba(0, 0, 0, 0)'&&border.shadow==='none','sidebar and frame must not double the bottom line',{width,theme,border});
    expect((width>=1100?Math.abs(border.left-border.dividerRight-16)<1&&Math.abs(border.top-border.dividerTop)<1:Math.abs(border.top-border.dividerBottom-16)<1)&&border.rows.every(height=>height===37),'sidebar floats beside or below the list with equal rows',{width,theme,border});
   }
@@ -97,7 +97,7 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
     return {rows,corners:[...document.querySelectorAll('.list-panel')].map(panel=>getComputedStyle(panel).borderBottomLeftRadius)};
    })()`);
    expect(lists.rows.every(row=>!row.duplicate),'shared lists must not double their final boundary',{path,width,theme,lists});
-   expect(lists.corners.every(radius=>radius==='8px'),'list panels keep rounded corners',{path,width,theme,lists});
+   expect(lists.corners.every(radius=>radius==='12px'),'list panels keep rounded corners',{path,width,theme,lists});
    results.push({path,width,theme,lists});
   }
  }

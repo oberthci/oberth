@@ -30,7 +30,7 @@ export async function issueViews(client) {
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await load('/issues?view=working');
-  const ordered=await client.evaluate(`[...document.querySelectorAll('.ms-row:not(.priority-row)')].map(n=>screen.listData.page.milestones.find(m=>String(m.id)===n.dataset.key).counts.open)`);
+  const ordered=await client.evaluate(`[...document.querySelectorAll('.ms-row:not(.priority-row)')].map(n=>screen.listData.page.milestones.find(m=>String(m.id)===n.dataset.key).counts.views.working||0)`);
   check(ordered.every((count,i)=>!i||count<=ordered[i-1]),'milestone work order wrong '+JSON.stringify(ordered));
   check(await client.evaluate(`[...document.querySelectorAll('.ms-row:not(.priority-row)')].filter(r=>r.getAttribute('aria-current')!=='true').length>0`),'milestone work order wrong');const before=await client.evaluate(`[...document.querySelectorAll('.ms-row:not(.priority-row)')].map(r=>r.querySelector('.ms-fraction').textContent)`);
   await load('/issues?view=working&milestone=102');check(await client.evaluate(`!document.querySelector('.issue-group')&&document.querySelector('.ms-row:not(.priority-row)[aria-current="true"]')`),'selected milestone scope missing');

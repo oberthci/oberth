@@ -106,7 +106,7 @@ async function runsScreen(view) {
    ...["ref"].filter(name => query.get(name)).map(name => h("span", {}, query.get(name) + " · ", h("a", {href: runViewURL(query, {[name]: null})}, "Show all")))]);
   view.listItems = page?.runs || [];
   const labels = shortNames(repos.repositories.map(repo => repo.repo));
-  replace(rows, !page ? [] : page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["STATUS", "REPOSITORY", "BRANCH", "STARTED", "MESSAGE"].map(word => h("span", {}, word))),
+  replace(rows, !page ? [] : page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["Status", "Repository", "Branch", "Started", "Message"].map((word, index) => h("span", {class: index === 3 ? "when" : null}, word))),
    ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id, "aria-label": [run.status, run.repo, refName(run.ref), duration(run.started_at, run.finished_at), runMessage(run)].filter(Boolean).join(" · ")}, state(run.status, run.display_reason),
     h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo), h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), runMessageCell(run)))] : [empty(copy.filteredRuns)]);
   replace(pages, page ? [pager(pagePosition(page, page.runs.length), page.next_after ? runViewURL(query, {view: current, after: page.next_after}) : null, page.next_cursor ? runViewURL(query, {view: current, before: page.next_cursor}) : null)] : []);
@@ -130,7 +130,7 @@ async function runsScreen(view) {
     if (!link) return;
     event.preventDefault(); repoOffset = Number(link.hash.slice(1)); paintRepos();
    });
-   replace(side, [h("div", {class: "row ms-title"}, h("span", {}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => chooseRepos([])}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs"].map(word => h("span", {}, word))), ...visible.map(repoRow), ...(pages ? [pages] : [])]);
+   replace(side, [h("div", {class: "row ms-title"}, h("span", {}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => chooseRepos([])}, "Reset") : null), h("div", {class: "row head"}, h("span", {}, "Repository"), h("span", {class: "ms-count"}, "Runs")), ...visible.map(repoRow), ...(pages ? [pages] : [])]);
   };
   paintRepos();
   const reason = repository && repoAttention(repository);

@@ -6,8 +6,8 @@ export async function priorityFocus(client) {
  try {
   for(const [width,activation] of [[1280,'Enter'],[1280,'Space'],[320,'change']]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/issues?upstreams=*','.priority-row');await client.evaluate('screen.reading');
-   const selector=width===1280?'.priority-row':'.priority-picker';
+   await client.loaded('/issues?upstreams=*','.priority-toggle');await client.evaluate('screen.reading');
+   const selector=width===1280?'.priority-toggle':'.priority-picker';
    await client.evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);
    if(activation==='change') {
     await client.evaluate(`(()=>{const picker=document.querySelector('.priority-picker');picker.selectedIndex=2;picker.dispatchEvent(new Event('change',{bubbles:true}));})()`);
@@ -24,7 +24,7 @@ export async function priorityFocus(client) {
      await client.evaluate(`new Promise(resolve=>{addEventListener('popstate',resolve,{once:true});history.${phase}();})`);
      await client.evaluate('screen.reading');
     }
-    const focused=await client.evaluate(`({matches:document.activeElement.matches(${JSON.stringify(selector)}),text:document.activeElement.textContent.slice(0,100),tag:document.activeElement.tagName})`);
+    const focused=await client.evaluate(`({matches:document.activeElement.matches(${JSON.stringify(selector)}),text:(document.activeElement.querySelector('.priority-name')||document.activeElement).textContent.slice(0,100),tag:document.activeElement.tagName})`);
     check(focused.matches&&(width===320||focused.text==='High'),'priority focus lost '+JSON.stringify({width,activation,phase,focused}));
     results.push({width,activation,phase,focused});
    }

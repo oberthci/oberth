@@ -20,7 +20,7 @@ export async function milestoneSegments(client) {
     results.push({name,width,palette,detail,...state});
     check(state.bars.length===(detail?0:1),'milestone segment caller coverage '+JSON.stringify(results.at(-1)));
     for(const bar of state.bars) {
-     check(bar.segments.length===new Set(Object.keys(distribution).map(k=>(k==='released'?'merged':k))).size,'nonzero milestone segment missing');
+     check(bar.segments.length===new Set(Object.keys(distribution).filter(k=>k!=='closed').map(k=>(k==='released'?'merged':k))).size,'nonzero milestone segment missing');
      check(bar.segments.every(s=>s.width>=2-1/64&&s.visible>=s.width-1/64),'nonzero milestone segment clipped or below minimum '+JSON.stringify(results.at(-1)));
     }
     check(!state.overflow&&state.rows.every(h=>detail?h>=37:h===37),'minimum milestone segments wrap rows '+JSON.stringify(results.at(-1)));

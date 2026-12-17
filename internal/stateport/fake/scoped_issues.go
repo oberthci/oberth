@@ -57,15 +57,19 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 		return stateport.IssuePage{}, runProblem(publicerr.InvalidInput)
 	}
 	set := []model.Issue{}
+	candidates := q
+	if q.Workspace {
+		candidates.Priority = ""
+	}
 	for _, v := range f.data.issues {
-		if issueInScope(v, scope) && f.data.issueInSet(v, q) {
+		if issueInScope(v, scope) && f.data.issueInSet(v, candidates) {
 			v = v.Clone()
 			v = f.data.withIssueDelivery(v, scope)
 			v = f.data.withIssueWork(ctx, v, scope, f.clock())
 			set = append(set, v)
 		}
 	}
-	page := issuePage(set, q, f.clock())
+	page := filteredIssuePage(set, q, f.clock())
 	page.LeaseAgents = f.data.leaseAgents(ctx, scope, f.clock())
 	if q.Workspace {
 		page.Workspace = f.data.issueWorkspace(ctx, scope, q, f.clock())
@@ -75,6 +79,27 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 
 func validIssueListSelectors(q model.IssueFilter) bool {
 	return q.ValidatePriority() == nil && model.ValidIssueView(q.View) && q.ValidMilestones() && q.Limit >= 1 && q.Before >= 0 && q.After >= 0 && (q.Before == 0 || q.After == 0)
+}
+
+// Workspace priority counts compare candidates; row totals retain priority.
+func filteredIssuePage(set []model.Issue, q model.IssueFilter, now time.Time) stateport.IssuePage {
+	if !q.Workspace {
+		return issuePage(set, q, now)
+	}
+	var priorities model.IssueCounts
+	selected := []model.Issue{}
+	for _, v := range set {
+		if q.IncludesPriority(v.Priority) {
+			selected = append(selected, v)
+		}
+		v.View = v.WorkspaceView(now)
+		if issueSelected(v, q) {
+			priorities.CountPriority("", v.Priority, 1)
+		}
+	}
+	page := issuePage(selected, q, now)
+	page.Counts.High, page.Counts.Medium, page.Counts.Low = priorities.High, priorities.Medium, priorities.Low
+	return page
 }
 
 // issuePage pages an issue set as the store does: newest first, one cursor,
@@ -190,7 +215,7 @@ func (m *runMemory) countMilestoneProgress(out *model.IssueWorkspace, v model.Is
 }
 
 func (m *runMemory) workspaceIssue(v model.Issue, scope stateport.IssueScope, q model.IssueFilter) bool {
-	return issueInScope(v, scope) && v.Kind != model.IssueMilestone && (q.WorkspaceMilestone == 0 || m.inMilestone(v, q.WorkspaceMilestone))
+	return issueInScope(v, scope) && m.issueInSet(v, q.ForMilestoneCounts()) && (q.WorkspaceMilestone == 0 || m.inMilestone(v, q.WorkspaceMilestone))
 }
 
 func (m *runMemory) withIssueDelivery(v model.Issue, scope stateport.IssueScope) model.Issue {

@@ -339,6 +339,11 @@ func (l issueList) readPage(ctx context.Context, page *stateport.IssuePage, fact
 			return err
 		}
 	}
+	if l.filter.Workspace {
+		if err = l.priorityCounts(&page.Counts); err != nil {
+			return err
+		}
+	}
 	page.Counts.DeliveryIncomplete = page.DeliveryIncomplete
 	return l.finishPage(ctx, page, cached)
 }

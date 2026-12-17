@@ -1,3 +1,4 @@
+import {clearMilestones} from './milestone-focus.mjs';
 import {emptyIssueHeaders} from './hint-ui.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
@@ -19,8 +20,8 @@ export async function issueAll(client) {
  const click=async expression=>{await client.evaluate(expression+';void 0');await client.evaluate('screen.reading');return snapshot();};
  const scoped=state=>{
   const q=new URL(state.url,client.origin).searchParams;
-  pin(state.view==='all'&&state.milestone==='7'&&!['before','after','state','work_status','stale'].some(k=>q.has(k)),'milestone navigation must select All and reset status/cursors',state);
-  pin(state.ids.length===24&&state.closed===0,'milestone All must contain all 24 open issues',state);
+  pin(state.view==='working'&&state.milestone==='7'&&!['before','after','state','work_status','stale'].some(k=>q.has(k)),'milestone navigation must retain the status and reset cursors',state);
+  pin(state.ids.length===4&&state.closed===0,'working milestone must contain four matching issues',state);
   const counts=Object.fromEntries(state.tabs.map(t=>[t.key,t.count]));
   pin(counts.all==='24'&&counts.working==='4'&&counts.closed==='3'&&counts.blocked==='2'&&counts.review==='2','milestone tab counts must share the selected scope',state);
  };
@@ -29,12 +30,12 @@ export async function issueAll(client) {
   let state=await load('/issues');
   pin(state.view==='all'&&state.ids.length===26&&state.closed===0,'default landing must show all open issues',state);
   pin(state.tabs[0].key==='all'&&state.tabs[0].title==='Open'&&state.tabs[1].key==='working'&&state.tabs[0].x<state.tabs[1].x&&Math.abs(state.tabs[0].x-state.tabStart)<1,'All must be the first leftmost tab',state);
-  pin(state.sidebar.find(r=>r.name==='G1').open===24&&state.sidebar.find(r=>r.name==='G1').progress==='3/27','global All sidebar must count the open milestone',state);
+  pin(state.sidebar.find(r=>r.name==='G1').open===24&&state.sidebar.find(r=>r.name==='G1').progress==='0/24','global All sidebar must count the open milestone',state);
   state=await load('/issues?work_status=waiting&state=closed&stale=true');
   pin(state.view==='all'&&state.ids.length===26&&state.closed===0,'deleted issue URL filters must be ignored',state);
   await load('/issues?view=working&before=999');
   state=await click(`[...document.querySelectorAll('.ms-row:not(.priority-row)')].find(n=>n.querySelector('.ms-name').textContent==='G1').click()`);scoped(state);results.push(state);
-  pin(state.sidebar.find(r=>r.name==='G1').open===24&&state.sidebar.find(r=>r.name==='G1').progress==='3/27','sidebar All count must include only open issues',state);
+  pin(state.sidebar.find(r=>r.name==='G1').open===24&&state.sidebar.find(r=>r.name==='G1').progress==='0/4','sidebar filtered count must include only open issues',state);
   const share=state.url;state=await load(share);scoped(state);
   pin(state.reads.filter(r=>r.workspace==='true').length===1,'shareable milestone URL must read one workspace',state);
   await client.evaluate('window.allStart=allReads.length;refresh(screen);void 0');await client.evaluate('screen.reading');state=await snapshot();scoped(state);
@@ -46,14 +47,14 @@ export async function issueAll(client) {
   await load('/issues?view=working&milestone=7');
   state=await click(`[...document.querySelectorAll('.ms-row:not(.priority-row)')].find(n=>n.getAttribute('aria-current')==='true').click()`);pin(state.milestone===null&&state.view==='working','selected milestone toggles off and keeps view',state);
   await load('/issues?milestone=7&view=all');
-  state=await click(`document.querySelector('.milestones .repo-reset').click()`);
+  await clearMilestones(client);state=await snapshot();
   pin(!state.milestone&&state.view==='all'&&state.ids.length===26&&state.closed===0,'clear milestone must return to global open All',state);
   await load('/issues?view=working');
   state=await click(`const picker=document.querySelector('.milestone-picker');picker.value=[...picker.options].find(o=>o.textContent.startsWith('G1 ')).value;picker.dispatchEvent(new Event('change',{bubbles:true}))`);scoped(state);
   for(const width of [1440,1100,400])for(const palette of ['light','dark']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme(${JSON.stringify(palette)})`);
-   const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row:not(.priority-row)')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height),allVisible:document.querySelector('.ltab.all').checkVisibility(),allX:document.querySelector('.ltab.all').getBoundingClientRect().x,movingX:document.querySelector('.ltab.working').getBoundingClientRect().x,movingVisible:document.querySelector('.ltab.working').checkVisibility(),more:document.querySelector('.tab-more').checkVisibility()&&[...document.querySelector('.tab-more').options].some(o=>new URL(o.value||'/',location.href).searchParams.get('view')==='working'&&!o.disabled)})`);
-   pin(!geometry.overflow&&geometry.rows.every(h=>h===37)&&geometry.allVisible&&(geometry.movingVisible?geometry.allX<geometry.movingX:geometry.more),'All and milestone rows must remain discoverable and one line',{width,palette,...geometry});results.push({width,palette,...geometry});
+   const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row:not(.priority-row)')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height),allVisible:document.querySelector('.ltab.all').checkVisibility(),allMore:document.querySelector('.tab-more').checkVisibility()&&[...document.querySelector('.tab-more').options].some(o=>new URL(o.value||'/',location.href).searchParams.get('view')==='all'&&!o.disabled),allX:document.querySelector('.ltab.all').getBoundingClientRect().x,movingX:document.querySelector('.ltab.working').getBoundingClientRect().x,movingVisible:document.querySelector('.ltab.working').checkVisibility(),more:document.querySelector('.tab-more').checkVisibility()&&[...document.querySelector('.tab-more').options].some(o=>new URL(o.value||'/',location.href).searchParams.get('view')==='working'&&!o.disabled)})`);
+   pin(!geometry.overflow&&geometry.rows.every(h=>h===37)&&(geometry.allVisible?(geometry.movingVisible?geometry.allX<geometry.movingX:geometry.more):geometry.allMore&&geometry.movingVisible),'All and milestone rows must remain discoverable and one line',{width,palette,...geometry});results.push({width,palette,...geometry});
    if(palette==='light'){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/issue-all-${width}.png`,Buffer.from(shot.data,'base64'));}
   }
   await writeFile(client.artifacts+'/issue-all.json',JSON.stringify({results,failures},null,2)+'\n');

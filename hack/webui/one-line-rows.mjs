@@ -67,7 +67,8 @@ export async function oneLineRows(client) {
      await tallerDraw(client,{width,theme,path});
      if(path.startsWith('/issues/'))await checkIssueFacts(client,{width,theme,path},true);
      check(!metrics.overflow&&metrics.rows.length>0,'workspace overflow or fixture absent '+context);
-     check(metrics.rows.every(row=>row.detailAgent?row.height>=37:row.height===row.expected&&row.cells.every(height=>height<=22)),'workspace row wrapped '+context);
+     // ruleLayout checks the 44px title's native controls and text bounds.
+     check(metrics.rows.every(row=>row.detailAgent?row.height>=37:row.height===row.expected&&(row.expected===44||row.cells.every(height=>height<=22))),'workspace row wrapped '+context);
      check(metrics.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis')),'name lacks full title or ellipsis '+context);
      check(metrics.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis'),'status, reason or label clipped '+context);
      if(width>=384&&(width<1100||width>=1340))check(metrics.titles.every(title=>title.textWidth<=title.width),'40-character issue title cut '+context);

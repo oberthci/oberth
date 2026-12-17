@@ -1,0 +1,72 @@
+import {check} from './cdp.mjs';
+import {workspaceFixture,workspaceInjection,fixtureIssueView} from './workspace-fixture.mjs';
+
+export function milestoneFilterFixture() {
+ const fixture=workspaceFixture(),base=fixture.issues[0];
+ fixture.milestones=Array.from({length:50},(_,i)=>({id:1000+i,title:'Example plan '+String(i+1).padStart(2,'0'),state:i>0&&i%6===0?'closed':'open',kind:'milestone',milestone:i===1?1000:null}));
+ fixture.issues=Array.from({length:48},(_,i)=>({...base,id:9000-i,title:'Example task '+i,milestone:1000+i,priority:['high','medium','low'][i%3],state:i%7===0?'closed':'open',work_status:i%4===0?'review':'',lock:null,last_worker:null,delivery:'none',labels:[]}));
+ return fixture;
+}
+
+export async function milestoneFilters(client) {
+ const fixture=milestoneFilterFixture(),results=[];
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
+ try {
+  for(const width of [1280,390])for(const palette of ['light','dark'])for(const priority of ['high,medium','high','low'])for(const view of ['all','review','closed']) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   const path='/issues?view='+view+'&priority='+priority+'&upstreams=*';
+   await client.loaded(path,'.milestone-title');await client.evaluate('screen.reading');
+   await client.evaluate(`theme(${JSON.stringify(palette)});document.fonts.ready`);
+   const selected=fixture.issues.filter(i=>priority.split(',').includes(i.priority));
+   const matches=selected.filter(i=>view==='all'?i.state==='open':fixtureIssueView(i)===view);
+   const count=id=>matches.filter(i=>i.milestone===id||fixture.milestones.find(m=>m.id===i.milestone)?.milestone===id).length;
+   const expected=fixture.milestones.filter(m=>m.state==='open'&&count(m.id)>0).map(m=>String(m.id)).sort();
+   const value=await client.evaluate(`(()=>{
+    const side=document.querySelector('.issues-workspace > .milestones'),title=side.querySelector('.milestone-title'),box=title.getBoundingClientRect();
+    const controls=[...side.querySelectorAll('.priority-toggle')];
+    return {overflow:document.documentElement.scrollWidth>innerWidth,oldBox:!!side.querySelector('.priority-row,.priority-title'),columnHeader:!!side.querySelector('.head'),searches:document.querySelectorAll('.list-filter input').length+side.querySelectorAll('input').length,titleInputs:title.querySelectorAll('input[type=search]').length,titleSelects:title.querySelectorAll('select').length,titleParts:title.children.length,
+     rows:[...side.querySelectorAll('.ms-row')].map(n=>({id:n.dataset.key,height:n.getBoundingClientRect().height,fraction:n.querySelector('.ms-fraction').textContent,segments:[...n.querySelectorAll('.done-bar i')].map(p=>p.className),width:n.scrollWidth,client:n.clientWidth})),
+     controls:controls.map(n=>({text:n.querySelector('.priority-name').textContent,count:n.querySelector('b').textContent,on:n.getAttribute('aria-pressed'),visible:n.checkVisibility(),left:n.getBoundingClientRect().left,right:n.getBoundingClientRect().right})),title:{left:box.left,right:box.right,height:box.height,search:title.querySelector('input').getBoundingClientRect().width},picker:document.querySelector('.priority-picker').checkVisibility(),ids:[...document.querySelectorAll('.issues a.row')].map(n=>Number(n.dataset.key))};
+   })()`);
+   check(!value.overflow&&!value.oldBox&&!value.columnHeader&&value.searches===2&&value.titleInputs===1&&value.titleSelects===0&&value.titleParts===2,'milestone title owns only the inline priority toggles '+JSON.stringify({width,palette,priority,view,value}));
+   check(JSON.stringify(value.rows.map(r=>r.id).sort())===JSON.stringify(expected),'milestones must follow list filters '+JSON.stringify({width,priority,view,expected,rows:value.rows}));
+   check(value.rows.every(r=>r.height===37&&r.width<=r.client&&r.fraction===(view==='closed'?count(Number(r.id)):0)+'/'+count(Number(r.id))),'filtered milestone fraction or one-line row '+JSON.stringify({priority,view,rows:value.rows}));
+   const candidates=fixture.issues.filter(i=>view==='all'?i.state==='open':fixtureIssueView(i)===view);
+   const totals=Object.fromEntries(['high','medium','low'].map(p=>[p,candidates.filter(i=>i.priority===p).length]));
+   check(value.controls.every((c,i)=>c.on===String(priority.split(',').includes(['high','medium','low'][i]))&&Number(c.count)===(totals[['high','medium','low'][i]]||0)),'priority toggles count candidate lists '+JSON.stringify(value.controls));
+   check(width===1280?value.controls.every(c=>c.visible&&c.left>=value.title.left&&c.right<=value.title.right):value.picker&&value.controls.every(c=>!c.visible),'desktop toggles and phone picker remain reachable');
+   check(width!==1280||value.title.search>=100,'milestone search needs at least 100px at 1280: '+JSON.stringify(value.title));
+   check(value.ids.length===matches.length&&value.ids.every(id=>matches.some(i=>i.id===id)),'milestone and issue list answer different filters');
+   results.push({width,palette,priority,view,...value});
+  }
+  for(const width of [1280,390]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await client.loaded('/issues?view=all&priority=high,medium&upstreams=*','.milestone-title');await client.evaluate('screen.reading');
+   const before=await client.evaluate(`({reads:uiFetches.filter(r=>r.path==='/api/issues').length,ids:[...document.querySelectorAll('.issues a.row')].map(n=>n.dataset.key)})`);
+   await client.evaluate(`document.querySelector('.milestone-archive').click()`);
+   const archived=await client.evaluate(`({state:new URLSearchParams(location.search).get('milestone_state'),link:document.querySelector('.milestone-archive').textContent,rows:[...document.querySelectorAll('.milestones .ms-row')].map(n=>Number(n.dataset.key)),reads:uiFetches.filter(r=>r.path==='/api/issues').length,ids:[...document.querySelectorAll('.issues a.row')].map(n=>n.dataset.key)})`);
+   check(archived.state==='closed'&&archived.link==='Open'&&archived.rows.length>0&&archived.rows.every(id=>fixture.milestones.find(m=>m.id===id).state==='closed')&&archived.reads===before.reads&&JSON.stringify(archived.ids)===JSON.stringify(before.ids),'Archived changes only panel state '+JSON.stringify(archived));
+   await client.evaluate(`(()=>{const input=document.querySelector('.milestone-search');input.focus();input.value='plan 07';input.setSelectionRange(3,3);input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+   const searched=await client.evaluate(`({name:new URLSearchParams(location.search).get('milestone_query'),rows:[...document.querySelectorAll('.milestones .ms-row')].map(n=>Number(n.dataset.key)),focus:document.activeElement===document.querySelector('.milestone-search'),caret:document.querySelector('.milestone-search').selectionStart,reads:uiFetches.filter(r=>r.path==='/api/issues').length})`);
+   check(searched.name==='plan 07'&&JSON.stringify(searched.rows)==='[1006]'&&searched.focus&&searched.caret===3&&searched.reads===before.reads,'milestone name search is local and preserves caret '+JSON.stringify(searched));
+   await client.evaluate(`document.querySelector('.milestone-archive').click()`);
+   check(await client.evaluate(`!new URLSearchParams(location.search).has('milestone_state')&&document.querySelector('.milestone-archive').textContent==='Archived'&&document.querySelector('.milestone-empty')?.textContent==='No milestones match these filters'`),'Archived link leads back to open milestones');
+   await client.evaluate(`new Promise(resolve=>{addEventListener('popstate',resolve,{once:true});history.back()})`);await client.evaluate('screen.reading');
+   check(await client.evaluate(`new URLSearchParams(location.search).get('milestone_state')==='closed'&&document.querySelector('.milestone-archive').textContent==='Open'`),'browser history restores archive choice');
+   results.push({width,before,archived,searched});
+  }
+  for(const width of [1280,390])for(const path of ['/issues?view=all&priority=high&milestone=1049','/issues?view=working&priority=low']) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await client.loaded(path,'.milestone-title');await client.evaluate('screen.reading');
+   const value=await client.evaluate(`({selected:[...document.querySelectorAll('.milestones .ms-row[aria-current=true]')].map(n=>({id:n.dataset.key,fraction:n.querySelector('.ms-fraction').textContent})),empty:document.querySelector('.milestone-empty')?.textContent})`);
+   check(path.includes('1049')?value.selected.some(n=>n.id==='1049'&&n.fraction==='0/0'):value.empty==='No milestones match these filters','selected zero or whole empty line missing '+JSON.stringify(value));
+   const titleFits=await client.evaluate(`(()=>{const n=document.querySelector('.milestone-title'),b=n.getBoundingClientRect();return [...n.children].filter(c=>c.checkVisibility()).every(c=>{const r=c.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right&&r.bottom<=b.bottom});})()`);
+   check(titleFits,'selected milestone title controls overlap or escape');
+   results.push({path,width,...value});
+  }
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
+  await client.cdp('Emulation.clearDeviceMetricsOverride');
+ }
+ return results;
+}

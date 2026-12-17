@@ -13,8 +13,8 @@ export async function listFilters(client) {
   ['issues','/issues?view=all','.issues a.row','flaky'],['runs','/runs?view=all','.runs a.row','22222222'],['repositories','/repos?view=all','.repos a.row','api']]) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   await client.loaded(path,selector);await settled();await client.evaluate('document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
-  const layout=await client.evaluate(`(()=>{const input=screen.filterInput,bar=input.closest('.list-filter-bar'),tabs=bar.firstChild,a=input.getBoundingClientRect(),b=tabs.getBoundingClientRect();return {count:document.querySelectorAll('input[type="search"]').length,label:input.placeholder,inside:!!input.closest('.list-panel'),ownLine:a.top>=b.bottom,overflow:document.documentElement.scrollWidth>innerWidth,barHeight:bar.getBoundingClientRect().height,expectedHeight:parseFloat(getComputedStyle(bar).getPropertyValue('--bar')),headerSearch:!!document.querySelector('header input[type="search"]')};})()`);
-  check(layout.count===1&&layout.label==='Filter '+kind&&layout.inside&&!layout.headerSearch&&!layout.overflow&&layout.ownLine===(width===390)&&(width===390||layout.barHeight===layout.expectedHeight),'filter placement '+JSON.stringify({kind,width,layout}));
+  const layout=await client.evaluate(`(()=>{const input=screen.filterInput,bar=input.closest('.list-filter-bar'),tabs=bar.firstChild,a=input.getBoundingClientRect(),b=tabs.getBoundingClientRect();return {count:document.querySelectorAll('.list-filter input[type="search"]').length,milestoneSearch:document.querySelectorAll('.milestone-search').length,label:input.placeholder,inside:!!input.closest('.list-panel'),ownLine:a.top>=b.bottom,overflow:document.documentElement.scrollWidth>innerWidth,barHeight:bar.getBoundingClientRect().height,expectedHeight:parseFloat(getComputedStyle(bar).getPropertyValue('--bar')),headerSearch:!!document.querySelector('header input[type="search"]')};})()`);
+  check(layout.count===1&&layout.milestoneSearch===(kind==='issues'?1:0)&&layout.label==='Filter '+kind&&layout.inside&&!layout.headerSearch&&!layout.overflow&&layout.ownLine===(width===390)&&(width===390||layout.barHeight===layout.expectedHeight),'filter placement '+JSON.stringify({kind,width,layout}));
   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'/',text:'/'});
   check(await client.evaluate('document.activeElement===screen.filterInput'),'slash focus');
   const requestStart=client.requests.length;
@@ -90,15 +90,16 @@ export async function filterAppearance(client) {
   await client.loaded(path,'.list-filter input');await client.evaluate('screen.reading');
   await client.evaluate(`theme(${JSON.stringify(palette)});document.activeElement?.blur();document.fonts.ready`);
   const appearance=()=>client.evaluate(`(()=>{
-   const input=document.querySelector('.list-filter input'),bar=input.closest('.list-filter-bar'),tabs=bar.querySelector('.lens-tabs'),kbd=bar.querySelector('kbd'),style=getComputedStyle(input);
-   return {border:style.borderTopColor,borderWidth:style.borderTopWidth,hintBorder:getComputedStyle(kbd).borderTopColor,expectedBorder:getComputedStyle(bar).borderBottomColor,background:style.backgroundColor,bar:getComputedStyle(bar).backgroundColor,tabs:getComputedStyle(tabs).backgroundColor,
+   const input=document.querySelector('.list-filter input'),bar=input.closest('.list-filter-bar'),tabs=bar.querySelector('.lens-tabs'),kbd=bar.querySelector('kbd'),style=getComputedStyle(input),probe=document.createElement('span');
+   probe.style.color='var(--edge)';bar.append(probe);const controlEdge=getComputedStyle(probe).color;probe.remove();
+   return {border:style.borderTopColor,borderWidth:style.borderTopWidth,hintBorder:getComputedStyle(kbd).borderTopColor,expectedBorder:getComputedStyle(bar).borderBottomColor,controlEdge,background:style.backgroundColor,bar:getComputedStyle(bar).backgroundColor,tabs:getComputedStyle(tabs).backgroundColor,
     hint:kbd.checkVisibility(),focus:input.matches(':focus-visible'),outline:style.outlineStyle,outlineWidth:style.outlineWidth,
     overflow:document.documentElement.scrollWidth>innerWidth,count:document.querySelectorAll('.list-filter input').length};
   })()`);
   const rest=await appearance();
   check(rest.bar===rest.tabs&&(rest.background==='rgba(0, 0, 0, 0)'||rest.background===rest.bar),'filter background must match its bar '+JSON.stringify({page,width,palette,rest}));
   check(rest.count===1&&rest.hint&&!rest.focus&&!rest.overflow,'filter at rest '+JSON.stringify({page,width,palette,rest}));
-  check(rest.border===rest.expectedBorder&&rest.hintBorder===rest.expectedBorder&&rest.borderWidth==='1px','filter must retain its original quiet border '+JSON.stringify({page,width,palette,rest}));
+  check(rest.border===rest.controlEdge&&rest.hintBorder===rest.expectedBorder&&rest.borderWidth==='1px','filter uses the shared accessible control edge '+JSON.stringify({page,width,palette,rest}));
   const contrast=await themeContrast(client);
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
   await writeFile(`${client.artifacts}/filter-${page}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));

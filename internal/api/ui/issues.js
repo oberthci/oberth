@@ -1,6 +1,6 @@
 "use strict";
 // Read-only issue screens. Filters, search and paging live in the address.
-const issueChoice = query => Object.fromEntries(["view", "query", "before", "after", "milestone", "milestones", "kind", "label", "repo", "priority"].map(key => [key, query.get(key)]));
+const issueChoice = query => Object.fromEntries(["view", "query", "before", "after", "milestone", "milestones", "kind", "label", "repo", "priority", "milestone_state", "milestone_query"].map(key => [key, query.get(key)]));
 const number = value => (value || 0).toLocaleString("en-US", {useGrouping: false});
 function span(milliseconds, up) {
  const round = up ? Math.ceil : Math.floor, seconds = round(Math.max(0, milliseconds) / 1000);
@@ -113,7 +113,7 @@ function issuesScreen(view, id) {
   const revision = view.revision, query = new URLSearchParams(location.search), choice = issueChoice(query);
   if (signal.aborted || view.revision !== revision) return;
   const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : null, initialState = issueViewState(requested || "all", choice);
-  const initialRead = readIssuePage({...choice, view: "all", state: initialState, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, readSignal, true);
+  const initialRead = readIssuePage({...choice, view: requested || "all", state: initialState, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, readSignal, true);
   const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, readSignal) : null;
   const [initial, pendingPage] = await Promise.all([initialRead, pageRead, view.discovery]);
   if (signal.aborted || view.revision !== revision) return;
@@ -127,13 +127,13 @@ function issuesScreen(view, id) {
   query.set("view", choice.view);
   history.replaceState(null, "", "/issues?" + query);
   let page = ["all", "closed"].includes(choice.view) ? initial : pendingPage;
-  if (!requested && choice.view === "closed") page = await readIssueView(choice, "closed", readSignal);
-  page = {...page, milestones: initial.milestones, counts: initial.counts, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
+  if (!requested && choice.view === "closed") page = await readIssuePage({...choice, state: "closed", limit: 50}, readSignal, true);
+  page = {...page, milestones: initial.milestones, counts: !requested && choice.view === "closed" ? page.counts : initial.counts, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
   if (signal.aborted || view.revision !== revision) return;
   const now = Date.now();
   view.listItems = page.issues;
   view.listData = {page, choice};
-  replace(scope, [h("span", {class: "workspace-stat priority-counts"}, number(page.counts.high) + " high · " + number(page.counts.medium) + " medium · " + number(page.counts.low) + " low open"), page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,
+  replace(scope, [page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,
    ...["label", "repo"].filter(key => choice[key]).map(key => h("span", {class: "issue-filter", "data-filter": key}, key + " " + choice[key] + " · ", h("a", {href: issueViewURL(choice, {[key]: null})}, "Show all")))].filter(Boolean));
   replace(tabs, [issueViewTabs(page, choice)]);
   replace(bottom, [issuePager(page, choice, "Pages")]);

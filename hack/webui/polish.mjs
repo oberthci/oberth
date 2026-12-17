@@ -1,3 +1,4 @@
+import {clearMilestones} from './milestone-focus.mjs';
 import {themeContrast} from './theme-browser.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
@@ -85,7 +86,7 @@ async function selectionControls(client) {
   await themeContrast(client);
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/selected-milestones-1440-${palette}.png`,Buffer.from(shot.data,'base64'));
  }
- await client.evaluate(`document.querySelector('.milestones .repo-reset').click();void 0`);await client.evaluate('screen.reading');
+ await clearMilestones(client);
  check(await client.evaluate(`!new URLSearchParams(location.search).has('milestones')&&document.querySelectorAll('.issues a.row').length===8&&!document.querySelector('.milestones .repo-reset')`),'milestone Reset did not clear selection');
  await client.loaded('/issues?view=all&milestone=101','.issues a.row');
  await client.evaluate(`document.querySelector('.ms-row:not(.priority-row)[href*="milestone=102"]').click();void 0`);await client.evaluate('screen.reading');

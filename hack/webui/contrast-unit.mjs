@@ -47,25 +47,25 @@ function declaration(selector,property){
 
 const normal=['fg','muted','accent','passed','failed','running','assist','merged','review'];
 const surfaces=['bg','panel','panel2','strip','row-hover'];
-test('1c light grey palette and dark window palette match the selected design',()=>{
+test('shared restyle palette matches the selected design',()=>{
  const expected={
-  bg:['#d0d2d7','#282a36'],panel:['#fdfdfe','#21222c'],panel2:['#f0f0f5','#282838'],
-  fg:['#282a36','#f8f8f2'],muted:['#4f5163','#b0b8d1'],dim:['#4f5163','#6272a4'],
-  accent:['#6331b8','#bd93f9'],passed:['#0b6142','#50fa7b'],failed:['#a61b1f','#ff5555'],
-  running:['#6f4900','#f0c040'],assist:['#6f4900','#f0c040'],merged:['#07586f','#8be9fd'],review:['#9a1277','#ff92d0'],
-  line:['#c9cad4','#44475a'],'inner-line':['#e7e7ed','#44475a'],'window-edge':['#979aa8','#5a5478'],
-  strip:['#e4e3ed','#2a273e'],'strip-line':['#c5c5d2','#4a4565'],'strip-dim':['#4f5163','#8f9ac4'],
-  'row-hover':['#f5f5f9','#292a38'],selected:['#e4daf8','#3b3358'],'selected-mark':['#8b5cf0','#bd93f9'],
-  'state-fill':['#f1f1f5','#2b2d3a'],'fill-passed':['#cff7de','#1c3f2c'],'fill-failed':['#ffdad3','#3d1c26'],
-  'fill-running':['#fff0b8','#40361a'],'fill-working':['#e6d9ff','#372c55'],'fill-merged':['#d0f1fb','#1b3e4a'],'fill-review':['#ffd9f6','#4a2541'],
+  bg:['#f3f4f8','#151821'],panel:['#ffffff','#202430'],panel2:['#f7f8fb','#262b39'],
+  fg:['#242738','#f0f2f8'],muted:['#535c73','#b4bdd2'],dim:['#535c73','#a0abc6'],
+  accent:['#6039b5','#c6a9ff'],passed:['#176044','#7bddac'],failed:['#ad283e','#ff929f'],
+  running:['#775006','#f0ce7a'],assist:['#775006','#f0ce7a'],merged:['#1b5b79','#88cee8'],review:['#8b347b','#e9a1db'],
+  line:['#dce0ea','#3c4355'],'inner-line':['#edf0f5','#303647'],'window-edge':['#e2e5ed','#373e50'],
+  strip:['#f7f8fb','#262b39'],'strip-line':['#e2e5ed','#373e50'],'strip-dim':['#535c73','#b4bdd2'],
+  'row-hover':['#f0edfa','#2c3043'],selected:['#eae3f8','#38314d'],'selected-mark':['#6039b5','#c6a9ff'],
+  'state-fill':['#f0f2f7','#303647'],'fill-passed':['#e7f4ed','#213a32'],'fill-failed':['#fcebef','#402b38'],
+  'fill-running':['#faf1d9','#3b3528'],'fill-working':['#eee8fa','#362f4b'],'fill-merged':['#e7f1f8','#243845'],'fill-review':['#f6eafa','#3d2c43'],
   'header-bg':['#282a36','#191a21'],'header-line':['#191a21','#44475a'],'header-current':['#44475a','#3a3450'],
   'header-panel':['#343746','#282a36'],'header-panel2':['#383b4c','#282a36'],'header-muted':['#b9c0d8','#b0b8d1'],
   'header-shadow':['rgb(30 32 44 / .18)','rgb(0 0 0 / .30)'],
-  'header-border':['#4d5066','#44475a'],'header-failed':['#ff8f8f','#ff5555'],scroll:['#868a98','#5a5f78'],
-  backlog:['#8d86a8','#44475a'],
-  'badge-border':['color-mix(in srgb, currentColor 20%, transparent)','color-mix(in srgb, currentColor 45%, transparent)'],
-  'semantic-badge-border':['color-mix(in srgb, currentColor 35%, transparent)','color-mix(in srgb, currentColor 45%, transparent)'],
-  'issue-label-fill':['color-mix(in srgb, currentColor 4%, var(--panel))','transparent'],
+  'header-border':['#4d5066','#44475a'],'header-failed':['#ff8f8f','#ff5555'],scroll:['#8992a6','#707e9b'],
+  backlog:['#8c849e','#79849e'],
+  'badge-border':['color-mix(in srgb, currentColor 12%, transparent)','color-mix(in srgb, currentColor 24%, transparent)'],
+  'semantic-badge-border':['color-mix(in srgb, currentColor 18%, transparent)','color-mix(in srgb, currentColor 26%, transparent)'],
+  'issue-label-fill':['color-mix(in srgb, currentColor 5%, var(--panel))','color-mix(in srgb, currentColor 8%, var(--panel))'],
   'issue-label-border':['color-mix(in srgb, currentColor 20%, transparent)','var(--line)'],
  };
  for(const [name,values] of Object.entries(expected))for(const [i,palette] of ['light','dark'].entries())assert.deepEqual(colour(name,palette),resolve(values[i],palette),palette+' '+name);
@@ -104,7 +104,6 @@ test('semantic badge rules share fills and borders across themes and run identit
  const expected=[['.state:is(.passed, .closed, .online)','fill-passed'],['.state.failed','fill-failed'],['.state:is(.running, .held, .idle)','fill-running'],['.state.working','fill-working'],['.state:is(.merged, .released)','fill-merged'],['.state.review','fill-review'],['.state.blocked','fill-failed']];
  for(const [selector,fill] of expected)assert.ok(css.includes(selector+' { '+(selector==='.state.review'?'color: var(--review); ':selector==='.state.blocked'?'color: var(--failed); ':'')+'--state-fill: var(--'+fill+');'),selector);
  assert.match(css,/\.state \{[^}]*border: 1px solid var\(--badge-border\);[^}]*background: var\(--state-fill\);/);
- assert.match(css,/\.state.failed \{[^}]*border-color: currentColor;/);
  assert.doesNotMatch(css,/\[data-theme="(?:light|dark)"\] \.state/);
  assert.doesNotMatch(css,/\.run-identity \.state \{[^}]*(?:background|border):/);
 });
@@ -120,7 +119,7 @@ test('palette is centralized and former light overrides are gone',()=>{
  assert.equal(declaration('.segment-backlog','background'),'var(--backlog)');
  assert.equal(declaration('.issue-label','background'),'var(--issue-label-fill)');
  assert.equal(declaration('.issue-label','border'),'1px solid var(--issue-label-border)');
- assert.match(css,/\.milestones \.ms-row\[aria-current="true"\], \.repo-side :is\(\.repo-filter, \.repo-group\)\[aria-current="true"\] \{ background: linear-gradient\(var\(--accent\), var\(--accent\)\) left \/ 3px 100% no-repeat, color-mix\(in srgb, var\(--selected\) 50%, var\(--panel\)\); background-origin: border-box; border-bottom-color: transparent; color: var\(--fg\); font-weight: 700;/);
+ assert.match(css,/\.milestones \.ms-row\[aria-current="true"\], \.repo-side :is\(\.repo-filter, \.repo-group\)\[aria-current="true"\] \{ background: linear-gradient\(var\(--accent\), var\(--accent\)\) left \/ 3px 100% no-repeat, color-mix\(in srgb, var\(--selected\) 50%, var\(--panel\)\); background-origin: border-box; border-bottom-color: transparent; color: var\(--fg\); font-weight: var\(--weight-heading\);/);
 });
 test('selectable side-panel rows share one selection rule',()=>{
  const rules=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([,selector])=>/\.(ms-row|repo-filter|repo-group).*aria-current="true"/.test(selector));

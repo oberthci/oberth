@@ -23,7 +23,7 @@ type priorityIssueReads struct {
 func (s *priorityIssueReads) ScopedIssues(ctx context.Context, scope stateport.IssueScope, f model.IssueFilter) (stateport.IssuePage, error) {
 	s.filters = append(s.filters, f)
 	s.scopes = append(s.scopes, scope)
-	if f.Priority == "" && s.failure != nil {
+	if s.failure != nil {
 		return stateport.IssuePage{}, s.failure
 	}
 	return s.IssueStore.ScopedIssues(ctx, scope, f)
@@ -36,14 +36,8 @@ func TestIssuePriorityWorkspaceReadScope(t *testing.T) {
 	p.f.restart(t)
 	query := "&workspace=true&priority=high,medium&upstreams=origin&repo=" + repository + "&kind=manual&label=ready&query=needle&milestones=7,0&before=90&view=review"
 	readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), query)
-	if len(reads.filters) != 2 {
-		t.Fatalf("want one filtered read and one unfiltered priority read, got %v", reads.filters)
-	}
-	want := reads.filters[0]
-	want.Priority, want.Workspace, want.WorkspaceMilestone = "", false, 0
-	want.Limit, want.Before, want.After = 1, 0, 0
-	if !reflect.DeepEqual(reads.filters[1], want) || !reflect.DeepEqual(reads.scopes[0], reads.scopes[1]) {
-		t.Fatal("priority totals lost other selectors or authority", reads.filters, reads.scopes)
+	if len(reads.filters) != 1 || reads.filters[0].Priority != "high,medium" || !reads.filters[0].Workspace {
+		t.Fatalf("want one filtered workspace read, got %v", reads.filters)
 	}
 	reads.filters = nil
 	readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), "&workspace=true")
@@ -66,10 +60,10 @@ func TestIssuePriorityWorkspaceRESTCounts(t *testing.T) {
 	query := fmt.Sprintf("&workspace=true&repo=%s&milestone=%d&label=ready&query=needle&kind=manual", repository, root.ID)
 	for _, priority := range []string{"high,medium", "low", "high,medium,low", ""} {
 		page := readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), query+"&priority="+priority)
-		if [3]int{page.Counts.High, page.Counts.Medium, page.Counts.Low} != [3]int{1, 1, 1} {
-			t.Fatalf("%q: priority totals must include every open priority in scope: %+v", priority, page.Counts)
-		}
 		filtered, _ := listIssueIDs(t, p, apicontract.IssueListArgs{Workspace: true, Repo: repository, Milestone: root.ID, Label: "ready", Query: "needle", Kind: "manual", Priority: priority})
+		if !reflect.DeepEqual(page.Counts, filtered.Counts) {
+			t.Fatalf("%q: HTTP counts must match the filtered list: %+v != %+v", priority, page.Counts, filtered.Counts)
+		}
 		want := 3
 		switch priority {
 		case "high,medium":

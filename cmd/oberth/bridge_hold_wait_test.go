@@ -13,7 +13,7 @@ import (
 )
 
 func TestBridgeWaitUsesServerSnapshot(t *testing.T) {
-	for scenario, want := range map[string]string{"held": "Held build:", "patch-only": "patch only; no exec", "refused": "Secret step follows.", "timed-out": "server wait limit reached", "ended": "next: oberth log"} {
+	for scenario, want := range map[string]string{"held": "Held build:", "patch-only": "patch only; no exec", "refused": "Secret step follows.", "timed-out": apicontract.WaitTimeoutGuidance, "ended": "next: oberth log"} {
 		t.Run(scenario, func(t *testing.T) {
 			b := fake.Bindings()
 			result := bridgeWaitResult(scenario)
