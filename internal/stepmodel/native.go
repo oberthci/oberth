@@ -50,7 +50,7 @@ func (f FailureFact) IsHoldEnding() bool {
 		return true
 	}
 	switch f.Reason {
-	case "workflow deadline", "cancelled", "hold expired", "hold released", "interrupted":
+	case "cancelled", "hold expired", "hold released", "interrupted":
 		return true
 	}
 	return false

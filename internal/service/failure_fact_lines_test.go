@@ -76,23 +76,28 @@ func TestHoldEndingFactVisibility(t *testing.T) {
 	for _, reader := range []actor.Actor{caller(), admin()} {
 		for _, reason := range []string{"workflow deadline", "native deadline", "cancelled", "hold expired", "hold released", "interrupted", "PRIVATE_SENTINEL"} {
 			t.Run(reader.Identity+"/"+reason, func(t *testing.T) {
-				f := setup(t)
-				r := f.seed(stepmodel.RunFailed)
-				r.Origin.WorkflowUID = "own-workflow"
-				r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "pod", WorkflowUID: "own-workflow", FailureFacts: []stepmodel.FailureFact{{Kind: "Hold", Reason: reason, ExitCode: new(int32(2))}}}
-				f.store.native.SeedRun(r)
-				for _, summary := range failureReadViews(t, f, reader) {
-					if reason == "PRIVATE_SENTINEL" {
-						if strings.Contains(summary.Detail, reason) {
-							t.Fatal("unknown hold reason disclosed", summary.Detail)
-						}
-					} else if !strings.Contains(summary.Detail, "hold ended: "+reason) {
-						t.Fatal("hold ending hidden", summary.Detail)
-					} else if !strings.Contains(summary.Detail, "command exited with code 2") {
-						t.Fatal("original command exit hidden", summary.Detail)
-					}
-				}
+				checkHoldEndingFactVisibility(t, reader, reason)
 			})
+		}
+	}
+}
+
+func checkHoldEndingFactVisibility(t *testing.T, reader actor.Actor, reason string) {
+	t.Helper()
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	r.Origin.WorkflowUID = "own-workflow"
+	r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "pod", WorkflowUID: "own-workflow", FailureFacts: []stepmodel.FailureFact{{Kind: "Hold", Reason: reason, ExitCode: new(int32(2))}}}
+	f.store.native.SeedRun(r)
+	for _, summary := range failureReadViews(t, f, reader) {
+		if reason == "PRIVATE_SENTINEL" || reason == "workflow deadline" {
+			if strings.Contains(summary.Detail, reason) {
+				t.Fatal("unknown hold reason disclosed", summary.Detail)
+			}
+		} else if !strings.Contains(summary.Detail, "hold ended: "+reason) {
+			t.Fatal("hold ending hidden", summary.Detail)
+		} else if !strings.Contains(summary.Detail, "command exited with code 2") {
+			t.Fatal("original command exit hidden", summary.Detail)
 		}
 	}
 }
