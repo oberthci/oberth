@@ -183,11 +183,20 @@ func TestTaskLastingRefusalNativeContinuation(t *testing.T) {
 		first := call("tools/call", map[string]any{"name": "run_wait", "arguments": args})
 		result := call("tasks/get", map[string]any{"taskId": first.TaskID})
 		requireRefusalResult(t, refusalTaskPayload(t, result), h)
-		args.AfterTask = first.TaskID
+		display := requireTaskWaitDisplay(t, refusalTaskPayload(t, result), result.TaskID)
+		_, recipe, found := strings.Cut(display, "Next hold: run_wait ")
+		if !found || strings.Contains(display, "Next hold: oberth") {
+			t.Fatal("native Task lost its continuation", display)
+		}
+		if err := json.Unmarshal([]byte(strings.Split(recipe, "\n")[0]), &args); err != nil || args.AfterTask != first.TaskID {
+			t.Fatal("native Task continuation cannot be parsed", display, err)
+		}
+		args.TimeoutS = 3
 		next := call("tools/call", map[string]any{"name": "run_wait", "arguments": args})
 		start := refusalNow()
 		final := call("tasks/get", map[string]any{"taskId": next.TaskID})
 		payload := refusalTaskPayload(t, final)
+		requireTaskWaitDisplay(t, payload, final.TaskID)
 		if !payload.TimedOut || len(payload.HeldNotices) != 0 || refusalNow().Sub(start) != 3*time.Second || requests != 4 {
 			t.Fatal("MCP continuation repeated refusal or missed deadline", payload, requests, refusalNow().Sub(start))
 		}

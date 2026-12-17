@@ -35,6 +35,17 @@ func validateAfterTask(id string) error {
 	return publicerr.New(publicerr.InvalidInput, "Invalid after_task ID.", "Use the server's taskId (26 capital letters and digits), not the host's background ID.", nil)
 }
 
+func taskWaitCursorError(q apicontract.RunWaitArgs, field string) error {
+	after := q.AfterTask
+	if after == "" {
+		after = "<taskId>"
+	}
+	next, _ := json.Marshal(apicontract.RunWaitArgs{ID: q.ID, Until: "held", AfterTask: after})
+	problem := publicerr.New(publicerr.InvalidInput, "Task waits use after_task, not "+field+".", "Use the previous server taskId as after_task.", nil)
+	problem.Context = []string{"Next: run_wait " + string(next)}
+	return problem
+}
+
 func heldIdentity(h model.HeldNotice) string {
 	identity, _ := json.Marshal([]string{h.RunID, h.Step, h.NodeID, h.PodUID, fmt.Sprint(h.Generation)})
 	return fmt.Sprintf("%x", sha256.Sum256(identity))

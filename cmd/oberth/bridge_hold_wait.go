@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
@@ -15,7 +16,10 @@ func displayBridge(_ context.Context, _ *client.Client, view client.ToolDisplay)
 	if !ok || view.Name != "run_wait" {
 		return display, ok
 	}
-	var input struct{ Arguments apicontract.RunWaitArgs }
+	var input struct {
+		Arguments apicontract.RunWaitArgs
+		TaskID    string `json:"taskId"`
+	}
 	var result apicontract.WaitResult
 	if json.Unmarshal(view.Result, &result) != nil {
 		return display, ok
@@ -28,8 +32,19 @@ func displayBridge(_ context.Context, _ *client.Client, view client.ToolDisplay)
 	}
 	current, _ := json.Marshal(result)
 	display, _ = Display(view.Name, current)
+	display = taskWaitHeading(display, result, input.TaskID)
 	var out bytes.Buffer
 	a := application{out: agentDisplayWriter{&out}}
-	_ = a.nextHoldCommand(current, waitShowsHolds(input.Arguments.Until, result.HasHoldNotice()), input.Arguments.AfterHolds)
+	_ = a.nextHoldCommand(current, waitShowsHolds(input.Arguments.Until, result.HasHoldNotice()), input.Arguments.AfterHolds, input.TaskID)
 	return display + safeDisplay(out.String()), true
+}
+
+func taskWaitHeading(display string, result apicontract.WaitResult, taskID string) string {
+	if taskID == "" || result.Run == nil || result.Run.Next == nil || result.Run.Next.Name != "run_wait" {
+		return display
+	}
+	var before, after bytes.Buffer
+	_ = renderNext(agentDisplayWriter{&before}, nextStepText(result.Run.Next))
+	_ = renderNext(agentDisplayWriter{&after}, taskHoldContinuationText(result.Run.ID, taskID))
+	return strings.Replace(display, before.String(), after.String(), 1)
 }

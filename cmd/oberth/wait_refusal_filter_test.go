@@ -72,7 +72,7 @@ func TestWaitResumeAdviceUsesListedReadiness(t *testing.T) {
 	result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning}, HeldNotices: []model.HeldNotice{usable.HeldNotice, refused.HeldNotice}}
 	result.HeldNotices = waitHoldNotices("run", []model.LiveHold{usable, refused}, nil)
 	wire, _ := json.Marshal(result)
-	if err := a.nextHoldCommand(wire, true, nil); err != nil {
+	if err := a.nextHoldCommand(wire, true, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(out.String(), "next: oberth run resume ") != 1 || !strings.Contains(out.String(), "--step build") || strings.Contains(out.String(), "--step test") || !strings.Contains(out.String(), waitHoldKey(refused.HeldNotice)) {
@@ -83,7 +83,7 @@ func TestWaitResumeAdviceUsesListedReadiness(t *testing.T) {
 	usable.Actionable, usable.Reason = false, "pipeline changed"
 	result.HeldNotices = waitHoldNotices("run", []model.LiveHold{usable, refused}, nil)
 	wire, _ = json.Marshal(result)
-	if err := a.nextHoldCommand(wire, true, nil); err != nil {
+	if err := a.nextHoldCommand(wire, true, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "run resume") {
@@ -104,7 +104,7 @@ func TestWaitKnownRefusalWithNewHold(t *testing.T) {
 	}
 	result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning}, HeldNotices: notices}
 	wire, _ := json.Marshal(result)
-	if err := a.nextHoldCommand(wire, true, previous); err != nil {
+	if err := a.nextHoldCommand(wire, true, previous, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), `--after-holds '["old:uid:1","next:uid:1"]'`) {
