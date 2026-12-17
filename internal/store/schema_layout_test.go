@@ -27,7 +27,10 @@ func TestSchemaNumberPinsBaselineLayout(t *testing.T) {
 	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(baseline27))); got != "39c9193ebfccf4d4e992f50fa79d0c8715a37234d34acf1d5139cd23194ea229" {
 		t.Fatalf("schema 27 baseline changed without a schema bump: %s", got)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(baseline))); got != "4e446e2a6b4be47a546ce5bbba1ff5016d15af4216ffb16042376c9f1d3dd0b9" {
+	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(baseline28))); got != "4e446e2a6b4be47a546ce5bbba1ff5016d15af4216ffb16042376c9f1d3dd0b9" {
 		t.Fatalf("schema 28 baseline changed without a schema bump: %s", got)
+	}
+	if baseline != baseline28 {
+		t.Fatal("schema 29 must preserve the schema 28 layout")
 	}
 }

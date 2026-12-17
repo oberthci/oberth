@@ -2,7 +2,7 @@ package store
 
 import "strings"
 
-const Schema = 28
+const Schema = 29
 
 // Schemas 22 and 23 share this layout; their issue records differ.
 const baseline22 = `
@@ -369,5 +369,6 @@ var (
 	baseline25 = baseline24 + holdExpiryCauseMigration
 	baseline26 = baseline25 + observationAccountingSchema
 	baseline27 = baseline26 + certificateRecordSchema
-	baseline   = baseline27 + milestoneMembershipSchema
+	baseline28 = baseline27 + milestoneMembershipSchema
+	baseline   = baseline28
 )

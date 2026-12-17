@@ -23,6 +23,7 @@ const (
 	newerSchema
 	forbidden
 	corrupt
+	recordFormat
 	ambiguous
 	transition
 	space
