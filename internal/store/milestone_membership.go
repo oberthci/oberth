@@ -26,8 +26,8 @@ func migrateMilestoneMembership(ctx context.Context, tx *sql.Tx) error {
 	var link string
 	err := tx.QueryRowContext(ctx, `SELECT i.id,json_quote(json_extract(i.value,'$.milestone'))
  FROM issues i LEFT JOIN issues m ON m.id=json_extract(i.value,'$.milestone')
- WHERE json_valid(i.value) AND json_type(i.value,'$.milestone') IS NOT NULL
- AND (json_type(i.value,'$.milestone')!='integer' OR m.id IS NULL OR m.id=i.id OR m.id<=0)
+ WHERE json_valid(i.value) AND json_extract(i.value,'$.milestone') IS NOT NULL
+ AND (m.id IS NULL OR m.id=i.id OR m.id<=0)
  ORDER BY i.id LIMIT 1`).Scan(&issue, &link)
 	if err == nil {
 		problem := publicerr.New(publicerr.InvalidInput, fmt.Sprintf("Issue #%d: bad link.", issue), "Repair the milestone link in the source backup, then retry the upgrade.", nil)
