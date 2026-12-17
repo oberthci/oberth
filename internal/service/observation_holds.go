@@ -103,7 +103,7 @@ func (s *Service) inheritObservation(ctx context.Context, a actor.Actor, v state
 	}
 	var previous observationState
 	if err := json.Unmarshal(old.State, &previous); err != nil {
-		return state, err
+		return state, observationStateRefusal(err)
 	}
 	if err := s.authorizeObservation(ctx, a, old, previous); err != nil {
 		return state, err

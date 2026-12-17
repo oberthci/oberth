@@ -9390,7 +9390,7 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "d31917d9652c1b44bc15e704ef37bfd43e556ed014cd09d5b8207c13e02020b8",
+    "docs/plans/c1-transport-and-tool-registry.md": "fdc3d4204aa5c5f5eb37e5646852d0745ffc091fcb76a94aba61ddbb3325f4b2",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
     "docs/plans/c11-cli-and-server-composition.md": "d7afb1859619bb9440aa187d593c8bbe75daf1dffeb261f8d4ef86df47ebbfc6",
     "docs/plans/c12-agent-client.md": "04104fda553a24f07cb68b6e8be645b44033a65382bb24b855845d9dbe6eff40",
@@ -9522,7 +9522,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:119",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:124",
       "markers": [
         "**Delta:**"
       ],
@@ -9537,7 +9537,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:139",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:144",
       "markers": [
         "**Delta:**"
       ],
@@ -9596,7 +9596,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:155",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:160",
       "markers": [
         "**Delta:**"
       ],
@@ -9634,7 +9634,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:163",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:168",
       "markers": [
         "**Delta:**"
       ],
@@ -9815,7 +9815,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:172",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:177",
       "markers": [
         "**Delta:**"
       ],
@@ -9839,7 +9839,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:184",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:189",
       "markers": [
         "**Delta:**"
       ],
@@ -10087,7 +10087,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:191",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:196",
       "markers": [
         "**Delta:**"
       ],
@@ -10096,7 +10096,7 @@
       "rows": []
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:196",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:201",
       "markers": [
         "**Delta:**"
       ],
@@ -10150,7 +10150,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:263",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:268",
       "markers": [
         "**Delta:**"
       ],
@@ -10177,7 +10177,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:355",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:360",
       "markers": [
         "**Delta:**"
       ],

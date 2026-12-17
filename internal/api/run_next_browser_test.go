@@ -46,7 +46,7 @@ func TestSavedPatchWebOfferAndExpiryUseWholeServerLines(t *testing.T) {
  const state=()=>null,refName=v=>v;
  ` + source + `
  runFacts=()=>null;
- const lines=[{name:'run_patch',arguments:{id:'12345678'},message:'Commit the patch, then push for a full run.'},...['Saved patch has expired.','Saved patch base commit is gone.','Saved patch is unavailable.'].map(message=>({name:'run_logs',arguments:{id:'12345678'},message})),{name:'run_logs',arguments:{id:'12345678'}}];
+ const lines=[{name:'run_patch',arguments:{id:'12345678'},before:'review_commit_push',message:'Review the saved patch and commit it, then push for a full run.'},{name:'run_patch',arguments:{id:'12345678'},message:'Commit the patch, then push for a full run.'},...['Saved patch has expired.','Saved patch base commit is gone.','Saved patch is unavailable.'].map(message=>({name:'run_logs',arguments:{id:'12345678'},message})),{name:'run_logs',arguments:{id:'12345678'}}];
  const result=lines.map(next=>{
  const run={id:'12345678',repo:'org/app',ref:'topic',status:'passed',display_reason:'assisted; not evidence',next};
  const line=runHeader(run,false).find(x=>x.attrs?.['data-key']==='run-next');
@@ -60,7 +60,7 @@ func TestSavedPatchWebOfferAndExpiryUseWholeServerLines(t *testing.T) {
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"oberth run patch 12345678 #commit; push -o oberth.run=1", "Saved patch has expired.", "Saved patch base commit is gone.", "Saved patch is unavailable.", ""}
+	want := []string{"oberth run patch 12345678 #commit; push -o oberth.run=1", "oberth run patch 12345678 #commit; push -o oberth.run=1", "Saved patch has expired.", "Saved patch base commit is gone.", "Saved patch is unavailable.", ""}
 	if len(got) != len(want) {
 		t.Fatal(got)
 	}

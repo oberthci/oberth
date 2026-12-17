@@ -108,7 +108,12 @@ parallel dispatcher. Storage, credential handling and bootstrap remain with thei
 components.
 
 Tool calls require `{name, arguments, _meta}`. Metadata carries the per-request protocol
-version and client capabilities; client identity is optional. Complete tool results have
+version, client capabilities and `io.oberth/adviceFormat: "call"`; client identity is optional.
+The advice marker is required before dispatch; clients older than v0.30.66 receive a readable
+HTTP refusal naming that client floor and the matching-release upgrade remedy. No old command
+strings are decoded. Only recognized advice objects are projected; their arguments and durable
+event data remain opaque. A response-map inventory guards future call-shaped map values.
+Complete tool results have
 text `content`, object `structuredContent` on success and `isError`; protocol errors
 retain their JSON-RPC code and request ID.
 

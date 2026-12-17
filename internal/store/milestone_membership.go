@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 const milestoneMembershipSchema = `
@@ -19,10 +22,26 @@ CREATE INDEX milestone_members ON issue_milestones(milestone_id,issue_id);
 `
 
 func migrateMilestoneMembership(ctx context.Context, tx *sql.Tx) error {
+	var issue int64
+	var link string
+	err := tx.QueryRowContext(ctx, `SELECT i.id,json_quote(json_extract(i.value,'$.milestone'))
+ FROM issues i LEFT JOIN issues m ON m.id=json_extract(i.value,'$.milestone')
+ WHERE json_valid(i.value) AND json_extract(i.value,'$.milestone') IS NOT NULL
+ AND (m.id IS NULL OR m.id=i.id OR m.id<=0)
+ ORDER BY i.id LIMIT 1`).Scan(&issue, &link)
+	if err == nil {
+		problem := publicerr.New(publicerr.InvalidInput, fmt.Sprintf("Issue #%d: bad link.", issue), "Repair the milestone link in the source backup, then retry the upgrade.", nil)
+		problem.Detail = "Milestone link: " + link
+		return problem
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+
 	if _, err := tx.ExecContext(ctx, milestoneMembershipSchema); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO issue_milestones(issue_id,milestone_id)
+	_, err = tx.ExecContext(ctx, `INSERT INTO issue_milestones(issue_id,milestone_id)
  SELECT id,json_extract(value,'$.milestone') FROM issues
  WHERE json_valid(value) AND json_extract(value,'$.milestone') IS NOT NULL;
  UPDATE issues SET value=json_remove(value,'$.milestone') WHERE json_valid(value) AND json_type(value,'$.milestone') IS NOT NULL;`)

@@ -85,13 +85,13 @@ func (s *Service) settleOverdueObservations(ctx context.Context, c apicontract.C
 	}
 	for _, old := range rows {
 		if _, err := s.ReadTask(ctx, c, old.ID, false); err != nil {
-			if code := publicerr.Classify(err).Code(); code != publicerr.Forbidden && code != publicerr.NotFound {
+			if code := publicerr.Classify(err).Code(); code != publicerr.Forbidden && code != publicerr.NotFound && code != publicerr.InvalidInput {
 				return err
 			}
 			if _, err := s.allow(ctx, c.Actor, old.Tool); err != nil {
 				return err
 			}
-			// Scope loss cannot pin overdue quota; this reads no former target.
+			// Unreadable or inaccessible overdue Tasks cannot pin quota.
 			old.Status, old.Updated, old.Revision = "cancelled", now, old.Revision+1
 			old.Expires = minTime(maxTime(old.Expires, now.Add(time.Hour)), old.Created.Add(26*time.Hour))
 			if _, err := store.SaveObservation(ctx, old, old.Revision-1); err != nil {
@@ -282,7 +282,7 @@ func (s *Service) loadObservation(ctx context.Context, c apicontract.Caller, id 
 		return v, state, err
 	}
 	if err := json.Unmarshal(v.State, &state); err != nil {
-		return v, state, err
+		return v, state, observationStateRefusal(err)
 	}
 	return v, state, s.authorizeObservation(ctx, c.Actor, v, state)
 }
@@ -374,4 +374,8 @@ func maxTime(a, b time.Time) time.Time {
 		return a
 	}
 	return b
+}
+
+func observationStateRefusal(cause error) error {
+	return publicerr.New(publicerr.InvalidInput, "Task state cannot be read.", "Start a new run_wait without after_task.", cause)
 }

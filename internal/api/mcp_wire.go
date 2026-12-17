@@ -139,6 +139,13 @@ func (s *Server) validateMCP(w http.ResponseWriter, r *http.Request, req rpcRequ
 		resp.Error = &rpcError{-32602, refusal("metadata").Reason(), refusal("metadata")}
 	}
 	if resp.Error == nil {
+		var format string
+		_ = json.Unmarshal(req.Metadata().Meta[apicontract.AdviceFormatMeta], &format)
+		if format != apicontract.AdviceFormat {
+			// A previous CLI decodes HTTP refusals before its typed tool payload.
+			s.writeError(w, r, refusal("adviceFormat"), http.StatusBadRequest)
+			return false
+		}
 		return true
 	}
 	s.writeRPC(w, r, resp)
