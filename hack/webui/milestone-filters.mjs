@@ -4,12 +4,13 @@ import {workspaceFixture,workspaceInjection,fixtureIssueView} from './workspace-
 export function milestoneFilterFixture() {
  const fixture=workspaceFixture(),base=fixture.issues[0];
  fixture.milestones=Array.from({length:50},(_,i)=>({id:1000+i,title:'Example plan '+String(i+1).padStart(2,'0'),state:i>0&&i%6===0?'closed':'open',kind:'milestone',milestone:i===1?1000:null}));
- fixture.issues=Array.from({length:48},(_,i)=>({...base,id:9000-i,title:'Example task '+i,milestone:1000+i,priority:['high','medium','low'][i%3],state:i%7===0?'closed':'open',work_status:i%4===0?'review':'',lock:null,last_worker:null,delivery:'none',labels:[]}));
+ fixture.issues=Array.from({length:48},(_,i)=>({...base,id:9000-i,title:'Example task '+i,milestone:1000+i,priority:['high','medium','low'][i%3],state:fixture.milestones[i].state==='closed'||i%7===0?'closed':'open',work_status:i%4===0?'review':'',lock:null,last_worker:null,delivery:'none',labels:[]}));
  return fixture;
 }
 
 export async function milestoneFilters(client) {
  const fixture=milestoneFilterFixture(),results=[];
+ check(fixture.milestones.filter(m=>m.state==='closed').every(m=>fixture.issues.filter(i=>i.milestone===m.id).every(i=>i.state==='closed')),'archived fixture has no open issues');
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
   for(const width of [1280,390])for(const palette of ['light','dark'])for(const priority of ['high,medium','high','low'])for(const view of ['all','review','closed']) {
@@ -44,8 +45,9 @@ export async function milestoneFilters(client) {
    await client.loaded('/issues?view=all&priority=high,medium&upstreams=*','.milestone-title');await client.evaluate('screen.reading');
    const before=await client.evaluate(`({reads:uiFetches.filter(r=>r.path==='/api/issues').length,ids:[...document.querySelectorAll('.issues a.row')].map(n=>n.dataset.key)})`);
    await client.evaluate(`document.querySelector('.milestone-archive').click()`);
-   const archived=await client.evaluate(`({state:new URLSearchParams(location.search).get('milestone_state'),link:document.querySelector('.milestone-archive').textContent,rows:[...document.querySelectorAll('.milestones .ms-row')].map(n=>Number(n.dataset.key)),reads:uiFetches.filter(r=>r.path==='/api/issues').length,ids:[...document.querySelectorAll('.issues a.row')].map(n=>n.dataset.key)})`);
+   const archived=await client.evaluate(`({state:new URLSearchParams(location.search).get('milestone_state'),link:document.querySelector('.milestone-archive').textContent,rows:[...document.querySelectorAll('.milestones .ms-row')].map(n=>Number(n.dataset.key)),links:[...document.querySelectorAll('.milestones .ms-row')].map(n=>({href:n.getAttribute('href'),quiet:n.classList.contains('quiet'),fraction:n.querySelector('.ms-fraction').textContent})),reads:uiFetches.filter(r=>r.path==='/api/issues').length,ids:[...document.querySelectorAll('.issues a.row')].map(n=>n.dataset.key)})`);
    check(archived.state==='closed'&&archived.link==='Open'&&archived.rows.length>0&&archived.rows.every(id=>fixture.milestones.find(m=>m.id===id).state==='closed')&&archived.reads===before.reads&&JSON.stringify(archived.ids)===JSON.stringify(before.ids),'Archived changes only panel state '+JSON.stringify(archived));
+   check(archived.links.every(row=>new URL(row.href,'http://example.test').searchParams.get('view')==='closed'&&!row.quiet&&row.fraction.split('/')[0]===row.fraction.split('/')[1]),'Archived rows use Closed counts and links '+JSON.stringify(archived));
    await client.evaluate(`(()=>{const input=document.querySelector('.milestone-search');input.focus();input.value='plan 07';input.setSelectionRange(3,3);input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
    const searched=await client.evaluate(`({name:new URLSearchParams(location.search).get('milestone_query'),rows:[...document.querySelectorAll('.milestones .ms-row')].map(n=>Number(n.dataset.key)),focus:document.activeElement===document.querySelector('.milestone-search'),caret:document.querySelector('.milestone-search').selectionStart,reads:uiFetches.filter(r=>r.path==='/api/issues').length})`);
    check(searched.name==='plan 07'&&JSON.stringify(searched.rows)==='[1006]'&&searched.focus&&searched.caret===3&&searched.reads===before.reads,'milestone name search is local and preserves caret '+JSON.stringify(searched));

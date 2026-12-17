@@ -337,3 +337,26 @@ test('priority metadata follows explicit status and inferred Closed',async()=>{
  assert.ok(requests.some(r=>r.workspace&&r.q.view==='closed'),'inferred Closed reads its own candidates');
  assert.equal(nodes(n=>n.attrs?.['data-key']==='priority-low')[0].textContent,'Low7');
 });
+
+
+test('archived milestones with no open issues use Closed counts and links on every tab',async()=>{
+ for(const view of ['all','working','review','blocked','idle','merged','backlog','closed']) {
+  const {box,nodes}=await screen('?view='+view+'&milestone_state=closed&priority=high&repo=origin/team/api&before=42',{open:0,closed:3,state:'closed'});
+  const rows=nodes(cls('ms-row'));
+  assert.deepEqual(rows.map(n=>n.attrs['data-key']),['7'],view);
+  assert.equal(find(rows[0],cls('ms-fraction'))[0].textContent,'3/3',view);
+  assert.ok(!cls('quiet')(rows[0]),view);
+  const checkLink=path=>{
+   const q=new URL(path,'http://test').searchParams;
+   assert.equal(q.get('view'),'closed');assert.equal(q.get('milestone'),'7');
+   assert.equal(q.get('priority'),'high');assert.equal(q.get('repo'),'origin/team/api');
+   assert.equal(q.has('before'),false);
+  };
+  checkLink(rows[0].attrs.href);
+  checkLink(nodes(n=>n.tag==='option'&&n.textContent==='G11 <ready> 3/3')[0].attrs.value);
+  let destination;box.navigate=path=>{destination=path;};
+  rows[0].listeners.click({button:0,preventDefault(){},stopPropagation(){}});checkLink(destination);
+  rows[0].listeners.keydown({key:' ',preventDefault(){}});checkLink(destination);
+  assert.equal(new URLSearchParams(box.location.search).get('view'),view,'panel leaves the issue tab unchanged');
+ }
+});

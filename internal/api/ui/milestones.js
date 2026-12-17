@@ -25,9 +25,9 @@ function milestoneViewCounts(counts = {}, view = "all") {
 }
 function viewMilestones(page, choice) {
  const selected = selectedMilestones(choice), state = choice.milestone_state === "closed" ? "closed" : "open";
- const query = (choice.milestone_query || "").toLowerCase();
- return page.milestones.map(item => ({...item, counts: milestoneViewCounts(item.counts, choice.view)}))
-  .filter(item => selected.includes(String(item.id)) || item.state === state && issueViewCount(item.counts, choice.view) > 0 && (item.title + " " + issueListTitle(item)).toLowerCase().includes(query))
+ const view = state === "closed" ? "closed" : choice.view, query = (choice.milestone_query || "").toLowerCase();
+ return page.milestones.map(item => ({...item, counts: milestoneViewCounts(item.counts, view)}))
+  .filter(item => selected.includes(String(item.id)) || item.state === state && issueViewCount(item.counts, view) > 0 && (item.title + " " + issueListTitle(item)).toLowerCase().includes(query))
   .sort((a, b) => {
    const open = b.counts.open - a.counts.open;
    if (open) return open;
@@ -58,8 +58,9 @@ function paintIssueFilters(sidebar, picker, priorityPicker, page, choice) {
 }
 function milestoneRows(sidebar, picker, priorityPicker, page, choice) {
  const selected = selectedMilestones(choice), current = selected.length === 1 ? selected[0] : "";
- const entries = viewMilestones(page, choice);
- const url = id => issueViewURL(choice, {milestone: id || null, milestones: null});
+ const entries = viewMilestones(page, choice), archived = choice.milestone_state === "closed";
+ const selectionChoice = archived ? {...choice, view: "closed", kind: null} : choice;
+ const url = item => archived && item.id ? milestoneURL(choice, item.id, item) : issueViewURL(choice, {milestone: item.id || null, milestones: null});
  sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => milestoneCount(item.counts).length)) + "ch");
  const input = sidebar.querySelector(".milestone-search") || h("input", {class: "milestone-search", "data-key": "milestone-search", type: "search", placeholder: "Search", "aria-label": "Filter milestones", enterkeyhint: "search"});
  input.value = choice.milestone_query || "";
@@ -70,7 +71,6 @@ function milestoneRows(sidebar, picker, priorityPicker, page, choice) {
   paintIssueFilters(sidebar, picker, priorityPicker, page, choice);
  };
  input.onkeydown = event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); input.value = ""; input.oninput(); } };
- const archived = choice.milestone_state === "closed";
  const archive = h("a", {class: "milestone-archive", "data-key": "milestone-archive", href: milestonePanelURL(choice, {milestone_state: archived ? null : "closed"}),
   onclick: event => {
    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -81,9 +81,9 @@ function milestoneRows(sidebar, picker, priorityPicker, page, choice) {
   }}, archived ? "Open" : "Archived");
  const rows = [h("div", {class: "row ms-title milestone-title", "aria-label": "Milestones"}, priorityToggles(choice, page.counts), input),
   ...entries.map(item => {
-   const id = String(item.id), chosen = selected.includes(id), counts = item.counts || {}, hits = issueViewCount(counts, choice.view, {milestone: item.id});
-   const toggle = () => navigate(milestoneSelection(choice, chosen ? selected.filter(value => value !== id) : [...selected, id], page.milestones));
-   return h("a", {"data-key": id, class: "row ms-row" + (hits === 0 ? " quiet" : "") + (selected.length && !chosen ? " repo-dimmed" : ""), href: url(item.id), "aria-current": chosen ? "true" : null, "aria-pressed": String(!selected.length || chosen), role: "button",
+   const id = String(item.id), chosen = selected.includes(id), counts = item.counts || {}, hits = issueViewCount(counts, selectionChoice.view, {milestone: item.id});
+   const toggle = () => navigate(milestoneSelection(selectionChoice, chosen ? selected.filter(value => value !== id) : [...selected, id], page.milestones));
+   return h("a", {"data-key": id, class: "row ms-row" + (hits === 0 ? " quiet" : "") + (selected.length && !chosen ? " repo-dimmed" : ""), href: url(item), "aria-current": chosen ? "true" : null, "aria-pressed": String(!selected.length || chosen), role: "button",
     onclick: event => { if (!event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); event.stopPropagation(); toggle(); } },
     onkeydown: event => { if (event.key === " ") { event.preventDefault(); toggle(); } },
     title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "")},
@@ -91,7 +91,7 @@ function milestoneRows(sidebar, picker, priorityPicker, page, choice) {
     h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, milestoneCount(counts))));
   }), ...(!entries.length ? [h("div", {class: "row milestone-empty"}, "No milestones match these filters")] : []), archive];
  picker.hidden = !entries.length;
- replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries].map(item => h("option", {value: url(item.id), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
+ replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries].map(item => h("option", {value: url(item), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
  return rows;
 }
 
