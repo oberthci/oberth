@@ -38,10 +38,13 @@ func TestDiagnosticFrameCountSaturates(t *testing.T) {
 func TestSchemasDescribeCustomPublicErrorAndRawDataValues(t *testing.T) {
 	s := schemaForType[publicerr.Error]()
 	properties := s["properties"].(apicontract.Schema)
-	for _, field := range []string{"id", "code", "reason", "remedy", "detail"} {
+	for _, field := range []string{"id", "code", "reason", "detail"} {
 		if properties[field].(apicontract.Schema)["type"] != "string" {
 			t.Fatal("public error schema differs from its wire value")
 		}
+	}
+	if len(properties["remedy"].(apicontract.Schema)["anyOf"].([]apicontract.Schema)) != 2 {
+		t.Fatal("remedy must describe prose or an authored tool call")
 	}
 	if len(schemaForType[json.RawMessage]()) != 0 {
 		t.Fatal("raw event data acquired an invented wire shape")

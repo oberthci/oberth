@@ -40,28 +40,28 @@ func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model
 		} else if !h.OpenBy.IsZero() {
 			e.Summary += "; open by " + h.OpenBy.UTC().Format(time.RFC3339)
 		}
-		e.NextCommand = watchCommand("run_hold_list", map[string]string{"id": e.RunID})
+		e.NextCommand = stepmodel.NextCall("run_hold_list", map[string]any{"id": e.RunID})
 		data, _ = json.Marshal(model.HeldNotice{NodeID: watchIdentifier(h.NodeID), HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, HoldDeadline: h.HoldDeadline, Actionable: h.Actionable, Reason: h.FixedBlockReason()})
 	case model.EventRunHoldEnded:
 		e.Summary = s.watchHoldEnd(ctx, a, *e)
-		e.NextCommand = watchCommand("run_get", map[string]string{"id": e.RunID})
+		e.NextCommand = stepmodel.NextCall("run_get", map[string]any{"id": e.RunID})
 	case model.EventRunFinished:
 		e.Summary = "Run " + e.RunID + " finished"
-		e.NextCommand = watchCommand("run_get", map[string]string{"id": e.RunID})
+		e.NextCommand = stepmodel.NextCall("run_get", map[string]any{"id": e.RunID})
 		status := s.watchFinished(ctx, a, e)
 		data, _ = json.Marshal(map[string]string{"result": string(status)})
 	case model.EventPromotionFinished:
 		e.Summary = "Promotion " + e.PromotionID + " finished"
-		e.NextCommand = watchCommand("promote_status", map[string]string{"id": e.PromotionID})
+		e.NextCommand = stepmodel.NextCall("promote_status", map[string]any{"id": e.PromotionID})
 		if p, err := s.visiblePromotion(ctx, a, e.PromotionID); err == nil && p.Repo == e.Repo {
 			data, _ = json.Marshal(map[string]string{"result": string(p.Status)})
 		}
 	case model.EventPublicationFailed:
 		e.Summary = "Publication for run " + e.RunID + " failed"
-		e.NextCommand = watchCommand("publication_list", map[string]string{"repo": e.Repo})
+		e.NextCommand = stepmodel.NextCall("publication_list", map[string]any{"repo": e.Repo})
 	case model.EventReleasePublished:
 		e.Summary = "Release for run " + e.RunID + " published"
-		e.NextCommand = watchCommand("publication_list", map[string]string{"repo": e.Repo})
+		e.NextCommand = stepmodel.NextCall("publication_list", map[string]any{"repo": e.Repo})
 	default:
 		return false
 	}
@@ -82,15 +82,11 @@ func (s *Service) watchFinished(ctx context.Context, a actor.Actor, e *model.Age
 	case stepmodel.RunPassed:
 		e.Summary = "Run " + e.RunID + " passed"
 		if r.Origin.HasAssistance() {
-			e.NextCommand = "commit the patch and push without assist"
+			e.NextCommand = stepmodel.NextCall("run_patch", map[string]any{"id": r.ID})
+			e.NextCommand.Message = "Commit the patch and push without assist."
 		} else if r.Origin.Trigger == model.TriggerBranch && r.CommitSHA != nil {
-			e.NextCommand = watchCommand("promote", map[string]string{"repo": r.Repo, "sha": *r.CommitSHA})
+			e.NextCommand = stepmodel.NextCall("promote", map[string]any{"repo": r.Repo, "sha": *r.CommitSHA})
 		}
 	}
 	return r.Status
-}
-
-func watchCommand(name string, args map[string]string) string {
-	body, _ := json.Marshal(args)
-	return name + " " + string(body)
 }

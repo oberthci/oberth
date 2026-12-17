@@ -24,7 +24,7 @@ func CheckIssueBudget(v Issue) error {
 
 // Content is the authored record; operational leases have their own storage.
 func (v Issue) Content() Issue {
-	v.Next = ""
+	v.Next = nil
 	v.Lock, v.LastWorker = nil, nil
 	v.View = ""
 	v.RunLive = false

@@ -19,9 +19,10 @@ type prepared struct {
 
 // Tool is opaque: construction always binds concrete types and their handler.
 type Tool struct {
-	meta    apicontract.Metadata
-	bound   bool
-	prepare func(context.Context, apicontract.Caller, []byte) (prepared, error)
+	meta      apicontract.Metadata
+	bound     bool
+	inputType reflect.Type
+	prepare   func(context.Context, apicontract.Caller, []byte) (prepared, error)
 }
 
 type Registry struct {
@@ -60,7 +61,7 @@ func bindDefinition(d apicontract.Definition) Tool {
 	m.Annotations = apicontract.Annotations{ReadOnly: !m.Mutation, Destructive: m.Mutation}
 	m.InputSchema = schemaFor(d.InputType)
 	m.OutputSchema = schemaFor(d.ResultType)
-	return Tool{meta: m, bound: d.Bound, prepare: func(ctx context.Context, c apicontract.Caller, raw []byte) (prepared, error) {
+	return Tool{meta: m, bound: d.Bound, inputType: d.InputType, prepare: func(ctx context.Context, c apicontract.Caller, raw []byte) (prepared, error) {
 		input := d.NewInput()
 		if err := decode(raw, input, m.InputBytes); err != nil {
 			return prepared{}, err

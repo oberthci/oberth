@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -26,7 +27,7 @@ func TestNoticeJournalFailureKeepsLiveReads(t *testing.T) {
 			f, _, hold := observationHoldFixture(t)
 			other := hold
 			other.NodeID, other.PodUID = "other-node", "other-pod"
-			other.FirstCommand, other.PatchOnly = "", true
+			other.FirstCommand, other.PatchOnly = nil, true
 			f.holds.setLive(runID, []model.LiveHold{hold, other})
 			failure := errors.New("notice journal unavailable")
 			f.c.Events = unavailableNoticeJournal{EventStore: f.c.Events, err: failure}
@@ -64,10 +65,10 @@ func checkUnknownNoticeRows(t *testing.T, f *fixture, hold model.LiveHold) {
 	notices := readLiveNotices(t, f, "list")
 	// Availability is a listing fact; the entry facts must survive the journal failure.
 	entry := func(n model.HeldNotice) model.HeldNotice { n.Actionable, n.Reason = false, ""; return n }
-	if len(notices) != 2 || entry(notices[0]) != entry(hold.HeldNotice) {
+	if len(notices) != 2 || !reflect.DeepEqual(entry(notices[0]), entry(hold.HeldNotice)) {
 		t.Fatal("journal failure lost live notice", notices)
 	}
-	if notices[1].FirstCommand != hold.FirstCommand || !notices[1].PatchOnly {
+	if !reflect.DeepEqual(notices[1].FirstCommand, hold.FirstCommand) || !notices[1].PatchOnly {
 		t.Fatal("journal failure lost another hold's pickup or capability", notices[1])
 	}
 }
@@ -97,7 +98,7 @@ func readLiveNotices(t *testing.T, f *fixture, kind string) []model.HeldNotice {
 func TestNoticeBlockingWaitCarriesClocksAndPickup(t *testing.T) {
 	f, _, hold := observationHoldFixture(t)
 	notices := readLiveNotices(t, f, "wait")
-	if len(notices) != 1 || notices[0] != hold.HeldNotice {
+	if len(notices) != 1 || !reflect.DeepEqual(notices[0], hold.HeldNotice) {
 		t.Fatal("blocking held wait lost notice fields", notices)
 	}
 }

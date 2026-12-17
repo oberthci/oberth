@@ -163,7 +163,7 @@ func TestSourceReadReservesUntilSourceCloses(t *testing.T) {
 
 func TestWholeRunningTailReturnsAtHoldBeforePendingSibling(t *testing.T) {
 	b := fake.Bindings()
-	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning, Next: "oberth log run build", Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepHeld}, {Path: "other", Name: "other", Status: stepmodel.StepPending}}}}}
+	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning, Next: nextFixture("oberth log run build"), Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepHeld}, {Path: "other", Name: "other", Status: stepmodel.StepPending}}}}}
 	b.RunLogs.Handler = apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
 		return func(context.Context) (apicontract.LogResult, error) {
 			if q.Step == "other" {

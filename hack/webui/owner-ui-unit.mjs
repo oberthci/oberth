@@ -7,11 +7,11 @@ function context(){const box={summaryLine:(text,kind)=>({textContent:text,kind})
 test('run notice leaves failure and assistance at their step and omits CPU advice',()=>{
  const box=context();
  for(const status of ['failed','running','passed'])for(const held of [false,true]) {
-  const run={status,held,failed:1,failure:{failed_step:'test'},display_reason:'test exited with code 1',detail:'Failure evidence: useful diagnosis',next:'run_resume command',advisory:'rerun hint',findings:[{advisory:true,reason:'CPU warning'}],steps:[{status:'failed'}]};
+  const run={status,held,failed:1,failure:{failed_step:'test'},display_reason:'test exited with code 1',detail:'Failure evidence: useful diagnosis',next:{name:'run_resume',arguments:{id:'invented'}},advisory:'rerun hint',findings:[{advisory:true,reason:'CPU warning'}],steps:[{status:'failed'}]};
   assert.equal(box.runNotice(run),null);
  }
  for(const [status,reason] of [['failed','refused'],['failed','timed out waiting for CPU'],['cancelled','cancelled by operator'],['failed','lost']]) {
-  assert.equal(box.runNotice({status,display_reason:reason,detail:'private detail',next:'command',advisory:'CPU warning',steps:[]}).textContent,reason);
+  assert.equal(box.runNotice({status,display_reason:reason,detail:'private detail',next:{name:'run_get',arguments:{id:'invented'}},advisory:'CPU warning',steps:[]}).textContent,reason);
  }
  // A cancellation names who stopped the run, also after it killed a step and when the name exceeds the reason.
  const detail='Cancelled by a-coordinator-with-a-long-name-here.\nPush a new commit or request a rerun to run again.';

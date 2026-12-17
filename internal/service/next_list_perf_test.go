@@ -164,8 +164,8 @@ func TestNextSingleConcurrentPollsShareForgeRead(t *testing.T) {
 		for range 8 {
 			go func() {
 				out, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
-				if err == nil && out.Next != "oberth promote "+head {
-					err = fmt.Errorf("advice=%q", out.Next)
+				if err == nil && nextTestText(out.Next) != "oberth promote "+head {
+					err = fmt.Errorf("advice=%q", nextTestText(out.Next))
 				}
 				results <- err
 			}()

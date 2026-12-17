@@ -192,7 +192,7 @@ func (a application) renderReceipt(data json.RawMessage, value any, o commonOpti
 		if err := json.Unmarshal(data, &page); err != nil {
 			return true, err
 		}
-		if len(page.Events) > 0 && page.Events[0].NextCommand != "" {
+		if len(page.Events) > 0 && page.Events[0].NextCommand != nil {
 			return true, a.renderEventLines(page)
 		}
 		return false, nil

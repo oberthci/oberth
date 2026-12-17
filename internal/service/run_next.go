@@ -3,68 +3,65 @@ package service
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-const nextFullRun = "git push oberth HEAD -o oberth.run=1"
-
 // runNext uses scoped view facts without probing or mutating execution.
 // Admission and Argo still validate every explicitly requested retry.
-func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot, permissions nextPermissions) string {
-	var command string
+func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot, p nextPermissions) *stepmodel.NextStep {
 	switch {
-	case permissions.savedPatch && permissions.pushOnly && permissions.push:
-		command = nextFullRun + " # review patch and commit first"
-	case permissions.savedPatch:
-		command = "oberth run patch " + publicerr.ShellWord(r.ID)
-		if permissions.push {
-			command = boundedNext(command+" #commit; push -o oberth.run=1", command)
+	case p.savedPatch && p.pushOnly && p.push:
+		next := stepmodel.NextCall("run_patch", map[string]any{"id": r.ID})
+		next.Before = "review_commit_push"
+		next.Message = "Review the saved patch and commit it, then push for a full run."
+		return next
+	case p.savedPatch:
+		next := stepmodel.NextCall("run_patch", map[string]any{"id": r.ID})
+		if p.push {
+			next.Message = "Commit the patch, then push for a full run."
 		}
+		return next
 	case !terminal(r.Status):
-		command = nextLive(r, live)
+		return nextLive(r, live)
 	case r.Status == stepmodel.RunFailed:
-		command = nextFailure(r, v, permissions)
+		return nextFailure(r, v, p)
 	case r.Status == stepmodel.RunPassed:
-		command = nextPassed(r, v, permissions)
+		return nextPassed(r, v, p)
 	default:
-		command = nextReadCommand(r)
+		return nextReadCommand(r)
 	}
-	return boundedNext(command, boundedNext(nextReadCommand(r), "oberth run list"))
 }
 
-func nextLive(r stateport.Run, live holdSnapshot) string {
-	log := "oberth log " + publicerr.ShellWord(r.ID)
+func nextLive(r stateport.Run, live holdSnapshot) *stepmodel.NextStep {
 	for _, h := range live.holds {
 		if live.err != nil || !h.Actionable || h.AvailabilityUnknown || !holdSummaryBinding(r.ID, r.Steps, h) {
 			continue
 		}
 		step := r.StepNames().StepSelector(h.Step)
-		if strings.ContainsAny(step, "\r\n\x00") || strings.HasPrefix(step, "-") {
-			return log
-		}
-		command := log + " " + publicerr.ShellWord(step)
+		next := stepmodel.NextCall("run_logs", map[string]any{"id": r.ID, "step": step})
 		if h.RemainingMS > 0 && !h.TTLPaused {
-			timed := fmt.Sprintf("%s # %dm left to pick up", command, (h.RemainingMS+59999)/60000)
-			if utf8.RuneCountInString(timed) <= 80 {
-				return timed
-			}
+			next.Message = fmt.Sprintf("%dm left to pick up", (h.RemainingMS+59999)/60000)
 		}
-		return boundedNext(command, log)
+		return next
 	}
-	return "oberth run wait " + publicerr.ShellWord(r.ID)
+	next := stepmodel.NextCall("run_wait", map[string]any{"id": r.ID})
+	return next
 }
 
-func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) string {
+func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *stepmodel.NextStep {
 	if p.newer != "" {
-		return "oberth run get " + publicerr.ShellWord(p.newer) + " # newer run"
+		next := stepmodel.NextCall("run_get", map[string]any{"id": p.newer})
+		next.Message = "newer run"
+		return next
 	}
 	if r.DisplayReason == "pipeline changed; push for a full run" && p.push {
-		return nextFullRun
+		next := nextReadCommand(r)
+		next.Before = "push_full_run"
+		next.Message = "Push for a full run."
+		return next
 	}
 	if r.Failure == nil {
 		return nextReadCommand(r)
@@ -72,7 +69,7 @@ func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) str
 	switch r.Failure.Class {
 	case stepmodel.FailureInfrastructure:
 		if p.rerun {
-			return nextAction(p, "rerun", "oberth run rerun "+publicerr.ShellWord(r.ID))
+			return nextAction(r, p, stepmodel.NextCall("run_rerun", map[string]any{"id": r.ID}), "rerun")
 		}
 	case stepmodel.FailureAuthor:
 		return nextAuthorFailure(r, v, p)
@@ -80,31 +77,35 @@ func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) str
 	return nextReadCommand(r)
 }
 
-func nextAuthorFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) string {
+func nextAuthorFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *stepmodel.NextStep {
 	if !nextResume(r) || !p.resume {
+		next := nextReadCommand(r)
 		if p.push && p.patch {
-			return nextFullRun + " # fix and commit first"
+			next.Before = "fix_commit_push"
+			next.Message = "Fix and commit first, then push for a full run."
 		}
-		return nextReadCommand(r)
+		return next
 	}
-	command := "git push oberth HEAD # run_resume " + publicerr.ShellWord(r.ID)
+	next := nextReadCommand(r)
+	next.Before = "push_fix"
+	next.Message = "Fix and commit; push the fix, then call run_resume with its commit."
 	if p.pushOnly {
-		return "git push oberth HEAD -o oberth.resume=1"
+		next.Before = "push_resume"
+		next.Message = "Fix and commit, then push with oberth.resume=1."
+	} else if v.Exact && v.Total > 0 && v.Passed < v.Total {
+		next.Message += fmt.Sprintf(" ~%d/%d steps", v.Total-v.Passed, v.Total)
 	}
-	if v.Exact && v.Total > 0 && v.Passed < v.Total {
-		return boundedNext(command+fmt.Sprintf("; ~%d/%d steps", v.Total-v.Passed, v.Total), command)
-	}
-	return command
+	return next
 }
 
 func nextResume(r stateport.Run) bool {
 	return resumableBranch(r) && nextBranch(r) && r.HasAdmission && r.Origin.NativeUID() != ""
 }
 
-func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) string {
+func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *stepmodel.NextStep {
 	if r.Origin.Resumed() {
 		if p.rerun {
-			return nextAction(p, "rerun", "oberth run rerun "+publicerr.ShellWord(r.ID))
+			return nextAction(r, p, stepmodel.NextCall("run_rerun", map[string]any{"id": r.ID}), "rerun")
 		}
 		return nextReadCommand(r)
 	}
@@ -112,7 +113,7 @@ func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) stri
 		return nextReadCommand(r)
 	}
 	if p.promote && v.DisplayReason == "" {
-		return nextAction(p, "promote", "oberth promote "+publicerr.ShellWord(*r.CommitSHA))
+		return nextAction(r, p, stepmodel.NextCall("promote", map[string]any{"repo": r.Repo, "sha": *r.CommitSHA}), "promote")
 	}
 	return nextReadCommand(r)
 }
@@ -127,24 +128,20 @@ func nextBranch(r stateport.Run) bool {
 	return strings.HasPrefix(r.Ref, "refs/heads/") && branch != "" && r.Ref != branch
 }
 
-func boundedNext(command, fallback string) string {
-	if utf8.RuneCountInString(command) <= 80 {
-		return command
-	}
-	return fallback
-}
-
 // A run that never reached a workflow has refusal details, not workflow logs.
-func nextReadCommand(r stateport.Run) string {
+func nextReadCommand(r stateport.Run) *stepmodel.NextStep {
 	if !r.HasAdmission && r.Origin.NativeUID() == "" {
-		return "oberth run get " + publicerr.ShellWord(r.ID) + " --detail"
+		return stepmodel.NextCall("run_get", map[string]any{"id": r.ID, "view": "full"})
 	}
-	return "oberth log " + publicerr.ShellWord(r.ID)
+	return stepmodel.NextCall("run_logs", map[string]any{"id": r.ID})
 }
 
-func nextAction(p nextPermissions, action, command string) string {
+func nextAction(r stateport.Run, p nextPermissions, call *stepmodel.NextStep, action string) *stepmodel.NextStep {
 	if p.pushOnly {
-		return "Ask an operator to " + action + "."
+		next := nextReadCommand(r)
+		next.Before = "ask_operator"
+		next.Message = "Ask an operator to " + action + "."
+		return next
 	}
-	return command
+	return call
 }

@@ -55,7 +55,7 @@ func checkCommitStatusNextAdvice(t *testing.T, advice string) {
 				t.Fatalf("commit_status returned a different run: %+v", got)
 			}
 			requireNextAdvice(t, got, want)
-			t.Logf("next=%q", got.Next)
+			t.Logf("next=%q", nextTestText(got.Next))
 		})
 	}
 	requireAdviceReadOnly(t, f, before)

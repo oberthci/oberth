@@ -50,7 +50,8 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request, c apicontrac
 		ctx, cancel := s.taskRequestContext(r.Context())
 		defer cancel()
 		task, createErr := deliverTask(ctx, budget, func(ctx context.Context) (apicontract.Task, error) {
-			return s.config.Observations.CreateTask(ctx, c, p.Name, raw)
+			task, err := s.config.Observations.CreateTask(ctx, c, p.Name, raw)
+			return s.nextTask(ctx, task, err)
 		})
 		err = createErr
 		if err == nil {
@@ -116,7 +117,8 @@ func (s *Server) taskRPC(w http.ResponseWriter, r *http.Request, c apicontract.C
 		ctx, cancel := s.taskReadContext(r.Context(), x.req.Method)
 		defer cancel()
 		task, readErr := deliverTask(ctx, budget, func(ctx context.Context) (apicontract.Task, error) {
-			return s.readTask(ctx, c, p.TaskID, x.req.Method)
+			task, err := s.readTask(ctx, c, p.TaskID, x.req.Method)
+			return s.nextTask(ctx, task, err)
 		})
 		err = readErr
 		if err == nil {

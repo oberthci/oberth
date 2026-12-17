@@ -86,7 +86,9 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 		c.AgentVendor = vendor
 		s.presence.call(c, presenceHost(req, r.RemoteAddr), vendor, s.config.Runtime.Now())
 	}
-	r = r.WithContext(context.WithValue(r.Context(), holdDeliveryKey{}, c))
+	ctx := context.WithValue(r.Context(), holdDeliveryKey{}, c)
+	ctx = context.WithValue(ctx, nextFormKey{}, c)
+	r = r.WithContext(ctx)
 	s.dispatchRPC(w, r, c, rpcExchange{req, resp})
 }
 
@@ -133,6 +135,7 @@ func (s *Server) dispatchRPC(w http.ResponseWriter, r *http.Request, c apicontra
 }
 func (s *Server) writeRPC(w http.ResponseWriter, r *http.Request, resp rpcResponse) {
 	resp.serverVersion = s.config.Version
+	resp.Error = s.nextError(r.Context(), resp.Error)
 	status := 200
 	if resp.Error != nil {
 		switch resp.Error.Code {

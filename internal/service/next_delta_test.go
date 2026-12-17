@@ -31,7 +31,7 @@ func TestNextRejectedAdmissionRecovery(t *testing.T) {
 	if err != nil || decision.Action != "run" {
 		t.Fatal("full-run push should remain authorized", decision, err)
 	}
-	t.Logf("rejected run: has admission=%t; default snapshot=%q; native UID=%q; steps=%d; full-run push action=%q; next=%q", stored.HasAdmission, stored.DefaultBranch(), stored.Origin.NativeUID(), len(got.Steps), decision.Action, got.Next)
+	t.Logf("rejected run: has admission=%t; default snapshot=%q; native UID=%q; steps=%d; full-run push action=%q; next=%q", stored.HasAdmission, stored.DefaultBranch(), stored.Origin.NativeUID(), len(got.Steps), decision.Action, nextTestText(got.Next))
 	requireNextAdvice(t, got.RunSummary, "git push oberth HEAD -o oberth.run=1 # fix and commit first")
 	for _, view := range readNextViews(t, f, stored) {
 		requireNextAdvice(t, view, "git push oberth HEAD -o oberth.run=1 # fix and commit first")
@@ -324,8 +324,8 @@ func TestNextSnapshotDoesNotAuthorizeDefaultPushOrResume(t *testing.T) {
 		return original(ctx, repo)
 	}
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
-	if err != nil || !strings.Contains(got.Next, "run_resume") {
-		t.Fatal(got.Next, err)
+	if err != nil || !strings.Contains(nextTestText(got.Next), "run_resume") {
+		t.Fatal(nextTestText(got.Next), err)
 	}
 	f.source.Default = func(context.Context, string) (string, error) { return r.Ref, nil }
 	current := context.WithoutCancel(captured)

@@ -42,7 +42,7 @@ export async function repairedRunPromotion(client) {
    const url=new URL(path,location.href);
    if(url.pathname==='/mcp'&&JSON.parse(options.body).params.name==='run_hold_list')return new Response(JSON.stringify({result:{structuredContent:{holds:[]}}}));
    const response=await hintFetch(path,options);if(new URL(path,location.href).pathname!=='/api/runs/22222222')return response;
-   const run=await response.json();Object.assign(run,{status:'passed',held:false,failed:0,display_reason:'',detail:'',next:'oberth promote '+run.commit_sha,assistance_header:null,assist_requested:hintScene==='unused',assist_count:hintScene==='repaired'?1:0,assistance_exclusion:hintScene==='resumed'?{reason:'resumed',step:'test'}:hintScene==='repaired'?{reason:'held',step:'test'}:undefined});
+   const run=await response.json();Object.assign(run,{status:'passed',held:false,failed:0,display_reason:'',detail:'',next:{name:'promote',arguments:{repo:run.repo,sha:run.commit_sha}},assistance_header:null,assist_requested:hintScene==='unused',assist_count:hintScene==='repaired'?1:0,assistance_exclusion:hintScene==='resumed'?{reason:'resumed',step:'test'}:hintScene==='repaired'?{reason:'held',step:'test'}:undefined});
    for(const step of run.steps)Object.assign(step,{status:'passed',display_reason:'',detail:''});
    return new Response(JSON.stringify(run));
   };`}),results=[];

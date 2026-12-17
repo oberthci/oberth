@@ -156,8 +156,9 @@ func milestoneCLIInput(t *testing.T, test milestoneRefusalCase) any {
 func assertMCPMilestoneRefusal(t *testing.T, server *api.Server, remote *client.Client, test milestoneRefusalCase) {
 	t.Helper()
 	var direct struct {
-		Code                   publicerr.Code
-		Reason, Remedy, Detail string
+		Code           publicerr.Code
+		Reason, Detail string
+		Remedy         string
 	}
 	body := scopeMCPBody(t, scopedMCPRequest(server, test.tool, test.raw))
 	if err := json.Unmarshal([]byte(body), &direct); err != nil || direct.Code != publicerr.InvalidInput || direct.Reason != test.reason {

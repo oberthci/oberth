@@ -91,6 +91,7 @@ func TestNotFoundAdditionalRunTransports(t *testing.T) {
 
 func assertLookupRefusal(t *testing.T, body []byte, problem *publicerr.Error, detail string) {
 	t.Helper()
+	body, _ = apicontract.RemedyMessages(body)
 	var got struct {
 		ID, Reason, Remedy, Detail string
 		Context                    []string
@@ -173,7 +174,7 @@ func TestNotFoundIssueManyRowsPreserveOtherResults(t *testing.T) {
 			t.Fatal("text and structured batch results differ")
 		}
 		var batch struct{ Issues []issueRowWire }
-		if err := json.Unmarshal(wire.Result.StructuredContent, &batch); err != nil {
+		if err := json.Unmarshal(remedyFixture(t, wire.Result.StructuredContent), &batch); err != nil {
 			t.Fatal(err)
 		}
 		assertBatchOtherRows(t, batch.Issues, conflict)

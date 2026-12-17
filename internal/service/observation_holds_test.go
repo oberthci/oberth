@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -53,7 +54,7 @@ func requireObservationDeliveries(t *testing.T, db *store.Store, id string, coun
 func requireObservationHold(t *testing.T, task apicontract.Task, h model.HeldNotice) {
 	t.Helper()
 	out := observationPayload[apicontract.WaitResult](t, task)
-	if len(out.HeldNotices) != 1 || out.HeldNotices[0] != h || out.TimedOut || out.SnapshotNeeded {
+	if len(out.HeldNotices) != 1 || !reflect.DeepEqual(out.HeldNotices[0], h) || out.TimedOut || out.SnapshotNeeded {
 		t.Fatal("hold delivery lost its identity or readiness", out)
 	}
 }

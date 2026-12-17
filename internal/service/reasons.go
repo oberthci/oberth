@@ -164,11 +164,18 @@ func diagnostics() []diagnostic {
 }
 func issueReadAlone(id int64) *publicerr.Error {
 	d := diagnostics()[issueManyTooLarge]
-	return publicerr.New(d.code, d.reason, fmt.Sprintf(d.remedy, id), nil)
+	return publicerr.New(d.code, d.reason, fmt.Sprintf(d.remedy, id), nil).
+		WithNext(stepmodel.NextCall("issue_get", map[string]any{"id": id}))
 }
 func refuse(p problem) *publicerr.Error {
 	d := diagnostics()[p]
 	err := publicerr.New(d.code, d.reason, d.remedy, nil)
+	switch p {
+	case runMissing:
+		err = err.WithNext(stepmodel.NextCall("run_list", map[string]any{}))
+	case issueMissing:
+		err = err.WithNext(stepmodel.NextCall("issue_list", map[string]any{}))
+	}
 	if p == publicationReceipt {
 		err.Detail = "Next: publication_list for this repository; confirm the receipt before treating a release as published."
 	}

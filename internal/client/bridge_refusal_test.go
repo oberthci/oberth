@@ -28,8 +28,9 @@ func TestBridgeRefusalKeepsRequiredContext(t *testing.T) {
 		}
 	}
 	var shown struct {
-		Reason, Remedy string
-		Context        []string
+		Reason  string
+		Remedy  string
+		Context []string
 	}
 	if json.Unmarshal(frame, &reply) != nil || !reply.Result.IsError || len(reply.Result.Content) != 1 || json.Unmarshal([]byte(reply.Result.Content[0].Text), &shown) != nil {
 		t.Fatalf("bridge did not relay the refusal: %s", frame)

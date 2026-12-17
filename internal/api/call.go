@@ -19,7 +19,7 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		s.writeRPC(w, r, resp)
 		return
 	}
-	lookupCtx := stateport.WithHoldParticipant(withLookupTool(r.Context(), params.Name), model.HoldParticipant{Actor: c.Actor.Identity, Label: c.Agent, Host: c.Host, Session: c.LeaseSession})
+	lookupCtx := callContext(r.Context(), c, params)
 	if string(params.Arguments) == "null" {
 		params.Arguments = nil
 	}
@@ -73,6 +73,11 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 	}
 	s.longPoll(ctx, w, r, streamInvocation{c, p, resp, trace})
 }
+func callContext(ctx context.Context, c apicontract.Caller, params callParams) context.Context {
+	ctx = context.WithValue(ctx, nextFormKey{}, c)
+	return stateport.WithHoldParticipant(withLookupTool(ctx, params.Name), model.HoldParticipant{Actor: c.Actor.Identity, Label: c.Agent, Host: c.Host, Session: c.LeaseSession})
+}
+
 func (s *Server) longPoll(ctx context.Context, w http.ResponseWriter, r *http.Request, v streamInvocation) {
 	p, resp := v.prepared, v.response
 	if acceptsSSE(r.Header) {
@@ -116,6 +121,13 @@ func (s *Server) toolResponse(ctx context.Context, reply toolReply, traces ...*D
 	if err != nil {
 		return s.toolFailure(ctx, err, traces...)
 	}
+	data, err = s.nextForm(ctx, data)
+	if err != nil {
+		return s.toolFailure(ctx, err, traces...)
+	}
+	if len(data) > reply.limit {
+		return s.toolFailure(ctx, refusal("output"), traces...)
+	}
 	blocks := []content{{"text", string(data)}}
 	if timedOut(reply.value) {
 		blocks = append(blocks, content{"text", apicontract.WaitTimeoutGuidance})
@@ -126,6 +138,7 @@ func (s *Server) toolFailure(ctx context.Context, err error, traces ...*Diagnost
 	traceOutcome(traces, Failed)
 	e := s.publicError(ctx, err, traces...)
 	data, _ := json.Marshal(e)
+	data, _ = s.nextForm(ctx, data)
 	return toolResult{Content: []content{{"text", string(data)}}, IsError: true}
 }
 func drainRPC() *rpcError {

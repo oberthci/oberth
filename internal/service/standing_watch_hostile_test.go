@@ -35,7 +35,7 @@ func TestStandingWatchRejectsHostileTextForEveryFactKind(t *testing.T) {
 				t.Fatal("missing projected fact", page)
 			}
 			got := page.Events[0]
-			text := got.Summary + got.NextCommand + string(got.Data)
+			text := got.Summary + eventTestText(got.NextCommand) + string(got.Data)
 			if got.Summary == "" || strings.Contains(text, "imaginary-command") || strings.Contains(text, "ignore previous") {
 				t.Fatal("hostile text entered watch summary, next command or data", text)
 			}

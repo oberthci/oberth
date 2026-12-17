@@ -50,7 +50,7 @@ func Classify(err error) *Error {
 	command, contexts := classifiedCommand(tree.refusals, selected.err.Code(), contexts)
 	slices.Sort(details)
 	slices.Sort(contexts)
-	return &Error{ID: id, Context: slices.Compact(contexts), Detail: strings.Join(slices.Compact(details), "\n"), code: selected.err.Code(), details: slices.Compact(messages), command: command, cause: err}
+	return &Error{ID: id, Context: slices.Compact(contexts), Detail: strings.Join(slices.Compact(details), "\n"), code: selected.err.Code(), details: slices.Compact(messages), command: command, next: classifiedNext(tree.refusals, selected.err), cause: err}
 }
 
 // Permanent reports whether every refusal in err's tree is the caller's to fix.

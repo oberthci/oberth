@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"time"
 
@@ -189,6 +190,6 @@ func sameAnyHolds(a, b []model.HeldNotice) bool {
 	return slices.EqualFunc(a, b, func(a, b model.HeldNotice) bool {
 		a.OpenBy, b.OpenBy = time.Time{}, time.Time{}
 		a.Actionable, a.Reason, b.Actionable, b.Reason = false, "", false, ""
-		return a == b
+		return reflect.DeepEqual(a, b)
 	})
 }

@@ -60,15 +60,15 @@ func pushNextGuidance(t *testing.T, a actor.Actor) []pushGuidanceRow {
 		if err != nil {
 			t.Fatal(tc.name, err)
 		}
-		rows = append(rows, pushGuidanceRow{tc.name + " next", got.Next, false, r.Status != stepmodel.RunRunning && r.Status != stepmodel.RunQueued}, pushGuidanceRow{tc.name + " advisory", got.Advisory, false, true})
-		checkPushRetryChoice(t, tc.name, got.Next)
+		rows = append(rows, pushGuidanceRow{tc.name + " next", nextTestText(got.Next), false, r.Status != stepmodel.RunRunning && r.Status != stepmodel.RunQueued}, pushGuidanceRow{tc.name + " advisory", got.Advisory, false, true})
+		checkPushRetryChoice(t, tc.name, nextTestText(got.Next))
 	}
 	f, c := pushHeldFixture(t, false, true)
 	got, err := f.s.RunGet(t.Context(), c.Actor, viewQuery{ID: runID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return append(rows, pushGuidanceRow{"held next", got.Next, false, false})
+	return append(rows, pushGuidanceRow{"held next", nextTestText(got.Next), false, false})
 }
 
 func pushGuidanceCases() []struct {

@@ -49,7 +49,7 @@ async function exchange(path, options = {}) {
   const revision = response.headers.get("X-Oberth-UI");
   if (revision && revision !== document.querySelector('meta[name="oberth-ui"]').content) document.querySelector("#upgrade").hidden = false;
   if (!response.ok) { value = await response.json();
-   if (value.error) value = value.error.data?.reason ? value.error.data : {reason: copy.protocol[0], remedy: copy.protocol[1]}; }
+   if (value.error) value = value.error.data?.reason ? remedyMessages(value.error.data) : {reason: copy.protocol[0], remedy: copy.protocol[1]}; }
  } catch (error) { if (error.name !== "AbortError") observe(false); throw error; }
  observe(!unavailable(response.status));
  if (!response.ok) {
@@ -75,15 +75,24 @@ async function get(path, signal) {
  }
  return page;
 }
+function remedyMessages(value) {
+ if (Array.isArray(value)) value.forEach(remedyMessages);
+ else if (value && typeof value === "object") for (const [key, child] of Object.entries(value)) {
+  if (key === "data") continue;
+  if (key === "remedy" && child && typeof child === "object") value[key] = child.message;
+  else remedyMessages(child);
+ }
+ return value;
+}
 async function call(name, args, signal) {
  if (name === "events_wait") return (await exchange("/api/events/wait", {method: "POST", signal, headers: {"Content-Type": "application/json"}, body: JSON.stringify(args)})).json();
  const meta = {"io.oberth/observer": true, "io.modelcontextprotocol/protocolVersion": mcpProtocol, "io.modelcontextprotocol/clientInfo": {name: "oberth-web", version: document.querySelector('meta[name="oberth-ui"]').content}, "io.modelcontextprotocol/clientCapabilities": {}};
  const headers = {"Content-Type": "application/json", "MCP-Protocol-Version": mcpProtocol, "Mcp-Method": "tools/call", "Mcp-Name": name};
  const value = await (await exchange("/mcp", {method: "POST", signal, headers, body: JSON.stringify({jsonrpc: "2.0", id: ++serial, method: "tools/call", params: {name, arguments: args, _meta: meta}})})).json();
- if (value.error) throw Object.assign(new Error(), value.error.data || {reason: value.error.message}, {refused: true});
+ if (value.error) throw Object.assign(new Error(), remedyMessages(value.error.data) || {reason: value.error.message}, {refused: true});
  if (value.result.resultType !== undefined && value.result.resultType !== "complete") throw Object.assign(new Error(), {reason: copy.protocol[0], remedy: copy.protocol[1], refused: true});
- if (value.result.isError) throw Object.assign(new Error(), JSON.parse(value.result.content[0].text), {refused: true});
- return value.result.structuredContent;
+ if (value.result.isError) throw Object.assign(new Error(), remedyMessages(JSON.parse(value.result.content[0].text)), {refused: true});
+ return remedyMessages(value.result.structuredContent);
 }
 signin.querySelector("form").addEventListener("submit", event => {
  event.preventDefault(); storeValue("oberth.token", signin.querySelector("input").value); location.reload();

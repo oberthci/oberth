@@ -54,8 +54,8 @@ func TestNextAdviceRespectsActionAuthority(t *testing.T) {
 			requireCode(t, actionErr, publicerr.Forbidden)
 			before := f.store.Calls()
 			for _, got := range readNextViews(t, f, r) {
-				if !strings.HasPrefix(got.Next, "oberth log ") {
-					t.Fatalf("next=%q; forbidden prefix=%q, action=%v", got.Next, forbidden, actionErr)
+				if !strings.HasPrefix(nextTestText(got.Next), "oberth log ") {
+					t.Fatalf("next=%q; forbidden prefix=%q, action=%v", nextTestText(got.Next), forbidden, actionErr)
 				}
 			}
 			requireAdviceReadOnly(t, f, before)
@@ -78,9 +78,9 @@ func TestNextAdviceRequiresRerunnableEvenForAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("admin action refused: %v; next=%q", actionErr, got.Next)
-	if strings.HasPrefix(got.Next, "oberth run rerun ") {
-		t.Fatalf("next recommends a non-rerunnable run: %q", got.Next)
+	t.Logf("admin action refused: %v; next=%q", actionErr, nextTestText(got.Next))
+	if strings.HasPrefix(nextTestText(got.Next), "oberth run rerun ") {
+		t.Fatalf("next recommends a non-rerunnable run: %q", nextTestText(got.Next))
 	}
 }
 
@@ -185,8 +185,8 @@ func TestNextAdminResumeTracksCurrentDefault(t *testing.T) {
 	_, err = execute(t.Context(), call, err)
 	requireCode(t, err, publicerr.InvalidTransition)
 	for _, got := range readNextViewsAs(t, f, r, admin()) {
-		if strings.Contains(got.Next, "run_resume") {
-			t.Fatal("current default cannot resume, even for an administrator", got.Next)
+		if strings.Contains(nextTestText(got.Next), "run_resume") {
+			t.Fatal("current default cannot resume, even for an administrator", nextTestText(got.Next))
 		}
 	}
 }

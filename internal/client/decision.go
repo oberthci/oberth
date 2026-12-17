@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/stepmodel"
+	"reflect"
 	"time"
 )
 
@@ -119,17 +121,17 @@ func validateDecision(payload json.RawMessage, next decisionContinuation) error 
 		return failure("reply", nil)
 	}
 	target := decision
-	target.Decision, target.NextCommand = "", ""
-	if target != next.Target {
+	target.Decision, target.NextCommand = "", nil
+	if !reflect.DeepEqual(target, next.Target) {
 		return failure("reply", nil)
 	}
 	switch decision.Decision {
 	case "fresh_run":
-		if next.Action != "accept" || decision.NextCommand != "oberth run rerun "+target.RunID {
+		if next.Action != "accept" || !reflect.DeepEqual(decision.NextCommand, stepmodel.NextCall("run_rerun", map[string]any{"id": target.RunID})) {
 			return failure("reply", nil)
 		}
 	case "declined", "cancelled":
-		if decision.NextCommand != "" {
+		if decision.NextCommand != nil {
 			return failure("reply", nil)
 		}
 	default:

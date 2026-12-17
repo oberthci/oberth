@@ -52,8 +52,8 @@ func TestTerminalRetryGuidanceMatchesProducedAdvice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(view.Next, "# run_resume "+r.ID) || spy.calls != 0 {
-		t.Fatal("missing read-only retry advice", view.Next, spy.calls)
+	if !strings.Contains(nextTestText(view.Next), "# run_resume "+r.ID) || spy.calls != 0 {
+		t.Fatal("missing read-only retry advice", nextTestText(view.Next), spy.calls)
 	}
 	call, err := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: r.ID, Commit: head})
 	out, err := execute(t.Context(), call, err)
@@ -65,6 +65,6 @@ func TestTerminalRetryGuidanceMatchesProducedAdvice(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(skill), "only when the next line names run_resume") {
-		t.Fatalf("terminal retry guidance does not recognize produced offer %q", view.Next)
+		t.Fatalf("terminal retry guidance does not recognize produced offer %q", nextTestText(view.Next))
 	}
 }

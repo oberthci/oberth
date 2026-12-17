@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -107,7 +108,7 @@ func TestAfterTaskExpiredKeepsSnapshotNeeded(t *testing.T) {
 	}
 	next := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: row.ID})
 	out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, next.TaskID))
-	if !out.SnapshotNeeded || out.HoldsDrained || len(out.HeldNotices) != 1 || out.HeldNotices[0] != h {
+	if !out.SnapshotNeeded || out.HoldsDrained || len(out.HeldNotices) != 1 || !reflect.DeepEqual(out.HeldNotices[0], h) {
 		t.Fatal("expired predecessor changed the released fallback", out)
 	}
 }

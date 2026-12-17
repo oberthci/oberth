@@ -12,7 +12,7 @@ import (
 
 func TestRunNextDisplayedBeforeAccountingAcrossCLIAndMCP(t *testing.T) {
 	const next = "git push oberth HEAD # run_resume 12345678; ~3/22 steps"
-	run := map[string]any{"id": "12345678", "repo": "org/app", "ref": "refs/heads/topic", "status": "failed", "next": next, "assist_count": 2, "log_usage": map[string]any{"bytes": 123}}
+	run := map[string]any{"id": "12345678", "repo": "org/app", "ref": "refs/heads/topic", "status": "failed", "next": nextFixture(next), "assist_count": 2, "log_usage": map[string]any{"bytes": 123}}
 	requireCLINext(t, run, "git push oberth HEAD -o oberth.resume=1")
 	requireMCPNext(t, run, next)
 	data, _ := json.Marshal(map[string]any{"runs": []any{run}})

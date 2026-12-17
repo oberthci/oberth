@@ -68,7 +68,7 @@ func renderHeldPickup(out io.Writer, h model.HeldNotice) error {
 			return err
 		}
 	}
-	if err := renderNext(out, h.FirstCommand); err != nil {
+	if err := renderNext(out, firstCommandText(h.FirstCommand)); err != nil {
 		return err
 	}
 	return renderHoldResume(out, h)

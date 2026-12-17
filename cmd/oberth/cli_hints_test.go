@@ -67,7 +67,7 @@ func TestCLIHintDeliveredPromotionDoesNotRepeat(t *testing.T) {
 			if mode == "other commit" {
 				next = "oberth promote " + strings.Repeat("b", 40)
 			}
-			b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "tested-run", Status: stepmodel.RunPassed, Next: next}}}
+			b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "tested-run", Status: stepmodel.RunPassed, Next: nextFixture(next)}}}
 			app, out, diag := fixture(t, b)
 			args := []string{"promote", sha, "--repo", "origin/team/widget"}
 			if mode == "json" {
@@ -78,7 +78,7 @@ func TestCLIHintDeliveredPromotionDoesNotRepeat(t *testing.T) {
 			}
 			if mode == "json" {
 				var result apicontract.WaitResult
-				if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Run == nil || result.Run.Next != next {
+				if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Run == nil || nextStepText(result.Run.Next) != next {
 					t.Fatal("JSON changed", out.String(), err)
 				}
 				return

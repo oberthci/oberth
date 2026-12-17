@@ -772,7 +772,7 @@
     "internal/stepmodel": {
       "owner": "C4",
       "kind": "shared",
-      "contents": "Step/status/attempt/count/failure/retry values; C5 and C2 contribute by review",
+      "contents": "Step/status/attempt/count/failure/retry/advice values; C5 and C2 contribute by review",
       "consumers": [
         "C1",
         "C2",
@@ -1637,7 +1637,9 @@
       "internal/reponame"
     ],
     "internal/runtimeconfig": [],
-    "internal/publicerr": [],
+    "internal/publicerr": [
+      "internal/stepmodel"
+    ],
     "internal/admissioncontract": [
       "internal/model",
       "internal/sourcecontract",
@@ -1671,7 +1673,8 @@
     "internal/model": [
       "internal/actor",
       "internal/publicerr",
-      "internal/workflowpolicy"
+      "internal/workflowpolicy",
+      "internal/stepmodel"
     ],
     "internal/gitoid": [],
     "internal/boundedio": [],

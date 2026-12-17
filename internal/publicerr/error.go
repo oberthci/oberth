@@ -3,6 +3,8 @@ package publicerr
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // Code is the complete public refusal taxonomy. Its zero value is invalid.
@@ -41,6 +43,7 @@ type Error struct {
 	code    Code
 	details []message
 	command string
+	next    *stepmodel.NextStep
 	cause   error
 }
 
@@ -120,9 +123,9 @@ func (e *Error) MarshalJSON() ([]byte, error) {
 		Context []string `json:"context,omitempty"`
 		Code    Code     `json:"code"`
 		Reason  string   `json:"reason"`
-		Remedy  string   `json:"remedy"`
+		Remedy  any      `json:"remedy"`
 		Detail  string   `json:"detail,omitempty"`
-	}{e.ID, e.publicContext(), e.Code(), e.Reason(), e.Remedy(), e.detailText()})
+	}{e.ID, e.publicContext(), e.Code(), e.Reason(), e.remedyValue(), e.detailText()})
 }
 func unknown(cause error) *Error {
 	return &Error{code: Invariant, cause: cause}

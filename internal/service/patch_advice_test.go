@@ -111,6 +111,9 @@ func TestSavedPatchPushAdviceRequiresOwnedRecordedPatch(t *testing.T) {
 				return apicontract.RunPatch{}, nil
 			}
 			for _, v := range savedPatchViews(t, f, r, a) {
+				if mode == "sealed" && (v.Next == nil || v.Next.Name != "run_patch" || v.Next.Arguments["id"] != r.ID) {
+					t.Fatal("MCP pickup must read the patch", v.Next)
+				}
 				requireNextAdvice(t, v, want)
 			}
 		})

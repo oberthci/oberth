@@ -35,3 +35,4 @@ release association	Issue	released_in	issue_get	issue_update	issue get	issue upd
 milestone	Issue	milestone_summary milestone_summary_reason	issue_get	-	issue get	-	best-effort scoped milestone progress on activity=all; never authored
 milestone	IssueMilestoneSummary	id title short_title counts	issue_get	-	issue get	-	read-time summary scoped to the issue reader
 issue	Issue	next	issue_get	-	issue get	-	read-only holder claim advice; no renewal or authority
+guidance	NextStep	name arguments before message	issue_get	-	issue get	-	server advice and workflow context; never action authority

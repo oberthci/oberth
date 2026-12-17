@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"maps"
 	"slices"
 	"strconv"
@@ -48,9 +49,9 @@ func (v IssueWorkStatus) ValidFilter() bool {
 // Issue is the public issue record. View, Lock, Delivery and Activity are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
-	Priority IssuePriority `json:"priority"`
-	RunLive  bool          `json:"-"`
-	Next     string        `json:"next,omitempty"`
+	Priority IssuePriority       `json:"priority"`
+	RunLive  bool                `json:"-"`
+	Next     *stepmodel.NextStep `json:"next,omitempty"`
 	// ReleasedIn records the release accepted by an explicit code link.
 	ReleasedIn    string          `json:"released_in,omitempty"`
 	View          string          `json:"view,omitempty"`
@@ -93,6 +94,7 @@ type Issue struct {
 }
 
 func (v Issue) Clone() Issue {
+	v.Next = v.Next.Clone()
 	v.MilestoneSummary = copyPointer(v.MilestoneSummary)
 	if v.MilestoneSummary != nil {
 		v.MilestoneSummary.Counts = copyPointer(v.MilestoneSummary.Counts)

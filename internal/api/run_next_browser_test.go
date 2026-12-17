@@ -20,7 +20,7 @@ func TestRunNextWebHeaderUsesServerTextWithoutChangingListMessage(t *testing.T) 
  ` + source + `
  runFacts=()=>null;
  summaryLine=(text,kind)=>({text,kind});
- const run={id:'12345678',repo:'org/app',ref:'topic',status:'failed',display_reason:'test failed',next:'oberth log 12345678 test'};
+ const run={id:'12345678',repo:'org/app',ref:'topic',status:'failed',display_reason:'test failed',next:{name:'run_logs',arguments:{id:'12345678',step:'test'}}};
  process.stdout.write(JSON.stringify({header:runHeader(run,false).find(x=>x.kind==='run-notice'),list:runMessage(run)}));`
 	data, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput()
 	if err != nil {
@@ -46,7 +46,7 @@ func TestSavedPatchWebOfferAndExpiryUseWholeServerLines(t *testing.T) {
  const state=()=>null,refName=v=>v;
  ` + source + `
  runFacts=()=>null;
- const lines=['oberth run patch 12345678 #commit; push -o oberth.run=1','Saved patch has expired.','Saved patch base commit is gone.','Saved patch is unavailable.','oberth log 12345678'];
+ const lines=[{name:'run_patch',arguments:{id:'12345678'},message:'Commit the patch, then push for a full run.'},...['Saved patch has expired.','Saved patch base commit is gone.','Saved patch is unavailable.'].map(message=>({name:'run_logs',arguments:{id:'12345678'},message})),{name:'run_logs',arguments:{id:'12345678'}}];
  const result=lines.map(next=>{
  const run={id:'12345678',repo:'org/app',ref:'topic',status:'passed',display_reason:'assisted; not evidence',next};
  const line=runHeader(run,false).find(x=>x.attrs?.['data-key']==='run-next');

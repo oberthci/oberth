@@ -168,7 +168,7 @@ func requireRefusalResult(t *testing.T, result apicontract.WaitResult, h model.L
 		t.Fatal("missing refusal", result)
 	}
 	got := result.HeldNotices[0]
-	if got.RunID != h.RunID || waitHoldKey(got) != waitHoldKey(h.HeldNotice) || strings.Contains(result.Run.Next, "run resume") {
+	if got.RunID != h.RunID || waitHoldKey(got) != waitHoldKey(h.HeldNotice) || strings.Contains(nextStepText(result.Run.Next), "run resume") {
 		t.Fatal("wrong refusal identity or resume advice", result)
 	}
 }

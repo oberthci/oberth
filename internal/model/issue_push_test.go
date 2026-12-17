@@ -32,14 +32,14 @@ func TestFixBranchIssueGrammar(t *testing.T) {
 func TestClaimNextBoundsAndLiveRun(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	v := Issue{ID: math.MaxInt64, State: IssueOpen, Lock: &IssueLock{Owner: "holder", ExpiresAt: now.Add(15 * time.Minute)}}
-	if next := ClaimNext(v, "holder", now); len(next) > 40 || !strings.Contains(next, "push") {
+	if next := ClaimNext(v, "holder", now); next == nil || len(next.Message) > 40 || !strings.Contains(next.Message, "push") {
 		t.Fatal(next)
 	}
-	if next := ClaimNext(v, "other", now); next != "" {
+	if next := ClaimNext(v, "other", now); next != nil {
 		t.Fatal(next)
 	}
 	v.Lock.RunLive = true
-	if next := ClaimNext(v, "holder", now); next != "" {
+	if next := ClaimNext(v, "holder", now); next != nil {
 		t.Fatal("live run advertised expiry", next)
 	}
 }

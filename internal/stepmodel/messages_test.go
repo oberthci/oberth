@@ -1,7 +1,8 @@
-package stepmodel
+package stepmodel_test
 
 import (
 	"encoding/json"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"reflect"
 	"testing"
 
@@ -10,14 +11,14 @@ import (
 
 func TestRunAndStepKeepShortReasonsAndFullDetails(t *testing.T) {
 	const detail = "Container startup reported a detailed native message.\nPod: step-1; exit code: 17."
-	run := RunSummary{DisplayReason: "image pull failed", Detail: detail,
-		Steps: []RunStep{{Path: "main", DisplayReason: "waiting for a node", Detail: detail}}}
+	run := stepmodel.RunSummary{DisplayReason: "image pull failed", Detail: detail,
+		Steps: []stepmodel.RunStep{{Path: "main", DisplayReason: "waiting for a node", Detail: detail}}}
 	steptest.AssertReasons(t, run.DisplayReason, run.Steps[0].DisplayReason)
 	raw, err := json.Marshal(run)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var decoded RunSummary
+	var decoded stepmodel.RunSummary
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +45,7 @@ func TestRunAndStepKeepShortReasonsAndFullDetails(t *testing.T) {
 }
 
 func TestEmptyDetailsAreOmitted(t *testing.T) {
-	for _, value := range []any{RunSummary{}, RunStep{}} {
+	for _, value := range []any{stepmodel.RunSummary{}, stepmodel.RunStep{}} {
 		raw, err := json.Marshal(value)
 		if err != nil {
 			t.Fatal(err)

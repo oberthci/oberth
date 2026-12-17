@@ -75,7 +75,8 @@ func walkRepairRecipes(t *testing.T, registry *api.Registry, who apicontract.Cal
 		}
 		walked[example[0]] = true
 	}
-	for _, name := range []string{"run_hold_list", "run_resume", "run_hold_release"} {
+	// Pickup is supplied by the returned first_command, rather than a recipe.
+	for _, name := range []string{"run_resume", "run_hold_release"} {
 		if !walked[name] {
 			t.Fatal("repair recipe disappeared", name)
 		}

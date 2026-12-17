@@ -17,7 +17,7 @@ func TestCLIInteractionRunNextAnswersWithoutTerminal(t *testing.T) {
 		t.Fatal(code, diagnostic.String())
 	}
 	var got apicontract.RunDecision
-	if json.Unmarshal(out.Bytes(), &got) != nil || got.Decision != "fresh_run" || got.NextCommand != "oberth run rerun "+strings.Repeat("a", 32) || diagnostic.Len() != 0 {
+	if json.Unmarshal(out.Bytes(), &got) != nil || got.Decision != "fresh_run" || nextStepText(got.NextCommand) != "oberth run rerun "+strings.Repeat("a", 32) || diagnostic.Len() != 0 {
 		t.Fatal(out.String(), diagnostic.String())
 	}
 	h := b.RunNext.Handler.(*fake.Handler[apicontract.RunNextArgs, apicontract.RunDecision])

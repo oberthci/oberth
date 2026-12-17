@@ -9,9 +9,8 @@ A step that fails without a code fault should carry an Argo retryStrategy; a nat
 the run unassisted.
 
 open_by: unopened end; seconds_after_open: pickup budget. Read first_command.
-MCP Tasks: after_task. Blocking MCP: `run_wait {"id":"11111111","until":"held"}`.
-run_hold_list for current availability and ended history:
-`run_hold_list {"id":"11111111"}`: actionable/detail/remedy; blocked holds may show.
+MCP Tasks: after_task.
+Holds carry current availability: actionable/detail/remedy; blocked holds may show.
 Page hold_ends by hold_end_cursor; hold_ends_unavailable means unknown.
 Failed lookup is not empty. Use names exactly as listed. Held waits defer brief resume blocks.
 Exec skips sibling waits.

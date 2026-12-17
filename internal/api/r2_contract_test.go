@@ -39,12 +39,12 @@ func TestServerSkillTeachesPushWaitLogsFixPromoteRelease(t *testing.T) {
 		"Observe R2's exact receipt.", "Carried caches/effects are not fresh evidence.",
 		"parked and creates no run", "-o oberth.run=1", "keep exactly one standing watch per session",
 		"Start the next watch only from returned next_after_id", "all retained notices",
-		"Partial pages are never drained", "read `run_get",
+		"Partial pages are never drained", "read `run_get", "Follow the server's next line",
 		"run_rerun once per code change", "then stop and tell the person", "none: read run_logs",
 		"retry_hint.detail", "if the logs show a code fault", "show the reason, detail and log lines to the person and stop",
 		"If cancelled, show who cancelled and stop without fixing code or rerunning",
 		"wait (with after), retry_publication, or an unknown hint", "do not take an automatic action",
-		"run_hold_list for current availability", "Exec may fix eligible held branch runs", "last hold before final resume",
+		"Holds carry current availability", "Exec may fix eligible held branch runs", "last hold before final resume",
 		"Use a passed unassisted run for the exact commit.", "keep run observers independent",
 		"the server's resume advice",
 		"only for the latest non-default branch failure with resume available and push allowed; otherwise",
@@ -168,10 +168,7 @@ func TestEntrySkillTeachesBlockingHoldLoop(t *testing.T) {
 	f := setup(t, nil)
 	text := readSkillText(t, f, skillManifest(t, f).URI)
 	for _, phrase := range []string{
-		"If run_wait blocks",
-		"`run_wait {\"id\":\"11111111\",\"until\":\"held\"}`",
 		"Handle holds, resume, then wait with until=held again until terminal.",
-		"At terminal read `run_get {\"id\":\"11111111\"}` once; reuse it.",
 		"Background Tasks:",
 		"keep exactly one standing watch per session",
 		`"timeout_s":86400`,
@@ -201,8 +198,8 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 		}
 	}
 	repair := readSkillText(t, f, strings.TrimSuffix(uri, "SKILL.md")+"references/fix-resume.md")
-	if !strings.Contains(repair, "Blocking MCP: `run_wait {\"id\":\"11111111\",\"until\":\"held\"}`") {
-		t.Fatal("held repair omits blocking MCP form")
+	if !strings.Contains(repair, "Read first_command.") {
+		t.Fatal("held repair must follow returned pickup advice")
 	}
 	if !strings.Contains(strings.Join(strings.Fields(repair), " "), "Resolve uncertain resume by exact generation/operation receipt.") {
 		t.Fatal("uncertain resume receipt rule missing")
