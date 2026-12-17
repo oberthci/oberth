@@ -342,10 +342,13 @@ upgrade/reopen durability, rollback, constraints, end events and reason statisti
 
 ### Schema 29 event advice
 
-The 28-to-29 migration removes expired string `next_command` advice from event
+The 28-to-29 migration removes obsolete string `next_command` advice from event
 envelopes and string `first_command` advice from `run.held` and `run.hold_ended`
-payloads. It preserves current object advice, authored data, hold evidence, event
-IDs and audit records. The numbered migration and schema advance commit together;
+payloads. Releases v0.30.61 through v0.30.65 wrote string advice on `run.held`;
+v0.30.62 and v0.30.63 also wrote an empty `first_command` on `run.hold_ended`.
+That empty string caused the hold-statistics decode failure; v0.30.64 and
+v0.30.65 omitted it. The migration preserves object advice, authored data, hold
+evidence, event IDs and audit records. The numbered migration and schema advance commit together;
 readers accept only the current advice shape. Hold statistics report undecodable
 records as format failures, reserving integrity and recovery advice for database
 integrity failures. `TestEventAdviceMigrationPreservesFacts`,

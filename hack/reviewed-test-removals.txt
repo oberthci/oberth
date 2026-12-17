@@ -1,4 +1,6 @@
 # Reviewed removals: exact test name # review and reason. No patterns.
+go:internal/api:TestMCPAdviceFormatRefusesBeforeDispatch # REL86FIX F1 explicitly removes the request gate and this refusal test; TestBridgeRecordedHostFrameListsAndCallsTools pins the recorded host path.
+go:internal/api:TestPreviousReleaseCLIAdviceNamesVersionFloor # REL86FIX F2 removes the incorrect floor; TestPreviousReleaseCLIReadsStructuredAdvice checks actual pinned v0.30.66 CLI behavior for run list, run get and events wait.
 go:cmd/oberth:TestSourceFirstPageWaitsForDeliveryWithinBound # LOGTAIL3 owner request: remove the first-page fill timer; TestRunningTailReadsRealEnd pins real EOF and delayed finite reads.
 # UI48 B8 dispositions reviewed against a65ecb63; retained controls cover current rules.
 webui:issue-all-controls.mjs:control:selected-row # UI49 review: The old href-only selected-row navigation was replaced by click toggling and multi-selection; current toggle controls pin it.

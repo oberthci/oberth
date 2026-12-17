@@ -21,13 +21,15 @@ import (
 	"k8s.io/utils/clock"
 )
 
+const recordedHostMetadata = `{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"example-host","version":"2.1.352"},"io.modelcontextprotocol/clientCapabilities":{"extensions":{"io.modelcontextprotocol/tasks":{}}}}`
+
 func previousReleaseClient(t *testing.T, ctx context.Context) string {
 	t.Helper()
 	command := exec.CommandContext(ctx, "python3", "-I", "../../hack/tools/go_tool.py", "previous-client")
 	command.Stderr = os.Stderr
 	program, err := command.Output()
 	if err != nil {
-		t.Fatal("pinned previous client is required", err)
+		t.Fatal("cannot resolve pinned previous client", err)
 	}
 	binary := strings.TrimSpace(string(program))
 	pin, err := os.ReadFile("../../.oberth/pins/previous-client.json")
@@ -60,13 +62,23 @@ func TestPreviousReleaseBridgeDisplaysProtocolFloor(t *testing.T) {
 	server := httptest.NewTLSServer(f.server.Handler())
 	defer server.Close()
 	exchange := previousBridge(t, ctx, binary, server)
+	checkRecordedHostTools(t, exchange, run)
+	checkPreviousHoldNotice(t, exchange, run, notice)
+}
+
+func checkRecordedHostTools(t *testing.T, exchange previousExchange, run stepmodel.RunSummary) {
+	t.Helper()
 	var discovery struct{ SupportedVersions []string }
 	exchange("server/discover", nil, &discovery)
 	if !slices.Contains(discovery.SupportedVersions, apicontract.ProtocolVersion) {
 		t.Fatal("previous client cannot discover protocol floor", discovery)
 	}
+	var listed struct{ Tools []struct{ Name string } }
+	exchange("tools/list", nil, &listed)
+	if !slices.ContainsFunc(listed.Tools, func(tool struct{ Name string }) bool { return tool.Name == "run_list" }) {
+		t.Fatal("recorded host cannot list run_list", listed)
+	}
 	checkPreviousRunPage(t, exchange, run)
-	checkPreviousHoldNotice(t, exchange, run, notice)
 }
 
 type previousExchange func(string, map[string]any, any)
@@ -124,9 +136,9 @@ func previousProtocol(t *testing.T, encode *json.Encoder, decode *json.Decoder) 
 		if params == nil {
 			params = map[string]any{}
 		}
-		meta := apicontract.ClientMetadata()
-		meta[apicontract.ClientCapabilitiesMeta] = json.RawMessage(`{"extensions":{"io.modelcontextprotocol/tasks":{}}}`)
-		params["_meta"] = meta
+		// Recorded modern-host metadata, with only the client name anonymized.
+		// Keep it independent of ClientMetadata: the host sends no Oberth marker.
+		params["_meta"] = json.RawMessage(recordedHostMetadata)
 		if err := encode.Encode(map[string]any{"jsonrpc": "2.0", "id": sequence, "method": method, "params": params}); err != nil {
 			t.Fatal(err)
 		}
@@ -220,7 +232,7 @@ func checkPreviousResultType(t *testing.T, params map[string]any, raw json.RawMe
 	}
 }
 
-func TestPreviousReleaseCLIAdviceNamesVersionFloor(t *testing.T) {
+func TestPreviousReleaseCLIReadsStructuredAdvice(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
 	binary := previousReleaseClient(t, ctx)
@@ -234,13 +246,20 @@ func TestPreviousReleaseCLIAdviceNamesVersionFloor(t *testing.T) {
 	server := httptest.NewTLSServer(f.server.Handler())
 	defer server.Close()
 	base := previousProfile(t, server)
-	for _, args := range [][]string{{"run", "list"}, {"run", "get", run.ID}, {"events", "wait", "--timeout-s=1"}} {
-		t.Run(strings.Join(args, "/"), func(t *testing.T) {
-			command := exec.CommandContext(ctx, binary, args...)
+	for _, row := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"run", "list"}, "running"},
+		{[]string{"run", "get", run.ID}, "next: oberth run wait " + run.ID},
+		{[]string{"events", "wait", "--timeout-s=1"}, `next: run_wait {"id":"` + run.ID + `"}`},
+	} {
+		t.Run(strings.Join(row.args, "/"), func(t *testing.T) {
+			command := exec.CommandContext(ctx, binary, row.args...)
 			command.Env = []string{"HOME=" + base, "XDG_CONFIG_HOME=" + base, "OBERTH_PROFILE=previous"}
 			output, err := command.CombinedOutput()
-			if err == nil || !strings.Contains(string(output), "Oberth v0.30.66 client is required.") || !strings.Contains(strings.Join(strings.Fields(string(output)), " "), "client matching the server release") {
-				t.Fatal("previous client lost advice version floor", string(output), err)
+			if err != nil || !strings.Contains(string(output), run.ID) || !strings.Contains(string(output), row.want) {
+				t.Fatal("previous client cannot read structured advice", string(output), err)
 			}
 		})
 	}
