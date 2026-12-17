@@ -13,53 +13,69 @@ import (
 // A response map can choose an advice key. Inventory every map whose values
 // can have the call shape; a new one needs an explicit projection decision.
 func TestAdviceResponseMapInventory(t *testing.T) {
+	roots := []reflect.Type{}
+	for _, d := range append(apicontract.Definitions(apicontract.Bindings{}), apicontract.ViewDefinitions(apicontract.Views{})...) {
+		roots = append(roots, d.ResultType)
+	}
+	got := adviceResponseMaps(roots...)
+	// Arguments belong to an already recognized call and are never projected recursively.
+	want := []string{"stepmodel.NextStep.Arguments"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("response maps need an advice projection decision: got %q; want %q", got, want)
+	}
+}
+
+func adviceResponseMaps(roots ...reflect.Type) []string {
 	seen := map[reflect.Type]bool{}
-	maps := []string{}
-	var visit func(reflect.Type)
-	visit = func(typ reflect.Type) {
-		if typ == nil || seen[typ] {
+	maps := map[string]bool{}
+	var visit func(reflect.Type, string)
+	visit = func(typ reflect.Type, path string) {
+		typ = responseValueType(typ)
+		if typ.Kind() == reflect.Map && typ.Key().Kind() == reflect.String && adviceMapValue(typ.Elem()) {
+			maps[path] = true
+		}
+		if seen[typ] {
 			return
 		}
 		seen[typ] = true
 		switch typ.Kind() {
-		case reflect.Pointer, reflect.Array, reflect.Slice:
-			visit(typ.Elem())
-		case reflect.Map:
-			visit(typ.Elem())
+		case reflect.Map, reflect.Array, reflect.Slice:
+			visit(typ.Elem(), path+"[]")
 		case reflect.Struct:
 			for _, f := range responseJSONFields(typ) {
-				if f.Type.Kind() == reflect.Map && f.Type.Key().Kind() == reflect.String && adviceMapValue(f.Type.Elem()) {
-					maps = append(maps, typ.String()+"."+f.Name)
-				}
-				visit(f.Type)
+				visit(f.Type, typ.String()+"."+f.Name)
 			}
 		}
 	}
-	for _, d := range append(apicontract.Definitions(apicontract.Bindings{}), apicontract.ViewDefinitions(apicontract.Views{})...) {
-		visit(d.ResultType)
+	for _, typ := range roots {
+		visit(typ, typ.String())
 	}
-	slices.Sort(maps)
-	// Arguments belong to an already recognized call and are never projected recursively.
-	want := []string{"stepmodel.NextStep.Arguments"}
-	if !reflect.DeepEqual(maps, want) {
-		t.Fatalf("response maps need an advice projection decision: got %q; want %q", maps, want)
+	out := []string{}
+	for path := range maps {
+		out = append(out, path)
 	}
+	slices.Sort(out)
+	return out
+}
+
+func responseValueType(typ reflect.Type) reflect.Type {
+	for typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
+	return typ
 }
 
 func adviceMapValue(typ reflect.Type) bool {
+	typ = responseValueType(typ)
 	if typ == reflect.TypeFor[json.RawMessage]() {
 		return true
-	}
-	for typ.Kind() == reflect.Pointer {
-		typ = typ.Elem()
 	}
 	switch typ.Kind() {
 	case reflect.Map, reflect.Interface:
 		return true
 	case reflect.Struct:
 		fields := map[string]bool{}
-		for i := 0; i < typ.NumField(); i++ {
-			f := typ.Field(i)
+		for _, f := range responseJSONFields(typ) {
 			name := strings.Split(f.Tag.Get("json"), ",")[0]
 			if name == "" {
 				name = f.Name
@@ -88,11 +104,26 @@ func TestAdviceMapInventoryDetectsFutureCallValues(t *testing.T) {
 
 func responseJSONFields(typ reflect.Type) []reflect.StructField {
 	fields := []reflect.StructField{}
-	for i := 0; i < typ.NumField(); i++ {
-		f := typ.Field(i)
+	for _, f := range reflect.VisibleFields(typ) {
 		if f.PkgPath == "" && strings.Split(f.Tag.Get("json"), ",")[0] != "-" {
 			fields = append(fields, f)
 		}
 	}
 	return fields
+}
+
+func TestAdviceMapInventoryDetectsFutureResponseLocations(t *testing.T) {
+	type call struct {
+		Name      string            `json:"name"`
+		Arguments map[string]string `json:"arguments"`
+	}
+	type embedded struct{ call }
+	type response struct {
+		Future *map[string]embedded `json:"future"`
+	}
+	for _, typ := range []reflect.Type{reflect.TypeFor[map[string]call](), reflect.TypeFor[*map[string]call](), reflect.TypeFor[map[string]embedded](), reflect.TypeFor[response]()} {
+		if len(adviceResponseMaps(typ)) == 0 {
+			t.Fatal("guard missed future response map", typ)
+		}
+	}
 }
