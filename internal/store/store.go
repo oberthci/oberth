@@ -17,7 +17,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/stateport"
-	_ "modernc.org/sqlite" // Registers the embedded database driver.
+	"modernc.org/sqlite"
 )
 
 // Options is copied at construction; Clock is required for durable timestamps.
@@ -207,7 +207,13 @@ func configuration(path string, o Options) (string, Options, error) {
 	if o.BusyTimeout < 0 {
 		return "", o, refuse(invalid, nil)
 	}
-	return path, o, nil
+	// FULL still syncs every commit, including the metadata needed to recover
+	// it. Avoid flushing timestamps where the native VFS supports data sync.
+	_, err = sqlite.Fdatasync(true)
+	if errors.Is(err, sqlite.ErrFdatasyncUnavailable) {
+		return path, o, nil
+	}
+	return path, o, databaseError(err)
 }
 
 func pool(path, mode string, o Options, size int) *sql.DB {
