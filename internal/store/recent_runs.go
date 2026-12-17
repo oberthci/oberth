@@ -11,10 +11,11 @@ import (
 
 // recentRunsQuery walks the run_ref index once per named repository and branch and
 // stops after its newest runs, so the read costs the same however long a
-// history is. Rows come oldest first within each repository.
+// history is. CROSS JOIN keeps this order after ANALYZE. Rows come oldest
+// first within each repository.
 const recentRunsQuery = `SELECT repositories.canonical,runs.id,runs.status,runs.ref,json_extract(runs.summary,'$.created_at'),runs.origin,` + runDisplayReasonQuery + `
-FROM json_each(?) AS selection JOIN repositories ON repositories.canonical=selection.key
-JOIN runs ON runs.sequence IN(SELECT recent.sequence FROM runs AS recent
+FROM json_each(?) AS selection CROSS JOIN repositories ON repositories.canonical=selection.key
+CROSS JOIN runs ON runs.sequence IN(SELECT recent.sequence FROM runs AS recent
 WHERE recent.repo_id=repositories.id AND recent.ref=json_extract(selection.value,'$.Ref') AND recent.sequence<=json_extract(selection.value,'$.Through') ORDER BY recent.sequence DESC LIMIT ?)`
 
 // Derive pass qualification from the admitted plan, including finished runs
