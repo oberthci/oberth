@@ -118,10 +118,17 @@ func (n *egressNetwork) contains(raw string) bool {
 	prefixes := []string{"169.254.0.0/16", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fe80::/10", "fc00::/7"}
 	prefixes = append(prefixes, n.IPv4Except...)
 	prefixes = append(prefixes, n.IPv6Except...)
+	if egressPrefixesContain(prefixes, address) {
+		n.IPv6 = n.IPv6 || address.Is6()
+		return true
+	}
+	return false
+}
+
+func egressPrefixesContain(prefixes []string, address netip.Addr) bool {
 	for _, raw := range prefixes {
 		prefix, err := netip.ParsePrefix(raw)
 		if err == nil && prefix.Contains(address) {
-			n.IPv6 = n.IPv6 || address.Is6()
 			return true
 		}
 	}

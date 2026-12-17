@@ -232,7 +232,7 @@ func (s *Service) renewalRecord(ctx context.Context, c apicontract.Caller, key s
 		return record, err
 	}
 	if !found {
-		return record, publicerr.New(publicerr.Forbidden, "This certificate has no renewal record.", "Ask an administrator to reissue it with uplink_cert.", nil)
+		return record, publicerr.New(publicerr.Forbidden, "This certificate has no renewal record.", "Ask an administrator to run oberth uplink cert --identity <identity> --fingerprint <fingerprint> --csr '<csr>'.", nil)
 	}
 	if c.CertificateDigest == "" || record.Certificate != "" && record.Certificate != c.CertificateDigest {
 		return record, staleRenewal()

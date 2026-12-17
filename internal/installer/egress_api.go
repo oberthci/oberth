@@ -7,6 +7,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 )
 
 func (e *Engine) apiDestinations(ctx context.Context, network *egressNetwork) error {
@@ -17,7 +18,11 @@ func (e *Engine) apiDestinations(ctx context.Context, network *egressNetwork) er
 	if err = network.apiService(service); err != nil {
 		return err
 	}
-	slices, err := e.Cluster.Client.DiscoveryV1().EndpointSlices("default").List(ctx, metav1.ListOptions{LabelSelector: "kubernetes.io/service-name=kubernetes"})
+	return apiEndpoints(ctx, e.Cluster.Client, network)
+}
+
+func apiEndpoints(ctx context.Context, client kubernetes.Interface, network *egressNetwork) error {
+	slices, err := client.DiscoveryV1().EndpointSlices("default").List(ctx, metav1.ListOptions{LabelSelector: "kubernetes.io/service-name=kubernetes"})
 	if err != nil {
 		return networkProblem()
 	}
@@ -30,7 +35,7 @@ func (e *Engine) apiDestinations(ctx context.Context, network *egressNetwork) er
 		count += added
 	}
 	if count == 0 {
-		return e.coreAPIEndpoints(ctx, network)
+		return coreAPIEndpoints(ctx, client, network)
 	}
 	return nil
 }
@@ -74,8 +79,8 @@ func (n *egressNetwork) apiSlice(slice discoveryv1.EndpointSlice) (int, error) {
 }
 
 // Older clusters may expose the built-in API only through the core Endpoints API.
-func (e *Engine) coreAPIEndpoints(ctx context.Context, network *egressNetwork) error {
-	endpoints, err := e.Cluster.Client.CoreV1().Endpoints("default").Get(ctx, "kubernetes", metav1.GetOptions{})
+func coreAPIEndpoints(ctx context.Context, client kubernetes.Interface, network *egressNetwork) error {
+	endpoints, err := client.CoreV1().Endpoints("default").Get(ctx, "kubernetes", metav1.GetOptions{})
 	if err != nil {
 		return networkProblem()
 	}

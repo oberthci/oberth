@@ -178,7 +178,8 @@ func TestRenewalWithoutRecordNeedsReissue(t *testing.T) {
 	issued := len(p.issuer.Identities)
 	_, err = p.f.s.PrepareClientRenew(t.Context(), lane.caller(t), apicontract.ClientRenewArgs{CSR: csr})
 	requireCode(t, err, publicerr.Forbidden)
-	if publicerr.Classify(err).Reason() != "This certificate has no renewal record." || len(p.issuer.Identities) != issued {
+	if publicerr.Classify(err).Reason() != "This certificate has no renewal record." ||
+		publicerr.Classify(err).Remedy() != "Ask an administrator to run oberth uplink cert --identity <identity> --fingerprint <fingerprint> --csr '<csr>'." || len(p.issuer.Identities) != issued {
 		t.Fatal("record-less renewal was not refused before issuing", err)
 	}
 	call, err := p.f.s.PrepareUplinkCert(t.Context(), adminCaller(), apicontract.UplinkCertArgs{Identity: who.Identity, Fingerprint: who.Fingerprint, CSR: csr, TTL: "720h"})

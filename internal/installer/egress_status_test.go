@@ -65,8 +65,13 @@ func assertEgressDrift(t *testing.T, client *fake.Clientset, namespace string, w
 
 func egressStatusCluster(t *testing.T, internet bool) (*fake.Clientset, *networking.NetworkPolicy, *discovery.EndpointSlice, *core.Node) {
 	t.Helper()
+	return egressStatusClusterAllowed(t, internet, nil)
+}
+
+func egressStatusClusterAllowed(t *testing.T, internet bool, allow []any) (*fake.Clientset, *networking.NetworkPolicy, *discovery.EndpointSlice, *core.Node) {
+	t.Helper()
 	values := networkValues(true)
-	values["policies"] = map[string]any{"internet": internet}
+	values["policies"] = map[string]any{"internet": internet, "allow": allow}
 	values["egressNetwork"] = map[string]any{
 		"ipv6":       true,
 		"apiServers": []any{map[string]any{"cidr": "203.0.113.10/32", "port": 6443}, map[string]any{"cidr": "2001:db8::10/128", "port": 6443}},
@@ -188,7 +193,7 @@ func TestEgressStatusRBACIsReadOnlyAndScoped(t *testing.T) {
 			continue
 		}
 		want = rbac.PolicyRule{APIGroups: []string{"discovery.k8s.io"}, Resources: []string{"endpointslices"}, Verbs: []string{"list"}}
-		if !reflect.DeepEqual(role.Rules, []rbac.PolicyRule{want}) {
+		if !reflect.DeepEqual(role.Rules, []rbac.PolicyRule{want, {APIGroups: []string{""}, Resources: []string{"endpoints"}, ResourceNames: []string{"kubernetes"}, Verbs: []string{"get"}}}) {
 			t.Fatal("excessive API inventory authority", role)
 		}
 		var binding rbac.RoleBinding
