@@ -36,7 +36,7 @@ func (s *Store) CreateIssue(ctx context.Context, action stateport.Action, issue 
 	issue.CreatedAt = s.options.Clock().UTC()
 	issue.UpdatedAt = issue.CreatedAt
 	err = s.change(ctx, mutation{action.Actor, "issue.create", "issue", "", issue.Title}, func(tx *sql.Tx) error {
-		if err := requireMilestoneAccess(ctx, tx, action, issue.Milestone); err != nil {
+		if err := requireMilestoneAccess(ctx, tx, action, issue.Milestones); err != nil {
 			return err
 		}
 		if err := checkIssueMilestone(ctx, tx, issue); err != nil {
@@ -52,15 +52,18 @@ func (s *Store) CreateIssue(ctx context.Context, action stateport.Action, issue 
 }
 
 func readIssue(ctx context.Context, tx *sql.Tx, id int64) (model.Issue, error) {
-	var body string
+	var body, memberships string
 	var lease sql.NullString
 	var released bool
-	if err := tx.QueryRowContext(ctx, `SELECT i.value,l.value,coalesce(l.released,0) FROM issues i LEFT JOIN issue_leases l ON l.issue_id=i.id WHERE i.id=?`, id).Scan(&body, &lease, &released); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT i.value,l.value,coalesce(l.released,0),`+issueMembershipJSON+` FROM issues i LEFT JOIN issue_leases l ON l.issue_id=i.id WHERE i.id=?`, id).Scan(&body, &lease, &released, &memberships); err != nil {
 		return model.Issue{}, databaseError(err)
 	}
 	var issue model.Issue
 	if err := json.Unmarshal([]byte(body), &issue); err != nil {
 		return issue, refuse(corrupt, err)
+	}
+	if err := decodeMemberships(memberships, &issue); err != nil {
+		return issue, err
 	}
 	err := decodeIssueLease(&issue, lease, released)
 	return issue, err
@@ -81,12 +84,15 @@ func (s *Store) saveAuthoredIssue(ctx context.Context, tx *sql.Tx, issue *model.
 func (s *Store) saveIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, insert bool) error {
 	issue.Priority = issue.Priority.Default()
 	query := `UPDATE issues SET revision=?,upstream=?,repo=?,state=?,value=?,priority=? WHERE id=?`
-	args := []any{issue.Revision, issue.Upstream, issue.Repo, issue.State, encode(issue.Content()), issue.Priority, issue.ID}
+	args := []any{issue.Revision, issue.Upstream, issue.Repo, issue.State, encodeStoredIssue(issue.Content()), issue.Priority, issue.ID}
 	if insert {
 		query = `INSERT INTO issues(revision,upstream,repo,state,value,priority,id) VALUES(?,?,?,?,?,?,?)`
 	}
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return databaseError(err)
+	}
+	if err := saveMemberships(ctx, tx, *issue); err != nil {
+		return err
 	}
 	s.noteIssueWrite(issue.ID)
 	s.noteChange(stateport.Change{Repository: issue.Repo, Upstream: issue.Upstream})
@@ -134,7 +140,7 @@ func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (mo
 	}
 	before := encode(issue)
 	graphChanged := patch.ChangesMilestone(issue)
-	if err := requireMilestoneAccess(ctx, tx, action, patch.Milestone); err != nil {
+	if err := requireMilestoneAccess(ctx, tx, action, patch.AddedMilestones()); err != nil {
 		return issue, err
 	}
 	issue, err = patch.ApplyWorkspace(applyIssuePatch(issue, patch))

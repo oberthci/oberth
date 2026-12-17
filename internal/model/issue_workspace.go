@@ -69,8 +69,17 @@ func (v IssuePatch) validateWorkspace() error {
 	if v.ShortTitle != nil {
 		errs = append(errs, ValidateIssueShortTitle(*v.ShortTitle))
 	}
-	if v.Milestone != nil && *v.Milestone < 0 {
-		errs = append(errs, workspaceInvalid("invalid milestone ID", "Use a positive ID, or zero to clear."))
+	for _, ids := range [][]int64{v.Milestones, v.AddMilestones, v.RemoveMilestones} {
+		_, err := NormalizeMilestones(ids)
+		errs = append(errs, err)
+	}
+	if v.Milestones != nil && (v.AddMilestones != nil || v.RemoveMilestones != nil) {
+		errs = append(errs, workspaceInvalid("conflicting milestone edits", "Replace milestones or add/remove memberships."))
+	}
+	for _, id := range v.AddMilestones {
+		if slices.Contains(v.RemoveMilestones, id) {
+			errs = append(errs, workspaceInvalid("conflicting milestone edits", "Add or remove each milestone, not both."))
+		}
 	}
 	if v.Due != nil {
 		errs = append(errs, issueDue(*v.Due))
@@ -78,8 +87,8 @@ func (v IssuePatch) validateWorkspace() error {
 	return errors.Join(errs...)
 }
 
-// ApplyWorkspace replaces labels; zero clears the milestone.
-// Omitted or null inputs preserve the current value; an empty label set clears it.
+// ApplyWorkspace replaces labels and memberships; empty sets clear them.
+// Omitted or null inputs preserve the current value.
 func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	if err := v.validateWorkspace(); err != nil {
 		return issue, err
@@ -92,12 +101,11 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	if v.Labels != nil {
 		issue.Labels = v.Labels
 	}
-	if v.Milestone != nil {
-		issue.Milestone = copyPointer(v.Milestone)
-		if *v.Milestone == 0 {
-			issue.Milestone = nil
-		}
+	if v.Milestones != nil {
+		issue.Milestones = slices.Clone(v.Milestones)
 	}
+	issue.Milestones = append(slices.Clone(issue.Milestones), v.AddMilestones...)
+	issue.Milestones = slices.DeleteFunc(issue.Milestones, func(id int64) bool { return slices.Contains(v.RemoveMilestones, id) })
 	if v.Due != nil {
 		if issue.Kind != IssueMilestone {
 			return issue, workspaceInvalid("due requires a milestone", "Set due only on milestones.")
@@ -168,8 +176,10 @@ func (v Issue) NormalizeWorkspace() (Issue, error) {
 	if v.WorkStatus == IssueWaiting {
 		errs = append(errs, (IssuePatch{WorkStatus: &v.WorkStatus, WaitingReason: &v.WaitingReason}).ValidateWaiting())
 	}
-	if v.Milestone != nil && *v.Milestone <= 0 {
-		errs = append(errs, workspaceInvalid("invalid milestone ID", "Use a positive milestone ID."))
+	v.Milestones, err = NormalizeMilestones(v.Milestones)
+	errs = append(errs, err)
+	if v.Kind == IssueMilestone && len(v.Milestones) > 1 {
+		errs = append(errs, workspaceInvalid("milestone has multiple parents", "Choose at most one parent milestone."))
 	}
 	if v.Due != "" && v.Kind != IssueMilestone {
 		errs = append(errs, workspaceInvalid("due requires a milestone", "Set due only on milestones."))
@@ -221,9 +231,9 @@ func (v Issue) ValidateMilestoneLink(parent Issue, hasMilestones bool) error {
 		return workspaceInvalid("target is not a milestone", "Choose an issue of kind milestone.")
 	case v.ID == parent.ID:
 		return workspaceInvalid("milestone cannot link to itself", "Choose a different milestone.")
-	case parent.Milestone != nil && *parent.Milestone == v.ID:
+	case slices.Contains(parent.Milestones, v.ID):
 		return workspaceInvalid("milestone cycle", "Remove the existing parent link first.")
-	case v.Kind == IssueMilestone && (parent.Milestone != nil || hasMilestones):
+	case v.Kind == IssueMilestone && (len(parent.Milestones) > 0 || hasMilestones):
 		return workspaceInvalid("milestones nest one level deep", "Use a root milestone as the parent.")
 	case !slices.Contains([]string{"", "global", v.Upstream}, parent.Upstream):
 		return workspaceInvalid("milestone scope mismatch", "Choose the same upstream or global.")
@@ -233,14 +243,34 @@ func (v Issue) ValidateMilestoneLink(parent Issue, hasMilestones bool) error {
 
 // ChangesMilestone reports whether an edit changes the graph's link or scope.
 func (v IssuePatch) ChangesMilestone(issue Issue) bool {
-	current := int64(0)
-	if issue.Milestone != nil {
-		current = *issue.Milestone
-	}
-	return v.Milestone != nil && *v.Milestone != current || v.Upstream != nil && *v.Upstream != issue.Upstream
+	next, err := v.ApplyWorkspace(issue)
+	return err != nil || !slices.Equal(next.Milestones, issue.Milestones) || next.Upstream != issue.Upstream
 }
 
 // IncludesKind keeps milestones out of ordinary issue lists and counts.
 func (v IssueFilter) IncludesKind(kind IssueKind) bool {
 	return v.Kind == "" && kind != IssueMilestone || v.Kind == kind
+}
+
+// NormalizeMilestones returns a stable set for replacement and atomic edits.
+func NormalizeMilestones(ids []int64) ([]int64, error) {
+	if len(ids) > 4096 {
+		return nil, workspaceInvalid("too many milestones", "Use at most 4096 milestone IDs.")
+	}
+	out := slices.Clone(ids)
+	for _, id := range out {
+		if id <= 0 {
+			return nil, workspaceInvalid("invalid milestone ID", "Use positive milestone IDs.")
+		}
+	}
+	slices.Sort(out)
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return slices.Compact(out), nil
+}
+
+// AddedMilestones are the links whose targets require write authority.
+func (v IssuePatch) AddedMilestones() []int64 {
+	return append(slices.Clone(v.Milestones), v.AddMilestones...)
 }

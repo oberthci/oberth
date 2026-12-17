@@ -74,7 +74,7 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 }
 
 func validIssueListSelectors(q model.IssueFilter) bool {
-	return q.ValidatePriority() == nil && model.ValidIssueView(q.View) && q.ValidMilestones() && q.Limit >= 1 && q.Before >= 0 && q.After >= 0 && (q.Before == 0 || q.After == 0)
+	return q.ValidatePriority() == nil && model.ValidIssueView(q.View) && q.ValidMilestonePaging() && q.ValidMilestones() && q.Limit >= 1 && q.Before >= 0 && q.After >= 0 && (q.Before == 0 || q.After == 0)
 }
 
 // issuePage pages an issue set as the store does: newest first, one cursor,
@@ -160,20 +160,12 @@ func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueSco
 		}
 		v.View = v.WorkspaceView(now)
 		countIssue(&out.Counts, v)
-		if v.Milestone == nil {
+		if len(v.Milestones) == 0 {
 			countIssue(&out.Unassigned, v)
 		}
 		m.countMilestoneProgress(out, v)
 	}
-	slices.SortFunc(out.Milestones, func(a, b model.MilestoneProgress) int {
-		if a.ID > b.ID {
-			return -1
-		}
-		if a.ID < b.ID {
-			return 1
-		}
-		return 0
-	})
+	out.PageMilestones(q)
 	return out
 }
 
@@ -213,7 +205,7 @@ func (m *runMemory) workspaceMilestones(scope stateport.IssueScope, id int64) []
 		}
 		if v.Kind == model.IssueMilestone {
 			selected := m.issues[id]
-			if id > 0 && v.ID != id && (selected.Milestone == nil || v.ID != *selected.Milestone) {
+			if id > 0 && v.ID != id && !slices.Contains(selected.Milestones, v.ID) {
 				continue
 			}
 			v = v.Clone()

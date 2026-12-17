@@ -9,7 +9,7 @@ type AccessAllowArgs struct {
 	Audience          string `json:"audience,omitempty" desc:"Select the projected identity token audience approved for this workflow step." sensitive:"false" position:"0"`
 	Claim             string `json:"claim,omitempty" desc:"Literal approved volume claim for this repository and tier." sensitive:"false" position:"0"`
 	Kind              string `json:"kind,omitempty" desc:"Resource category to read or change." sensitive:"false" position:"0"`
-	Repo              string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
+	Repo              string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
 	Secret            string `json:"secret,omitempty" desc:"Exact approved secret path for the workflow and step." sensitive:"false" position:"0"`
 	Step              string `json:"step,omitempty" desc:"Authored step name or unambiguous native identity from the run." sensitive:"false" position:"0"`
 	Tier              string `json:"tier,omitempty" desc:"Grant trust tier: CI or release." sensitive:"false" position:"0"`
@@ -18,7 +18,7 @@ type AccessAllowArgs struct {
 }
 
 type AccessDismissArgs struct {
-	Repo     string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"0"`
+	Repo     string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"0"`
 	Secret   string `json:"secret,omitempty" desc:"Exact approved secret path for the workflow and step." required:"true" sensitive:"false" position:"0"`
 	Step     string `json:"step,omitempty" desc:"Authored step name or unambiguous native identity from the run." required:"true" sensitive:"false" position:"0"`
 	Workflow string `json:"workflow,omitempty" desc:"Exact repository-relative workflow file for the grant." required:"true" sensitive:"false" position:"0"`
@@ -29,7 +29,7 @@ type AccessListArgs struct {
 	Claim   string `json:"claim,omitempty" desc:"Literal approved volume claim for this repository and tier." sensitive:"false" position:"0"`
 	Kind    string `json:"kind,omitempty" desc:"Resource category to read or change." sensitive:"false" position:"0"`
 	Pending bool   `json:"pending,omitempty" desc:"Include observed declarations that still need an operator grant." sensitive:"false" position:"0"`
-	Repo    string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	Repo    string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	Revoked bool   `json:"revoked,omitempty" desc:"Include revoked grants in the authorized result." sensitive:"false" position:"0"`
 	Tier    string `json:"tier,omitempty" desc:"Grant trust tier: CI or release." sensitive:"false" position:"0"`
 }
@@ -43,7 +43,7 @@ type AccessRevokeArgs struct {
 	Audience string `json:"audience,omitempty" desc:"Select the projected identity token audience approved for this workflow step." sensitive:"false" position:"0"`
 	Claim    string `json:"claim,omitempty" desc:"Literal approved volume claim for this repository and tier." sensitive:"false" position:"0"`
 	Kind     string `json:"kind,omitempty" desc:"Resource category to read or change." sensitive:"false" position:"0"`
-	Repo     string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
+	Repo     string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
 	Secret   string `json:"secret,omitempty" desc:"Exact approved secret path for the workflow and step." sensitive:"false" position:"0"`
 	Step     string `json:"step,omitempty" desc:"Authored step name or unambiguous native identity from the run." sensitive:"false" position:"0"`
 	Tier     string `json:"tier,omitempty" desc:"Grant trust tier: CI or release." sensitive:"false" position:"0"`
@@ -82,13 +82,13 @@ type ClientRenewArgs struct {
 type RepoAddArgs struct {
 	DedicatedKey  bool   `json:"dedicated_key,omitempty" desc:"Generate a server-owned SSH deploy key for this repository only." sensitive:"false" position:"0"`
 	DefaultBranch string `json:"default_branch,omitempty" desc:"Name the default branch for the repository mapping; omission uses the configured default." sensitive:"false" position:"0"`
-	Repo          string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"0"`
+	Repo          string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"0"`
 	Upstream      string `json:"upstream,omitempty" desc:"Registered upstream owning the repository or issue." required:"true" sensitive:"false" position:"0"`
 	Reason        string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
 type RepoArchiveArgs struct {
-	Repo   string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
+	Repo   string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
@@ -108,17 +108,17 @@ type RepoListArgs struct {
 }
 
 type RepoRemoveArgs struct {
-	Repo   string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
+	Repo   string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
 type RepoUnarchiveArgs struct {
-	Repo   string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
+	Repo   string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
 type RepoVerifyArgs struct {
-	Repo string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
+	Repo string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
 }
 
 type UplinkAddArgs struct {
@@ -201,16 +201,16 @@ type UpstreamRemoveArgs struct {
 }
 
 type WorkflowCapabilityGetArgs struct {
-	Repo string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
+	Repo string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
 }
 
 type WorkflowCapabilityGrantArgs struct {
 	Capability WorkflowCapabilityGrantArgsCapability `json:"capability,omitempty" desc:"Describe the operator-owned namespace, service account and allowed native API operations." required:"true" sensitive:"false" position:"0"`
-	Repo       string                                `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"0"`
+	Repo       string                                `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"0"`
 	Reason     string                                `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
 type WorkflowCapabilityRevokeArgs struct {
-	Repo   string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
+	Repo   string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }

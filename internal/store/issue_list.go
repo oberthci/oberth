@@ -147,7 +147,7 @@ func issueSet(scope string, args []any, f model.IssueFilter) (string, []any) {
 		query += ` AND CASE WHEN json_valid(value) THEN json_extract(value,'$.kind') END IS NOT 'milestone'`
 	}
 	if f.Unassigned {
-		query += ` AND json_extract(value,'$.milestone') IS NULL`
+		query += ` AND NOT EXISTS(SELECT 1 FROM issue_milestones WHERE issue_id=issues.id)`
 	}
 	if f.Milestone > 0 {
 		query += ` AND ` + milestoneChildren
@@ -157,9 +157,9 @@ func issueSet(scope string, args []any, f model.IssueFilter) (string, []any) {
 	if len(f.Milestones) > 0 {
 		query += ` AND (`
 		if slices.Contains(f.Milestones, int64(0)) {
-			query += `json_extract(value,'$.milestone') IS NULL OR `
+			query += `NOT EXISTS(SELECT 1 FROM issue_milestones WHERE issue_id=issues.id) OR `
 		}
-		query += `json_extract(value,'$.milestone') IN (SELECT value FROM json_each(?) WHERE value>0) OR json_extract(value,'$.milestone') IN (SELECT id FROM issues WHERE json_extract(value,'$.kind')='milestone' AND json_extract(value,'$.milestone') IN (SELECT value FROM json_each(?) WHERE value>0)))`
+		query += `EXISTS(SELECT 1 FROM issue_milestones m WHERE m.issue_id=issues.id AND (m.milestone_id IN (SELECT value FROM json_each(?) WHERE value>0) OR m.milestone_id IN (SELECT issue_id FROM issue_milestones WHERE milestone_id IN (SELECT value FROM json_each(?) WHERE value>0)))))`
 		scopes := encode(f.Milestones)
 		args = append(args, scopes, scopes)
 	}
@@ -233,6 +233,7 @@ func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
 		if err := json.Unmarshal([]byte(body), &v); err != nil {
 			return nil, refuse(corrupt, err)
 		}
+		l.rowMemberships(&v)
 		if err := l.readRowLease(ctx, &v); err != nil {
 			return nil, err
 		}
@@ -317,7 +318,7 @@ func validateIssueFilter(filter model.IssueFilter) error {
 
 // validIssuePaging allows one cursor at a time and no negative cursor.
 func validIssuePaging(f model.IssueFilter) bool {
-	return f.ValidMilestones() && f.Before >= 0 && f.After >= 0 && (f.Before == 0 || f.After == 0)
+	return f.ValidMilestonePaging() && f.ValidMilestones() && f.Before >= 0 && f.After >= 0 && (f.Before == 0 || f.After == 0)
 }
 
 // The delivery projection feeds the shared counts and cursors.

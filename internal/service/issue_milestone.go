@@ -48,7 +48,7 @@ func (s *Service) newWorkspaceIssue(ctx context.Context, a actor.Actor, q apicon
 			v.Upstream, _, _ = strings.Cut(repo.Canonical, "/")
 		}
 	}
-	p := model.IssuePatch{Priority: issuePriority(q.Priority), Labels: q.Labels, Milestone: q.Milestone, Due: q.Due}
+	p := model.IssuePatch{Priority: issuePriority(q.Priority), Labels: q.Labels, Milestones: q.Milestones, Due: q.Due}
 	v, err := p.ApplyWorkspace(v)
 	if err == nil {
 		err = validateIssueBranch(v)
@@ -151,7 +151,10 @@ func (s *Service) issueMilestoneSummary(ctx context.Context, a actor.Actor, id *
 }
 
 func (s *Service) observeIssueMilestone(ctx context.Context, a actor.Actor, v *model.Issue) {
-	id := v.Milestone
+	var id *int64
+	if len(v.Milestones) == 1 {
+		id = &v.Milestones[0]
+	}
 	if v.Kind == model.IssueMilestone {
 		id = &v.ID
 	}

@@ -39,8 +39,8 @@ func milestoneMCPResult(t *testing.T, server *api.Server, tool, args string) api
 
 func assertMCPMilestoneLink(t *testing.T, issue model.Issue, parent int64) {
 	t.Helper()
-	if issue.Milestone == nil || *issue.Milestone != parent {
-		t.Fatal("milestone link differs", issue.ID, issue.Milestone, parent)
+	if len(issue.Milestones) == 0 || issue.Milestones[0] != parent {
+		t.Fatal("milestone link differs", issue.ID, issue.Milestones, parent)
 	}
 }
 
@@ -61,29 +61,29 @@ func TestMCPMilestoneCreateAssignAndClear(t *testing.T) {
 	if root.Issue.Kind != model.IssueMilestone || root.Issue.Due != "2026-12-31" {
 		t.Fatal(root)
 	}
-	child := milestoneMCPResult(t, server, "issue_create", fmt.Sprintf(`{"title":"Component","body":"Plan","kind":"milestone","milestone":%d}`, root.ID))
-	member := milestoneMCPResult(t, server, "issue_create", fmt.Sprintf(`{"title":"Task","body":"Work","milestone":%d}`, child.ID))
+	child := milestoneMCPResult(t, server, "issue_create", fmt.Sprintf(`{"title":"Component","body":"Plan","kind":"milestone","milestones":[%d]}`, root.ID))
+	member := milestoneMCPResult(t, server, "issue_create", fmt.Sprintf(`{"title":"Task","body":"Work","milestones":[%d]}`, child.ID))
 	if member.Issue.Kind != model.IssueManual {
 		t.Fatal("omitted kind did not default to manual", member)
 	}
 	assertMCPMilestoneLink(t, *member.Issue, child.ID)
 	assertMCPMilestoneLink(t, *child.Issue, root.ID)
 	one := milestoneMCPResult(t, server, "issue_create", `{"title":"Unassigned","body":"Work"}`)
-	assigned := milestoneMCPResult(t, server, "issue_update", fmt.Sprintf(`{"id":%d,"expected_revision":%d,"milestone":%d}`, one.ID, one.Issue.Revision, child.ID))
+	assigned := milestoneMCPResult(t, server, "issue_update", fmt.Sprintf(`{"id":%d,"expected_revision":%d,"milestones":[%d]}`, one.ID, one.Issue.Revision, child.ID))
 	assertMCPMilestoneLink(t, *assigned.Issue, child.ID)
 	if assigned.Issue.Revision != one.Issue.Revision+1 {
 		t.Fatal("assignment did not advance revision", assigned)
 	}
 	milestoneMCPResult(t, server, "issue_update", fmt.Sprintf(`{"id":%d,"due":"2027-01-31"}`, root.ID))
 	milestoneMCPResult(t, server, "issue_update", fmt.Sprintf(`{"id":%d,"due":null}`, root.ID))
-	milestoneMCPResult(t, server, "issue_update", fmt.Sprintf(`{"id":%d,"milestone":null}`, one.ID))
+	milestoneMCPResult(t, server, "issue_update", fmt.Sprintf(`{"id":%d,"milestones":null}`, one.ID))
 	if got := readMCPMilestoneIssue(t, server, root.ID); got.Due != "2027-01-31" {
 		t.Fatal("null did not preserve due date", got)
 	}
 	assertMCPMilestoneLink(t, readMCPMilestoneIssue(t, server, one.ID), child.ID)
-	cleared := milestoneMCPResult(t, server, "issue_update", fmt.Sprintf(`{"id":%d,"milestone":0}`, one.ID))
+	cleared := milestoneMCPResult(t, server, "issue_update", fmt.Sprintf(`{"id":%d,"milestones":[]}`, one.ID))
 	dateCleared := milestoneMCPResult(t, server, "issue_update", fmt.Sprintf(`{"id":%d,"due":""}`, root.ID))
-	if cleared.Issue.Milestone != nil || dateCleared.Issue.Due != "" {
+	if len(cleared.Issue.Milestones) != 0 || dateCleared.Issue.Due != "" {
 		t.Fatal("clear did not persist", cleared, dateCleared)
 	}
 }
@@ -182,14 +182,14 @@ func TestMCPMilestoneRefusalsMatchCLIClient(t *testing.T) {
 	for _, test := range []milestoneRefusalCase{
 		{"unknown kind", "issue_create", `{"kind":"unknown"}`, "Invalid field: kind."},
 		{"CI kind", "issue_create", `{"kind":"ci"}`, "Invalid field: kind."},
-		{"create negative milestone", "issue_create", `{"milestone":-1}`, "Invalid request argument: milestone."},
-		{"update negative milestone", "issue_update", `{"milestone":-1}`, "Invalid request argument: milestone."},
+		{"create negative milestone", "issue_create", `{"milestones":[-1]}`, "invalid milestone ID"},
+		{"update negative milestone", "issue_update", `{"milestones":[-1]}`, "invalid milestone ID"},
 		{"create invalid date", "issue_create", `{"kind":"milestone","due":"2026-02-29"}`, "invalid due date"},
 		{"update invalid date", "issue_update", `{"due":"tomorrow"}`, "invalid due date"},
 		{"create manual due", "issue_create", `{"due":"2026-12-31"}`, "due requires a milestone"},
 		{"update manual due", "issue_update", `{"due":"2026-12-31"}`, "due requires a milestone"},
-		{"create nonmilestone target", "issue_create", fmt.Sprintf(`{"milestone":%d}`, one.ID), "target is not a milestone"},
-		{"update nonmilestone target", "issue_update", fmt.Sprintf(`{"milestone":%d}`, one.ID), "target is not a milestone"},
+		{"create nonmilestone target", "issue_create", fmt.Sprintf(`{"milestones":[%d]}`, one.ID), "target is not a milestone"},
+		{"update nonmilestone target", "issue_update", fmt.Sprintf(`{"milestones":[%d]}`, one.ID), "target is not a milestone"},
 		{"kind is immutable", "issue_update", `{"kind":"manual"}`, "A JSON field is unknown."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -223,9 +223,9 @@ func TestMCPMilestoneAuthorizationUnchanged(t *testing.T) {
 		code      publicerr.Code
 	}{
 		{"issue_create", `{"title":"Global","body":"Plan","kind":"milestone","upstream":"global"}`, publicerr.Forbidden},
-		{"issue_create", fmt.Sprintf(`{"title":"Task","body":"Work","upstream":"origin","milestone":%d}`, hidden.ID), publicerr.NotFound},
-		{"issue_update", fmt.Sprintf(`{"id":%d,"milestone":%d}`, one.ID, hidden.ID), publicerr.NotFound},
-		{"issue_update", fmt.Sprintf(`{"id":%d,"milestone":%d}`, one.ID, global.ID), publicerr.NotFound},
+		{"issue_create", fmt.Sprintf(`{"title":"Task","body":"Work","upstream":"origin","milestones":[%d]}`, hidden.ID), publicerr.NotFound},
+		{"issue_update", fmt.Sprintf(`{"id":%d,"milestones":[%d]}`, one.ID, hidden.ID), publicerr.NotFound},
+		{"issue_update", fmt.Sprintf(`{"id":%d,"milestones":[%d]}`, one.ID, global.ID), publicerr.NotFound},
 		{"issue_update", fmt.Sprintf(`{"id":%d,"due":"2026-12-31"}`, hidden.ID), publicerr.NotFound},
 	} {
 		body := scopeMCPBody(t, scopedMCPRequest(server, test.tool, test.raw))
@@ -235,7 +235,7 @@ func TestMCPMilestoneAuthorizationUnchanged(t *testing.T) {
 		}
 	}
 	got, err := p.state.Issue(t.Context(), one.ID)
-	if err != nil || got.Milestone != nil || got.Revision != one.Issue.Revision {
+	if err != nil || len(got.Milestones) != 0 || got.Revision != one.Issue.Revision {
 		t.Fatal("refused link changed issue", got, err)
 	}
 }

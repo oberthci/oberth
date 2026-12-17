@@ -1,0 +1,117 @@
+package service_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/api"
+	apifake "github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
+)
+
+func TestMCPMultipleMilestonesAndClientEdits(t *testing.T) {
+	p := people(t)
+	server := serviceHTTPServer(t, p.f, apifake.NewAuth(milestoneHTTPCaller(false)))
+	one := milestoneMCPResult(t, server, "issue_create", `{"title":"Phase one","body":"Intent","kind":"milestone"}`)
+	two := milestoneMCPResult(t, server, "issue_create", `{"title":"Phase two","body":"Intent","kind":"milestone"}`)
+	issue := milestoneMCPResult(t, server, "issue_create", fmt.Sprintf(`{"title":"Shared work","body":"Description","milestones":[%d,%d]}`, one.ID, two.ID))
+	if !slices.Equal(issue.Issue.Milestones, []int64{one.ID, two.ID}) {
+		t.Fatal(issue)
+	}
+	remote := milestoneCLIClient(t, p, server)
+	var changed apicontract.IssueResult
+	if err := remote.Invoke(t.Context(), "issue_update", apicontract.IssueUpdateArgs{ID: issue.ID, RemoveMilestones: []int64{one.ID}}, &changed); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(changed.Issue.Milestones, []int64{two.ID}) {
+		t.Fatal(changed)
+	}
+	changed = milestoneMCPResult(t, server, "issue_update", fmt.Sprintf(`{"id":%d,"add_milestones":[%d]}`, issue.ID, one.ID))
+	got := readMCPMilestoneIssue(t, server, issue.ID)
+	if !slices.Equal(got.Milestones, []int64{one.ID, two.ID}) {
+		t.Fatal(got)
+	}
+	var page apicontract.IssuePage
+	raw := scopeMCPBody(t, scopedMCPRequest(server, "issue_list", fmt.Sprintf(`{"milestones":[%d,%d],"workspace":true}`, one.ID, two.ID)))
+	if err := json.Unmarshal([]byte(raw), &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || !slices.Equal(page.Issues[0].Milestones, got.Milestones) || page.Workspace.Counts.Open != 1 {
+		t.Fatal(page)
+	}
+	if err := remote.Invoke(t.Context(), "issue_update", apicontract.IssueUpdateArgs{ID: issue.ID, Milestones: []int64{}}, &changed); err != nil {
+		t.Fatal(err)
+	}
+	if len(readMCPMilestoneIssue(t, server, issue.ID).Milestones) != 0 {
+		t.Fatal("typed client lost empty replacement")
+	}
+	checkRemovedMilestoneInputs(t, server, issue.ID, one.ID)
+}
+
+func TestMilestonePanelHTTPAndMCPCursors(t *testing.T) {
+	p := people(t)
+	seedHTTPMilestones(t, p)
+	createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Issue unaffected by panel search", Upstream: "origin"})
+	server := serviceHTTPServer(t, p.f, apifake.NewAuth(milestoneHTTPCaller(false)))
+	var first apicontract.IssuePage
+	raw := scopeMCPBody(t, scopedMCPRequest(server, "issue_list", `{"workspace":true,"milestone_query":"PANEL","milestone_limit":2}`))
+	if err := json.Unmarshal([]byte(raw), &first); err != nil {
+		t.Fatal(err)
+	}
+	w := first.Workspace
+	if first.Total != 1 || w.Total != 5 || len(w.Milestones) != 2 || w.Before == 0 || w.After != 0 {
+		t.Fatal(first)
+	}
+	next := readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), fmt.Sprintf("&workspace=true&milestone_query=PANEL&milestone_limit=2&milestone_before=%d", w.Before))
+	checkPanelHTTPOlder(t, first, next)
+	back := workspaceRead(t, p, apicontract.IssueListArgs{MilestoneQuery: "PANEL", MilestoneLimit: 2, MilestoneAfter: next.Workspace.After})
+	if back.Workspace.Offset != 0 || back.Workspace.Milestones[0].ID != w.Milestones[0].ID {
+		t.Fatal(back)
+	}
+
+}
+
+func checkRemovedMilestoneInputs(t *testing.T, server *api.Server, issueID, milestoneID int64) {
+	t.Helper()
+	for _, tool := range []string{"issue_create", "issue_update"} {
+		args := fmt.Sprintf(`{"id":%d,"milestone":%d}`, issueID, milestoneID)
+		if tool == "issue_create" {
+			args = fmt.Sprintf(`{"title":"Refused","body":"Description","milestone":%d}`, milestoneID)
+		}
+		raw := scopeMCPBody(t, scopedMCPRequest(server, tool, args))
+		var problem map[string]any
+		if err := json.Unmarshal([]byte(raw), &problem); err != nil || problem["reason"] != "A JSON field is unknown." {
+			t.Fatal("removed field accepted", tool, raw, err)
+		}
+	}
+}
+
+func seedHTTPMilestones(t *testing.T, p *peopleFixture) {
+	t.Helper()
+	for i := range 5 {
+		createWorkspace(t, p, apicontract.IssueCreateArgs{Title: fmt.Sprintf("Panel phase %d", i), Kind: "milestone", Upstream: "origin", Due: new(fmt.Sprintf("2027-01-%02d", i+1))})
+	}
+}
+
+func TestMilestonePanelQueryAndBounds(t *testing.T) {
+	p := people(t)
+	createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Unrelated grouping", ShortTitle: "Compact phrase", Kind: "milestone", Upstream: "origin"})
+	short := workspaceRead(t, p, apicontract.IssueListArgs{MilestoneQuery: "compact PHRASE"})
+	if short.Workspace.Total != 1 || short.Workspace.Milestones[0].ShortTitle != "Compact phrase" {
+		t.Fatal(short)
+	}
+	for _, f := range []apicontract.IssueListArgs{{MilestoneLimit: 51}, {MilestoneBefore: 1, MilestoneAfter: 2}, {MilestoneBefore: -1}} {
+		if call, err := p.f.s.PrepareIssueList(t.Context(), workerCaller(), f); err == nil || call != nil {
+			t.Fatal("invalid panel input accepted", f)
+		}
+	}
+}
+
+func checkPanelHTTPOlder(t *testing.T, first, next apicontract.IssuePage) {
+	t.Helper()
+	if next.Total != 1 || next.Workspace.Offset != 2 || next.Workspace.Milestones[0].ID == first.Workspace.Milestones[0].ID || next.Workspace.After == 0 {
+		t.Fatal(next)
+	}
+}

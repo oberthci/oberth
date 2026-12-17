@@ -28,6 +28,6 @@ Batches:
 `issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`.
 Long titles: short_title, max 60 chars.
 Assign:
-`issue_update {"id":2,"milestone":1}`; zero clears, due empty clears. kind is create-only. Issue
+`issue_update {"id":2,"milestones":[1]}`; [] clears, due empty clears. kind is create-only. Issue
 work: issue_lock, issue_get, issue_update repo, branch and expected_revision, push, promote,
 release, issue_close.

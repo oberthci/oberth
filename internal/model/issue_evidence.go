@@ -61,6 +61,10 @@ func (m *MilestoneProgress) ObserveClosedAt(at *time.Time) {
 }
 
 type IssueWorkspace struct {
+	Total      int                 `json:"total"`
+	Offset     int                 `json:"offset"`
+	Before     int64               `json:"before,omitempty"`
+	After      int64               `json:"after,omitempty"`
 	Milestones []MilestoneProgress `json:"milestones"`
 	Counts     IssueCounts         `json:"counts"`
 	Unassigned IssueCounts         `json:"unassigned"`

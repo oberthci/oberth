@@ -21,7 +21,8 @@ func TestIssueFactsMemory5000(t *testing.T) {
 		_, err = tx.ExecContext(t.Context(), `INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(?,1,?,?,?,?)`, id, v.Upstream, v.Repo, v.State, encode(v))
 		requireOK(t, err)
 	}
-	requireOK(t, tx.Commit())
+	seedFixtureMemberships(t,tx)
+ requireOK(t, tx.Commit())
 	tx, err = s.readers.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
 	requireOK(t, err)
 	defer func() { requireOK(t, tx.Rollback()) }()

@@ -57,17 +57,17 @@ type importedIssueLookup struct {
 }
 
 func stagedImportIssues(ctx context.Context, tx *sql.Tx, stage string) (map[int64]importedIssueLookup, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT i.id,i.value,l.value,coalesce(l.released,0) FROM `+stage+` s CROSS JOIN issues i ON i.id=s.id LEFT JOIN issue_leases l ON l.issue_id=i.id`)
+	rows, err := tx.QueryContext(ctx, `SELECT i.id,i.value,l.value,coalesce(l.released,0),`+issueMembershipJSON+` FROM `+stage+` s CROSS JOIN issues i ON i.id=s.id LEFT JOIN issue_leases l ON l.issue_id=i.id`)
 	if err != nil {
 		return nil, databaseError(err)
 	}
 	existing := make(map[int64]importedIssueLookup)
 	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
 		var id int64
-		var raw string
+		var raw, memberships string
 		var lease sql.NullString
 		var released bool
-		if err := rows.Scan(&id, &raw, &lease, &released); err != nil {
+		if err := rows.Scan(&id, &raw, &lease, &released, &memberships); err != nil {
 			return err
 		}
 		var issue model.Issue
@@ -75,7 +75,10 @@ func stagedImportIssues(ctx context.Context, tx *sql.Tx, stage string) (map[int6
 		if decodeErr != nil {
 			decodeErr = refuse(corrupt, decodeErr)
 		} else {
-			decodeErr = decodeIssueLease(&issue, lease, released)
+			decodeErr = decodeMemberships(memberships, &issue)
+			if decodeErr == nil {
+				decodeErr = decodeIssueLease(&issue, lease, released)
+			}
 		}
 		existing[id] = importedIssueLookup{issue, decodeErr}
 		return nil

@@ -39,6 +39,7 @@ func listTimeStore(t testing.TB) *Store {
 			t.Fatal(err)
 		}
 	}
+	seedFixtureMemberships(t, tx)
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func listTimeIssue(id int64, now time.Time) model.Issue {
 	if id%5 == 0 {
 		state = model.IssueOpen
 	}
-	v := model.Issue{ID: id, Revision: 1, Kind: model.IssueManual, Title: fmt.Sprintf("Invented task %d", id), Body: strings.Repeat("Invented description. ", 800), State: state, Upstream: "origin", Repo: "origin/team/repo", CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-time.Hour), Milestone: new(int64(2091 + id%10))}
+	v := model.Issue{ID: id, Revision: 1, Kind: model.IssueManual, Title: fmt.Sprintf("Invented task %d", id), Body: strings.Repeat("Invented description. ", 800), State: state, Upstream: "origin", Repo: "origin/team/repo", CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-time.Hour), Milestones: []int64{2091 + id%10}}
 	if id%4 == 0 {
 		v.Repo = "origin/team/other"
 	}
@@ -72,7 +73,7 @@ func listTimeIssue(id int64, now time.Time) model.Issue {
 	}
 	if id > 2090 {
 		v.Kind = model.IssueMilestone
-		v.Milestone = nil
+		v.Milestones = nil
 		v.Repo = ""
 		v.State = model.IssueOpen
 	}

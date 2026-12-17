@@ -772,7 +772,7 @@
         "Position": 0
       },
       {
-        "Name": "milestone",
+        "Name": "milestones",
         "Sensitive": false,
         "Position": 0
       },
@@ -894,6 +894,26 @@
     "Command": "issue list",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "milestone_query",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "milestone_limit",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "milestone_before",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "milestone_after",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "priority",
         "Sensitive": false,
@@ -1119,7 +1139,17 @@
         "Position": 0
       },
       {
-        "Name": "milestone",
+        "Name": "milestones",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "add_milestones",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "remove_milestones",
         "Sensitive": false,
         "Position": 0
       },

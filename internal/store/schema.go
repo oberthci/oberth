@@ -2,7 +2,7 @@ package store
 
 import "strings"
 
-const Schema = 27
+const Schema = 28
 
 // Schemas 22 and 23 share this layout; their issue records differ.
 const baseline22 = `
@@ -368,5 +368,6 @@ var (
 	baseline24 = strings.Join([]string{baseline23, "\nALTER TABLE issues ADD COLUMN " + issuePriorityColumn + ";\n"}, "")
 	baseline25 = baseline24 + holdExpiryCauseMigration
 	baseline26 = baseline25 + observationAccountingSchema
-	baseline   = baseline26 + certificateRecordSchema
+	baseline27 = baseline26 + certificateRecordSchema
+	baseline   = baseline27 + milestoneMembershipSchema
 )

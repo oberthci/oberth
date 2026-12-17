@@ -38,6 +38,7 @@ func workspacePerformanceStore(b testing.TB) *Store {
 			b.Fatal(err)
 		}
 	}
+	seedFixtureMemberships(b, tx)
 	if err = tx.Commit(); err != nil {
 		b.Fatal(err)
 	}
@@ -45,13 +46,13 @@ func workspacePerformanceStore(b testing.TB) *Store {
 }
 
 func workspacePerformanceIssue(i int64, now time.Time) model.Issue {
-	v := model.Issue{ID: i, Revision: 1, Kind: model.IssueManual, Title: "workspace performance", Body: strings.Repeat("b", 4096), State: model.IssueClosed, WorkStatus: model.IssueWorkStatus(""), Upstream: "origin", Repo: "origin/team/repo", CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-24 * time.Hour), Milestone: new(int64(2231 + i%10))}
+	v := model.Issue{ID: i, Revision: 1, Kind: model.IssueManual, Title: "workspace performance", Body: strings.Repeat("b", 4096), State: model.IssueClosed, WorkStatus: model.IssueWorkStatus(""), Upstream: "origin", Repo: "origin/team/repo", CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-24 * time.Hour), Milestones: []int64{2231 + i%10}}
 	if i > 2035 {
 		v.State = model.IssueOpen
 		v.WorkStatus = totalsStatus(int(i))
 	}
 	if i > 2230 {
-		v.Kind, v.Repo, v.Milestone = model.IssueMilestone, "", nil
+		v.Kind, v.Repo, v.Milestones = model.IssueMilestone, "", nil
 	}
 	return v
 }

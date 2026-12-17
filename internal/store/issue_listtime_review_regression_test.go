@@ -16,7 +16,7 @@ func TestIssueListTimeScopedMilestoneScalar(t *testing.T) {
 	filter := model.IssueFilter{Limit: 10, Workspace: true, WorkspaceMilestone: 1}
 	before, err := s.ScopedIssues(t.Context(), scope, filter)
 	requireOK(t, err)
-	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(2,1,'other','other/team/repo','open','{"id":2,"kind":"milestone","milestone":"invalid"}')`)
+	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(2,1,'other','other/team/repo','open','{"id":2,"kind":"milestone","due":{}}')`)
 	requireOK(t, err)
 	after, err := s.ScopedIssues(t.Context(), scope, filter)
 	requireOK(t, err)
@@ -54,9 +54,9 @@ func TestIssueListTimeNestedMilestoneScope(t *testing.T) {
 	a := stateport.Action{Actor: "operator"}
 	root, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "Root", Upstream: "origin"})
 	requireOK(t, err)
-	sub, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "Sub", Upstream: "origin", Milestone: &root.ID})
+	sub, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "Sub", Upstream: "origin", Milestones: []int64{root.ID}})
 	requireOK(t, err)
-	_, err = s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "Visible work", Upstream: "origin", Repo: "origin/team/repo", Milestone: &sub.ID})
+	_, err = s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "Visible work", Upstream: "origin", Repo: "origin/team/repo", Milestones: []int64{sub.ID}})
 	requireOK(t, err)
 	scope := stateport.IssueScope{Upstreams: []string{"origin/team/repo"}}
 	p, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{Limit: 10, Workspace: true, Milestone: root.ID, WorkspaceMilestone: root.ID})
@@ -73,18 +73,20 @@ func TestIssueMilestoneZeroIsNotUnassigned(t *testing.T) {
 	requireOK(t, err)
 	invalid, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "Invalid parent", Upstream: "origin"})
 	requireOK(t, err)
-	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET value=json_set(value,'$.milestone',0) WHERE id=?`, invalid.ID)
-	requireOK(t, err)
+	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO issue_milestones(issue_id,milestone_id) VALUES(?,0)`, invalid.ID)
+	if err == nil {
+		t.Fatal("zero membership bypassed foreign key constraint")
+	}
 	for _, filter := range []model.IssueFilter{{Unassigned: true, Limit: 10}, {Milestones: []int64{0}, Limit: 10}} {
 		set, args := issueSet("1", nil, filter)
 		var count int
 		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM (`+set+`)`, args...).Scan(&count))
-		if count != 1 {
+		if count != 2 {
 			t.Fatalf("SQL matched zero parent: %d rows", count)
 		}
 		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, filter)
 		requireOK(t, err)
-		if page.Total != 1 || len(page.Issues) != 1 || page.Issues[0].ID != unassigned.ID {
+		if page.Total != 2 || len(page.Issues) != 2 || page.Issues[1].ID != unassigned.ID {
 			t.Fatalf("zero parent treated as unassigned: %+v", page)
 		}
 	}

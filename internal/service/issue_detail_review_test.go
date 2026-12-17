@@ -33,7 +33,7 @@ func TestIssueDetailMilestoneFailurePreservesBody(t *testing.T) {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
 			root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Plan", Kind: "milestone", Upstream: "origin"})
-			issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Task", Upstream: "origin", Milestone: &root.ID})
+			issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Task", Upstream: "origin", Milestones: []int64{root.ID}})
 			probe := &detailMilestoneProbe{IssueStore: p.f.c.People.Issues, fail: true}
 			p.f.c.People.Issues = probe
 			p.f.restart(t)
@@ -54,7 +54,7 @@ func TestIssueDetailMilestoneFailurePreservesBody(t *testing.T) {
 func TestIssueDetailMilestoneOnlyOnFullActivityRead(t *testing.T) {
 	p := people(t)
 	root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Plan", Kind: "milestone", Upstream: "origin"})
-	issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Task", Upstream: "origin", Milestone: &root.ID})
+	issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Task", Upstream: "origin", Milestones: []int64{root.ID}})
 	probe := &detailMilestoneProbe{IssueStore: p.f.c.People.Issues}
 	p.f.c.People.Issues = probe
 	p.f.restart(t)
@@ -76,8 +76,8 @@ func TestIssueDetailMilestoneUsesOwnProgress(t *testing.T) {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
 			root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Plan", Kind: "milestone", Upstream: "origin"})
-			child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Component", Kind: "milestone", Upstream: "origin", Milestone: &root.ID})
-			createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Task", Upstream: "origin", Milestone: &child.ID})
+			child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Component", Kind: "milestone", Upstream: "origin", Milestones: []int64{root.ID}})
+			createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Task", Upstream: "origin", Milestones: []int64{child.ID}})
 			for _, milestone := range []model.Issue{root, child} {
 				got, _ := readIssueDetail(t, p, milestone.ID)
 				if got.MilestoneSummary == nil {

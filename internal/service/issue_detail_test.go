@@ -36,9 +36,9 @@ func readIssueDetail(t *testing.T, p *peopleFixture, id int64) (model.Issue, map
 func checkIssueDetailMilestone(t *testing.T, p *peopleFixture) {
 	t.Helper()
 	root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Release plan", Kind: "milestone", Upstream: "origin"})
-	child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Component", Kind: "milestone", Upstream: "origin", Milestone: &root.ID})
-	issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Task", Upstream: "origin", Milestone: &child.ID})
-	done := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Done", Upstream: "origin", Milestone: &child.ID})
+	child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Component", Kind: "milestone", Upstream: "origin", Milestones: []int64{root.ID}})
+	issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Task", Upstream: "origin", Milestones: []int64{child.ID}})
+	done := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Done", Upstream: "origin", Milestones: []int64{child.ID}})
 	closeCall, err := p.f.s.PrepareIssueClose(t.Context(), workerCaller(), apicontract.IssueCloseArgs{ID: done.ID})
 	if _, err = execute(t.Context(), closeCall, err); err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func checkIssueDetailMilestoneScope(t *testing.T, p *peopleFixture, root model.I
 	if _, err = execute(t.Context(), move, err); err != nil {
 		t.Fatal(err)
 	}
-	linked := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Global parent", Upstream: "origin", Milestone: &root.ID})
+	linked := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Global parent", Upstream: "origin", Milestones: []int64{root.ID}})
 	_, wire = readIssueDetail(t, p, linked.ID)
 	if _, ok := wire["milestone_summary"]; ok {
 		t.Fatal("hidden milestone leaked", string(wire["milestone_summary"]))

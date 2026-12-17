@@ -57,10 +57,10 @@ func checkWorkspaceDeliveryPages(t *testing.T, p *peopleFixture, milestone int64
 func seedWorkspaceDeliveries(t *testing.T, p *peopleFixture) model.Issue {
 	t.Helper()
 	root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Root", Kind: "milestone", Upstream: "origin"})
-	child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Child", Kind: "milestone", Upstream: "origin", Milestone: &root.ID})
+	child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Child", Kind: "milestone", Upstream: "origin", Milestones: []int64{root.ID}})
 	var first model.Issue
 	for i := range 205 {
-		v := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: fmt.Sprintf("Task %d", i), Repo: repository, Branch: []string{"merged", "released", "todo"}[i%3], Milestone: &child.ID})
+		v := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: fmt.Sprintf("Task %d", i), Repo: repository, Branch: []string{"merged", "released", "todo"}[i%3], Milestones: []int64{child.ID}})
 		if i == 0 {
 			first = v
 		}

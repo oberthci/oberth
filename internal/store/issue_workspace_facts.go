@@ -1,27 +1,20 @@
 package store
 
 import (
-	"database/sql"
+	"cmp"
 	"github.com/oberthci/oberth/internal/model"
 	"maps"
+	"slices"
 )
 
-func factMilestone(f issueFact) (int64, error) {
-	var id sql.NullInt64
-	if err := id.Scan(f.milestone); err != nil {
-		return 0, databaseError(err)
-	}
-	return id.Int64, nil
-}
-
-func (l issueList) workspaceParents(scope issueScope, id int64) (map[int64]bool, error) {
+func (l issueList) workspaceParents(id int64) map[int64]bool {
 	if id == 0 {
-		return nil, nil
+		return nil
 	}
-	return l.scopeMilestoneParents(scope, []int64{id})
+	return l.scopeMilestoneParents([]int64{id})
 }
 
-func (l issueList) scopeMilestoneParents(scope issueScope, ids []int64) (map[int64]bool, error) {
+func (l issueList) scopeMilestoneParents(ids []int64) map[int64]bool {
 	selected := map[int64]bool{}
 	for _, id := range ids {
 		selected[id] = true
@@ -31,32 +24,25 @@ func (l issueList) scopeMilestoneParents(scope issueScope, ids []int64) (map[int
 		if f.kind != "milestone" {
 			continue
 		}
-		parent, err := factMilestone(f)
-		if err != nil {
-			if !scope.in(&f) {
-				continue
+		for _, parent := range f.milestones {
+			if selected[parent] {
+				parents[f.id] = true
 			}
-			return nil, err
-		}
-		if parent > 0 && selected[parent] {
-			parents[f.id] = true
 		}
 	}
-	return parents, nil
+	return parents
 }
 
-func (l issueList) milestoneIDs(scope issueScope, id int64) ([]int64, error) {
+func (l issueList) milestoneIDs(scope issueScope, id int64) []int64 {
 	wanted := map[int64]bool{id: true}
 	if id > 0 {
 		for _, f := range l.facts {
 			if f.id != id || !scope.in(&f) {
 				continue
 			}
-			parent, err := factMilestone(f)
-			if err != nil {
-				return nil, err
+			for _, parent := range f.milestones {
+				wanted[parent] = true
 			}
-			wanted[parent] = true
 		}
 	}
 	ids := []int64{}
@@ -65,24 +51,39 @@ func (l issueList) milestoneIDs(scope issueScope, id int64) ([]int64, error) {
 			ids = append(ids, f.id)
 		}
 	}
-	return ids, nil
+	return ids
 }
 
-func (l issueList) workspaceGroup(f issueFact, scope issueScope, parents map[int64]bool) (int64, bool, error) {
+func (l issueList) workspaceLists(f issueFact, scope issueScope, parents map[int64]bool) (bool, error) {
 	all := issueList{filter: model.IssueFilter{}}
 	listed, known := all.lists(&f, scope.in)
 	if !known {
-		return 0, false, refuse(corrupt, nil)
+		return false, refuse(corrupt, nil)
 	}
 	if !listed {
-		return 0, false, nil
+		return false, nil
 	}
-	parent, err := factMilestone(f)
-	if err != nil {
-		return 0, false, err
+	if parents != nil && !factInMilestones(f, parents) || l.filter.Working && l.views[f.id] != "working" {
+		return false, nil
 	}
-	if parents != nil && !parents[parent] || l.filter.Working && l.views[f.id] != "working" {
-		return 0, false, nil
+	return true, nil
+}
+
+func factInMilestones(f issueFact, ids map[int64]bool) bool {
+	if len(f.milestones) == 0 {
+		return ids[0]
 	}
-	return parent, true, nil
+	for _, id := range f.milestones {
+		if ids[id] {
+			return true
+		}
+	}
+	return false
+}
+
+func (l issueList) rowMemberships(v *model.Issue) {
+	i, ok := slices.BinarySearchFunc(l.facts, v.ID, func(f issueFact, id int64) int { return cmp.Compare(f.id, id) })
+	if ok {
+		v.Milestones = slices.Clone(l.facts[i].milestones)
+	}
 }

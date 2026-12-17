@@ -56,7 +56,7 @@ func TestIssuePriorityWorkspaceReadScope(t *testing.T) {
 func TestIssuePriorityWorkspaceRESTCounts(t *testing.T) {
 	p := issueUpstreamPeople(t, true)
 	root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Example milestone", Kind: "milestone", Upstream: "origin"})
-	base := apicontract.IssueCreateArgs{Title: "Needle task", Repo: repository, Milestone: &root.ID, Labels: []string{"ready"}}
+	base := apicontract.IssueCreateArgs{Title: "Needle task", Repo: repository, Milestones: []int64{root.ID}, Labels: []string{"ready"}}
 	for _, priority := range []string{"high", "medium", "low"} {
 		q := base
 		q.Priority = &priority
@@ -107,7 +107,7 @@ func seedPriorityExclusions(t *testing.T, p *peopleFixture, base apicontract.Iss
 		case "label":
 			q.Labels = nil
 		case "milestone":
-			q.Milestone = nil
+			q.Milestones = nil
 		case "repo":
 			q.Repo, q.Upstream = "", "origin"
 		}

@@ -32,9 +32,9 @@ func workspaceSeed(t *testing.T, p *peopleFixture) [3]int64 {
 	t.Helper()
 	registerIssueUpstream(t, p, "other")
 	root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "product", Kind: "milestone", Upstream: "origin"})
-	child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "component", Kind: "milestone", Upstream: "origin", Milestone: &root.ID})
-	one := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "member", Upstream: "origin", Milestone: &child.ID})
-	two := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "complete", Upstream: "origin", Milestone: &root.ID})
+	child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "component", Kind: "milestone", Upstream: "origin", Milestones: []int64{root.ID}})
+	one := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "member", Upstream: "origin", Milestones: []int64{child.ID}})
+	two := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "complete", Upstream: "origin", Milestones: []int64{root.ID}})
 	call, err := p.f.s.PrepareIssueClose(t.Context(), adminCaller(), apicontract.IssueCloseArgs{ID: two.ID})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
@@ -111,9 +111,9 @@ func TestIssueWorkspaceReadsOneMilestoneAndRetainsClosedProgress(t *testing.T) {
 			if len(page.Workspace.Milestones) != 1 || page.Workspace.Milestones[0].ID != ids[0] || page.Workspace.Milestones[0].Counts.Open != 1 {
 				t.Fatal(page)
 			}
-			child := page.Issues[0].Milestone
-			childPage := workspaceRead(t, p, apicontract.IssueListArgs{WorkspaceMilestone: *child, Milestone: *child, Limit: 1})
-			if len(childPage.Workspace.Milestones) != 2 || childPage.Workspace.Milestones[0].ID != *child || childPage.Workspace.Milestones[1].ID != ids[0] || childPage.Workspace.Milestones[1].Counts != nil {
+			child := page.Issues[0].Milestones
+			childPage := workspaceRead(t, p, apicontract.IssueListArgs{WorkspaceMilestone: child[0], Milestone: child[0], Limit: 1})
+			if len(childPage.Workspace.Milestones) != 2 || childPage.Workspace.Milestones[0].ID != child[0] || childPage.Workspace.Milestones[1].ID != ids[0] || childPage.Workspace.Milestones[1].Counts != nil {
 				t.Fatal("child milestone lost its parent or invented parent counts", childPage)
 			}
 			closeCall, err := p.f.s.PrepareIssueClose(t.Context(), workerCaller(), apicontract.IssueCloseArgs{ID: ids[0]})

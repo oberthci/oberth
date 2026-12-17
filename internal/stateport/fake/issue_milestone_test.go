@@ -13,3 +13,11 @@ func TestIssueMilestones(t *testing.T) {
 func TestMilestoneCompletion(t *testing.T) {
 	contracttest.MilestoneCompletion(t, runFixture(t).Port.(contracttest.MilestonePort))
 }
+
+func TestIssueMemberships(t *testing.T) {
+	contracttest.IssueMemberships(t, runFixture(t).Port.(contracttest.MilestonePort))
+}
+
+func TestMilestonePanel(t *testing.T) {
+	contracttest.MilestonePanel(t, runFixture(t).Port.(contracttest.MilestonePort))
+}

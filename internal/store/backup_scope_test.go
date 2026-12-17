@@ -37,7 +37,6 @@ func essentialFixture(t *testing.T) *Store {
 		`INSERT INTO schedule_pauses VALUES(1,'daily',1)`,
 		`INSERT INTO schedule_admissions VALUES(2,1,'daily','backup-schedule',X'7b7d')`,
 		`INSERT INTO pvc_owners VALUES('backup-volume',1,'default')`,
-		`UPDATE sqlite_sequence SET seq=200 WHERE name='issues'`,
 	} {
 		execute(t, s.writer, statement)
 	}
@@ -54,6 +53,11 @@ func essentialFixture(t *testing.T) *Store {
 	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO payloads VALUES(?,?)`, hashBytes(blob), blob)
 	requireOK(t, err)
 	requireOK(t, s.ChangeIssueLock(t.Context(), stateport.Action{Actor: "operator"}, stateport.IssueLockRequest{ID: 90, Owner: "operator"}))
+	group, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueMilestone, Title: "Backup grouping", Upstream: "origin"})
+	requireOK(t, err)
+	_, err = s.UpdateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.IssuePatch{ID: 90, Milestones: []int64{group.ID}})
+	requireOK(t, err)
+	execute(t, s.writer, `UPDATE sqlite_sequence SET seq=200 WHERE name='issues'`)
 	return s
 }
 
@@ -116,7 +120,7 @@ func scopeRoundTrip(t *testing.T, s *Store, history bool) (*Store, []byte) {
 
 func assertEssentialTables(t *testing.T, source, restored *Store) {
 	t.Helper()
-	essentials := strings.Fields("protocol upstreams repositories issues issue_leases keys credentials pins install_admin invitations secret_grants capabilities authority_revision authority_grants schedule_pauses schedule_admissions pvc_owners")
+	essentials := strings.Fields("protocol upstreams repositories issues issue_milestones issue_leases keys credentials pins install_admin invitations secret_grants capabilities authority_revision authority_grants schedule_pauses schedule_admissions pvc_owners")
 	for _, name := range essentials {
 		before := backupRows(t, source.readers, name)
 		if len(before) == 0 {
