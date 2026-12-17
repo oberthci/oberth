@@ -23,8 +23,8 @@ oberth run hold list "$RUN_ID"
 Set STEP and HOLD_GENERATION from the current list; use the exact step name.
 Inspect and fix live, then explicitly rerun the saved authored command:
 ```sh
-oberth run hold exec --id "$RUN_ID" --step "$STEP" --argv '["pwd"]'
-oberth run hold exec --id "$RUN_ID" --step "$STEP" --argv '["sh","-eu","-c","<reviewed-fix-command>"]'
+oberth run hold exec "$RUN_ID" --step "$STEP" --argv '["pwd"]'
+oberth run hold exec "$RUN_ID" --step "$STEP" --argv '["sh","-eu","-c","<reviewed-fix-command>"]'
 oberth run resume "$RUN_ID" --step "$STEP" --hold-generation "$HOLD_GENERATION"
 ```
 Repeat with each current generation; never commit or push between live fixes.

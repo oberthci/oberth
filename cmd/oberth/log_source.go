@@ -40,7 +40,10 @@ func (s *flowSession) finishHeldFollow(cursor *logCursor, run stepmodel.RunSumma
 	if err := s.endLogLine(cursor); err != nil {
 		return err
 	}
-	return s.fact("%s", logHeldReason(run, path))
+	if err := s.fact("%s", logHeldReason(run, path)); err != nil {
+		return err
+	}
+	return s.heldLogNext(run.ID, path)
 }
 
 func logHeldReason(run stepmodel.RunSummary, path string) string {

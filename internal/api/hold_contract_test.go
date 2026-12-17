@@ -32,7 +32,7 @@ func TestBInspectionSurfaceContract(t *testing.T) {
 		if tool.Name != "run_hold_exec" {
 			continue
 		}
-		for _, word := range []string{"any command", "step identity/mounts", "may change files and downstream outputs", "secret-free", "An assisted run is never promotion evidence.", "survives failure", "argument count and SHA-256", "never arguments"} {
+		for _, word := range []string{"any command", "step identity/mounts", "may change files and downstream outputs", "read secrets", "An assisted run is never promotion evidence.", "even on failure", "argument count and SHA-256", "never arguments"} {
 			if !strings.Contains(tool.Description, word) {
 				t.Fatal("inspection warning missing", word)
 			}

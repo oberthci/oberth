@@ -41,7 +41,7 @@ reviewing and saving the patch. Repeat on failure; never commit or push between 
 ```sh
 oberth run wait <run> --until held
 oberth run hold list <run>
-oberth run hold exec --id <run> --step '<step>' --argv '["pwd"]'
+oberth run hold exec <run> --step '<step>' --argv '["pwd"]'
 oberth run patch <run> --step '<step>' --json
 oberth run resume <run> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
 oberth run wait <run>

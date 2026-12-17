@@ -62,10 +62,7 @@ func (a application) help(rows []command, words, problems []string) int {
 func (a application) commandHelp(row command) int {
 	fields := helpFields(row)
 	lines := []string{commandSynopsis(row, fields), row.definition.Summary}
-	switch row.definition.Name {
-	case "promote", "run_hold_exec", "run_resume":
-		lines = append(lines, cliWords(row.definition.Description))
-	}
+	lines = append(lines, commandGuidance(row)...)
 	if row.supportsEventFollow() {
 		lines = append(lines, "--follow: watch owned CI facts until stopped; resume the returned cursor.")
 	}
@@ -97,6 +94,18 @@ func (a application) commandHelp(row command) int {
 	}
 	return 0
 }
+func commandGuidance(row command) []string {
+	switch row.definition.Name {
+	case "promote", "run_resume":
+		return []string{cliWords(row.definition.Description)}
+	case "run_hold_exec":
+		return []string{cliWords(row.definition.Description),
+			"Edit a sibling temporary file and mv it over the source.",
+			"Inspect the diff with oberth run patch.", "Use oberth run resume to rerun the held command."}
+	}
+	return nil
+}
+
 func helpFields(row command) []argumentField {
 	return argumentFields(row.definition.InputType)
 }
@@ -301,5 +310,9 @@ func commandArgumentHelp(row command, field argumentField) string {
 	if commandStdin(row, field) {
 		return "--stdin: read command stdin from the pipe, at most 65536 bytes."
 	}
-	return argumentHelp(field)
+	line := argumentHelp(field)
+	if row.definition.Name == "run_wait" && field.name == "timeout_s" {
+		line = strings.Replace(line, "default "+field.field.Tag.Get("default"), fmt.Sprintf("default %d", apicontract.BlockingWaitDefaultSeconds), 1)
+	}
+	return line
 }

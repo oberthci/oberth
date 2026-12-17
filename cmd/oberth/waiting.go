@@ -15,7 +15,7 @@ func waitingForArgs(d apicontract.Definition, args any) string {
 func waitingFor(d apicontract.Definition, input json.RawMessage) string {
 	var args map[string]any
 	_ = json.Unmarshal(input, &args)
-	_, seconds := apicontract.TimeoutSeconds(d, input)
+	_, seconds := cliWaitTimeout(d, input)
 	if d.Name == "events_wait" && args["snapshot"] == true {
 		return ""
 	}
@@ -24,9 +24,10 @@ func waitingFor(d apicontract.Definition, input json.RawMessage) string {
 		target = "run " + publicText(args["id"])
 		state := publicText(args["until"])
 		if state == "" {
-			state = "finished"
+			target += " to finish or hold (own assisted run)"
+		} else {
+			target += " to reach " + state
 		}
-		target += " to reach " + state
 	} else if d.Name == "commit_wait" {
 		switch {
 		case publicText(args["sha"]) != "":

@@ -139,7 +139,7 @@ func TestVisibleFailureAndCancellationExit(t *testing.T) {
 func TestWaitAnnouncesBeforeBlocking(t *testing.T) {
 	app, _, diag := fixture(t, fake.Bindings())
 	app.config.Transport = testTransport(func(*http.Request) (*http.Response, error) {
-		if !strings.Contains(diag.String(), "Waiting up to 86400s for run abcdefgh to reach finished.") {
+		if !strings.Contains(diag.String(), "Waiting up to 240s for run abcdefgh to finish or hold (own assisted run).") {
 			t.Error("silent waiting command")
 		}
 		return nil, context.Canceled

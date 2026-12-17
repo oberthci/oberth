@@ -73,11 +73,15 @@ func (a application) renderHeldPickups(result apicontract.WaitResult, previous [
 }
 
 type holdWait struct {
+	until    string
 	deadline time.Time
 	previous []string
 }
 
 func (a application) filterWaitHolds(ctx context.Context, session *flowSession, wait holdWait, result *apicontract.WaitResult) (json.RawMessage, bool, error) {
+	if defaultWaitEndOnly(wait.until, *result) {
+		result.HoldEnds, result.TimedOut = nil, true
+	}
 	if waitReplyDelivered(*result) {
 		data, err := json.Marshal(result)
 		return data, false, err
