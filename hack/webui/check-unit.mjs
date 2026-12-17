@@ -14,6 +14,7 @@ import {test} from 'node:test';
 
 const source=await readFile(new URL('./check.mjs',import.meta.url),'utf8');
 const selections={
+ 'design-pass':['designPass'],
  captures:['captures'],
  'issue-holder':['issueHolder'],
  'vendor-glyphs':['vendorGlyphs'],
@@ -110,6 +111,7 @@ const full=[
  'logHandoff',
  'assistedSteps',
  'statusPills',
+ 'designPass',
  'stableHeader',
  'upgrade',
  'eventReads',
@@ -212,7 +214,9 @@ test('quota shards wait for auxiliary lanes at the checkpoint and run busy alone
 test('a failed main lane gives the next lane a fresh client',async()=>{
  const seen=new Map(),result=await run(['--shard=1'],source,{workers:1,fail:'issueLease',beforeTask:async(name,browser)=>{seen.set(name,browser.artifacts);}});
  assert.equal(result.exitCode,1);closedOnce(result);
- assert.equal(seen.get('issueLease'),'/artifacts/main-0');assert.equal(seen.get('issueAll'),'/artifacts/main-1');assert.equal(seen.get('upstreams'),'/artifacts/main-1');
+ assert.equal(seen.get('issueLease'),'/artifacts/main-0');
+ const next=full.slice(full.indexOf('issueLease')+1).find(name=>browserLanePlan()[1].includes(name)&&!releasedAuxiliary.has(name));
+ assert.equal(seen.get(next),'/artifacts/main-1');assert.equal(seen.get('upstreams'),'/artifacts/main-1');
 });
 test('a failed main launch is reported once and later lanes still run',async()=>{
  const result=await run(['--shard=1'],source,{workers:1,failLaunch:'main-0'});
@@ -381,7 +385,7 @@ test('two branches adding different checks merge cleanly and both names dispatch
   git('add','.');git('commit','-qm','Base browser checks');const base=git('rev-parse','HEAD');
   const branches=[];
   for(const [anchor,name,fn,importLine] of [
-   ['event-reads','containers-extra','containersExtra',"import {eventReads} from './event-reads.mjs';"],
+   ['design-pass','containers-extra','containersExtra',"import {eventReads} from './event-reads.mjs';"],
    ['waiting-log','waiting-extra','waitingExtra',"import {waitingLog} from './waiting-log.mjs';"],
   ]){
    git('checkout','-q','--detach',base);

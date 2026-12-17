@@ -98,7 +98,7 @@ test('history bars meet 3:1 in both themes and failed has a darker lightness',()
   for(const kind of ['passed','failed','running','other'])assert.ok(contrast(colour('history-'+kind,palette),panel)>=3,palette+' history '+kind);
   assert.ok(contrast(colour('history-failed',palette),colour('history-passed',palette))>=1.5,palette+' failed history distinction');
  }
- assert.match(css,/\.bar:is\(:hover, :focus-visible\), \.repos a.row:focus-visible \.bar \{ background: currentColor;/);
+ assert.match(css,/\.bar:focus-visible, \.repos a.row:focus-visible \.bar \{ background: currentColor;/);
 });
 test('semantic badge rules share fills and borders across themes and run identity',()=>{
  const expected=[['.state:is(.passed, .closed, .online)','fill-passed'],['.state.failed','fill-failed'],['.state:is(.running, .held, .idle)','fill-running'],['.state.working','fill-working'],['.state:is(.merged, .released)','fill-merged'],['.state.review','fill-review'],['.state.blocked','fill-failed']];

@@ -70,7 +70,7 @@ export async function launch(options = {}) {
    server.stdout.on('data', chunk => {serverOutput=(serverOutput+String(chunk)).slice(-65536);const match=serverOutput.match(/Fixed examples at (http:\/\/127\.0\.0\.1:\d+)\//);if(match)resolve(match[1]);});
    server.once('close', (code,signal) => reject(new Error('example server exited before listening: '+(signal||code)+' '+serverErrors.trim())));
   });
-  browser = spawn(process.env.CHROMIUM_BIN, ['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--metrics-recording-only','--window-size=1280,900','--remote-debugging-port=0','--user-data-dir='+artifacts+'/profile','about:blank'],{stdio:['ignore','ignore','pipe']});
+  browser = spawn(process.env.CHROMIUM_BIN, ['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--metrics-recording-only','--window-size=1280,900','--remote-debugging-port=0','--user-data-dir='+artifacts+'/profile','about:blank'],{stdio:['ignore','ignore','pipe']});
   const browserExit=once(browser,'exit');
   const address = await new Promise((resolve,reject) => {
    let errors='';
