@@ -58,7 +58,7 @@ export async function milestoneFocus(client) {
   for(const phase of ['immediate','after','backImmediate','back','forwardImmediate','forward','reread']) {
    const actual=result[phase];
    if(phase.endsWith('Immediate')||phase==='immediate') { check(actual.tag==='BODY'||(result.width===375?actual.picker:actual.key===String(result.id)),'unexpected pending focus');continue; }
-   check(result.width===375?actual.picker:actual.tag==='A'&&new URL(actual.href,client.origin).searchParams.get('milestone')===String(result.id),
+   check(result.width===375?actual.picker:actual.tag==='A'&&actual.key===String(result.id),
     'milestone keyboard focus lost '+JSON.stringify({width:result.width,activation:result.activation,phase,actual}));
   }
   check(result.tabContinues,'Tab must continue after the chosen milestone control');
