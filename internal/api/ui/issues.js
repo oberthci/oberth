@@ -170,10 +170,10 @@ function issueScreen(view, id) {
   if (signal.aborted) return;
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
   const now = Date.now(), query = new URLSearchParams(location.search), tab = ["description", "activity"].includes(query.get("tab")) ? query.get("tab") : "description";
-  const memberships = await Promise.all((issue.milestones || []).map(id => issue.milestone_summary?.id === id ? {...issue.milestone_summary, milestone_summary: issue.milestone_summary} : readWorkspaceIssue(id, signal)));
+  const memberships = await Promise.all((issue.milestones || []).map(id => issue.milestone_summary?.id === id ? {...issue.milestone_summary, milestone_summary: issue.milestone_summary} : readWorkspaceIssue(id, signal).catch(() => ({id}))));
   if (signal.aborted) return;
   const milestoneFacts = memberships.map(m => pageFact("Milestone", h("span", {class: "detail-milestone"},
-   h("a", {href: "/issues?milestone=" + m.id, title: m.title}, issueListTitle(m)), m.milestone_summary?.counts ? h("span", {}, milestoneCount(m.milestone_summary.counts)) : null)));
+   m.title ? h("a", {href: "/issues?milestone=" + m.id, title: m.title}, issueListTitle(m)) : "Milestone #" + m.id, m.milestone_summary?.counts ? h("span", {}, milestoneCount(m.milestone_summary.counts)) : null)));
   if (!milestoneFacts.length) {
    const m = issue.milestone_summary;
    milestoneFacts.push(pageFact("Milestone", m ? h("span", {class: "detail-milestone"}, h("a", {href: "/issues?milestone=" + m.id, title: m.title}, issueListTitle(m)), m.counts ? milestoneCount(m.counts) : null) : issue.kind === "milestone" ? issue.title : "No milestone"));

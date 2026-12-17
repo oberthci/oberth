@@ -85,3 +85,19 @@ test('detail lists every milestone membership as a separate linked fact',async()
  const nodes=walk(box.main),links=nodes.filter(n=>n.tag==='a'&&n.attrs.href?.startsWith('/issues?milestone='));
  assert.deepEqual(links.map(n=>n.textContent),['Release readiness','Service reliability']);
 });
+
+
+test('unavailable memberships preserve the issue and readable sibling milestones',async()=>{
+ for(const tab of ['description','activity'])for(const status of [404,503]){
+  const box=await context();box.location.search='?tab='+tab;box.milestoneCount=()=>"1/2";
+  box.readWorkspaceIssue=async id=>{
+   if(id===42)return box.workspaceIssue({id:42,title:'Visible task',body:'Work remains readable',kind:'manual',milestones:[7,8]});
+   if(id===7)throw Object.assign(new Error('Milestone unavailable'),{status});
+   return box.workspaceIssue({id:8,title:'Readable plan',kind:'milestone',milestone_summary:{counts:{open:1,closed:1}}});
+  };
+  const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
+  assert.match(box.main.textContent,/Visible task/);assert.match(box.main.textContent,/Milestone #7/);assert.match(box.main.textContent,/Readable plan/);
+  assert.equal(walk(box.main).filter(n=>n.tag==='a'&&n.attrs.href==='/issues?milestone=7').length,0);
+  if(tab==='description')assert.match(box.main.textContent,/Work remains readable/);
+ }
+});
