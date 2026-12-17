@@ -27,3 +27,18 @@ Both plugin manifests are versioned together. Neither registers an MCP server: o
 verified absolute executable and scoped uplink profile. Use the registration commands in the installed
 skill, then load the server's complete versioned manifest. The installed skill also carries CLI
 wait, hold/fix/resume and promotion guidance for hosts without MCP Tasks; no checkout is required.
+
+Codex's default sandbox can block `git push` before Oberth sees it. Ask the person to start a
+push session with workspace writes, network access and the joined profile directory writable:
+
+```sh
+codex exec --sandbox workspace-write -c sandbox_workspace_write.network_access=true \
+  --add-dir <joined-profile-directory> "<task>"
+```
+
+Use the directory containing join's `ssh.config`: the Git helper writes temporary host-key snapshots
+there. Grant that directory alone, not the whole configuration tree. This keeps the filesystem
+sandbox enabled; these permissions apply only to this session. For interactive use, omit `exec`.
+Git may warn that a protected local tracking ref could not be updated; use Oberth's push receipt
+for the run ID. Reuse the joined remote and credentials.
+See [Codex network access and writable roots](https://learn.chatgpt.com/docs/config-file/config-reference).
