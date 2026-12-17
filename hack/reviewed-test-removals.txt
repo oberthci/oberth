@@ -287,3 +287,12 @@ webui:test:workspace priority totals ignore priority while rows and other counts
 webui:test:milestone keeps its sidebar bar and Reset without list headings # #2563 TG 2967 permits only toggles and search in the title; milestone keeps selected rows clearable without extra title controls pins selection clearing.
 webui:test:milestone filters offer only milestones and Reset preserves every view # #2563 TG 2967 replaces Reset with row toggles; milestone scopes clear while preserving every issue view retains URL-scope coverage.
 webui:test:workspace and row priority totals follow the same selected priorities # #2563 review requires each toggle to count its candidate list; workspace priority candidates retain other filters; row totals retain priority pins both contracts without a second read.
+
+# REL84 gate review: seven legitimate removals; the authority matrix is restored.
+go:cmd/oberth:TestBridgeReportsCurrentHoldRefusal # REL84 P3-4 reviewed rename; TestBridgePreservesServerHoldRefusal pins the refusal and server next action.
+go:cmd/oberth:TestBridgeWaitPickupUsesCurrentList # REL84 P3-4 reviewed snapshot design; TestBridgeWaitUsesServerSnapshot pins server facts and zero extra hold-list calls.
+go:cmd/oberth:TestRawRemovedToolsNameReplacement # REL84 P3-4 reviewed removal of replacement aliases; TestRawUnknownToolsUseCommandRefusal pins the ordinary unknown refusal.
+go:internal/api:TestRemovedToolsNameReplacement # REL84 P3-4 reviewed removal of replacement aliases; TestUnknownToolsUseOneRefusal pins the ordinary unknown refusal.
+go:internal/service:TestHoldGapsListedRefusalPersistsOnceAndEndsWithTimes # REL84 P3-4 reviewed reporting boundary; TestHoldGapsReportedRefusalPersistsOnceAndEndsWithTimes and TestHoldListBlockedNeverWrites pin persistence and passive reads.
+go:pkg/argoworkflow:TestDocumentationIdentityTableBudgets # REL84 P3-4 reviewed guide table removal; TestToolAuthorityDiscoveryDocumentation pins discovery, the restored authority matrix pins access and hack/test_docs.py checks budgets.
+webui:test:1c light grey palette and dark window palette match the selected design # REL84 P3-4 reviewed restyle; shared restyle palette matches the selected design pins the approved replacement palette.
