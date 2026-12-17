@@ -26,7 +26,7 @@ func TestCertificateRecordsSchema27Upgrade(t *testing.T) {
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, s.Close()) })
-	requireOK(t, checkSchema(t.Context(), s.readers, 27))
+	requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 	requireOK(t, checkLayout(t.Context(), s.readers, baseline))
 	assertMigrationRecords(t, s, fixture)
 	requireRecord(t, s, "SHA256:fixture-install-admin", stateport.CertificateRecord{TTL: stateport.InstallAdminTTL})
@@ -49,7 +49,7 @@ func schema27PreservedRows(t *testing.T, db *sql.DB) map[string][]string {
 	requireOK(t, tx.Rollback())
 	rows := make(map[string][]string)
 	for _, name := range names {
-		if name != "protocol" && name != "certificate_records" {
+		if name != "protocol" && name != "certificate_records" && name != "issue_milestones" {
 			rows[name] = backupRows(t, db, name)
 		}
 	}

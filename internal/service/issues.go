@@ -126,6 +126,7 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		q.Repo = r.Canonical
 	}
 	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
+	f.MilestoneQuery, f.MilestoneLimit, f.MilestoneBefore, f.MilestoneAfter = q.MilestoneQuery, q.MilestoneLimit, q.MilestoneBefore, q.MilestoneAfter
 	f.Working = q.Working
 	f.Unassigned = q.Unassigned
 	f.Workspace, f.WorkspaceMilestone = q.Workspace, q.WorkspaceMilestone
@@ -264,7 +265,7 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 	if e != nil {
 		return nil, e
 	}
-	p := model.IssuePatch{Priority: issuePriority(q.Priority), WaitingReason: q.WaitingReason, WaitingDetail: q.WaitingDetail, Repo: q.Repo, Branch: q.Branch, Labels: q.Labels, Milestone: q.Milestone, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream}
+	p := model.IssuePatch{Priority: issuePriority(q.Priority), WaitingReason: q.WaitingReason, WaitingDetail: q.WaitingDetail, Repo: q.Repo, Branch: q.Branch, Labels: q.Labels, Milestones: q.Milestones, AddMilestones: q.AddMilestones, RemoveMilestones: q.RemoveMilestones, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream}
 	if q.WorkStatus != nil {
 		v := model.IssueWorkStatus(*q.WorkStatus)
 		p.WorkStatus = &v
@@ -449,6 +450,9 @@ func issueSelectors(f model.IssueFilter) error {
 }
 
 func issuePagingSelectors(f model.IssueFilter) error {
+	if !f.ValidMilestonePaging() {
+		return bad("milestone paging")
+	}
 	if f.Limit < 1 || f.Limit > 200 || f.Before < 0 || f.After < 0 {
 		return bad("limit or cursor")
 	}

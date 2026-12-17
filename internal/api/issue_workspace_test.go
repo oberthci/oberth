@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,10 +15,10 @@ import (
 func TestIssueWorkspaceMCPArguments(t *testing.T) {
 	issues := &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{}
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Views.Issues.Handler = issues })
-	assertSuccess(t, rpc(f, "issue_create", map[string]any{"title": "release", "body": "description", "kind": "milestone", "upstream": "global", "milestone": 7, "due": "2026-12-31", "labels": []string{"ready"}}))
+	assertSuccess(t, rpc(f, "issue_create", map[string]any{"title": "release", "body": "description", "kind": "milestone", "upstream": "global", "milestones": []int64{7}, "due": "2026-12-31", "labels": []string{"ready"}}))
 	created, _, _ := f.bindings.IssueCreate.Handler.(*fake.Handler[apicontract.IssueCreateArgs, apicontract.IssueResult]).Observed()
 	q := created[0]
-	if q.Kind != "milestone" || q.Milestone == nil || *q.Milestone != 7 || q.Due == nil || *q.Due != "2026-12-31" {
+	if q.Kind != "milestone" || len(q.Milestones) == 0 || q.Milestones[0] != 7 || q.Due == nil || *q.Due != "2026-12-31" {
 		t.Fatal(q)
 	}
 	if !slices.Equal(q.Labels, []string{"ready"}) {
@@ -42,17 +43,17 @@ func TestIssueWorkspaceMCPClearAndNull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, raw := range []string{`{"id":1,"labels":[],"milestone":0,"due":""}`, `{"id":1,"labels":null,"milestone":null,"due":null}`} {
+	for _, raw := range []string{`{"id":1,"labels":[],"milestones":[],"due":""}`, `{"id":1,"labels":null,"milestones":null,"due":null}`} {
 		if _, err := r.Invoke(t.Context(), admin(), "issue_update", []byte(raw)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	inputs, _, _ := f.bindings.IssueUpdate.Handler.(*fake.Handler[apicontract.IssueUpdateArgs, apicontract.IssueResult]).Observed()
 	clear, absent := inputs[0], inputs[1]
-	if clear.Labels == nil || clear.Milestone == nil || *clear.Milestone != 0 || clear.Due == nil || *clear.Due != "" {
+	if clear.Labels == nil || clear.Milestones == nil || len(clear.Milestones) != 0 || clear.Due == nil || *clear.Due != "" {
 		t.Fatal("clear lost", clear)
 	}
-	if absent.Labels != nil || absent.Milestone != nil || absent.Due != nil {
+	if absent.Labels != nil || len(absent.Milestones) != 0 || absent.Due != nil {
 		t.Fatal("null gained presence", absent)
 	}
 }
@@ -116,11 +117,39 @@ func TestMilestoneMCPGuidance(t *testing.T) {
 	text := servedSkillText(t, setup(t, nil))
 	for _, phrase := range []string{
 		`issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`,
-		`issue_update {"id":2,"milestone":1}`,
-		"zero clears", "due empty clears", "kind is create-only",
+		`issue_update {"id":2,"milestones":[1]}`,
+		"[] clears", "due empty clears", "kind is create-only",
 	} {
 		if !strings.Contains(text, phrase) {
 			t.Errorf("milestone guidance omits %s", phrase)
 		}
 	}
+}
+
+func TestMilestoneReplacementSchemaAllowsNull(t *testing.T) {
+	f := setup(t, nil)
+	reg, err := api.Builtin(f.bindings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range listTools(t, reg, admin()) {
+		if tool.Name != "issue_update" {
+			continue
+		}
+		raw, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var schema map[string]any
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			t.Fatal(err)
+		}
+		for _, value := range []any{nil, []any{}, []any{float64(2)}} {
+			if errs := secondSchemaErrors(schema, map[string]any{"id": float64(1), "milestones": value}, "$"); len(errs) > 0 {
+				t.Fatal(value, errs)
+			}
+		}
+		return
+	}
+	t.Fatal("issue_update schema is absent")
 }

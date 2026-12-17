@@ -117,7 +117,7 @@ func (f *Runs) CreateIssue(ctx context.Context, a stateport.Action, v model.Issu
 		if err != nil {
 			return err
 		}
-		if err := m.milestoneAccess(a, v.Milestone); err != nil {
+		if err := m.milestoneAccess(a, v.Milestones); err != nil {
 			return err
 		}
 		v.Author = a.Actor

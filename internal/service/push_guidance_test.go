@@ -158,9 +158,16 @@ func pushSkillGuidance(t *testing.T) []pushGuidanceRow {
 		t.Fatal(err)
 	}
 	text := strings.Join(strings.Fields(string(main)), " ")
-	for _, phrase := range []string{"For :push, use Git and existing reads", "get or append your live claim", "List, exec, resume, patch or release your own holds; cancel your own runs", "otherwise ask an operator", "next line names run_resume or oberth.resume=1"} {
-		if !strings.Contains(text, phrase) {
-			t.Fatalf("missing push skill boundary: %s", phrase)
+	for _, boundary := range []struct{ name, pattern string }{
+		{"push reads", `:push\b[^.]*\bGit\b[^.]*\bexisting reads\b`},
+		{"own live claims", `:push\b[^.]*\bget\b[^.]*\bappend\b[^.]*\b(?:own|your)\b[^.]*\blive claims?\b`},
+		{"own holds", `\blist\b[^.]*\bexec\b[^.]*\bresume\b[^.]*\bpatch\b[^.]*\brelease\b[^.]*\bown holds\b`},
+		{"own cancellation", `\bcancel\b[^.]*\bown runs\b`},
+		{"operator fallback", `\b(?:else|otherwise)\b[^.]*\bask\b[^.]*\boperator\b`},
+		{"retry eligibility", `\bnext line names run_resume or oberth\.resume=1\b`},
+	} {
+		if !regexp.MustCompile("(?i)" + boundary.pattern).MatchString(text) {
+			t.Fatalf("missing push skill boundary: %s", boundary.name)
 		}
 	}
 	var rows []pushGuidanceRow

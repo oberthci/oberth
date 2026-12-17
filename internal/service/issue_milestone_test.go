@@ -27,10 +27,10 @@ func TestMilestoneChildrenRespectIssueAuthorization(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
 			registerIssueUpstream(t, p, "other")
 			root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "product", Kind: "milestone", Upstream: "global"})
-			visible := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "visible", Kind: "milestone", Upstream: "origin", Milestone: &root.ID})
-			hidden := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "hidden", Kind: "milestone", Upstream: "other", Milestone: &root.ID})
-			one := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "visible task", Upstream: "origin", Milestone: &visible.ID, Labels: []string{"verified"}})
-			createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "hidden task", Upstream: "other", Milestone: &hidden.ID, Labels: []string{"verified"}})
+			visible := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "visible", Kind: "milestone", Upstream: "origin", Milestones: []int64{root.ID}})
+			hidden := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "hidden", Kind: "milestone", Upstream: "other", Milestones: []int64{root.ID}})
+			one := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "visible task", Upstream: "origin", Milestones: []int64{visible.ID}, Labels: []string{"verified"}})
+			createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "hidden task", Upstream: "other", Milestones: []int64{hidden.ID}, Labels: []string{"verified"}})
 			query := apicontract.IssueListArgs{Milestone: root.ID, Label: "VERIFIED", State: "all"}
 			page, ids := listIssueIDs(t, p, query)
 			if !slices.Equal(ids, []int64{one.ID}) || page.Counts.Open != 1 || page.Total != 1 || page.Offset != 0 || page.NextBefore != 0 || page.NextAfter != 0 {
@@ -43,7 +43,7 @@ func TestMilestoneChildrenRespectIssueAuthorization(t *testing.T) {
 			}
 			_, err = p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: root.ID})
 			requireCode(t, err, publicerr.NotFound)
-			update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: one.ID, Milestone: &root.ID})
+			update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: one.ID, Milestones: []int64{root.ID}})
 			_, err = execute(t.Context(), update, err)
 			requireCode(t, err, publicerr.NotFound)
 			_, err = p.f.s.PrepareIssueCreate(t.Context(), workerCaller(), apicontract.IssueCreateArgs{Title: "forbidden", Body: new("body"), Kind: "milestone", Upstream: "global"})
@@ -57,7 +57,7 @@ func TestMilestoneToolsEditAndClose(t *testing.T) {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
 			root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "release", Kind: "milestone", Upstream: "origin", Due: new("2026-12-31")})
-			one := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "task", Upstream: "origin", Milestone: &root.ID, Labels: []string{" Next "}})
+			one := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "task", Upstream: "origin", Milestones: []int64{root.ID}, Labels: []string{" Next "}})
 			if root.Due != "2026-12-31" || !slices.Equal(one.Labels, []string{"next"}) {
 				t.Fatal(root, one)
 			}
@@ -89,7 +89,7 @@ func TestIssueCreateRejectsWorkspaceInputs(t *testing.T) {
 func TestManualIssueRepositoryAndMilestoneScope(t *testing.T) {
 	p := people(t)
 	root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "release", Kind: "milestone", Upstream: "origin"})
-	issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "component", Repo: repository, Milestone: &root.ID})
+	issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "component", Repo: repository, Milestones: []int64{root.ID}})
 	if issue.Repo != repository || issue.Upstream != "origin" {
 		t.Fatal(issue)
 	}
@@ -107,7 +107,7 @@ func TestMilestoneLinkRechecksTargetScopeAtWrite(t *testing.T) {
 	p := people(t)
 	root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "release", Kind: "milestone", Upstream: "origin"})
 	one := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "task", Upstream: "origin"})
-	link, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: one.ID, Milestone: &root.ID})
+	link, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: one.ID, Milestones: []int64{root.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestMilestoneLinkRechecksTargetScopeAtWrite(t *testing.T) {
 	requireCode(t, err, publicerr.NotFound)
 	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: one.ID})
 	got, err := execute(t.Context(), get, err)
-	if err != nil || got.Milestone != nil || got.Revision != one.Revision {
+	if err != nil || len(got.Milestones) != 0 || got.Revision != one.Revision {
 		t.Fatal("refused link changed child", got, err)
 	}
 }
@@ -132,9 +132,9 @@ func checkWorkspaceClose(t *testing.T, p *peopleFixture, root, one model.Issue) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: one.ID, Labels: []string{}, Milestone: new(int64(0))})
+	update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: one.ID, Labels: []string{}, Milestones: []int64{}})
 	result, err := execute(t.Context(), update, err)
-	if err != nil || len(result.Issue.Labels) != 0 || result.Issue.Milestone != nil {
+	if err != nil || len(result.Issue.Labels) != 0 || len(result.Issue.Milestones) != 0 {
 		t.Fatal(result, err)
 	}
 	update, err = p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: root.ID, Due: new("")})

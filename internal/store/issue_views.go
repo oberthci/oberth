@@ -61,10 +61,7 @@ func (l *issueList) observeWorkspace(ctx context.Context, s *Store, scope issueS
 		return err
 	}
 	if ids := l.filter.MilestoneIDs(); len(ids) > 0 {
-		parents, err := l.scopeMilestoneParents(scope, ids)
-		if err == nil {
-			l.parents = parents
-		}
+		l.parents = l.scopeMilestoneParents(ids)
 	}
 	return l.readViews(ctx, scope, facts)
 }

@@ -18,7 +18,9 @@ type IssuePatch struct {
 	Repo               *string          `json:"repo,omitempty"`
 	Branch             *string          `json:"branch,omitempty"`
 	Labels             []string         `json:"labels,omitempty"`
-	Milestone          *int64           `json:"milestone,omitempty"`
+	Milestones         []int64          `json:"milestones,omitempty"`
+	AddMilestones      []int64          `json:"add_milestones,omitempty"`
+	RemoveMilestones   []int64          `json:"remove_milestones,omitempty"`
 	Due                *string          `json:"due,omitempty"`
 	ID                 int64            `json:"id"`
 	ExpectedRevision   *int64           `json:"expected_revision,omitempty"`
@@ -42,7 +44,9 @@ func (v IssuePatch) Clone() IssuePatch {
 	v.WorkStatus = copyPointer(v.WorkStatus)
 	v.Upstream = copyPointer(v.Upstream)
 	v.Labels = slices.Clone(v.Labels)
-	v.Milestone = copyPointer(v.Milestone)
+	v.Milestones = slices.Clone(v.Milestones)
+	v.AddMilestones = slices.Clone(v.AddMilestones)
+	v.RemoveMilestones = slices.Clone(v.RemoveMilestones)
 	v.Due = copyPointer(v.Due)
 	v.Priority = copyPointer(v.Priority)
 	return v
@@ -73,6 +77,11 @@ func (v IssuePatch) Validate() error {
 // or all. Before pages to older issues and After to newer ones, by issue ID. Empty selectors and zero
 // limits take the service defaults.
 type IssueFilter struct {
+	MilestoneQuery  string `json:"milestone_query,omitempty"`
+	MilestoneLimit  int    `json:"milestone_limit,omitempty"`
+	MilestoneBefore int64  `json:"milestone_before,omitempty"`
+	MilestoneAfter  int64  `json:"milestone_after,omitempty"`
+
 	Priority           string          `json:"priority,omitempty"`
 	Milestones         []int64         `json:"milestones,omitempty"`
 	View               string          `json:"view,omitempty"`

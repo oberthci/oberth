@@ -24,23 +24,23 @@ func IssueMilestones(t *testing.T, p MilestonePort) {
 	a := stateport.Action{Actor: "operator", Caller: actor.Actor{Identity: "operator", Admin: true}}
 	root, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "release", Upstream: "origin", Due: "2026-12-31"})
 	mustRun(t, err)
-	child, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "component", Upstream: "origin", Milestone: &root.ID})
+	child, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "component", Upstream: "origin", Milestones: []int64{root.ID}})
 	mustRun(t, err)
-	one, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "one", Upstream: "origin", Repo: "origin/team/one", Milestone: &child.ID, Labels: []string{" Verified  in Walk ", "verified in walk"}})
+	one, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "one", Upstream: "origin", Repo: "origin/team/one", Milestones: []int64{child.ID}, Labels: []string{" Verified  in Walk ", "verified in walk"}})
 	mustRun(t, err)
-	two, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "two", Upstream: "origin", Repo: "origin/team/two", Milestone: &root.ID, Labels: []string{"verified in walk"}})
+	two, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "two", Upstream: "origin", Repo: "origin/team/two", Milestones: []int64{root.ID}, Labels: []string{"verified in walk"}})
 	mustRun(t, err)
 	got := readLifecycleIssue(t, p, one.ID)
-	if got.Milestone == nil || *got.Milestone != child.ID || !slices.Equal(got.Labels, []string{"verified in walk"}) {
+	if len(got.Milestones) == 0 || got.Milestones[0] != child.ID || !slices.Equal(got.Labels, []string{"verified in walk"}) {
 		t.Fatal("round trip", got)
 	}
 	for _, patch := range []model.IssuePatch{
-		{ID: one.ID, Milestone: &two.ID},
-		{ID: root.ID, Milestone: &root.ID},
-		{ID: root.ID, Milestone: &child.ID},
+		{ID: one.ID, Milestones: []int64{two.ID}},
+		{ID: root.ID, Milestones: []int64{root.ID}},
+		{ID: root.ID, Milestones: []int64{child.ID}},
 		{ID: child.ID, Upstream: new("other")},
 		{ID: root.ID, Upstream: new("other")},
-		{ID: one.ID, Milestone: new(int64(99999))},
+		{ID: one.ID, Milestones: []int64{99999}},
 		{ID: one.ID, Due: new("2026-12-31")},
 	} {
 		before := readLifecycleIssue(t, p, patch.ID)
@@ -51,7 +51,7 @@ func IssueMilestones(t *testing.T, p MilestonePort) {
 			t.Fatal("refusal wrote an issue", after)
 		}
 	}
-	_, err = p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "too deep", Upstream: "origin", Milestone: &child.ID})
+	_, err = p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "too deep", Upstream: "origin", Milestones: []int64{child.ID}})
 	if err == nil {
 		t.Fatal("third milestone level accepted")
 	}
@@ -65,7 +65,7 @@ func checkMilestoneParentMove(t *testing.T, p MilestonePort, root model.Issue) {
 	a := stateport.Action{Actor: "operator"}
 	other, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "other root", Upstream: root.Upstream})
 	mustRun(t, err)
-	_, err = p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: root.ID, Milestone: &other.ID})
+	_, err = p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: root.ID, Milestones: []int64{other.ID}})
 	if err == nil || publicerr.Classify(err).Reason() != "milestones nest one level deep" {
 		t.Fatal("moved a parent with milestone children", err)
 	}
@@ -118,9 +118,9 @@ func checkMilestoneClosing(t *testing.T, p MilestonePort, issues []model.Issue) 
 	checkClosedIssueCounts(t, p)
 	checkClosedMilestoneLinks(t, p, root)
 	mustRun(t, p.ReopenIssue(t.Context(), a, request(root)))
-	cleared, err := p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: two.ID, Milestone: new(int64(0)), Labels: []string{}})
+	cleared, err := p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: two.ID, Milestones: []int64{}, Labels: []string{}})
 	mustRun(t, err)
-	if cleared.Milestone != nil || len(cleared.Labels) != 0 {
+	if len(cleared.Milestones) != 0 || len(cleared.Labels) != 0 {
 		t.Fatal("clear lost", cleared)
 	}
 }
@@ -129,9 +129,9 @@ func checkClosedMilestoneLinks(t *testing.T, p MilestonePort, root model.Issue) 
 	t.Helper()
 	a := stateport.Action{Actor: "operator"}
 	for _, kind := range []model.IssueKind{model.IssueManual, model.IssueMilestone} {
-		v, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: kind, Title: "linked", Upstream: root.Upstream, Milestone: &root.ID})
+		v, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: kind, Title: "linked", Upstream: root.Upstream, Milestones: []int64{root.ID}})
 		mustRun(t, err)
-		v, err = p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Milestone: &root.ID})
+		v, err = p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Milestones: []int64{root.ID}})
 		mustRun(t, err)
 		mustRun(t, p.CloseIssue(t.Context(), a, stateport.IssueClose{ID: v.ID, Revision: v.Revision}))
 		v = readLifecycleIssue(t, p, v.ID)

@@ -23,7 +23,9 @@ func TestIssueWorkspaceBackupRoundTrip(t *testing.T) {
 	a := stateport.Action{Actor: "operator"}
 	root, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "release", ShortTitle: "Release name", Due: "2026-12-31", Labels: []string{"ready"}})
 	requireOK(t, err)
-	child, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "task", ShortTitle: "Task name", Upstream: "origin", Milestone: &root.ID, Labels: []string{"verified"}})
+	other, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "Second grouping", Upstream: "origin"})
+	requireOK(t, err)
+	child, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "task", ShortTitle: "Task name", Upstream: "origin", Milestones: []int64{root.ID, other.ID}, Labels: []string{"verified"}})
 	requireOK(t, err)
 	var archive bytes.Buffer
 	options := stateport.Options{Protocol: testOptions().Protocol, Schema: Schema}
@@ -37,7 +39,7 @@ func TestIssueWorkspaceBackupRoundTrip(t *testing.T) {
 	restored, err := Open(t.Context(), destination, testOptions())
 	requireOK(t, err)
 	defer func() { requireOK(t, restored.Close()) }()
-	for _, want := range []model.Issue{root, child} {
+	for _, want := range []model.Issue{root, other, child} {
 		got, err := restored.Issue(t.Context(), want.ID)
 		requireOK(t, err)
 		if !reflect.DeepEqual(got, want) {
@@ -57,7 +59,7 @@ func TestMilestoneMetadataEditsDoNotScanChildren(t *testing.T) {
 	a := stateport.Action{Actor: "operator"}
 	root, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "release", Upstream: "origin"})
 	requireOK(t, err)
-	child, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "task", Upstream: "origin", Milestone: &root.ID})
+	child, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "task", Upstream: "origin", Milestones: []int64{root.ID}})
 	requireOK(t, err)
 	// An invalid JSON row makes any child scan fail, exposing unnecessary reads.
 	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET value='invalid JSON' WHERE id=?`, child.ID)
@@ -65,7 +67,7 @@ func TestMilestoneMetadataEditsDoNotScanChildren(t *testing.T) {
 	for _, patch := range []model.IssuePatch{
 		{ID: root.ID, Title: new("renamed")},
 		{ID: root.ID, Body: new("description"), Labels: []string{"ready"}, Due: new("2026-12-31")},
-		{ID: root.ID, Upstream: &root.Upstream, Milestone: new(int64(0))},
+		{ID: root.ID, Upstream: &root.Upstream, Milestones: []int64{}},
 	} {
 		_, err := s.UpdateIssue(t.Context(), a, patch)
 		requireOK(t, err)
@@ -97,7 +99,7 @@ func TestMilestoneConcurrentCycleRefused(t *testing.T) {
 	two, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "two"})
 	requireOK(t, err)
 	start, results := make(chan struct{}), make(chan error, 2)
-	for _, patch := range []model.IssuePatch{{ID: one.ID, Milestone: &two.ID}, {ID: two.ID, Milestone: &one.ID}} {
+	for _, patch := range []model.IssuePatch{{ID: one.ID, Milestones: []int64{two.ID}}, {ID: two.ID, Milestones: []int64{one.ID}}} {
 		go func() {
 			<-start
 			_, err := s.UpdateIssue(t.Context(), a, patch)
