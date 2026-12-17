@@ -244,22 +244,16 @@ func checkLostTaskCancellation(t *testing.T, mode string) {
 }
 
 func TestLostTaskReplyCredentialChange(t *testing.T) {
-	for _, credential := range []string{"token", "certificate", "key"} {
+	// Certificate renewal is covered by TestTaskRecoveryKeepsRenewedCertificate.
+	for _, credential := range []string{"token", "key"} {
 		t.Run(credential, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var calls atomic.Int32
 				c, _ := lostTaskClient(t, io.EOF, func(http.ResponseWriter, *http.Request) { calls.Add(1); panic(http.ErrAbortHandler) }, nil)
-				initial := []byte("first")
-				if credential == "certificate" {
-					initial, _ = certificate(t, 7)
-					c.now = fake.NewClock().Now
-				}
-				path := privateFile(t, "identity", initial)
+				path := privateFile(t, "identity", []byte("first"))
 				switch credential {
 				case "token":
 					c.tokenFile = path
-				case "certificate":
-					c.certificate = path
 				case "key":
 					c.keyFile = path
 				}

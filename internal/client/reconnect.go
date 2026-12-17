@@ -393,7 +393,10 @@ func (c *Client) taskIdentity() ([3][32]byte, error) {
 		if i == 0 {
 			data = []byte(strings.TrimSpace(string(data)))
 		}
-		identity[i] = sha256.Sum256(data)
+		// Renewal changes the certificate, not the retained identity key.
+		if i != 1 {
+			identity[i] = sha256.Sum256(data)
+		}
 	}
 	return identity, nil
 }
