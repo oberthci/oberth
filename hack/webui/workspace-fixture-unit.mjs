@@ -45,7 +45,7 @@ test('fixture API recomputes page, parent, detail and unassigned counts after ev
  const unassigned=await read('/api/issues?unassigned=true&state=all');
  assert.deepEqual(unassigned.counts,page.workspace.unassigned);
 });
-test('workspace and row priority totals follow the same selected priorities',async()=>{
+test('workspace priority candidates retain other filters; row totals retain priority',async()=>{
  const data=fixture.workspaceFixture(),base=data.issues[0];
  data.issues=['high','medium','low'].map((priority,i)=>({...base,id:301-i,title:'Example task',priority,state:'open'}));
  data.issues.push({...base,id:298,title:'Other task',priority:'low'}, {...base,id:297,title:'Example task',priority:'low',state:'closed'});
@@ -54,7 +54,7 @@ test('workspace and row priority totals follow the same selected priorities',asy
  const read=async q=>(await context.window.fetch('/api/issues?query=Example&'+q)).json();
  for(const [priority,total] of [['high,medium',2],['low',1],['high,medium,low',3]]){
   const page=await read('workspace=true&priority='+priority);
-  assert.deepEqual(['high','medium','low'].map(key=>page.counts[key]||0),['high','medium','low'].map(key=>priority.split(',').includes(key)?1:0));
+  assert.deepEqual(['high','medium','low'].map(key=>page.counts[key]||0),[1,1,1]);
   assert.deepEqual(page.workspace.counts.views,fixture.fixtureIssueCounts(data.issues.filter(i=>i.title==='Example task'&&priority.split(',').includes(i.priority))).views);
   assert.equal(page.total,total);assert.equal(page.counts.open,total);assert.equal(page.issues.length,total);
  }

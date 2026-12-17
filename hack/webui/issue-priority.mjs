@@ -22,7 +22,7 @@ export async function issuePriority(client) {
    check(JSON.stringify(state.priorities.map(n=>n.priority))==='["high","medium"]','default priority rows '+JSON.stringify(state));
    check(state.priorities.every(n=>n.title==='Priority: '+n.priority&&n.aria===n.title),'priority accessible name lost');
    check(!state.overflow&&state.rows.every(n=>n.height===37&&n.mark>0&&n.mark<=6&&n.markWidth===3&&n.visible),'priority rows wrapped '+JSON.stringify({width,palette,state}));
-   check(!state.priorityLine&&state.counts==='1,1,0','priority filter counts '+state.counts);
+   check(!state.priorityLine&&state.counts==='1,1,1','priority filter counts '+state.counts);
    check(JSON.stringify(state.selected)==='["High","Medium"]','default selected priorities');
    const control=await client.evaluate(`innerWidth>=1100?document.querySelector('.priority-toggle').checkVisibility():document.querySelector('.priority-picker').checkVisibility()`);
    check(control,'priority filter unavailable at '+width);
@@ -32,7 +32,7 @@ export async function issuePriority(client) {
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await load('/issues?priority=low&upstreams=*');
-  const low=await snapshot();check(low.priorities.length===1&&low.priorities[0].priority==='low'&&!low.priorityLine&&low.counts==='0,0,1','low filter '+JSON.stringify(low));
+  const low=await snapshot();check(low.priorities.length===1&&low.priorities[0].priority==='low'&&!low.priorityLine&&low.counts==='1,1,1','low filter '+JSON.stringify(low));
   await load('/issues?upstreams=*');
   const reset=await snapshot();check(JSON.stringify(reset.selected)==='["High","Medium"]','default priorities restore High and Medium');
   await load('/issues?priority=high,medium,low&upstreams=*');

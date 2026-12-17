@@ -9,7 +9,9 @@ func (l *issueList) readSearchMatches(ctx context.Context, scope issueScope) err
 	}
 	set, args := l.set, l.args
 	if l.filter.Workspace {
-		set, args = issueSet(scope.sql, scope.args, l.filter.ForMilestoneCounts())
+		candidates := l.filter.ForMilestoneCounts()
+		candidates.Priority = ""
+		set, args = issueSet(scope.sql, scope.args, candidates)
 	}
 	rows, err := l.tx.QueryContext(ctx, `SELECT id FROM (`+set+`)`, args...)
 	if err != nil {

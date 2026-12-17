@@ -448,7 +448,7 @@ button:disabled { box-shadow: none; }
 :is(.chip, .back, .pages > a, .ltab, nav a):active { background-color: var(--selected); }
 header nav a:active { background-color: var(--header-current); }
 :is(.chip, .back, .pages > a) { box-shadow: var(--shadow-control); }
-.empty { padding-block: var(--space-6); }
+.empty { padding-block: var(--space-5); }
 .empty p + p { margin-top: var(--space-2); }
 :is(.ms-title, .section-heading) { font-weight: var(--weight-strong); }
 .ltab[aria-current="page"] { background: var(--selected); font-weight: var(--weight-strong); }

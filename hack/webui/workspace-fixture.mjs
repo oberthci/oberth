@@ -61,6 +61,7 @@ export function workspaceInjection(fixture) {
   if(q.get('repo'))rows=rows.filter(issue=>issue.repo===q.get('repo'));
   if(q.get('label'))rows=rows.filter(issue=>(issue.labels||[]).includes(q.get('label')));
   if(q.get('query'))rows=rows.filter(issue=>(issue.title+' '+issue.body).toLowerCase().includes(q.get('query').toLowerCase()));
+  const candidateRows=rows;
   if(q.get('priority'))rows=rows.filter(issue=>q.get('priority').split(',').includes(issue.priority));
   const scopeRows=rows,workspaceMilestones=data.milestones.map(m=>({...m,counts:fixtureIssueCounts(scopeRows.filter(issue=>inMilestone(issue,m.id)))}));
   const workspaceCounts=fixtureIssueCounts(scopeRows),workspaceUnassigned=fixtureIssueCounts(scopeRows.filter(issue=>!issue.milestone));
@@ -68,6 +69,10 @@ export function workspaceInjection(fixture) {
   if(q.has('milestone'))rows=rows.filter(issue=>inMilestone(issue,Number(q.get('milestone'))));
   if(q.get('unassigned')==='true')rows=rows.filter(issue=>!issue.milestone);
   const counts=fixtureIssueCounts(rows);
+  if(q.get('workspace')==='true'){
+   const candidates=candidateRows.filter(issue=>(!q.has('milestones')||q.get('milestones').split(',').some(id=>id==='0'?!issue.milestone:inMilestone(issue,Number(id))))&&(!q.has('milestone')||inMilestone(issue,Number(q.get('milestone'))))&&(q.get('unassigned')!=='true'||!issue.milestone)&&(!q.get('view')||q.get('view')==='all'||classify(issue)===q.get('view'))&&(q.get('state')==='all'||issue.state===(q.get('state')||(q.get('view')==='closed'?'closed':'open')))&&(!q.get('work_status')||(['merged','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(q.get('working')!=='true'||classify(issue)==='working'));
+   for(const priority of ['high','medium','low'])counts[priority]=candidates.filter(issue=>issue.priority===priority).length;
+  }
   rows=rows.filter(issue=>(!q.get('view')||q.get('view')==='all'||classify(issue)===q.get('view'))&&(q.get('state')==='all'||issue.state===(q.get('state')||'open'))&&(!q.get('work_status')||(['merged','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(q.get('working')!=='true'||classify(issue)==='working'));
   const total=rows.length,selected=rows;
   if(q.has('before'))rows=rows.filter(issue=>issue.id<Number(q.get('before')));

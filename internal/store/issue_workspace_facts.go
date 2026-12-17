@@ -3,7 +3,28 @@ package store
 import (
 	"database/sql"
 	"maps"
+
+	"github.com/oberthci/oberth/internal/model"
 )
+
+// Priority toggles count each candidate under the other active list filters.
+func (l issueList) priorityCounts(counts *model.IssueCounts) error {
+	l.filter.Priority = ""
+	var candidates model.IssueCounts
+	for i := range l.facts {
+		fact := &l.facts[i]
+		listed, known := l.lists(fact, l.in)
+		if !known {
+			return refuse(corrupt, nil)
+		}
+		if listed && l.selects(fact) {
+			// Selection already includes the requested open or closed view.
+			candidates.CountPriority("", fact.priority, 1)
+		}
+	}
+	counts.High, counts.Medium, counts.Low = candidates.High, candidates.Medium, candidates.Low
+	return nil
+}
 
 func factMilestone(f issueFact) (int64, error) {
 	var id sql.NullInt64

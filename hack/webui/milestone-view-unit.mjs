@@ -320,3 +320,20 @@ test('milestone names and archive state filter the panel while retaining selecte
  assert.equal(new URL(archive.attrs.href,'http://test').searchParams.get('milestone_state'),'closed');
  assert.equal(new URL(archive.attrs.href,'http://test').searchParams.get('before'),'42','panel choice retains issue pagination');
 });
+
+test('priority metadata follows explicit status and inferred Closed',async()=>{
+ const {box,view,nodes}=await screen('?view=all',{open:0});
+ const read=box.readIssuePage,requests=[];
+ box.readIssuePage=async(q,signal,workspace)=>{
+  requests.push({q,workspace});
+  const page=await read(q);
+  return {...page,counts:{...page.counts,low:q.view==='closed'&&workspace?7:1}};
+ };
+ for(const name of ['all','review','working','closed']){
+  requests.length=0;box.location.search='?view='+name;await view.read();
+  assert.equal(requests.find(r=>r.workspace).q.view,name,'candidate counts use the active status');
+ }
+ requests.length=0;box.location.search='?milestone=7';await view.read();
+ assert.ok(requests.some(r=>r.workspace&&r.q.view==='closed'),'inferred Closed reads its own candidates');
+ assert.equal(nodes(n=>n.attrs?.['data-key']==='priority-low')[0].textContent,'Low7');
+});

@@ -1,5 +1,5 @@
 import {check} from './cdp.mjs';
-import {workspaceFixture,workspaceInjection,fixtureIssueView,fixtureIssueCounts} from './workspace-fixture.mjs';
+import {workspaceFixture,workspaceInjection,fixtureIssueView} from './workspace-fixture.mjs';
 
 export function milestoneFilterFixture() {
  const fixture=workspaceFixture(),base=fixture.issues[0];
@@ -26,14 +26,16 @@ export async function milestoneFilters(client) {
     const controls=[...side.querySelectorAll('.priority-toggle')];
     return {overflow:document.documentElement.scrollWidth>innerWidth,oldBox:!!side.querySelector('.priority-row,.priority-title'),columnHeader:!!side.querySelector('.head'),searches:document.querySelectorAll('.list-filter input').length+side.querySelectorAll('input').length,titleInputs:title.querySelectorAll('input[type=search]').length,titleSelects:title.querySelectorAll('select').length,titleParts:title.children.length,
      rows:[...side.querySelectorAll('.ms-row')].map(n=>({id:n.dataset.key,height:n.getBoundingClientRect().height,fraction:n.querySelector('.ms-fraction').textContent,segments:[...n.querySelectorAll('.done-bar i')].map(p=>p.className),width:n.scrollWidth,client:n.clientWidth})),
-     controls:controls.map(n=>({text:n.querySelector('.priority-name').textContent,count:n.querySelector('b').textContent,on:n.getAttribute('aria-pressed'),visible:n.checkVisibility(),left:n.getBoundingClientRect().left,right:n.getBoundingClientRect().right})),title:{left:box.left,right:box.right,height:box.height},picker:document.querySelector('.priority-picker').checkVisibility(),ids:[...document.querySelectorAll('.issues a.row')].map(n=>Number(n.dataset.key))};
+     controls:controls.map(n=>({text:n.querySelector('.priority-name').textContent,count:n.querySelector('b').textContent,on:n.getAttribute('aria-pressed'),visible:n.checkVisibility(),left:n.getBoundingClientRect().left,right:n.getBoundingClientRect().right})),title:{left:box.left,right:box.right,height:box.height,search:title.querySelector('input').getBoundingClientRect().width},picker:document.querySelector('.priority-picker').checkVisibility(),ids:[...document.querySelectorAll('.issues a.row')].map(n=>Number(n.dataset.key))};
    })()`);
    check(!value.overflow&&!value.oldBox&&!value.columnHeader&&value.searches===2&&value.titleInputs===1&&value.titleSelects===0&&value.titleParts===2,'milestone title owns only the inline priority toggles '+JSON.stringify({width,palette,priority,view,value}));
    check(JSON.stringify(value.rows.map(r=>r.id).sort())===JSON.stringify(expected),'milestones must follow list filters '+JSON.stringify({width,priority,view,expected,rows:value.rows}));
    check(value.rows.every(r=>r.height===37&&r.width<=r.client&&r.fraction===(view==='closed'?count(Number(r.id)):0)+'/'+count(Number(r.id))),'filtered milestone fraction or one-line row '+JSON.stringify({priority,view,rows:value.rows}));
-   const totals=fixtureIssueCounts(selected);
-   check(value.controls.every((c,i)=>c.on===String(priority.split(',').includes(['high','medium','low'][i]))&&Number(c.count)===(totals[['high','medium','low'][i]]||0)),'priority toggles show server-filtered counts '+JSON.stringify(value.controls));
+   const candidates=fixture.issues.filter(i=>view==='all'?i.state==='open':fixtureIssueView(i)===view);
+   const totals=Object.fromEntries(['high','medium','low'].map(p=>[p,candidates.filter(i=>i.priority===p).length]));
+   check(value.controls.every((c,i)=>c.on===String(priority.split(',').includes(['high','medium','low'][i]))&&Number(c.count)===(totals[['high','medium','low'][i]]||0)),'priority toggles count candidate lists '+JSON.stringify(value.controls));
    check(width===1280?value.controls.every(c=>c.visible&&c.left>=value.title.left&&c.right<=value.title.right):value.picker&&value.controls.every(c=>!c.visible),'desktop toggles and phone picker remain reachable');
+   check(width!==1280||value.title.search>=100,'milestone search needs at least 100px at 1280: '+JSON.stringify(value.title));
    check(value.ids.length===matches.length&&value.ids.every(id=>matches.some(i=>i.id===id)),'milestone and issue list answer different filters');
    results.push({width,palette,priority,view,...value});
   }

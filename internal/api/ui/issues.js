@@ -113,7 +113,7 @@ function issuesScreen(view, id) {
   const revision = view.revision, query = new URLSearchParams(location.search), choice = issueChoice(query);
   if (signal.aborted || view.revision !== revision) return;
   const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : null, initialState = issueViewState(requested || "all", choice);
-  const initialRead = readIssuePage({...choice, view: "all", state: initialState, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, readSignal, true);
+  const initialRead = readIssuePage({...choice, view: requested || "all", state: initialState, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, readSignal, true);
   const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, readSignal) : null;
   const [initial, pendingPage] = await Promise.all([initialRead, pageRead, view.discovery]);
   if (signal.aborted || view.revision !== revision) return;
@@ -127,8 +127,8 @@ function issuesScreen(view, id) {
   query.set("view", choice.view);
   history.replaceState(null, "", "/issues?" + query);
   let page = ["all", "closed"].includes(choice.view) ? initial : pendingPage;
-  if (!requested && choice.view === "closed") page = await readIssueView(choice, "closed", readSignal);
-  page = {...page, milestones: initial.milestones, counts: initial.counts, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
+  if (!requested && choice.view === "closed") page = await readIssuePage({...choice, state: "closed", limit: 50}, readSignal, true);
+  page = {...page, milestones: initial.milestones, counts: !requested && choice.view === "closed" ? page.counts : initial.counts, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
   if (signal.aborted || view.revision !== revision) return;
   const now = Date.now();
   view.listItems = page.issues;
