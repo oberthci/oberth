@@ -363,6 +363,19 @@ test('filtered milestone rows show matching counts while detail progress stays a
  assert.equal(find(nodes(cls('ms-row')).find(n=>n.attrs['data-key']==='7'),cls('ms-fraction'))[0].textContent,'3');
  assert.equal(box.milestoneCount({views:{closed:2,backlog:3}}),'2/5');
 });
+test('off-page selected picker counts follow list filters and preserve the complete summary',async()=>{
+ const {box}=await screen('?view=all');
+ const selected={id:7,title:'Selected plan',state:'open',counts:{open:9,closed:8,views:{review:7,closed:8}}};
+ for(const [view,state,count] of [['all','open',0],['review','open',2],['closed','open',1],['review','closed',1]]) {
+  const side=element('aside'),picker=element('select');
+  const open=view==='all'?0:2;
+  const page={milestones:[],counts:{open,closed:1,views:{review:open,closed:1}},selectedMilestone:selected};
+  box.paintIssueFilters(side,picker,element('select'),page,{view,milestone_state:state,milestone:'7',priority:'high'});
+  assert.equal(picker.children.find(n=>n.attrs.selected==='').textContent,'Selected plan '+count);
+  assert.equal(picker.hidden,false);assert.equal(find(side,cls('ms-row')).length,0);
+  assert.equal(selected.counts.open,9,'the independent detail summary keeps its complete count');
+ }
+});
 test('an open milestone stays on Open when the active priority has no matching open issues',async()=>{
  const {box}=await screen('?milestone=7&priority=high',{open:0,closed:2,state:'open'});
  assert.equal(new URLSearchParams(box.location.search).get('view'),'all');

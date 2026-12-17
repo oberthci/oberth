@@ -68,6 +68,7 @@ export async function milestoneFilters(client) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?milestone=1002&priority=high,medium','.milestone-title');await client.evaluate('screen.reading');
    check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&document.querySelector('.milestone-summary').dataset.key==='1002'&&!document.querySelector('.ms-row[aria-current=true]')`),'zero filtered open issues do not change the default milestone tab');
+   check(await client.evaluate(`document.querySelector('.milestone-picker').selectedOptions[0].textContent==='Example plan 03 0'&&document.querySelector('.milestone-summary-facts').textContent.includes('1 open')`),'off-page picker uses filtered counts while the summary keeps complete progress');
    await client.loaded('/issues?view=review&kind=manual&milestone=1006&milestone_state=closed&before=9999','.milestone-title');await client.evaluate('screen.reading');
    const href=await client.evaluate(`document.querySelector('.ms-row[aria-current=true]').getAttribute('href')`),query=new URL(href,'http://example.test').searchParams;
    check(query.get('view')==='review'&&query.get('kind')==='manual'&&!query.has('milestone')&&!query.has('before'),'clear archived selection href keeps tab and kind');

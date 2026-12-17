@@ -66,7 +66,7 @@ function milestoneRows(sidebar, picker, priorityPicker, page, choice, reload) {
     h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, count(item))));
   }), ...(!entries.length ? [h("div", {class: "row milestone-empty"}, "No milestones match these filters")] : []), milestoneFooter(page, choice)];
  const choices = [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries];
- if (current && !entries.some(item => String(item.id) === current) && page.selectedMilestone) choices.push(page.selectedMilestone);
+ if (current && !entries.some(item => String(item.id) === current) && page.selectedMilestone) choices.push({...page.selectedMilestone, counts: page.counts});
  picker.hidden = choices.length === 1 && !selected.length;
  replace(picker, choices.map(item => h("option", {value: url(item), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + count(item)))));
  return rows;
