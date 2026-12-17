@@ -25,7 +25,7 @@ export async function milestoneFocus(client) {
   await client.evaluate('holdIssueReads=false;focusPending.splice(0).forEach(resolve=>resolve());screen.reading');
  };
  try {
-  for(const width of [1280,375])for(const activation of ['Enter','Space'])for(const [view,id] of [['all',102],['working',102],['all',107]]) {
+  for(const width of [1280,375])for(const activation of ['Enter','Space'])for(const [view,id] of [['all',102],['working',102],['closed',107]]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view='+view+'&upstreams=*','.ms-row:not(.priority-row)');await client.evaluate('screen.reading');
    const selector=width===1280?'.ms-row:not(.priority-row)[href*="milestone='+id+'"]':'.milestone-picker';
@@ -95,4 +95,12 @@ export async function milestoneFocus(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
  return results;
+}
+
+export async function clearMilestones(client) {
+ const count=await client.evaluate(`document.querySelectorAll('.milestones .ms-row[aria-current=true]').length`);
+ for(let index=0;index<count;index++) {
+  await client.evaluate(`document.querySelector('.milestones .ms-row[aria-current=true]')?.click()`);
+  await client.evaluate('screen.reading');
+ }
 }

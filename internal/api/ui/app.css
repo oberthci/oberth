@@ -96,7 +96,7 @@
 :root[data-ui-auth-pending] > body > header[hidden] { display: flex !important; visibility: hidden; pointer-events: none; }
 button, input, select, a, [role="button"] { touch-action: manipulation; }
 @media (pointer: coarse) {
- :root :is(.list-filter input, #signin input, .milestone-picker, .tab-more, .step-attempt select) { font-size: 16px; }
+ :root :is(.list-filter input, #signin input, .milestone-picker, .milestone-search, .tab-more, .step-attempt select) { font-size: 16px; }
 }
 button { -webkit-user-select: none; user-select: none; transition: transform var(--duration-response) var(--ease-out), opacity var(--duration-response) var(--ease-out); }
 button[data-pointer-pressed] { transform: scale(.97); transition-duration: var(--duration-press); }

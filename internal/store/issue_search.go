@@ -3,11 +3,15 @@ package store
 import "context"
 
 // Search text stays in SQLite. Retain only matching IDs for this list's snapshot.
-func (l *issueList) readSearchMatches(ctx context.Context) error {
+func (l *issueList) readSearchMatches(ctx context.Context, scope issueScope) error {
 	if l.filter.Query == "" {
 		return nil
 	}
-	rows, err := l.tx.QueryContext(ctx, `SELECT id FROM (`+l.set+`)`, l.args...)
+	set, args := l.set, l.args
+	if l.filter.Workspace {
+		set, args = issueSet(scope.sql, scope.args, l.filter.ForMilestoneCounts())
+	}
+	rows, err := l.tx.QueryContext(ctx, `SELECT id FROM (`+set+`)`, args...)
 	if err != nil {
 		return databaseError(err)
 	}

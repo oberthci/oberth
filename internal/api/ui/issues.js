@@ -1,6 +1,6 @@
 "use strict";
 // Read-only issue screens. Filters, search and paging live in the address.
-const issueChoice = query => Object.fromEntries(["view", "query", "before", "after", "milestone", "milestones", "kind", "label", "repo", "priority"].map(key => [key, query.get(key)]));
+const issueChoice = query => Object.fromEntries(["view", "query", "before", "after", "milestone", "milestones", "kind", "label", "repo", "priority", "milestone_state", "milestone_query"].map(key => [key, query.get(key)]));
 const number = value => (value || 0).toLocaleString("en-US", {useGrouping: false});
 function span(milliseconds, up) {
  const round = up ? Math.ceil : Math.floor, seconds = round(Math.max(0, milliseconds) / 1000);

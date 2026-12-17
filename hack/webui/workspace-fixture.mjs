@@ -58,16 +58,16 @@ export function workspaceInjection(fixture) {
   if(url.pathname.startsWith('/api/issues/')){const issue=data.issues.find(issue=>String(issue.id)===url.pathname.split('/').at(-1)),m=issue&&data.milestones.find(m=>m.id===issue.milestone),summary=issue?.milestone_summary||m;return new Response(JSON.stringify(issue?{...issue,milestone_summary:issue.milestone_summary_reason?null:summary,view:classify(issue)}:issue));}
   for(const issue of data.issues)issue.view=classify(issue);
   let rows=q.get('kind')==='milestone'?data.milestones:data.issues;
-  if(q.has('milestones'))rows=rows.filter(issue=>q.get('milestones').split(',').some(id=>id==='0'?!issue.milestone:inMilestone(issue,Number(id))));
-  if(q.has('milestone'))rows=rows.filter(issue=>inMilestone(issue,Number(q.get('milestone'))));
-  if(q.get('unassigned')==='true')rows=rows.filter(issue=>!issue.milestone);
   if(q.get('repo'))rows=rows.filter(issue=>issue.repo===q.get('repo'));
   if(q.get('label'))rows=rows.filter(issue=>(issue.labels||[]).includes(q.get('label')));
   if(q.get('query'))rows=rows.filter(issue=>(issue.title+' '+issue.body).toLowerCase().includes(q.get('query').toLowerCase()));
-  const priorities=q.get('workspace')==='true'?fixtureIssueCounts(rows):null;
   if(q.get('priority'))rows=rows.filter(issue=>q.get('priority').split(',').includes(issue.priority));
+  const scopeRows=rows,workspaceMilestones=data.milestones.map(m=>({...m,counts:fixtureIssueCounts(scopeRows.filter(issue=>inMilestone(issue,m.id)))}));
+  const workspaceCounts=fixtureIssueCounts(scopeRows),workspaceUnassigned=fixtureIssueCounts(scopeRows.filter(issue=>!issue.milestone));
+  if(q.has('milestones'))rows=rows.filter(issue=>q.get('milestones').split(',').some(id=>id==='0'?!issue.milestone:inMilestone(issue,Number(id))));
+  if(q.has('milestone'))rows=rows.filter(issue=>inMilestone(issue,Number(q.get('milestone'))));
+  if(q.get('unassigned')==='true')rows=rows.filter(issue=>!issue.milestone);
   const counts=fixtureIssueCounts(rows);
-  if(priorities)for(const key of ['high','medium','low'])counts[key]=priorities[key]||0;
   rows=rows.filter(issue=>(!q.get('view')||q.get('view')==='all'||classify(issue)===q.get('view'))&&(q.get('state')==='all'||issue.state===(q.get('state')||'open'))&&(!q.get('work_status')||(['merged','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(q.get('working')!=='true'||classify(issue)==='working'));
   const total=rows.length,selected=rows;
   if(q.has('before'))rows=rows.filter(issue=>issue.id<Number(q.get('before')));
@@ -75,6 +75,6 @@ export function workspaceInjection(fixture) {
   rows.sort((a,b)=>b.id-a.id);rows=q.has('after')?rows.slice(-Number(q.get('limit')||50)):rows.slice(0,Number(q.get('limit')||50));
   const boundary=rows[0]?.id||Number(q.get('after')||q.get('before')||0);
   const offset=selected.filter(issue=>issue.id>boundary).length;
-  return new Response(JSON.stringify({issues:rows,counts,agents:{...data.agents,rows:q.get('workspace')==='true'?data.agents.rows:undefined},total,offset,next_after:rows.length&&offset?rows[0].id:0,next_before:rows.length&&offset+rows.length<total?rows.at(-1).id:0,workspace:{milestones:data.milestones,counts:data.counts,unassigned:data.unassigned},finished:{count:3,oldest_at:'2026-11-16T18:00:00Z'}}));
+  return new Response(JSON.stringify({issues:rows,counts,agents:{...data.agents,rows:q.get('workspace')==='true'?data.agents.rows:undefined},total,offset,next_after:rows.length&&offset?rows[0].id:0,next_before:rows.length&&offset+rows.length<total?rows.at(-1).id:0,workspace:{milestones:workspaceMilestones,counts:workspaceCounts,unassigned:workspaceUnassigned},finished:{count:3,oldest_at:'2026-11-16T18:00:00Z'}}));
  };`;
 }

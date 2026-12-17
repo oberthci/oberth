@@ -10,6 +10,12 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
+// ForMilestoneCounts compares every milestone under the other list filters.
+func (f IssueFilter) ForMilestoneCounts() IssueFilter {
+	f.Milestone, f.Milestones, f.Unassigned = 0, nil, false
+	return f
+}
+
 const (
 	IssueLabelLimit  = 6
 	IssueLabelLength = 20

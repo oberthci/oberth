@@ -2,7 +2,6 @@ package store
 
 import (
 	"database/sql"
-	"github.com/oberthci/oberth/internal/model"
 	"maps"
 )
 
@@ -69,7 +68,7 @@ func (l issueList) milestoneIDs(scope issueScope, id int64) ([]int64, error) {
 }
 
 func (l issueList) workspaceGroup(f issueFact, scope issueScope, parents map[int64]bool) (int64, bool, error) {
-	all := issueList{filter: model.IssueFilter{}}
+	all := issueList{filter: l.filter.ForMilestoneCounts(), searchMatches: l.searchMatches}
 	listed, known := all.lists(&f, scope.in)
 	if !known {
 		return 0, false, refuse(corrupt, nil)

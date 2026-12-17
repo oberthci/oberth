@@ -293,8 +293,9 @@ async function route(inPlace = false) {
   screen.requery(); updateReloadLinks();
   return refresh(screen);
  }
- const active = inPlace ? document.activeElement.closest(".ms-row, .milestone-picker") : null;
- const focus = active ? `${active.matches(".ms-row") ? ".ms-row" : ".milestone-picker"}[data-key="${active.dataset.key}"]` : null;
+ const controls = [".ms-row", ".milestone-picker", ".priority-toggle", ".milestone-search", ".milestone-archive"];
+ const active = inPlace ? document.activeElement.closest(controls.join(",")) : null;
+ const focus = active ? `${controls.find(selector => active.matches(selector))}[data-key="${active.dataset.key}"]` : null;
  screen?.controller.abort(); screen?.logs?.abort();
  const view = {controller: new AbortController(), filter: {}, pathname: location.pathname}; screen = view;
  main.replaceChildren(); notice.replaceChildren();

@@ -15,7 +15,7 @@ const gridFetch=fetch;window.ownerGridReads=[];fetch=async(path,options)=>{
  return new Response(JSON.stringify(page));
 };`}),results=[];
  try {
-  for(const width of [1440,1100,400])for(const palette of ['dark','light'])for(const [path,selector] of [['/runs?view=all','.runs a.row'],['/repos?view=all','.repos a.row'],['/issues?view=all','.issues a.row']]) {
+  for(const width of [1440,1100,400])for(const palette of ['dark','light'])for(const [path,selector] of [['/runs?view=all','.runs a.row'],['/repos?view=all','.repos a.row'],['/issues?view=closed','.issues a.row']]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.loaded(path,selector);await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const initialReads=await client.evaluate('ownerGridReads.length');
    if(path.startsWith('/repos'))await client.evaluate(`(async()=>{const original=fetch;window.fetch=async(path,options)=>{const response=await original(path,options);if(new URL(path,location.href).pathname!=='/api/repos')return response;const page=await response.json();page.repositories.forEach((repo,i)=>{if(repo.latest_run)repo.latest_run.created_at=i%2?'2026-11-16T15:00:00Z':'2026-11-15T15:00:00Z';});return new Response(JSON.stringify(page));};try{await screen.reading;await screen.read();}finally{window.fetch=original;}})()`);
@@ -29,8 +29,8 @@ const gridFetch=fetch;window.ownerGridReads=[];fetch=async(path,options)=>{
    })()`);
    check(path.startsWith('/repos')?!metrics.sideVisible:width<1100||metrics.sideVisible,'side panel hidden at desktop '+JSON.stringify({width,path,metrics}));
    check(width<1100||!metrics.off.length,'side row edges miss the main grid '+JSON.stringify({width,path,metrics}));
-   if(path.startsWith('/issues')&&width>=1100)check(metrics.rows.some(r=>r.text.includes('2000/2026')),'widest Closed fixture missing');
-   check(path.startsWith('/repos')?metrics.heads===0:width<1100||metrics.heads===1,'side panel needs one column header');
+   if(path.startsWith('/issues')&&width>=1100)check(metrics.rows.some(r=>r.text.includes('2000/2000')),'widest Closed fixture missing');
+   check(path.startsWith('/runs')?width<1100||metrics.heads===1:metrics.heads===0,'side panel needs one column header');
    check(!metrics.overflow.length&&metrics.pageWidth<=width,'cell content leaves its panel '+JSON.stringify({width,path,metrics}));
    check(metrics.rows.every(r=>r.height===(r.head?38:r.bar?44:37)),'shared fixed row heights missing '+JSON.stringify({width,path,metrics}));
    if(path.startsWith('/repos')&&width>=1100)check(metrics.when.length===4&&metrics.when.every(r=>r.title&&Math.abs(r.left-metrics.when[0].left)<=1&&Math.abs(r.right-metrics.when[0].right)<=1),'When column edges differ '+JSON.stringify(metrics.when));

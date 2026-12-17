@@ -2,6 +2,14 @@
 :root main:has(.workspace, .issue) { max-width: 1600px; }
 .workspace-stat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .ms-title .workspace-stat { margin-left: auto; color: var(--muted); font-weight: 400; }
+.milestones .ms-title.milestone-title { block-size: auto; min-block-size: var(--bar); column-gap: var(--space-2); }
+.milestone-priorities { display: flex; flex: none; align-self: stretch; }
+.milestone-priorities .priority-toggle { padding-inline: 3px; gap: 3px; font-size: var(--text-xs); min-height: calc(var(--bar) - 1px); }
+.priority-toggle[aria-pressed="true"] { color: var(--fg); background: var(--selected); box-shadow: inset 0 -2px var(--accent); }
+.milestone-empty { display: block; grid-column: 1 / -1; font-size: var(--text-xs); }
+.milestone-search { flex: 1 1 80px; width: 0; min-width: 0; max-width: 160px; height: 28px; margin-left: auto; padding-inline: 6px; font-size: var(--text-xs); }
+.milestone-archive { grid-column: 1 / -1; justify-self: center; padding: 8px; color: var(--muted); font-size: var(--text-xs); }
+@media (max-width: 1099px) { .milestone-priorities { display: none; } }
 .vendor-glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .agent { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); }
 .agent.offline .vendor-glyph, .agent.none { color: var(--dim); }
@@ -92,8 +100,8 @@
 .list-panel .issues { border: 0; border-radius: 0; box-shadow: none; }
 .list-panel .issues .row.head { border-radius: 0; }
 .lens-tabs { display: flex; block-size: var(--bar); align-items: stretch; gap: 4px; overflow-x: hidden; border-bottom: 1px solid var(--strip-line); background: var(--strip); --dim: var(--strip-dim); white-space: nowrap; }
-.ltab { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 0 8px; font-size: var(--text-sm); color: var(--muted); }
-.ltab b { color: var(--fg); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
+.ltab, .priority-toggle { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 0 8px; font-size: var(--text-sm); color: var(--muted); }
+.ltab b, .priority-toggle b { color: var(--fg); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
 .ltab[aria-current="page"] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
 .ltab.none { color: var(--dim); }
 .ltab.working b, .ms-count.working { color: var(--accent); }
@@ -107,7 +115,7 @@
 .holder-name { flex: none; }
 .holder-age { flex: none; white-space: pre; }
 .milestones { grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: var(--space-3); }
-.milestones :is(.ms-title, .priority-title) { display: flex; align-items: center; gap: var(--space-2); background: var(--strip); border-bottom-color: var(--strip-line); font-size: var(--text-sm); font-weight: var(--weight-heading); }
+.milestones .ms-title { display: flex; align-items: center; gap: var(--space-2); background: var(--strip); border-bottom-color: var(--strip-line); font-size: var(--text-sm); font-weight: var(--weight-heading); }
 .milestones .ms-title { block-size: var(--bar); }
 .milestones .head { letter-spacing: 0; font-size: var(--text-xs); }
 .ms-count { text-align: right; font-variant-numeric: tabular-nums; font-weight: var(--weight-heading); }

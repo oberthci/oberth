@@ -88,3 +88,27 @@ test('empty milestone addresses retain their single scope, text and cursor',asyn
   assert.equal(query.get('milestone'),milestones==='7,8'?null:'7');
  }
 });
+
+test('milestone panel fields remain in the UI address and never become API selectors',async()=>{
+ const calls=[],box={URLSearchParams,upstreamIssues:async q=>{calls.push(q);return {issues:[],counts:{},total:0};}};
+ vm.createContext(box);vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),box);
+ await box.readIssuePage({view:'review',priority:'low',milestone_state:'closed',milestone_query:'Example'},undefined,true);
+ assert.equal(calls[0].view,'review');assert.equal(calls[0].priority,'low');
+ assert.equal(Object.hasOwn(calls[0],'milestone_state'),false);assert.equal(Object.hasOwn(calls[0],'milestone_query'),false);
+});
+
+test('shared link updates retain each filter scope and unrelated URL choices',()=>{
+ const {box}=context();
+ const links=[{tagName:'A',href:'/issues?view=review&priority=low'},{tagName:'A',href:'/issues/7?view=review'},{tagName:'OPTION',value:'/issues?milestone=7'},{tagName:'A',href:'/runs?view=failed'}];
+ box.main.querySelectorAll=()=>links;
+ box.updateListLinks('milestone_query','Example plan',path=>path==='/issues'||path.startsWith('/issues/'));
+ assert.equal(new URL(links[0].href,'http://test').searchParams.get('priority'),'low');
+ assert.equal(new URL(links[1].href,'http://test').searchParams.get('milestone_query'),'Example plan');
+ assert.equal(new URL(links[2].value,'http://test').searchParams.get('milestone_query'),'Example plan');
+ assert.equal(links[3].href,'/runs?view=failed');
+ box.updateListLinks('query','issue text',path=>path==='/issues');
+ assert.equal(new URL(links[0].href,'http://test').searchParams.get('query'),'issue text');
+ assert.equal(new URL(links[1].href,'http://test').searchParams.has('query'),false);
+ box.updateListLinks('milestone_query','',path=>path==='/issues'||path.startsWith('/issues/'));
+ assert.equal(new URL(links[0].href,'http://test').searchParams.has('milestone_query'),false);
+});

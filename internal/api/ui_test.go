@@ -170,7 +170,8 @@ func TestUIFieldsAreContractFields(t *testing.T) {
 	_, js, _ := uiSources(t)
 	// Optional delivery and presence fields are normalized in issue-data.js
 	// until the evidence slice adds their public Go records.
-	fields := map[string]bool{"oldest_at": true, "by_vendor": true}
+	// These two fields are local milestone-panel URL choices, stripped before API reads.
+	fields := map[string]bool{"oldest_at": true, "by_vendor": true, "milestone_state": true, "milestone_query": true}
 	for _, value := range []any{apicontract.RunHoldStats{}, stepmodel.RunSummary{}, apicontract.RunPage{}, apicontract.RepoPage{}, apicontract.LogResult{}, logcontract.Meta{}, apicontract.IssuePage{}, model.Issue{}, apicontract.SystemStatus{}, apicontract.RunCounts{}, apicontract.HoldPage{}, apicontract.EventResult{}, apicontract.Receipt{}, apicontract.RunLogsArgs{}, apicontract.EventsWaitArgs{}} {
 		jsonFields(reflect.TypeOf(value), fields)
 	}

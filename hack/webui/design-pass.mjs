@@ -29,7 +29,7 @@ export async function designPass(client) {
   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   check(await client.evaluate(`document.querySelector('#upstream-options').hidden&&document.activeElement===document.querySelector('#upstream-toggle')`),'Escape closes upstreams and returns focus');
   await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
-  check(await client.evaluate(`matchMedia('(pointer:coarse)').matches&&[...document.querySelectorAll('.list-filter input,.milestone-picker,.tab-more')].every(n=>parseFloat(getComputedStyle(n).fontSize)>=16)&&document.querySelector('.list-filter input').enterKeyHint==='search'`),'touch-editable filters must use 16px and search metadata');
+  check(await client.evaluate(`matchMedia('(pointer:coarse)').matches&&[...document.querySelectorAll('.list-filter input,.milestone-picker,.tab-more,.milestone-search')].every(n=>parseFloat(getComputedStyle(n).fontSize)>=16)&&document.querySelector('.list-filter input').enterKeyHint==='search'`),'touch-editable filters must use 16px and search metadata');
   await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
   for(const reduce of ['no-preference','reduce']) {
    await client.cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:reduce}]});

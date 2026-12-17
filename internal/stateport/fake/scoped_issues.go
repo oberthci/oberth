@@ -190,7 +190,7 @@ func (m *runMemory) countMilestoneProgress(out *model.IssueWorkspace, v model.Is
 }
 
 func (m *runMemory) workspaceIssue(v model.Issue, scope stateport.IssueScope, q model.IssueFilter) bool {
-	return issueInScope(v, scope) && v.Kind != model.IssueMilestone && (q.WorkspaceMilestone == 0 || m.inMilestone(v, q.WorkspaceMilestone))
+	return issueInScope(v, scope) && m.issueInSet(v, q.ForMilestoneCounts()) && (q.WorkspaceMilestone == 0 || m.inMilestone(v, q.WorkspaceMilestone))
 }
 
 func (m *runMemory) withIssueDelivery(v model.Issue, scope stateport.IssueScope) model.Issue {

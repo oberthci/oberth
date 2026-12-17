@@ -41,6 +41,7 @@ async function readIssuePage(choice, signal, workspace = false) {
  const query = {...choice, priority: choice.priority || "high,medium", workspace};
  if (choice.milestones) Object.assign(query, {milestones: selectedMilestones(choice), milestone: null, unassigned: null});
  delete query.hideIdle;
+ delete query.milestone_state; delete query.milestone_query;
  return workspacePage(await upstreamIssues(query, signal));
 }
 async function readWorkspaceIssue(id, signal) { return workspaceIssue(await get("/api/issues/" + encodeURIComponent(id) + "?activity=all", signal)); }

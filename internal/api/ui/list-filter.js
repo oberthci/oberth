@@ -30,14 +30,7 @@ function listFilterBar(view, tabs, kind) {
    view.filterPending = true;
    filterLoadedRows(view, kind, input.value);
    view.requery();
-   for (const link of main.querySelectorAll("a[href], option[value]")) {
-    const value = link.tagName === "OPTION" ? link.value : link.href;
-    if (!value) continue;
-    const target = new URL(value, location.href);
-    if (target.pathname !== location.pathname) continue;
-    if (input.value) target.searchParams.set("query", input.value); else target.searchParams.delete("query");
-    if (link.tagName === "OPTION") link.value = target.pathname + target.search; else link.href = target.pathname + target.search;
-   }
+   updateListLinks("query", input.value, path => path === location.pathname);
    timer = setTimeout(() => {
     view.filterPending = false;
     view.textRead = true;
@@ -50,4 +43,15 @@ function listFilterBar(view, tabs, kind) {
   }});
  view.controller.signal.addEventListener("abort", () => clearTimeout(timer), {once: true});
  return h("div", {class: "list-filter-bar"}, tabs, h("label", {class: "list-filter"}, input, h("kbd", {"aria-hidden": "true"}, "/")));
+}
+
+function updateListLinks(key, value, accepts) {
+ for (const link of main.querySelectorAll("a[href], option[value]")) {
+  const href = link.tagName === "OPTION" ? link.value : link.href;
+  if (!href) continue;
+  const target = new URL(href, location.href);
+  if (!accepts(target.pathname)) continue;
+  if (value) target.searchParams.set(key, value); else target.searchParams.delete(key);
+  if (link.tagName === "OPTION") link.value = target.pathname + target.search; else link.href = target.pathname + target.search;
+ }
 }
