@@ -40,12 +40,11 @@ func RunEgressDrift(ctx context.Context, client kubernetes.Interface, namespace 
 		return EgressDrift{}, networkProblem()
 	}
 	api, exceptions, internet := egressPolicyAddresses(policy)
-	excluded := egressNetwork{IPv4Except: exceptions}
 	for _, destination := range live.APIServers {
 		if !hasAPIDestination(api, destination) {
 			return egressAddressRemedy("API", apiAddresses(api), apiAddresses(live.APIServers), strings.Split(destination.CIDR, "/")[0]), nil
 		}
-		if needsEgressException(internet, destination.CIDR) && !excluded.contains(strings.Split(destination.CIDR, "/")[0]) {
+		if needsEgressException(internet, destination.CIDR) && !egressPolicyExcludes(exceptions, destination.CIDR) {
 			return egressAddressRemedy("API", hostAddresses(exceptions), apiAddresses(live.APIServers), strings.Split(destination.CIDR, "/")[0]), nil
 		}
 	}
@@ -106,13 +105,17 @@ func nodeEgressDrift(ctx context.Context, client kubernetes.Interface, exception
 		}
 	}
 	addresses := append(live.IPv4Except, live.IPv6Except...)
-	excluded := egressNetwork{IPv4Except: exceptions}
 	for _, address := range addresses {
-		if needsEgressException(internet, address) && !excluded.contains(strings.Split(address, "/")[0]) {
+		if needsEgressException(internet, address) && !egressPolicyExcludes(exceptions, address) {
 			return egressAddressRemedy("nodes", hostAddresses(exceptions), hostAddresses(addresses), strings.Split(address, "/")[0]), nil
 		}
 	}
 	return EgressDrift{}, nil
+}
+
+func egressPolicyExcludes(exceptions []string, host string) bool {
+	address, err := netip.ParseAddr(strings.Split(host, "/")[0])
+	return err == nil && egressPrefixesContain(exceptions, address)
 }
 
 func needsEgressException(internet []string, host string) bool {
