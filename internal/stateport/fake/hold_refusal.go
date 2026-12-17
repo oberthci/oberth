@@ -30,21 +30,21 @@ func (f *Runs) RefuseHold(ctx context.Context, a stateport.Action, q stateport.H
 func (m *runMemory) recentHoldRefusal(actor string, q stateport.HoldRefusal) bool {
 	for i := len(m.audits) - 1; i >= 0; i-- {
 		row := m.audits[i]
-		if row.ResourceType != "run" || row.Action != "run.assist" || row.ResourceID != q.RunID || !q.Listing && row.Actor != actor {
+		if row.ResourceType != "run" || row.Action != "run.assist" || row.ResourceID != q.RunID || !q.Reported && row.Actor != actor {
 			continue
 		}
 		if !sameHoldRefusal(row.Details, q) {
 			continue
 		}
 		age := m.now.Sub(row.CreatedAt)
-		return q.Listing || age >= 0 && age < time.Minute
+		return q.Reported || age >= 0 && age < time.Minute
 	}
 	return false
 }
 
 func sameHoldRefusal(raw string, q stateport.HoldRefusal) bool {
 	var v stateport.HoldAudit
-	if json.Unmarshal([]byte(raw), &v) != nil || v.Step != q.Step || v.RefusalReason != q.Reason || v.NodeID != q.NodeID || v.PodUID != q.PodUID || v.Listing != q.Listing {
+	if json.Unmarshal([]byte(raw), &v) != nil || v.Step != q.Step || v.RefusalReason != q.Reason || v.NodeID != q.NodeID || v.PodUID != q.PodUID || v.Reported != q.Reported {
 		return false
 	}
 	generation, native := int64(0), ""

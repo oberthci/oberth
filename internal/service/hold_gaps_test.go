@@ -9,21 +9,23 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/store"
 )
 
-func TestHoldGapsListedRefusalPersistsOnceAndEndsWithTimes(t *testing.T) {
+func TestHoldGapsReportedRefusalPersistsOnceAndEndsWithTimes(t *testing.T) {
 	f, db, h := observationHoldFixture(t)
 	h.Actionable, h.Reason = false, "secret step follows"
 	h.HeldSince, h.OpenBy = f.c.Now().Add(-time.Minute), f.c.Now().Add(4*time.Minute)
 	f.holds.setLive(runID, []model.LiveHold{h})
 	c := holdWorker()
+	assertReportedBlockBeforeList(t, f, db, h)
 	for range 2 {
 		call, err := f.s.PrepareRunHoldList(t.Context(), c, apicontract.RunHoldListArgs{ID: runID})
 		page, err := execute(t.Context(), call, err)
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertListedRefusal(t, page, c, h)
+		assertListedRefusal(t, page, h)
 		f.offset.Store(int64(2 * time.Minute))
 	}
 	stats, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: f.c.Now().Add(-time.Hour), Until: f.c.Now().Add(time.Hour)})
@@ -73,10 +75,37 @@ func TestHoldGapsObserverDeliveryAndInspectionLeaveParticipants(t *testing.T) {
 	}
 }
 
-func assertListedRefusal(t *testing.T, page apicontract.HoldPage, c apicontract.Caller, h model.LiveHold) {
+func assertListedRefusal(t *testing.T, page apicontract.HoldPage, h model.LiveHold) {
 	t.Helper()
 	equalHoldGaps(t, len(page.Holds), 1)
 	equalHoldGaps(t, len(page.Holds[0].Refusals), 1)
 	r := page.Holds[0].Refusals[0]
-	equalHoldGaps(t, []any{r.Actor, r.Generation, r.Step, r.Label}, []any{c.Actor.Identity, h.Generation, h.Step, c.Agent})
+	equalHoldGaps(t, []any{r.Actor, r.Generation, r.Step, r.Label}, []any{"native", h.Generation, h.Step, ""})
+}
+
+func TestHoldListBlockedNeverWrites(t *testing.T) {
+	f := heldFixture(t)
+	h := fixtureHold(runID)
+	h.Actionable, h.Reason = false, "secret step follows"
+	f.holds.setLive(runID, []model.LiveHold{h})
+	before := len(f.store.native.Audits())
+	for range 2 {
+		participationPage(t, t.Context(), f)
+	}
+	if len(f.store.native.Audits()) != before || f.store.Calls()["RefuseHold"] != 0 {
+		t.Fatal("hold list wrote blocked refusal", f.store.Calls())
+	}
+}
+
+func assertReportedBlockBeforeList(t *testing.T, f *fixture, db *store.Store, h model.LiveHold) {
+	t.Helper()
+	for range 2 {
+		if err := f.s.ObserveHold(t.Context(), h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	statsBefore, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: f.c.Now().Add(-time.Hour), Until: f.c.Now().Add(time.Hour)})
+	if err != nil || len(statsBefore.Totals.Refusals) != 1 || statsBefore.Totals.Refusals[0].Count != 1 {
+		t.Fatal("blocked hold unrecorded before listing", statsBefore, err)
+	}
 }

@@ -61,8 +61,8 @@ func assertRepairStatsSurface(t *testing.T, raw []byte, successful int) {
 		t.Fatal(err)
 	}
 	c := got.Totals
-	values := []int{c.HoldsOffered, c.HoldsPickedUp, c.HoldsNotPickedUp, c.Resumes, c.StepsContinued, c.SuccessfulContinuations}
-	if !slices.Equal(values, []int{1, 1, 0, 1, 1, successful}) || !bytes.Contains(raw, []byte(`"successful_continuations"`)) {
+	values := []int{c.HoldsOffered, c.HoldsPickedUp, c.HoldsNotPickedUp, c.HoldsNotPickedUpTold, c.HoldsNotPickedUpUntold, c.HoldsWithExecPatchOrResume, c.Resumes, c.StepsContinued, c.SuccessfulContinuations}
+	if !slices.Equal(values, []int{1, 1, 0, 0, 0, 1, 1, 1, successful}) || !bytes.Contains(raw, []byte(`"successful_continuations"`)) {
 		t.Fatal("surface changed continuation facts", c)
 	}
 }
@@ -90,5 +90,21 @@ func recordRepairStats(t *testing.T, f *heldStatusFixture, h model.LiveHold, out
 		if err := f.owner.c.store.Assist(t.Context(), stateport.Action{Actor: "operator"}, q); err != nil {
 			t.Fatal(op, err)
 		}
+	}
+}
+
+func TestNativeReportedBlockRecordedBeforeAnyList(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	pod := f.config.Cache.Pods(f.run.Origin.WorkflowName)[0]
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: f.run.ID, Step: f.run.Admission.Plan.Entries[0].Path, NodeID: "node", PodUID: string(pod.UID), Generation: 1, Reason: model.HoldSecretStepReason}, State: "held", PodName: pod.Name}
+	reporter := nativeReporter{owner: &serverOwners{service: f.svc}}
+	for range 2 {
+		if err := reporter.HoldResult(t.Context(), h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stats, err := f.owner.c.store.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: f.run.CreatedAt.Add(-time.Hour), Until: f.run.CreatedAt.Add(time.Hour)})
+	if err != nil || len(stats.Totals.Refusals) != 1 || stats.Totals.Refusals[0] != (model.AssistReasonCount{Reason: model.HoldSecretStepReason, Count: 1}) || stats.Totals.HoldsNotPickedUpUntold != 1 {
+		t.Fatal("native report lost blocked/unreturned hold", stats, err)
 	}
 }

@@ -46,5 +46,5 @@ func (s *Service) recordHoldOffer(ctx context.Context, h model.LiveHold) error {
 	if h.State == "expired" {
 		return s.expiredHoldEvent(ctx, r, h)
 	}
-	return nil
+	return s.recordReportedRefusal(ctx, r, h)
 }

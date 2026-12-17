@@ -389,7 +389,15 @@ and holds with a recorded end past an estimate. TestHoldClaimsAreConcurrentDispl
 TestHoldEndActionsNotifyEventAndTaskWatchers and TestHoldNoticeReceiptRequiresSuccessfulAnswerWrite
 pin the boundary and delivery, including failed writes and passive browser reads.
 
-Hold observations marked with `_meta["io.oberth/observer"]=true` leave participants unchanged. CLI hold actions and waits send the unverified agent and host label. Refusals retain the native hold binding and actor; stats separate offers, openings, repair attempts, resumes and passes. Minutes not repeated sum run start to hold for resumed-and-passed steps with measured times; participant coverage is explicit.
+Hold observations marked with `_meta["io.oberth/observer"]=true` leave participants unchanged.
+CLI hold actions and waits send the unverified agent and host label. Blocked holds are recorded
+when reported by native execution, with the native actor; hold listing writes nothing.
+Stats split unopened holds by an existing told receipt for the exact native hold identity,
+and name holds with an exec, sealed patch or resume without inferring a repair attempt.
+Minutes not repeated sum run start to hold for resumed-and-passed steps with measured times;
+the same row names the upper bound and the clean run still due for each resumed run.
+Participant coverage is explicit. TestHoldStatsNoticeSplitUsesDurableDelivery,
+TestHoldListBlockedNeverWrites and TestNativeReportedBlockRecordedBeforeAnyList pin these facts.
 
 Generation facts stream all indexed audits with bounded memory. `refusal_count` is the
 complete total; `refusals` contains the latest 128 entries, or the latest suffix fitting

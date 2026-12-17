@@ -26,6 +26,7 @@ func TestAssistStatsRemovedFieldsHaveNoConsumers(t *testing.T) {
 	for _, suffix := range []string{"seconds", "resumes", "unknown", "methods", "unknown_reasons"} {
 		forbidden = append(forbidden, "time_"+"saved_"+suffix)
 	}
+	forbidden = append(forbidden, "holds_with_repair_"+"attempt", "HoldsWithRepair"+"Attempt", "repair_"+"attempted", "Repair"+"Attempted", "Holds with a repair"+" attempt", "Repair "+"attempted")
 	forbidden = append(forbidden, "median_"+"time_"+"saved_seconds", "Time"+"Saved", "time"+"Saved")
 	for _, name := range strings.Split(string(raw), "\x00") {
 		if name == "" || strings.HasPrefix(name, "out/") {

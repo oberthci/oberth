@@ -26,5 +26,5 @@ func RunHoldCounts(ctx context.Context, f AssistStatsRun) (model.HoldCounts, err
 			delete(resumes, statsKey(c))
 		}
 	}
-	return model.HoldCounts{Offered: a.counts.HoldsOffered, Opened: a.counts.HoldsPickedUp, RepairAttempted: a.counts.HoldsWithRepairAttempt, Resumed: a.counts.HoldsResumed, Passed: passed}, nil
+	return model.HoldCounts{Offered: a.counts.HoldsOffered, Opened: a.counts.HoldsPickedUp, ExecPatchOrResume: a.counts.HoldsWithExecPatchOrResume, Resumed: a.counts.HoldsResumed, Passed: passed}, nil
 }

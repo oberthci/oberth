@@ -88,7 +88,7 @@ func TestHoldGapsRunCountsShareStatsRules(t *testing.T) {
 		}
 	}
 	got, err := RunHoldCounts(t.Context(), f)
-	if err != nil || got.Offered != 3 || got.Opened != 2 || got.RepairAttempted != 1 || got.Resumed != 1 || got.Passed != 1 {
+	if err != nil || got.Offered != 3 || got.Opened != 2 || got.ExecPatchOrResume != 1 || got.Resumed != 1 || got.Passed != 1 {
 		t.Fatal(got, err)
 	}
 }

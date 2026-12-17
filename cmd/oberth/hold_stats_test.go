@@ -68,7 +68,7 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 	if !strings.Contains(text, "Repository: origin/team/widget |") {
 		t.Fatal("detail disclosure", text)
 	}
-	if strings.Contains(text, "Action repeats within 60 s per hold, actor and reason count once; listing blocks count once per hold.") != (output == "detail") {
+	if strings.Contains(text, "Action repeats within 60 s per hold, actor and reason count once; reported blocks count once per hold.") != (output == "detail") {
 		t.Fatal("refusal folding detail", text)
 	}
 }
@@ -181,8 +181,8 @@ func checkHoldStatsHumanFooter(t *testing.T, text string, detail bool) {
 }
 
 func TestHoldRecordStatsTextSplitsAttemptsAndClocks(t *testing.T) {
-	text := holdStatsRows(model.AssistStatsCounts{HoldsPickedUp: 17, HoldsWithRepairAttempt: 14, HoldsOnlyOpened: 3, ExpiredHolds: 6, ExpiredHoldReasons: []model.AssistReasonCount{{Reason: "native deadline", Count: 5}, {Reason: "notice window", Count: 1}}}, false)
-	for _, want := range []string{"Holds opened: 17", "Holds with a repair attempt: 14", "Holds only opened: 3", "Expired, native deadline: 5", "Expired, notice window: 1"} {
+	text := holdStatsRows(model.AssistStatsCounts{HoldsPickedUp: 17, HoldsWithExecPatchOrResume: 14, HoldsOnlyOpened: 3, ExpiredHolds: 6, ExpiredHoldReasons: []model.AssistReasonCount{{Reason: "native deadline", Count: 5}, {Reason: "notice window", Count: 1}}}, false)
+	for _, want := range []string{"Holds opened: 17", "Holds with an exec, patch or resume: 14", "Holds only opened: 3", "Expired, native deadline: 5", "Expired, notice window: 1"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(text)
 		}

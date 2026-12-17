@@ -55,15 +55,17 @@ type AssistStatsCounts struct {
 	// SkewNote is nonempty when one run exceeds 25% of execs, holds or resumes.
 	SkewNote string `json:"skew_note"`
 
-	AssistedFailedRuns     int                 `json:"assisted_failed_runs"`
-	HoldClaims             int                 `json:"hold_claims"`
-	HoldsEndedOverExpected int                 `json:"holds_ended_over_expected"`
-	HoldsWithRepairAttempt int                 `json:"holds_with_repair_attempt"`
-	HoldsOnlyOpened        int                 `json:"holds_only_opened"`
-	ExpiredHoldReasons     []AssistReasonCount `json:"expired_hold_reasons"`
-	HoldsPickedUp          int                 `json:"holds_picked_up"`
-	HoldsNotPickedUp       int                 `json:"holds_not_picked_up"`
-	NotPickedUpReasons     []AssistReasonCount `json:"not_picked_up_reasons"`
+	AssistedFailedRuns         int                 `json:"assisted_failed_runs"`
+	HoldClaims                 int                 `json:"hold_claims"`
+	HoldsEndedOverExpected     int                 `json:"holds_ended_over_expected"`
+	HoldsWithExecPatchOrResume int                 `json:"holds_with_exec_patch_or_resume"`
+	HoldsOnlyOpened            int                 `json:"holds_only_opened"`
+	ExpiredHoldReasons         []AssistReasonCount `json:"expired_hold_reasons"`
+	HoldsPickedUp              int                 `json:"holds_picked_up"`
+	HoldsNotPickedUpTold       int                 `json:"holds_not_picked_up_told"`
+	HoldsNotPickedUpUntold     int                 `json:"holds_not_picked_up_untold"`
+	HoldsNotPickedUp           int                 `json:"holds_not_picked_up"`
+	NotPickedUpReasons         []AssistReasonCount `json:"not_picked_up_reasons"`
 	// SupersededWhileHeld is the explicitly attributed subset of cancellations.
 	SupersededWhileHeld            int                 `json:"superseded_while_held"`
 	CancelledWhileHeld             int                 `json:"cancelled_while_held"`

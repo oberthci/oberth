@@ -41,11 +41,10 @@ func (f AssistStatsRun) recordedHolds(ctx context.Context) ([]model.AssistCycle,
 }
 
 func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle) error {
-	picked, err := statsPickedUp(ctx, f.Audits)
+	activity, err := statsHoldActivity(ctx, f.Audits)
 	if err != nil {
 		return err
 	}
-	attempts := statsRepairAttempts(f.Audits)
 	cancelled, err := f.cancelledHolds(ctx)
 	if err != nil {
 		return err
@@ -61,7 +60,7 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 			return err
 		}
 		a.counts.HoldsOffered++
-		a.offerPickup(c, picked[statsKey(c)], attempts[statsKey(c)], cancelled[statsKey(c)])
+		a.offerPickup(c, activity[statsKey(c)], cancelled[statsKey(c)])
 		if c.Outcome == "expired" {
 			a.counts.ExpiredHolds++
 			reason := c.Cause
@@ -74,17 +73,26 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 	return nil
 }
 
-func statsPickedUp(ctx context.Context, audits []AssistStatsAudit) (map[statsCycleKey]bool, error) {
-	picked := map[statsCycleKey]bool{}
+type holdActivity struct{ picked, told, worked bool }
+
+func statsHoldActivity(ctx context.Context, audits []AssistStatsAudit) (map[statsCycleKey]holdActivity, error) {
+	activity := map[statsCycleKey]holdActivity{}
 	for _, v := range audits {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if v.RefusalReason == "" && pickupOperation(v.Cycle) {
-			picked[statsCycleKey{v.NodeID, v.PodUID, v.Cycle.NativeUID, v.Cycle.Generation}] = true
+		c := v.Cycle
+		if v.RefusalReason != "" || c == nil {
+			continue
 		}
+		key := statsCycleKey{v.NodeID, v.PodUID, c.NativeUID, c.Generation}
+		value := activity[key]
+		value.picked = value.picked || pickupOperation(c)
+		value.told = value.told || c.Operation == "told"
+		value.worked = value.worked || c.Operation == "exec" || c.Operation == "resume" || c.Operation == "checkpoint" && c.Patch != nil && c.Patch.State == "sealed"
+		activity[key] = value
 	}
-	return picked, nil
+	return activity, nil
 }
 
 func (f AssistStatsRun) cancelledHolds(ctx context.Context) (map[statsCycleKey]string, error) {
@@ -128,30 +136,21 @@ func pickupOperation(c *AssistCycleChange) bool {
 	return false
 }
 
-func statsRepairAttempts(audits []AssistStatsAudit) map[statsCycleKey]bool {
-	attempts := map[statsCycleKey]bool{}
-	for _, a := range audits {
-		c := a.Cycle
-		if a.RefusalReason != "" || c == nil {
-			continue
-		}
-		if c.Operation == "exec" || c.Operation == "resume" || c.Operation == "checkpoint" && c.Patch != nil && c.Patch.State == "sealed" {
-			attempts[statsCycleKey{a.NodeID, a.PodUID, c.NativeUID, c.Generation}] = true
-		}
-	}
-	return attempts
-}
-
-func (a *assistAccumulator) offerPickup(c model.AssistCycle, picked, attempt bool, cancellation string) {
-	if picked || c.Actor != "" {
+func (a *assistAccumulator) offerPickup(c model.AssistCycle, activity holdActivity, cancellation string) {
+	if activity.picked || c.Actor != "" {
 		a.counts.HoldsPickedUp++
-		if attempt {
-			a.counts.HoldsWithRepairAttempt++
+		if activity.worked {
+			a.counts.HoldsWithExecPatchOrResume++
 		} else {
 			a.counts.HoldsOnlyOpened++
 		}
 	} else {
 		a.counts.HoldsNotPickedUp++
+		if activity.told {
+			a.counts.HoldsNotPickedUpTold++
+		} else {
+			a.counts.HoldsNotPickedUpUntold++
+		}
 		reason := unpickedHoldReason(c)
 		if cancellation != "" {
 			reason = cancellation

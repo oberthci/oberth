@@ -63,7 +63,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 		text += "Execs and live resumes count audited dispatch intents; terminal resumes count accepted continuations.\n"
 		text += "Holds offered count recorded openings and cycles, including holds never picked up.\n"
 		text += "Unrecorded hold reasons describe saved evidence; missing records do not prove a refused offer.\n"
-		text += "Action repeats within 60 s per hold, actor and reason count once; listing blocks count once per hold.\n"
+		text += "Action repeats within 60 s per hold, actor and reason count once; reported blocks count once per hold.\n"
 		text += "Pickup-to-resume measures recorded cycle opening to resume intent.\n"
 		text += "Median run duration uses completed unassisted runs in this window; missing or inconsistent timestamps are excluded.\n"
 	}
@@ -76,9 +76,10 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	s += statsReasonRows("  %s: %d\n", c.NotOfferedReasons)
 	s += fmt.Sprintf("Failed steps: %d\n", c.FailedSteps)
 	s += fmt.Sprintf("Holds opened: %d\nHolds not picked up: %d\nCancelled while held: %d\nSuperseded while held: %d (of cancelled)\n", c.HoldsPickedUp, c.HoldsNotPickedUp, c.CancelledWhileHeld, c.SupersededWhileHeld)
-	s += fmt.Sprintf("Holds with a repair attempt: %d\nHolds only opened: %d\n", c.HoldsWithRepairAttempt, c.HoldsOnlyOpened)
+	s += fmt.Sprintf("Notice returned to an agent: %d\nNotice returned to nobody: %d\n", c.HoldsNotPickedUpTold, c.HoldsNotPickedUpUntold)
+	s += fmt.Sprintf("Holds with an exec, patch or resume: %d\nHolds only opened: %d\n", c.HoldsWithExecPatchOrResume, c.HoldsOnlyOpened)
 	s += fmt.Sprintf("Holds resumed: %d\nHolds passed: %d\n", c.HoldsResumed, c.HoldsPassed)
-	s += fmt.Sprintf("Minutes not repeated: %s (%d passed steps; %d unknown)\n", statsMinutes(c.MinutesNotRepeated), c.MinutesNotRepeatedSamples, c.MinutesNotRepeatedUnknown)
+	s += fmt.Sprintf("Minutes not repeated: %s (upper bound; each resumed run needs a clean run; %d passed steps; %d unknown)\n", statsMinutes(c.MinutesNotRepeated), c.MinutesNotRepeatedSamples, c.MinutesNotRepeatedUnknown)
 	s += fmt.Sprintf("Hold claims: %d\nHolds ended past estimate: %d\n", c.HoldClaims, c.HoldsEndedOverExpected)
 	s += statsReasonRows("  Not picked up, %s: %d\n", c.NotPickedUpReasons)
 	s += fmt.Sprintf("Failed steps without a recorded hold (offer unknown): %d\n", c.FailedStepsWithoutRecordedHold)
