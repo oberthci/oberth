@@ -23,6 +23,16 @@ import (
 	ktesting "k8s.io/client-go/testing"
 )
 
+func collectionContext(t *testing.T) (context.Context, context.CancelFunc) {
+	t.Helper()
+	deadline, ok := t.Deadline()
+	if !ok {
+		t.Fatal("collection requires an outer test deadline")
+	}
+	// Let the real read limiter finish; reserve time for assertions and cleanup.
+	return context.WithDeadline(t.Context(), deadline.Add(-5*time.Second))
+}
+
 func TestLR1957FinishedMainLogsSurviveRunningSidecar(t *testing.T) {
 	for _, running := range []bool{false, true} {
 		name := "all-terminated"
@@ -61,7 +71,7 @@ func lr1957FinishedLogs(t *testing.T, running bool) {
 	r, err := db.Run(t.Context(), b.RunID)
 	compositionOK(t, err)
 	compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := collectionContext(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
@@ -123,7 +133,7 @@ func TestCollectionCapturesEveryAvailableContainerBeforeDelete(t *testing.T) {
 				deletes++
 				return false, nil, nil
 			})
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			ctx, cancel := collectionContext(t)
 			defer cancel()
 			collected := false
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
@@ -186,10 +196,6 @@ func TestCollectionPreservesHeldAndAssistingPods(t *testing.T) {
 }
 
 func TestLR1957ColdPodCacheCapturesEveryAvailableContainerBeforeDelete(t *testing.T) {
-	deadline, ok := t.Deadline()
-	if !ok {
-		t.Fatal("collection requires an outer test deadline")
-	}
 	for _, capturedMain := range []bool{false, true} {
 		t.Run(fmt.Sprint("main-receipt-", capturedMain), func(t *testing.T) {
 			db, f, b, pod := collectionFixture(t)
@@ -222,8 +228,7 @@ func TestLR1957ColdPodCacheCapturesEveryAvailableContainerBeforeDelete(t *testin
 				deletes++
 				return false, nil, nil
 			})
-			// Leave time for assertions and cleanup after the rate-limited reads.
-			ctx, cancel := context.WithDeadline(t.Context(), deadline.Add(-5*time.Second))
+			ctx, cancel := collectionContext(t)
 			defer cancel()
 			collected := false
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
@@ -283,7 +288,7 @@ func TestLR1957RestartingInitSidecarLogsSurviveCleanup(t *testing.T) {
 				deletes++
 				return false, nil, nil
 			})
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			ctx, cancel := collectionContext(t)
 			defer cancel()
 			collected := false
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}

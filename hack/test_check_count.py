@@ -82,7 +82,6 @@ class WorkCount(unittest.TestCase):
         name = "TestComposedUpgradeRecordsCompletionWithoutReplayingOnAuditFailure"
         audit = "TestAuditReadsCompleteByteLimitedHistory"
         fleet = "TestObservationFleetBudgets"
-        repair = "TestTargetNotReadyAfterExpiredWaitIsStillRepaired"
         for package, test, seconds, limit in (
                 (check_go.CLI, name, 240, 240), (check_go.CLI, name, 241, 240),
                 ("other", name, 121, 120), (check_go.CLI, name + "Other", 121, 120),
@@ -91,10 +90,7 @@ class WorkCount(unittest.TestCase):
                 (check_go.CLI, audit + "Other", 121, 120),
                 (check_go.STORE, fleet, 129.18, 240), (check_go.STORE, fleet, 240, 240),
                 (check_go.STORE, fleet, 241, 240), ("other", fleet, 121, 120),
-                (check_go.STORE, fleet + "Other", 121, 120),
-                (check_go.CLI, repair, 122.92, 240), (check_go.CLI, repair, 240, 240),
-                (check_go.CLI, repair, 241, 240), ("other", repair, 121, 120),
-                (check_go.CLI, repair + "Other", 121, 120)):
+                (check_go.STORE, fleet + "Other", 121, 120)):
             with self.subTest(package=package, test=test, seconds=seconds):
                 status, lines = self.run_events([event(test, "pass", seconds, package)])
                 self.assertEqual(int(seconds > limit), status)
@@ -105,6 +101,13 @@ class WorkCount(unittest.TestCase):
             event("TestOther", "run", package=check_go.CLI),
             *child("TestOther/" + name, 121, package=check_go.CLI),
             event("TestOther", "pass", package=check_go.CLI)]))
+
+    def test_repair_uses_default_limit(self):
+        name = "TestTargetNotReadyAfterExpiredWaitIsStillRepaired"
+        self.assertNotIn((check_go.CLI, name), check_go.TEST_LIMIT_EXCEPTIONS)
+        self.assertEqual((0, []), self.run_events([event(name, "pass", 120, check_go.CLI)]))
+        self.assertEqual((1, [f"test limit: {check_go.CLI} {name} 121s > 120s"]),
+                         self.run_events([event(name, "pass", 121, check_go.CLI)]))
 
     def test_service_retention_exception_is_exact_and_bounded(self):
         package = check_go.CLI.removesuffix("cmd/oberth") + "internal/service"
