@@ -2,6 +2,7 @@ package installer_test
 
 import (
 	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"testing"
 )
 
@@ -16,5 +17,25 @@ func TestRunEgressDriftDistinguishesOperatorInternetAllow(t *testing.T) {
 				assertEgressDrift(t, client, policy.Namespace, internet)
 			})
 		}
+	}
+}
+
+func TestRunEgressDriftDetectsEmptyInternetExceptions(t *testing.T) {
+	for _, cidr := range []string{"0.0.0.0/0", "::/0"} {
+		t.Run(cidr, func(t *testing.T) {
+			client, policy, _, _ := egressStatusCluster(t, true)
+			for i := range policy.Spec.Egress {
+				for j := range policy.Spec.Egress[i].To {
+					block := policy.Spec.Egress[i].To[j].IPBlock
+					if block != nil && block.CIDR == cidr {
+						block.Except = nil
+					}
+				}
+			}
+			if _, err := client.NetworkingV1().NetworkPolicies(policy.Namespace).Update(t.Context(), policy, meta.UpdateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			assertEgressDrift(t, client, policy.Namespace, true)
+		})
 	}
 }
