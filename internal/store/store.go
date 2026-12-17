@@ -225,7 +225,11 @@ func pool(path, mode string, o Options, size int) *sql.DB {
 	}
 	dsn := (&url.URL{Scheme: "file", Path: path, RawQuery: query.Encode()}).String()
 	db, _ := sql.Open("sqlite", dsn)
-	if mode == "ro" {
+	if mode == "rw" {
+		driver := db.Driver()
+		_ = db.Close()
+		db = sql.OpenDB(writerConnector{base: driver, dsn: dsn})
+	} else {
 		driver := db.Driver()
 		_ = db.Close()
 		db = sql.OpenDB(readerConnector{driver: driver, dsn: dsn, observe: o.ReadStatement})

@@ -71,7 +71,7 @@ func (s *Store) beginMember(ctx context.Context) (_ *groupMember, err error) {
 
 func (s *Store) newWriteGroup(ctx context.Context, r *writeWait) (*writeGroup, error) {
 	control, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	tx, err := s.beginTransaction(ctx, r.wait, control)
+	tx, err := s.beginTransaction(ctx, r.wait, context.WithValue(control, groupSQLKey{}, true))
 	if err != nil {
 		cancel()
 		return nil, err
