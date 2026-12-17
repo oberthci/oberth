@@ -234,13 +234,13 @@ func TestIssueLeaseWorkspaceDistinctAgentsAndStaleDelay(t *testing.T) {
 	s.options.Clock = func() time.Time { return now }
 	root, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueMilestone, Title: "root", Upstream: "origin"})
 	requireOK(t, err)
-	child, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueMilestone, Title: "child", Upstream: "origin", Milestone: &root.ID})
+	child, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueMilestone, Title: "child", Upstream: "origin", Milestones: []int64{root.ID}})
 	requireOK(t, err)
 	for _, parent := range []int64{root.ID, child.ID} {
 		v := manualIssue(t, s)
 		a := stateport.Action{Actor: "operator", IssueSession: model.IssueSession{Agent: "lane", Host: "node"}}
 		requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor, Agent: "lane", Display: model.IssueLockDisplay{Host: "node"}}))
-		_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Milestone: &parent, WorkStatus: new(model.IssueWorkStatus(""))})
+		_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Milestones: []int64{parent}, WorkStatus: new(model.IssueWorkStatus(""))})
 		requireOK(t, err)
 	}
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}

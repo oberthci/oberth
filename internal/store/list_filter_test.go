@@ -22,17 +22,18 @@ func filterIssueFixture(t *testing.T, count int) *Store {
 		if i%2 == 0 {
 			state = model.IssueClosed
 		}
-		v := model.Issue{Priority: model.IssueMedium, ID: int64(i), Revision: 1, Kind: model.IssueManual, State: state, Title: fmt.Sprintf("Cache transport %d", i), Body: strings.Repeat("long invented description ", 340) + "NeedleText", Repo: "origin/team/widget", Upstream: "origin", Labels: []string{"ready"}, Milestone: new(int64(3000 + i%2)), CreatedAt: s.options.Clock(), UpdatedAt: s.options.Clock()}
+		v := model.Issue{Priority: model.IssueMedium, ID: int64(i), Revision: 1, Kind: model.IssueManual, State: state, Title: fmt.Sprintf("Cache transport %d", i), Body: strings.Repeat("long invented description ", 340) + "NeedleText", Repo: "origin/team/widget", Upstream: "origin", Labels: []string{"ready"}, Milestones: []int64{int64(3000 + i%2)}, CreatedAt: s.options.Clock(), UpdatedAt: s.options.Clock()}
 		_, err = tx.ExecContext(t.Context(), `INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(?,1,?,?,?,?)`, v.ID, v.Upstream, v.Repo, v.State, encode(v))
 		requireOK(t, err)
 	}
 	for _, v := range []model.Issue{
 		{ID: 3000, Revision: 1, Kind: model.IssueMilestone, Title: "Transport phase", State: model.IssueOpen, Upstream: "origin", Repo: "origin/team/widget"},
-		{ID: 3001, Revision: 1, Kind: model.IssueMilestone, Title: "Transport part", State: model.IssueOpen, Upstream: "origin", Repo: "origin/team/widget", Milestone: new(int64(3000))},
+		{ID: 3001, Revision: 1, Kind: model.IssueMilestone, Title: "Transport part", State: model.IssueOpen, Upstream: "origin", Repo: "origin/team/widget", Milestones: []int64{3000}},
 	} {
 		_, err = tx.ExecContext(t.Context(), `INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(?,1,?,?,?,?)`, v.ID, v.Upstream, v.Repo, v.State, encode(v))
 		requireOK(t, err)
 	}
+	seedFixtureMemberships(t, tx)
 	requireOK(t, tx.Commit())
 	return s
 }

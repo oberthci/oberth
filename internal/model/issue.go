@@ -69,7 +69,7 @@ type Issue struct {
 	Labels                 []string               `json:"labels,omitempty"`
 	MilestoneSummary       *IssueMilestoneSummary `json:"milestone_summary,omitempty"`
 	MilestoneSummaryReason string                 `json:"milestone_summary_reason,omitempty"`
-	Milestone              *int64                 `json:"milestone,omitempty"`
+	Milestones             []int64                `json:"milestones,omitempty"`
 	Due                    string                 `json:"due,omitempty"`
 	ID                     int64                  `json:"id"`
 	Revision               int64                  `json:"revision"`
@@ -106,7 +106,7 @@ func (v Issue) Clone() Issue {
 	v.SourceClosedAt = copyPointer(v.SourceClosedAt)
 	v.History = slices.Clone(v.History)
 	v.Labels = slices.Clone(v.Labels)
-	v.Milestone = copyPointer(v.Milestone)
+	v.Milestones = slices.Clone(v.Milestones)
 	v.Lock = v.Lock.Clone()
 	v.LastWorker = v.LastWorker.Clone()
 	v.ClosedAt = copyPointer(v.ClosedAt)

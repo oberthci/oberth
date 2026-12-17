@@ -4,44 +4,44 @@ import "time"
 
 type PromoteArgs struct {
 	Branch string `json:"branch,omitempty" desc:"Optionally name the fresh default target branch; omission selects the repository default." sensitive:"false" position:"0"`
-	Repo   string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	Repo   string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	SHA    string `json:"sha,omitempty" desc:"Select the exact tested commit to promote; use its full object ID." required:"true" sensitive:"false" position:"1"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
 type PromoteRetryArgs struct {
-	ID     string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
+	ID     string `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"1"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
 type PromoteStatusArgs struct {
-	ID       string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
+	ID       string `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"1"`
 	TimeoutS int    `json:"timeout_s,omitempty" desc:"Wait seconds; blocking default 240, max 600; Tasks default/max 86400." min:"0" max:"86400" default:"86400" timeout:"true" sensitive:"false" position:"0"`
 }
 
 type PromotionListArgs struct {
 	Before    string `json:"before,omitempty" desc:"Older-page record-ID cursor from the reply." sensitive:"false" position:"0"`
 	Limit     int    `json:"limit,omitempty" desc:"Page size; continue with the returned cursor." min:"1" max:"200" default:"50" sensitive:"false" position:"0"`
-	Repo      string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	Repo      string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	SourceSHA string `json:"source_sha,omitempty" desc:"Filter promotion records by an exact tested source commit." sensitive:"false" position:"0"`
 	Status    string `json:"status,omitempty" desc:"Public state filter; a run pass does not prove delivery." sensitive:"false" position:"0"`
 }
 
 type PublicationAbandonArgs struct {
-	ID     string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"0"`
+	ID     string `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"0"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." required:"true" sensitive:"false" position:"0"`
 }
 
 type PublishRetryArgs struct {
-	ID     string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
+	ID     string `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"1"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
 type ReceiveOutboxArgs struct {
 	Action string `json:"action,omitempty" desc:"Lifecycle operation or repair action." required:"true" sensitive:"false" position:"1"`
-	ID     string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." sensitive:"false" position:"0"`
+	ID     string `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." sensitive:"false" position:"0"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
-	Repo   string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	Repo   string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 }
 
 type RunCancelArgs struct {
@@ -73,7 +73,7 @@ type RunHoldClaimResult struct {
 type RunHoldExecArgs struct {
 	Stdin    string   `json:"stdin,omitempty" desc:"Command stdin, at most 65536 bytes. CLI --stdin reads the pipe." sensitive:"false" position:"0"`
 	Argv     []string `json:"argv,omitempty" desc:"Pass an argument vector directly to the held step; no shell command string is constructed." required:"true" maxItems:"256" minItems:"1" sensitive:"false" position:"0"`
-	ID       string   `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"0"`
+	ID       string   `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"0"`
 	Step     string   `json:"step,omitempty" desc:"Authored step name or unambiguous native identity from the run." sensitive:"false" position:"0"`
 	TimeoutS int      `json:"timeout_s,omitempty" desc:"Wait seconds; zero or omitted uses the advertised default." min:"0" max:"900" default:"60" timeout:"true" sensitive:"false" position:"0"`
 	Reason   string   `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
@@ -85,14 +85,14 @@ type RunHoldListArgs struct {
 }
 
 type RunPurgeArgs struct {
-	ID     string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"0"`
+	ID     string `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"0"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." required:"true" sensitive:"false" position:"0"`
 	What   string `json:"what,omitempty" desc:"Select the retained evidence category the authorized purge removes." required:"true" sensitive:"false" position:"0"`
 }
 
 type RunRerunArgs struct {
 	Assist *bool  `json:"assist,omitempty" desc:"Override the installation assist default for eligible non-default branch runs." sensitive:"false" position:"0"`
-	ID     string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
+	ID     string `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"1"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
@@ -100,20 +100,20 @@ type RunWaitArgs struct {
 	HoldEndCursor int64    `json:"hold_end_cursor,omitempty" desc:"Blocking wait: pass returned hold_end_cursor back; Tasks keep their own cursor." min:"0" sensitive:"false" position:"0"`
 	AfterHolds    []string `json:"after_holds,omitempty" desc:"Blocking held wait: pass returned after_holds back to avoid repeats; Tasks use after_task." maxItems:"256" sensitive:"false" position:"0"`
 	AfterTask     string   `json:"after_task,omitempty" desc:"MCP: continue notices for same run/owner; server taskId (26 A-Z/2-7), not host background ID." sensitive:"false" position:"0"`
-	ID            string   `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
+	ID            string   `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"1"`
 	TimeoutS      int      `json:"timeout_s,omitempty" desc:"Wait seconds; blocking default 240, max 600; Tasks default/max 86400." min:"0" max:"86400" default:"86400" timeout:"true" sensitive:"false" position:"0"`
 	Until         string   `json:"until,omitempty" desc:"Choose finished, held or any. Omitted: held for your own assisted run, otherwise finished." sensitive:"false" position:"0"`
 }
 
 type SyncArgs struct {
 	Branch string `json:"branch,omitempty" desc:"Name the target branch without the refs/heads/ prefix." sensitive:"false" position:"0"`
-	Repo   string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	Repo   string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	SHA    string `json:"sha,omitempty" desc:"Exact source object or unambiguous visible hex prefix." required:"true" sensitive:"false" position:"1"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
 type PublicationListArgs struct {
-	Repo   string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	Repo   string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	Status string `json:"status,omitempty" desc:"Public state filter; a run pass does not prove delivery." sensitive:"false" position:"0"`
 	Before string `json:"before,omitempty" desc:"Older-page record-ID cursor from the reply." sensitive:"false" position:"0"`
 	Limit  int    `json:"limit,omitempty" desc:"Page size; continue with the returned cursor." min:"0" max:"200" default:"50" sensitive:"false" position:"0"`

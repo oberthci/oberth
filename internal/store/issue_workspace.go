@@ -1,8 +1,10 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"slices"
 
 	"time"
 
@@ -24,11 +26,15 @@ func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Tim
 	if group := groups[0]; group.Counts != nil {
 		out.Unassigned = *group.Counts
 	}
-	for _, c := range groups {
-		out.Counts.Add(*c.Counts)
+	if total := groups[-1]; total.Counts != nil {
+		out.Counts = *total.Counts
 	}
 	out.Counts.DeliveryIncomplete, out.Unassigned.DeliveryIncomplete = incomplete, incomplete
 	l.fillMilestoneCounts(out, groups, incomplete)
+	out.PageMilestones(l.filter)
+	if err := l.readMilestonePage(ctx, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -43,21 +49,8 @@ func (l issueList) fillMilestoneCounts(out *model.IssueWorkspace, groups map[int
 		if group.Counts != nil {
 			c.Add(*group.Counts)
 		}
-		m.ObserveClosedAt(group.LastClosedAt)
-		for _, child := range out.Milestones {
-			group := groups[child.ID]
-			if child.Milestone != nil && *child.Milestone == m.ID && group.Counts != nil {
-				c.Add(*group.Counts)
-				m.ObserveClosedAt(group.LastClosedAt)
-			}
-		}
-		if l.filter.WorkspaceMilestone > 0 {
-			c = out.Counts
-			for _, group := range groups {
-				m.ObserveClosedAt(group.LastClosedAt)
-			}
-		}
 		m.Counts = &c
+		m.ObserveClosedAt(group.LastClosedAt)
 	}
 }
 
@@ -65,70 +58,91 @@ func (l issueList) workspaceGroups(ctx context.Context, scope issueScope, now ti
 	if err := ctx.Err(); err != nil {
 		return nil, databaseError(err)
 	}
-	parents, err := l.workspaceParents(scope, l.filter.WorkspaceMilestone)
-	if err != nil {
-		return nil, err
-	}
+	parents := l.workspaceParents(l.filter.WorkspaceMilestone)
 	groups := map[int64]model.MilestoneProgress{}
 	for _, f := range l.facts {
-		parent, listed, err := l.workspaceGroup(f, scope, parents)
+		listed, err := l.workspaceLists(f, scope, parents)
 		if err != nil {
 			return nil, err
 		}
 		if !listed {
 			continue
 		}
-		view := l.views[f.id]
-		group := groups[parent]
-		if group.Counts == nil {
-			group.Counts = &model.IssueCounts{}
+		for id := range l.membershipScopes(f) {
+			group := groups[id]
+			if err := l.countWorkspaceFact(&group, f, now); err != nil {
+				return nil, err
+			}
+			groups[id] = group
 		}
-		count := group.Counts
-		count.CountIssue(view, f.observedStatus(), 1)
-		count.CountPriority(view, f.priority, 1)
-		if lock, ok := l.work[f.id]; ok && view == "working" && lock.Live(now) {
-			count.AddAgent(lock.Session().Key())
-		}
-		at, err := f.closingTime()
-		if err != nil {
-			return nil, err
-		}
-		group.ObserveClosedAt(at)
-		groups[parent] = group
 	}
 	return groups, nil
 }
 
-func (l issueList) milestones(ctx context.Context, scope issueScope, id int64) ([]model.MilestoneProgress, error) {
-	ids, err := l.milestoneIDs(scope, id)
-	if err != nil {
-		return nil, err
+func (l issueList) countWorkspaceFact(group *model.MilestoneProgress, f issueFact, now time.Time) error {
+	if group.Counts == nil {
+		group.Counts = &model.IssueCounts{}
 	}
-	query := `SELECT value FROM issues WHERE id IN (SELECT value FROM json_each(?))`
-	args := []any{encode(ids)}
-	rows, err := l.tx.QueryContext(ctx, query+` ORDER BY id DESC`, args...)
+	view := l.views[f.id]
+	group.Counts.CountIssue(view, f.observedStatus(), 1)
+	group.Counts.CountPriority(view, f.priority, 1)
+	if lock, ok := l.work[f.id]; ok && view == "working" && lock.Live(now) {
+		group.Counts.AddAgent(lock.Session().Key())
+	}
+	at, err := f.closingTime()
+	group.ObserveClosedAt(at)
+	return err
+}
+
+func (l issueList) milestones(ctx context.Context, scope issueScope, id int64) ([]model.MilestoneProgress, error) {
+	ids := l.milestoneIDs(scope, id)
+	query := `SELECT id,json_extract(value,'$.title'),coalesce(json_extract(value,'$.short_title'),''),coalesce(json_extract(value,'$.due'),'') FROM issues WHERE id IN (SELECT value FROM json_each(?))`
+	rows, err := l.tx.QueryContext(ctx, query, encode(ids))
 	if err != nil {
 		return nil, databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
 	out := []model.MilestoneProgress{}
 	for rows.Next() {
-		var body string
 		var v model.MilestoneProgress
-		if err = rows.Scan(&body); err != nil {
+		if err := rows.Scan(&v.ID, &v.Title, &v.ShortTitle, &v.Due); err != nil {
 			return nil, databaseError(err)
 		}
-		if err = json.Unmarshal([]byte(body), &v.Issue); err != nil {
-			return nil, refuse(corrupt, err)
-		}
-		if err := l.readRowLease(ctx, &v.Issue); err != nil {
-			return nil, err
-		}
-		v.View = l.views[v.ID]
-		v.Body, v.History = "", nil
 		out = append(out, v)
 	}
 	return out, databaseError(rows.Err())
+}
+
+// Decode full metadata only for the chosen page. Bodies/history never leave SQLite.
+func (l issueList) readMilestonePage(ctx context.Context, w *model.IssueWorkspace) error {
+	ids := []int64{}
+	positions := map[int64]int{}
+	for i, v := range w.Milestones {
+		ids = append(ids, v.ID)
+		positions[v.ID] = i
+	}
+	rows, err := l.tx.QueryContext(ctx, `SELECT json_remove(value,'$.body','$.history') FROM issues WHERE id IN (SELECT value FROM json_each(?))`, encode(ids))
+	if err != nil {
+		return databaseError(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var raw string
+		var v model.Issue
+		if err := rows.Scan(&raw); err != nil {
+			return databaseError(err)
+		}
+		if err := json.Unmarshal([]byte(raw), &v); err != nil {
+			return refuse(corrupt, err)
+		}
+		l.rowMemberships(&v)
+		if err := l.readRowLease(ctx, &v); err != nil {
+			return err
+		}
+		v.View = l.views[v.ID]
+		w.Milestones[positions[v.ID]].Issue = v
+	}
+	return databaseError(rows.Err())
 }
 
 func (f issueFact) closingTime() (*time.Time, error) {
@@ -140,4 +154,22 @@ func (f issueFact) closingTime() (*time.Time, error) {
 		return nil, refuse(corrupt, err)
 	}
 	return &at, nil
+}
+
+func (l issueList) membershipScopes(f issueFact) map[int64]bool {
+	ids := map[int64]bool{-1: true}
+	if len(f.milestones) == 0 {
+		ids[0] = true
+	}
+	for _, id := range f.milestones {
+		ids[id] = true
+		i, ok := slices.BinarySearchFunc(l.facts, id, func(f issueFact, id int64) int { return cmp.Compare(f.id, id) })
+		if ok && l.facts[i].kind == "milestone" {
+			for _, parent := range l.facts[i].milestones {
+				ids[parent] = true
+			}
+		}
+	}
+
+	return ids
 }

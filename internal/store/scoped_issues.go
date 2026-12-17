@@ -26,14 +26,17 @@ func (s *Store) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id 
 	}
 	defer func() { _ = tx.Rollback() }()
 	p, a := scopedIssuePredicate(scope)
-	var body string
-	err = tx.QueryRowContext(ctx, `SELECT value FROM issues WHERE id=? AND `+p, append([]any{id}, a...)...).Scan(&body)
+	var body, memberships string
+	err = tx.QueryRowContext(ctx, `SELECT value,`+issueMembershipJSON+` FROM issues i WHERE id=? AND `+p, append([]any{id}, a...)...).Scan(&body, &memberships)
 	var v model.Issue
 	if err != nil {
 		return v, databaseError(err)
 	}
 	if err = json.Unmarshal([]byte(body), &v); err != nil {
 		return v, refuse(corrupt, err)
+	}
+	if err = decodeMemberships(memberships, &v); err != nil {
+		return v, err
 	}
 	if err = readIssueLease(ctx, tx, &v); err != nil {
 		return v, err

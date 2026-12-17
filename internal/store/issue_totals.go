@@ -24,7 +24,7 @@ type issueFact struct {
 	branch, delivery, updatedAt string
 	closedAt                    string
 	releasedIn                  string
-	milestone                   any
+	milestones                  []int64
 	updated, floor              sql.NullFloat64
 	malformed                   bool
 	labels                      []string
@@ -53,7 +53,7 @@ const issueFactColumns = `SELECT id, revision, upstream, repo, state, priority, 
  CASE WHEN ok THEN json_extract(value,'$.updated_at') END,
  CASE WHEN ok THEN max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) END,
  CASE WHEN ok THEN json_extract(value,'$.released_in') END,
- CASE WHEN ok THEN json_extract(value,'$.milestone') END,
+ ` + issueMembershipJSON + `,
  CASE WHEN ok THEN coalesce(json_extract(value,'$.labels'),'[]') END,
  CASE WHEN ok THEN json_extract(value,'$.closed_at') END
 FROM (SELECT id, revision, upstream, repo, state, priority, value,
@@ -62,9 +62,9 @@ FROM (SELECT id, revision, upstream, repo, state, priority, value,
 // readIssueFacts reads the facts of the given issues (nil: all), ordered by
 // ID. A malformed record is marked instead of failing the read.
 func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, error) {
-	query, args := issueFactColumns+`) AS issues`, []any{}
+	query, args := issueFactColumns+`) AS i`, []any{}
 	if ids != nil {
-		query = issueFactColumns + ` WHERE id IN (` + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + `)) AS issues`
+		query = issueFactColumns + ` WHERE id IN (` + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + `)) AS i`
 		for _, id := range ids {
 			args = append(args, id)
 		}
@@ -79,8 +79,15 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 		var f issueFact
 		var ok bool
 		var status, kind, branch, updated, releasedIn, labels, closed any
-		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &f.priority, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &f.milestone, &labels, &closed); err != nil {
+		var memberships string
+		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &f.priority, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &memberships, &labels, &closed); err != nil {
 			return nil, err
+		}
+		if err := json.Unmarshal([]byte(memberships), &f.milestones); err != nil {
+			return nil, err
+		}
+		if len(f.milestones) == 0 {
+			f.milestones = nil
 		}
 		f.malformed = !ok
 		f.workStatus, _ = status.(string)
@@ -271,17 +278,16 @@ func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 			return false, true
 		}
 	}
-	if f.Unassigned && v.milestone != nil {
+	if f.Unassigned && len(v.milestones) > 0 {
 		return false, true
 	}
 	if len(f.MilestoneIDs()) == 0 {
 		return true, true
 	}
-	id, ok := v.milestone.(int64)
-	if l.parents == nil || v.milestone != nil && !ok {
+	if l.parents == nil {
 		return false, false
 	}
-	return (v.milestone == nil || id > 0) && l.parents[id], true
+	return factInMilestones(*v, l.parents), true
 }
 
 // selects is the selection rule over a listed record.

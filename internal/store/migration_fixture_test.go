@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -53,7 +54,8 @@ func readFixture(directory, stem string) ([]byte, migrationFixture, error) {
 	if err != nil {
 		return nil, fixture, err
 	}
-	if err := json.Unmarshal(metadata, &fixture); err != nil {
+	fixture, err = decodeMigrationFixture(metadata)
+	if err != nil {
 		return nil, fixture, err
 	}
 	if err := fixture.projectAssistStepCounts(); err != nil {
@@ -175,7 +177,12 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	requireCode(t, err, publicerr.NotFound)
 	_, err = s.Repository(t.Context(), "origin/team/missing", nil)
 	requireCode(t, err, publicerr.NotFound)
-	_, err = s.ScopedIssue(t.Context(), stateport.IssueScope{}, 123456)
+	if number >= 28 {
+		_, err = s.ScopedIssue(t.Context(), stateport.IssueScope{}, 123456)
+	} else {
+		var raw string
+		err = databaseError(s.readers.QueryRowContext(t.Context(), `SELECT value FROM issues WHERE id=?`, 123456).Scan(&raw))
+	}
 	requireCode(t, err, publicerr.NotFound)
 }
 
@@ -231,6 +238,10 @@ func migrationIssues(ctx context.Context, s *Store) ([]model.Issue, error) {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	var number int
+	if err := tx.QueryRowContext(ctx, `SELECT schema_number FROM protocol`).Scan(&number); err != nil {
+		return nil, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT value FROM issues ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
@@ -245,6 +256,21 @@ func migrationIssues(ctx context.Context, s *Store) ([]model.Issue, error) {
 		}
 		if err := json.Unmarshal([]byte(body), &issue); err != nil {
 			return nil, err
+		}
+		if number >= 28 {
+			if err := readMemberships(ctx, tx, &issue); err != nil {
+				return nil, err
+			}
+		} else {
+			var legacy struct {
+				Milestone *int64 `json:"milestone"`
+			}
+			if err := json.Unmarshal([]byte(body), &legacy); err != nil {
+				return nil, err
+			}
+			if legacy.Milestone != nil {
+				issue.Milestones = []int64{*legacy.Milestone}
+			}
 		}
 		if err := readIssueLease(ctx, tx, &issue); err != nil {
 			return nil, err
@@ -271,4 +297,43 @@ func migrationIssueStates(number int, issues []model.Issue) []model.Issue {
 		}
 	}
 	return issues
+}
+
+func decodeMigrationFixture(metadata []byte) (migrationFixture, error) {
+	var fixture migrationFixture
+	if err := json.Unmarshal(metadata, &fixture); err != nil {
+		return fixture, err
+	}
+	var legacy struct {
+		Issues []struct {
+			Milestone *int64 `json:"milestone"`
+		} `json:"issues"`
+	}
+	if err := json.Unmarshal(metadata, &legacy); err != nil {
+		return fixture, err
+	}
+	for i, v := range legacy.Issues {
+		if v.Milestone != nil {
+			fixture.Issues[i].Milestones = []int64{*v.Milestone}
+		}
+	}
+
+	return fixture, nil
+}
+
+func readMemberships(ctx context.Context, tx *sql.Tx, issue *model.Issue) error {
+	rows, err := tx.QueryContext(ctx, `SELECT milestone_id FROM issue_milestones WHERE issue_id=? ORDER BY milestone_id`, issue.ID)
+	if err != nil {
+		return databaseError(err)
+	}
+	defer func() { _ = rows.Close() }()
+	issue.Milestones = nil
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return databaseError(err)
+		}
+		issue.Milestones = append(issue.Milestones, id)
+	}
+	return databaseError(rows.Err())
 }

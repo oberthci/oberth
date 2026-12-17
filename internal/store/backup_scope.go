@@ -23,6 +23,7 @@ func backupTables() map[string]bool {
 		"repositories":        true,  // Essential: repository registrations.
 		"issue_sessions":      true,  // Essential: bridge generations, including ended sessions.
 		"issue_leases":        true,  // Essential: current and last issue workers.
+		"issue_milestones":    true,  // Essential: milestone membership.
 		"issues":              true,  // Essential: issues, history and comments.
 		"keys":                true,  // Essential: accounts and SSH identities.
 		"credentials":         true,  // Essential: authenticated sessions.

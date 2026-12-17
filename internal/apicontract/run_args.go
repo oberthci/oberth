@@ -2,7 +2,7 @@ package apicontract
 
 type RunCheckArgs struct {
 	ReleaseTag string                  `json:"release_tag,omitempty" desc:"Preflight this proposed release tag at ref, including live release grants, without creating a tag or run." sensitive:"false" position:"0"`
-	Repo       string                  `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
+	Repo       string                  `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." required:"true" format:"repo" sensitive:"false" position:"1"`
 	Ref        string                  `json:"ref,omitempty" desc:"Authorized branch, tag or exact revision." sensitive:"false" position:"0"`
 	Files      []RunCheckArgsFilesItem `json:"files,omitempty" desc:"Overlay regular authored files for inspection only; nothing is admitted or persisted." maxItems:"32" sensitive:"false" position:"0"`
 }
@@ -10,7 +10,7 @@ type RunCheckArgs struct {
 type RunGetArgs struct {
 	AssistAfter int64  `json:"assist_after,omitempty" min:"0" desc:"Continue at next_assist_after from the preceding cycle page." sensitive:"false" position:"0"`
 	AssistLimit int    `json:"assist_limit,omitempty" min:"0" max:"200" default:"50" desc:"Bound assistance cycles to 50 by default, at most 200." sensitive:"false" position:"0"`
-	ID          string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
+	ID          string `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"1"`
 	StepLimit   int    `json:"step_limit,omitempty" desc:"Bound the requested logical-step page; step counts still describe the complete admitted plan." min:"0" max:"100" default:"100" sensitive:"false" position:"0"`
 	StepOffset  int    `json:"step_offset,omitempty" desc:"Continue at next_step_offset from the preceding logical-step page." min:"0" sensitive:"false" position:"0"`
 	View        string `json:"view,omitempty" desc:"summary/full/dashboard, steps (auto), failed or running." default:"summary" sensitive:"false" position:"0"`
@@ -59,14 +59,14 @@ type RunLogsArgs struct {
 
 type StatusArgs struct {
 	Ref  string `json:"ref,omitempty" desc:"Authorized branch, tag or exact revision." required:"true" sensitive:"false" position:"1"`
-	Repo string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	Repo string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 }
 
 type WaitArgs struct {
 	HoldEndCursor int64  `json:"hold_end_cursor,omitempty" desc:"Direct wait: resume after this hold-end journal position; Tasks keep their own cursor." min:"0" sensitive:"false" position:"0"`
 	Ref           string `json:"ref,omitempty" desc:"Select the authorized source reference to observe without submitting work." sensitive:"false" position:"0"`
-	ID            string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." sensitive:"false" position:"0"`
-	Repo          string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	ID            string `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." sensitive:"false" position:"0"`
+	Repo          string `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	SHA           string `json:"sha,omitempty" desc:"Exact source object or unambiguous visible hex prefix." sensitive:"false" position:"0"`
 	TimeoutS      int    `json:"timeout_s,omitempty" desc:"Wait seconds; blocking default 240, max 600; Tasks default/max 86400." min:"0" max:"86400" default:"86400" timeout:"true" sensitive:"false" position:"0"`
 	Trigger       string `json:"trigger,omitempty" desc:"Filter runs by trigger: branch, promotion, schedule or tag; omission includes all triggers." sensitive:"false" position:"0"`

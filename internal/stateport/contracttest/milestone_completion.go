@@ -15,9 +15,9 @@ func MilestoneCompletion(t *testing.T, p MilestonePort) {
 	a := stateport.Action{Actor: "operator"}
 	root, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "Completion plan", Upstream: "origin"})
 	mustRun(t, err)
-	child, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "Nested plan", Upstream: "origin", Milestone: &root.ID})
+	child, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "Nested plan", Upstream: "origin", Milestones: []int64{root.ID}})
 	mustRun(t, err)
-	task, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "Completion task", Upstream: "origin", Milestone: &child.ID})
+	task, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "Completion task", Upstream: "origin", Milestones: []int64{child.ID}})
 	mustRun(t, err)
 	for _, issue := range []model.Issue{root, child} {
 		mustRun(t, p.CloseIssue(t.Context(), a, stateport.IssueClose{ID: issue.ID, Revision: issue.Revision}))

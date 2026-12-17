@@ -86,22 +86,23 @@ func workspaceBenchmarkStore(b *testing.B) *Store {
 		v := model.Issue{ID: id, Revision: 1, Kind: model.IssueManual, Title: "task", Body: strings.Repeat("b", 1024),
 			Upstream: "origin", State: model.IssueOpen, WorkStatus: model.IssueWorkStatus(""), CreatedAt: testOptions().Clock(), UpdatedAt: testOptions().Clock()}
 		if id <= 51 {
-			v.Kind, v.Milestone = model.IssueMilestone, new(int64(1))
+			v.Kind, v.Milestones = model.IssueMilestone, []int64{1}
 		} else {
-			v.Milestone = new(2 + id%50)
+			v.Milestones = []int64{2 + id%50}
 			if id%2 == 0 {
 				v.Labels = []string{"ready"}
 				v.State, v.ClosedAt = model.IssueClosed, new(testOptions().Clock())
 			}
 		}
 		if id == 1 {
-			v.Milestone = nil
+			v.Milestones = nil
 		}
 		_, err := tx.ExecContext(b.Context(), `INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(?,?,?,?,?,?)`, id, v.Revision, v.Upstream, v.Repo, v.State, encode(v))
 		if err != nil {
 			b.Fatal(err)
 		}
 	}
+	seedFixtureMemberships(b, tx)
 	if err := tx.Commit(); err != nil {
 		b.Fatal(err)
 	}
