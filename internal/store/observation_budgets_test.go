@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -221,23 +222,37 @@ func TestObservationCountUsesIndexWithoutRowIteration(t *testing.T) {
 }
 
 func TestObservationIdentityAdmissionRace(t *testing.T) {
-	s := sizedObservationStore(t, 4)
-	var accepted atomic.Int64
-	var joined sync.WaitGroup
-	for i := range 96 {
-		joined.Go(func() {
-			err := s.InsertObservation(t.Context(), budgetObservation(s, "hog", i))
-			if err == nil {
-				accepted.Add(1)
-			} else {
-				requireObservationRefusal(t, err, "Identity observation limit reached.")
-			}
-		})
-	}
-	joined.Wait()
-	if accepted.Load() != 64 {
-		t.Fatal("identity Task admission raced", accepted.Load())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		s := sizedObservationStore(t, 4)
+		delay := 2 * s.options.BusyTimeout
+		// Quota correctness has no throughput deadline; the test runner bounds it.
+		s.options.BusyTimeout = time.Duration(1<<63 - 1)
+		_, release, err := s.beginWrite(t.Context())
+		requireOK(t, err)
+		var releaseOnce sync.Once
+		defer releaseOnce.Do(release)
+		var accepted atomic.Int64
+		var joined sync.WaitGroup
+		for i := range 96 {
+			joined.Go(func() {
+				err := s.InsertObservation(t.Context(), budgetObservation(s, "hog", i))
+				if err == nil {
+					accepted.Add(1)
+				} else {
+					requireObservationRefusal(t, err, "Identity observation limit reached.")
+				}
+			})
+		}
+		// Every caller is waiting on the real writer slot before time advances.
+		synctest.Wait()
+		<-time.After(delay)
+		synctest.Wait()
+		releaseOnce.Do(release)
+		joined.Wait()
+		if accepted.Load() != 64 {
+			t.Fatal("identity Task admission raced", accepted.Load())
+		}
+	})
 }
 
 func requireObservationRefusal(t *testing.T, err error, reason string) {
