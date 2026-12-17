@@ -7,7 +7,8 @@ export async function holdRelease() {
   const client=await launch({env:{OBERTH_UI_HOLD_RELEASE:'1',OBERTH_UI_HOLD_PHASE:phase},artifacts:process.env.OBERTH_UI_ARTIFACTS+'/hold-release-'+phase+'-'+width});
   try {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/runs/'+'e'.repeat(32),'.log-line');
+   // The suite deadline bounds readiness while a loaded node serves the run and its log.
+   await client.loaded('/runs/'+'e'.repeat(32),'.log-line',null);
    const before=await client.evaluate(`(async()=>{await screen.reading;window.holdReads=0;window.releaseCalls=[];window.prompt=()=> 'other';const original=fetch;window.fetch=(path,options)=>{if(new URL(path,location.href).pathname==='/mcp'){const q=JSON.parse(options.body);if(q.params.name==='run_hold_release')releaseCalls.push(q.params.arguments);}if(new URL(path,location.href).pathname==='/api/runs/'+'e'.repeat(32))holdReads++;return original(path,options);};return {step:screen.logStep.status,primary:document.querySelector('.log-tools button').textContent,held:document.querySelector('.run-identity').textContent};})()`);
    check(before.step==='held'&&before.primary==='Resume from here'&&before.held.includes('held for a fix'),'live hold absent from its selected log header '+JSON.stringify(before));
    for(const probeWidth of [320,375,700,width]) {
@@ -21,7 +22,7 @@ export async function holdRelease() {
    check(target&&(width>=700||target.phone),'live Release is unreachable at this width '+JSON.stringify({phase,width,target}));
    await client.cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:target.x,y:target.y,button:'left',clickCount:1});
    await client.cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:target.x,y:target.y,button:'left',clickCount:1});
-   await deadline('UI Release refresh',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(releaseCalls.length&&!screen.actionPending&&!screen.reading&&screen.logStep.status!=='held')resolve();else requestAnimationFrame(test);};test();})`));
+   await deadline('UI Release refresh',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(releaseCalls.length&&!screen.actionPending&&!screen.reading&&screen.logStep.status!=='held')resolve();else requestAnimationFrame(test);};test();})`),null);
    const after=await client.evaluate(`(async()=>{return {releaseCalls,reads:holdReads,step:screen.logStep.status,pill:document.querySelector('.run-identity .state').textContent.trim(),header:document.querySelector('.run-head').textContent,cause:screen.run.assistance_header?.reason||'',reason:document.querySelector('.step-reason')?.textContent||'',rows:[...document.querySelectorAll('.steps a.row')].map(row=>({height:row.getBoundingClientRect().height,icon:row.querySelector('.step-icon').getAttribute('aria-label')})),overflow:document.documentElement.scrollWidth>innerWidth};})()`);
    check(after.releaseCalls.length===1&&after.releaseCalls[0].step==='[0].release-cli'&&after.releaseCalls[0].category==='other'&&after.reads===1&&after.step===(phase==='step'?'failed':'running')&&!after.reason.includes('Held for a fix'),'released hold survived the first refresh '+JSON.stringify({phase,after}));
    check((after.pill==='held for a fix')===(phase==='sibling')&&!after.overflow&&after.rows.every(row=>row.height===36),'held header/plan rail disagree '+JSON.stringify({phase,width,after}));
