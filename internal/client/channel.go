@@ -144,8 +144,9 @@ func channelFact(e model.AgentEvent) channelNotice {
 	}
 	command, id := "run_get", e.RunID
 	var data struct {
-		model.LiveHold
-		Result string `json:"result"`
+		model.HeldNotice
+		AvailabilityUnknown bool   `json:"availability_unknown"`
+		Result              string `json:"result"`
 	}
 	_ = json.Unmarshal(e.Data, &data)
 	switch e.Kind {
