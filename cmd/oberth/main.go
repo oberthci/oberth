@@ -198,7 +198,7 @@ func (a application) remoteResultExit(row command, data []byte, options commonOp
 		}
 		var result apicontract.WaitResult
 		_ = json.Unmarshal(data, &result)
-		if err := a.nextHoldCommand(data, waitShowsHolds(args.Until, result.HasHoldNotice()), options.afterHolds); err != nil {
+		if err := a.nextHoldCommand(data, waitShowsHolds(args.Until, result.HasHoldNotice()), options.afterHolds, ""); err != nil {
 			return a.failedDetail(err, options.detail)
 		}
 	}

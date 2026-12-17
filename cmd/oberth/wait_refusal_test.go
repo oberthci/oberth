@@ -18,6 +18,7 @@ import (
 	apifake "github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	argofake "github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -183,7 +184,16 @@ func TestTaskLastingRefusalNativeContinuation(t *testing.T) {
 		first := call("tools/call", map[string]any{"name": "run_wait", "arguments": args})
 		result := call("tasks/get", map[string]any{"taskId": first.TaskID})
 		requireRefusalResult(t, refusalTaskPayload(t, result), h)
-		args.AfterTask = first.TaskID
+		raw, _ := json.Marshal(refusalTaskPayload(t, result))
+		display, ok := displayBridge(t.Context(), nil, client.ToolDisplay{Name: "run_wait", Params: json.RawMessage(`{"taskId":"` + result.TaskID + `"}`), Result: raw})
+		_, recipe, found := strings.Cut(display, "Next hold: run_wait ")
+		if !ok || !found || strings.Contains(display, "Next hold: oberth") {
+			t.Fatal("native Task lost its continuation", display)
+		}
+		if err := json.Unmarshal([]byte(strings.Split(recipe, "\n")[0]), &args); err != nil || args.AfterTask != first.TaskID {
+			t.Fatal("native Task continuation cannot be parsed", display, err)
+		}
+		args.TimeoutS = 3
 		next := call("tools/call", map[string]any{"name": "run_wait", "arguments": args})
 		start := refusalNow()
 		final := call("tasks/get", map[string]any{"taskId": next.TaskID})

@@ -15,7 +15,10 @@ func displayBridge(_ context.Context, _ *client.Client, view client.ToolDisplay)
 	if !ok || view.Name != "run_wait" {
 		return display, ok
 	}
-	var input struct{ Arguments apicontract.RunWaitArgs }
+	var input struct {
+		Arguments apicontract.RunWaitArgs
+		TaskID    string `json:"taskId"`
+	}
 	var result apicontract.WaitResult
 	if json.Unmarshal(view.Result, &result) != nil {
 		return display, ok
@@ -30,6 +33,6 @@ func displayBridge(_ context.Context, _ *client.Client, view client.ToolDisplay)
 	display, _ = Display(view.Name, current)
 	var out bytes.Buffer
 	a := application{out: agentDisplayWriter{&out}}
-	_ = a.nextHoldCommand(current, waitShowsHolds(input.Arguments.Until, result.HasHoldNotice()), input.Arguments.AfterHolds)
+	_ = a.nextHoldCommand(current, waitShowsHolds(input.Arguments.Until, result.HasHoldNotice()), input.Arguments.AfterHolds, input.TaskID)
 	return display + safeDisplay(out.String()), true
 }

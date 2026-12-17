@@ -24,7 +24,7 @@ func (a application) currentWaitHolds(ctx context.Context, deadline time.Time, s
 	return session.callRead(ctx, remoteCall{definition: row.definition, input: input})
 }
 
-func (a application) nextHoldCommand(data json.RawMessage, resume bool, previous []string) error {
+func (a application) nextHoldCommand(data json.RawMessage, resume bool, previous []string, taskID string) error {
 	var result apicontract.WaitResult
 	if err := json.Unmarshal(data, &result); err != nil {
 		return err
@@ -40,10 +40,15 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, previous
 			return err
 		}
 	}
-	return a.nextHoldContinuation(result, previous)
+	return a.nextHoldContinuation(result, previous, taskID)
 }
 
-func (a application) nextHoldContinuation(result apicontract.WaitResult, previous []string) error {
+func (a application) nextHoldContinuation(result apicontract.WaitResult, previous []string, taskID string) error {
+	if taskID != "" {
+		next := stepmodel.NextCall("run_wait", map[string]any{"id": result.Run.ID, "until": "held", "after_task": taskID})
+		_, err := fmt.Fprintln(a.out, "Next hold: "+eventNextText(next))
+		return err
+	}
 	keys := result.HoldContinuation(previous)
 	body, _ := json.Marshal(keys)
 	// Quote the opaque keys as one shell argument; node and Pod identities remain whole.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/client"
 	"reflect"
@@ -102,5 +103,42 @@ func assertSharedHoldLines(t *testing.T, cli, bridge string) {
 		if shared && strings.Count(bridge, line) != strings.Count(cli, line) {
 			t.Fatalf("shared line %q differs\nCLI:\n%s\nbridge:\n%s", line, cli, bridge)
 		}
+	}
+}
+
+func TestTaskWaitDisplayUsesTaskContinuation(t *testing.T) {
+	for _, scenario := range []string{"held", "patch-only", "refused", "ended", "timed-out"} {
+		t.Run(scenario, func(t *testing.T) {
+			result := bridgeWaitResult(scenario)
+			result.HoldEndCursor = 7
+			raw, _ := json.Marshal(result)
+			var cli bytes.Buffer
+			a := application{out: &cli}
+			if err := a.nextHoldCommand(raw, true, nil, ""); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(cli.String(), "Next hold: oberth run wait deadbeef --until held --after-holds ") || !strings.Contains(cli.String(), "--hold-end-cursor 7") {
+				t.Fatal("CLI lost its cursor continuation", cli.String())
+			}
+			params := json.RawMessage(`{"taskId":"ABCDEFGHIJKLMNOPQRSTUVWXYZ"}`)
+			out, ok := displayBridge(t.Context(), nil, client.ToolDisplay{Name: "run_wait", Params: params, Result: raw})
+			if !ok {
+				t.Fatal("missing Task display")
+			}
+			for _, forbidden := range []string{"Next hold: oberth", "--after-holds", "--hold-end-cursor"} {
+				if strings.Contains(out, forbidden) {
+					t.Fatal("Task display printed CLI continuation", out)
+				}
+			}
+			_, call, found := strings.Cut(out, "Next hold: run_wait ")
+			if !found {
+				t.Fatal("Task continuation missing or repeated", out)
+			}
+			var args apicontract.RunWaitArgs
+			want := apicontract.RunWaitArgs{ID: result.Run.ID, Until: "held", AfterTask: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
+			if err := json.Unmarshal([]byte(strings.Split(call, "\n")[0]), &args); err != nil || !reflect.DeepEqual(args, want) {
+				t.Fatal("wrong Task continuation", out, err)
+			}
+		})
 	}
 }

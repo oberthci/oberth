@@ -69,7 +69,7 @@ func TestNoticeCLIPatchOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err = a.nextHoldCommand(data, true, nil); err != nil {
+	if err = a.nextHoldCommand(data, true, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "patch only; no exec") || !strings.Contains(out.String(), result.HeldNotices[0].Guidance) {
