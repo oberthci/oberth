@@ -31,15 +31,9 @@ func RunEgressDrift(ctx context.Context, client kubernetes.Interface, namespace 
 	if err != nil {
 		return EgressDrift{}, err
 	}
-	endpoints, err := client.DiscoveryV1().EndpointSlices("default").List(ctx, metav1.ListOptions{LabelSelector: "kubernetes.io/service-name=kubernetes"})
-	if err != nil {
-		return EgressDrift{}, err
-	}
 	var live egressNetwork
-	for _, endpoint := range endpoints.Items {
-		if _, err = live.apiSlice(endpoint); err != nil {
-			return EgressDrift{}, err
-		}
+	if err := apiEndpoints(ctx, client, &live); err != nil {
+		return EgressDrift{}, err
 	}
 	live.normalize()
 	if len(live.APIServers) == 0 {

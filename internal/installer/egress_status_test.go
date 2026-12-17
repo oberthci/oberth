@@ -188,7 +188,7 @@ func TestEgressStatusRBACIsReadOnlyAndScoped(t *testing.T) {
 			continue
 		}
 		want = rbac.PolicyRule{APIGroups: []string{"discovery.k8s.io"}, Resources: []string{"endpointslices"}, Verbs: []string{"list"}}
-		if !reflect.DeepEqual(role.Rules, []rbac.PolicyRule{want}) {
+		if !reflect.DeepEqual(role.Rules, []rbac.PolicyRule{want, {APIGroups: []string{""}, Resources: []string{"endpoints"}, ResourceNames: []string{"kubernetes"}, Verbs: []string{"get"}}}) {
 			t.Fatal("excessive API inventory authority", role)
 		}
 		var binding rbac.RoleBinding
