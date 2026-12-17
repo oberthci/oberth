@@ -40,6 +40,10 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, holds []
 			return err
 		}
 	}
+	return a.nextHoldContinuation(result, previous)
+}
+
+func (a application) nextHoldContinuation(result apicontract.WaitResult, previous []string) error {
 	keys := result.HoldContinuation(previous)
 	body, _ := json.Marshal(keys)
 	// Quote the opaque keys as one shell argument; node and Pod identities remain whole.

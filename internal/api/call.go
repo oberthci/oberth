@@ -25,7 +25,7 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 	}
 	t, ok := s.config.Registry.entries[params.Name]
 	if !ok {
-		resp.Error = &rpcError{-32602, unknownToolReason(params.Name), nil}
+		resp.Error = &rpcError{-32602, refusal("unknown").Reason(), nil}
 		s.writeRPC(w, r, resp)
 		return
 	}

@@ -8,7 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-func TestBridgeReportsCurrentHoldRefusal(t *testing.T) {
+func TestBridgePreservesServerHoldRefusal(t *testing.T) {
 	for _, until := range []string{"", "held"} {
 		t.Run("until="+until, func(t *testing.T) {
 			f, hold := mixedRefusalStatus(t)
@@ -28,7 +28,7 @@ func TestBridgeReportsCurrentHoldRefusal(t *testing.T) {
 			}
 			display := reply.Result.Content[len(reply.Result.Content)-1].Text
 			if !strings.Contains(display, hold.Reason) || !strings.Contains(display, "Held other:") {
-				t.Fatalf("current hold refusal was discarded: %s", display)
+				t.Fatalf("server hold refusal or next action was discarded: %s", display)
 			}
 		})
 	}

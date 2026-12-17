@@ -34,7 +34,7 @@ func TestOwnAssistedNextWaitCLIMCP(t *testing.T) {
 	f := newHeldStatusFixture(t)
 	f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses = nil
 	a, out, diagnostic := fixture(t, f.svc.Bindings())
-	want := "oberth run wait " + f.run.ID + " --until held"
+	want := "oberth run wait " + f.run.ID
 	if code := a.run(t.Context(), []string{"run", "get", f.run.ID}); code != 0 || !strings.Contains(out.String(), want) {
 		t.Fatal("CLI next missed holds", code, out.String(), diagnostic.String())
 	}

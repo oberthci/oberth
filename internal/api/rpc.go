@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
-	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -190,7 +189,7 @@ func (s *Server) rpcCaller(ctx context.Context, req rpcRequest, c apicontract.Ca
 func observerRequest(req rpcRequest) bool {
 	var observer bool
 	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ObserverMeta], &observer)
-	return observer || strings.EqualFold(clientName(req), "oberth-web")
+	return observer
 }
 
 func (s *Server) rpcOperation(req rpcRequest) string {

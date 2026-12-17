@@ -25,17 +25,3 @@ type RunsTools struct {
 	CommitStatus   Binding[StatusArgs, stepmodel.RunSummary]     `tool:"commit_status" access:"push" command:"commit status" summary:"Show a commit's visible run state." desc:"Read a commit or reference state; use run_get only for detailed evidence."`
 	CommitWait     Binding[WaitArgs, WaitResult]                 `tool:"commit_wait" access:"push" command:"commit wait" summary:"Wait for a commit or reference to change." desc:"This never reports holds. Use run_wait." wait:"true"`
 }
-
-// RemovedToolRefusal explains a removed name without registering or dispatching it.
-func RemovedToolRefusal(name string) string {
-	switch name {
-	case "status":
-		return "Tool status was removed; use commit_status."
-	case "wait":
-		return "Tool wait was removed; use commit_wait."
-	case "logs":
-		return "Tool logs was removed; use run_logs."
-	default:
-		return ""
-	}
-}

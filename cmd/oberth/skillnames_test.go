@@ -12,16 +12,16 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestRawRemovedToolsNameReplacement(t *testing.T) {
-	for old, replacement := range map[string]string{"status": "commit_status", "wait": "commit_wait", "logs": "run_logs"} {
+func TestRawUnknownToolsUseCommandRefusal(t *testing.T) {
+	for _, old := range []string{"status", "wait", "logs", "missing_tool"} {
 		t.Run(old, func(t *testing.T) {
 			if _, _, ok := findCommand(commands(), []string{"tool", old}); ok {
 				t.Fatal("removed tool still dispatches")
 			}
 			app, out, diagnostic := fixture(t, fake.Bindings())
 			code := app.run(t.Context(), []string{"tool", old, `{}`})
-			want := "Tool " + old + " was removed; use " + replacement + "."
-			if code != 2 || out.Len() != 0 || strings.Count(diagnostic.String(), want) != 1 || strings.Contains(diagnostic.String(), "Unknown command") {
+			want := "Unknown command tool " + old + " {}."
+			if code != 2 || out.Len() != 0 || strings.Count(diagnostic.String(), want) != 1 {
 				t.Fatal(code, out.String(), diagnostic.String())
 			}
 		})

@@ -45,8 +45,8 @@ func TestCommitToolNamesAndUnifiedLogs(t *testing.T) {
 	}
 }
 
-func TestRemovedToolsNameReplacement(t *testing.T) {
-	for old, replacement := range map[string]string{"status": "commit_status", "wait": "commit_wait", "logs": "run_logs"} {
+func TestUnknownToolsUseOneRefusal(t *testing.T) {
+	for _, old := range []string{"status", "wait", "logs", "missing_tool"} {
 		t.Run(old, func(t *testing.T) {
 			f := setup(t, nil)
 			w := rpc(f, old, map[string]any{})
@@ -60,9 +60,9 @@ func TestRemovedToolsNameReplacement(t *testing.T) {
 			if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
 				t.Fatal(err)
 			}
-			want := "Tool " + old + " was removed; use " + replacement + "."
+			want := "Tool or route is unknown."
 			if w.Code != 400 || reply.Error.Code != -32602 || reply.Error.Message != want || len(reply.Result) != 0 || len([]rune(reply.Error.Message)) > 80 {
-				t.Fatalf("removed name must refuse once with replacement: %s", w.Body.String())
+				t.Fatalf("unknown name must use the ordinary refusal: %s", w.Body.String())
 			}
 		})
 	}

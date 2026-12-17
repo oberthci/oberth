@@ -223,11 +223,6 @@ func pathLike(word string) bool {
 }
 
 func unknownCommand(words []string) string {
-	if len(words) >= 2 && words[0] == "tool" {
-		if reason := apicontract.RemovedToolRefusal(words[1]); reason != "" {
-			return reason
-		}
-	}
 	if len(words) == 0 {
 		return "Missing command."
 	}

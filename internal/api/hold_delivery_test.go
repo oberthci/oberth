@@ -55,7 +55,7 @@ func checkHoldNoticeReceipt(t *testing.T, mode string) {
 	meta[apicontract.ClientAgentMeta] = json.RawMessage(`"lane"`)
 	meta[apicontract.ClientHostMeta] = json.RawMessage(`"box"`)
 	if mode == "browser" {
-		meta[apicontract.ClientInfoMeta] = json.RawMessage(`{"name":"oberth-web","version":"1"}`)
+		meta[apicontract.ObserverMeta] = json.RawMessage(`true`)
 	}
 	params, _ := json.Marshal(map[string]any{"name": "run_wait", "arguments": map[string]any{"id": "12345678", "until": "held"}, "_meta": meta})
 	wire, _ := json.Marshal(apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params})
