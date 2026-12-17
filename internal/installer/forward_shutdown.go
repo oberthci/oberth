@@ -13,8 +13,8 @@ import (
 	"k8s.io/apimachinery/pkg/util/httpstream"
 )
 
-// A closed forwarding peer is an ordinary disconnect. Normalize its write
-// error so the native forwarder handles it as closure without a global log.
+// The HTTP client owns store-request failures. Close failed native copies
+// without also printing their raw errors through client-go's global logger.
 type forwardingDialer struct {
 	httpstream.Dialer
 	closing atomic.Bool
@@ -79,6 +79,21 @@ type forwardingStream struct {
 	owner      *forwardingDialer
 }
 
+func (s *forwardingStream) ReadFrom(in io.Reader) (int64, error) {
+	// If the remote copier removes the probe from locals before cancellation,
+	// closeProbeConnection cannot pre-close it: the HTTP client closes first.
+	// client-go's local copier can still be reading that socket and see a reset
+	// without calling Write. TCPConn.WriteTo delegates here; hide both copy
+	// shortcuts. On failure reset the stream to unblock the other copier, then
+	// let the HTTP client report the failed request in Oberth's own words.
+	n, err := io.Copy(struct{ io.Writer }{s}, struct{ io.Reader }{in})
+	if err != nil {
+		_ = s.Reset()
+		err = net.ErrClosed
+	}
+	return n, err
+}
+
 func (s *forwardingStream) WriteTo(out io.Writer) (int64, error) {
 	conn, ok := out.(net.Conn)
 	if !ok {
@@ -95,7 +110,14 @@ func (s *forwardingStream) WriteTo(out io.Writer) (int64, error) {
 		delete(s.owner.locals, conn)
 		s.owner.mu.Unlock()
 	}()
-	return io.Copy(out, s.Stream)
+	// Returning closure keeps client-go from also logging a raw copy error.
+	// Its remote-done path closes the local connection, so an incomplete HTTP
+	// response still fails at the client with the existing reason and remedy.
+	n, err := io.Copy(out, s.Stream)
+	if err != nil {
+		err = net.ErrClosed
+	}
+	return n, err
 }
 
 func (s *forwardingStream) Reset() error {

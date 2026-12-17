@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 
@@ -24,7 +23,7 @@ func TestStoreForwardNormalCloseIsQuiet(t *testing.T) {
 		return
 	}
 	t.Parallel()
-	for _, mode := range []string{"reset", "owner", "unexpected"} {
+	for _, mode := range []string{"reset", "owner", "local-reset", "unexpected"} {
 		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestStoreForwardNormalCloseIsQuiet$", "-test.timeout=30s")
 		cmd.Env = append(os.Environ(), "OBERTH_TEST_FORWARD_CLOSE="+mode)
 		var output, diagnostic bytes.Buffer
@@ -32,11 +31,8 @@ func TestStoreForwardNormalCloseIsQuiet(t *testing.T) {
 		if err := cmd.Run(); err != nil {
 			t.Fatal("native forwarding lifecycle failed", mode, err, output.String(), diagnostic.String())
 		}
-		if mode != "unexpected" && diagnostic.Len() != 0 {
-			t.Fatal("successful forwarding close printed stderr", mode, diagnostic.String())
-		}
-		if mode == "unexpected" && !strings.Contains(diagnostic.String(), "error copying from local connection to remote stream: EOF") {
-			t.Fatal("unexpected live-stream EOF was hidden", diagnostic.String())
+		if diagnostic.Len() != 0 {
+			t.Fatal("native forwarding copy printed stderr", mode, diagnostic.String())
 		}
 	}
 }
@@ -84,8 +80,11 @@ func (s *lifetimeStream) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 
-func (s *lifetimeStream) Write([]byte) (int, error) {
+func (s *lifetimeStream) Write(data []byte) (int, error) {
 	close(s.started)
+	if s.mode == "local-reset" {
+		return len(data), nil
+	}
 	if s.mode != "unexpected" {
 		<-s.reset
 	}
@@ -122,6 +121,15 @@ func exerciseForwardClose(t *testing.T, mode string) {
 	defer local.Close()
 	if _, err := local.Write([]byte("final TLS close bytes")); err != nil {
 		t.Fatal(err)
+	}
+	if mode == "local-reset" {
+		<-data.started // Keep the native local copier reading when the peer resets.
+		if err := local.(*net.TCPConn).SetLinger(0); err != nil {
+			t.Fatal(err)
+		}
+		if err := local.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if mode == "owner" {
 		<-data.started
