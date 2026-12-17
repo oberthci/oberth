@@ -95,7 +95,7 @@ function paintPriorityPicker(picker, choice, counts) {
 }
 
 function milestoneSearch(input, choice, reload) {
- input ||= h("input", {class: "milestone-search", "data-key": "milestone-search", type: "search", placeholder: "Search", "aria-label": "Filter milestones", enterkeyhint: "search"});
+ input ||= h("input", {class: "milestone-search filter-input", "data-key": "milestone-search", type: "search", placeholder: "Filter milestones", "aria-label": "Filter milestones", enterkeyhint: "search"});
  input.value = choice.milestone_query || "";
  input.oninput = () => reload({milestone_query: input.value || null});
  input.onkeydown = event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); input.value = ""; input.oninput(); } };

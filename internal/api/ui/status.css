@@ -155,3 +155,8 @@
  .issue-events .issue-event { padding-inline: 4px; column-gap: 4px; font-size: var(--text-xs); }
  .issue-event .state { gap: 3px; padding-inline: 0; }
 }
+
+/* Separate the history strip from its neighbours without changing its bars. */
+@media (min-width: 600px) {
+ .repository-workspace .repos .row > :is(.recent, .repo-history) { margin-inline: 8px; }
+}

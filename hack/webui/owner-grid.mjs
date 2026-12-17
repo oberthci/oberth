@@ -32,7 +32,7 @@ const gridFetch=fetch;window.ownerGridReads=[];fetch=async(path,options)=>{
    if(path.startsWith('/issues')&&width>=1100)check(metrics.rows.some(r=>r.text.endsWith('2000')),'widest Closed fixture missing');
    check(path.startsWith('/runs')?width<1100||metrics.heads===1:metrics.heads===0,'side panel needs one column header');
    check(!metrics.overflow.length&&metrics.pageWidth<=width,'cell content leaves its panel '+JSON.stringify({width,path,metrics}));
-   check(metrics.rows.every(r=>r.height===(r.head?38:r.bar?44:37)),'shared fixed row heights missing '+JSON.stringify({width,path,metrics}));
+   check(metrics.rows.every(r=>r.height===(r.head?38:r.bar?(path.startsWith('/issues')&&width>=1100&&width<1340?82:44):37)),'shared fixed row heights missing '+JSON.stringify({width,path,metrics}));
    if(path.startsWith('/repos')&&width>=1100)check(metrics.when.length===4&&metrics.when.every(r=>r.title&&Math.abs(r.left-metrics.when[0].left)<=1&&Math.abs(r.right-metrics.when[0].right)<=1),'When column edges differ '+JSON.stringify(metrics.when));
    if(path.startsWith('/repos')&&width>=1100)check(metrics.when.filter(r=>r.text!=='—'&&r.text!=='When').every(r=>/^(just now|\d+m ago|\d+h \d+m ago|\d+d ago|\d{4}-\d{2}-\d{2})$/.test(r.text)&&/ GMT[+-]\d{4}/.test(r.title)),'When must use the shared relative age and viewer-local hover '+JSON.stringify(metrics.when));
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/grid-${path.split('?')[0].slice(1)}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));

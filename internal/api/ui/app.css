@@ -5,22 +5,22 @@
  --duration-response: 0ms;
  --bar: 44px; --head: 38px; --row: 37px; --run-bar-width: 7px; --run-bar-gap: 2px;
  color-scheme: light;
- --bg: light-dark(#f3f4f8, #151821);
+ --bg: light-dark(#eceef5, #151821);
  --panel: light-dark(#ffffff, #202430);
  --panel2: light-dark(#f7f8fb, #262b39);
  --fg: light-dark(#242738, #f0f2f8);
  --muted: light-dark(#535c73, #b4bdd2);
- --dim: light-dark(#535c73, #a0abc6);
+ --dim: light-dark(#3c475f, #a0abc6);
  --line: light-dark(#dce0ea, #3c4355);
  --inner-line: light-dark(#edf0f5, #303647);
  --edge: light-dark(#7a849a, #8491ad);
- --accent: light-dark(#6039b5, #c6a9ff);
- --passed: light-dark(#176044, #7bddac);
- --failed: light-dark(#ad283e, #ff929f);
- --running: light-dark(#775006, #f0ce7a);
- --assist: light-dark(#775006, #f0ce7a);
- --merged: light-dark(#1b5b79, #88cee8);
- --review: light-dark(#8b347b, #e9a1db);
+ --accent: light-dark(#6630c4, #c6a9ff);
+ --passed: light-dark(#076c43, #7bddac);
+ --failed: light-dark(#c01c3d, #ff929f);
+ --running: light-dark(#855400, #f0ce7a);
+ --assist: light-dark(#855400, #f0ce7a);
+ --merged: light-dark(#006a96, #88cee8);
+ --review: light-dark(#a42188, #e9a1db);
  --other-status: light-dark(#535c73, #b4bdd2);
  --state-fill: light-dark(#f0f2f7, #303647);
  --shadow: light-dark(rgb(34 42 65 / .08), rgb(0 0 0 / .24));
@@ -30,7 +30,7 @@
  --strip-dim: light-dark(#535c73, #b4bdd2);
  --row-hover: light-dark(#f0edfa, #2c3043);
  --selected: light-dark(#eae3f8, #38314d);
- --selected-mark: light-dark(#6039b5, #c6a9ff);
+ --selected-mark: light-dark(#6630c4, #c6a9ff);
  --fill-passed: light-dark(#e7f4ed, #213a32);
  --fill-failed: light-dark(#fcebef, #402b38);
  --fill-running: light-dark(#faf1d9, #3b3528);
@@ -43,7 +43,7 @@
  --history-failed: light-dark(#911d33, #ff929f);
  --history-running: light-dark(#946a18, #a28b52);
  --history-other: light-dark(#7c719b, #9299ae);
- --backlog: light-dark(#8c849e, #79849e);
+ --backlog: light-dark(#838995, #79849e);
  --scroll: light-dark(#8992a6, #707e9b);
  --tbg: light-dark(#191d28, #191d28);
  --issue-label-fill: light-dark(color-mix(in srgb, currentColor 5%, var(--panel)), color-mix(in srgb, currentColor 8%, var(--panel)));
@@ -58,6 +58,7 @@
  font: 13px/1.65 var(--mono);
  --mono: ui-monospace, monospace;
  --sans: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+ --progress-height: 8px;
  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
  --space-5: 24px; --space-6: 32px;
  --text-xs: 11px; --text-sm: 12px; --text-base: 13px;
@@ -83,6 +84,7 @@
  --log-error-tint: 1%; --reason-tint: 1%;
 }
 [data-theme="dark"] {
+ --progress-height: 4px;
  color-scheme: dark;
  --header-shadow: rgb(0 0 0 / .30);
  --header-bg: #191a21; --header-line: #44475a; --header-current: #3a3450;

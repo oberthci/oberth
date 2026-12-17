@@ -1,6 +1,12 @@
 /* Runs reuse the Issues tab, panel, side-column and one-line row patterns. */
 .runs-workspace .runs { border: 0; border-radius: 0; box-shadow: none; }
-.runs-workspace .runs .when { text-align: right; }
+.runs-workspace .runs .when { text-align: right; font-variant-numeric: tabular-nums; }
+.runs-workspace .run-elapsed { display: inline-grid; grid-template-columns: 3ch 7ch; text-align: right; }
+.runs-workspace .runs .row > .message { margin-left: 12px; }
+.runs-workspace .lens-tabs { gap: 0; }
+@media (hover: hover) and (pointer: fine) {
+ .runs-workspace .ltab:hover { background-color: var(--selected); }
+}
 .run-scope { display: flex; gap: var(--space-3); color: var(--muted); font-size: var(--text-sm); }
 .run-scope:not(:empty) { padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .run-side { grid-template-columns: minmax(0, 1fr) max-content; border-color: var(--inner-line); }

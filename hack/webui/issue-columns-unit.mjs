@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 // Run the production element helper and issue renderers, including empty cells.
 function element(tag, attrs = {}) {
- return {style:{setProperty(){}},tag, attrs, children: [], contains(){return false;},querySelector(){return null;},setAttribute(key, value) {this.attrs[key] = value;},
+ return {style:{setProperty(){}},tag, attrs, children: [],hasChildNodes(){return this.children.length>0;},remove(){},insertBefore(node,before){this.children.splice(this.children.indexOf(before),0,node);}, contains(){return false;},querySelector(){return null;},setAttribute(key, value) {this.attrs[key] = value;},
   addEventListener() {}, append(...nodes) {this.children.push(...nodes);},
   replaceChildren(...nodes) {this.children = nodes;},
   get dataset(){return {key:this.attrs["data-key"]};},get textContent() {return this.children.map(node => typeof node === 'object' ? node.textContent : String(node)).join('');}};

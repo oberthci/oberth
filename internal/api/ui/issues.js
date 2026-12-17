@@ -106,7 +106,8 @@ function issuesScreen(view, id) {
  const priorityPicker = h("select", {class: "milestone-picker priority-picker", "data-key": "priority", "aria-label": "Priority", onchange: () => navigate(priorityPicker.value)});
  paintPriorityPicker(priorityPicker, issueChoice(new URLSearchParams(location.search)));
  const bar = listFilterBar(view, tabs, "issues");
- main.append(scope, filterWorkspace(bar, [picker, priorityPicker, summary, region, bottom], sidebar, "issues-workspace"));
+ const workspace = filterWorkspace(bar, [picker, priorityPicker, summary, region, bottom], sidebar, "issues-workspace");
+ main.append(workspace);
  const reloadPanel = patch => {
   const query = new URLSearchParams(location.search), choice = {...issueChoice(query), ...patch, milestone_before: null, milestone_after: null};
   for (const key of ["milestone_query", "milestone_before", "milestone_after"]) { if (choice[key]) query.set(key, choice[key]); else query.delete(key); }
@@ -151,6 +152,7 @@ function issuesScreen(view, id) {
   view.listData = {page, choice};
   replace(scope, [page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,
    ...["label", "repo"].filter(key => choice[key]).map(key => h("span", {class: "issue-filter", "data-filter": key}, key + " " + choice[key] + " · ", h("a", {href: issueViewURL(choice, {[key]: null})}, "Show all")))].filter(Boolean));
+  if (scope.hasChildNodes()) main.insertBefore(scope, workspace); else scope.remove();
   replace(tabs, [issueViewTabs(page, choice)]);
   replace(bottom, [issuePager(page, choice, "Pages")]);
   const expanded = summary.querySelector(".milestone-summary")?.dataset.key === String(selectedIssue?.id) && summary.querySelector("details")?.open;
