@@ -19,9 +19,9 @@ func CommandForm(next *stepmodel.NextStep, definitions []Definition) string {
 		return ""
 	}
 	if command, ok := preparationCommand(next); ok {
-		return command
+		return boundedCommand(command, boundedToolCommand(next, definitions))
 	}
-	command := toolCommand(next, definitions)
+	command := boundedToolCommand(next, definitions)
 	if command == "oberth run list" || omittedLogStep(next, command) {
 		return command
 	}
@@ -40,6 +40,20 @@ func CommandForm(next *stepmodel.NextStep, definitions []Definition) string {
 		command = boundedCommand(command+separator+note, command)
 	}
 	return command
+}
+
+// FirstCommandForm retains the held pickup's exact selector without imposing
+// the separate run-next line budget.
+func FirstCommandForm(next *stepmodel.NextStep, definitions []Definition) string {
+	if next == nil {
+		return ""
+	}
+	return toolCommand(next, definitions)
+}
+
+func boundedToolCommand(next *stepmodel.NextStep, definitions []Definition) string {
+	fallback := "oberth log " + publicerr.ShellWord(fmt.Sprint(next.Arguments["id"]))
+	return boundedCommand(toolCommand(next, definitions), boundedCommand(fallback, "oberth run list"))
 }
 
 func preparationCommand(next *stepmodel.NextStep) (string, bool) {
@@ -88,8 +102,7 @@ func toolCommand(next *stepmodel.NextStep, definitions []Definition) string {
 		if next.Name == "run_logs" {
 			command = logStepCommand(command, next)
 		}
-		fallback := "oberth log " + publicerr.ShellWord(fmt.Sprint(next.Arguments["id"]))
-		return boundedCommand(command, boundedCommand(fallback, "oberth run list"))
+		return command
 	}
 	return ""
 }
@@ -128,7 +141,7 @@ func logStepCommand(command string, next *stepmodel.NextStep) string {
 	if !ok || strings.ContainsAny(step, "\r\n\x00") || strings.HasPrefix(step, "-") {
 		return command
 	}
-	return boundedCommand(command+" "+publicerr.ShellWord(step), command)
+	return command + " " + publicerr.ShellWord(step)
 }
 
 func boundedCommand(command, fallback string) string {

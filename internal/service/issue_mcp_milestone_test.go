@@ -3,7 +3,6 @@ package service_test
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/oberthci/oberth/internal/stepmodel"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -159,7 +158,7 @@ func assertMCPMilestoneRefusal(t *testing.T, server *api.Server, remote *client.
 	var direct struct {
 		Code           publicerr.Code
 		Reason, Detail string
-		Remedy         stepmodel.NextStep
+		Remedy         string
 	}
 	body := scopeMCPBody(t, scopedMCPRequest(server, test.tool, test.raw))
 	if err := json.Unmarshal([]byte(body), &direct); err != nil || direct.Code != publicerr.InvalidInput || direct.Reason != test.reason {
@@ -170,7 +169,7 @@ func assertMCPMilestoneRefusal(t *testing.T, server *api.Server, remote *client.
 		t.Fatal("CLI client accepted refused input")
 	}
 	cli := publicerr.Classify(err)
-	if cli.Code() != direct.Code || cli.Reason() != direct.Reason || cli.Remedy() != direct.Remedy.Message || cli.Detail != direct.Detail {
+	if cli.Code() != direct.Code || cli.Reason() != direct.Reason || cli.Remedy() != direct.Remedy || cli.Detail != direct.Detail {
 		t.Fatal("CLI/MCP refusal differs", cli, body)
 	}
 }

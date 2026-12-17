@@ -18,7 +18,7 @@ import (
 func TestNextFormRefusalUsesListedTool(t *testing.T) {
 	for _, pushOnly := range []bool{false, true} {
 		f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
-			b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{PrepareError: publicerr.New(publicerr.NotFound, "Run not found.", "List runs with oberth run list and select a visible run.", nil)}
+			b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{PrepareError: publicerr.New(publicerr.NotFound, "Run not found.", "List runs with oberth run list and select a visible run.", nil).WithNext(stepmodel.NextCall("run_list", map[string]any{}))}
 		})
 		if pushOnly {
 			c := admin()
@@ -143,6 +143,11 @@ func countNextField(t *testing.T, key string, child any, listed map[string]bool)
 	case "data":
 		return 0
 	case "next", "first_command", "next_command", "remedy":
+		if key == "remedy" {
+			if _, prose := child.(string); prose {
+				return 0
+			}
+		}
 		call, ok := child.(map[string]any)
 		if !ok {
 			t.Fatalf("%s is not a tool call: %#v", key, child)
@@ -189,7 +194,7 @@ func TestNextFormWithoutToolsOffersNoCall(t *testing.T) {
 	if err := json.Unmarshal([]byte(wire.Result.Content[0].Text), &problem); err != nil {
 		t.Fatal(err)
 	}
-	if problem["remedy"] != nil || problem["context"] == nil {
+	if _, prose := problem["remedy"].(string); !prose {
 		t.Fatal("a caller without tools needs prose, not an unavailable action", problem)
 	}
 }

@@ -43,8 +43,8 @@ func TestSchemasDescribeCustomPublicErrorAndRawDataValues(t *testing.T) {
 			t.Fatal("public error schema differs from its wire value")
 		}
 	}
-	if properties["remedy"].(apicontract.Schema)["type"] != "object" {
-		t.Fatal("remedy must describe a tool call")
+	if len(properties["remedy"].(apicontract.Schema)["anyOf"].([]apicontract.Schema)) != 2 {
+		t.Fatal("remedy must describe prose or an authored tool call")
 	}
 	if len(schemaForType[json.RawMessage]()) != 0 {
 		t.Fatal("raw event data acquired an invented wire shape")

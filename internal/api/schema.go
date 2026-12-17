@@ -83,13 +83,16 @@ func publicErrorSchema() apicontract.Schema {
 	for _, name := range []string{"id", "code", "reason", "remedy", "detail"} {
 		properties[name] = apicontract.Schema{"type": "string"}
 	}
-	properties["remedy"] = schemaForType[stepmodel.NextStep]()
+	properties["remedy"] = remedySchema()
 	properties["context"] = apicontract.Schema{"type": "array", "items": apicontract.Schema{"type": "string"}}
 	return apicontract.Schema{"type": "object", "properties": properties, "required": []string{"code", "reason"}, "additionalProperties": false}
 }
 
 func fieldSchema(f reflect.StructField) apicontract.Schema {
 	property := schemaFor(schemaFieldType(f))
+	if strings.Split(f.Tag.Get("json"), ",")[0] == "remedy" && f.Type.Kind() == reflect.String {
+		property = remedySchema()
+	}
 	if f.Tag.Get("nullable") == "true" {
 		property = apicontract.Schema{"anyOf": []apicontract.Schema{property, {"type": "null"}}}
 	}
@@ -114,14 +117,15 @@ func fieldSchema(f reflect.StructField) apicontract.Schema {
 	return property
 }
 func schemaFieldType(f reflect.StructField) reflect.Type {
-	if strings.Split(f.Tag.Get("json"), ",")[0] == "remedy" && f.Type.Kind() == reflect.String {
-		return reflect.TypeFor[stepmodel.NextStep]()
-	}
 	typ := f.Type
 	if f.Tag.Get("required") == "true" && typ.Kind() == reflect.Pointer {
 		typ = typ.Elem()
 	}
 	return typ
+}
+
+func remedySchema() apicontract.Schema {
+	return apicontract.Schema{"anyOf": []apicontract.Schema{{"type": "string"}, schemaForType[stepmodel.NextStep]()}}
 }
 
 func schemaTag(tag string) string {

@@ -3,6 +3,7 @@ package apicontract
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -39,8 +40,8 @@ func TestNextCommandPreservesQuotesAndBounds(t *testing.T) {
 	}
 }
 
-func TestRemedyMessagesWithoutToolsRestoreProse(t *testing.T) {
-	data, err := RemedyMessages(json.RawMessage(`{"code":"forbidden","reason":"Access refused.","context":["Ask an operator to grant access.","Required context."]}`))
+func TestRemedyMessagesWithoutCallsKeepProse(t *testing.T) {
+	data, err := RemedyMessages(json.RawMessage(`{"code":"forbidden","reason":"Access refused.","remedy":"Ask an operator to grant access.","context":["Required context."]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,5 +66,25 @@ func TestRemedyMessagesPreserveFieldOrder(t *testing.T) {
 	want := `{"exit_code":1,"stdout":"inspection output","stderr":"inspection diagnostic","truncated":false,"remedy":"Repair the generated output."}`
 	if string(got) != want {
 		t.Fatal(string(got))
+	}
+}
+
+func TestNextCommandFieldSpecificBounds(t *testing.T) {
+	definitions := Definitions(Bindings{})
+	next := stepmodel.NextCall("run_logs", map[string]any{"id": strings.Repeat("a", 32), "step": "build-" + strings.Repeat("b", 48)})
+	exact := "oberth log " + next.Arguments["id"].(string) + " " + next.Arguments["step"].(string)
+	if got := FirstCommandForm(next, definitions); got != exact {
+		t.Fatal("pickup discarded the selected step", got)
+	}
+	if got := CommandForm(next, definitions); got != "oberth log "+next.Arguments["id"].(string) {
+		t.Fatal("run advice lost its existing bound", got)
+	}
+	next = stepmodel.NextCall("run_logs", map[string]any{"id": strings.Repeat("a", 64)})
+	next.Before = "push_fix"
+	for _, message := range []string{"Fix and commit first.", "Fix and commit first. ~1/2 steps"} {
+		next.Message = message
+		if got := CommandForm(next, definitions); got != "oberth log "+next.Arguments["id"].(string) {
+			t.Fatal("prepared advice bypassed the final bound", got)
+		}
 	}
 }

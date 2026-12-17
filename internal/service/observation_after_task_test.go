@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
-	"github.com/oberthci/oberth/internal/stepmodel"
 	"net/http/httptest"
 	"reflect"
 	"strings"
@@ -86,8 +85,8 @@ func TestAfterTaskWrongFormMCPTasksRefusal(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &reply); err != nil || response.Code != 200 || !reply.Result.IsError || reply.Result.TaskID != "" || len(reply.Result.Content) != 1 {
 		t.Fatal("malformed after_task was not refused", response.Body.String(), err)
 	}
-	var problem struct{ Remedy stepmodel.NextStep }
-	if err := json.Unmarshal([]byte(reply.Result.Content[0].Text), &problem); err != nil || problem.Remedy.Message != afterTaskRemedy {
+	var problem struct{ Remedy string }
+	if err := json.Unmarshal([]byte(reply.Result.Content[0].Text), &problem); err != nil || problem.Remedy != afterTaskRemedy {
 		t.Fatal("MCP refusal lost the task ID remedy", response.Body.String(), err)
 	}
 }

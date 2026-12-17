@@ -1637,7 +1637,9 @@
       "internal/reponame"
     ],
     "internal/runtimeconfig": [],
-    "internal/publicerr": [],
+    "internal/publicerr": [
+      "internal/stepmodel"
+    ],
     "internal/admissioncontract": [
       "internal/model",
       "internal/sourcecontract",

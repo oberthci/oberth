@@ -74,7 +74,7 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 	s.longPoll(ctx, w, r, streamInvocation{c, p, resp, trace})
 }
 func callContext(ctx context.Context, c apicontract.Caller, params callParams) context.Context {
-	ctx = context.WithValue(ctx, nextFormKey{}, nextScope(c, params.Name, params.Arguments))
+	ctx = context.WithValue(ctx, nextFormKey{}, c)
 	return stateport.WithHoldParticipant(withLookupTool(ctx, params.Name), model.HoldParticipant{Actor: c.Actor.Identity, Label: c.Agent, Host: c.Host, Session: c.LeaseSession})
 }
 

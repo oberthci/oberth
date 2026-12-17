@@ -10,6 +10,9 @@ func cliHoldFact(key string, object map[string]any) any {
 	switch key {
 	case "next", "first_command", "next_command":
 		if call, ok := object[key].(map[string]any); ok && call["name"] != nil && call["arguments"] != nil {
+			if key == "first_command" {
+				return firstCommandText(call)
+			}
 			return nextStepText(call)
 		}
 		return object[key]

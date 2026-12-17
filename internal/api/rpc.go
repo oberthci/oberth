@@ -88,7 +88,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 		s.presence.call(c, presenceHost(req, r.RemoteAddr), vendor, s.config.Runtime.Now())
 	}
 	ctx := context.WithValue(r.Context(), holdDeliveryKey{}, c)
-	ctx = context.WithValue(ctx, nextFormKey{}, nextFormScope{caller: c})
+	ctx = context.WithValue(ctx, nextFormKey{}, c)
 	r = r.WithContext(ctx)
 	s.dispatchRPC(w, r, c, rpcExchange{req, resp})
 }

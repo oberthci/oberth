@@ -38,7 +38,7 @@ func remedyObject(data json.RawMessage) (json.RawMessage, error) {
 	if err := json.Unmarshal(data, &object); err != nil {
 		return nil, err
 	}
-	changed := restoreRemedyProse(object)
+	changed := false
 	for key, child := range object {
 		if key == "data" {
 			continue
@@ -87,21 +87,4 @@ func remedyArray(data json.RawMessage) (json.RawMessage, error) {
 		return data, nil
 	}
 	return json.Marshal(list)
-}
-
-func restoreRemedyProse(object map[string]json.RawMessage) bool {
-	if object["code"] == nil || object["reason"] == nil || object["remedy"] != nil {
-		return false
-	}
-	var context []json.RawMessage
-	if json.Unmarshal(object["context"], &context) != nil || len(context) == 0 {
-		return false
-	}
-	object["remedy"] = context[0]
-	if len(context) == 1 {
-		delete(object, "context")
-	} else {
-		object["context"], _ = json.Marshal(context[1:])
-	}
-	return true
 }

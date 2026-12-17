@@ -8,6 +8,14 @@ import (
 )
 
 func nextStepText(value any) string {
+	return nextText(value, apicontract.CommandForm)
+}
+
+func firstCommandText(value any) string {
+	return nextText(value, apicontract.FirstCommandForm)
+}
+
+func nextText(value any, form func(*stepmodel.NextStep, []apicontract.Definition) string) string {
 	var next *stepmodel.NextStep
 	data, err := json.Marshal(value)
 	if err != nil || json.Unmarshal(data, &next) != nil {
@@ -17,7 +25,7 @@ func nextStepText(value any) string {
 	for _, row := range commands() {
 		definitions = append(definitions, row.definition)
 	}
-	return apicontract.CommandForm(next, definitions)
+	return form(next, definitions)
 }
 
 func eventNextText(next *stepmodel.NextStep) string {
