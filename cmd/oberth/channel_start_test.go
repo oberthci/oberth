@@ -98,7 +98,7 @@ func seedChannelStartHistory(t *testing.T, f *heldStatusFixture, open bool) {
 	}
 	if open {
 		f.observe(t)
-		h := model.HeldNotice{RunID: f.run.ID, Step: f.run.Admission.Plan.Entries[0].Path, NodeID: "node", PodUID: "pod", Generation: 1, HeldSince: f.owner.c.clock.Now(), OpenBy: f.owner.c.clock.Now().Add(30 * time.Minute), SecondsAfterOpen: 1800}
+		h := channelCurrentNotice(t, f)
 		if err := f.svc.Held(t.Context(), h); err != nil {
 			t.Fatal(err)
 		}
@@ -143,4 +143,16 @@ func checkChannelSkipNote(t *testing.T, a application, diagnostic *bytes.Buffer,
 	if err != nil || json.Unmarshal(data, &cursor) != nil || cursor.EventID <= end {
 		t.Fatal("known startup did not persist its watched arrival", cursor, err)
 	}
+}
+
+func channelCurrentNotice(t *testing.T, f *heldStatusFixture) model.HeldNotice {
+	t.Helper()
+	holds, err := f.published().LiveHolds(t.Context(), f.run)
+	if err != nil || len(holds) != 1 {
+		t.Fatal("missing current native hold", holds, err)
+	}
+	h := holds[0].HeldNotice
+	h.OpenBy = f.owner.c.clock.Now().Add(30 * time.Minute)
+	h.SecondsAfterOpen = 1800
+	return h
 }

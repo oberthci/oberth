@@ -14,7 +14,6 @@ func TestChannelRestartReportsEntirelyPrunedHistory(t *testing.T) {
 		t.Run(map[bool]string{false: "empty", true: "filtered-pages"}[paged], func(t *testing.T) {
 			bindings := fake.Bindings()
 			bindings.EventsWait.Handler = channelPrunedHistory(t, paged)
-			bindings.RunList.Handler = firstChannelRunHandler(t, false)
 			b, _ := channelBootstrapBridge(t, bindings)
 			if err := b.channelDisk.save(channelCursor{EventID: 600, Sequence: 7}); err != nil {
 				t.Fatal(err)

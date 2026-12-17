@@ -128,7 +128,7 @@ func TestChannelPushVocabulary(t *testing.T) {
 			t.Fatal("unsafe ID", got)
 		}
 	}
-	for _, e := range []model.AgentEvent{{ID: 1, Kind: "issue.updated", RunID: "invented-run"}, {ID: 0, Kind: "run.held", RunID: "invented-run"}} {
+	for _, e := range []model.AgentEvent{{ID: 1, Kind: "issue.updated", RunID: "invented-run"}, {ID: -1, Kind: "run.held", RunID: "invented-run"}} {
 		if got := channelContent(e); got != "" {
 			t.Fatal("non-fact pushed", got)
 		}

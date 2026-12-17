@@ -27,7 +27,6 @@ With consent:
 No oberth.run/oberth.resume: parked and creates no run.
 Held-step assistance is enabled for eligible branch runs by default; oberth.assist=0 opts out.
 After pushing, resolve the receipt to its exact run ID.
-If run_wait blocks: `run_wait {"id":"11111111","until":"held"}`.
 Handle holds, resume, then wait with until=held again until terminal.
 If you leave a hold, wait with until=finished.
 Channel: no events_wait; cursor survives outages.
@@ -38,7 +37,6 @@ Start the next watch only from returned next_after_id; keep filters.
 finished observer: after_task uses the server's 26-character task ID, not host background ID.
 Coverage includes all retained notices, even released holds; notices grant no inspection access.
 Decline, no answer, release and TTL never cancel finished observation.
-At terminal read `run_get {"id":"11111111"}` once; reuse it.
 If cancelled, show who cancelled and stop without fixing code or rerunning.
 No commit_status/run_get per notice.
 Follow the server's next line; advice never starts a retry.

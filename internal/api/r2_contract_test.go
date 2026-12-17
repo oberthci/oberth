@@ -39,7 +39,7 @@ func TestServerSkillTeachesPushWaitLogsFixPromoteRelease(t *testing.T) {
 		"Observe R2's exact receipt.", "Carried caches/effects are not fresh evidence.",
 		"parked and creates no run", "-o oberth.run=1", "keep exactly one standing watch per session",
 		"Start the next watch only from returned next_after_id", "all retained notices",
-		"Partial pages are never drained", "read `run_get", "Follow the server's next line",
+		"Partial pages are never drained", "Follow the server's next line",
 		"run_rerun once per code change", "then stop and tell the person", "none: read run_logs",
 		"retry_hint.detail", "if the logs show a code fault", "show the reason, detail and log lines to the person and stop",
 		"If cancelled, show who cancelled and stop without fixing code or rerunning",

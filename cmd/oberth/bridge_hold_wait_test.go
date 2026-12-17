@@ -35,7 +35,7 @@ func TestBridgeWaitUsesServerSnapshot(t *testing.T) {
 			}
 			out := reply.Result.Content[len(reply.Result.Content)-1].Text
 			_, _, calls := lists.Observed()
-			if !strings.Contains(out, result.Run.Next) || !strings.Contains(out, want) || calls != 0 {
+			if !strings.Contains(out, nextStepText(result.Run.Next)) || !strings.Contains(out, want) || calls != 0 {
 				t.Fatal("bridge display did not use the wait answer", calls, out)
 			}
 		})
@@ -44,7 +44,7 @@ func TestBridgeWaitUsesServerSnapshot(t *testing.T) {
 
 func bridgeWaitResult(scenario string) apicontract.WaitResult {
 	notice := model.HeldNotice{RunID: "deadbeef", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1, Actionable: true, Guidance: "Inspect the failed step."}
-	result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: notice.RunID, Status: stepmodel.RunRunning, Next: "oberth log deadbeef build"}}
+	result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: notice.RunID, Status: stepmodel.RunRunning, Next: stepmodel.NextCall("run_logs", map[string]any{"id": "deadbeef", "step": "build"})}}
 	switch scenario {
 	case "patch-only":
 		notice.PatchOnly = true

@@ -1,20 +1,13 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
-	"io"
-	"os"
-	"path/filepath"
+	"strings"
 	"testing"
-	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
-	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func TestChannelFirstStartColdHoldObservation(t *testing.T) {
@@ -28,43 +21,33 @@ func TestChannelFirstStartColdHoldObservation(t *testing.T) {
 	}
 	a, diagnostic := boundMCPApplication(t, f.svc.Bindings())
 	a.config.Transport = channelArrivalTransport(t, f, a.config.Transport)
-	checkChannelUnresolvedStart(t, a, diagnostic)
-	end := recoverChannelStartHold(t, f)
-	decoder, stop := channelCommandPeer(t, a)
-	checkChannelRealFact(t, decoder, f, "held")
-	var arrival struct {
-		Params struct{ Meta map[string]string }
-	}
-	if err := decoder.Decode(&arrival); err != nil || arrival.Params.Meta["kind"] != "publication.failed" || arrival.Params.Meta["event_id"] != fmt.Sprint(end+1) || arrival.Params.Meta["sequence"] != "2" {
-		t.Fatal("recovered first start replayed history or repeated the hold", arrival, err)
-	}
-	stop()
-	if err := f.svc.Finished(t.Context(), service.FinishedRun{RunID: f.run.ID, Status: stepmodel.RunFailed, Reason: "step failed"}); err != nil {
+	before, err := f.owner.c.store.Events(t.Context(), stateport.EventFilter{Limit: 1})
+	if err != nil {
 		t.Fatal(err)
 	}
-	decoder, stop = channelCommandPeer(t, a)
-	checkChannelRealFact(t, decoder, f, "held")
-	checkChannelRestartSummary(t, decoder, 1, channelStartEvent{id: end + 1, sequence: 4})
+	decoder, stop := channelCommandPeer(t, a)
+	checkChannelUnknownNotice(t, decoder)
+	checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", before.LatestID + 1, 2})
 	stop()
+	end := recoverChannelStartHold(t, f)
+	decoder, stop = channelCommandPeer(t, a)
+	checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end, 3})
+	stop()
+	if diagnostic.String() == model.AssistanceHoldUnknown+"\n" {
+		t.Fatal("unknown hold stopped channel")
+	}
 }
 
-func checkChannelUnresolvedStart(t *testing.T, a application, diagnostic *bytes.Buffer) {
+func checkChannelUnknownNotice(t *testing.T, decoder *json.Decoder) {
 	t.Helper()
-	decoder, stop := channelCommandPeer(t, a)
-	var notice struct{ Params struct{ Content string } }
-	if err := decoder.Decode(&notice); err != nil || notice.Params.Content != "Channel stopped; read run state" {
-		t.Fatal("missing stop notice", notice, err)
+	var notice struct {
+		Params struct {
+			Content string
+			Meta    map[string]string
+		}
 	}
-	var frame json.RawMessage
-	if err := decoder.Decode(&frame); err != io.EOF {
-		t.Fatal("unresolved first start did not stop before a push", string(frame), err)
-	}
-	stop()
-	if diagnostic.String() != model.AssistanceHoldUnknown+"\n" {
-		t.Fatal("missing transient hold refusal", diagnostic.String())
-	}
-	if _, err := os.Stat(filepath.Join(a.base, "pinned", "channel.json")); !os.IsNotExist(err) {
-		t.Fatal("unresolved first start persisted a completed cursor", err)
+	if err := decoder.Decode(&notice); err != nil || notice.Params.Content != "hold state unknown; read run state" || notice.Params.Meta["availability_unknown"] != "true" || !strings.HasPrefix(notice.Params.Meta["next_command"], "run_get ") {
+		t.Fatal("missing fixed unknown notice", notice, err)
 	}
 }
 
@@ -88,7 +71,7 @@ func recoverChannelStartHold(t *testing.T, f *heldStatusFixture) int64 {
 		t.Fatal(err)
 	}
 	f.observe(t)
-	h := model.HeldNotice{RunID: f.run.ID, Step: f.run.Admission.Plan.Entries[0].Path, NodeID: "node", PodUID: "pod", Generation: 1, HeldSince: f.owner.c.clock.Now(), OpenBy: f.owner.c.clock.Now().Add(30 * time.Minute), SecondsAfterOpen: 1800}
+	h := channelCurrentNotice(t, f)
 	if err := f.svc.Held(t.Context(), h); err != nil {
 		t.Fatal(err)
 	}
@@ -100,4 +83,37 @@ func recoverChannelStartHold(t *testing.T, f *heldStatusFixture) int64 {
 		t.Fatal("observation recovery did not verify the hold", warm)
 	}
 	return after.LatestID
+}
+
+func TestChannelRestartExcludesHoldEndedDuringGap(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	seedChannelStartHistory(t, f, true)
+	a, _ := boundMCPApplication(t, f.svc.Bindings())
+	a.config.Transport = channelArrivalTransport(t, f, a.config.Transport)
+	decoder, stop := channelCommandPeer(t, a)
+	checkChannelRealFact(t, decoder, f, "held")
+	var arrival struct {
+		Params struct{ Meta map[string]string }
+	}
+	if err := decoder.Decode(&arrival); err != nil || arrival.Params.Meta["kind"] != "publication.failed" {
+		t.Fatal(arrival, err)
+	}
+	stop()
+	before, err := f.owner.c.store.Events(t.Context(), stateport.EventFilter{Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	holds, err := f.published().LiveHolds(t.Context(), f.run)
+	if err != nil || len(holds) != 1 {
+		t.Fatal(holds, err)
+	}
+	expired := holds[0]
+	expired.State, expired.Actionable = "expired", false
+	if err := f.svc.ObserveHold(t.Context(), expired); err != nil {
+		t.Fatal(err)
+	}
+	// Restart while the native observation still says held.
+	decoder, stop = channelCommandPeer(t, a)
+	checkChannelRestartSummary(t, decoder, 1, channelStartEvent{id: before.LatestID, sequence: 3})
+	stop()
 }

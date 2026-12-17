@@ -4,7 +4,7 @@ import {workspaceFixture,workspaceInjection,fixtureIssueView} from './workspace-
 export function milestoneFilterFixture() {
  const fixture=workspaceFixture(),base=fixture.issues[0];
  fixture.milestones=Array.from({length:50},(_,i)=>({id:1000+i,title:'Example plan '+String(i+1).padStart(2,'0'),state:i>0&&i%6===0?'closed':'open',kind:'milestone',milestone:i===1?1000:null}));
- fixture.issues=Array.from({length:48},(_,i)=>({...base,id:9000-i,title:'Example task '+i,milestone:1000+i,priority:['high','medium','low'][i%3],state:i%7===0?'closed':'open',work_status:i%4===0?'review':'',lock:null,last_worker:null,delivery:'none',labels:[]}));
+ fixture.issues=Array.from({length:48},(_,i)=>({...base,id:9000-i,title:'Example task '+i,milestone:1000+i,priority:['high','medium','low'][i%3],state:fixture.milestones[i].state==='closed'||i%7===0?'closed':'open',work_status:i%4===0?'review':'',lock:null,last_worker:null,delivery:'none',labels:[]}));
  return fixture;
 }
 

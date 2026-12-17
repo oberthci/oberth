@@ -46,11 +46,11 @@ func (s *Service) registerEventObservation(ctx context.Context, a actor.Actor, r
 	}
 	if q.Snapshot {
 		q.After = state.Cursor
-		page, err := s.eventsSince(ctx, a, q)
+		snapshot, err := s.eventSnapshot(ctx, a, q)
 		if err != nil {
 			return state, 0, err
 		}
-		state.EventSnapshot = &apicontract.EventResult{EventPage: page}
+		state.EventSnapshot = &snapshot
 	}
 	timeout, err := observationTimeout(state.Events.TimeoutS, 86400)
 	return state, timeout, err

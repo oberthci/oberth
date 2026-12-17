@@ -43,7 +43,7 @@ func channelHoldAfterBoundary(t *testing.T, history int, beforeCursor bool) {
 	var once sync.Once
 	commit := func() {
 		f.observe(t)
-		h := model.HeldNotice{RunID: f.run.ID, Step: f.run.Admission.Plan.Entries[0].Path, NodeID: "node", PodUID: "pod", Generation: 1, HeldSince: f.owner.c.clock.Now(), OpenBy: f.owner.c.clock.Now().Add(30 * time.Minute), SecondsAfterOpen: 1800}
+		h := channelCurrentNotice(t, f)
 		if err := f.svc.Held(t.Context(), h); err != nil {
 			t.Error(err)
 		}
@@ -63,14 +63,20 @@ func channelHoldAfterBoundary(t *testing.T, history int, beforeCursor bool) {
 			return nil, err
 		}
 		_ = json.Unmarshal(req.Params, &params)
-		if req.Method == "tools/call" && params.Name == "run_list" {
+		response, err := transport.RoundTrip(r)
+		if req.Method == "tools/call" && params.Name == "events_wait" {
 			once.Do(commit)
 		}
-		return transport.RoundTrip(r)
+		return response, err
 	})
 	decoder, stop := channelCommandPeer(t, a)
-	checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", before.LatestID + 1, 1})
-	checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", before.LatestID + 2, 2})
+	sequence := 1
+	if !beforeCursor {
+		checkChannelUnknownNotice(t, decoder)
+		sequence++
+	}
+	checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", before.LatestID + 1, sequence})
+	checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", before.LatestID + 2, sequence + 1})
 	stop()
 }
 
@@ -104,7 +110,7 @@ func TestChannelHoldJournalAfterBootstrap(t *testing.T) {
 		_ = json.Unmarshal(req.Params, &params)
 		if req.Method == "tools/call" && params.Name == "events_wait" && !params.Arguments.Snapshot {
 			once.Do(func() {
-				h := model.HeldNotice{RunID: f.run.ID, Step: f.run.Admission.Plan.Entries[0].Path, NodeID: "node", PodUID: "pod", Generation: 1, HeldSince: f.owner.c.clock.Now(), OpenBy: f.owner.c.clock.Now().Add(30 * time.Minute), SecondsAfterOpen: 1800}
+				h := channelCurrentNotice(t, f)
 				if err := f.svc.Held(t.Context(), h); err != nil {
 					t.Error(err)
 				}

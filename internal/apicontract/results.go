@@ -325,7 +325,8 @@ type SystemStatus struct {
 }
 type EventResult struct {
 	model.EventPage
-	TimedOut bool `json:"timed_out"`
+	OpenHolds []model.AgentEvent `json:"open_holds,omitempty"`
+	TimedOut  bool               `json:"timed_out"`
 }
 type Uplink struct {
 	Identity    string     `json:"identity"`

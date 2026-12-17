@@ -16,7 +16,7 @@ import (
 func TestChannelSurvivesFiveMinuteServerDrain(t *testing.T) {
 	for _, status := range []int{http.StatusOK, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
-			for _, stage := range []string{"standing", "snapshot", "history", "run_list", "run_hold_list", "hold-events"} {
+			for _, stage := range []string{"standing", "snapshot", "history"} {
 				t.Run(stage, func(t *testing.T) { testChannelDrain(t, status, stage) })
 			}
 		})

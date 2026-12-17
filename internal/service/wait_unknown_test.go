@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -70,7 +71,7 @@ func requireUnknownWaitResult(t *testing.T, out apicontract.WaitResult, end stri
 	}
 	switch end {
 	case "hold":
-		if len(out.HeldNotices) != 1 || out.HeldNotices[0] != h {
+		if len(out.HeldNotices) != 1 || !reflect.DeepEqual(out.HeldNotices[0], h) {
 			t.Fatal("confirmed hold was not delivered", out)
 		}
 	case "finished":
