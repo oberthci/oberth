@@ -68,7 +68,7 @@ func egressPolicyAddresses(policy *networkingv1.NetworkPolicy) ([]networkDestina
 			if err != nil {
 				continue
 			}
-			if prefix.Bits() == 0 {
+			if prefix.Bits() == 0 && len(peer.IPBlock.Except) != 0 {
 				internet = append(internet, egressInternetRange(peer.IPBlock.CIDR))
 				exceptions = append(exceptions, peer.IPBlock.Except...)
 			}
