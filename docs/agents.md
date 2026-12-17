@@ -27,6 +27,7 @@ Never substitute a bare name or checkout file. Profile HTTPS pins need no CA edi
 Use CLI until tools connect; missing profile selection gives setup guidance.
 The server, enrollment, CLI and tools bridge speak MCP 2026-07-28. The bridge negotiates any
 initialize version with its server protocol. Blocking waits last at most 600 seconds.
+Codex users set `mcp_servers.oberth.tool_timeout_sec = 900`.
 For assistance, use `run_wait until=held`; on timeout, follow the tool answer.
 
 | Host | Handshake | Waits | Channel |
