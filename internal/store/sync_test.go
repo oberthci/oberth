@@ -1,10 +1,12 @@
 package store
 
 import (
+	"database/sql/driver"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -42,6 +44,9 @@ func checkStoreDurableSync(t *testing.T, constructor string) {
 		requireOK(t, seed.Close())
 	}
 	_, err := sqlite.Fdatasync(false)
+	if runtime.GOOS == "linux" {
+		requireOK(t, err)
+	}
 	want := true
 	if errors.Is(err, sqlite.ErrFdatasyncUnavailable) {
 		want = false
@@ -58,6 +63,14 @@ func checkStoreDurableSync(t *testing.T, constructor string) {
 	t.Cleanup(func() { requireOK(t, s.Close()) })
 	if got := sqlite.FdatasyncEnabled(); got != want {
 		t.Fatalf("fdatasync enabled = %t, want %t; constructor did not select durable data sync", got, want)
+	}
+	assertConnectionSettings(t, s)
+	// DSN settings must also apply when the pool replaces its writer.
+	connection, err := s.writer.Conn(t.Context())
+	requireOK(t, err)
+	err = connection.Raw(func(any) error { return driver.ErrBadConn })
+	if !errors.Is(err, driver.ErrBadConn) {
+		t.Fatal("discard writer", err)
 	}
 	assertConnectionSettings(t, s)
 }

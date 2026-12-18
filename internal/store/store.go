@@ -223,6 +223,8 @@ func pool(path, mode string, o Options, size int) *sql.DB {
 	}
 	if mode == "rw" {
 		query["_pragma"][1] = "busy_timeout(0)"
+		// Request the native drive-cache flush before WAL initializes its sync policy.
+		query.Add("_pragma", "fullfsync(1)")
 		query.Add("_pragma", "journal_mode(WAL)")
 		query.Add("_pragma", "synchronous(FULL)")
 		query.Set("_txlock", "immediate")
