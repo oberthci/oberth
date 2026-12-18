@@ -53,7 +53,10 @@ func TestReviewStalledPushBlocksOtherRepository(t *testing.T) {
 	r.Deliver = func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 		return gitcache.ReceiveFeedback{}, nil
 	}
-	ctxB, cancelB := context.WithTimeout(t.Context(), 2*time.Second)
+	// Push A never finishes, so a push B blocked by it never returns: a generous
+	// bound still fails a real block. 2 s was a timing assumption that an
+	// unblocked push under -race on a CPU-starved node can miss.
+	ctxB, cancelB := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancelB()
 	start := (clock.RealClock{}).Now()
 	err := c.Receive(ctxB, r)
