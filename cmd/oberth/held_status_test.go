@@ -28,18 +28,36 @@ import (
 
 type heldStatusRunStore = argojob.Runs
 
+// The executor's checkpoint sweep reads runs beside recovery, so the read
+// count and the injected fault are shared between goroutines.
 type countedHoldRuns struct {
 	heldStatusRunStore
+	mu    sync.Mutex
 	reads int
 	fault error
 }
 
 func (r *countedHoldRuns) Run(ctx context.Context, id string) (stateport.Run, error) {
+	r.mu.Lock()
 	r.reads++
-	if r.fault != nil {
-		return stateport.Run{}, r.fault
+	fault := r.fault
+	r.mu.Unlock()
+	if fault != nil {
+		return stateport.Run{}, fault
 	}
 	return r.heldStatusRunStore.Run(ctx, id)
+}
+
+func (r *countedHoldRuns) fail(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.fault = err
+}
+
+func (r *countedHoldRuns) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.reads
 }
 
 type heldStatusFixture struct {
@@ -293,7 +311,7 @@ func TestRealStoreNativeHoldLookupFailureIsUnknown(t *testing.T) {
 			f.pickUp(t)
 			switch kind {
 			case "admission read":
-				f.runs.fault = errors.New("sealed admission read failed")
+				f.runs.fail(errors.New("sealed admission read failed"))
 				f.observe(t)
 			case "native binding":
 				f.config.Workflows.(*patchWorkflows).Object.Annotations[nativebinding.IdentityAnnotation] = "changed"
@@ -327,11 +345,11 @@ func (f *heldStatusFixture) checkUnknown(t *testing.T) {
 func TestRealStoreNativeHoldNoncandidateSkipsAdmission(t *testing.T) {
 	t.Parallel()
 	f := newHeldStatusFixture(t)
-	f.runs.fault = errors.New("noncandidate admission must not be read")
+	f.runs.fail(errors.New("noncandidate admission must not be read"))
 	f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses = nil
 	var page apicontract.RunPage
 	raw := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_list", apicontract.RunListArgs{Held: true})
-	if err := json.Unmarshal(raw, &page); err != nil || len(page.Runs) != 0 || f.runs.reads != 0 {
-		t.Fatal("noncandidate needed full admission", string(raw), f.runs.reads, err)
+	if err := json.Unmarshal(raw, &page); err != nil || len(page.Runs) != 0 || f.runs.count() != 0 {
+		t.Fatal("noncandidate needed full admission", string(raw), f.runs.count(), err)
 	}
 }
