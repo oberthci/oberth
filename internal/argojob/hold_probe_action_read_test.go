@@ -34,17 +34,22 @@ func TestHoldProbeActionReadSharesProbeDeadline(t *testing.T) {
 		f.config.Runs = reader
 		var logs bytes.Buffer
 		f.config.Logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+		wall := clock.RealClock{}.Now
+		f.config.Now = wall
 		e := newTestExecutor(t, f.config)
 		defer e.RVShutdownForTest()
 		compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 		f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return reviewRaceFailures()["exit137"] }
 		logs.Reset()
-		wall := clock.RealClock{}.Now
 		started := wall()
 		compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 		if elapsed := wall().Sub(started); !reader.read || elapsed != 2*time.Second {
 			t.Fatal("action read extended or escaped the existing probe budget", reader.read, elapsed)
 		}
+		checkProbeRaceLog(t, logs.String(), "DEBUG")
+		<-time.After(16 * time.Second)
+		logs.Reset()
+		compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 		checkProbeRaceLog(t, logs.String(), "ERROR")
 	})
 }

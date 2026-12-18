@@ -31,7 +31,7 @@ func TestHoldProbeRecordedActionStaysOnAttempt(t *testing.T) {
 					*now = now.Add(30 * time.Second)
 					logs.Reset()
 					compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-					checkProbeRaceLog(t, logs.String(), "ERROR")
+					f.checkProbeErrorAfterEndGrace(t, e, logs, now)
 				})
 			}
 		}
@@ -74,7 +74,7 @@ func TestHoldProbeInspectionIsNotEndAction(t *testing.T) {
 				*now = now.Add(time.Second)
 				logs.Reset()
 				compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-				checkProbeRaceLog(t, logs.String(), "ERROR")
+				f.checkProbeErrorAfterEndGrace(t, e, logs, now)
 			})
 		}
 	}
@@ -92,12 +92,10 @@ func TestHoldProbePreviousResumeDoesNotQuietNextGeneration(t *testing.T) {
 			}
 			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 			f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return failure }
-			for range 2 {
-				*now = now.Add(time.Second)
-				logs.Reset()
-				compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-				checkProbeRaceLog(t, logs.String(), "ERROR")
-			}
+			*now = now.Add(time.Second)
+			logs.Reset()
+			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+			f.checkProbeErrorAfterEndGrace(t, e, logs, now)
 		})
 	}
 }
