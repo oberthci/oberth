@@ -21,6 +21,13 @@ func cliWaitTimeout(d apicontract.Definition, input json.RawMessage) (string, in
 }
 
 func (s *flowSession) heldLogNext(id, path string) error {
+	var record apicontract.RunRecord
+	_ = json.Unmarshal(s.last, &record)
+	for _, hold := range record.Holds {
+		if record.ID == id && hold.Step == path && hold.PatchOnly {
+			return s.showNext(holdPatchCommand(id, path))
+		}
+	}
 	return s.showNext(fmt.Sprintf("oberth run hold exec %s --step %s --argv %s", commandWord(id), commandWord(path), commandWord(`["pwd"]`)))
 }
 
