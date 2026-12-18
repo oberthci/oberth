@@ -437,17 +437,24 @@ func (o Outcome) line() string {
 			line += "\n" + problem.Error()
 		}
 	}
-	if (o.State == "accepted" || o.State == "started") && strings.HasPrefix(o.Ref, "refs/tags/") && !service.IsReleaseTag(o.Ref) {
+	if o.acceptedRun() && strings.HasPrefix(o.Ref, "refs/tags/") && !service.IsReleaseTag(o.Ref) {
 		line += "\n  " + service.NonReleaseTagReason
 	}
 	if o.Reason != "" {
 		line += "\n  " + o.Reason
+	}
+	if o.RunID != "" && o.acceptedRun() {
+		line += "\n  next: oberth run wait " + publicerr.ShellWord(o.RunID)
 	}
 	if o.WatchURL != "" {
 		line += "\n  watch: " + o.WatchURL
 	}
 	return line
 }
+func (o Outcome) acceptedRun() bool {
+	return o.State == "accepted" || o.State == "started"
+}
+
 func (s *Submitter) feedback(runs []stateport.Run) PushResult {
 	var result PushResult
 	for _, r := range runs {

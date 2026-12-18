@@ -10,12 +10,14 @@ import (
 
 // Each foreground wait can end at the server cap before the CLI deadline.
 func (a application) waitRun(ctx context.Context, session *flowSession, call remoteCall) (json.RawMessage, bool, error) {
-	name, seconds := apicontract.TimeoutSeconds(call.definition, call.input)
+	name, seconds := cliWaitTimeout(call.definition, call.input)
 	deadline := a.config.Time().Add(time.Duration(seconds) * time.Second)
 	args, err := waitRunArgs(&call)
 	if err != nil {
 		return nil, false, err
 	}
+	args[name], _ = json.Marshal(seconds)
+	call.input, _ = json.Marshal(args)
 	var until string
 	_ = json.Unmarshal(args["until"], &until)
 	data := json.RawMessage(`{"timed_out":true}`)
@@ -36,7 +38,7 @@ func (a application) waitRun(ctx context.Context, session *flowSession, call rem
 			return nil, false, err
 		}
 		if waitShowsHolds(until, result.HasHoldNotice()) {
-			data, refused, err = a.filterWaitHolds(ctx, session, holdWait{deadline: deadline, previous: call.afterHolds}, &result)
+			data, refused, err = a.filterWaitHolds(ctx, session, holdWait{deadline: deadline, previous: call.afterHolds, until: until}, &result)
 			if err != nil || refused {
 				return data, refused, err
 			}

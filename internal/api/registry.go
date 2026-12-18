@@ -231,6 +231,6 @@ func blockingWaitDefault(input reflect.Value) {
 		seconds = &q.TimeoutS
 	}
 	if seconds != nil && *seconds == 0 {
-		*seconds = 240
+		*seconds = apicontract.BlockingWaitDefaultSeconds
 	}
 }

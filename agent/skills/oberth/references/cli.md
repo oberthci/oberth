@@ -25,8 +25,8 @@ Held logs end; `oberth log <run> <step> --follow` waits. Tails print a failure s
 Default offers: pusher/administrator.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse assisted push consent; review the current step, argv and timeout:
-`oberth run hold exec --id <run> --step <step> --argv '["pwd"]'`.
-`oberth run hold exec --stdin`: 65536 bytes/60s max; MCP string; older helpers refuse input.
+`oberth run hold exec <run> --step <step> --argv '["pwd"]'`.
+`oberth run hold exec <run> --stdin`: 65536 bytes/60s max; MCP string; older helpers refuse input.
 Write a sibling temporary file and mv over the source. Never change mounts or replay uncertain exec.
 Step identity/mounts; commands can change outputs.
 Never print secrets, credential files or the environment during assistance; accept all refusals.

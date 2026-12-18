@@ -181,7 +181,16 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 	if refused {
 		return 1
 	}
-	return a.remoteResultExit(row, data, options)
+	return session.remoteResultExit(row, data, options)
+}
+
+func (s *flowSession) remoteResultExit(row command, data []byte, options commonOptions) int {
+	if !options.json {
+		if err := s.holdRepairNext(row.definition.Name, data, options.input); err != nil {
+			return s.failed(err)
+		}
+	}
+	return s.app.remoteResultExit(row, data, options)
 }
 
 func (a application) remoteResultExit(row command, data []byte, options commonOptions) int {
@@ -196,8 +205,12 @@ func (a application) remoteResultExit(row command, data []byte, options commonOp
 		if options.afterHolds == nil {
 			options.afterHolds = args.AfterHolds
 		}
+		args.AfterHolds = options.afterHolds
 		var result apicontract.WaitResult
 		_ = json.Unmarshal(data, &result)
+		if err := a.nextTimedOutWait(args, result); err != nil {
+			return a.failedDetail(err, options.detail)
+		}
 		if err := a.nextHoldCommand(data, waitShowsHolds(args.Until, result.HasHoldNotice()), options.afterHolds, ""); err != nil {
 			return a.failedDetail(err, options.detail)
 		}

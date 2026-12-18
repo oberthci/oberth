@@ -73,7 +73,7 @@ type RunHoldClaimResult struct {
 type RunHoldExecArgs struct {
 	Stdin    string   `json:"stdin,omitempty" desc:"Command stdin, at most 65536 bytes. CLI --stdin reads the pipe." sensitive:"false" position:"0"`
 	Argv     []string `json:"argv,omitempty" desc:"Pass an argument vector directly to the held step; no shell command string is constructed." required:"true" maxItems:"256" minItems:"1" sensitive:"false" position:"0"`
-	ID       string   `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"0"`
+	ID       string   `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"1"`
 	Step     string   `json:"step,omitempty" desc:"Authored step name or unambiguous native identity from the run." sensitive:"false" position:"0"`
 	TimeoutS int      `json:"timeout_s,omitempty" desc:"Wait seconds; zero or omitted uses the advertised default." min:"0" max:"900" default:"60" timeout:"true" sensitive:"false" position:"0"`
 	Reason   string   `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`

@@ -24,3 +24,6 @@ func HumanReason(reason string) string {
 	}
 	return reason
 }
+
+// BlockingWaitDefaultSeconds is the foreground wait limit when none is requested.
+const BlockingWaitDefaultSeconds = 240

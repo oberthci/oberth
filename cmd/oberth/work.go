@@ -458,7 +458,12 @@ func (s *flowSession) finishLogStep(logs apicontract.LogResult, cursor *logCurso
 	}
 	reason := logReason(logs)
 	if logs.Content == "" && reason != "" {
-		return s.fact("%s", reason)
+		if err := s.fact("%s", reason); err != nil {
+			return err
+		}
+	}
+	if logStepHeld(run, path) {
+		return s.heldLogNext(run.ID, path)
 	}
 	return nil
 }

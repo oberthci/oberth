@@ -23,7 +23,7 @@ held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run:
 Read step/argv/timeout; mv a sibling temporary file over read-only source.
 Never change mount permissions. Generators: cat f > f.tmp && mv f.tmp f.
-`oberth run hold exec --id 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
+`oberth run hold exec 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
 Input: 65536 bytes/60s; MCP string. Keep write guards.
 Step identity/mounts; not secret-free. Read inspection exit_code:
 zero never resumes original command or proves a fix. Lost replies/exits unknown.
