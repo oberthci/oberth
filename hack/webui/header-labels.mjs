@@ -7,7 +7,7 @@ export function headerLabel(node,header,clientWidth) {
   context.font=[placeholder.fontStyle,placeholder.fontWeight,placeholder.fontSize,placeholder.fontFamily].join(' ');
   const text=placeholder.textTransform==='uppercase'?node.placeholder.toUpperCase():placeholder.textTransform==='lowercase'?node.placeholder.toLowerCase():node.placeholder;
   const width=context.measureText(text).width+text.length*(parseFloat(placeholder.letterSpacing)||0);
-  const available=node.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+  const available=box.width-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth)-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
   const clipped=!!text&&width>available+.5;
   return {text,placeholder:true,textWidth:width,available,clipped,breaks:[],whole:!clipped&&box.left>=0&&box.right<=clientWidth+.5&&box.top>=edge.top-.5&&box.bottom<=edge.bottom+.5};
  }

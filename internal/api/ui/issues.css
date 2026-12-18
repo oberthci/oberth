@@ -7,7 +7,7 @@
 .milestone-priorities .priority-toggle { height: 28px; padding-inline: 6px; gap: 4px; font-size: var(--text-xs); }
 .priority-toggle[aria-pressed="true"] { color: var(--fg); background: var(--selected); box-shadow: inset 0 -2px var(--accent); }
 .milestone-empty { display: block; grid-column: 1 / -1; font-size: var(--text-xs); }
-.milestone-search { flex: 1 1 100px; width: 0; min-width: 90px; max-width: 180px; margin-left: auto; }
+.milestone-search { flex: 1 1 100px; width: 0; min-width: calc(17ch + 22px); max-width: 180px; margin-left: auto; }
 .milestone-archive { grid-column: 1 / -1; justify-self: center; padding: 8px; color: var(--muted); font-size: var(--text-xs); }
 @media (max-width: 1099px) { .milestone-priorities { display: none; } }
 .vendor-glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -127,9 +127,10 @@
 .ltab.none b { color: var(--dim); }
 
 @media (min-width: 1100px) and (max-width: 1339px) {
- .milestones .ms-title.milestone-title { column-gap: var(--space-1); }
- .milestone-priorities .priority-toggle { padding-inline: 1px; gap: 3px; }
- .milestone-search { min-width: 80px; }
+ .milestones .ms-title.milestone-title { column-gap: var(--space-1); padding-inline: 0; }
+ .milestone-priorities .priority-toggle { padding-inline: 0; gap: 0; font-size: 10px; letter-spacing: -.01em; }
+ .filter-input { padding-inline: 2px; }
+ .milestone-search { min-width: calc(17ch + 6px); }
  .workspace { grid-template-columns: minmax(0, 1fr) 280px; }
  .issues .host { max-width: 5ch; }
 }

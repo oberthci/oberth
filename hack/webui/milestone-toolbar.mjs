@@ -1,5 +1,6 @@
 import {writeFile,mkdir} from 'node:fs/promises';
 import {check} from './cdp.mjs';
+import {headerLabel} from './header-labels.mjs';
 import {applyFontSet} from './font-sets.mjs';
 import {measureRuleLayout} from './rule-layout.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
@@ -16,7 +17,7 @@ export async function milestoneToolbar(client,{baseline=false,shots=client.artif
    return new Response(JSON.stringify(page));
   };`}),results=[];
  try {
-  for(const font of ['nimbus','liberation'])for(const width of [1099,1100,1101,1199,1280,1339,1340,1440]) {
+  for(const font of ['nimbus','liberation'])for(const width of [320,375,390,760,761,820,1024,1099,1100,1101,1199,1280,1339,1340,1440,1920]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view=all&upstreams=*','.milestone-title');await client.evaluate('screen.reading');
    await applyFontSet(client,font);
@@ -26,6 +27,7 @@ export async function milestoneToolbar(client,{baseline=false,shots=client.artif
      const box=n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,center:r.top+r.height/2};};
      const header=document.querySelector('.milestone-title'),search=header.querySelector('.milestone-search');
      return {header:box(header),search:box(search),side:box(header.closest('aside')),list:box(document.querySelector('.issue-list')),
+      placeholders:[...document.querySelectorAll('.filter-input')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,n.parentElement,innerWidth)),
       overflow:document.documentElement.scrollWidth>innerWidth,
       priorities:[...header.querySelectorAll('.priority-toggle')].filter(n=>n.checkVisibility()).map(n=>{
        const r=box(n),s=getComputedStyle(n);
@@ -36,6 +38,7 @@ export async function milestoneToolbar(client,{baseline=false,shots=client.artif
     const rules=await measureRuleLayout(client,{rowProfile:'workspace'}),context=JSON.stringify({font,width,palette,counts,facts,rules});
     results.push({font,width,palette,counts,facts,rules});
     if(!baseline){
+     check(facts.placeholders.length===2&&facts.placeholders.every(p=>p.whole),'filter-input placeholders must be whole '+context);
      check(facts.header.height===44,'milestone toolbar must stay 44px '+context);
      check(!facts.overflow&&facts.search.height===28&&facts.search.width>=80,'milestone search must retain usable bounds '+context);
      if(width>=1100) {
