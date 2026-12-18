@@ -21,7 +21,7 @@ for(const c of [
  assert.equal(result.status,1,c.name+' must fail');assert.ok(output.includes(c.failure),c.name+' deciding assertion: '+output);console.log('Removal control passed: '+c.name);
 }
 await runControls('issue-followup',[
- {name:'review-colour',file:'issues.css',from:'.segment-review { background: var(--review); }',to:'.segment-review { background: var(--running); }',failure:'review segment has its own token colour'},
+ {name:'progress-colour',file:'issues.css',from:'.segment-progress { background: var(--running); }',to:'.segment-progress { background: var(--review); }',failure:'review work fills the in-progress segment'},
  {name:'desktop-header',file:'app.css',from:'header { gap: 8px; padding-inline: 12px; }',to:'header { flex-wrap: wrap; padding-block: 8px; } header nav { order: 3; flex-basis: 100%; }',failure:'header must be one row at 1100'},
  {name:'phone-header',file:'app.css',from:'header { display: grid; grid-template-columns:',to:'header { display: flex; flex-direction: column; grid-template-columns:',failure:'phone header must stay within 100px'},
 ].filter(control=>!process.argv[2]||process.argv[2]===control.name));

@@ -45,10 +45,10 @@ export async function issueFollowup(client) {
     const row=[...document.querySelectorAll('.ms-row')].find(n=>n.querySelector('.ms-name')?.textContent==='Upgrade without downtime');
     const name=row?.querySelector('.ms-name'),done=row?.querySelector('.ms-done'),figure=row?.querySelector('.ms-progress');
     const agents=document.querySelector('.ltab.agents');
-    const review=document.querySelector('.segment-review');
+    const progress=document.querySelector('.segment-progress');
     return {header:rect(header),nav:rect(nav),filter:filter&&rect(filter),navLinks:[...nav.children].map(rect),placeholder:input?.placeholder,label:input?.getAttribute('aria-label'),
      rowVisible:row?.checkVisibility(),nameFits:name&&name.scrollWidth<=name.clientWidth,nameOverflow:name&&getComputedStyle(name).textOverflow,closed:done&&rect(done),figureVisible:figure?.checkVisibility(),agents:agents&&rect(agents),agentsText:agents?.textContent,
-     review:review&&getComputedStyle(review).backgroundColor,reviewToken:review&&getComputedStyle(document.documentElement).getPropertyValue('--review').trim(),
+     progress:progress&&getComputedStyle(progress).backgroundColor,
      overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};
    })()`);
    check(width!==1100||geometry.header.height<=49,'header must be one row at 1100 '+JSON.stringify({width,palette,path,...geometry}));
@@ -60,7 +60,7 @@ export async function issueFollowup(client) {
     check(!geometry.rowVisible||(geometry.nameFits||geometry.nameOverflow==='ellipsis')&&geometry.closed.right<=width,'Closed column must preserve milestone name '+JSON.stringify({width,palette,...geometry}));
     check(!geometry.figureVisible,'delivery figure hides before squeezing milestone names');
     check(geometry.rows.every(h=>h===37),'issue and milestone rows stay one line');
-    check(geometry.reviewToken&&geometry.review!==await client.evaluate(`(()=>{const n=document.createElement('span');n.style.background='var(--running)';document.body.append(n);const c=getComputedStyle(n).backgroundColor;n.remove();return c;})()`),'review segment has its own token colour');
+    check(geometry.progress&&geometry.progress===await client.evaluate(`(()=>{const n=document.createElement('span');n.style.background='var(--running)';document.body.append(n);const c=getComputedStyle(n).backgroundColor;n.remove();return c;})()`),'review work fills the in-progress segment in the runs running colour');
    }
    const kind=path==='/issues?view=all'?'issues':path==='/runs'?'runs':path==='/repos'?'repositories':null;
    check(kind?geometry.label==='Filter '+kind&&geometry.filter.right>geometry.filter.x:!geometry.filter,'filter exists only for its list '+JSON.stringify({path,geometry}));

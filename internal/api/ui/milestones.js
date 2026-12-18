@@ -7,11 +7,15 @@ function milestoneCount(counts = {}) {
 function milestoneBreakdown(counts = {}) {
  return milestoneViews.filter(key => counts.views?.[key] > 0).map(key => number(counts.views[key]) + " " + issueViewTitle(key)).join(" · ");
 }
+// The bar fills only done (closed) and in progress (merged, review, working);
+// every other issue is the empty track that is left to start.
 function milestoneBar(counts = {}, className = "milestone-bar") {
- const views = counts.views || {}, total = milestoneViews.reduce((sum, key) => sum + (views[key] || 0), 0);
- const bar = h("span", {class: className, role: "img", "aria-label": milestoneBreakdown(counts)});
- for (const kind of milestoneViews) if (views[kind]) {
-  const part = h("i", {class: "segment-" + kind}); part.style.width = (total ? 100 * views[kind] / total : 0) + "%"; bar.append(part);
+ const views = counts.views || {}, sum = keys => keys.reduce((total, key) => total + (views[key] || 0), 0);
+ const total = sum(milestoneViews), done = sum(["closed"]), progress = sum(["merged", "review", "working"]);
+ const label = total ? number(done) + " done · " + number(progress) + " in progress · " + number(total - done - progress) + " left" : "";
+ const bar = h("span", {class: className, role: "img", "aria-label": label, title: label || null});
+ for (const [kind, value] of [["done", done], ["progress", progress]]) if (value) {
+  const part = h("i", {class: "segment-" + kind}); part.style.width = 100 * value / total + "%"; bar.append(part);
  }
  return bar;
 }
@@ -54,7 +58,7 @@ function milestoneRows(sidebar, picker, priorityPicker, page, choice, reload) {
  sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => count(item).length)) + "ch");
  const input = milestoneSearch(sidebar.querySelector(".milestone-search"), choice, reload);
  const rows = [h("div", {class: "row ms-title milestone-title", "aria-label": "Milestones"}, priorityToggles(choice, page.counts), input),
-  ...entries.map(item => {
+  ...entries.map((item, index) => {
    const id = String(item.id), chosen = selected.includes(id), counts = item.counts || {}, hits = issueViewCount(counts, selectionChoice.view, {milestone: item.id});
    const removed = chosen ? milestoneSelection(choice, selected.filter(value => value !== id), page.milestones) : null;
    const toggle = () => navigate(removed || milestoneSelection(selectionChoice, [...selected, id], page.milestones));
@@ -63,7 +67,7 @@ function milestoneRows(sidebar, picker, priorityPicker, page, choice, reload) {
     onkeydown: event => { if (event.key === " ") { event.preventDefault(); toggle(); } },
     title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "")},
     h("span", {class: "ms-name", title: item.title}, issueListTitle(item)),
-    h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, count(item))));
+    h("span", {class: "ms-done"}, milestoneBar(page.milestones[index].counts, "done-bar"), h("span", {class: "ms-fraction"}, count(item))));
   }), ...(!entries.length ? [h("div", {class: "row milestone-empty"}, "No milestones match these filters")] : []), milestoneFooter(page, choice)];
  const choices = [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries];
  if (current && !entries.some(item => String(item.id) === current) && page.selectedMilestone) choices.push({...page.selectedMilestone, counts: page.counts});

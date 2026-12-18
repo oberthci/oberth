@@ -55,10 +55,9 @@
 .milestones .row { padding-block: 0; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .milestone-bar { display: inline-flex; gap: 1px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--line); }
 .milestone-bar i, .done-bar i { display: block; min-width: 2px; height: 100%; flex: 0 1 auto; }
-.segment-closed { background: var(--passed); }
-.segment-merged { background: var(--merged); }
-.segment-review { background: var(--review); }
-.segment-working { background: var(--accent); }
+/* Progress shows the runs' passed and running colours; the rest is track. */
+.segment-done { background: var(--passed); }
+.segment-progress { background: var(--running); }
 .issue-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: 12px; white-space: nowrap; }
 .issue-head h1 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
 .issue-states { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
@@ -120,7 +119,7 @@
 .milestones .head { letter-spacing: 0; font-size: var(--text-xs); }
 .ms-count { text-align: right; font-variant-numeric: tabular-nums; font-weight: var(--weight-heading); }
 .ms-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.done-bar { border-radius: 2px; overflow: hidden; display: inline-flex; width: 36px; height: var(--progress-height); background: var(--line); flex: none; }
+.done-bar { border-radius: 2px; overflow: hidden; display: inline-flex; gap: 1px; width: 36px; height: var(--progress-height); background: var(--line); flex: none; }
 .ms-row { color: var(--fg); white-space: nowrap; }
 .ms-row.quiet, .ms-row.quiet .ms-count { color: var(--muted); }
 
@@ -194,9 +193,6 @@
  .agent-issues { gap: 3px; }
 }
 .agent-issues a, .agent-doing a { padding-inline: 0; }
-.segment-blocked { background: var(--failed); }
-.segment-idle { background: var(--running); }
-.segment-backlog { background: var(--backlog); }
 
 .issue-reason { flex: none; margin-left: 8px; color: var(--muted); }
 
