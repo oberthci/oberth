@@ -31,7 +31,7 @@ export async function milestoneToolbar(client,{baseline=false,shots=client.artif
       overflow:document.documentElement.scrollWidth>innerWidth,
       priorities:[...header.querySelectorAll('.priority-toggle')].filter(n=>n.checkVisibility()).map(n=>{
        const r=box(n),s=getComputedStyle(n);
-       return {...r,selected:n.getAttribute('aria-pressed'),underline:s.boxShadow,whole:[...n.children].every(c=>{const range=document.createRange();range.selectNodeContents(c);const ink=range.getBoundingClientRect();return ink.left>=r.left-.5&&ink.right<=r.right+.5;})};
+       return {...r,fontSize:parseFloat(s.fontSize),selected:n.getAttribute('aria-pressed'),underline:s.boxShadow,whole:[...n.children].every(c=>{const range=document.createRange();range.selectNodeContents(c);const ink=range.getBoundingClientRect();return ink.left>=r.left-.5&&ink.right<=r.right+.5;})};
       }),
       titles:[...document.querySelectorAll('.issues a.row')].map(row=>({id:row.dataset.key,width:row.querySelector('.issue-title').getBoundingClientRect().width,height:row.getBoundingClientRect().height}))};
     })()`);
@@ -42,6 +42,7 @@ export async function milestoneToolbar(client,{baseline=false,shots=client.artif
      check(facts.header.height===44,'milestone toolbar must stay 44px '+context);
      check(!facts.overflow&&facts.search.height===28&&facts.search.width>=80,'milestone search must retain usable bounds '+context);
      if(width>=1100) {
+      check(facts.priorities.every(p=>p.fontSize>=11),'priority labels must retain the 11px font floor '+context);
       check(facts.priorities.length===3&&facts.priorities.every(p=>p.height===28&&Math.abs(p.center-facts.search.center)<.5),'priority/search shared baseline '+context);
       check(facts.priorities.every(p=>p.whole)&&facts.priorities.slice(1).every((p,i)=>p.left-facts.priorities[i].right>=4)&&facts.search.left-facts.priorities.at(-1).right>=4,'priority labels, counts and search must not overlap '+context);
       check(facts.priorities.every(p=>p.selected!=='true'||p.underline!=='none'),'each selected priority retains its underline '+context);

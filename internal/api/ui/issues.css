@@ -128,7 +128,7 @@
 
 @media (min-width: 1100px) and (max-width: 1339px) {
  .milestones .ms-title.milestone-title { column-gap: var(--space-1); padding-inline: 0; }
- .milestone-priorities .priority-toggle { padding-inline: 0; gap: 0; font-size: 10px; letter-spacing: -.01em; }
+ .milestone-priorities .priority-toggle { padding-inline: 0; gap: 0; font-size: 11px; letter-spacing: -.06em; }
  .filter-input { padding-inline: 2px; }
  .milestone-search { min-width: calc(17ch + 6px); }
  .workspace { grid-template-columns: minmax(0, 1fr) 280px; }
