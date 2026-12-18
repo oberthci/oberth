@@ -20,7 +20,7 @@ test('closed fraction and breakdown use disjoint workspace counts',()=>{
  assert.equal(box.milestoneBreakdown({views:{closed:1,merged:5}}),'1 Closed · 5 Merged');
  assert.equal(box.milestoneBreakdown({}), '');
  assert.equal(box.milestoneCount({open:27,released:null,merged:null}),'0/0');
- assert.deepEqual(box.milestoneBar({views:{closed:1,merged:5,review:4,working:5}}).children.map(n=>n.attrs.class),['segment-closed','segment-merged','segment-review','segment-working']);
+ assert.deepEqual(box.milestoneBar({views:{closed:1,merged:5,review:4,working:5}}).children.map(n=>n.attrs.class),['segment-done','segment-progress']);
 });
 test('last activity is neutral, compact and local with an offset for every issue',()=>{
  const now=Date.parse('2026-11-16T20:22:00Z');

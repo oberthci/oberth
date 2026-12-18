@@ -62,7 +62,6 @@ test('shared restyle palette matches the selected design',()=>{
   'header-panel':['#343746','#282a36'],'header-panel2':['#383b4c','#282a36'],'header-muted':['#b9c0d8','#b0b8d1'],
   'header-shadow':['rgb(30 32 44 / .18)','rgb(0 0 0 / .30)'],
   'header-border':['#4d5066','#44475a'],'header-failed':['#ff8f8f','#ff5555'],scroll:['#8992a6','#707e9b'],
-  backlog:['#838995','#79849e'],
   'badge-border':['color-mix(in srgb, currentColor 12%, transparent)','color-mix(in srgb, currentColor 24%, transparent)'],
   'semantic-badge-border':['color-mix(in srgb, currentColor 18%, transparent)','color-mix(in srgb, currentColor 26%, transparent)'],
   'issue-label-fill':['color-mix(in srgb, currentColor 5%, var(--panel))','color-mix(in srgb, currentColor 8%, var(--panel))'],
@@ -116,7 +115,6 @@ test('palette is centralized and former light overrides are gone',()=>{
  assert.match(css,/\.row.head \{[^}]*border-bottom-color: var\(--strip-line\);/);
  assert.match(css,/\.row \{[^}]*border-bottom: 1px solid var\(--inner-line\);/);
  assert.match(css,/\.run-workspace \.steps \.row \{[^}]*border-top: 1px solid var\(--inner-line\);/);
- assert.equal(declaration('.segment-backlog','background'),'var(--backlog)');
  assert.equal(declaration('.issue-label','background'),'var(--issue-label-fill)');
  assert.equal(declaration('.issue-label','border'),'1px solid var(--issue-label-border)');
  assert.match(css,/\.milestones \.ms-row\[aria-current="true"\], \.repo-side :is\(\.repo-filter, \.repo-group\)\[aria-current="true"\] \{ background: linear-gradient\(var\(--accent\), var\(--accent\)\) left \/ 3px 100% no-repeat, color-mix\(in srgb, var\(--selected\) 50%, var\(--panel\)\); background-origin: border-box; border-bottom-color: transparent; color: var\(--fg\); font-weight: var\(--weight-heading\);/);
@@ -158,7 +156,7 @@ test('header controls keep their explicit palette under the shared dark color sc
 test('owner indicators keep 3:1 on row surfaces, including selected milestones',()=>{
  for(const palette of ['light','dark']){
   const selected=resolve('color-mix(in srgb, var(--selected) 50%, var(--panel))',palette);
-  for(const name of ['passed','failed','running','accent','merged','review','backlog','dim']){
+  for(const name of ['passed','failed','running','accent','merged','review','dim']){
    for(const surface of [...surfaces.map(n=>colour(n,palette)),selected]){
     assert.ok(contrast(colour(name,palette),surface)>=3,palette+' indicator '+name);
    }
@@ -167,5 +165,25 @@ test('owner indicators keep 3:1 on row surfaces, including selected milestones',
  const previous={passed:'#176044',failed:'#ad283e',running:'#775006',accent:'#6039b5',merged:'#1b5b79',review:'#8b347b'};
  const chroma=c=>Math.max(...c.slice(0,3))-Math.min(...c.slice(0,3));
  for(const [name,value] of Object.entries(previous))assert.ok(chroma(colour(name,'light'))>chroma(resolve(value,'light')),'more vivid light '+name);
- assert.ok(luminance(colour('backlog','light'))>luminance(resolve('#8c849e','light')),'lighter grey remainder');
+});
+
+test('milestone progress fills done and in progress in the runs colours, 3:1 against the track and separated from each other',()=>{
+ // #2595: done is the runs' passed green, in progress the runs' running colour; the rest is the empty track.
+ assert.equal(declaration('.segment-done','background'),'var(--passed)');
+ assert.equal(declaration('.segment-progress','background'),'var(--running)');
+ assert.equal(declaration('.passed','color'),'var(--passed)');
+ assert.equal(declaration('.running','color'),'var(--running)');
+ assert.doesNotMatch(css,/\.segment-(?:closed|merged|review|working|blocked|idle|backlog)\b|--backlog\b/,'retired per-status segments and their colour');
+ const track=declaration('.done-bar','background'),gap=parseFloat(declaration('.done-bar','gap'));
+ const order=['done','progress'];
+ for(const palette of ['light','dark']){
+  const ground=resolve(track,palette),fill=Object.fromEntries(order.map(kind=>[kind,resolve(declaration('.segment-'+kind,'background'),palette)]));
+  for(const kind of order)assert.ok(contrast(fill[kind],ground)>=3,palette+' '+kind+' against the track '+contrast(fill[kind],ground).toFixed(2));
+  for(let i=1;i<order.length;i++){
+   // Neighbours reach 3:1 directly, or a gap of the track (itself 3:1 against
+   // both sides, asserted above) separates them: the WCAG 1.4.11 boundary.
+   const pair=contrast(fill[order[i-1]],fill[order[i]]);
+   assert.ok(pair>=3||gap>=1,palette+' '+order[i-1]+'/'+order[i]+' '+pair.toFixed(2)+' needs 3:1 or a track gap');
+  }
+ }
 });

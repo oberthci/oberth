@@ -247,11 +247,12 @@ test('milestone title contains priority toggles and a search without headers or 
  assert.equal(nodes(n=>n.tag==='input'&&cls('milestone-search')(n)).length,1);
 });
 
-test('milestone rows and bars use only the active view and retain a selected zero',async()=>{
+test('milestone rows count the active view, bars show whole progress, and a selected zero stays',async()=>{
  const {box}=await screen('?view=all');
  const counts={open:3,closed:2,views:{review:2,backlog:1,closed:2}};
  const page={milestones:[{id:1,title:'Example plan',state:'open',counts},{id:2,title:'Example parent',state:'open',counts},{id:3,title:'Empty',state:'open',counts:{open:0,closed:0,views:{}}}],counts:{high:1,medium:2}};
- for(const [view,fraction,segments] of [['all','3',['segment-review','segment-backlog']],['review','2',['segment-review']],['closed','2',['segment-closed']]]) {
+ // #2595: the bar shows done and in progress of the whole milestone in every view.
+ for(const [view,fraction,segments] of [['all','3',['segment-done','segment-progress']],['review','2',['segment-done','segment-progress']],['closed','2',['segment-done','segment-progress']]]) {
   const side=element('aside'),picker=element('select');
   box.paintIssueFilters(side,picker,element('select'),page,{view,milestone:'3',priority:'high'});
   const rows=find(side,cls('ms-row'));

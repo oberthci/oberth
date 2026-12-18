@@ -43,7 +43,6 @@
  --history-failed: light-dark(#911d33, #ff929f);
  --history-running: light-dark(#946a18, #a28b52);
  --history-other: light-dark(#7c719b, #9299ae);
- --backlog: light-dark(#838995, #79849e);
  --scroll: light-dark(#8992a6, #707e9b);
  --tbg: light-dark(#191d28, #191d28);
  --issue-label-fill: light-dark(color-mix(in srgb, currentColor 5%, var(--panel)), color-mix(in srgb, currentColor 8%, var(--panel)));
