@@ -26,20 +26,27 @@ const (
 // TransportFailure reports whether native Git diagnostics carry a transport
 // reason this command printed.
 func TransportFailure(diagnostics string) bool {
-	return carries(diagnostics, ReasonUnanswered, ReasonLost, ReasonTransport)
+	return carriedReason(diagnostics, ReasonUnanswered, ReasonLost, ReasonTransport) != ""
 }
 
 // RefusalFailure reports whether native Git diagnostics carry a refusal
 // reason this command printed.
 func RefusalFailure(diagnostics string) bool {
-	return carries(diagnostics, HostKeyMismatchReason, ReasonIdentityRefused, ReasonNoPin, ReasonRefused)
+	return carriedReason(diagnostics, HostKeyMismatchReason, ReasonIdentityRefused, ReasonNoPin, ReasonRefused) != ""
 }
 
-func carries(diagnostics string, reasons ...string) bool {
+// FailureReason returns only a fixed shim reason, never surrounding native
+// diagnostics. TransportFailure and RefusalFailure share this matching rule.
+func FailureReason(diagnostics string) string {
+	return carriedReason(diagnostics, ReasonUnanswered, ReasonLost, ReasonTransport, ReasonEnded,
+		HostKeyMismatchReason, ReasonIdentityRefused, ReasonNoPin, ReasonRefused)
+}
+
+func carriedReason(diagnostics string, reasons ...string) string {
 	for _, reason := range reasons {
 		if strings.Contains(diagnostics, reason) {
-			return true
+			return reason
 		}
 	}
-	return false
+	return ""
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -160,5 +161,83 @@ func TestHiddenPromotionIsNotReportedAsUnrecorded(t *testing.T) {
 	problem := publicerr.Classify(err)
 	if problem == nil || problem.Code() != publicerr.NotFound || problem.Reason() == "No promotion was recorded for this ID." {
 		t.Fatal("repository authorization was relabelled as a missing record", problem)
+	}
+}
+
+func TestPromotionRetryGitFailureKeepsExistingPromotion(t *testing.T) {
+	for _, stage := range []string{"policy read", "promotion preparation"} {
+		for _, side := range []string{"forge", "git"} {
+			t.Run(stage+"/"+side, func(t *testing.T) { checkRetryGitFailure(t, stage, side) })
+		}
+	}
+}
+
+func checkRetryGitFailure(t *testing.T, stage, side string) {
+	t.Helper()
+	f := setup(t)
+	f.seed(stepmodel.RunPassed)
+	p := model.Promotion{ID: "failed", Repo: repository, SourceSHA: head, ResultSHA: head, Caller: caller(), Actor: caller().Identity}
+	action := stateport.Action{Actor: p.Actor}
+	if err := f.store.PreparePromotion(t.Context(), action, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.FinishPromotion(t.Context(), action, stateport.PromotionUpdate{ID: p.ID, Revision: 1, Status: model.PromotionFailed}); err != nil {
+		t.Fatal(err)
+	}
+	failPromotionGit(f, stage, &gitport.UnavailableError{Op: side, Command: "ls-remote", Cause: errors.New("connection refused")})
+	call, err := f.s.PreparePromoteRetry(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.PromoteRetryArgs{ID: p.ID})
+	if err == nil {
+		_, err = call(t.Context())
+	}
+	problem := publicerr.Classify(err)
+	want := map[string]string{"forge": "Forge Git ls-remote failed; promotion unchanged.", "git": "Server Git ls-remote failed; promotion unchanged."}[side]
+	remedy := map[string]string{"forge": "Call promote retry for this ID after the operator restores forge access.", "git": "Call promote retry for this ID; ask the operator to check the server Git cache if it fails again."}[side]
+	if problem == nil || problem.Reason() != want || problem.Remedy() != remedy || !strings.Contains(problem.Error(), "Existing promotion: "+p.ID) {
+		t.Fatalf("retry lost existing promotion: %v", problem)
+	}
+	existing, err := f.store.Promotion(t.Context(), p.ID)
+	if err != nil || existing.Status != model.PromotionFailed || existing.Revision != 2 || hasRetest(t, f, p.ID) {
+		t.Fatal("failed retry changed predecessor or created successor", existing, err)
+	}
+}
+
+func failPromotionGit(f *fixture, stage string, failure *gitport.UnavailableError) {
+	if stage == "policy read" {
+		f.source.File = func(context.Context, string, string) (gitport.Ref, gitport.File, error) {
+			return gitport.Ref{}, gitport.File{}, failure
+		}
+	} else {
+		f.moving.Prepare = func(context.Context, gitport.PromotionRequest) (gitport.Promotion, error) {
+			return gitport.Promotion{}, failure
+		}
+	}
+}
+
+func TestPromotionLocalWaitDoesNotBlameForge(t *testing.T) {
+	for _, tc := range []struct {
+		cause error
+		want  string
+	}{
+		{context.Canceled, "Git policy read cancelled; no promotion recorded."},
+		{context.DeadlineExceeded, "Git policy read wait ended; no promotion recorded."},
+	} {
+		t.Run(tc.cause.Error(), func(t *testing.T) {
+			f := setup(t)
+			failPromotionGit(f, "policy read", &gitport.UnavailableError{Op: "forge", Cause: tc.cause})
+			_, err := preparePromotion(t, f, caller(), head)
+			problem := publicerr.Classify(err)
+			if problem == nil || problem.Reason() != tc.want || problem.Remedy() != "Safe to call promote again; the server Git work may still be running." {
+				t.Fatalf("local wait blamed forge: %v", problem)
+			}
+		})
+	}
+}
+
+func TestPromotionNativeDeadlineStillNamesForge(t *testing.T) {
+	f := setup(t)
+	failPromotionGit(f, "policy read", &gitport.UnavailableError{Op: "forge", Command: "ls-remote", Cause: context.DeadlineExceeded})
+	_, err := preparePromotion(t, f, caller(), head)
+	if problem := publicerr.Classify(err); problem == nil || problem.Reason() != "Forge Git ls-remote failed; no promotion recorded." {
+		t.Fatal("native deadline lost forge diagnosis", problem)
 	}
 }

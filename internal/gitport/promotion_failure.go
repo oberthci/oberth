@@ -42,12 +42,13 @@ func (p PromotionFailure) Diagnostic(e *UnavailableError) error {
 	if e.Op == "forge" {
 		side = "forge"
 	}
-	return fmt.Errorf("promote repo=%q source=%q step=%q operation=%q side=%s cache_operation=%q before record: cause=%q", p.Repository, p.Source, p.Stage, e.Operation(p.Stage), side, e.Op, NativeFailureCause(e.Cause))
+	return fmt.Errorf("promote repo=%q source=%q step=%q operation=%q side=%s cache_operation=%q before record: cause=%q", p.Repository, p.Source, p.Stage, e.Operation(p.Stage), side, e.Op, e.NativeFailureCause())
 }
 
 // NativeFailureCause never copies free-form native text. Fixed classifications
 // retain actionable causes without relying on a credential-pattern blacklist.
-func NativeFailureCause(err error) string {
+func (e *UnavailableError) NativeFailureCause() string {
+	err := e.Cause
 	if err == nil {
 		return "cause unavailable"
 	}
@@ -57,7 +58,12 @@ func NativeFailureCause(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "operation deadline exceeded"
 	}
-	cause := nativeFailureClass(strings.ToLower(err.Error()))
+	cause := e.NativeReason
+	if cause != "" {
+		cause = strings.TrimSuffix(strings.ToLower(cause), ".")
+	} else {
+		cause = nativeFailureClass(strings.ToLower(err.Error()))
+	}
 	var exit interface{ ExitCode() int }
 	if errors.As(err, &exit) {
 		cause += fmt.Sprintf("; exit_status=%d", exit.ExitCode())

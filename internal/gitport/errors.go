@@ -75,9 +75,11 @@ func (e *AuthorRefusalError) Error() string {
 type UnavailableError struct {
 	Op string
 	// Command is the native Git subcommand, without arguments or credentials.
-	Command   string
-	Cause     error
-	DeniedKey string
+	Command string
+	// NativeReason is a fixed, credential-free reason selected by the Git adapter.
+	NativeReason string
+	Cause        error
+	DeniedKey    string
 }
 
 func (e *UnavailableError) Reason() string {

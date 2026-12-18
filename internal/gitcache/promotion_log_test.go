@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/gitssh"
 )
 
 func TestForgeDiagnosticOwnerKeepsOrdinaryLoggingAndSafeFacts(t *testing.T) {
@@ -30,5 +31,25 @@ func TestForgeDiagnosticOwnerKeepsOrdinaryLoggingAndSafeFacts(t *testing.T) {
 		if strings.Contains(line, "SENTINEL") || !strings.Contains(line, "permission denied") || !strings.Contains(line, "fetch") {
 			t.Fatal("diagnostic copied credentials/arguments or lost safe native facts")
 		}
+	}
+}
+
+func TestNativeFailureCauseNamesShimReasons(t *testing.T) {
+	for _, reason := range []string{gitssh.ReasonUnanswered, gitssh.ReasonLost, gitssh.ReasonTransport, gitssh.ReasonEnded, gitssh.ReasonRefused, gitssh.ReasonIdentityRefused, gitssh.ReasonNoPin, gitssh.HostKeyMismatchReason} {
+		t.Run(reason, func(t *testing.T) {
+			detail := &nativeDetail{}
+			_, _ = detail.Write([]byte(reason + "\nfatal: Could not read from remote repository. https://user:credential-SENTINEL@forge.example/repo"))
+			var logs []string
+			c := &Cache{config: Config{Log: func(_, detail string) { logs = append(logs, detail) }}}
+			err := c.commandFailure(command{remote: &Remote{repository: "origin/team/widget"}, args: []string{"fetch"}}, detail, errors.New("fixture transport failed"))
+			var outage *gitport.UnavailableError
+			if !errors.As(err, &outage) {
+				t.Fatal("shim failure lost outage", err)
+			}
+			want := strings.TrimSuffix(strings.ToLower(reason), ".")
+			if got := outage.NativeFailureCause(); got != want || len(logs) != 1 || !strings.HasSuffix(logs[0], "cause="+want) {
+				t.Fatalf("shim cause lost or leaked: %q, logs %q", got, logs)
+			}
+		})
 	}
 }

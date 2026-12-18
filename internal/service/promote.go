@@ -70,7 +70,7 @@ func decodePromotionPolicy(head gitport.Ref, file gitport.File, err error) (gitp
 	}
 	return head, policy, false, nil
 }
-func (s *Service) decidePromotion(ctx context.Context, a actor.Actor, q apicontract.PromoteArgs) (promotionDecision, error) {
+func (s *Service) decidePromotion(ctx context.Context, a actor.Actor, q apicontract.PromoteArgs, options promotionStart) (promotionDecision, error) {
 	d := promotionDecision{caller: a}
 	r, err := s.resolveRepo(ctx, a, q.Repo)
 	if err != nil {
@@ -83,7 +83,7 @@ func (s *Service) decidePromotion(ctx context.Context, a actor.Actor, q apicontr
 	ctx = s.promotionContext(ctx, r.Canonical, q.SHA, "policy read")
 	head, policy, err := s.callerPolicy(ctx, a, r.Canonical, q.SHA)
 	if err != nil {
-		return d, s.promotionGitFailure(ctx, err)
+		return d, s.promotionGitFailure(ctx, err, options)
 	}
 	d.head = head
 	if q.Branch != "" && q.Branch != head.Name && q.Branch != strings.TrimPrefix(head.Name, "refs/heads/") {
@@ -171,7 +171,7 @@ func (s *Service) PreparePromote(ctx context.Context, c apicontract.Caller, q ap
 	if err != nil {
 		return nil, err
 	}
-	d, err := s.decidePromotion(ctx, a, q)
+	d, err := s.decidePromotion(ctx, a, q, promotionStart{})
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +211,7 @@ func (s *Service) createPromotion(ctx context.Context, d promotionDecision, opti
 	ctx = s.promotionContext(ctx, d.repo.Canonical, *source.CommitSHA, "promotion preparation")
 	prepared, err := s.c.MovingGit.PreparePromotion(ctx, gitport.PromotionRequest{Repository: d.repo.Canonical, Source: gitport.Revision{Repository: d.repo.Canonical, Commit: *source.CommitSHA}, Target: d.head, ActionReceipt: id})
 	if err != nil {
-		return apicontract.PromoteResult{}, s.promotionGitFailure(ctx, err)
+		return apicontract.PromoteResult{}, s.promotionGitFailure(ctx, err, options)
 	}
 	if len(prepared.Conflicts) > 0 {
 		return apicontract.PromoteResult{}, refuse(promotionConflict)
