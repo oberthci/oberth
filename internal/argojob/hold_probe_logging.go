@@ -28,12 +28,12 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 			attempt := *candidate
 			attempt.hold.Generation = previous.logGeneration
 			attempt.hold.RestartCount = key.restart
-			ended, _ = e.probeCandidateState(ctx, probe, holdProbe{observation: attempt, key: key}, kind)
+			ended = e.probeCandidateState(ctx, probe, holdProbe{observation: attempt, key: key}, kind)
 		}
 		switch {
 		case endedHoldContainer(err), ended:
 			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName)
-		case kind == holdProbeDeadline && errors.Is(context.Cause(probe), timeout):
+		case kind == holdProbeDeadline && errors.Is(context.Cause(probe), timeout) && withinHoldProbeGrace(previous, e.config.Now()):
 			e.config.Logger.DebugContext(ctx, "hold probe budget expired", "run_id", h.RunID, "pod", h.PodName)
 		case unconfirmedProbeEnd(previous, kind, e.config.Now()):
 			e.config.Logger.DebugContext(ctx, "hold probe end unconfirmed", "run_id", h.RunID, "pod", h.PodName, "cause", errors.Join(err, errors.Unwrap(err)))
@@ -50,6 +50,10 @@ func unconfirmedProbeEnd(previous holdObservation, kind holdProbeFailureKind, no
 	if kind != holdProbeAmbiguousEnd && kind != holdProbeMissingTask {
 		return false
 	}
+	return withinHoldProbeGrace(previous, now)
+}
+
+func withinHoldProbeGrace(previous holdObservation, now time.Time) bool {
 	return previous.failedSince.IsZero() || now.Before(previous.failedSince.Add(holdDiscoveryInterval))
 }
 
@@ -65,15 +69,15 @@ func holdProbeFailureSince(previous holdObservation, err error, now time.Time) t
 
 // Read fresh informer facts after exec; a replacement or restart is a different attempt.
 // Pod reads share the exec deadline; ctx retains the parent's cancellation state.
-func (e *Executor) probeCandidateState(ctx, probe context.Context, attempt holdProbe, kind holdProbeFailureKind) (ended, running bool) {
+func (e *Executor) probeCandidateState(ctx, probe context.Context, attempt holdProbe, kind holdProbeFailureKind) bool {
 	candidate, key := attempt.observation, attempt.key
 	if e.config.Cache == nil {
-		return false, false
+		return false
 	}
 	if kind == holdProbeDeadline && ctx.Err() != context.Canceled {
 		w, ok := e.config.Cache.Workflow(candidate.workflow)
 		if !ok || w.Spec.Shutdown == "" {
-			return false, false
+			return false
 		}
 	}
 	for _, p := range e.config.Cache.Pods(candidate.workflow) {
@@ -84,30 +88,30 @@ func (e *Executor) probeCandidateState(ctx, probe context.Context, attempt holdP
 		if kind != holdProbeDeadline {
 			return e.freshProbeMainState(probe, candidate, key, state)
 		}
-		return state.Terminated != nil, state.Running != nil
+		return state.Terminated != nil
 	}
-	return false, false
+	return false
 }
 
 // A resume can finish before the informer receives the terminated main state.
 // This read shares the exec deadline.
-func (e *Executor) freshProbeMainState(ctx context.Context, candidate holdObservation, key holdPodKey, cached core.ContainerState) (ended, running bool) {
+func (e *Executor) freshProbeMainState(ctx context.Context, candidate holdObservation, key holdPodKey, cached core.ContainerState) bool {
 	if cached.Running == nil {
-		return cached.Terminated != nil || e.recordedProbeEnd(ctx, candidate), false
+		return cached.Terminated != nil || e.recordedProbeEnd(ctx, candidate)
 	}
 	pod, err := e.config.Pods.Get(ctx, candidate.hold.PodName, meta.GetOptions{})
 	if apierrors.IsNotFound(err) {
-		return true, false
+		return true
 	}
 	if err == nil {
 		if state, ok := probeMainState(pod, key); ok {
 			if state.Terminated == nil && e.recordedProbeEnd(ctx, candidate) {
-				return true, false
+				return true
 			}
-			return state.Terminated != nil, state.Running != nil
+			return state.Terminated != nil
 		}
 	}
-	return cached.Terminated != nil, cached.Running != nil
+	return cached.Terminated != nil
 }
 
 func probeMainState(p *core.Pod, key holdPodKey) (core.ContainerState, bool) {
