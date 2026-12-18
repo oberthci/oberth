@@ -37,9 +37,13 @@ export async function heldLog() {
    })()`);
    await pause(10200);
    await wait(`heldReads.runs>=${before.runs+10}`);
-   const inspect=()=>client.evaluate(`({...heldReads,text:document.querySelector('.terminal pre').textContent,selection:getSelection().toString(),sameNode:heldNode===document.querySelector('.terminal pre').firstChild})`);
+   const inspect=()=>client.evaluate(`({...heldReads,at:performance.now(),text:document.querySelector('.terminal pre').textContent,selection:getSelection().toString(),sameNode:heldNode===document.querySelector('.terminal pre').firstChild})`);
    const held=await inspect();
-   check(held.logs.length<=(eof?12:2)&&held.streams.length<=(eof?12:1),'held log exceeded request budget '+JSON.stringify({eof,held}));
+   // Ended reads repeat at most once per 900 ms (the spacing checked below), so their budget
+   // follows how long the page has been open, not a fixed count: a loaded node stretches the
+   // ten refresh ticks (11.6 s, 13 paced reads, one CI run) and must not fail paced polling.
+   const paced=Math.floor(held.at/900)+1;
+   check(held.logs.length<=(eof?paced:2)&&held.streams.length<=(eof?paced:1),'held log exceeded request budget '+JSON.stringify({eof,paced,held}));
    check(held.text===before.text&&held.empty===0&&held.removals===0&&held.mutations===0&&held.sameNode&&held.selection==='stats.go','held log changed across ten refresh ticks '+JSON.stringify({eof,held}));
    if(eof)check(held.streams.length>=8&&held.streams.slice(1).every((at,i)=>at-held.streams[i]>=900),'ended stream retries were not paced '+JSON.stringify(held.streams));
    await client.evaluate(`heldReads.appended=true;fetch('/example/held-log/append',{method:'POST'}).then(r=>{if(!r.ok)throw Error('append refused');})`);
