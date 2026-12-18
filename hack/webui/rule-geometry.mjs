@@ -99,6 +99,7 @@ export function ruleGeometry(totalRows,headerLabel,{rowProfile}={}) {
  const scanned={attributes:attributeCount};
  const header=document.querySelector('header');
  const labels=header?[...header.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(visible).map(node=>{const label=headerLabel(node,header,root.clientWidth);label.text=clean(label.text);return label;}):[];
+ for(const node of document.querySelectorAll('.filter-input'))if(visible(node))labels.push(headerLabel(node,node.parentElement,root.clientWidth));
  const issues=location.pathname.startsWith('/issues')||!!document.querySelector('.issue,.issues');
  const vocabulary={issues,labels:issues?[...document.querySelectorAll('.issues .row.head span,.issue .field-key,.issue .page-fact > :first-child,.issue .activity-title,.issue-event[data-kind="holder"] .activity-name,.issue-event[data-kind="holder"]')].filter(visible).map(node=>clean(node.matches('.issue-event')?node.title:node.innerText)).join('\n'):''};
  const steps=typeof screen==='undefined'?[]:screen.run?.steps||[];

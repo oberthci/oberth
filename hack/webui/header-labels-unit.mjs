@@ -15,6 +15,16 @@ function label(text,split,{collapsedSpace=false,clipped=false,id}={}) {
  };
  return vm.runInNewContext('('+headerLabel.toString()+')(node,header,100)',{document,NodeFilter:{SHOW_TEXT:4},node,header});
 }
+test('input placeholders use the border box without subtracting native search padding twice',()=>{
+ const style={fontStyle:'normal',fontWeight:'400',fontSize:'11px',fontFamily:'monospace',letterSpacing:'normal',paddingLeft:'10px',paddingRight:'10px',borderLeftWidth:'1px',borderRightWidth:'1px'};
+ const document={createElement:()=>({getContext:()=>({measureText:()=>({width:112})})})};
+ for(const [width,whole] of [[134,true],[133,false],[110,false]])for(const clientWidth of [width-2,width-22]) {
+  const node={tagName:'INPUT',placeholder:'Filter milestones',clientWidth,getBoundingClientRect:()=>({left:0,right:width,top:0,bottom:28,width})};
+  const header={getBoundingClientRect:()=>({top:0,bottom:44})};
+  const measured=vm.runInNewContext('('+headerLabel.toString()+')(node,header,200)',{document,node,header,getComputedStyle:()=>style});
+  assert.equal(measured.available,width-22);assert.equal(measured.whole,whole);
+ }
+});
 
 test('header labels reject mid-word breaks even when every glyph fits',()=>{
  for(const [text,split] of [['Repositories',7],['oberth',5],['Upstreams: all',5]]) {
