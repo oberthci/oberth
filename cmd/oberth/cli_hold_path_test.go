@@ -106,7 +106,7 @@ func checkCLIHoldExecOutput(t *testing.T, output, form string) {
 	}
 	line := cliHoldNext(t, output, "run patch")
 	fields, err := readPrinted(t, line)
-	if err != nil || fields["id"] != "deadbeef" || fields["step"] != "build's [0]" {
+	if err != nil || fields["id"] != "deadbeef" || fields["step"] != "" {
 		t.Fatal(fields, err, line)
 	}
 }

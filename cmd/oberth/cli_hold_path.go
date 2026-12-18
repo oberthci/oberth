@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -25,20 +26,24 @@ func (s *flowSession) heldLogNext(id, path string) error {
 	_ = json.Unmarshal(s.last, &record)
 	for _, hold := range record.Holds {
 		if record.ID == id && hold.Step == path && hold.PatchOnly {
-			return s.showNext(holdPatchCommand(id, path))
+			return s.showNext(heldPatchCommand(id, path, record.Holds))
 		}
 	}
 	return s.showNext(fmt.Sprintf("oberth run hold exec %s --step %s --argv %s", commandWord(id), commandWord(path), commandWord(`["pwd"]`)))
 }
 
-func (a application) holdRepairNext(tool string, data, input json.RawMessage) error {
+func (s *flowSession) holdRepairNext(tool string, data, input json.RawMessage) error {
 	switch tool {
 	case "run_hold_exec":
 		var q apicontract.RunHoldExecArgs
 		if err := json.Unmarshal(input, &q); err != nil {
 			return err
 		}
-		return renderNext(a.out, holdPatchCommand(q.ID, q.Step))
+		var page apicontract.HoldPage
+		if err := s.invoke("run_hold_list", apicontract.RunHoldListArgs{ID: q.ID}, &page); err != nil {
+			return s.showNext("oberth run hold list " + commandWord(q.ID))
+		}
+		return s.showNext(heldPatchCommand(q.ID, q.Step, page.Holds))
 	case "run_patch":
 		var q apicontract.RunPatchArgs
 		var patch apicontract.RunPatch
@@ -52,15 +57,24 @@ func (a application) holdRepairNext(tool string, data, input json.RawMessage) er
 			return nil
 		}
 		// Patches are raw bytes and need not end in a newline.
-		if _, err := fmt.Fprintln(a.out); err != nil {
+		if _, err := fmt.Fprintln(s.app.out); err != nil {
 			return err
 		}
 		if patch.NextByteOffset != nil {
-			return renderNext(a.out, fmt.Sprintf("%s --sha256 %s --byte-offset %d --max-bytes %d", holdPatchCommand(q.ID, q.Step), commandWord(patch.SHA256), *patch.NextByteOffset, q.MaxBytes))
+			return renderNext(s.app.out, fmt.Sprintf("%s --sha256 %s --byte-offset %d --max-bytes %d", holdPatchCommand(q.ID, q.Step), commandWord(patch.SHA256), *patch.NextByteOffset, q.MaxBytes))
 		}
-		return renderNext(a.out, "oberth run hold list "+commandWord(q.ID))
+		return renderNext(s.app.out, "oberth run hold list "+commandWord(q.ID))
 	}
 	return nil
+}
+
+// A single live hold can preview the combined patch even without a contribution.
+// Multiple holds require a step selector at the native patch boundary.
+func heldPatchCommand(id, step string, holds []model.LiveHold) string {
+	if len(holds) <= 1 {
+		step = ""
+	}
+	return holdPatchCommand(id, step)
 }
 
 func holdPatchCommand(id, step string) string {
