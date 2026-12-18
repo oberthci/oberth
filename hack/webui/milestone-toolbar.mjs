@@ -61,6 +61,14 @@ export async function milestoneToolbar(client,{baseline=false,shots=client.artif
     }
    }
   }
+  // Only the milestone toolbar needs the wider touch column; Runs shares .filter-body and keeps 264px.
+  for(const hasTouch of [false,true])for(const width of [1100,1339]) {
+   await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:hasTouch,maxTouchPoints:1});
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+   await client.loaded('/runs','.runs a.row');
+   const side=await client.evaluate(`document.querySelector('.runs-workspace > aside').getBoundingClientRect().width`);
+   if(!baseline)check(side===264,'Runs sidebar keeps its compact width on every pointer '+JSON.stringify({hasTouch,width,side}));
+  }
  } finally {
   await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
