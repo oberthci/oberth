@@ -230,10 +230,12 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 		return e.ensureSealedCapture(ctx, q, r, sealedCapture{cycle: cycle, head: *s})
 	}
 	var capture assistpatch.Capture
-	prepared := false
+	// Until the seal starts its durable writes, a refusal leaves the held
+	// tree as the resume found it. After that, a retry must still find it.
+	prepared, revert := false, q.Patch != ""
 	defer func() {
 		if !prepared {
-			_ = e.patchRPC(ctx, q.Hold, "unseal", nil)
+			e.releaseHeldCapture(ctx, q, r, revert)
 		}
 	}()
 	w, err = e.patchCaptureWorkflow(ctx, q.Binding, w)
@@ -258,7 +260,7 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 		return err
 	}
 	e.recordPatchExport(ctx, &next, patchExportCapture{run: r, request: q, before: *s, capture: capture})
-	if err = e.sealHeldPatch(ctx, q, cycle, heldPatchFold{before: *s, next: next, source: patchFlight{run: r, workflow: w, captured: captured, changed: !bytes.Equal(s.Patch, next.Patch), deliveries: deliveries}}); err != nil {
+	if err = e.sealHeldPatch(ctx, q, cycle, heldPatchFold{before: *s, next: next, durable: func() { revert = false }, source: patchFlight{run: r, workflow: w, captured: captured, changed: !bytes.Equal(s.Patch, next.Patch), deliveries: deliveries}}); err != nil {
 		return err
 	}
 	*s = next
@@ -295,6 +297,7 @@ func (e *Executor) patchCaptureCycle(ctx context.Context, q HoldResumeRequest, r
 type heldPatchFold struct {
 	before, next assistpatch.State
 	source       patchFlight
+	durable      func() // Called before the first durable write.
 }
 
 func (e *Executor) sealHeldPatch(ctx context.Context, q HoldResumeRequest, cycle model.AssistCycle, fold heldPatchFold) error {
@@ -305,6 +308,9 @@ func (e *Executor) sealHeldPatch(ctx context.Context, q HoldResumeRequest, cycle
 	}
 	if _, err = fold.next.Manifest(q.Binding.RunID, q.Binding.Revision.Commit, q.Binding.Workflow.UID, q.Hold.PodUID).Encode(); err != nil {
 		return err
+	}
+	if fold.durable != nil {
+		fold.durable()
 	}
 	if err = e.checkpointPatch(ctx, q, fold.before, fold.next); err != nil {
 		return err

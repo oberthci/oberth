@@ -55,6 +55,9 @@ type holdOwner struct {
 	stopped, done   chan struct{}
 
 	submissionComplete bool
+	// undo restores the tree the pending submission replaced until a rerun
+	// accepts it or a refused resume reverts it.
+	undo *assistpatch.Undo
 }
 
 type holdCommandResult struct {
@@ -197,7 +200,7 @@ func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 
 func patchHoldOperation(op string) bool {
 	switch op {
-	case "apply", "capture", "capture-result", "unseal", "rehydrate", "preview":
+	case "apply", "capture", "capture-result", "unseal", "revert", "rehydrate", "preview":
 		return true
 	}
 	return false
@@ -217,7 +220,7 @@ func validHoldOperation(r holdRequest) bool {
 		return r.Generation > 0
 	case "exec":
 		return r.Generation > 0 && r.OperationID != "" && len(r.Argv) > 0 && r.Argv[0] != ""
-	case "pickup", "pause", "unpause", "rerun", "apply", "capture", "capture-result", "unseal", "rehydrate", "preview":
+	case "pickup", "pause", "unpause", "rerun", "apply", "capture", "capture-result", "unseal", "revert", "rehydrate", "preview":
 		return r.Generation > 0 && r.OperationID != ""
 	}
 	return false
@@ -280,7 +283,7 @@ func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, hold
 
 func privilegedHoldOp(op string) bool {
 	switch op {
-	case "pickup", "pause", "unpause", "rerun", "apply", "capture", "capture-result", "unseal", "rehydrate", "preview":
+	case "pickup", "pause", "unpause", "rerun", "apply", "capture", "capture-result", "unseal", "revert", "rehydrate", "preview":
 		return true
 	}
 	return false

@@ -86,6 +86,32 @@ func (o *holdOwner) acceptCapture() {
 	o.submissionComplete = false
 	o.captured = false
 	o.captureReply = nil
+	o.undo = nil
+}
+
+func (o *holdOwner) unsealRequest(ctx context.Context, r holdRequest) holdFrame {
+	o.unseal()
+	frame := holdFrame{Type: "exit", Generation: o.generation, OperationID: r.OperationID}
+	if r.Op != "revert" {
+		return frame
+	}
+	if err := o.revertSubmission(ctx); err != nil {
+		frame.Type, frame.Reason = "refused", publicerr.Classify(err).Reason()
+	}
+	return frame
+}
+
+// revertSubmission undoes the pending submission's writes after the server
+// refused the resume before durably sealing it. Unseal alone keeps them.
+func (o *holdOwner) revertSubmission(ctx context.Context) error {
+	if o.patchOnly() || o.undo == nil {
+		return nil
+	}
+	ctx, cancel := context.WithDeadline(ctx, o.runtime.now().Add(min(o.remainingLocked(), 30*time.Second)))
+	defer cancel()
+	undo := *o.undo
+	o.undo = nil
+	return assistpatch.RevertSubmitted(ctx, o.runtime.submittedRoot, undo)
 }
 func (o *holdOwner) unseal() {
 	o.captured = false
@@ -106,23 +132,17 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 		_ = stream.send(frame)
 		return
 	}
+	if r.Op == "unseal" || r.Op == "revert" {
+		_ = stream.send(o.unsealRequest(ctx, r))
+		return
+	}
+	o.checkReceipt(r)
 	if r.Op == "apply" {
 		o.submitRequest(ctx, r, stream)
 		return
 	}
-
-	if r.Op == "unseal" {
-		o.unseal()
-		_ = stream.send(holdFrame{Type: "exit", Generation: o.generation, OperationID: r.OperationID})
-		return
-	}
 	ctx, cancel := context.WithDeadline(ctx, o.runtime.now().Add(min(o.remainingLocked(), 30*time.Second)))
 	defer cancel()
-	// Only the server's own delivery receipt can authorize Pod-local policy.
-	// A missing/mismatched receipt permanently disables it for this owner.
-	if !o.patchOnly() && (r.ManifestDigest == "" || r.ManifestDigest != o.manifestDigest) {
-		o.manifestErr = assistpatch.CaptureUnavailable()
-	}
 	if r.Op == "capture-result" {
 		o.sendCaptureReply(r, stream)
 		return
@@ -142,6 +162,15 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 		return
 	}
 	sendPatchValue(stream, value, holdFrame{Type: "exit", Generation: o.generation, OperationID: r.OperationID})
+}
+
+// Only the server's own delivery receipt can authorize Pod-local policy. A
+// missing/mismatched receipt permanently disables it for this owner, so every
+// request but unseal and revert carries it, apply and its result read included.
+func (o *holdOwner) checkReceipt(r holdRequest) {
+	if !o.patchOnly() && (r.ManifestDigest == "" || r.ManifestDigest != o.manifestDigest) {
+		o.manifestErr = assistpatch.CaptureUnavailable()
+	}
 }
 func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
 	if o.patchOnly() {

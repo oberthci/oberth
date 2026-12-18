@@ -2,12 +2,16 @@ package argojob
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"k8s.io/apimachinery/pkg/fields"
 )
 
@@ -74,12 +78,49 @@ func checkFromPlan(plan admissioncontract.Plan, from string) error {
 	if !target.HoldArmed || !target.HoldEligible {
 		return resumeRefusal("upstream step not armed", target.UnarmedReason())
 	}
-	for _, e := range plan.Entries {
-		if e.Dynamic || e.SecretRoute || e.CredentialIntent {
-			return resumeRefusal("unsafe route after upstream retry", "plan has an unresolved, release or credential route")
-		}
+	if routes := unsafeRetryRoutes(plan); len(routes) > 0 {
+		e := publicerr.New(publicerr.InvalidTransition, reasonUnsafeRetryRoute, remedyStepOnlyResume, nil)
+		e.Detail = "blocked by " + strings.Join(routes, ", ")
+		return e
 	}
 	return nil
+}
+
+const (
+	reasonUnsafeRetryRoute = "unsafe route after upstream retry"
+	remedyStepOnlyResume   = "Resume the held step alone without from_step; it reruns its command on the patched source."
+)
+
+// unsafeRetryRoutes names each plan step that forbids an upstream retry.
+func unsafeRetryRoutes(plan admissioncontract.Plan) []string {
+	var routes []string
+	for _, e := range plan.Entries {
+		kind := ""
+		switch {
+		case e.CredentialIntent:
+			kind = "credential"
+		case e.SecretRoute:
+			kind = "secret"
+		case e.Dynamic:
+			kind = "unresolved"
+		default:
+			continue
+		}
+		if len(routes) == 3 {
+			return append(routes, "more")
+		}
+		routes = append(routes, kind+" route "+plan.StepSelector(e.Path))
+	}
+	return routes
+}
+
+// stepOnlyResume offers the same hold's resume without from_step.
+func stepOnlyResume(err error, q HoldResumeRequest) error {
+	var e *publicerr.Error
+	if !errors.As(err, &e) || e.Reason() != reasonUnsafeRetryRoute {
+		return err
+	}
+	return e.WithNext(stepmodel.NextCall("run_resume", map[string]any{"id": q.Binding.RunID, "step": q.Hold.Step, "pod_uid": q.Hold.PodUID, "hold_generation": q.Hold.Generation}))
 }
 
 func fromStepNode(w *wf.Workflow, in fromStepInput) (string, error) {
@@ -148,7 +189,7 @@ func (e *Executor) resumeFromStep(ctx context.Context, q HoldResumeRequest, w *w
 		return resumeRefusal("patch checkpoint unavailable", "a fresh Pod requires durable patch recovery")
 	}
 	if _, _, err = planFromStep(ctx, w, fromStepInput{r.Admission.Plan, q.Hold, q.FromStep, r.Admission.Templates}); err != nil {
-		return err
+		return stepOnlyResume(err, q)
 	}
 	id, err := q.BeforeResume(ctx)
 	if err != nil {
