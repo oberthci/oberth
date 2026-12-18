@@ -40,9 +40,8 @@ For assistance, use `run_wait until=held`; on timeout, follow the tool answer.
 Use available host approval; otherwise read and follow the resource. Recovery never restarts CI.
 For negotiated waits, retain Task handles, honor pollIntervalMs and follow capability refusals.
 [Agent plugins](install.md#agent-plugins): setup and run display; [CI facts](../agent/channel.md).
-Use `--priority` on issue create, update and list; list
-accepts a comma-separated set. REST: POST `/api/issues`, POST `/api/issues/update` (ID in body), GET
-`/api/issues?priority=high`.
+Use `--priority` on issue create, update and list; list accepts a comma-separated set. REST: POST
+`/api/issues`, POST `/api/issues/update` (ID in body), GET `/api/issues?priority=high`.
 ## Run many agents
 Give each agent its own scoped identity and private key/profile; never share credentials. Invite and
 join once per agent, or use `oberth uplink add --identity agent --scope '["<upstream/org/repo>"]'
