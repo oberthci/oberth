@@ -3,6 +3,7 @@ package argojob
 import (
 	"encoding/json"
 	"maps"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -59,5 +60,10 @@ func checkStepResumeOffer(t *testing.T, err error, q HoldResumeRequest) {
 	want := map[string]any{"id": q.Binding.RunID, "step": q.Hold.Step, "pod_uid": q.Hold.PodUID, "hold_generation": float64(q.Hold.Generation)}
 	if wire.Remedy.Name != "run_resume" || !maps.Equal(wire.Remedy.Arguments, want) || wire.Remedy.Message != remedyStepOnlyResume {
 		t.Fatal("refusal does not offer the step-only resume", string(body))
+	}
+	// The offered call has no patch argument; the message must ask for it, or
+	// the step reruns on the unpatched tree that the refusal left as it was.
+	if !strings.Contains(wire.Remedy.Message, "same patch") || len(wire.Remedy.Message) > 120 {
+		t.Fatal("step-only resume does not ask for the patch again", wire.Remedy.Message)
 	}
 }

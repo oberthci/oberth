@@ -88,7 +88,8 @@ func checkFromPlan(plan admissioncontract.Plan, from string) error {
 
 const (
 	reasonUnsafeRetryRoute = "unsafe route after upstream retry"
-	remedyStepOnlyResume   = "Resume the held step alone without from_step; it reruns its command on the patched source."
+	// The next call cannot carry the patch (a sensitive argument): say to resend it.
+	remedyStepOnlyResume = "Resume the held step alone: run_resume without from_step, with the same patch."
 )
 
 // unsafeRetryRoutes names each plan step that forbids an upstream retry.
