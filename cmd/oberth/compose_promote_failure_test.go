@@ -33,6 +33,9 @@ func TestRealCompositionPromotionFailureBeforeRecord(t *testing.T) {
 	f.deliverSource(t, run)
 	f.finishNative(t, run)
 	final := f.waitRun(t, func(r stateport.Run) bool { return r.Status == stepmodel.RunPassed })
+	// The topic publication fences the repository's head evidence; settle it
+	// so the promote fails at update-ref rather than at a superseded policy read.
+	f.waitPublication(t, "publication:"+final.ID)
 	checkPreRecordPromotionFailure(t, f, final)
 	f.checkOnce(t)
 }
