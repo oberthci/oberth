@@ -49,7 +49,7 @@ Codex push: ask for `workspace-write` with setting
 `sandbox_workspace_write.network_access` true and setting
 `sandbox_workspace_write.writable_roots` containing only join's profile directory.
 Git helper writes temporary host-key snapshots beside join's `ssh.config`.
-Keep sandboxing enabled. The [agent guide](../../../README.md) shows the command.
+Keep sandboxing enabled. See the [agent guide](../../../../docs/agents.md).
 
 Claude Code's run box uses `~/.local/bin/oberth` and this checkout's joined
 profile. If join printed another path or the host starts elsewhere, ask to run
