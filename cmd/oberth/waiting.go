@@ -15,7 +15,7 @@ func waitingForArgs(d apicontract.Definition, args any) string {
 func waitingFor(d apicontract.Definition, input json.RawMessage) string {
 	var args map[string]any
 	_ = json.Unmarshal(input, &args)
-	_, seconds := cliWaitTimeout(d, input)
+	_, seconds := apicontract.TimeoutSeconds(d, input)
 	if d.Name == "events_wait" && args["snapshot"] == true {
 		return ""
 	}

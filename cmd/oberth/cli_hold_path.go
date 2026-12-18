@@ -9,18 +9,6 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func cliWaitTimeout(d apicontract.Definition, input json.RawMessage) (string, int) {
-	name, seconds := apicontract.TimeoutSeconds(d, input)
-	if d.Name == "run_wait" {
-		var q apicontract.RunWaitArgs
-		_ = json.Unmarshal(input, &q)
-		if q.TimeoutS == 0 {
-			seconds = apicontract.BlockingWaitDefaultSeconds
-		}
-	}
-	return name, seconds
-}
-
 func (s *flowSession) heldLogNext(id, path string) error {
 	var record apicontract.RunRecord
 	_ = json.Unmarshal(s.last, &record)

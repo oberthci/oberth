@@ -37,8 +37,8 @@ func TestRunWaitContinuesToRequestedDeadline(t *testing.T) {
 		{name: "refusal", seconds: 1800, refusal: true, calls: 2, elapsed: 600 * time.Second},
 		{name: "held", seconds: 1800, until: "held", status: stepmodel.RunRunning, calls: 2, elapsed: 900 * time.Second},
 		{name: "any", seconds: 1800, until: "any", status: stepmodel.RunRunning, calls: 2, elapsed: 900 * time.Second},
-		{name: "zero default", seconds: 0, timedOut: true, calls: 1, elapsed: 240 * time.Second},
-		{name: "omitted default", seconds: -1, timedOut: true, calls: 1, elapsed: 240 * time.Second},
+		{name: "zero default", seconds: 0, status: stepmodel.RunPassed, calls: 2, elapsed: 900 * time.Second},
+		{name: "omitted default", seconds: -1, status: stepmodel.RunPassed, calls: 2, elapsed: 900 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, format := range []string{"text", "json"} {
@@ -62,7 +62,7 @@ func (s *runWaitLoopServer) prepare(t *testing.T, q apicontract.RunWaitArgs) (ap
 	}
 	seconds := s.tc.seconds
 	if seconds <= 0 {
-		seconds = 240
+		seconds = 86400
 	}
 	if q.ID != "deadbeef" || q.TimeoutS != min(600, seconds-int(s.now.Sub(s.start)/time.Second)) || q.Until != s.tc.until {
 		t.Fatal("invalid wait", q)

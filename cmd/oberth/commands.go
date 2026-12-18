@@ -310,9 +310,5 @@ func commandArgumentHelp(row command, field argumentField) string {
 	if commandStdin(row, field) {
 		return "--stdin: read command stdin from the pipe, at most 65536 bytes."
 	}
-	line := argumentHelp(field)
-	if row.definition.Name == "run_wait" && field.name == "timeout_s" {
-		line = strings.Replace(line, "default "+field.field.Tag.Get("default"), fmt.Sprintf("default %d", apicontract.BlockingWaitDefaultSeconds), 1)
-	}
-	return line
+	return argumentHelp(field)
 }

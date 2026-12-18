@@ -21,24 +21,26 @@ func TestCLIHoldWaitBannerAndDefaultDeadline(t *testing.T) {
 			checkCLIHoldWaitBanner(t, until)
 		})
 	}
+	t.Run("bare wait returns at a hold", checkCLIHoldBareWaitReturnsAtHold)
 }
 
+// The banner names the deadline the CLI keeps: the declared 86400 s, renewed
+// in server-capped calls of at most 600 s until the run ends or that deadline.
 func checkCLIHoldWaitBanner(t *testing.T, until string) {
 	t.Helper()
 	b := fake.Bindings()
 	var now time.Time
-	calls := 0
-	var requested int
+	var requested []int
 	b.RunWait.Handler = apicontract.HandlerFunc[apicontract.RunWaitArgs, apicontract.WaitResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunWaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
-		calls++
-		requested = q.TimeoutS
+		requested = append(requested, q.TimeoutS)
 		return func(context.Context) (apicontract.WaitResult, error) {
 			now = now.Add(time.Duration(q.TimeoutS) * time.Second)
 			return apicontract.WaitResult{TimedOut: true, Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunRunning}}, nil
 		}, nil
 	})
 	app, out, diag := fixture(t, b)
-	now = app.config.Time()
+	start := app.config.Time()
+	now = start
 	app.config.Now = func() time.Time { return now }
 	args := []string{"run", "wait", "deadbeef"}
 	if until != "" {
@@ -47,12 +49,12 @@ func checkCLIHoldWaitBanner(t *testing.T, until string) {
 	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal(code, diag.String())
 	}
-	if calls != 1 || requested != 240 {
-		t.Fatalf("default wait calls=%d seconds=%d", calls, requested)
+	if len(requested) != 144 || requested[0] != 600 || now.Sub(start) != 86400*time.Second {
+		t.Fatalf("default wait calls=%d first=%d elapsed=%s", len(requested), requested[0], now.Sub(start))
 	}
-	want := "Waiting up to 240s for run deadbeef to finish or hold (own assisted run)."
+	want := "Waiting up to 86400s for run deadbeef to finish or hold (own assisted run)."
 	if until != "" {
-		want = "Waiting up to 240s for run deadbeef to reach " + until + "."
+		want = "Waiting up to 86400s for run deadbeef to reach " + until + "."
 	}
 	if !strings.Contains(diag.String(), want) {
 		t.Fatal(diag.String())
@@ -61,6 +63,41 @@ func checkCLIHoldWaitBanner(t *testing.T, until string) {
 	fields, err := readPrinted(t, line)
 	if err != nil || fields["id"] != "deadbeef" || fields["until"] != until {
 		t.Fatal(fields, err, line)
+	}
+}
+
+// A bare wait ends at the first hold of the run, long before its deadline.
+func checkCLIHoldBareWaitReturnsAtHold(t *testing.T) {
+	b := fake.Bindings()
+	var now time.Time
+	calls := 0
+	held := model.HeldNotice{RunID: "deadbeef", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1, Actionable: true}
+	b.RunWait.Handler = apicontract.HandlerFunc[apicontract.RunWaitArgs, apicontract.WaitResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunWaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
+		calls++
+		return func(context.Context) (apicontract.WaitResult, error) {
+			result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunRunning}, TimedOut: true}
+			if calls == 2 {
+				now = now.Add(30 * time.Second)
+				result.TimedOut, result.HeldNotices = false, []model.HeldNotice{held}
+				return result, nil
+			}
+			now = now.Add(time.Duration(q.TimeoutS) * time.Second)
+			return result, nil
+		}, nil
+	})
+	b.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: held, State: "held", PodName: "pod"}}}}
+	app, out, diag := fixture(t, b)
+	start := app.config.Time()
+	now = start
+	app.config.Now = func() time.Time { return now }
+	if code := app.run(t.Context(), []string{"run", "wait", "deadbeef"}); code != 0 {
+		t.Fatal(code, out.String(), diag.String())
+	}
+	if calls != 2 || now.Sub(start) != 630*time.Second || !strings.Contains(out.String(), "--hold-generation 1") || strings.Contains(out.String(), "Wait timed out") {
+		t.Fatal(calls, now.Sub(start), out.String(), diag.String())
+	}
+	if !strings.Contains(diag.String(), "Waiting up to 86400s for run deadbeef to finish or hold (own assisted run).") {
+		t.Fatal(diag.String())
 	}
 }
 
