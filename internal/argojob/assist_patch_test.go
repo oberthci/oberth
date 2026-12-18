@@ -224,7 +224,7 @@ func TestAssistHoldEntrySnapshotStable(t *testing.T) {
 func TestAssistPatchCaptureRequiresServerPeer(t *testing.T) {
 	o, path, _ := testHoldOwner(t)
 	o.runtime.rerunPeer = func(net.Conn) bool { return false }
-	for _, op := range []string{"capture", "unseal", "rehydrate"} {
+	for _, op := range []string{"apply", "capture", "capture-result", "unseal", "revert", "rehydrate", "preview"} {
 		_, next := sendHold(t, path, holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "patch", Op: op})
 		if frame := next(); frame.Type != "refused" || frame.Reason != "rerun requires server exec" {
 			t.Fatal("inspection reached patch control", op, frame)

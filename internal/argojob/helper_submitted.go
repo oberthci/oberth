@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
@@ -20,6 +21,9 @@ func (o *holdOwner) applySubmission(ctx context.Context, c *assistpatch.Capture)
 	if c == nil {
 		return assistpatch.Refuse("invalid source patch")
 	}
+	if err := o.captureAuthority(); err != nil {
+		return err
+	}
 	if o.captured {
 		return assistpatch.Refuse("source already captured")
 	}
@@ -36,8 +40,13 @@ func (o *holdOwner) applySubmission(ctx context.Context, c *assistpatch.Capture)
 	if err := o.quiesce(ctx); err != nil {
 		return err
 	}
+	undo, err := o.submittedUndo(ctx, c)
+	if err != nil {
+		return err
+	}
 	started, err := assistpatch.ApplySubmitted(ctx, o.runtime.submittedRoot, *c)
 	if started {
+		o.keepUndo(undo)
 		o.candidate = *c
 		o.submissionComplete = err == nil
 	}
@@ -67,6 +76,51 @@ func (o *holdOwner) submitRequest(ctx context.Context, r holdRequest, stream *ho
 		frame.Type, frame.Reason = "refused", publicerr.Classify(err).Reason()
 	}
 	_ = stream.send(frame)
+}
+
+// Without capture authority only an unchanged tree can resume: refuse before
+// the patch touches it rather than at the following capture.
+func (o *holdOwner) captureAuthority() error {
+	if o.patchOnly() {
+		return nil
+	}
+	return o.manifestErr
+}
+
+// Patch-only holds keep a pending submission for its exact retry instead.
+func (o *holdOwner) submittedUndo(ctx context.Context, c *assistpatch.Capture) (assistpatch.Undo, error) {
+	if o.patchOnly() {
+		return assistpatch.Undo{}, nil
+	}
+	return assistpatch.SubmittedUndo(ctx, o.runtime.submittedRoot, *c)
+}
+
+// keepUndo retains the first preimage of each path. A retry after a lost
+// reply or an unsealed resume finds its paths already written.
+func (o *holdOwner) keepUndo(u assistpatch.Undo) {
+	if o.patchOnly() {
+		return
+	}
+	if o.undo == nil {
+		o.undo = &u
+		return
+	}
+	for p, f := range u.Files {
+		o.undo.Wrote[p] = u.Wrote[p]
+		if _, ok := o.undo.Files[p]; ok {
+			continue
+		}
+		o.undo.Files[p] = f
+		if mode, ok := u.Modes[p]; ok {
+			o.undo.Modes[p] = mode
+		}
+	}
+	for _, dir := range u.Dirs {
+		if !slices.Contains(o.undo.Dirs, dir) {
+			o.undo.Dirs = append(o.undo.Dirs, dir)
+		}
+	}
+	slices.SortFunc(o.undo.Dirs, func(a, b string) int { return len(b) - len(a) })
 }
 
 func sameCaptureChanges(a, b assistpatch.Capture) bool {

@@ -29,7 +29,31 @@ func (e *Executor) submitHeldPatch(ctx context.Context, q HoldResumeRequest, r s
 	if err != nil {
 		return err
 	}
-	return e.applyHeldPatch(ctx, q.Hold, c)
+	if err = e.applyHeldPatch(ctx, q.Hold, c); err != nil {
+		// A refused or interrupted apply leaves no write behind.
+		e.revertHeldPatch(ctx, q, r)
+	}
+	return err
+}
+
+// releaseHeldCapture ends a refused capture. Before the seal's durable writes
+// the submitted patch is reverted; after them a retry must still find it.
+func (e *Executor) releaseHeldCapture(ctx context.Context, q HoldResumeRequest, r stateport.Run, revert bool) {
+	if revert {
+		e.revertHeldPatch(ctx, q, r)
+		return
+	}
+	_ = e.patchRPC(ctx, q.Hold, "unseal", nil)
+}
+
+// revertHeldPatch restores the held tree after a refusal that sealed nothing.
+// Patch-only holds keep their pending submission for the same-patch retry.
+func (e *Executor) revertHeldPatch(ctx context.Context, q HoldResumeRequest, r stateport.Run) {
+	op := "revert"
+	if q.Patch == "" || patchOnlyStep(r, q.Hold.Step) {
+		op = "unseal"
+	}
+	_ = e.patchRPC(ctx, q.Hold, op, nil)
 }
 
 // captureSubmission uses only the delivered source and durable prior overlay.
@@ -71,20 +95,31 @@ func (e *Executor) applyHeldPatch(ctx context.Context, h model.LiveHold, c assis
 		return assistpatch.Refuse("patch exceeds byte bound")
 	}
 	id := "patch-apply-" + sourcecontract.Digest(raw)
+	command, err := e.patchOperation(ctx, h, "apply", id)
+	if err != nil {
+		return err
+	}
 	out, diagnostic := &boundedOutput{limit: 4096}, &boundedOutput{limit: 4096}
-	err = e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "apply", id), In: bytes.NewReader(raw), Out: out, Err: diagnostic})
+	err = e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, In: bytes.NewReader(raw), Out: out, Err: diagnostic})
 	if holdRefusal(err) {
 		return err
 	}
 	f, _, ok := holdReply(diagnostic.body.Bytes())
 	matched := ok && f.Generation == h.Generation && f.OperationID == id
 	if matched && f.Type == "refused" {
-		return assistpatch.Refuse(f.Reason)
+		return appliedPatchRefusal(f.Reason)
 	}
 	if err != nil || !matched || f.Type != "exit" {
 		return e.appliedPatchResult(ctx, h, id)
 	}
 	return nil
+}
+
+func appliedPatchRefusal(reason string) error {
+	if reason == assistpatch.CaptureReason {
+		return assistpatch.CaptureUnavailable()
+	}
+	return assistpatch.Refuse(reason)
 }
 
 func (e *Executor) appliedPatchResult(ctx context.Context, h model.LiveHold, id string) error {

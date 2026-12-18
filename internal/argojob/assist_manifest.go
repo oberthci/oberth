@@ -2,7 +2,6 @@ package argojob
 
 import (
 	"context"
-	"strings"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
@@ -11,7 +10,10 @@ import (
 
 func (e *Executor) patchOperation(ctx context.Context, h model.LiveHold, op, id string) ([]string, error) {
 	command := holdOperation(h, op, id)
-	if op == "unseal" || op == "apply" || op == "capture-result" && strings.HasPrefix(id, "patch-apply-") {
+	// Apply and its lost-reply read carry the receipt too: the helper decides
+	// capture authority before any write, and a read without it would revoke it.
+	// Releasing a capture or reverting a refused patch needs no authority.
+	if op == "unseal" || op == "revert" {
 		return command, nil
 	}
 	digest := ""
