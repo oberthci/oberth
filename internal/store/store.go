@@ -209,7 +209,7 @@ func configuration(path string, o Options) (string, Options, error) {
 	}
 	// FULL still syncs every commit, including the metadata needed to recover
 	// it. Avoid flushing timestamps where the native VFS supports data sync.
-	_, err = sqlite.Fdatasync(true)
+	err = enableFdatasync()
 	if errors.Is(err, sqlite.ErrFdatasyncUnavailable) {
 		return path, o, nil
 	}
@@ -339,3 +339,12 @@ func (s *Store) purgeOperation(name string, operation func() error) error {
 	}
 	return s.purgeStep(name + ".after-commit")
 }
+
+// enableFdatasync selects fdatasync(2) for the whole process at the first
+// store open. The driver's switch is process-wide; later opens leave it as is.
+//
+//nolint:gochecknoglobals // One process-wide driver setting, selected once.
+var enableFdatasync = sync.OnceValue(func() error {
+	_, err := sqlite.Fdatasync(true)
+	return err
+})
