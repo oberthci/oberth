@@ -6,12 +6,14 @@ import (
 	"github.com/argoproj/argo-workflows/v4/workflow/common"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/argoproj/argo-workflows/v4/util/logging"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/tools/cache"
 	"k8s.io/client-go/tools/record"
 )
 
@@ -27,9 +29,14 @@ func TestOberthInstallerStatus(t *testing.T) {
 		c.eventRecorderManager = &testEventRecorderManager{eventRecorder: record.NewFakeRecorder(100)}
 	})
 	defer cancel()
+	running := podInformerDelivers(t, controller, corev1.PodRunning)
 	woc := newWorkflowOperationCtx(ctx, wf, controller)
 	woc.operate(ctx)
 	makePodsPhase(ctx, woc, corev1.PodRunning, pendingInstallerOutputs(ctx))
+	// makePodsPhase also writes the pod cache directly, but the informer may still deliver the
+	// earlier creation event, which puts the pod back to no phase (#2588). Events arrive in order:
+	// once the informer itself has delivered the Running pod, no older event can follow.
+	<-running
 	// Put the native client's actual task result in its informer without waiting on a watch.
 	results, err := controller.wfclientset.ArgoprojV1alpha1().WorkflowTaskResults(wf.Namespace).List(ctx, metav1.ListOptions{})
 	if err != nil || len(results.Items) != 1 {
@@ -51,6 +58,27 @@ func TestOberthInstallerStatus(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(os.Getenv("OBERTH_CONTROLLER_CASES"), "installer-status.json"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// podInformerDelivers closes the returned channel when the controller's pod informer
+// delivers a pod in phase. Direct cache writes do not notify handlers; only watch events do.
+func podInformerDelivers(t *testing.T, controller *WorkflowController, phase corev1.PodPhase) <-chan struct{} {
+	t.Helper()
+	delivered := make(chan struct{})
+	var once sync.Once
+	deliver := func(obj any) {
+		if pod, ok := obj.(*corev1.Pod); ok && pod.Status.Phase == phase {
+			once.Do(func() { close(delivered) })
+		}
+	}
+	_, err := controller.PodController.TestingPodInformer().AddEventHandler(cache.ResourceEventHandlerFuncs{
+		AddFunc:    deliver,
+		UpdateFunc: func(_, obj any) { deliver(obj) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return delivered
 }
 
 func normalizeInstallerStatus(wf *wfv1.Workflow) {
