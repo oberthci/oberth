@@ -17,20 +17,7 @@ func TestFirstListsAfterOpenTiming(t *testing.T) {
 	if os.Getenv("FIRSTLIST_TIMING") == "" {
 		t.Skip("opt-in first-read measurement")
 	}
-	t.Run("runs", func(t *testing.T) {
-		s, repos := sizedListCostFixture(t, 1240)
-		for _, limit := range []int{50, 100} {
-			t.Run(fmt.Sprint(limit), func(t *testing.T) {
-				measureFirstList(t, s, func(s *Store) {
-					rows, err := s.Runs(t.Context(), stateport.RunFilter{Limit: limit, Repositories: repos})
-					requireOK(t, err)
-					if len(rows) != limit {
-						t.Fatal("run count", len(rows), limit)
-					}
-				})
-			})
-		}
-	})
+	t.Run("runs", measureFirstRunLists)
 	for _, analyzed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("recent/analyzed=%t", analyzed), func(t *testing.T) {
 			s, repos := sizedListCostFixture(t, 1240)
@@ -64,6 +51,22 @@ func TestFirstListsAfterOpenTiming(t *testing.T) {
 			}
 		})
 	})
+}
+
+func measureFirstRunLists(t *testing.T) {
+	t.Helper()
+	s, repos := sizedListCostFixture(t, 1240)
+	for _, limit := range []int{50, 100} {
+		t.Run(fmt.Sprint(limit), func(t *testing.T) {
+			measureFirstList(t, s, func(s *Store) {
+				rows, err := s.Runs(t.Context(), stateport.RunFilter{Limit: limit, Repositories: repos})
+				requireOK(t, err)
+				if len(rows) != limit {
+					t.Fatal("run count", len(rows), limit)
+				}
+			})
+		})
+	}
 }
 
 func measureFirstList(t *testing.T, seed *Store, read func(*Store)) {
