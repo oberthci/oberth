@@ -26,7 +26,7 @@ func TestNativeFailureCauseRetainsFactsWithoutCredentials(t *testing.T) {
 		{errors.Join(context.DeadlineExceeded, errors.New(credential)), "operation deadline exceeded"},
 		{errors.New("the forge evidence was superseded; " + credential), "the forge evidence was superseded"},
 	} {
-		if got := NativeFailureCause(tc.cause); got != tc.want || strings.Contains(got, "SENTINEL") {
+		if got := (&UnavailableError{Cause: tc.cause}).NativeFailureCause(); got != tc.want || strings.Contains(got, "SENTINEL") {
 			t.Fatal("native diagnostic lost safe facts or copied credential material")
 		}
 	}

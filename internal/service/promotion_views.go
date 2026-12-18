@@ -38,11 +38,12 @@ func (s *Service) PreparePromoteRetry(ctx context.Context, c apicontract.Caller,
 	if p.Status != model.PromotionFailed && p.Status != model.PromotionInterrupted {
 		return nil, refuse(active)
 	}
-	d, err := s.decidePromotion(ctx, a, apicontract.PromoteArgs{Repo: p.Repo, SHA: p.SourceSHA})
+	options := promotionStart{reason: q.Reason, predecessor: p.ID}
+	d, err := s.decidePromotion(ctx, a, apicontract.PromoteArgs{Repo: p.Repo, SHA: p.SourceSHA}, options)
 	if err != nil {
 		return nil, err
 	}
-	options := promotionStart{id: s.c.NewID(), reason: q.Reason, predecessor: p.ID}
+	options.id = s.c.NewID()
 	return bounded(func(ctx context.Context) (apicontract.PromoteResult, error) { return s.startPromotion(ctx, d, options) }), nil
 }
 
@@ -58,10 +59,11 @@ func (s *Service) successor(ctx context.Context, id string) error {
 	if p.Successors >= 2 {
 		return s.endPromotion(ctx, p, stateport.PromotionUpdate{Status: model.PromotionFailed, Reason: reasonPromoteAgain})
 	}
-	d, err := s.decidePromotion(ctx, p.Caller, apicontract.PromoteArgs{Repo: p.Repo, SHA: p.SourceSHA})
+	options := promotionStart{reason: reasonPromoteMoved, predecessor: p.ID, successors: p.Successors + 1}
+	d, err := s.decidePromotion(ctx, p.Caller, apicontract.PromoteArgs{Repo: p.Repo, SHA: p.SourceSHA}, options)
 	var retest apicontract.PromoteResult
 	if err == nil {
-		retest, err = s.startPromotion(ctx, d, promotionStart{reason: reasonPromoteMoved, predecessor: p.ID, successors: p.Successors + 1})
+		retest, err = s.startPromotion(ctx, d, options)
 	}
 	if err != nil && !s.retestRunning(ctx, retest.ID) {
 		// The cause is also returned, so the server's log notes it.

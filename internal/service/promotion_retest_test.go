@@ -274,3 +274,29 @@ func requireRetestOutcome(t *testing.T, got apicontract.PromotionWaitResult, ret
 		t.Fatal("the retest's failure is not the outcome", got.Promotion)
 	}
 }
+
+func TestRetestGitFailureNamesExistingPromotionOutcome(t *testing.T) {
+	for _, stage := range []string{"policy read", "promotion preparation"} {
+		for _, side := range []string{"forge", "git"} {
+			t.Run(stage+"/"+side, func(t *testing.T) { checkRetestGitFailure(t, stage, side) })
+		}
+	}
+}
+
+func checkRetestGitFailure(t *testing.T, stage, side string) {
+	t.Helper()
+	f := setup(t)
+	first := movedPromotion(t, f)
+	failPromotionGit(f, stage, &gitport.UnavailableError{Op: side, Command: "ls-remote", Cause: errors.New("connection refused")})
+	if err := f.s.Deliver(t.Context(), "publication:"+first.ID); err == nil {
+		t.Fatal("retest failure was lost")
+	}
+	p, err := f.store.Promotion(t.Context(), first.ID)
+	want := map[string]string{
+		"forge": "Forge Git ls-remote failed; promotion failed. Safe to call promote again after the operator restores forge access.",
+		"git":   "Server Git ls-remote failed; promotion failed. Safe to call promote again; ask the operator to check the server Git cache if it fails again.",
+	}[side]
+	if err != nil || p.Status != model.PromotionFailed || p.Reason != "default branch moved; retest not started" || p.Detail != want || hasRetest(t, f, first.ID) {
+		t.Fatal("retest misreported predecessor outcome", p, err)
+	}
+}

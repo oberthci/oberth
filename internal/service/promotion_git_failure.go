@@ -21,17 +21,21 @@ func (s *Service) promotionContext(ctx context.Context, repo, sha, stage string)
 	return gitport.WithPromotionFailure(ctx, failure)
 }
 
-func (s *Service) promotionGitFailure(ctx context.Context, err error) error {
+func (s *Service) promotionGitFailure(ctx context.Context, err error, options promotionStart) error {
 	var outage *gitport.UnavailableError
 	if !errors.As(err, &outage) {
 		return err
 	}
 	facts := gitport.PromotionFailureFrom(ctx)
+	next := "Safe to call promote again"
+	if options.predecessor != "" && options.successors == 0 {
+		next = "Call promote retry for this ID"
+	}
 	label := "Server"
-	remedy := "Safe to call promote again; ask the operator to check the server Git cache if it fails again."
+	remedy := next + "; ask the operator to check the server Git cache if it fails again."
 	if outage.Op == "forge" {
 		label = "Forge"
-		remedy = "Safe to call promote again after the operator restores forge access."
+		remedy = next + " after the operator restores forge access."
 	}
 	facts.Report(outage)
 	code := publicerr.Unavailable
@@ -40,12 +44,36 @@ func (s *Service) promotionGitFailure(ctx context.Context, err error) error {
 		code = publicerr.Forbidden
 		failure = " denied the key"
 	}
-	problem := publicerr.New(code, label+" Git "+outage.Operation(facts.Stage)+failure+"; no promotion recorded.", remedy, nil)
+	reason := label + " Git " + outage.Operation(facts.Stage) + failure
+	if outage.Command == "" {
+		switch {
+		case errors.Is(outage.Cause, context.Canceled):
+			reason = "Git " + facts.Stage + " cancelled"
+			remedy = next + "; the server Git work may still be running."
+		case errors.Is(outage.Cause, context.DeadlineExceeded):
+			reason = "Git " + facts.Stage + " wait ended"
+			remedy = next + "; the server Git work may still be running."
+		}
+	}
+	problem := publicerr.New(code, reason+"; "+promotionFailureRecord(options), remedy, nil)
 	problem.Context = []string{"Repository: " + facts.Repository, "Source commit: " + facts.Source, "Step: " + facts.Stage}
+	if options.predecessor != "" {
+		problem.Context = append(problem.Context, "Existing promotion: "+options.predecessor)
+	}
 	if outage.DeniedKey != "" {
 		problem.Context = append(problem.Context, "Public key fingerprint: "+outage.DeniedKey)
 	}
 	return reportedPromotionFailure{problem}
+}
+
+func promotionFailureRecord(options promotionStart) string {
+	if options.predecessor == "" {
+		return "no promotion recorded."
+	}
+	if options.successors > 0 {
+		return "promotion failed."
+	}
+	return "promotion unchanged."
 }
 
 type reportedPromotionFailure struct{ problem *publicerr.Error }
