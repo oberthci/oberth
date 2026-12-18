@@ -3,7 +3,9 @@ package argojob
 import (
 	"context"
 	"errors"
+	"regexp"
 	"runtime"
+	"strings"
 	"testing"
 	"testing/synctest"
 )
@@ -22,15 +24,46 @@ func newTestQueueExecutor(t *testing.T, c Config) *Executor {
 	return e
 }
 
+var synctestBubble = regexp.MustCompile(`^goroutine \d+ \[[^\n]*, synctest bubble (\d+)[\] ]`)
+
+// bubbleGoroutines counts the live goroutines of the caller's synctest bubble.
+// runtime.NumGoroutine counts the whole process: finalizers and the helpers or
+// executors of other tests start and end at any time and are not this executor's (#2599).
+func bubbleGoroutines(t *testing.T) int {
+	t.Helper()
+	own := synctestBubble.FindStringSubmatch(goroutineStacks(false))
+	if own == nil {
+		t.Fatal("caller is not in a synctest bubble")
+	}
+	count := 0
+	for _, g := range strings.Split(goroutineStacks(true), "\n\n") {
+		if m := synctestBubble.FindStringSubmatch(g); m != nil && m[1] == own[1] {
+			count++
+		}
+	}
+	return count
+}
+
+func goroutineStacks(all bool) string {
+	buf := make([]byte, 1<<16)
+	for {
+		n := runtime.Stack(buf, all)
+		if n < len(buf) {
+			return string(buf[:n])
+		}
+		buf = make([]byte, 2*len(buf))
+	}
+}
+
 func TestExecutorCleanupReleasesQueueGoroutines(t *testing.T) {
 	for _, mode := range []string{"unused", "ran"} {
 		t.Run(mode, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				before := runtime.NumGoroutine()
+				before := bubbleGoroutines(t)
 				var e *Executor
 				t.Cleanup(func() {
 					synctest.Wait()
-					if got := runtime.NumGoroutine(); got != before {
+					if got := bubbleGoroutines(t); got != before {
 						e.queue.ShutDown()
 						e.collector.queue.ShutDown()
 						synctest.Wait()
@@ -39,7 +72,7 @@ func TestExecutorCleanupReleasesQueueGoroutines(t *testing.T) {
 				})
 				e = newTestExecutor(t, Config{})
 				synctest.Wait()
-				if got := runtime.NumGoroutine() - before; got != 2 {
+				if got := bubbleGoroutines(t) - before; got != 2 {
 					t.Fatalf("constructor queue goroutines = %d, want 2", got)
 				}
 				if mode == "ran" {
