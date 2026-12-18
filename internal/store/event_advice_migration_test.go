@@ -18,6 +18,8 @@ func TestEventAdviceMigrationPreservesFacts(t *testing.T) {
 		{"run.hold_ended", `{"run_id":"migration-run","node_id":"node-build","pod_uid":"pod-build","hold_generation":2,"first_command":"oberth run logs migration-run --step build","outcome":"resumed","participants":[]}`, `""`},
 		{"run.held", `{"first_command":{"name":"run_logs","arguments":{"id":"migration-run","step":"build"}}}`, `null`},
 		{"run.finished", `{"first_command":"invented authored value","next_command":"invented authored value"}`, `{"name":"run_get","arguments":{"id":"migration-run"}}`},
+		// v0.30.62 and v0.30.63 wrote an empty command on hold-end records.
+		{"run.hold_ended", `{"run_id":"migration-run","node_id":"node-build","pod_uid":"pod-build","hold_generation":2,"first_command":"","outcome":"resumed","participants":[]}`, `null`},
 	} {
 		_, err := db.ExecContext(t.Context(), `INSERT INTO events(repo,kind,dedupe,at,value) VALUES(?,?,?,'2026-11-16T12:00:00Z',json_object('kind',?,'run_id','migration-run','data',json(?),'next_command',json(?)))`, fixture.Repository.Canonical, row.kind, i, row.kind, row.data, row.next)
 		requireOK(t, err)
@@ -28,9 +30,13 @@ func TestEventAdviceMigrationPreservesFacts(t *testing.T) {
 	requireOK(t, err)
 	defer s.Close()
 	after := eventAdviceRows(t, s.readers)
-	for _, key := range []string{"0", "1"} {
+	for _, key := range []string{"0", "1", "4"} {
 		var want string
-		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT json_remove(?,'$.next_command','$.data.first_command')`, before[key]).Scan(&want))
+		paths := `SELECT json_remove(?,'$.next_command','$.data.first_command')`
+		if key == "4" {
+			paths = `SELECT json_remove(?,'$.data.first_command')`
+		}
+		requireOK(t, s.readers.QueryRowContext(t.Context(), paths, before[key]).Scan(&want))
 		if after[key] != want {
 			t.Fatal("migration changed historical facts", key)
 		}
@@ -43,7 +49,7 @@ func TestEventAdviceMigrationPreservesFacts(t *testing.T) {
 	assertMigrationRecords(t, s, fixture)
 	page, err := s.Events(t.Context(), stateport.EventFilter{Repositories: []string{fixture.Repository.Canonical}, Kinds: []model.EventKind{model.EventRunHeld, model.EventRunHoldEnded, model.EventRunFinished}, Limit: 100, InitialHistory: true})
 	requireOK(t, err)
-	if len(page.Events) < 4 {
+	if len(page.Events) < 5 {
 		t.Fatal("migrated events are unreadable")
 	}
 }

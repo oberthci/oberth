@@ -108,12 +108,7 @@ parallel dispatcher. Storage, credential handling and bootstrap remain with thei
 components.
 
 Tool calls require `{name, arguments, _meta}`. Metadata carries the per-request protocol
-version, client capabilities and `io.oberth/adviceFormat: "call"`; client identity is optional.
-The advice marker is required before dispatch; clients older than v0.30.66 receive a readable
-HTTP refusal naming that client floor and the matching-release upgrade remedy. No old command
-strings are decoded. Only recognized advice objects are projected; their arguments and durable
-event data remain opaque. A response-map inventory guards future call-shaped map values.
-Complete tool results have
+version and client capabilities; client identity is optional. Complete tool results have
 text `content`, object `structuredContent` on success and `isError`; protocol errors
 retain their JSON-RPC code and request ID.
 
@@ -358,3 +353,9 @@ one fix commit and an unassisted pushed run before exact-commit promotion.
 
 ### Push identity ownership
 **Delta:** The shared declarative `:push` class retains its existing repository/run reads and Git push. It additionally exposes exact `issue_get` and `issue_append` under the identity’s live claim, and `run_hold_list`, `run_hold_exec`, `run_resume`, `run_patch` only for its stored run actor, for default and explicit offers. Terminal API resume and hold abandon stay denied; agent/host/account labels grant no authority. MCP discovery, HTTP, CLI and Tasks share this declaration.
+
+### Structured advice projection
+
+No old command strings are decoded. Only recognized advice objects are projected;
+their arguments and durable event data remain opaque. A response-map inventory
+guards future call-shaped map values.

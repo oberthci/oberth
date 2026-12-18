@@ -12,8 +12,6 @@ import (
 
 const (
 	ProtocolVersion        = "2026-07-28"
-	AdviceFormatMeta       = "io.oberth/adviceFormat"
-	AdviceFormat           = "call"
 	ProtocolVersionMeta    = "io.modelcontextprotocol/protocolVersion"
 	LeaseSessionMeta       = "io.oberth/leaseSession"
 	ObserverMeta           = "io.oberth/observer"
@@ -42,7 +40,6 @@ type MCPParams struct {
 
 func ClientMetadata() map[string]json.RawMessage {
 	return map[string]json.RawMessage{
-		AdviceFormatMeta:       json.RawMessage(`"` + AdviceFormat + `"`),
 		ProtocolVersionMeta:    json.RawMessage(`"` + ProtocolVersion + `"`),
 		ClientInfoMeta:         json.RawMessage(`{"name":"oberth","version":"1"}`),
 		ClientCapabilitiesMeta: json.RawMessage(`{}`),
