@@ -110,7 +110,7 @@ func issuePage(set []model.Issue, q model.IssueFilter, now time.Time) stateport.
 	selected := []model.Issue{}
 	for _, v := range set {
 		v.View = v.WorkspaceView(now)
-		countIssue(&page.Counts, v)
+		countIssue(&page.Counts, v, now)
 		if v.State == model.IssueOpen && (v.Delivery == "merged" || v.Delivery == "released") {
 			page.Finished.Count++
 			if page.Finished.OldestAt == nil || v.UpdatedAt.Before(*page.Finished.OldestAt) {
@@ -160,10 +160,10 @@ func issueWorking(v model.Issue) bool {
 	return v.View == "working"
 }
 
-func countIssue(c *model.IssueCounts, v model.Issue) {
+func countIssue(c *model.IssueCounts, v model.Issue, now time.Time) {
 	c.CountIssue(v.View, v.Delivery, 1)
 	c.CountPriority(v.View, v.Priority, 1)
-	if issueWorking(v) && v.Lock != nil {
+	if issueWorking(v) && v.Lock != nil && v.Lock.Live(now) {
 		c.AddAgent(v.Lock.Session().AgentKey())
 	}
 }
@@ -184,21 +184,21 @@ func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueSco
 			continue
 		}
 		v.View = v.WorkspaceView(now)
-		countIssue(&out.Counts, v)
+		countIssue(&out.Counts, v, now)
 		if len(v.Milestones) == 0 {
-			countIssue(&out.Unassigned, v)
+			countIssue(&out.Unassigned, v, now)
 		}
-		m.countMilestoneProgress(out, v)
+		m.countMilestoneProgress(out, v, now)
 	}
 	out.PageMilestones(q)
 	return out
 }
 
-func (m *runMemory) countMilestoneProgress(out *model.IssueWorkspace, v model.Issue) {
+func (m *runMemory) countMilestoneProgress(out *model.IssueWorkspace, v model.Issue, now time.Time) {
 	for i := range out.Milestones {
 		row := &out.Milestones[i]
 		if row.Counts != nil && m.inMilestone(v, row.ID) {
-			countIssue(row.Counts, v)
+			countIssue(row.Counts, v, now)
 			if v.State == model.IssueClosed {
 				row.ObserveClosedAt(v.ClosedAt)
 			}

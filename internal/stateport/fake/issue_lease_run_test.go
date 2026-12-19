@@ -39,6 +39,19 @@ func TestIssueLockShowsOnlyACoveringRun(t *testing.T) {
 	requireLockRun(t, lock(1, "lane"), model.IssueLock{RunLive: true, RunID: "covering", Agent: "lane"}, "covering run not shown")
 	requireLockRun(t, lock(2, "lane"), model.IssueLock{RunLive: true, Agent: "lane"}, "unrelated run of the session shown on its lock")
 	requireLockRun(t, lock(3, "helper-a"), model.IssueLock{Agent: "helper-a"}, "label lost or another label's run attached")
+
+	now = now.Add(model.IssueLeaseDuration)
+	f.SeedRun(stateport.Run{
+		RunSummary: stepmodel.RunSummary{ID: "other-run", Repo: repo, Ref: "refs/heads/fix/3-work", CreatedAt: now, Status: stepmodel.RunRunning},
+		Origin:     model.RunOrigin{RunCause: model.RunCause{Actor: "other", Trigger: model.TriggerBranch}},
+	})
+	page, err := f.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Workspace: true, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Counts.Working != 3 || len(page.LeaseAgents) != 1 || page.Counts.Agents != 1 || page.Workspace.Counts.Agents != 1 || page.Workspace.Unassigned.Agents != 1 {
+		t.Fatalf("another actor's run counted an expired holder: %+v, workspace %+v", page.Counts, page.Workspace)
+	}
 }
 
 func requireLockRun(t *testing.T, lock, want model.IssueLock, why string) {
