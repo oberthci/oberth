@@ -313,6 +313,46 @@ func TestUpstreamRetryLeavesTheOtherHoldPaused(t *testing.T) {
 	}
 }
 
+// A "go on without a fix" release (#2618 S2) takes its step out of the pause
+// before the release: the released step then ends only itself, the run goes on
+// as it would without a pause, and the step never pauses the run again.
+func TestGoOnReleaseLetsThePausedRunGoOn(t *testing.T) {
+	f := newPauseFixture(t, true)
+	f.pass(t, heldHold(1))
+	f.requirePaused(t, `["held"]`)
+	if err := f.e.markGoOn(t.Context(), "paused-run", f.native.w.DeepCopy(), "held"); err != nil {
+		t.Fatal(err)
+	}
+	f.native.w.ResourceVersion += "1"
+	w := f.native.w
+	if suspended(w) || w.Annotations[holdPauseAnnotation] != "" || w.Annotations[holdGoOnAnnotation] != `["held"]` {
+		t.Fatal("go on left the run paused", w.Spec.Suspend, w.Annotations)
+	}
+	f.pass(t, heldHold(1))
+	if suspended(f.native.w) || f.native.w.Annotations[holdPauseAnnotation] != "" {
+		t.Fatal("a go-on step paused the run again", f.native.w.Annotations)
+	}
+	f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: 1, Reason: "hold released"})
+	f.node("sibling", wf.NodeSucceeded, nil)
+	f.pass(t)
+	if f.native.w.Spec.Shutdown != "" || f.native.w.Annotations[holdEndAnnotation] != "" {
+		t.Fatal("a go-on release ended the run", f.native.w.Spec.Shutdown, f.native.w.Annotations)
+	}
+}
+
+// With two paused holds, going on with one keeps the pause for the other.
+func TestGoOnKeepsTheOtherHoldPaused(t *testing.T) {
+	f := newPauseFixture(t, true)
+	sibling := heldHold(1)
+	sibling.Step, sibling.NodeID, sibling.PodUID, sibling.PodName = "sibling", "sibling", "pod-sibling", "paused-sibling"
+	f.pass(t, heldHold(1), sibling)
+	f.requirePaused(t, `["held","sibling"]`)
+	if err := f.e.markGoOn(t.Context(), "paused-run", f.native.w.DeepCopy(), "held"); err != nil {
+		t.Fatal(err)
+	}
+	f.requirePaused(t, `["sibling"]`)
+}
+
 // A user's stop saved before the hold ends wins: the observer writes no hold
 // end, so the user's own stop ends the run as cancelled.
 func TestSavedUserStopKeepsTheRunCancelled(t *testing.T) {

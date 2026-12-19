@@ -288,9 +288,11 @@ func relabel(w *wf.Workflow, runID, commit string) {
 	// Attempts and assistance cycles belong to the predecessor run. Its durable
 	// receipts retain that history; the successor starts its own cycle namespace.
 	delete(w.Annotations, upstreamAttemptsAnnotation)
-	// So is the hold pause and how it ended; Argo's retry already cleared the stop.
+	// So are the hold pause, its go-on marks and how it ended; the resume write
+	// removes the live stop.
 	delete(w.Annotations, holdPauseAnnotation)
 	delete(w.Annotations, holdEndAnnotation)
+	delete(w.Annotations, holdGoOnAnnotation)
 	w.Labels[nativebinding.RunLabel] = runID
 	w.Labels[nativebinding.CommitLabel] = commit
 	w.Annotations[nativebinding.RunIDAnnotation] = runID

@@ -74,6 +74,9 @@ type HoldExec interface {
 	Resume(context.Context, stateport.Run, model.LiveHold, HoldResumption) error
 	List(context.Context, stateport.Run) ([]model.LiveHold, error)
 	Abandon(context.Context, stateport.Run, model.LiveHold) error
+	// GoOn lets the run go on without this held step's fix: its release then
+	// neither pauses nor ends the run (#2618).
+	GoOn(context.Context, stateport.Run, model.LiveHold) error
 	Exec(context.Context, stateport.Run, model.LiveHold, HoldInspection) (apicontract.ExecResult, error)
 }
 

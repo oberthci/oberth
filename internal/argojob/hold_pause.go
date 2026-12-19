@@ -58,7 +58,7 @@ func (e *Executor) steerHoldPause(ctx context.Context, t *tracking, w *wf.Workfl
 		return nil // an unread graph decides nothing
 	}
 	paused := pausedNodes(w.Annotations)
-	added, err := e.newPausedHolds(ctx, t, paused, seen.holds)
+	added, err := e.newPausedHolds(ctx, t, paused, notGoingOn(seen.holds, w.Annotations))
 	if err != nil {
 		return err
 	}
@@ -97,6 +97,12 @@ func (e *Executor) newPausedHolds(ctx context.Context, t *tracking, paused []str
 		}
 	}
 	return added, nil
+}
+
+// notGoingOn drops holds released to go on without a fix: they never pause again.
+func notGoingOn(holds []model.LiveHold, annotations map[string]string) []model.LiveHold {
+	goOn := nodeList(annotations, holdGoOnAnnotation)
+	return slices.DeleteFunc(slices.Clone(holds), func(h model.LiveHold) bool { return slices.Contains(goOn, h.NodeID) })
 }
 
 // holdListened asks once per held Pod. The observer asks before it reports the
@@ -200,7 +206,13 @@ func holdEnd(w *wf.Workflow, n wf.NodeStatus) string {
 }
 
 func pausedNodes(annotations map[string]string) []string {
-	raw, ok := annotations[holdPauseAnnotation]
+	return nodeList(annotations, holdPauseAnnotation)
+}
+
+// nodeList reads a JSON list of node ids kept in an annotation: nil when
+// absent, empty when unreadable or over the cap.
+func nodeList(annotations map[string]string, key string) []string {
+	raw, ok := annotations[key]
 	if !ok {
 		return nil
 	}

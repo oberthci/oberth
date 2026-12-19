@@ -24,6 +24,7 @@ type holdRequest struct {
 	run                stateport.Run
 	step, reason, kind string
 	category           string
+	goOn               bool
 	argv               []string
 	timeoutS           int
 	execID             string
@@ -327,7 +328,7 @@ func (s *Service) PrepareRunHoldRelease(ctx context.Context, c apicontract.Calle
 		return nil, err
 	}
 	switch q.Category {
-	case "outside-container", "logs", "refused", "deadline", "guidance", "infra", "other":
+	case "outside-container", "logs", "refused", "deadline", "guidance", "infra", "other", "go-on":
 	default:
 		return nil, bad("category")
 	}
@@ -335,14 +336,20 @@ func (s *Service) PrepareRunHoldRelease(ctx context.Context, c apicontract.Calle
 		return nil, bad("reason")
 	}
 	r.step, r.reason, r.kind = q.Step, q.Reason, "abandon"
-	r.category = q.Category
+	r.category, r.goOn = q.Category, q.Category == "go-on"
 	return bounded(func(ctx context.Context) (apicontract.Receipt, error) {
 		ctx = holdCallerContext(ctx, c)
 		lease, err := s.holdAction(ctx, r)
 		if err != nil {
 			return apicontract.Receipt{}, err
 		}
-		err = s.c.Holds.Abandon(ctx, lease.run, lease.hold)
+		// Go on first: the release then ends the step, not the run (#2618).
+		if r.goOn {
+			err = s.c.Holds.GoOn(ctx, lease.run, lease.hold)
+		}
+		if err == nil {
+			err = s.c.Holds.Abandon(ctx, lease.run, lease.hold)
+		}
 		if err == nil {
 			err = s.acknowledgeHoldRelease(ctx, r, lease)
 		}

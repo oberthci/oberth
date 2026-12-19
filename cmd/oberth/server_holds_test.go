@@ -61,6 +61,11 @@ func (p *holdNativeProbe) Abandon(_ context.Context, b nativebinding.RunBinding,
 	p.effects++
 	return p.nativeErr
 }
+func (p *holdNativeProbe) HoldGoOn(_ context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
+	p.check(b, h)
+	p.effects++
+	return p.nativeErr
+}
 func (p *holdNativeProbe) HoldExec(_ context.Context, q argojob.HoldExecRequest) (argojob.ExecResult, error) {
 	p.check(q.Binding, q.Hold)
 	p.effects++

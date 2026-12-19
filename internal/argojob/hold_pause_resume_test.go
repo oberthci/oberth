@@ -14,10 +14,11 @@ func TestPushResumeOfAHoldEndedRunClearsTheStop(t *testing.T) {
 	in := resumeFixture(t, resumeDAG)
 	in.Workflow.Spec.Shutdown = wf.ShutdownStrategyStop
 	in.Workflow.Annotations["oberth.ci/hold-end"] = "hold released"
+	in.Workflow.Annotations["oberth.ci/hold-go-on"] = `["other"]`
 	s, in, native, pods := resumeRecoveryFixtureOf(t, in)
 	compositionOK(t, newTestExecutor(t, resumeRecoveryConfig(s, native, pods)).ApplyResume(t.Context(), in.RunID))
 	w := native.Object
-	if w.Spec.Shutdown != "" || w.Annotations["oberth.ci/hold-end"] != "" {
+	if w.Spec.Shutdown != "" || w.Annotations["oberth.ci/hold-end"] != "" || w.Annotations["oberth.ci/hold-go-on"] != "" {
 		t.Fatal("the hold's stop outlived the resume", w.Spec.Shutdown, w.Annotations)
 	}
 }
