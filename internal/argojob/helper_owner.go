@@ -44,6 +44,7 @@ type holdOwner struct {
 	originalExit    int
 	outcome         string
 	endReason       string
+	goOn            bool
 	children        map[int]*inspection
 	runtime         holdRuntime
 	config          holdConfig

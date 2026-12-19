@@ -313,44 +313,75 @@ func TestUpstreamRetryLeavesTheOtherHoldPaused(t *testing.T) {
 	}
 }
 
-// A "go on without a fix" release (#2618 S2) takes its step out of the pause
-// before the release: the released step then ends only itself, the run goes on
-// as it would without a pause, and the step never pauses the run again.
+// Only the matching release can lift the pause. A failed dispatch, a
+// different release or an expired hold cannot spend an earlier go-on choice.
 func TestGoOnReleaseLetsThePausedRunGoOn(t *testing.T) {
-	f := newPauseFixture(t, true)
-	f.pass(t, heldHold(1))
-	f.requirePaused(t, `[{"node":"held","uid":"pod-held"}]`)
-	if err := f.e.markGoOn(t.Context(), "paused-run", f.native.w.DeepCopy(), "held"); err != nil {
-		t.Fatal(err)
-	}
-	f.native.w.ResourceVersion += "1"
-	w := f.native.w
-	if suspended(w) || w.Annotations[holdPauseAnnotation] != "" || w.Annotations[holdGoOnAnnotation] != `["held"]` {
-		t.Fatal("go on left the run paused", w.Spec.Suspend, w.Annotations)
-	}
-	f.pass(t, heldHold(1))
-	if suspended(f.native.w) || f.native.w.Annotations[holdPauseAnnotation] != "" {
-		t.Fatal("a go-on step paused the run again", f.native.w.Annotations)
-	}
-	f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: 1, Reason: "hold released"})
-	f.node("sibling", wf.NodeSucceeded, nil)
-	f.pass(t)
-	if f.native.w.Spec.Shutdown != "" || f.native.w.Annotations[holdEndAnnotation] != "" {
-		t.Fatal("a go-on release ended the run", f.native.w.Spec.Shutdown, f.native.w.Annotations)
+	for _, tc := range []struct {
+		release    bool
+		generation int64
+		want       string
+	}{
+		{true, 1, ""},
+		{false, 1, reasonHoldReleased},
+		{true, 2, reasonHoldReleased},
+	} {
+		f := newPauseFixture(t, true)
+		f.pass(t, heldHold(1))
+		if err := f.e.markGoOn(t.Context(), f.native.w.DeepCopy(), heldHold(1)); err != nil {
+			t.Fatal(err)
+		}
+		f.pass(t, heldHold(1))
+		f.requirePaused(t, `[{"node":"held","uid":"pod-held"}]`)
+		f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: tc.generation, Reason: reasonHoldReleased, GoOn: tc.release})
+		f.node("sibling", wf.NodeSucceeded, nil)
+		f.pass(t)
+		w := f.native.w
+		if tc.want != "" {
+			f.requireEnded(t, tc.want)
+		} else if suspended(w) || w.Spec.Shutdown != "" || w.Annotations[holdEndAnnotation] != "" {
+			t.Fatal("matching go-on release did not continue", w.Annotations)
+		}
 	}
 }
 
-// With two paused holds, going on with one keeps the pause for the other.
 func TestGoOnKeepsTheOtherHoldPaused(t *testing.T) {
 	f := newPauseFixture(t, true)
 	sibling := heldHold(1)
 	sibling.Step, sibling.NodeID, sibling.PodUID, sibling.PodName = "sibling", "sibling", "pod-sibling", "paused-sibling"
 	f.pass(t, heldHold(1), sibling)
-	f.requirePaused(t, `[{"node":"held","uid":"pod-held"},{"node":"sibling","uid":"pod-sibling"}]`)
-	if err := f.e.markGoOn(t.Context(), "paused-run", f.native.w.DeepCopy(), "held"); err != nil {
+	if err := f.e.markGoOn(t.Context(), f.native.w.DeepCopy(), heldHold(1)); err != nil {
 		t.Fatal(err)
 	}
-	f.requirePaused(t, `[{"node":"sibling","uid":"pod-sibling"}]`)
+	f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: 1, Reason: reasonHoldReleased, GoOn: true})
+	f.pass(t, sibling)
+	if !suspended(f.native.w) {
+		t.Fatal("another hold still needs the pause")
+	}
+	f.node("sibling", wf.NodeSucceeded, nil)
+	f.pass(t)
+	if suspended(f.native.w) || f.native.w.Spec.Shutdown != "" {
+		t.Fatal("other hold passed but run did not continue")
+	}
+}
+
+func TestGoOnNeedsBothTheServerChoiceAndHelperRelease(t *testing.T) {
+	for _, op := range []string{"abandon", goOnOperation} {
+		o, _ := noticeOwner(t, 1800, 300)
+		_, frame, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, Op: "release", OperationID: op})
+		o.mu.Lock()
+		r := o.terminalResultLocked()
+		o.mu.Unlock()
+		if frame.Type != "closed" || r.GoOn != (op == goOnOperation) || r.Reason != reasonHoldReleased {
+			t.Fatal("wrong helper receipt", frame, r)
+		}
+		f := newPauseFixture(t, true)
+		f.pass(t, heldHold(1))
+		r.PodUID = "pod-held"
+		f.node("held", wf.NodeFailed, &r)
+		f.node("sibling", wf.NodeSucceeded, nil)
+		f.pass(t)
+		f.requireEnded(t, reasonHoldReleased)
+	}
 }
 
 // A user's stop saved before the hold ends wins: the observer writes no hold

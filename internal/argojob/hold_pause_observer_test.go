@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
 	core "k8s.io/api/core/v1"
@@ -115,5 +116,25 @@ func TestObserverCountsBothHoldsBeforeWakingWaiter(t *testing.T) {
 	compositionOK(t, json.Unmarshal([]byte(w.Annotations["oberth.ci/hold-pause"]), &paused))
 	if notices != 2 || listener.asks != 1 || len(paused) != 2 || paused[0].UID == paused[1].UID || paused[0].Node == paused[1].Node {
 		t.Fatal("wanted one wait covering both held Pods", notices, listener.asks, paused)
+	}
+}
+
+func TestGoOnDispatchFailureDoesNotLiftPause(t *testing.T) {
+	f := liveResume(t)
+	workflows := f.config.Workflows.(*fake.Workflows)
+	workflows.Object.Spec.Suspend = new(true)
+	workflows.Object.Annotations["oberth.ci/hold-pause"] = `[{"node":"held","uid":"pod-held"}]`
+	calls := 0
+	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+		calls++
+		if q.Command[1] != "release" || q.Command[len(q.Command)-1] != "go-on" || workflows.Object.Annotations["oberth.ci/hold-go-on"] == "" {
+			t.Fatal("choice missing before release", q.Command)
+		}
+		return context.DeadlineExceeded
+	}
+	err := newTestExecutor(t, f.config).HoldGoOn(t.Context(), f.request.Binding, f.request.Hold)
+	w := workflows.Object
+	if err == nil || calls != 1 || w.Spec.Suspend == nil || !*w.Spec.Suspend || w.Annotations["oberth.ci/hold-pause"] == "" {
+		t.Fatal("failed dispatch changed the pause", err, calls, w.Spec.Suspend)
 	}
 }

@@ -11,18 +11,16 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// A release with category go-on (#2618 S2) marks the step "go on" before it
-// releases it, so the paused run goes on instead of ending; the hold end
-// records the category. Any other category never marks the step.
-func TestGoOnReleaseMarksTheStepBeforeTheRelease(t *testing.T) {
+// Both categories release once and record the choice on the hold end.
+func TestGoOnReleaseUsesOneReleaseAndRecordsTheChoice(t *testing.T) {
 	for _, category := range []string{"infra", "go-on"} {
 		f := heldFixture(t)
 		var order []string
-		f.holds.GoOnFunc = func(context.Context, stateport.Run, model.LiveHold) error {
-			order = append(order, "go on")
-			return nil
-		}
 		stop := f.holds.Stop
+		f.holds.GoOnFunc = func(ctx context.Context, r stateport.Run, h model.LiveHold) error {
+			order = append(order, "go on")
+			return stop(ctx, r, h)
+		}
 		f.holds.Stop = func(ctx context.Context, r stateport.Run, h model.LiveHold) error {
 			order = append(order, "release")
 			return stop(ctx, r, h)
@@ -33,7 +31,7 @@ func TestGoOnReleaseMarksTheStepBeforeTheRelease(t *testing.T) {
 		}
 		want := []string{"release"}
 		if category == "go-on" {
-			want = []string{"go on", "release"}
+			want = []string{"go on"}
 		}
 		if !slices.Equal(order, want) {
 			t.Fatal("category", category, "calls", order)

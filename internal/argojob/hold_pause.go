@@ -57,7 +57,7 @@ func (e *Executor) steerHoldPause(ctx context.Context, t *tracking, w *wf.Workfl
 		return nil // an unread graph decides nothing
 	}
 	paused := pausedNodes(w.Annotations)
-	added, err := e.newPausedHolds(ctx, t, paused, notGoingOn(seen.holds, w.Annotations))
+	added, err := e.newPausedHolds(ctx, t, paused, seen.holds)
 	if err != nil {
 		return err
 	}
@@ -130,12 +130,6 @@ func (e *Executor) rememberListener(ctx context.Context, t *tracking, key paused
 	return listening, nil
 }
 
-// notGoingOn drops holds released to go on without a fix: they never pause again.
-func notGoingOn(holds []model.LiveHold, annotations map[string]string) []model.LiveHold {
-	goOn := nodeList[string](annotations, holdGoOnAnnotation)
-	return slices.DeleteFunc(slices.Clone(holds), func(h model.LiveHold) bool { return slices.Contains(goOn, h.NodeID) })
-}
-
 // pauseOutcome keeps the pause while a paused node runs (held, rerunning or
 // held again after a failed resume). A failed paused node ends the run once no
 // other step runs, a started Pod that still pulls or initialises included;
@@ -201,6 +195,9 @@ func holdEnd(w *wf.Workflow, n wf.NodeStatus, uid string) string {
 	}
 	switch {
 	case r.Reason == reasonHoldReleased:
+		if goOnReleased(w, n.ID, r) {
+			return ""
+		}
 		return reasonHoldReleased
 	case r.Outcome == "expired":
 		return reasonHoldExpired

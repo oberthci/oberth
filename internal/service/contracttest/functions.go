@@ -102,7 +102,7 @@ type HoldExecFuncs struct {
 	ListFunc    func(context.Context, stateport.Run) ([]model.LiveHold, error)
 	AbandonFunc func(context.Context, stateport.Run, model.LiveHold) error
 	GoOnFunc    func(context.Context, stateport.Run, model.LiveHold) error
-	ExecFunc   func(context.Context, stateport.Run, model.LiveHold, service.HoldInspection) (apicontract.ExecResult, error)
+	ExecFunc    func(context.Context, stateport.Run, model.LiveHold, service.HoldInspection) (apicontract.ExecResult, error)
 }
 
 func (p HoldExecFuncs) Patch(ctx context.Context, r stateport.Run, q apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
@@ -118,7 +118,7 @@ func (p HoldExecFuncs) GoOn(ctx context.Context, r stateport.Run, h model.LiveHo
 	if p.GoOnFunc != nil {
 		return p.GoOnFunc(ctx, r, h)
 	}
-	return nil
+	return p.Abandon(ctx, r, h)
 }
 func (p HoldExecFuncs) Exec(ctx context.Context, r stateport.Run, h model.LiveHold, q service.HoldInspection) (apicontract.ExecResult, error) {
 	return p.ExecFunc(ctx, r, h, q)

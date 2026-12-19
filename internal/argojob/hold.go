@@ -246,7 +246,11 @@ func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h mo
 	if err := e.verifyHold(ctx, b, h); err != nil {
 		return err
 	}
-	result, err := e.relayHold(ctx, h, ExecRequest{Command: holdOperation(h, "release", "abandon")}, DefaultExecOutput)
+	return e.releaseHold(ctx, h, "abandon")
+}
+
+func (e *Executor) releaseHold(ctx context.Context, h model.LiveHold, operation string) error {
+	result, err := e.relayHold(ctx, h, ExecRequest{Command: holdOperation(h, "release", operation)}, DefaultExecOutput)
 	if err != nil {
 		return err
 	}

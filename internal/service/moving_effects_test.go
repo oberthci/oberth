@@ -64,7 +64,7 @@ func (f *testHolds) GoOn(ctx context.Context, r stateport.Run, h model.LiveHold)
 	if f.GoOnFunc != nil {
 		return f.GoOnFunc(ctx, r, h)
 	}
-	return nil
+	return f.Abandon(ctx, r, h)
 }
 func (f *testHolds) Exec(ctx context.Context, r stateport.Run, h model.LiveHold, q service.HoldInspection) (apicontract.ExecResult, error) {
 	if f.Preflight != nil {

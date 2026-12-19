@@ -215,6 +215,7 @@ func (o *holdOwner) releaseLocked(r holdRequest) holdFrame {
 	}
 	if o.endReason == "" {
 		o.endReason = "hold released"
+		o.goOn = r.OperationID == goOnOperation
 	}
 	o.closed = true
 	o.stopLocked()

@@ -14,7 +14,7 @@ func TestPushResumeOfAHoldEndedRunClearsTheStop(t *testing.T) {
 	in := resumeFixture(t, resumeDAG)
 	in.Workflow.Spec.Shutdown = wf.ShutdownStrategyStop
 	in.Workflow.Annotations["oberth.ci/hold-end"] = "hold released"
-	in.Workflow.Annotations["oberth.ci/hold-go-on"] = `["other"]`
+	in.Workflow.Annotations["oberth.ci/hold-go-on"] = `[{"node":"other","uid":"pod-other","generation":1}]`
 	s, in, native, pods := resumeRecoveryFixtureOf(t, in)
 	compositionOK(t, newTestExecutor(t, resumeRecoveryConfig(s, native, pods)).ApplyResume(t.Context(), in.RunID))
 	w := native.Object

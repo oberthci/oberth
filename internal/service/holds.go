@@ -343,11 +343,9 @@ func (s *Service) PrepareRunHoldRelease(ctx context.Context, c apicontract.Calle
 		if err != nil {
 			return apicontract.Receipt{}, err
 		}
-		// Go on first: the release then ends the step, not the run (#2618).
 		if r.goOn {
 			err = s.c.Holds.GoOn(ctx, lease.run, lease.hold)
-		}
-		if err == nil {
+		} else {
 			err = s.c.Holds.Abandon(ctx, lease.run, lease.hold)
 		}
 		if err == nil {
