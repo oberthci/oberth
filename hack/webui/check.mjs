@@ -58,6 +58,7 @@ import {oneLineRows,assertWorkspaceReads} from './one-line-rows.mjs';
 import {browserLanes,browserLaneSelection,assertBrowserLaneCoverage} from './suite-lanes.mjs';
 import {designPass} from './design-pass.mjs';
 import {stableHeader} from './stable-header.mjs';
+import {busyThreadPool} from './busy-thread-pool.mjs';
 import {holdRelease} from './hold-release.mjs';
 import {milestoneView} from './milestone-view.mjs';
 import {milestonePicker} from './milestone-picker.mjs';
@@ -154,6 +155,7 @@ try {
   'agents-list',
   'agents-list-status',
   'assisted-steps',
+  'busy-thread-pool',
   'captures',
   'design-pass',
   'event-reads',
@@ -253,6 +255,7 @@ try {
  if(!only||only==='status-pills'){step('equal status pills');result.statusPills=await checked("statusPills", client=>statusPills(client));}
  if(!only||only==='design-pass')result.designPass=await checked('designPass',client=>designPass(client));
  if(!only||only==='stable-header'){step('stable header and summary disclosures');result.stableHeader=await checked("stableHeader", client=>stableHeader(client));}
+ if(!only||only==='busy-thread-pool'){step('page load with a busy thread pool');result.busyThreadPool=await checked("busyThreadPool", client=>busyThreadPool(client));}
  if(!only||only==='upgrade')result.upgrade=await checked("upgrade", client=>upgrade(client));
  if(!only||only==='event-reads')result.eventReads=await checked("eventReads", client=>eventReads(client));
  if(!only||only==='live-events')result.liveEvents=await checked("liveEvents", client=>liveEvents(client));

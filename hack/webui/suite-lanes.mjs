@@ -8,6 +8,7 @@ export const browserLanes = [
  {name:'assistedSteps', seconds:20.46, calls:1},
  {name:'behavior', seconds:30.2, calls:1},
  {name:'busy', seconds:10.55, calls:1, fullOnly:true},
+ {name:'busyThreadPool', seconds:0.06, calls:1},
  {name:'captures', seconds:9.06, calls:1, fullOnly:true},
  {name:'eventReads', seconds:11.84, calls:1},
  {name:'heldLog', seconds:23.91, calls:1},

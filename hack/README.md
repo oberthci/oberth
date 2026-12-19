@@ -238,8 +238,8 @@ report outside this repository.
 including burst bounds, action races, browser lifecycle, authentication and
 all twelve visual captures. It uses the test-only example server on an
 allocated loopback port; the product binary has no fixture mode or new
-runtime dependency. The checker uses the installed script runtime's built-in
-WebSocket support. Set `OBERTH_UI_ARTIFACTS` to choose the output directory.
+runtime dependency. The checker drives the browser over its DevTools pipe
+(`--remote-debugging-pipe`). Set `OBERTH_UI_ARTIFACTS` to choose the output directory.
 
 `make check` includes this target's checker. On hosts or merge-gate VMs
 without `chromium` on PATH it prints `ui-browser: SKIPPED` with the reason.
