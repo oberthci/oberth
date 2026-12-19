@@ -258,3 +258,37 @@ func TestHoldStopRetainsCollectedAttemptEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestHoldCleanupNestedFailureKeepsBothDAGBoundaries(t *testing.T) {
+	f := newPauseFixture(t, true)
+	w := f.native.w
+	outer := w.Spec.Templates[0].DAG
+	outer.Tasks[0] = wf.DAGTask{Name: "stage", Template: "stage"}
+	outer.Tasks = append(outer.Tasks, wf.DAGTask{Name: "release", Template: "leaf", Depends: "stage.Failed"})
+	w.Spec.Templates = append(w.Spec.Templates, wf.Template{Name: "stage", DAG: &wf.DAGTemplate{Tasks: []wf.DAGTask{
+		{Name: "held", Template: "leaf"}, {Name: "collect", Template: "leaf", Depends: "held.Failed"}, {Name: "other", Template: "leaf"},
+	}}})
+	root := w.Status.Nodes[w.Name]
+	root.Children = []string{"stage", "sibling"}
+	w.Status.Nodes[root.ID] = root
+	w.Status.Nodes["stage"] = wf.NodeStatus{ID: "stage", Type: wf.NodeTypeDAG, Name: w.Name + ".stage", TemplateName: "stage", BoundaryID: w.Name, Children: []string{"held"}, Phase: wf.NodeRunning}
+	n := w.Status.Nodes["held"]
+	n.Name, n.BoundaryID = w.Name+".stage.held", "stage"
+	w.Status.Nodes[n.ID] = n
+	sealed := w.DeepCopy()
+	f.pass(t, heldHold(1))
+	f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: 1, Reason: reasonHoldReleased})
+	f.node("sibling", wf.NodeSucceeded, nil)
+	f.pass(t)
+	w = f.native.w
+	if w.Spec.Shutdown != "" || w.Spec.Templates[0].DAG.Target != "stage release" || w.Spec.Templates[2].DAG.Target != "held collect" {
+		t.Fatal("lost cleanup or widened an unrelated branch", w.Spec.Shutdown, w.Spec.Templates[0].DAG.Target, w.Spec.Templates[2].DAG.Target)
+	}
+	f.node("stage", wf.NodeFailed, nil)
+	if err := sameLiveSpec(sealed, w); err != nil {
+		t.Fatal(err)
+	}
+	if changes := resumeHoldChanges(w, withoutHoldPause(sealed, w)); len(changes) != 2 {
+		t.Fatal("resume lost a DAG", changes)
+	}
+}

@@ -2,24 +2,30 @@ package argojob
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 )
 
 // Argo Stop admits exit handlers but also blocks authored failure dependencies.
-// For an entry DAG, narrow its native targets in the same write as the lift.
+// Narrow native DAG targets along the failure path in the same write as the lift.
 // Argo still evaluates every depends/when expression, retry and exit handler.
 // Including the failed task itself keeps the DAG failed even if cleanup passes.
 const holdCleanupAnnotation = "oberth.ci/hold-cleanup"
 
 func holdStopChanges(w *wf.Workflow, annotations map[string]string) []map[string]any {
-	i, target := cleanupTarget(w, w, pausedNodes(w.Annotations))
-	if target == "" {
+	targets := cleanupTargets(w, w, pausedNodes(w.Annotations))
+	if len(targets) == 0 {
 		return []map[string]any{{"op": "add", "path": "/spec/shutdown", "value": wf.ShutdownStrategyStop}}
 	}
 	annotations[holdCleanupAnnotation] = w.Annotations[holdPauseAnnotation]
-	return []map[string]any{{"op": "add", "path": targetPath(i), "value": target}}
+	var changes []map[string]any
+	for _, i := range slices.Sorted(maps.Keys(targets)) {
+		changes = append(changes, map[string]any{"op": "add", "path": targetPath(i), "value": targets[i]})
+	}
+	return changes
 }
 
 func targetPath(i int) string {
@@ -33,47 +39,81 @@ func restoreCleanupTarget(sealed, live *wf.Workflow) {
 	if len(holds) == 0 {
 		return
 	}
-	i, target := cleanupTarget(sealed, live, holds)
-	if target == "" || i >= len(live.Spec.Templates) {
-		return
-	}
-	if dag := live.Spec.Templates[i].DAG; dag != nil && dag.Target == target {
-		dag.Target = sealed.Spec.Templates[i].DAG.Target
+	for i, target := range cleanupTargets(sealed, live, holds) {
+		if i >= len(live.Spec.Templates) {
+			return
+		}
+		if dag := live.Spec.Templates[i].DAG; dag != nil && dag.Target == target {
+			dag.Target = sealed.Spec.Templates[i].DAG.Target
+		}
 	}
 }
 
-func cleanupTarget(source, live *wf.Workflow, holds []pausedHold) (int, string) {
-	for i := range source.Spec.Templates {
-		t := &source.Spec.Templates[i]
-		if t.Name != source.Spec.Entrypoint || t.DAG == nil {
-			continue
-		}
-		return i, failureTargets(t.DAG, live, holds)
+// At each enclosing DAG, retain the failed invocation as a target. This
+// prevents a parent which resumes to run a child's cleanup from also starting
+// a sibling. A shared template cannot express two different restrictions.
+func cleanupTargets(source, live *wf.Workflow, holds []pausedHold) map[int]string {
+	branches := failureBranches(live, holds)
+	if len(branches) == 0 {
+		return nil
 	}
-	return 0, ""
+	targets := map[int]string{}
+	hasCleanup := false
+	for id, selected := range branches {
+		parent := live.Status.Nodes[id]
+		i := slices.IndexFunc(source.Spec.Templates, func(t wf.Template) bool { return t.Name == parent.TemplateName && t.DAG != nil })
+		if i < 0 {
+			return nil
+		}
+		original := len(selected)
+		target := failureTargets(source.Spec.Templates[i].DAG, live, parent, selected)
+		if target == "" || targets[i] != "" && targets[i] != target {
+			return nil
+		}
+		targets[i] = target
+		hasCleanup = hasCleanup || len(selected) > original
+	}
+	if !hasCleanup {
+		return nil
+	}
+	return targets
 }
 
-func failureTargets(dag *wf.DAGTemplate, w *wf.Workflow, holds []pausedHold) string {
-	done, selected := map[string]bool{}, map[string]bool{}
-	for _, n := range w.Status.Nodes {
-		if n.BoundaryID != w.Name || n.IsExitNode() {
-			continue
-		}
-		// Dropping an existing unfinished node from the targets could leave
-		// Argo waiting on that node forever. Use Stop to drain it instead.
-		if !n.Fulfilled() {
-			return ""
-		}
-		done[strings.TrimPrefix(n.Name, w.Name+".")] = true
-	}
+func failureBranches(w *wf.Workflow, holds []pausedHold) map[string]map[string]bool {
+	branches := map[string]map[string]bool{}
 	for _, h := range holds {
 		n := w.Status.Nodes[h.Node]
-		if n.BoundaryID == w.Name && n.Phase.FailedOrError() {
-			selected[strings.TrimPrefix(n.Name, w.Name+".")] = true
+		if !n.Phase.FailedOrError() {
+			continue
+		}
+		for depth := 0; n.ID != w.Name; depth++ {
+			parent, ok := w.Status.Nodes[n.BoundaryID]
+			if !ok || parent.Type != wf.NodeTypeDAG || depth >= len(w.Status.Nodes) {
+				return nil
+			}
+			if branches[parent.ID] == nil {
+				branches[parent.ID] = map[string]bool{}
+			}
+			branches[parent.ID][strings.TrimPrefix(n.Name, parent.Name+".")] = true
+			n = parent
 		}
 	}
-	if len(selected) == 0 {
-		return ""
+	return branches
+}
+
+func failureTargets(dag *wf.DAGTemplate, w *wf.Workflow, parent wf.NodeStatus, selected map[string]bool) string {
+	done := map[string]bool{}
+	for _, n := range w.Status.Nodes {
+		if n.BoundaryID != parent.ID || n.IsExitNode() {
+			continue
+		}
+		name := strings.TrimPrefix(n.Name, parent.Name+".")
+		// Dropping an existing unfinished node from the targets could leave
+		// Argo waiting on that node forever. Use Stop to drain it instead.
+		if !n.Fulfilled() && !selected[name] {
+			return ""
+		}
+		done[name] = n.Fulfilled()
 	}
 	return dependentTargets(dag, done, selected)
 }
@@ -90,7 +130,6 @@ func dependentTargets(dag *wf.DAGTemplate, done, selected map[string]bool) strin
 		}
 	}
 	allowed := originalTargets(dag.Target, deps)
-	failed := len(selected)
 	for {
 		before := len(selected)
 		for name, inputs := range deps {
@@ -102,15 +141,15 @@ func dependentTargets(dag *wf.DAGTemplate, done, selected map[string]bool) strin
 			break
 		}
 	}
-	if len(selected) == failed {
-		return ""
-	}
 	var targets []string
 	for i := range dag.Tasks {
 		if name := dag.Tasks[i].Name; selected[name] {
 			targets = append(targets, name)
 		}
 	}
+	if len(targets) != len(selected) {
+		return ""
+	} // No exact task for a fan-out item or retry attempt.
 	return strings.Join(targets, " ")
 }
 
@@ -169,7 +208,7 @@ func resumeHoldChanges(w, successor *wf.Workflow) []map[string]any {
 	if w.Annotations[holdCleanupAnnotation] != "" {
 		for i := range successor.Spec.Templates {
 			t := &successor.Spec.Templates[i]
-			if t.Name == successor.Spec.Entrypoint && t.DAG != nil {
+			if t.DAG != nil && i < len(w.Spec.Templates) && w.Spec.Templates[i].DAG != nil && t.DAG.Target != w.Spec.Templates[i].DAG.Target {
 				changes = append(changes, map[string]any{"op": "add", "path": targetPath(i), "value": t.DAG.Target})
 			}
 		}
