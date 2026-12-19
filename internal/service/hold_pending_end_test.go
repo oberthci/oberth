@@ -60,15 +60,24 @@ func checkPendingReleaseEnd(t *testing.T, f *fixture, outcome string, claimed bo
 		t.Errorf("expected %s in step and list: %q, %+v", outcome, view.Steps[0].AssistState, page.HoldEnds)
 	}
 	if claimed && len(page.HoldEnds) == 1 {
-		if len(view.AssistCycles) != 1 {
-			t.Fatal("missing claimed cycle", view.AssistCycles)
-		}
-		cycle, end := view.AssistCycles[0], page.HoldEnds[0]
-		if cycle.Outcome != outcome || cycle.Cause != end.Reason || cycle.FinishedAt == nil || !cycle.FinishedAt.Equal(end.At) {
-			t.Errorf("cycle did not use the ending's outcome, reason and time: %+v, %+v", cycle, end)
-		}
+		checkPendingReleaseCycle(t, view.AssistCycles, page.HoldEnds[0])
 	}
-	stats := readHoldTotals(t, f)
+	checkPendingReleaseTotals(t, readHoldTotals(t, f), outcome)
+}
+
+func checkPendingReleaseCycle(t *testing.T, cycles []apicontract.AssistCycle, end model.HoldEnd) {
+	t.Helper()
+	if len(cycles) != 1 {
+		t.Fatal("missing claimed cycle", cycles)
+	}
+	cycle := cycles[0]
+	if cycle.Outcome != end.Outcome || cycle.Cause != end.Reason || cycle.FinishedAt == nil || !cycle.FinishedAt.Equal(end.At) {
+		t.Errorf("cycle did not use the ending's outcome, reason and time: %+v, %+v", cycle, end)
+	}
+}
+
+func checkPendingReleaseTotals(t *testing.T, stats model.AssistStatsCounts, outcome string) {
+	t.Helper()
 	if stats.ReleasedHolds != 0 {
 		t.Error("unconfirmed release counted", stats.ReleaseReasons)
 	}

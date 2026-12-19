@@ -33,9 +33,6 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 	for i := range out.AssistSteps {
 		out.AssistSteps[i] = r.StepNames().StepSelector(out.AssistSteps[i])
 	}
-	if err := s.stepAssistance(ctx, r, h, counts, out.Steps); err != nil {
-		return err
-	}
 	out.AssistPatch = &stepmodel.AssistPatch{PatchDigest: h.Patch.Digest, Bytes: h.Patch.Size, State: h.Patch.State, Version: h.Patch.Version}
 	out.AssistCycles, err = s.cycleRecords(ctx, r, h.Cycles)
 	if err != nil {
@@ -46,7 +43,7 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 		next := h.Cycles[len(h.Cycles)-1].Sequence
 		out.NextAssistAfter = &next
 	}
-	return nil
+	return s.stepAssistance(ctx, r, h, out)
 }
 
 func (s *Service) assistSummary(ctx context.Context, r stateport.Run, v *stepmodel.RunSummary) error {
@@ -92,14 +89,14 @@ func liveAssistStep(step stepmodel.RunStep) bool {
 	return step.Status == stepmodel.StepHeld || step.Status == stepmodel.StepRunning || step.Status == stepmodel.StepUnknown && step.HoldAvailabilityUnknown
 }
 
-func (s *Service) stepAssistance(ctx context.Context, r stateport.Run, h model.AssistHistory, counts *model.HoldCounts, steps []stepmodel.RunStep) error {
+func (s *Service) stepAssistance(ctx context.Context, r stateport.Run, h model.AssistHistory, out *apicontract.RunRecord) error {
 	active := !terminal(r.Status)
-	for i := range steps {
-		step := &steps[i]
+	for i := range out.Steps {
+		step := &out.Steps[i]
 		step.AssistCount = h.StepCounts[step.Path]
 		outcome := stateport.HoldEnding(h.StepOutcomes[step.Path], "", false)
-		if counts != nil {
-			outcome = cmp.Or(counts.StepEnds[step.Path], outcome)
+		if out.HoldCounts != nil {
+			outcome = cmp.Or(out.HoldCounts.StepEnds[step.Path], outcome)
 		} else if c, ok := h.StepCycles[step.Path]; ok {
 			var err error
 			outcome, err = s.stepCycleEnding(ctx, r, c)

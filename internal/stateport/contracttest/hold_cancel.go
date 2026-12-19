@@ -164,11 +164,11 @@ func checkCancelPendingReleases(t *testing.T, f RunFixture, native bool) {
 		q := cycleIntent(r, "build", 1)
 		q.NodeID, q.PodUID = mode, mode
 		q.Kind, q.Cycle.Operation, q.Argv, q.TimeoutS = "offer", "offer", nil, 0
-		r = writeCycle(t, f, "", q)
+		writeCycle(t, f, "", q)
 		q.Kind = "cycle"
 		if mode != "unclaimed" {
 			q.Cycle.Operation = "claim"
-			r = writeCycle(t, f, "reader", q)
+			writeCycle(t, f, "reader", q)
 		}
 		q.Cycle.Operation, q.Category = "abandon", "infra"
 		r = writeCycle(t, f, "operator", q)
