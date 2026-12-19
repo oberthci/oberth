@@ -11,7 +11,6 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
@@ -118,7 +117,7 @@ func TestAssistFinalExitSurvivesCollection(t *testing.T) {
 	current, err := db.Run(t.Context(), b.RunID)
 	compositionOK(t, err)
 	compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: current.ID, Revision: current.Revision, Status: stepmodel.RunPassed}))
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}

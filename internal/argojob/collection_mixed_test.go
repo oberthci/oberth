@@ -6,7 +6,6 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
@@ -22,16 +21,6 @@ import (
 	kubefake "k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
 )
-
-func collectionContext(t *testing.T) (context.Context, context.CancelFunc) {
-	t.Helper()
-	deadline, ok := t.Deadline()
-	if !ok {
-		t.Fatal("collection requires an outer test deadline")
-	}
-	// Let the real read limiter finish; reserve time for assertions and cleanup.
-	return context.WithDeadline(t.Context(), deadline.Add(-5*time.Second))
-}
 
 func TestLR1957FinishedMainLogsSurviveRunningSidecar(t *testing.T) {
 	for _, running := range []bool{false, true} {
@@ -71,7 +60,7 @@ func lr1957FinishedLogs(t *testing.T, running bool) {
 	r, err := db.Run(t.Context(), b.RunID)
 	compositionOK(t, err)
 	compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
-	ctx, cancel := collectionContext(t)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
@@ -133,7 +122,7 @@ func TestCollectionCapturesEveryAvailableContainerBeforeDelete(t *testing.T) {
 				deletes++
 				return false, nil, nil
 			})
-			ctx, cancel := collectionContext(t)
+			ctx, cancel := argojob.CollectionContext(t)
 			defer cancel()
 			collected := false
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
@@ -228,7 +217,7 @@ func TestLR1957ColdPodCacheCapturesEveryAvailableContainerBeforeDelete(t *testin
 				deletes++
 				return false, nil, nil
 			})
-			ctx, cancel := collectionContext(t)
+			ctx, cancel := argojob.CollectionContext(t)
 			defer cancel()
 			collected := false
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
@@ -288,7 +277,7 @@ func TestLR1957RestartingInitSidecarLogsSurviveCleanup(t *testing.T) {
 				deletes++
 				return false, nil, nil
 			})
-			ctx, cancel := collectionContext(t)
+			ctx, cancel := argojob.CollectionContext(t)
 			defer cancel()
 			collected := false
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}

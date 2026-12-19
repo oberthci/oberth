@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"testing"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
@@ -41,7 +40,7 @@ func checkCollectionRecovery(t *testing.T, historical bool) {
 	compositionOK(t, err)
 	logs.BindArchiveOwner(s)
 	defer func() { compositionOK(t, logs.Close()) }()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {
@@ -71,7 +70,7 @@ func TestCollectionPatchFencesConcurrentReplacement(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{"uid", "resourceVersion"} {
 		s, f, b, pod := collectionFixture(t)
-		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+		ctx, cancel := argojob.CollectionContext(t)
 		defer cancel()
 		f.BeforePatch = func() {
 			if field == "uid" {

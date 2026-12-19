@@ -63,7 +63,7 @@ func occupiedCollector(t *testing.T, logs LogStore, phase wf.WorkflowPhase) (*Ex
 	if logs != nil {
 		e.collector.offerCapture(e.collector.tracked[archive.Workflow.Name], captureJob{binding: archive, entries: []runlog.ContainerLog{{Step: "build", PodUID: "old-pod", Container: "main"}}})
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := CollectionContext(t)
 	done := make(chan error, 1)
 	go func() { done <- e.Run(ctx) }()
 	t.Cleanup(func() {

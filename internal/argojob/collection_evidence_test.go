@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
@@ -56,7 +55,7 @@ func TestCollectionRecordsTerminalEvidenceBeforeReleaseAcrossRestart(t *testing.
 			config := argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: f, Pods: &fake.Pods{Object: pod}, Cache: cache, Now: compositionClock}
 			// Crash after Finish, then interrupt recovery at the first evidence
 			// write. The Workflow is already pending TTL deletion throughout.
-			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			ctx, cancel := argojob.CollectionContext(t)
 			config.Progress = collectionEvidenceRefusal{db, cancel}
 			e := newTestExecutor(t, config)
 			cache.Changed(b.Workflow.Name)
@@ -66,7 +65,7 @@ func TestCollectionRecordsTerminalEvidenceBeforeReleaseAcrossRestart(t *testing.
 			if f.Patches != 1 || !slices.Contains(f.Object.Finalizers, nativebinding.RecordFinalizer) {
 				t.Fatal("failed evidence write released the source")
 			}
-			ctx, cancel = context.WithTimeout(t.Context(), 10*time.Second)
+			ctx, cancel = argojob.CollectionContext(t)
 			defer cancel()
 			collected := false
 			config.Progress = db

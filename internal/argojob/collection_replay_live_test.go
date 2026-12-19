@@ -3,7 +3,6 @@ package argojob
 import (
 	"context"
 	"testing"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -40,7 +39,7 @@ func TestCollectionReplayLeavesTheLiveObserverInCharge(t *testing.T) {
 	e.collector.config.Cache = liveReplayCache{collectionQueueBarrier: barrier, workflow: native.w}
 	e.collector.queue.Add(live.binding.Workflow.Name)
 	e.collector.queue.Add("barrier")
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := CollectionContext(t)
 	done := make(chan struct{})
 	go func() { defer close(done); e.collector.runCollection(ctx) }()
 	t.Cleanup(func() { cancel(); e.collector.queue.ShutDown(); <-done })
