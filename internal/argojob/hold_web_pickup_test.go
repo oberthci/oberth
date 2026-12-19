@@ -74,8 +74,7 @@ type noticeReadHolds struct {
 
 func (h noticeReadHolds) List(ctx context.Context, _ stateport.Run) ([]model.LiveHold, error) {
 	_, f, _, _ := h.owner.admit(ctx, holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
-	h.hold.OpenBy = f.OpenBy
-	h.hold.RemainingMS, h.hold.ClockReason, h.hold.TTLPaused = f.RemainingMS, f.ClockReason, f.TTLPaused
+	applyHoldClock(&h.hold, f)
 	return []model.LiveHold{h.hold}, nil
 }
 func (h noticeReadHolds) Pickup(ctx context.Context, _ stateport.Run, _ model.LiveHold) error {

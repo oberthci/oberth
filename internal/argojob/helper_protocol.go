@@ -51,6 +51,7 @@ type holdFrame struct {
 	ClockReason       string             `json:"clock_reason,omitempty"`
 	TTLPaused         bool               `json:"ttl_paused,omitempty"`
 	RemainingMS       int64              `json:"remaining_ms,omitempty"`
+	OpenedMS          int64              `json:"opened_ms,omitempty"`
 	CommandDurationMS int64              `json:"command_duration_ms,omitempty"`
 	OriginalExit      int                `json:"original_exit,omitempty"`
 }

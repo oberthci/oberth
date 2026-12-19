@@ -29,7 +29,8 @@ func (s *Service) heldGuidance(ctx context.Context, r stateport.Run, h model.Hel
 		return h, nil, err
 	}
 	if _, recorded := heldNoticePage(h, page); recorded != nil {
-		h.Guidance, h.HoldDeadline = recorded.Guidance, recorded.HoldDeadline
+		// The recorded deadline was the notice window's; a live hold keeps its own clock.
+		h.Guidance = recorded.Guidance
 		return h, recorded, nil
 	}
 	if page.LatestID == 0 {

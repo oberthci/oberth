@@ -15,7 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/assistpatch"
 )
 
-func TestHoldLogCappedByNativeDeadline(t *testing.T) {
+func TestHoldClockCappedByNativeDeadline(t *testing.T) {
 	r, clock := testHoldRuntime(t)
 	deadline := clock.Now().Add(time.Minute)
 	env := r.env
@@ -30,9 +30,8 @@ func TestHoldLogCappedByNativeDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := newHoldOwner(t.Context(), r, c, 7)
-	got := holdFailureMessage(7, o.effectiveDeadline(t.Context()))
-	if !strings.Contains(got, "until "+deadline.UTC().Format("15:04")+" UTC") {
-		t.Fatal("log exceeds native deadline", got)
+	if got := reportedFrame(o).OpenBy; !got.Equal(deadline) {
+		t.Fatal("hold clock exceeds native deadline", got, deadline)
 	}
 }
 
@@ -165,13 +164,13 @@ func TestHoldRerunReportsOwnDuration(t *testing.T) {
 	}
 }
 
-func TestHoldLogCappedByPodDeadline(t *testing.T) {
+func TestHoldClockCappedByPodDeadline(t *testing.T) {
 	for _, kind := range []string{"pod", "workflow", "context", "paused"} {
-		t.Run(kind, func(t *testing.T) { checkHoldLogPodDeadline(t, kind) })
+		t.Run(kind, func(t *testing.T) { checkHoldClockPodDeadline(t, kind) })
 	}
 }
 
-func checkHoldLogPodDeadline(t *testing.T, kind string) {
+func checkHoldClockPodDeadline(t *testing.T, kind string) {
 	t.Helper()
 	r, clock := testHoldRuntime(t)
 	podDeadline := clock.Now().Add(2 * time.Minute)
@@ -209,10 +208,8 @@ func checkHoldLogPodDeadline(t *testing.T, kind string) {
 		o.waitLocked(true)
 		clock.advance(time.Minute)
 	}
-	deadline := o.effectiveDeadline(ctx)
-	got := holdFailureMessage(7, deadline)
-	if !deadline.Equal(want) || !strings.Contains(got, "until "+want.UTC().Format("15:04")+" UTC") {
-		t.Fatal("log exceeds earliest deadline", deadline, want, got)
+	if deadline := reportedFrame(o).OpenBy; !deadline.Equal(want) {
+		t.Fatal("hold clock exceeds earliest deadline", deadline, want)
 	}
 }
 

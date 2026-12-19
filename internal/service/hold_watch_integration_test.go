@@ -150,7 +150,7 @@ func TestRVRecoveredResumeReceiptAnnouncesEnd(t *testing.T) {
 func checkRecoveredResumeReceipt(t *testing.T, outcome string) {
 	t.Helper()
 	f, db, h := observationHoldFixture(t)
-	h.RemainingMS = 1200000
+	h.RemainingMS, h.OpenBy = 1200000, at().Add(20*time.Minute)
 	f.holds.setLive(runID, []model.LiveHold{h})
 	if _, err := claimHold(t, f, holdWorker(), new(int64(60))); err != nil {
 		t.Fatal(err)

@@ -66,7 +66,7 @@ func (s *Service) snapshotHoldEvent(ctx context.Context, a actor.Actor, r statep
 		} else {
 			h.HeldNotice = notice
 			if recorded != nil {
-				h.OpenBy = recorded.OpenBy
+				h.OpenBy, h.HoldDeadline = recorded.OpenBy, recorded.HoldDeadline
 			}
 		}
 	}

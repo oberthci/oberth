@@ -86,6 +86,7 @@ type LiveHold struct {
 	ClockReason         string       `json:"clock_reason,omitempty"`
 	RemainingSeconds    int64        `json:"remaining_seconds"`
 	RemainingMS         int64        `json:"remaining_ms,omitempty"`
+	OpenedMS            int64        `json:"-"` // What an open grants; RemainingMS once opened.
 	AvailabilityUnknown bool         `json:"availability_unknown,omitempty"`
 	Detail              string       `json:"detail,omitempty"`
 	Remedy              string       `json:"remedy,omitempty"`

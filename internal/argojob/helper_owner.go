@@ -90,7 +90,7 @@ func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnosti
 	r.server.owner.Store(o)
 	diagnostics := newHoldDiagnostics(diagnostic)
 	defer close(diagnostics)
-	holdFailureDiagnostic(code, o.effectiveDeadline(ctx), diagnostics)
+	holdFailureDiagnostic(code, diagnostics)
 	return o.loop(ctx, timer, diagnostics)
 }
 
@@ -106,7 +106,8 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 				return o.authoredExit()
 			}
 			timer = o.resumeExpiryTimer(timer)
-			_, _ = fmt.Fprintf(diagnostics, "oberth-hold: fix command failed\n%s", holdFailureMessage(result.code, o.effectiveDeadline(ctx)))
+			_, _ = fmt.Fprintf(diagnostics, "oberth-hold: fix command failed\n%s", holdFailureMessage(result.code))
+			o.logHoldClock(diagnostics)
 		case <-o.deadlineChanged:
 			timer = o.expiryTimer()
 			o.logHoldClock(diagnostics)
@@ -138,11 +139,14 @@ func holdCompletionDiagnostic(result holdCommandResult, w io.Writer) {
 	}
 }
 
-func holdFailureDiagnostic(code int, deadline time.Time, w io.Writer) {
-	_, _ = io.WriteString(w, holdFailureMessage(code, deadline))
+func holdFailureDiagnostic(code int, w io.Writer) {
+	_, _ = io.WriteString(w, holdFailureMessage(code))
 }
-func holdFailureMessage(code int, deadline time.Time) string {
-	return fmt.Sprintf("oberth-hold: command exited %d; held for a fix until %s UTC; an agent can release the hold\n", code, deadline.UTC().Format("15:04"))
+
+// The log keeps lines once written, and opening replaces the notice window, so
+// this line names no deadline; the hold clock line follows each clock change.
+func holdFailureMessage(code int) string {
+	return fmt.Sprintf("oberth-hold: command exited %d; held for a fix; an agent can release the hold\n", code)
 }
 func (o *holdOwner) close() { o.mu.Lock(); defer o.unlock(); o.closeLocked() }
 func (o *holdOwner) closeLocked() {

@@ -27,5 +27,21 @@ func (e *Executor) PickupHold(ctx context.Context, b nativebinding.RunBinding, h
 	if frame.Type != "held" || !validHoldStatus(frame) {
 		return notHeld(err)
 	}
+	e.observeHoldClock(h, frame)
 	return nil
+}
+
+// A granted pickup replaces the notice window at once; the next read must not
+// wait for a probe to see the deadline that applies.
+func (e *Executor) observeHoldClock(h model.LiveHold, frame holdFrame) {
+	e.holdMu.Lock()
+	defer e.holdMu.Unlock()
+	for key, memo := range e.holdObservations {
+		for _, observed := range []*model.LiveHold{&memo.hold, &memo.published} {
+			if sameHoldCandidate(*observed, h) && observed.Generation == frame.Generation {
+				applyHoldClock(observed, frame)
+			}
+		}
+		e.holdObservations[key] = memo
+	}
 }

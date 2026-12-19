@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -82,13 +83,13 @@ func (s *Service) claimEnd(h model.LiveHold, q apicontract.RunHoldClaimArgs) (ti
 		return time.Time{}, publicerr.New(publicerr.Conflict, "hold is not available", model.HoldRetryRemedy, nil)
 	}
 	end := s.holdEnd(h)
-	// An unopened helper replaces its notice window with the configured assist
-	// window at pickup. The claim itself never extends that window again.
-	if h.ClockReason == "notice window" {
-		end = s.c.Now().UTC().Add(time.Duration(h.SecondsAfterOpen) * time.Second)
+	// An unopened helper replaces its notice window with what it reports an open
+	// grants. The claim itself never extends that window again.
+	if h.OpenedMS > h.RemainingMS {
+		end = s.c.Now().UTC().Add(time.Duration(h.OpenedMS) * time.Millisecond)
 	}
-	if q.ExpectS != nil && *q.ExpectS > int64(end.Sub(s.c.Now())/time.Second) {
-		return time.Time{}, publicerr.New(publicerr.InvalidInput, "estimate exceeds hold end", "release the hold and fix in a commit", nil)
+	if largest := max(0, int64(end.Sub(s.c.Now())/time.Second)); q.ExpectS != nil && *q.ExpectS > largest {
+		return time.Time{}, publicerr.New(publicerr.InvalidInput, "estimate exceeds hold end", fmt.Sprintf("Claim again with an estimate of at most %d seconds.", largest), nil)
 	}
 	return end, nil
 }
@@ -113,11 +114,7 @@ func (s *Service) claimedHoldEnd(ctx context.Context, r stateport.Run, h model.L
 		if current.NodeID != h.NodeID || current.PodUID != h.PodUID || current.Generation != h.Generation {
 			continue
 		}
-		if !current.OpenBy.IsZero() {
-			observed = current.OpenBy
-		} else {
-			observed = s.holdEnd(current)
-		}
+		observed = s.holdEnd(current)
 		break
 	}
 	return apicontract.RunHoldClaimResult{End: observed}, nil

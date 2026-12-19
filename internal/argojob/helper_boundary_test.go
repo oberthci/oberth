@@ -132,9 +132,8 @@ func TestBOriginalSignalIsForwardedWithoutHold(t *testing.T) {
 	}
 }
 func TestBDiagnosticUsesOnlyStderr(t *testing.T) {
-	_, clock := testHoldRuntime(t)
 	var stderr bytes.Buffer
-	holdFailureDiagnostic(7, clock.Now(), &stderr)
+	holdFailureDiagnostic(7, &stderr)
 	if !strings.Contains(stderr.String(), "command exited 7") {
 		t.Fatal("missing diagnostic", stderr.String())
 	}

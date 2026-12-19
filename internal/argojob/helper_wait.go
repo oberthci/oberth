@@ -34,16 +34,6 @@ func (o *holdOwner) holdLimitAtLocked(wall time.Time) time.Duration {
 	return earlierDeadline(o.since.Add(admissioncontract.MaxHoldTTL), o.nativeDeadline).Sub(wall)
 }
 
-// Native deadlines keep counting. An owner context bound takes precedence over
-// the pause-adjusted idle deadline and absolute hold cap.
-func (o *holdOwner) effectiveDeadline(ctx context.Context) time.Time {
-	o.mu.Lock()
-	defer o.unlock()
-	now := o.runtime.now()
-	deadline := now.Add(o.remainingAtLocked(now))
-	return earlierDeadline(deadline, o.runtime.nativeDeadline(ctx))
-}
-
 func earlierDeadline(a, b time.Time) time.Time {
 	if a.IsZero() || !b.IsZero() && b.Before(a) {
 		return b
