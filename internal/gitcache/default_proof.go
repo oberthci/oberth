@@ -60,7 +60,7 @@ func (c *Cache) proofHead(ctx context.Context, p string, r Remote, started time.
 	// answer or cached ref. Keep the same admission job and the one proof bound.
 	result := store.currentEvidence(ctx, p, r)
 	if result.cached || !result.proof.at.After(started) {
-		job := store.joinTransfer(key, func(ctx context.Context, _ *atomic.Bool) outcome { //nolint:contextcheck // The cache lifetime owns the shared head read.
+		job := store.joinTransfer(key, gitport.PromotionFailureFrom(ctx), func(ctx context.Context, _ *atomic.Bool) outcome { //nolint:contextcheck // The cache lifetime owns the shared head read.
 			return store.readHead(ctx, p, r)
 		}, noEnd)
 		var ended bool

@@ -201,7 +201,7 @@ func checkRetryGitFailure(t *testing.T, stage, side string) {
 	}
 }
 
-func failPromotionGit(f *fixture, stage string, failure *gitport.UnavailableError) {
+func failPromotionGit(f *fixture, stage string, failure error) {
 	if stage == "policy read" {
 		f.source.File = func(context.Context, string, string) (gitport.Ref, gitport.File, error) {
 			return gitport.Ref{}, gitport.File{}, failure

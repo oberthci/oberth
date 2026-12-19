@@ -2,6 +2,7 @@ package gitcache
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 	"k8s.io/utils/clock"
@@ -76,7 +77,10 @@ func (f *transfers) close() {
 // joinTransfer counts the caller in on the transfer running under key, or
 // starts run under the cache lifetime and the background bound. ended runs
 // once the result is final, with what the transfer then knew of its callers.
-func (c *Cache) joinTransfer(key string, run func(context.Context, *atomic.Bool) outcome, ended func(context.Context, outcome, ending)) *transfer {
+// The starter's promotion owner, if any, owns the failure's one log line,
+// whichever caller joins: the run carries it and claims the line before any
+// caller reads the result.
+func (c *Cache) joinTransfer(key string, owner *gitport.PromotionFailure, run func(context.Context, *atomic.Bool) outcome, ended func(context.Context, outcome, ending)) *transfer {
 	c.transfers.mu.Lock()
 	defer c.transfers.mu.Unlock()
 	if t := c.transfers.running[key]; t != nil {
@@ -94,10 +98,17 @@ func (c *Cache) joinTransfer(key string, run func(context.Context, *atomic.Bool)
 	c.transfers.wait.Go(func() {
 		ctx, cancel := context.WithTimeout(c.ctx, c.budgets.background)
 		defer cancel()
+		if owner != nil {
+			ctx = gitport.WithPromotionFailure(ctx, *owner)
+		}
 		ctx, observation := sourcedelivery.Observe(ctx, "job")
 		endService := sourcedelivery.Measure(ctx, transferPhase(key), false)
 		result := run(ctx, &t.sending)
 		endService()
+		var outage *gitport.UnavailableError
+		if errors.As(result.err, &outage) {
+			owner.Log(outage)
+		}
 		summary := finishObservation(observation, result.err)
 		summary.Leaders = 1
 		if !summary.Blocked {

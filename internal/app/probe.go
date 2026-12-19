@@ -6,11 +6,15 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 type ProbeKey struct{ Address, Fingerprint, PinsDigest, Repository string }
 type ProbeResult struct {
 	Reason, Detail string
+	// Cause is the failure's fixed class for the server log; Detail may hold
+	// native Git text and is read only for fixed public shim headlines.
+	Cause string
 }
 
 // Checks uses Git errors; composition binds ProbeKey to the actual transport identity.
@@ -27,6 +31,7 @@ func (c *Checks) CheckRepository(ctx context.Context, key ProbeKey) ProbeResult 
 	if err != nil {
 		result.Reason = messages()["probe"].reason
 		result.Detail = err.Error()
+		result.Cause = publicerr.Classify(err).Reason()
 		var empty *gitport.EmptyRepositoryError
 		if errors.As(err, &empty) {
 			result.Reason = empty.Reason()
@@ -44,7 +49,10 @@ func (c *Checks) CheckRepository(ctx context.Context, key ProbeKey) ProbeResult 
 			result.Reason = updating.Reason()
 		}
 		var outage *gitport.UnavailableError
-		if errors.As(err, &outage) && outage.Op == "forge" {
+		if errors.As(err, &outage) {
+			result.Cause = outage.NativeFailureCause()
+		}
+		if outage != nil && outage.Op == "forge" {
 			result.Reason = outage.Reason()
 			result.Detail = outage.Cause.Error()
 		}

@@ -87,7 +87,7 @@ func heldHeadExchange(t *testing.T) (*Cache, string, Remote, *transfer, func(), 
 	released := make(chan struct{})
 	release := sync.OnceFunc(func() { close(released) })
 	answered := errors.New("held head answered")
-	job := c.joinTransfer(forgeJobKey(p, "admission-head", r, ""), func(context.Context, *atomic.Bool) outcome {
+	job := c.joinTransfer(forgeJobKey(p, "admission-head", r, ""), nil, func(context.Context, *atomic.Bool) outcome {
 		<-released
 		return outcome{err: answered}
 	}, noEnd)

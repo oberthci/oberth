@@ -31,8 +31,9 @@ that rule. The fake supplies SSH for the server and smart HTTP for the authored
 workflow baseline fetch. Both delegate wire protocol, object storage, lease
 checks, shallow reads, tagging and deletion to real Git, never simulated JSON.
 
-`internal/gitssh/failure.go:15` distinguishes policy refusal, temporary transport
-failure and remote service failure; cancellation remains cancellation.
+In this repository, `internal/gitssh/transport.go` distinguishes policy refusal,
+temporary transport failure and remote service failure; cancellation remains
+cancellation.
 `internal/pushretry/retry.go:15` limits attempts to five, with 2/4/8/16 minute
 backoffs. `:48` refuses retries for mixed permanent/transient errors, cancellation,
 non-fast-forward, protected refs, permission/authentication/access refusal and

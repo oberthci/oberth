@@ -15,7 +15,7 @@ import (
 // once it ends, the next caller sees the clone or starts a new one after a
 // failure.
 func (c *Cache) awaitClone(ctx context.Context, repository, p string) error {
-	clone := c.startClone(repository, p) //nolint:contextcheck // The cache lifetime owns the clone, not the caller who waits for it.
+	clone := c.startClone(ctx, repository, p)
 	return c.waitClone(ctx, clone, p)
 }
 
@@ -30,7 +30,8 @@ func (c *Cache) waitClone(ctx context.Context, clone *transfer, p string) error 
 // startClone joins or starts the first clone of repository at p. A clone a
 // caller left announces its refs when it ends, so schedule reconciliation
 // reads the repository once it is there instead of at the next unrelated move.
-func (c *Cache) startClone(repository, p string) *transfer {
+// Only diagnostic ownership comes from caller.
+func (c *Cache) startClone(caller context.Context, repository, p string) *transfer {
 	var registered int64
 	run := func(ctx context.Context, _ *atomic.Bool) outcome {
 		registered = c.registeredID(ctx, repository)
@@ -41,7 +42,7 @@ func (c *Cache) startClone(repository, p string) *transfer {
 			c.announceClone(ctx, repository)
 		}
 	}
-	return c.joinTransfer(p, run, ended)
+	return c.joinTransfer(p, gitport.PromotionFailureFrom(caller), run, ended) //nolint:contextcheck // The cache lifetime owns the clone.
 }
 
 // sameRepository reports whether a transfer that started with catalogue ID

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"sync"
 
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -14,49 +13,29 @@ import (
 // publish a ref. Their native cause belongs in the operator log only.
 func (s *Service) promotionContext(ctx context.Context, repo, sha, stage string) context.Context {
 	failure := gitport.PromotionFailure{Repository: repo, Source: sha, Stage: stage}
-	var once sync.Once
-	failure.Report = func(outage *gitport.UnavailableError) {
-		once.Do(func() { s.c.OnError(failure.Diagnostic(outage)) })
-	}
+	failure.Report = func(outage *gitport.UnavailableError) { s.c.OnError(failure.Diagnostic(outage)) }
 	return gitport.WithPromotionFailure(ctx, failure)
 }
 
 func (s *Service) promotionGitFailure(ctx context.Context, err error, options promotionStart) error {
-	var outage *gitport.UnavailableError
-	if !errors.As(err, &outage) {
+	outage := promotionOutage(err)
+	if outage == nil {
 		return err
 	}
 	facts := gitport.PromotionFailureFrom(ctx)
-	next := "Safe to call promote again"
-	if options.predecessor != "" && options.successors == 0 {
-		next = "Call promote retry for this ID"
-	}
-	label := "Server"
-	remedy := next + "; ask the operator to check the server Git cache if it fails again."
-	if outage.Op == "forge" {
-		label = "Forge"
-		remedy = next + " after the operator restores forge access."
-	}
-	facts.Report(outage)
+	facts.Log(outage)
 	code := publicerr.Unavailable
-	failure := " failed"
 	if outage.DeniedKey != "" {
 		code = publicerr.Forbidden
-		failure = " denied the key"
 	}
-	reason := label + " Git " + outage.Operation(facts.Stage) + failure
-	if outage.Command == "" {
-		switch {
-		case errors.Is(outage.Cause, context.Canceled):
-			reason = "Git " + facts.Stage + " cancelled"
-			remedy = next + "; the server Git work may still be running."
-		case errors.Is(outage.Cause, context.DeadlineExceeded):
-			reason = "Git " + facts.Stage + " wait ended"
-			remedy = next + "; the server Git work may still be running."
-		}
-	}
+	reason, remedy := promotionFailureAnswer(outage, facts.Stage, options)
 	problem := publicerr.New(code, reason+"; "+promotionFailureRecord(options), remedy, nil)
-	problem.Context = []string{"Repository: " + facts.Repository, "Source commit: " + facts.Source, "Step: " + facts.Stage}
+	problem.Context = []string{"Repository: " + facts.Repository}
+	if validID(facts.Source) {
+		// The policy read precedes the SHA check; an unchecked SHA is left out.
+		problem.Context = append(problem.Context, "Source commit: "+facts.Source)
+	}
+	problem.Context = append(problem.Context, "Step: "+facts.Stage)
 	if options.predecessor != "" {
 		problem.Context = append(problem.Context, "Existing promotion: "+options.predecessor)
 	}
@@ -64,6 +43,49 @@ func (s *Service) promotionGitFailure(ctx context.Context, err error, options pr
 		problem.Context = append(problem.Context, "Public key fingerprint: "+outage.DeniedKey)
 	}
 	return reportedPromotionFailure{problem}
+}
+
+// promotionOutage is the Git failure err reports, or nil for an answer that
+// stands as it is. A repository lock or gate wait ends with the bare context
+// error; a public answer, such as a fetch still running, keeps its own words.
+func promotionOutage(err error) *gitport.UnavailableError {
+	var outage *gitport.UnavailableError
+	if errors.As(err, &outage) {
+		return outage
+	}
+	var public *publicerr.Error
+	if errors.As(err, &public) || !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		return nil
+	}
+	return &gitport.UnavailableError{Op: "wait", Cause: err}
+}
+
+func promotionFailureAnswer(outage *gitport.UnavailableError, stage string, options promotionStart) (reason, remedy string) {
+	next := "Safe to call promote again"
+	if options.predecessor != "" && options.successors == 0 {
+		next = "Call promote retry for this ID"
+	}
+	if outage.Command == "" && (errors.Is(outage.Cause, context.Canceled) || errors.Is(outage.Cause, context.DeadlineExceeded)) {
+		reason = "Git " + stage + " wait ended"
+		if errors.Is(outage.Cause, context.Canceled) {
+			reason = "Git " + stage + " cancelled"
+		}
+		// Only forge work that this caller stopped waiting for runs on; a
+		// lock wait or a stopping cache leaves no Git work behind.
+		if outage.Op == "forge" {
+			return reason, next + "; the server Git work may still be running."
+		}
+		return reason, next + "."
+	}
+	label, remedy := "Server", next+"; ask the operator to check the server Git cache if it fails again."
+	if outage.Op == "forge" {
+		label, remedy = "Forge", next+" after the operator restores forge access."
+	}
+	failure := " failed"
+	if outage.DeniedKey != "" {
+		failure = " denied the key"
+	}
+	return label + " Git " + outage.Operation(stage) + failure, remedy
 }
 
 func promotionFailureRecord(options promotionStart) string {

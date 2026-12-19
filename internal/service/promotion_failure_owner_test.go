@@ -19,13 +19,29 @@ func TestPromotionFailureOwnerReportsConcurrentPathsOnce(t *testing.T) {
 	owner := gitport.PromotionFailureFrom(ctx)
 	var paths sync.WaitGroup
 	for range 2 {
-		paths.Go(func() { owner.Report(err) })
+		paths.Go(func() { owner.Log(err) })
 	}
 	paths.Wait()
 	public := s.promotionGitFailure(ctx, err, promotionStart{})
 	s.reportMovingFailure(fmt.Errorf("recovery: %w", public))
 	if len(logs) != 1 || !strings.Contains(logs[0].Error(), "connection refused") {
 		t.Fatal("promotion diagnostic owner reported more than once or lost cause")
+	}
+}
+
+// A promotion that stopped waiting logs its own wait line; the shared fetch
+// it started fails later and that failure still gets its one line.
+func TestPromotionFailureOwnerLogsEachFailureOnce(t *testing.T) {
+	var logs []error
+	s := &Service{c: Config{OnError: func(err error) { logs = append(logs, err) }}}
+	owner := gitport.PromotionFailureFrom(s.promotionContext(t.Context(), "origin/team/widget", strings.Repeat("a", 40), "policy read"))
+	wait := &gitport.UnavailableError{Op: "forge", Cause: context.Canceled}
+	late := &gitport.UnavailableError{Op: "forge", Command: "fetch", Cause: errors.New("connection refused")}
+	for _, outage := range []*gitport.UnavailableError{wait, late, late, wait} {
+		owner.Log(outage)
+	}
+	if len(logs) != 2 || !strings.Contains(logs[0].Error(), "operation cancelled") || !strings.Contains(logs[1].Error(), "connection refused") {
+		t.Fatalf("owner lines %q; want the wait and the late failure once each", logs)
 	}
 }
 

@@ -113,13 +113,13 @@ func probeFailureMessage(result app.ProbeResult) (string, string) {
 	return reason, remedy
 }
 
-// logCheck puts a failed check's full cause in the server log; the caller's
-// refusal names only its public reason.
+// logCheck puts a failed check's fixed cause class in the server log, never
+// Git's own text; the caller's refusal names only its public reason.
 func (a serverAdministration) logCheck(ctx context.Context, repository string, result app.ProbeResult) {
 	if a.owner.c.diagnostic == nil {
 		return
 	}
-	slog.New(slog.NewTextHandler(a.owner.c.diagnostic, nil)).WarnContext(ctx, "repository check failed", "repository", repository, "reason", result.Reason, "cause", result.Detail)
+	slog.New(slog.NewTextHandler(a.owner.c.diagnostic, nil)).WarnContext(ctx, "repository check failed", "repository", repository, "reason", result.Reason, "cause", result.Cause)
 }
 
 // ProbeUpstream checks the upstream's repositories, or only checkRepo when one
