@@ -36,13 +36,16 @@ Passing and publication are separate; check publication if a tag has not reached
 Local fixes: push `-o oberth.resume=1`; receipts explain full-run fallback. [Retry](agents.md).
 Rerun: `oberth run rerun <run>`. `--timeout-s` spans 600s waits plus 30s for summary; MCP calls
 again. Timeout leaves work running (exit 0); failure/refusal/unavailability: 1. Caller interruption
-wins. Live repair: replace placeholders from the hold list; use the printed resume line after
-reviewing and saving the patch. Repeat on failure; never commit or push between live fixes.
+wins. For live repair, follow `next:` from the push receipt. A bare wait lasts up to 24h and returns
+at an actionable hold on your assisted run. Read the held log and use the offered inspection or
+patch command. After editing, review and save every patch page, then follow the hold list to the
+current resume command and wait again. Repeat on failure. Never commit or push between live fixes.
 ```sh
-oberth run wait <run> --until held
-oberth run hold list <run>
+oberth run wait <run>
+oberth log <run> '<step>'
 oberth run hold exec <run> --step '<step>' --argv '["pwd"]'
-oberth run patch <run> --step '<step>' --json
+oberth run patch <run>
+oberth run hold list <run>
 oberth run resume <run> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
 oberth run wait <run>
 ```

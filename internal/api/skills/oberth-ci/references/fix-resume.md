@@ -14,7 +14,7 @@ Holds carry current availability: actionable/detail/remedy; blocked holds may sh
 Page hold_ends by hold_end_cursor; hold_ends_unavailable means unknown.
 Failed lookup is not empty. Use names exactly as listed. Held waits defer brief resume blocks.
 Exec skips sibling waits.
-CLI logs end; `oberth log <run> <step> --follow` waits.
+CLI: follow `next:` from push to wait, log, exec or patch, hold list, resume, wait.
 Accept refusals; operator fixes pods/exec.
 Consent does not bind a previously displayed Pod UID. Pod-only consent:
 do not dispatch against a replacement; obtain a current-step decision first.
@@ -25,15 +25,15 @@ Read step/argv/timeout; mv a sibling temporary file over read-only source.
 Never change mount permissions. Generators: cat f > f.tmp && mv f.tmp f.
 `oberth run hold exec 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
 Input: 65536 bytes/60s; MCP string. Keep write guards.
-Step identity/mounts; not secret-free. Read inspection exit_code:
-zero never resumes original command or proves a fix. Lost replies/exits unknown.
+Read inspection exit_code: zero never resumes original command or proves a fix.
+Lost replies or exits leave the outcome unknown.
 Never replay an exec if uncertain. Resolve uncertain resume by exact generation/operation receipt.
 Helper deadlines bound only waits; native results decide.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
 Add your agent to it and to each offered call, such as the step-only resume
 a from_step refusal offers.
-After reruns read a fresh hold list; match pod_uid/hold_generation. On rehold,
-inspect/fix/resume. Never commit or push between live fixes. Add `"from_step":"gen"` for an
+After reruns read a fresh hold list; match pod_uid/hold_generation. On rehold, inspect/fix/resume.
+Never commit or push between live fixes. Add `"from_step":"gen"` for an
 armed upstream plan path. Rerun it and dependants in fresh Pods with the combined patch;
 unrelated passes stay. Cleanup waits up to 5s. If paused, repeat from_step, pod_uid and
 hold_generation; no retry starts on its own. Do not abandon before
