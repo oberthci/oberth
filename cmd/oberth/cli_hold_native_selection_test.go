@@ -40,6 +40,7 @@ func TestCLIHoldExecNextReadsNativeEarlierContribution(t *testing.T) {
 type patchPreviewPods interface {
 	argojob.Pods
 	List(context.Context, meta.ListOptions) (*core.PodList, error)
+	Delete(context.Context, string, meta.DeleteOptions) error
 }
 
 type unchangedCLIHoldHelper struct{ patchPreviewPods }
@@ -140,8 +141,8 @@ func TestCLIHoldExecNextWithSiblingContributions(t *testing.T) {
 		}
 		_ = followSiblingPatch(t, f, diag, "run hold list", 0)
 	})
-	if pods.reruns != 0 {
-		t.Fatal("inspection or patch review resumed a hold", pods.reruns)
+	if pods.reruns != 0 || pods.Deletes != 0 {
+		t.Fatal("inspection or patch review changed a hold", pods.reruns, pods.Deletes)
 	}
 }
 
