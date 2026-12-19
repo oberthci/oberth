@@ -133,7 +133,7 @@ func (l issueList) readMilestonePage(ctx context.Context, w *model.IssueWorkspac
 			return databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(raw), &v); err != nil {
-			return refuse(corrupt, err)
+			return undecodable(issueRecord, err)
 		}
 		l.rowMemberships(&v)
 		if err := l.readRowLease(ctx, &v); err != nil {
@@ -151,7 +151,7 @@ func (f issueFact) closingTime() (*time.Time, error) {
 	}
 	at, err := time.Parse(time.RFC3339Nano, f.closedAt)
 	if err != nil {
-		return nil, refuse(corrupt, err)
+		return nil, undecodable(issueRecord, err)
 	}
 	return &at, nil
 }

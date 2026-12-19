@@ -164,7 +164,7 @@ func readPublication(ctx context.Context, tx *sql.Tx, id string) (model.Publicat
 		return stored.Publication, databaseError(err)
 	}
 	if err := json.Unmarshal([]byte(body), &stored); err != nil {
-		return stored.Publication, refuse(corrupt, err)
+		return stored.Publication, undecodable(publicationRecord, err)
 	}
 	return stored.publication(), nil
 }

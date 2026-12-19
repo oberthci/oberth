@@ -55,13 +55,13 @@ func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (m
 			return nil, databaseError(err)
 		}
 		if err = json.Unmarshal([]byte(ids), &p.issues); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(promotionRecord, err)
 		}
 		if err = json.Unmarshal([]byte(basis), &p.issueCommits); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(promotionRecord, err)
 		}
 		if err = json.Unmarshal([]byte(reverts), &p.revertedCommits); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(promotionRecord, err)
 		}
 		out[p.id] = p
 	}

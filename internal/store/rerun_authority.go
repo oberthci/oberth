@@ -23,7 +23,7 @@ JOIN receive_runs rr ON rr.receive_id=r.id WHERE rr.run_id=?`, r.ID).Scan(&body)
 	}
 	var binding receiveBinding
 	if err := json.Unmarshal(body, &binding); err != nil {
-		return refuse(corrupt, err)
+		return undecodable(receiveRecord, err)
 	}
 	for _, run := range binding.Runs {
 		if run.RunID == r.ID && run.RerunOf == r.Origin.RerunOf && run.Request.Actor.Identity == r.Origin.Actor {

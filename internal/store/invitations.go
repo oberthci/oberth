@@ -27,7 +27,7 @@ func (s *Store) ReserveInvitation(ctx context.Context, input stateport.Invitatio
 			return refuse(forbidden, err)
 		}
 		if err := json.Unmarshal([]byte(body), &invitation); err != nil {
-			return refuse(corrupt, err)
+			return undecodable(invitationRecord, err)
 		}
 		deadline, err := s.reservationAvailable(invitation, input, token, until)
 		if err != nil {

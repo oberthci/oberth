@@ -19,7 +19,7 @@ func (s *Store) ChildProof(ctx context.Context, runID string) (nativebinding.Chi
 		return proof, databaseError(err)
 	}
 	if err := json.Unmarshal([]byte(body), &proof); err != nil {
-		return proof, refuse(corrupt, err)
+		return proof, undecodable(childProofRecord, err)
 	}
 	return proof, nil
 }

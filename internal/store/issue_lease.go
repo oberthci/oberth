@@ -56,7 +56,8 @@ func (l issueList) readWork(ctx context.Context, s *Store, scope issueScope) (ma
 	return out, nil
 }
 
-const leaseMembersFrom = `issue_leases l JOIN issues ON issues.id=l.issue_id WHERE l.observed=1 AND issues.state='open' AND `
+// Observed leases lead through issue_lease_observation, also after ANALYZE.
+const leaseMembersFrom = `issue_leases l CROSS JOIN issues ON issues.id=l.issue_id WHERE l.observed=1 AND issues.state='open' AND `
 
 func readLeaseMembers(ctx context.Context, tx *sql.Tx, scope issueScope) ([]model.Issue, error) {
 	return queryLeaseMembers(ctx, tx, leaseMembersFrom+`(`+scope.sql+`)`, scope.args)
@@ -106,16 +107,19 @@ func queryLeaseMembers(ctx context.Context, tx *sql.Tx, from string, args []any)
 			return err
 		}
 		if err := json.Unmarshal([]byte(raw), &v.Lock); err != nil {
-			return refuse(corrupt, err)
+			return undecodable(leaseRecord, err)
 		}
 		out = append(out, v)
 		return nil
 	})
 	return out, err
 }
+
+const leaseRunsQuery = `SELECT r.id,p.canonical,r.ref,json_extract(r.origin,'$.actor'),json_extract(r.origin,'$.trigger'),json_extract(r.summary,'$.created_at'),r.status,coalesce(n.value,'[]'),coalesce(json_extract(r.summary,'$.display_reason'),'') FROM runs r JOIN repositories p ON p.id=r.repo_id LEFT JOIN native_steps n ON n.run_id=r.id WHERE r.status IN ('queued','running') AND p.canonical IN (SELECT value FROM json_each(?)) ORDER BY r.sequence DESC`
+
 func readLeaseRuns(ctx context.Context, tx *sql.Tx, members []model.Issue) ([]model.IssueLeaseRun, error) {
 	repos := leaseRunRepositories(members)
-	rows, err := tx.QueryContext(ctx, `SELECT r.id,p.canonical,r.ref,json_extract(r.origin,'$.actor'),json_extract(r.origin,'$.trigger'),json_extract(r.summary,'$.created_at'),r.status,coalesce(n.value,'[]'),coalesce(json_extract(r.summary,'$.display_reason'),'') FROM runs r JOIN repositories p ON p.id=r.repo_id LEFT JOIN native_steps n ON n.run_id=r.id WHERE r.status IN ('queued','running') AND p.canonical IN (SELECT value FROM json_each(?)) ORDER BY r.sequence DESC`, encode(repos))
+	rows, err := tx.QueryContext(ctx, leaseRunsQuery, encode(repos))
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -259,7 +263,7 @@ func (l issueList) observeMergedClaims(ctx context.Context, s *Store, members []
 				continue
 			}
 			if f.malformed {
-				return refuse(corrupt, nil)
+				return undecodable(issueRecord, nil)
 			}
 			if leaseBranchFact(f) {
 				branches = append(branches, f)

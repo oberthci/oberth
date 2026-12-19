@@ -97,9 +97,9 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	now := s.options.Clock()
 	list := issueList{tx: tx, filter: f, in: scope.in, now: now}
 	list.set, list.args = issueSet(scope.sql, scope.args, f)
-	facts, cached := s.snapshotFacts(ctx, tx)
-	if !cached {
-		return page, refuse(corrupt, nil)
+	facts, err := s.snapshotFacts(ctx, tx)
+	if err != nil {
+		return page, databaseError(err)
 	}
 	evidenceCtx, cancel := context.WithTimeout(ctx, s.options.IssueDeliveryBudget)
 	facts, delivery, evidenceErr := s.snapshotDelivery(evidenceCtx, tx, facts, scope)
@@ -231,7 +231,7 @@ func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
 			return nil, databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(body), &v); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(issueRecord, err)
 		}
 		l.rowMemberships(&v)
 		if err := l.readRowLease(ctx, &v); err != nil {
@@ -364,7 +364,7 @@ func (l issueList) finishPage(ctx context.Context, page *stateport.IssuePage, ca
 			if oldest.Valid {
 				at, e := time.Parse(time.RFC3339Nano, oldest.String)
 				if e != nil {
-					return refuse(corrupt, e)
+					return undecodable(issueRecord, e)
 				}
 				page.Finished.OldestAt = &at
 			}

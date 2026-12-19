@@ -159,9 +159,9 @@ func (s *Store) commitWrite(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// snapshotFacts pins the read snapshot and returns the facts that match it
-// false declines a snapshot whose facts could not be read.
-func (s *Store) snapshotFacts(ctx context.Context, tx *sql.Tx) ([]issueFact, bool) {
+// snapshotFacts pins the read snapshot and returns the facts that match it,
+// or the error that kept them from being read.
+func (s *Store) snapshotFacts(ctx context.Context, tx *sql.Tx) ([]issueFact, error) {
 	var head int64
 	c := &s.issueFacts
 	c.mu.Lock()
@@ -169,23 +169,23 @@ func (s *Store) snapshotFacts(ctx context.Context, tx *sql.Tx) ([]issueFact, boo
 	facts, audit, generation := c.facts, c.audit, c.generation
 	c.mu.Unlock()
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
 	if audit != head {
 		facts = nil
 	}
 	if same, err := sameIssueKeys(ctx, tx, facts); err != nil || same {
-		return facts, err == nil
+		return facts, err
 	}
 	if facts, err = readIssueFacts(ctx, tx, nil); err != nil {
-		return nil, false
+		return nil, err
 	}
 	c.mu.Lock()
 	if c.generation == generation {
 		c.facts, c.audit = facts, head
 	}
 	c.mu.Unlock()
-	return facts, true
+	return facts, nil
 }
 
 // sameIssueKeys compares the snapshot's issue IDs and revisions with facts.

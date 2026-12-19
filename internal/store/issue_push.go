@@ -195,7 +195,7 @@ func (s *Store) ReceiveClaims(ctx context.Context, id string) ([]string, error) 
 	}
 	var binding receiveBinding
 	if err := json.Unmarshal(body, &binding); err != nil {
-		return nil, refuse(corrupt, err)
+		return nil, undecodable(receiveRecord, err)
 	}
 	return binding.ClaimLines, nil
 }

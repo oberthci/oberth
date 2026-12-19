@@ -34,7 +34,7 @@ func markArmedFailure(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
 	if err == nil {
 		var event model.AgentEvent
 		if err := json.Unmarshal([]byte(body), &event); err != nil {
-			return refuse(corrupt, err)
+			return undecodable(eventRecord, err)
 		}
 		r.Origin.HoldExcluded = true
 		r.Origin.AssistanceExclusion = model.HeldExclusion(event.Data)

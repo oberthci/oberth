@@ -15,13 +15,13 @@ func scanKey(row interface{ Scan(...any) error }) (stateport.Key, error) {
 	if err := row.Scan(&k.Fingerprint, &k.Identity, &k.Admin, &scope, &k.Kind, &k.ParkOnPush, &k.Revoked, &revokedAt, &expiresAt); err != nil {
 		return k, databaseError(err)
 	}
-	if json.Unmarshal([]byte(scope), &k.Scope) != nil || !validKey(k) {
-		return k, refuse(corrupt, nil)
+	if err := json.Unmarshal([]byte(scope), &k.Scope); err != nil || !validKey(k) {
+		return k, undecodable(keyRecord, err)
 	}
 	if revokedAt.Valid {
 		at, err := time.Parse(time.RFC3339Nano, revokedAt.String)
 		if err != nil || !k.Revoked {
-			return k, refuse(corrupt, err)
+			return k, undecodable(keyRecord, err)
 		}
 		k.RevokedAt = &at
 	}
@@ -29,7 +29,7 @@ func scanKey(row interface{ Scan(...any) error }) (stateport.Key, error) {
 		var err error
 		k.ExpiresAt, err = time.Parse(time.RFC3339Nano, expiresAt.String)
 		if err != nil {
-			return k, refuse(corrupt, err)
+			return k, undecodable(keyRecord, err)
 		}
 	}
 	return k, nil

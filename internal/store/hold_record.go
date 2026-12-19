@@ -28,11 +28,11 @@ func (s *Store) HoldRecord(ctx context.Context, q stateport.HoldAction) (model.H
 		}
 		var audit stateport.HoldAudit
 		if err = json.Unmarshal([]byte(raw), &audit); err != nil {
-			return record, refuse(corrupt, err)
+			return record, undecodable(auditRecord, err)
 		}
 		at, err := time.Parse(time.RFC3339Nano, stamp)
 		if err != nil {
-			return record, refuse(corrupt, err)
+			return record, undecodable(auditRecord, err)
 		}
 		stateport.ObserveHoldRecord(&record, audit, at, actor)
 	}

@@ -73,7 +73,7 @@ func stagedImportIssues(ctx context.Context, tx *sql.Tx, stage string) (map[int6
 		var issue model.Issue
 		decodeErr := json.Unmarshal([]byte(raw), &issue)
 		if decodeErr != nil {
-			decodeErr = refuse(corrupt, decodeErr)
+			decodeErr = undecodable(issueRecord, decodeErr)
 		} else {
 			decodeErr = decodeMemberships(memberships, &issue)
 			if decodeErr == nil {

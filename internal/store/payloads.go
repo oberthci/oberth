@@ -5,8 +5,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
@@ -58,7 +60,7 @@ func (c payloadCodec) value(body []byte, path string) ([]byte, error) {
 func (c payloadCodec) details(body []byte) ([]byte, error) {
 	var details string
 	if err := json.Unmarshal(body, &details); err != nil {
-		return nil, refuse(corrupt, err)
+		return nil, undecodable(receiveRecord, err)
 	}
 	resolved, err := c.value([]byte(details), "audit")
 	if err != nil {
@@ -75,7 +77,7 @@ func (c payloadCodec) payload(body []byte, path string) ([]byte, error) {
 		Digest string `json:"$payload"`
 	}
 	if err := json.Unmarshal(body, &ref); err != nil {
-		return nil, refuse(corrupt, err)
+		return nil, undecodable(payloadRecord(path), err)
 	}
 	if ref.Digest != "" {
 		return c.referencedPayload(body, ref.Digest)
@@ -84,14 +86,14 @@ func (c payloadCodec) payload(body []byte, path string) ([]byte, error) {
 		return body, nil
 	}
 	if !c.store {
-		return nil, measuredRefusal(corrupt, "Inline payload at "+path+"; a digest reference is required.")
+		return nil, inlinePayload(path)
 	}
 	// PreparedAdmission sorts keys; audit uses the Export wire encoder. Both
 	// share one blob. Only audit needs to preserve the original lexical encoding.
 	if path == "admission.source_bindings.[].export" {
 		var value sourcecontract.Export
 		if err := json.Unmarshal(body, &value); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(payloadRecord(path), err)
 		}
 		var err error
 		body, err = json.Marshal(value)
@@ -133,7 +135,7 @@ func (c payloadCodec) children(body []byte, path string) ([]byte, error) {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	token, err := decoder.Token()
 	if err != nil {
-		return nil, refuse(corrupt, err)
+		return nil, undecodable(payloadRecord(path), err)
 	}
 	object := token == json.Delim('{')
 	var out bytes.Buffer
@@ -143,13 +145,13 @@ func (c payloadCodec) children(body []byte, path string) ([]byte, error) {
 		if object {
 			token, err := decoder.Token()
 			if err != nil {
-				return nil, refuse(corrupt, err)
+				return nil, undecodable(payloadRecord(path), err)
 			}
 			key = token.(string)
 		}
 		var raw json.RawMessage
 		if err := decoder.Decode(&raw); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(payloadRecord(path), err)
 		}
 		end := int(decoder.InputOffset())
 		start := end - len(raw)
@@ -162,10 +164,29 @@ func (c payloadCodec) children(body []byte, path string) ([]byte, error) {
 		offset = end
 	}
 	if _, err := decoder.Token(); err != nil {
-		return nil, refuse(corrupt, err)
+		return nil, undecodable(payloadRecord(path), err)
 	}
 	out.Write(body[offset:])
 	return out.Bytes(), nil
+}
+
+// payloadRecord names the record a payload path belongs to.
+func payloadRecord(path string) storedRecord {
+	switch strings.SplitN(path, ".", 2)[0] {
+	case "audit":
+		return auditRecord
+	case "receive":
+		return receiveRecord
+	}
+	return admissionRecord
+}
+
+// An inline payload predates digest references: the record has an older format.
+func inlinePayload(path string) error {
+	code, reason, remedy := message(recordFormat)
+	err := publicerr.New(code, fmt.Sprintf(reason, payloadRecord(path)), remedy, nil)
+	err.Detail = "Inline payload at " + path + "; a digest reference is required."
+	return err
 }
 
 // Ignore unrelated JSON and scalar fields without decoding their contents.

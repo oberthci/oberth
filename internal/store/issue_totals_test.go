@@ -22,7 +22,7 @@ func totalsPair(t *testing.T, s *Store, set issueScope, f model.IssueFilter) (ca
 	defer func() { _ = tx.Rollback() }()
 	list := issueList{tx: tx, filter: f, in: set.in}
 	list.set, list.args = issueSet(set.sql, set.args, f)
-	facts, ok := s.snapshotFacts(t.Context(), tx)
+	facts, factsErr := s.snapshotFacts(t.Context(), tx)
 	list.now = s.options.Clock()
 	requireOK(t, list.observeWorkspace(t.Context(), s, set, facts))
 	rows, err := list.rows(t.Context())
@@ -30,7 +30,7 @@ func totalsPair(t *testing.T, s *Store, set issueScope, f model.IssueFilter) (ca
 		return cached, scan, false, err
 	}
 	cached.Issues, scan.Issues = rows, rows
-	used = ok && list.cachedTotals(&cached, facts)
+	used = factsErr == nil && list.cachedTotals(&cached, facts)
 	return cached, scan, used, list.totals(t.Context(), &scan)
 }
 

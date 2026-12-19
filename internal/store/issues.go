@@ -60,7 +60,7 @@ func readIssue(ctx context.Context, tx *sql.Tx, id int64) (model.Issue, error) {
 	}
 	var issue model.Issue
 	if err := json.Unmarshal([]byte(body), &issue); err != nil {
-		return issue, refuse(corrupt, err)
+		return issue, undecodable(issueRecord, err)
 	}
 	if err := decodeMemberships(memberships, &issue); err != nil {
 		return issue, err

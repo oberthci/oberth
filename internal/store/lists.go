@@ -58,21 +58,21 @@ func recordQuery(filter stateport.RecordFilter, table string) (string, []any, er
 	return query + " ORDER BY " + strings.Join(columnsOrder, ",") + " LIMIT ?", append(args, filter.Limit), nil
 }
 
-func readRecords[T any](ctx context.Context, db *sql.DB, query string, args []any) ([]T, error) {
+func readPublications(ctx context.Context, db *sql.DB, query string, args []any) ([]storedPublication, error) {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
-	result := make([]T, 0)
+	result := make([]storedPublication, 0)
 	for rows.Next() {
 		var body string
-		var value T
+		var value storedPublication
 		if err := rows.Scan(&body); err != nil {
 			return nil, databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(body), &value); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(publicationRecord, err)
 		}
 		result = append(result, value)
 	}
@@ -87,7 +87,7 @@ func (s *Store) Publications(ctx context.Context, filter stateport.RecordFilter)
 	if err != nil {
 		return nil, err
 	}
-	stored, err := readRecords[storedPublication](ctx, s.readers, query, args)
+	stored, err := readPublications(ctx, s.readers, query, args)
 	if err != nil {
 		return nil, err
 	}

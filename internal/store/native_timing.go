@@ -81,7 +81,7 @@ func updateTimingRow(ctx context.Context, tx timingTransaction, row timingRow, p
 	if previous != "" {
 		var old stepmodel.NativeTiming
 		if err := json.Unmarshal([]byte(previous), &old); err != nil {
-			return false, refuse(corrupt, err)
+			return false, undecodable(timingRecord, err)
 		}
 		if old.Process == row.value.Process && old.Sequence >= row.value.Sequence {
 			return false, nil
@@ -152,7 +152,7 @@ func (s *Store) NativeTiming(ctx context.Context, run string, paths []string) (m
 			return nil, databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(body), &value); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(timingRecord, err)
 		}
 		out[path] = value
 	}
@@ -170,7 +170,7 @@ func (s *Store) WorkflowTiming(ctx context.Context, run string) (stepmodel.Nativ
 		return value, databaseError(err)
 	}
 	if err := json.Unmarshal([]byte(body), &value); err != nil {
-		return value, refuse(corrupt, err)
+		return value, undecodable(timingRecord, err)
 	}
 	return value, nil
 }

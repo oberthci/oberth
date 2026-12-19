@@ -76,8 +76,8 @@ func readAttemptSteps(ctx context.Context, tx *sql.Tx, id string) ([]stepmodel.R
 		return nil, databaseError(err)
 	}
 	var previous []stepmodel.RunStep
-	if json.Unmarshal([]byte(body), &previous) != nil {
-		return nil, refuse(corrupt, nil)
+	if err := json.Unmarshal([]byte(body), &previous); err != nil {
+		return nil, undecodable(stepsRecord, err)
 	}
 	return previous, nil
 }

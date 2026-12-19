@@ -29,9 +29,9 @@ func TestIssueFactsMemory5000(t *testing.T) {
 	runtime.GC()
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	facts, ok := s.snapshotFacts(t.Context(), tx)
-	if !ok || len(facts) != 5000 {
-		t.Fatal("facts", len(facts), ok)
+	facts, err := s.snapshotFacts(t.Context(), tx)
+	if err != nil || len(facts) != 5000 {
+		t.Fatal("facts", len(facts), err)
 	}
 	runtime.GC()
 	runtime.ReadMemStats(&after)

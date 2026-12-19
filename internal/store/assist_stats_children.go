@@ -18,7 +18,7 @@ func (r *statsRead) cycles(ctx context.Context, f *stateport.AssistStatsRun) err
 	return r.rows(ctx, query, []any{f.Run.ID, stateport.AssistStatsRowCap + 1}, func(raw string) error {
 		var c model.AssistCycle
 		if err := json.Unmarshal([]byte(raw), &c); err != nil {
-			return refuse(recordFormat, err)
+			return undecodable(cycleRecord, err)
 		}
 		f.Cycles = append(f.Cycles, c)
 		return nil
@@ -37,7 +37,7 @@ func (r *statsRead) nodes(ctx context.Context, f *stateport.AssistStatsRun) erro
 	return r.rows(ctx, query, []any{f.Run.ID, encode(ids), stateport.AssistStatsRowCap + 1}, func(raw string) error {
 		n, err := decodeNode(raw)
 		if err != nil {
-			return refuse(recordFormat, err)
+			return undecodable(nodeRecord, err)
 		}
 		f.Nodes = append(f.Nodes, n)
 		return nil
@@ -54,11 +54,11 @@ func (r *statsRead) audits(ctx context.Context, f *stateport.AssistStatsRun) err
 			At      time.Time
 		}
 		if err := json.Unmarshal([]byte(raw), &row); err != nil {
-			return refuse(recordFormat, err)
+			return undecodable(auditRecord, err)
 		}
 		v := stateport.AssistStatsAudit{At: row.At}
 		if err := json.Unmarshal([]byte(row.Details), &v.HoldAudit); err != nil {
-			return refuse(recordFormat, err)
+			return undecodable(auditRecord, err)
 		}
 		v.ID = row.ID
 		f.Audits = append(f.Audits, v)
@@ -97,7 +97,7 @@ func (r *statsRead) holdEnds(ctx context.Context, f *stateport.AssistStatsRun) e
 	return r.rows(ctx, query, []any{f.Run.ID, stateport.AssistStatsRowCap + 1}, func(raw string) error {
 		var end model.HoldEnd
 		if err := json.Unmarshal([]byte(raw), &end); err != nil {
-			return refuse(recordFormat, err)
+			return undecodable(eventRecord, err)
 		}
 		f.HoldEnds = append(f.HoldEnds, end)
 		return nil

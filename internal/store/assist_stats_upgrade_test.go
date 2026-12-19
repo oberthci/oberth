@@ -37,19 +37,22 @@ func TestAssistStatsPreviousReleaseHoldEnd(t *testing.T) {
 }
 
 func TestAssistStatsDecodeFailureIsNotIntegrityFailure(t *testing.T) {
-	for _, row := range []struct{ name, query string }{
-		{"node", `UPDATE nodes SET value=json_set(value,'$.StartedAt',7)`},
-		{"summary", `UPDATE runs SET summary=json_set(summary,'$.created_at',7)`},
-		{"origin", `UPDATE runs SET origin=json_set(origin,'$.actor',7)`},
-		{"plan", `UPDATE runs SET admission=json_set(admission,'$.plan.entries',7)`},
-		{"steps", `UPDATE native_steps SET value='7'`},
-		{"hold end", `INSERT INTO events(repo,kind,dedupe,at,value) SELECT '', 'run.hold_ended','bad-end:'||id,'',json_object('run_id',id,'data',json_object('hold_generation','bad')) FROM runs`},
+	for _, row := range []struct {
+		name, query string
+		record      storedRecord
+	}{
+		{"node", `UPDATE nodes SET value=json_set(value,'$.StartedAt',7)`, nodeRecord},
+		{"summary", `UPDATE runs SET summary=json_set(summary,'$.created_at',7)`, runRecord},
+		{"origin", `UPDATE runs SET origin=json_set(origin,'$.actor',7)`, runRecord},
+		{"plan", `UPDATE runs SET admission=json_set(admission,'$.plan.entries',7)`, runRecord},
+		{"steps", `UPDATE native_steps SET value='7'`, stepsRecord},
+		{"hold end", `INSERT INTO events(repo,kind,dedupe,at,value) SELECT '', 'run.hold_ended','bad-end:'||id,'',json_object('run_id',id,'data',json_object('hold_generation','bad')) FROM runs`, eventRecord},
 	} {
-		t.Run(row.name, func(t *testing.T) { checkStatsDecodeFailure(t, row.query) })
+		t.Run(row.name, func(t *testing.T) { checkStatsDecodeFailure(t, row.query, row.record) })
 	}
 }
 
-func checkStatsDecodeFailure(t *testing.T, query string) {
+func checkStatsDecodeFailure(t *testing.T, query string, record storedRecord) {
 	t.Helper()
 	s, r := statsFixture(t)
 	_, err := s.writer.ExecContext(t.Context(), query)
@@ -59,7 +62,7 @@ func checkStatsDecodeFailure(t *testing.T, query string) {
 		t.Fatal("undecodable record was accepted")
 	}
 	p := publicerr.Classify(err)
-	if p.Reason() != "State record cannot be decoded." || strings.Contains(strings.ToLower(p.Remedy()), "restore") || strings.Contains(p.Reason(), "integrity") {
+	if p.Reason() != string(record)+" record cannot be decoded." || strings.Contains(strings.ToLower(p.Remedy()), "restore") || strings.Contains(p.Reason(), "integrity") {
 		t.Fatal("decode failure claimed database damage", p)
 	}
 	var integrity string

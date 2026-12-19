@@ -100,7 +100,7 @@ func readEventRows(rows *sql.Rows, result *model.EventPage, filter stateport.Eve
 		}
 		id := event.ID
 		if err := json.Unmarshal([]byte(body), &event); err != nil {
-			return refuse(corrupt, err)
+			return undecodable(eventRecord, err)
 		}
 		event.ID = id
 		result.NextAfterID = id

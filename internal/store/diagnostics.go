@@ -57,7 +57,7 @@ func coreDiagnostics() map[refusal]diagnostic {
 			"Request an active grant or an explicit scope change."},
 		corrupt: {publicerr.SchemaRefused, "database integrity verification failed",
 			"Preserve the damaged database and select an independently verified recovery archive."},
-		recordFormat: {publicerr.SchemaRefused, "State record cannot be decoded.",
+		recordFormat: {publicerr.SchemaRefused, "%s record cannot be decoded.",
 			"Preserve this database and report the record format; use a release that supports it."},
 		ambiguous: {publicerr.Ambiguous, "state selector matches more than one record",
 			"Use the complete repository name or run identity."},

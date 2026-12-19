@@ -33,7 +33,7 @@ func (s *Store) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id 
 		return v, databaseError(err)
 	}
 	if err = json.Unmarshal([]byte(body), &v); err != nil {
-		return v, refuse(corrupt, err)
+		return v, undecodable(issueRecord, err)
 	}
 	if err = decodeMemberships(memberships, &v); err != nil {
 		return v, err

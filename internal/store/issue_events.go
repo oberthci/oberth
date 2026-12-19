@@ -44,7 +44,7 @@ func (s *Store) issueAllActivity(ctx context.Context, q stateport.IssueActivityQ
 			return nil, databaseError(err)
 		}
 		if err = json.Unmarshal([]byte(raw), &e); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(eventRecord, err)
 		}
 		out = append(out, stateport.IssueEventActivity(e)...)
 	}

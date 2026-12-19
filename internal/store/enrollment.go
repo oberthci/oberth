@@ -50,7 +50,7 @@ func (s *Store) Enroll(ctx context.Context, input stateport.Enrollment) error {
 		}
 		var invitation model.Invitation
 		if err := json.Unmarshal([]byte(body), &invitation); err != nil {
-			return refuse(corrupt, err)
+			return undecodable(invitationRecord, err)
 		}
 		k := input.Key
 		if err := s.requireInvitation(invitation, k); err != nil {

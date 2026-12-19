@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"time"
@@ -229,8 +230,8 @@ func scanHistoryFields(rows *sql.Rows, extra ...any) (stateport.Run, int, histor
 		return r, 0, data, databaseError(err)
 	}
 	counts := r.LogicalStepCounts
-	if json.Unmarshal([]byte(data.summary), &r.RunSummary) != nil || json.Unmarshal([]byte(data.origin), &r.Origin) != nil || json.Unmarshal([]byte(data.admission), &r.Admission) != nil {
-		return r, 0, data, refuse(corrupt, nil)
+	if err := errors.Join(json.Unmarshal([]byte(data.summary), &r.RunSummary), json.Unmarshal([]byte(data.origin), &r.Origin), json.Unmarshal([]byte(data.admission), &r.Admission)); err != nil {
+		return r, 0, data, undecodable(runRecord, err)
 	}
 	r.LogicalStepCounts = counts
 	return r, 4 * (len(data.summary) + len(data.origin) + len(data.admission) + len(r.DefaultBranchRef)), data, nil
@@ -258,18 +259,19 @@ func unresumed(table string) string {
 }
 
 // Current candidates lead their run lookups so grouping cannot walk old history.
-// Other reads retain their status and repository/history seeks.
+// Other reads retain their status and repository/history seeks. Active runs
+// lead once through the status index rather than once for each repository.
 func runReadSource(f stateport.RunFilter) (string, []any) {
 	if source, args := holdCandidateSource(f); source != "" {
 		return source, args
 	}
-	indexed := ""
+	indexed, join := "", " JOIN "
 	if !f.Since.IsZero() || f.Until != nil {
 		indexed = " INDEXED BY run_history"
 	} else if f.Active {
-		indexed = " INDEXED BY run_status"
+		indexed, join = " INDEXED BY run_status", " CROSS JOIN "
 	}
-	return "runs" + indexed + " JOIN repositories ON repositories.id=runs.repo_id", nil
+	return "runs" + indexed + join + "repositories ON repositories.id=runs.repo_id", nil
 }
 
 func readHistoryRows(ctx context.Context, tx *sql.Tx, query string, args []any) ([]stateport.Run, int, error) {

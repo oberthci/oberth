@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -149,8 +150,8 @@ BY id LIMIT ?`, after, limit)
 		if err != nil {
 			return nil, previous, err
 		}
-		if !validAuditLink(s.options.Protocol.AuditDomain, previous, stateport.AuditRecord{AuditAction: action, PreviousSHA256: link, SHA256: hash}) {
-			return nil, previous, refuse(corrupt, nil)
+		if err := auditLinkError(s.options.Protocol.AuditDomain, previous, stateport.AuditRecord{AuditAction: action, PreviousSHA256: link, SHA256: hash}); err != nil {
+			return nil, previous, err
 		}
 		previous = stateport.AuditHead{ID: action.ID, SHA256: hash}
 		actions = append(actions, action)
@@ -178,7 +179,7 @@ func scanAuditWith(ctx context.Context, tx *sql.Tx, rows *sql.Rows, resolve payl
 	action.Details = string(details)
 	action.CreatedAt, err = time.Parse(time.RFC3339Nano, timestamp)
 	if err != nil {
-		return action, previous, hash, refuse(corrupt, err)
+		return action, previous, hash, undecodable(auditRecord, err)
 	}
 	return action, previous, hash, nil
 }
@@ -196,11 +197,14 @@ func verifyAuditWith(ctx context.Context, tx *sql.Tx, domain string, resolve pay
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		action, previous, hash, err := scanAuditWith(ctx, tx, rows, resolve)
+		if err != nil && publicerr.Classify(err).Code() == publicerr.SchemaRefused {
+			return head, err
+		}
 		if err != nil {
 			return head, refuse(corrupt, err)
 		}
-		if !validAuditLink(domain, head, stateport.AuditRecord{AuditAction: action, PreviousSHA256: previous, SHA256: hash}) {
-			return head, refuse(corrupt, nil)
+		if err := auditLinkError(domain, head, stateport.AuditRecord{AuditAction: action, PreviousSHA256: previous, SHA256: hash}); err != nil {
+			return head, err
 		}
 		head = stateport.AuditHead{ID: action.ID, SHA256: hash}
 	}

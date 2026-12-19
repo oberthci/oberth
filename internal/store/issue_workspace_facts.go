@@ -15,7 +15,7 @@ func (l issueList) priorityCounts(counts *model.IssueCounts) error {
 		fact := &l.facts[i]
 		listed, known := l.lists(fact, l.in)
 		if !known {
-			return refuse(corrupt, nil)
+			return undecodable(issueRecord, nil)
 		}
 		if listed && l.selects(fact) {
 			// Selection already includes the requested open or closed view.
@@ -77,7 +77,7 @@ func (l issueList) workspaceLists(f issueFact, scope issueScope, parents map[int
 	all := issueList{filter: l.filter.ForMilestoneCounts(), searchMatches: l.searchMatches}
 	listed, known := all.lists(&f, scope.in)
 	if !known {
-		return false, refuse(corrupt, nil)
+		return false, undecodable(issueRecord, nil)
 	}
 	if !listed {
 		return false, nil

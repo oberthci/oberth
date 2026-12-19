@@ -26,6 +26,7 @@ func TestPayloadReadersRefuseInline(t *testing.T) {
 			if !errors.As(err, &problem) || !strings.Contains(problem.Detail, "Inline payload at "+tc.path) {
 				t.Fatal("inline refusal lost its path", err)
 			}
+			requireRecordFormat(t, err, payloadRecord(tc.path))
 		})
 	}
 }

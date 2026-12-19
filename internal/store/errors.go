@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"syscall"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -129,6 +130,39 @@ func databaseError(err error) error {
 		}
 	}
 	return refuse(unavailable, err)
+}
+
+// storedRecord names a family of stored records in the record-format answer.
+type storedRecord string
+
+const (
+	runRecord               storedRecord = "Run"
+	stepsRecord             storedRecord = "Run steps"
+	nodeRecord              storedRecord = "Node"
+	timingRecord            storedRecord = "Timing"
+	cycleRecord             storedRecord = "Assist cycle"
+	auditRecord             storedRecord = "Audit"
+	eventRecord             storedRecord = "Event"
+	issueRecord             storedRecord = "Issue"
+	leaseRecord             storedRecord = "Issue lease"
+	promotionRecord         storedRecord = "Promotion"
+	publicationRecord       storedRecord = "Publication"
+	receiveRecord           storedRecord = "Receive"
+	receiveHeadRecord       storedRecord = "Receive head"
+	admissionRecord         storedRecord = "Admission"
+	scheduleAdmissionRecord storedRecord = "Schedule admission"
+	childProofRecord        storedRecord = "Child proof"
+	invitationRecord        storedRecord = "Invitation"
+	grantRecord             storedRecord = "Grant"
+	keyRecord               storedRecord = "Key"
+	protocolRecord          storedRecord = "Protocol"
+)
+
+// undecodable answers a stored record this release cannot read, such as one
+// in an older format. Integrity answers stay with real database damage.
+func undecodable(record storedRecord, cause error) error {
+	code, reason, remedy := message(recordFormat)
+	return publicerr.New(code, fmt.Sprintf(reason, record), remedy, cause)
 }
 
 func measuredRefusal(kind refusal, detail string) error {

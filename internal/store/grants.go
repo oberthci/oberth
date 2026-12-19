@@ -92,8 +92,8 @@ func storedGrant(ctx context.Context, tx *sql.Tx, args []any) (stateport.GrantCh
 		return stateport.GrantChange{}, err
 	}
 	var g stateport.GrantChange
-	if json.Unmarshal([]byte(body), &g) != nil {
-		return g, refuse(corrupt, nil)
+	if err := json.Unmarshal([]byte(body), &g); err != nil {
+		return g, undecodable(grantRecord, err)
 	}
 	return g, nil
 }
@@ -116,7 +116,7 @@ func grantSnapshot(ctx context.Context, tx *sql.Tx, scope []string) (stateport.A
 			return out, databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(body), &g); err != nil {
-			return out, refuse(corrupt, err)
+			return out, undecodable(grantRecord, err)
 		}
 		out.Grants = append(out.Grants, g)
 	}
