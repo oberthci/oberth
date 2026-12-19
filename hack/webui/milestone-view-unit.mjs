@@ -97,7 +97,7 @@ test('explicit and cursored working snapshots select leases across statuses and 
  assert.deepEqual(Array.from(view.listData.page.issues,i=>i.id),[40,39],'complete snapshot includes leased review and older rows, excludes ended claims');
  assert.equal(view.listData.page.total,2);assert.equal(reads.length,2,'explicit working starts rows and metadata together');
  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Working2');
- assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['2'],'Working counts only matching milestones');
+ assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['0/2'],'Working shows progress for the matching milestone');
  reads.length=0;box.location.search='?view=working&before=99999';await view.read();
  assert.deepEqual(Array.from(view.listData.page.issues,i=>i.id),[40,39]);assert.equal(view.listData.page.total,2);
  assert.equal(reads.length,2);assert.ok(reads.some(q=>q.view==='working'&&!q.work_status),'cursored path must retain the working reader');
@@ -247,18 +247,19 @@ test('milestone title contains priority toggles and a search without headers or 
  assert.equal(nodes(n=>n.tag==='input'&&cls('milestone-search')(n)).length,1);
 });
 
-test('milestone rows count the active view, bars show whole progress, and a selected zero stays',async()=>{
+test('milestone rows show whole progress, picker counts the active view, and a selected zero stays',async()=>{
  const {box}=await screen('?view=all');
  const counts={open:3,closed:2,views:{review:2,backlog:1,closed:2}};
  const page={milestones:[{id:1,title:'Example plan',state:'open',counts},{id:2,title:'Example parent',state:'open',counts},{id:3,title:'Empty',state:'open',counts:{open:0,closed:0,views:{}}}],counts:{high:1,medium:2}};
  // #2595: the bar shows done and in progress of the whole milestone in every view.
- for(const [view,fraction,segments] of [['all','3',['segment-done','segment-progress']],['review','2',['segment-done','segment-progress']],['closed','2',['segment-done','segment-progress']]]) {
+ for(const [view,count] of [['all','3'],['review','2'],['closed','2']]) {
   const side=element('aside'),picker=element('select');
   box.paintIssueFilters(side,picker,element('select'),page,{view,milestone:'3',priority:'high'});
   const rows=find(side,cls('ms-row'));
   assert.deepEqual(rows.map(n=>n.attrs['data-key']).sort(),['1','2','3']);
-  assert.deepEqual(rows.map(n=>find(n,cls('ms-fraction'))[0].textContent).sort(),['0',fraction,fraction].sort());
-  assert.deepEqual(find(rows.find(n=>n.attrs['data-key']==='1'),cls('done-bar'))[0].children.map(n=>n.attrs.class),segments);
+  assert.deepEqual(rows.map(n=>find(n,cls('ms-fraction'))[0].textContent).sort(),['0/0','2/5','2/5']);
+  assert.deepEqual(picker.children.map(n=>n.textContent),['All milestones','Example plan '+count,'Example parent '+count,'Empty 0']);
+  assert.deepEqual(find(rows.find(n=>n.attrs['data-key']==='1'),cls('done-bar'))[0].children.map(n=>n.attrs.class),['segment-done','segment-progress']);
   const q=new URL(rows[0].attrs.href,'http://example.test').searchParams;
   assert.equal(q.get('view'),view);assert.equal(q.get('priority'),'high');
  }
@@ -346,7 +347,7 @@ test('archived milestones with no open issues use Closed counts and links on eve
   const {box,nodes}=await screen('?view='+view+'&milestone_state=closed&priority=high&repo=origin/team/api&before=42',{open:0,closed:3,state:'closed'});
   const rows=nodes(cls('ms-row'));
   assert.deepEqual(rows.map(n=>n.attrs['data-key']),['7'],view);
-  assert.equal(find(rows[0],cls('ms-fraction'))[0].textContent,'3',view);
+  assert.equal(find(rows[0],cls('ms-fraction'))[0].textContent,'3/3',view);
   assert.ok(!cls('quiet')(rows[0]),view);
   const checkLink=path=>{
    const q=new URL(path,'http://test').searchParams;
@@ -363,9 +364,9 @@ test('archived milestones with no open issues use Closed counts and links on eve
  }
 });
 
-test('filtered milestone rows show matching counts while detail progress stays a fraction',async()=>{
+test('milestone rows and detail show the same closed fraction',async()=>{
  const {box,nodes}=await screen('?view=all',{open:3,closed:2});
- assert.equal(find(nodes(cls('ms-row')).find(n=>n.attrs['data-key']==='7'),cls('ms-fraction'))[0].textContent,'3');
+ assert.equal(find(nodes(cls('ms-row')).find(n=>n.attrs['data-key']==='7'),cls('ms-fraction'))[0].textContent,'2/5');
  assert.equal(box.milestoneCount({views:{closed:2,backlog:3}}),'2/5');
 });
 test('off-page selected picker counts follow list filters and preserve the complete summary',async()=>{
@@ -401,7 +402,7 @@ test('Archived retains empty and filtered-zero milestones and still honors name 
  const {box,nodes}=await screen('?view=all&milestone_state=closed',{open:0,closed:0,state:'closed'});
  const row=nodes(cls('ms-row')).find(n=>n.attrs['data-key']==='7');
  assert.ok(row,'zero matching closed issues must not hide an archived milestone');
- assert.equal(find(row,cls('ms-fraction'))[0].textContent,'0');assert.ok(cls('quiet')(row));
+ assert.equal(find(row,cls('ms-fraction'))[0].textContent,'0/0');assert.ok(cls('quiet')(row));
  assert.equal(new URL(row.attrs.href,'http://test').searchParams.get('view'),'closed');
  assert.equal(new URL(nodes(cls('milestone-archive'))[0].attrs.href,'http://test').searchParams.has('milestone_state'),false,'Open link leaves the archived panel');
 });

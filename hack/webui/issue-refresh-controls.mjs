@@ -8,7 +8,7 @@ const controls=[
  {"only":"issue-refresh","name":"agent-title-row","file":"issue-views.js","from":"page.presence.online, null", "to":"page.presence.online + 1, null","failure":"workspace stats placement"},
  {"only":"issue-refresh","name":"incomplete-tab-notice","file":"issues.js","from":"page.delivery_incomplete ? h(\"span\", {class: \"workspace-stat\"}, \"Delivery evidence unavailable\") : null","to":"null","failure":"workspace stats placement"},
  {"only":"issue-progress","name":"landed-segment","file":"milestones.js","from":"const milestoneViews = [\"closed\", \"merged\", \"review\", \"working\", \"blocked\", \"idle\", \"backlog\"];","to":"const milestoneViews = [\"closed\", \"review\", \"working\", \"blocked\", \"idle\", \"backlog\"];","failure":"milestone full progress breakdown"},
- {"only":"issue-progress","name":"landed-figure","file":"milestones.js","from":"h(\"span\", {class: \"ms-fraction\"}, count(item))","to":"h(\"span\", {class: \"ms-fraction\"}, \"0/0\")","failure":"milestone landed progress"},
+ {"only":"issue-progress","name":"landed-figure","file":"milestones.js","from":"h(\"span\", {class: \"ms-fraction\"}, fractions[index])","to":"h(\"span\", {class: \"ms-fraction\"}, \"0/0\")","failure":"milestone landed progress"},
  {"only":"issue-progress","name":"full-breakdown","file":"milestones.js","from":"title: item.title + (milestoneBreakdown(counts) ? \": \" + milestoneBreakdown(counts) : \"\")","to":"title: item.title","failure":"milestone full progress breakdown"},
 ];
 await runSelectedControls(controls);
