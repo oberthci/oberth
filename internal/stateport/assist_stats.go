@@ -13,9 +13,12 @@ import (
 
 const AssistStatsRowCap = 1000
 
+// AssistStatsFilter selects runs by start, or creation if never started.
+// RunID, when set, narrows that cohort to the one run.
 type AssistStatsFilter struct {
 	Repositories []string
 	Since, Until time.Time
+	RunID        string
 }
 
 // AssistStatsRun contains durable cycles, offer receipts and native evidence.

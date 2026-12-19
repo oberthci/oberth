@@ -87,7 +87,9 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 	mergeEvidence(&out, in.PreviousNodes)
 	refreshPodContinuity(out.Nodes, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, w: w, pods: pods, paths: paths})
 	rows = mergeRows(rows, prev, plan, out.Nodes)
+	holds := projectionInput{w: w, pods: pods, previous: prev, previousNodes: in.PreviousNodes}
 	for i := range rows {
+		keepHeldCommandExit(&rows[i].step, holds)
 		alignStepReason(&rows[i].step)
 		out.Steps = append(out.Steps, rows[i].step)
 	}

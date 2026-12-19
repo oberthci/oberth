@@ -29,8 +29,9 @@ function statusScreen(view) {
  // screen opens and again when the reader opens their disclosure, never on a
  // live refresh.
  const details = h("details", {class: "stats-details", ontoggle: () => { if (details.open) { view.stats = null; refresh(view); } }});
+ const selection = holdStatsSelection(location.search);
  view.read = async () => {
-  view.stats ||= call("run_hold_stats", {since: "24h"}, signal).catch(error => { view.stats = null; throw error; });
+  view.stats ||= call("run_hold_stats", selection.args, signal).catch(error => { view.stats = null; throw error; });
   const [status, repositories, presence, counts, stats] = await Promise.all([
    get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal), view.stats]);
   if (signal.aborted) return;
@@ -43,7 +44,7 @@ function statusScreen(view) {
    ["Agents", agents || "unknown"]];
   const summary = countText(totals.run_count, "run") + ", " + countText(totals.resumes, "resume") + ", " + velocity + (stats.partial ? " (partial)" : "");
   view.serverDetail = detail(status.detail, view.serverDetail?.open);
-  details.replaceChildren(h("summary", {}, "Fix-resume · last 24h: " + summary), ...holdStatsRows(stats));
+  details.replaceChildren(h("summary", {}, "Fix-resume · " + selection.label + ": " + summary), ...holdStatsRows(stats));
   region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
    h("div", {class: "server-facts"}, general.map(([name, value]) => pageFact(name, value, typeof value === "string" ? value : value?.textContent))), view.serverDetail),
     window.OberthStatus.settings(h, status), details),
@@ -51,6 +52,12 @@ function statusScreen(view) {
     // What to do stays on screen under the part's one-line row, not in a hover title.
     !part.ready && part.remedy ? h("p", {class: "part-remedy"}, part.remedy) : null]), bad.length ? number(bad.length) + " not ready" : "all ready"));
  };
+}
+// The page address may select one run (?run=ID) or a window (?since=7d, or an
+// RFC3339 start with an optional /end); without either it reads the last 24h.
+function holdStatsSelection(search) {
+ const page = new URLSearchParams(search), run = page.get("run"), since = page.get("since") || "24h";
+ return run ? {args: {run}, label: "run " + run.slice(0, 12)} : {args: {since}, label: since === "24h" ? "last 24h" : since};
 }
 function holdStatsRows(stats) {
  const number = value => value == null ? "unknown" : String(value);

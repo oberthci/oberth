@@ -3,6 +3,7 @@ package argojob_test
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -49,10 +50,11 @@ func TestHeldReceiptFirstRecordedExitSurvivesUpgrade(t *testing.T) {
 			}
 			steps, err := f.s.Steps(t.Context(), f.b.RunID)
 			compositionOK(t, err)
-			if steps[0].Status != stepmodel.StepFailed || steps[0].DisplayReason != "out of memory" {
-				t.Fatal("late Pod cause lost", steps)
+			if steps[0].Status != stepmodel.StepFailed || steps[0].DisplayReason != "exited with code 2" {
+				t.Fatal("hold-end OOM relabelled the command exit", steps)
 			}
 			assertOriginalHeldFailure(t, steps[0].Diagnostic)
+			assertSecondaryOOM(t, steps[0].Diagnostic)
 			nodes, err := f.s.Nodes(t.Context(), f.b.RunID)
 			compositionOK(t, err)
 			if nodes[0].Exit == nil || *nodes[0].Exit != 2 {
@@ -80,8 +82,19 @@ func TestLateHeldOOMReceiptAfterPodCollection(t *testing.T) {
 	n.Outputs = receipt
 	in.Workflow.Status.Nodes[n.ID] = n
 	after := project(t, in)
-	if after.Steps[0].DisplayReason != "out of memory" {
-		t.Fatal("late receipt hid the retained OOM", after.Steps[0])
+	if after.Steps[0].DisplayReason != "exited with code 2" || after.Reason != "exited with code 2" {
+		t.Fatal("hold-end OOM relabelled the command exit", after.Reason, after.Steps[0])
 	}
+	assertSecondaryOOM(t, after.Steps[0].Diagnostic)
 	checkHoldEndingEvidence(t, after, "hold released")
+}
+
+// assertSecondaryOOM: the hold-end kill stays evidence beside the command exit.
+func assertSecondaryOOM(t *testing.T, d *stepmodel.NativeDiagnostic) {
+	t.Helper()
+	if d == nil || d.Cause != "oom" || !slices.ContainsFunc(d.FailureFacts, func(fact stepmodel.FailureFact) bool {
+		return fact.Kind == "Pod" && fact.Reason == "OOMKilled" && fact.ExitCode != nil && *fact.ExitCode == 137
+	}) {
+		t.Fatal("OOM kill lost as secondary evidence", d)
+	}
 }

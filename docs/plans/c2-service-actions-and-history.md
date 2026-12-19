@@ -333,6 +333,10 @@ Steps continued after a resume retain the released observed-continuation count, 
 failure; terminal resumes require a resumed-step container start. Successful continuations
 are a separate passing subset: passed live continuations and passed terminal resumes whose
 steps ran. Neither count replaces the final unassisted run.
+Statistics read a rolling 24h, 7d or 30d window, an RFC3339 run-start range (`from/to`, open
+ranges end now) or one run from its start to now, whose answer equals its hold record; live
+claims read current leases, so a past range end leaves them unknown
+(`TestHoldStatsReadsOneRunOrTimeRange`, `TestAssistStatsOneRunEqualsItsHoldRecord`).
 Tests: `TestAssistPatchEqualPrivilegeOnly`, `TestAssistPatchRequiresHoldExecAuthority`,
 `TestAssistPatchReadDoesNotResume`, `TestAssistPatchMemoryLifetime`,
 `TestAssistPatchMetadataOnly`, `TestAssistPatchRefusesRunSecret`,

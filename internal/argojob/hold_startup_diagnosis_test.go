@@ -13,7 +13,7 @@ func TestHeldNativeExitRefinesStartupInfrastructure(t *testing.T) {
 		reason  string
 		exit    int32
 		display string
-	}{{"Error", 255, "exited with code 2"}, {"OOMKilled", 137, "out of memory"}} {
+	}{{"Error", 255, "exited with code 2"}, {"OOMKilled", 137, "exited with code 2"}} {
 		t.Run(tc.reason, func(t *testing.T) {
 			in := endedHoldInput(t, "interrupted")
 			pod := in.Pods[0]

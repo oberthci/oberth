@@ -175,12 +175,26 @@ func keepHoldDiagnosis(old, current stepmodel.RunStep, oldHold bool) bool {
 }
 
 func holdCommandFailure(step stepmodel.RunStep) bool {
-	return step.FailureClass == stepmodel.FailureAuthor && step.Diagnostic != nil &&
-		step.Diagnostic.NativeUID != "" &&
-		slices.ContainsFunc(step.Diagnostic.FailureFacts, func(fact stepmodel.FailureFact) bool {
-			// Historical facts survive retries that reuse a native node ID.
-			return fact.IsHoldEnding() && fact.UID == step.Diagnostic.NativeUID
-		})
+	return heldCommandFact(step, nil) != nil
+}
+
+// Match the same Pod even when a retry reuses the node ID. Before evidence
+// capture, a late termination may have only the previously saved receipt.
+func heldCommandFact(step stepmodel.RunStep, previous []stepmodel.RunStep) *stepmodel.FailureFact {
+	d := step.Diagnostic
+	if step.FailureClass != stepmodel.FailureAuthor || d == nil || d.NativeUID == "" {
+		return nil
+	}
+	facts := d.FailureFacts
+	if len(facts) == 0 && len(previous) != 0 {
+		facts = previousFailureEvidence(previous, step.Path, latestNode(step.Attempts), d.WorkflowUID).facts
+	}
+	for i := range facts {
+		if facts[i].IsHoldEnding() && facts[i].UID == d.NativeUID {
+			return &facts[i]
+		}
+	}
+	return nil
 }
 
 func staleStartupAfterExit(old, current stepmodel.RunStep) bool {

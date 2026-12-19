@@ -52,6 +52,29 @@ func heldOriginalDiagnosis(d diagnosis, exit int) diagnosis {
 	return d
 }
 
+// keepHeldCommandExit keeps the held command's own exit as the reason when the
+// container later ends OOMKilled: that kill came after the command exited, so it
+// stays failure evidence (the oom cause and the Pod fact), not the outcome. An
+// original exit of 137 is the command killed by that OOM, which stays the reason.
+func keepHeldCommandExit(step *stepmodel.RunStep, in projectionInput) {
+	if step.DisplayReason != reasonOOM {
+		return
+	}
+	fact := heldCommandFact(*step, in.previous)
+	if fact == nil || fact.ExitCode == nil || *fact.ExitCode == 137 {
+		return
+	}
+	// A saved receipt needs the same binding as a fresh one. Without a
+	// Pod or a new receipt, leave the last merged diagnosis intact.
+	n := in.w.Status.Nodes[latestNode(step.Attempts)]
+	pod := boundPod(in.w, n, in.pods)
+	uid, _ := holdFailurePod(in, n, pod)
+	if uid != fact.UID || n.FailedPodRestarts > 0 || pod == nil && nativeHoldResult(in.w, n, uid) == nil {
+		return
+	}
+	step.DisplayReason = heldOriginalDiagnosis(diagnosis{}, int(*fact.ExitCode)).reason
+}
+
 func heldFailureDetail(detail string, fact stepmodel.FailureFact) string {
 	if fact.ExitCode == nil {
 		return detail
