@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitssh"
@@ -35,6 +36,12 @@ func rewriteProducer(t *testing.T, x *pinFixture) string {
 func TestLiveHeadResultCannotOutliveANewerSnapshot(t *testing.T) {
 	x := newPinFixture(t)
 	x.start(t)
+	// The first caller must still be waiting when the newer snapshot
+	// commits: only the forge's late answer ends its wait, never the clock.
+	// With the fixture's 500 ms head wait, a loaded host let that wait end
+	// while the test was still rewriting and fetching (#2613).
+	gitcache.SetHeadWait(x.c, time.Duration(1<<63-1))
+	gitcache.SetRefreshWait(x.c, time.Duration(1<<63-1))
 	x.forge.arm(t, "pipeline")
 	x.forge.holdOnly(t, "refs/heads/main^{}")
 	x.forge.deliverLate(t)
