@@ -115,7 +115,7 @@ type statsHistoryKind int
 const (
 	statsRed statsHistoryKind = iota
 	statsResume
-	statsFinish
+	statsCleanFinish
 )
 
 type statsHistoryEvent struct {
@@ -137,8 +137,8 @@ func statsHistoryEvents(runs []statsRunHistory, until time.Time) []statsHistoryE
 				events = append(events, statsHistoryEvent{at: repair.completed, accepted: repair.accepted, run: r, kind: statsResume})
 			}
 		}
-		if !r.ended.IsZero() && !r.ended.After(until) {
-			events = append(events, statsHistoryEvent{at: r.ended, run: r, kind: statsFinish})
+		if r.clean && !r.ended.After(until) {
+			events = append(events, statsHistoryEvent{at: r.ended, run: r, kind: statsCleanFinish})
 		}
 	}
 	slices.SortStableFunc(events, func(a, b statsHistoryEvent) int {
@@ -156,7 +156,7 @@ func summarizeStatsHistory(runs []statsRunHistory, id string, until time.Time) (
 	clean := map[statsLine][]*statsRunHistory{}
 	for _, event := range statsHistoryEvents(runs, until) {
 		result.observe(episodes, event, id)
-		if event.kind == statsFinish && event.run.clean {
+		if event.kind == statsCleanFinish {
 			line := event.run.line
 			clean[line] = append(clean[line], event.run)
 		}
@@ -186,15 +186,19 @@ func (a *statsHistoryResult) observe(lines map[statsLine]statsEpisode, event sta
 	episode.selected = episode.selected || id == "" || id == r.id
 	switch event.kind {
 	case statsResume:
-		episode.passingResume = episode.passingResume || !event.accepted.Before(episode.start)
-	case statsFinish:
-		if r.clean && r.passed && !episode.start.IsZero() {
-			delete(lines, r.line)
-			if episode.selected {
-				a.closeEpisode(episode, event.at)
-			}
+		if event.accepted.Before(episode.start) {
 			return
 		}
+		episode.passingResume = true
+	case statsCleanFinish:
+		if !r.passed || episode.start.IsZero() {
+			return
+		}
+		delete(lines, r.line)
+		if episode.selected {
+			a.closeEpisode(episode, event.at)
+		}
+		return
 	}
 	lines[r.line] = episode
 }

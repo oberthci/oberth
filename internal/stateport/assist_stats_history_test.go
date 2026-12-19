@@ -79,3 +79,55 @@ func TestFromStepVelocityUsesHeldHistory(t *testing.T) {
 		t.Fatal("upstream retry lost held-cycle velocity", got)
 	}
 }
+
+func TestSelectedRunHistoryUsesContributingEvents(t *testing.T) {
+	f := savedStatsEvidence()
+	at := *f.Run.StartedAt
+	minute := func(n int) time.Time { return at.Add(time.Duration(n) * time.Minute) }
+	f.Run.CreatedAt, f.Run.Ref, f.Run.Origin.Assisted = at, "refs/heads/work", true
+	f.Audits[0].HeldSince = minute(30)
+	clean := func(id string, end int, status stepmodel.RunStatus) AssistStatsRun {
+		return AssistStatsRun{Run: Run{RunSummary: stepmodel.RunSummary{
+			ID: id, Repo: f.Run.Repo, Ref: f.Run.Ref, Status: status,
+			CreatedAt: minute(end - 1), FinishedAt: new(minute(end)),
+		}}}
+	}
+	firstGreen := clean("first-green", 52, stepmodel.RunPassed)
+	secondRed := clean("second-red", 55, stepmodel.RunFailed)
+	cancelled := clean("cancelled", 70, stepmodel.RunCancelled)
+	secondGreen := clean("second-green", 90, stepmodel.RunPassed)
+	for _, tt := range []struct {
+		name       string
+		finish     int
+		completion int
+		id         string
+		episodes   int
+		median     float64
+	}{
+		{"finish between episodes", 54, 51, f.Run.ID, 1, 22},
+		{"finish during next episode", 60, 51, f.Run.ID, 1, 22},
+		{"unrestricted with earlier finish", 54, 51, "", 2, 28.5},
+		{"unrestricted with later finish", 60, 51, "", 2, 28.5},
+		{"repair accepted before next episode", 93, 60, f.Run.ID, 1, 22},
+		{"cancelled finish", 60, 51, cancelled.Run.ID, 0, 0},
+		{"clean closing pass", 60, 51, secondGreen.Run.ID, 1, 35},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f.Run.FinishedAt = new(minute(tt.finish))
+			f.Cycles[0].FinishedAt = new(minute(tt.completion))
+			a := NewAssistStatsAccumulator(AssistStatsFilter{RunID: tt.id, Until: minute(120)})
+			if _, err := a.Add(t.Context(), []AssistStatsRun{f, firstGreen, secondRed, cancelled, secondGreen}); err != nil {
+				t.Fatal(err)
+			}
+			var out model.AssistStats
+			a.AddHistory(&out)
+			if tt.episodes == 0 {
+				if out.RedToGreen.All.Episodes != 0 {
+					t.Fatalf("unrelated episodes selected: %+v", out.RedToGreen)
+				}
+				return
+			}
+			assertRedToGreenSample(t, out.RedToGreen.All, tt.episodes, tt.median)
+		})
+	}
+}
