@@ -125,6 +125,7 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 		}
 	}
 	a.mergeActivity(v)
+	a.mergeAgents(v)
 	a.waits = append(a.waits, v.waits...)
 	a.runMinutes = append(a.runMinutes, v.runMinutes...)
 }

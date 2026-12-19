@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -353,12 +354,13 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 	if err != nil {
 		return nil, err
 	}
+	if c, err = holdAgentCaller(c, q.Agent); err != nil {
+		return nil, err
+	}
 	if len(q.Stdin) > model.MaxHoldStdin {
 		return nil, publicerr.New(publicerr.InvalidInput, "command stdin exceeds 65536 bytes", "Pipe at most 65536 bytes into this command.", nil)
 	}
-	if q.TimeoutS == 0 {
-		q.TimeoutS = 60
-	}
+	q.TimeoutS = cmp.Or(q.TimeoutS, 60)
 	q.Argv = slices.Clone(q.Argv)
 	r.step, r.reason, r.kind = q.Step, q.Reason, "exec"
 	r.argv, r.timeoutS = q.Argv, q.TimeoutS

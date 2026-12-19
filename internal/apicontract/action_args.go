@@ -59,11 +59,12 @@ type RunHoldReleaseArgs struct {
 }
 
 type RunHoldClaimArgs struct {
+	Agent          string `json:"agent,omitempty" desc:"Agent label; 24 ASCII max" sensitive:"false" position:"0"`
 	ID             string `json:"id,omitempty" required:"true" desc:"Run ID or 8+ hex prefix." sensitive:"false" position:"1"`
-	Step           string `json:"step,omitempty" required:"true" desc:"Select the exact listed held step." sensitive:"false" position:"2"`
-	HoldGeneration int64  `json:"hold_generation,omitempty" required:"true" min:"1" desc:"Use the generation returned by run_hold_list." sensitive:"false" position:"0"`
-	ExpectS        *int64 `json:"expect_s,omitempty" min:"0" desc:"Expected working seconds; cannot exceed the hold end." sensitive:"false" position:"0"`
-	Note           string `json:"note,omitempty" desc:"One line, at most 80 characters; display only." sensitive:"false" position:"0"`
+	Step           string `json:"step,omitempty" required:"true" desc:"Use exact listed held step." sensitive:"false" position:"2"`
+	HoldGeneration int64  `json:"hold_generation,omitempty" required:"true" min:"1" desc:"Use the generation from run_hold_list." sensitive:"false" position:"0"`
+	ExpectS        *int64 `json:"expect_s,omitempty" min:"0" desc:"Expected work seconds, up to hold end." sensitive:"false" position:"0"`
+	Note           string `json:"note,omitempty" desc:"One line, max 80 chars; display only." sensitive:"false" position:"0"`
 }
 
 type RunHoldClaimResult struct {
@@ -71,11 +72,12 @@ type RunHoldClaimResult struct {
 }
 
 type RunHoldExecArgs struct {
-	Stdin    string   `json:"stdin,omitempty" desc:"Command stdin, at most 65536 bytes. CLI --stdin reads the pipe." sensitive:"false" position:"0"`
-	Argv     []string `json:"argv,omitempty" desc:"Pass an argument vector directly to the held step; no shell command string is constructed." required:"true" maxItems:"256" minItems:"1" sensitive:"false" position:"0"`
-	ID       string   `json:"id,omitempty" desc:"ID; run prefixes need 8+ hex digits." required:"true" sensitive:"false" position:"1"`
-	Step     string   `json:"step,omitempty" desc:"Authored step name or unambiguous native identity from the run." sensitive:"false" position:"0"`
-	TimeoutS int      `json:"timeout_s,omitempty" desc:"Wait seconds; zero or omitted uses the advertised default." min:"0" max:"900" default:"60" timeout:"true" sensitive:"false" position:"0"`
+	Agent    string   `json:"agent,omitempty" desc:"Agent label; 24 ASCII max" sensitive:"false" position:"0"`
+	Stdin    string   `json:"stdin,omitempty" desc:"Stdin, max 64 KiB; CLI --stdin reads the pipe." sensitive:"false" position:"0"`
+	Argv     []string `json:"argv,omitempty" desc:"Argument vector for held step; no shell." required:"true" maxItems:"256" minItems:"1" sensitive:"false" position:"0"`
+	ID       string   `json:"id,omitempty" desc:"Run ID or 8+ hex prefix." required:"true" sensitive:"false" position:"1"`
+	Step     string   `json:"step,omitempty" desc:"Step name or native ID" sensitive:"false" position:"0"`
+	TimeoutS int      `json:"timeout_s,omitempty" desc:"Wait seconds; omitted uses 60." min:"0" max:"900" default:"60" timeout:"true" sensitive:"false" position:"0"`
 	Reason   string   `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
@@ -120,14 +122,15 @@ type PublicationListArgs struct {
 }
 
 type RunResumeArgs struct {
+	Agent          string `json:"agent,omitempty" desc:"Agent label; 24 ASCII max" sensitive:"false" position:"0"`
 	FromStep       string `json:"from_step,omitempty" desc:"An armed upstream plan path." sensitive:"false" position:"0"`
 	Patch          string `json:"patch,omitempty" desc:"Diff; omit to rerun. Max 1 MiB JSON-RPC request, with escaping." sensitive:"true" position:"0"`
-	Note           string `json:"note,omitempty" desc:"Note, max 200 characters; step log for all repository readers." sensitive:"false" position:"0"`
+	Note           string `json:"note,omitempty" desc:"Max 200 characters; step log for all repository readers." sensitive:"false" position:"0"`
 	ID             string `json:"id,omitempty" required:"true" desc:"Select the run to resume." sensitive:"false" position:"1"`
 	Commit         string `json:"commit,omitempty" desc:"Terminal retry: full pushed fix commit at branch head." sensitive:"false" position:"2"`
 	Step           string `json:"step,omitempty" desc:"Live held step to rerun." sensitive:"false" position:"0"`
-	PodUID         string `json:"pod_uid,omitempty" desc:"Live pod_uid returned by run_hold_list." sensitive:"false" position:"0"`
-	HoldGeneration int64  `json:"hold_generation,omitempty" desc:"Live hold generation from run_hold_list." min:"0" sensitive:"false" position:"0"`
+	PodUID         string `json:"pod_uid,omitempty" desc:"Live pod UID from run_hold_list." sensitive:"false" position:"0"`
+	HoldGeneration int64  `json:"hold_generation,omitempty" desc:"Use the generation from run_hold_list." min:"0" sensitive:"false" position:"0"`
 }
 
 type ResumeResult struct {

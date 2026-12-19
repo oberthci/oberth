@@ -12,7 +12,8 @@ import (
 
 func TestHoldGapsStatsMeasuredCoverage(t *testing.T) {
 	at := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
-	stats := model.AssistStats{Since: at.Add(-time.Hour), Until: at, ParticipantsSince: &at, ParticipantsPartial: true, Totals: model.AssistStatsCounts{HoldsOffered: 3, HoldsPickedUp: 2, HoldsWithExecPatchOrResume: 1, HoldsResumed: 1, HoldsPassed: 1, MinutesNotRepeated: new(30.0), MinutesNotRepeatedSamples: 1}, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget"}}}
+	agents := []model.AssistAgentCount{{Agent: "repair-a", Actor: "worker", Opened: 1, Resumed: 1, Passed: 1}, {Agent: "worker", Actor: "worker", Opened: 1}}
+	stats := model.AssistStats{Since: at.Add(-time.Hour), Until: at, ParticipantsSince: &at, ParticipantsPartial: true, Totals: model.AssistStatsCounts{HoldsOffered: 3, HoldsPickedUp: 2, HoldsWithExecPatchOrResume: 1, HoldsResumed: 1, HoldsPassed: 1, MinutesNotRepeated: new(30.0), MinutesNotRepeatedSamples: 1, Agents: agents}, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget"}}}
 	var out bytes.Buffer
 	raw, err := json.Marshal(stats)
 	if err != nil {
@@ -25,7 +26,7 @@ func TestHoldGapsStatsMeasuredCoverage(t *testing.T) {
 	if err := renderHoldStats(&out, value, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Totals across 1 repositories", "Holds offered: 3", "Holds opened: 2", "Holds with an exec, patch or resume: 1", "Holds resumed: 1", "Holds passed: 1", "Minutes not repeated: 30.0 (upper bound; each resumed run needs a clean run; 1 passed steps; 0 unknown)", "participants recorded since 2030-01-01T00:00:00Z; participant figures partial"} {
+	for _, want := range []string{"Totals across 1 repositories", "Holds offered: 3", "Holds opened: 2", "Holds with an exec, patch or resume: 1", "Holds resumed: 1", "Holds passed: 1", "  Agent repair-a of worker: opened 1, resumed 1, passed 1\n  Agent worker: opened 1, resumed 0, passed 0", "Minutes not repeated: 30.0 (upper bound; each resumed run needs a clean run; 1 passed steps; 0 unknown)", "participants recorded since 2030-01-01T00:00:00Z; participant figures partial"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(want, out.String())
 		}

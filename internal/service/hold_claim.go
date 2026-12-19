@@ -19,6 +19,9 @@ func (s *Service) PrepareRunHoldClaim(ctx context.Context, c apicontract.Caller,
 	if err != nil {
 		return nil, err
 	}
+	if c, err = holdAgentCaller(c, q.Agent); err != nil {
+		return nil, err
+	}
 	if !validHoldClaim(q) {
 		return nil, bad("claim")
 	}
