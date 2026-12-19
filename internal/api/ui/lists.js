@@ -105,15 +105,17 @@ function repoRow(repo, why = "", label = repo.repo) {
  return h("a", {class: "row", href: "/runs?" + params({repos: repo.repo}), "data-key": repo.repo, "aria-labelledby": [0, 1, ...(repo.latest_run ? ["status"] : [2]), 3, 4].map(cellID).join(" ")},
   cells.slice(0, 4), recentRuns(repo.recent_runs || []), h("span", {id: cellID(4), "aria-label": why === identity?.display_reason ? key : null, class: "repo-why running" + (why === identity?.display_reason ? " key-reason" : ""), title: why === identity?.display_reason ? key : why}, why));
 }
-// A repository's last runs as bars, oldest left: green passed, red failed, yellow
-// queued or running, grey cancelled or a pass that is not evidence (its reason ends
-// the title). Each bar opens its run and names it in its
-// title. The bars sit inside the row's link, which stays the one stop for the
+// A repository's last runs on any branch or tag as bars, oldest left: green passed,
+// red failed, yellow running, grey queued, cancelled or a pass that is not
+// evidence (its reason ends the title). Each bar opens its run and names it in its
+// title; the strip's own title names the newest run's branch or tag and its age.
+// The bars sit inside the row's link, which stays the one stop for the
 // keyboard and for assistive technology: the strip is hidden from the tree, the
 // row's name leaves it out, and the bars take no tab stops.
-const barColours = {passed: "passed", failed: "failed", queued: "running", running: "running"};
+const barColours = {passed: "passed", failed: "failed", running: "running"};
 function recentRuns(runs) {
- return h("span", {class: "recent", "aria-hidden": "true"}, runs.map(run => {
+ const last = runs.at(-1), newest = last ? {"data-ref": refName(last.ref), "data-at": last.created_at, title: lastRun(refName(last.ref), last.created_at)} : {};
+ return h("span", {class: "recent", "aria-hidden": "true", ...newest}, runs.map(run => {
   const words = run.status + " · " + refName(run.ref) + " · " + fullTime(run.created_at) + (run.display_reason ? " · " + plainReason(run.display_reason) : "");
   const colour = run.status === "passed" && notEvidence(run.display_reason) ? "other" : barColours[run.status] || "other";
   return h("a", {class: "bar " + colour, href: "/runs/" + encodeURIComponent(run.id), title: words, tabindex: "-1"});

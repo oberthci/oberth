@@ -4,7 +4,7 @@ import {wholeDetailValue} from './issue-detail-whole.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
 
-// The repositories page: each row shows its last runs as bars, oldest left, in
+// The repositories page: each row shows its last runs on any branch or tag as bars, oldest left, in
 // the example's spelled order (p passed, f failed, r running, q queued, c
 // cancelled); every bar links to its run with status, ref and time as its title;
 // a repository without runs says so. One read serves every row, and each row
@@ -13,7 +13,7 @@ import {check,deadline} from './cdp.mjs';
 // latest-run cell's title; the cell keeps the status word.
 const spelled={'origin/team/api':'pfpppcfppppfrppppqfp','origin/team/web':'ppapa','mirror/tools/cli':''};
 const why={'origin/team/api':'','origin/team/web':'','mirror/tools/cli':'no branches synced'};
-const colour={p:'passed',a:'other',f:'failed',r:'running',q:'running',c:'other'};
+const colour={p:'passed',a:'other',f:'failed',r:'running',q:'other',c:'other'};
 
 export async function repositories(client){
  const results=[{history:await repoBars(client)},{longReasons:await repositoryLongReasons(client)}];
@@ -58,6 +58,7 @@ export async function repositories(client){
  const looks=[];
  for(const palette of ['light','dark']){
   const bars=await barLooks(client,palette);looks.push({palette,bars});
+  check(bars.every(bar=>bar.matches),'history and run list disagree on status colour '+JSON.stringify({palette,bars}));
   check(new Set(bars.map(bar=>bar.fill)).size===4&&bars.every(bar=>bar.fill!=='rgba(0, 0, 0, 0)'),'bar colours not four visible fills '+JSON.stringify({palette,bars}));
  }
  // A pass that is not evidence is drawn as a cancelled run (other), never as a pass or a failure,
@@ -120,7 +121,13 @@ export async function repositories(client){
 async function barLooks(client,theme){
  await client.loaded('/repos?view=all','.repos .bar');
  return client.evaluate(`(()=>{document.documentElement.dataset.theme=${JSON.stringify(theme)};
-  const looks=['passed','failed','running','other'].map(kind=>{const style=getComputedStyle(document.querySelector('.repos .bar.'+kind));return {kind,fill:style.backgroundColor,edge:style.borderTopStyle+' '+style.borderTopColor};});
+  const looks=['passed','failed','running','queued','cancelled'].map(status=>{
+   const bar=document.querySelector('.repos .bar[title^="'+status+' · "]'),style=getComputedStyle(bar);
+   const pill=state(status);main.append(pill);
+   const matches=style.color===getComputedStyle(pill).color;
+   pill.remove();
+   return {kind:bar.classList[1],fill:style.backgroundColor,edge:style.borderTopStyle+' '+style.borderTopColor,matches};
+  });
   document.documentElement.dataset.theme='light';return looks;})()`);
 }
 
@@ -173,16 +180,18 @@ async function repositoryDefaultReasons(client) {
     repo.display_reason=${JSON.stringify(scenario==='default-unknown'?'default branch unknown':scenario==='default-idle'?'default branch idle 7d':'no default branch run')};
     repo.default_branch=${JSON.stringify(scenario==='default-unknown'?'':'refs/heads/main')};
     repo.branch_count=${scenario==='default-unknown'?'null':'2'};
-    repo.recent_runs=${scenario==='default-idle'?"[{...repo.recent_runs.at(-1),created_at:'2026-11-08T14:00:00Z'}]":'[]'};
+    repo.recent_runs=${scenario==='default-idle'?"[{...repo.recent_runs.at(-1),created_at:'2026-11-08T14:00:00Z'}]":scenario==='feature-only'?"['fix/1-a','tag v1','land/v2'].map((ref,i)=>({...repo.recent_runs[i],ref:ref.startsWith('tag ')?'refs/tags/'+ref.slice(4):'refs/heads/'+ref,created_at:new Date(Date.parse('2026-11-16T18:22:00Z')+i*3600000).toISOString()}))":'[]'};
     repo.latest_run=${scenario==='default-idle'?"{...repo.latest_run,created_at:'2026-11-08T14:00:00Z'}":'null'};
     page.repositories=[repo];return new Response(JSON.stringify(page));
    };`});
   try {
    await client.loaded('/repos?view=attention&upstreams=*','.repos a.row');
-   const row=await client.evaluate(`(()=>{const row=document.querySelector('.repos a.row');return {latest:row.querySelector('.latest').textContent.trim(),why:row.querySelector('.repo-why').textContent,bars:row.querySelectorAll('.bar').length,height:row.getBoundingClientRect().height,scroll:document.documentElement.scrollWidth};})()`);
+   const row=await client.evaluate(`(()=>{const row=document.querySelector('.repos a.row');return {latest:row.querySelector('.latest').textContent.trim(),why:row.querySelector('.repo-why').textContent,bars:row.querySelectorAll('.bar').length,refs:[...row.querySelectorAll('.bar')].map(bar=>bar.title.split(' · ')[1]),last:row.querySelector('.recent').title,height:row.getBoundingClientRect().height,scroll:document.documentElement.scrollWidth};})()`);
    const reason=scenario==='feature-only'?'no default branch run':scenario==='default-unknown'?'default branch unknown':'default branch idle 7d';
    check(row.why===reason&&(scenario==='default-idle'?row.latest==='passed':row.latest===reason),'repository default-branch reason is false '+JSON.stringify({scenario,row}));
-   check(row.bars===(scenario==='default-idle'?1:0)&&row.height<=44&&row.scroll<=width&&reason.length<=40,'default-branch reason lost history or whole words '+JSON.stringify({width,scenario,row}));
+   check(row.bars===(scenario==='default-idle'?1:scenario==='feature-only'?3:0)&&row.height<=44&&row.scroll<=width&&reason.length<=40,'default-branch reason lost history or whole words '+JSON.stringify({width,scenario,row}));
+   // Runs only on other branches and tags still fill the strip, oldest left, and its title names the newest.
+   check(scenario!=='feature-only'||JSON.stringify(row.refs)==='["fix/1-a","tag v1","land/v2"]'&&row.last==='last run on land/v2, just now','strip lost runs on other branches '+JSON.stringify({width,scenario,row}));
    results.push({width,scenario,...row});
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  }

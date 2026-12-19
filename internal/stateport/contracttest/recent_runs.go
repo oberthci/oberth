@@ -11,8 +11,8 @@ import (
 )
 
 // checkRecentRuns pins the repository strip: the newest RecentRunLimit runs of
-// each named repository, oldest first, with their recorded status, ref and time;
-// runs of a repository outside the names never appear.
+// each named repository on any branch or tag, oldest first, with their recorded
+// status, ref and time; runs of a repository outside the names never appear.
 func checkRecentRuns(t *testing.T, f RunFixture) {
 	main, quiet, hidden, idle := "origin/team/repo", "origin/team/quiet", "origin/team/hidden", "origin/team/idle"
 	for _, name := range []string{quiet, hidden, idle} {
@@ -21,7 +21,7 @@ func checkRecentRuns(t *testing.T, f RunFixture) {
 	statuses := []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled, stepmodel.RunQueued}
 	var want []stateport.Run
 	for i := range stateport.RecentRunLimit + 2 {
-		r := acceptOneRun(t, f, RunCase{ID: fmt.Sprint("main-", i), Ref: "refs/heads/main"})
+		r := acceptOneRun(t, f, RunCase{ID: fmt.Sprint("main-", i), Ref: fmt.Sprintf("refs/heads/topic-%d", i)})
 		if status := statuses[i%len(statuses)]; status != stepmodel.RunQueued {
 			if status == stepmodel.RunPassed {
 				r.DisplayReason = admissioncontract.CredentialUnverifiedReason
@@ -30,32 +30,41 @@ func checkRecentRuns(t *testing.T, f RunFixture) {
 			r.Status = status
 		}
 		want = append(want, r)
-		acceptOneRun(t, f, RunCase{ID: fmt.Sprint("mixed-feature-", i), Ref: "refs/heads/feature"})
 		acceptOneRun(t, f, RunCase{ID: fmt.Sprint("hidden-", i), Repo: hidden})
 	}
-	// A new run admitted after the latest-cell snapshot must not move its last bar.
-	acceptOneRun(t, f, RunCase{ID: "after-snapshot", Ref: "refs/heads/main"})
 	lone := acceptOneRun(t, f, RunCase{ID: "quiet", Repo: quiet})
-	got, err := f.Port.RecentRuns(t.Context(), map[string]stateport.RunHistory{quiet: {Ref: lone.Ref, Through: lone.Sequence}, main: {Ref: "refs/heads/main", Through: want[len(want)-1].Sequence}, idle: {Ref: "refs/heads/main", Through: lone.Sequence}})
+	got, err := f.Port.RecentRuns(t.Context(), []string{quiet, main, idle}, stateport.RecentRunLimit)
 	mustRun(t, err)
 	if len(got) != 2 || len(got[quiet]) != 1 || got[quiet][0].ID != lone.ID || got[idle] != nil || got[hidden] != nil {
 		t.Fatal("recent runs crossed repositories or invented an entry", got)
 	}
 	checkMarks(t, got[main], want[2:])
-	checkRecentRunScope(t, f, lone.Sequence)
+	checkNewestRun(t, f, want[len(want)-1].ID, main, quiet)
+	checkRecentRunScope(t, f)
 }
 
-func checkRecentRunScope(t *testing.T, f RunFixture, through int64) {
+// checkNewestRun: a limit of one returns only each repository's newest run;
+// the first name's is newestID.
+func checkNewestRun(t *testing.T, f RunFixture, newestID string, names ...string) {
 	t.Helper()
-	tooMany := map[string]stateport.RunHistory{}
-	for i := range stateport.RunPageLimit + 1 {
-		tooMany[fmt.Sprint(i)] = stateport.RunHistory{Ref: "refs/heads/main", Through: through}
+	newest, err := f.Port.RecentRuns(t.Context(), names, 1)
+	mustRun(t, err)
+	if len(newest) != 2 || len(newest[names[0]]) != 1 || newest[names[0]][0].ID != newestID || len(newest[names[1]]) != 1 {
+		t.Fatal("a limit of one did not return each repository's newest run", newest)
 	}
-	for _, names := range []map[string]stateport.RunHistory{nil, tooMany} {
-		_, err := f.Port.RecentRuns(t.Context(), names)
+}
+
+func checkRecentRunScope(t *testing.T, f RunFixture) {
+	t.Helper()
+	for _, names := range [][]string{nil, make([]string, stateport.RunPageLimit+1)} {
+		_, err := f.Port.RecentRuns(t.Context(), names, stateport.RecentRunLimit)
 		runCode(t, err, publicerr.InvalidInput)
 	}
-	got, err := f.Port.RecentRuns(t.Context(), map[string]stateport.RunHistory{})
+	for _, limit := range []int{0, stateport.RecentRunLimit + 1} {
+		_, err := f.Port.RecentRuns(t.Context(), []string{"origin/team/repo"}, limit)
+		runCode(t, err, publicerr.InvalidInput)
+	}
+	got, err := f.Port.RecentRuns(t.Context(), []string{}, stateport.RecentRunLimit)
 	mustRun(t, err)
 	if len(got) != 0 {
 		t.Fatal("empty scope widened", got)

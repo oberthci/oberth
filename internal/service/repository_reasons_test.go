@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func TestRepositoryReasonsWholeRESTAndMCP(t *testing.T) {
 	for _, tc := range []struct {
 		name, branch, want         string
 		status                     stepmodel.RunStatus
-		age                        time.Duration
+		age, other                 time.Duration
 		empty, unknown, unreadable bool
 	}{
 		{name: "no run", branch: "main", want: "no default branch run"},
@@ -32,6 +33,8 @@ func TestRepositoryReasonsWholeRESTAndMCP(t *testing.T) {
 		{name: "failed", branch: "main", status: stepmodel.RunFailed, want: "default branch failed"},
 		{name: "idle", branch: "main", status: stepmodel.RunPassed, age: 7 * 24 * time.Hour, want: "default branch idle 7d"},
 		{name: "recent", branch: "main", status: stepmodel.RunPassed, age: 7*24*time.Hour - time.Second},
+		{name: "idle but other branch ran", branch: "main", status: stepmodel.RunPassed, age: 7 * 24 * time.Hour, other: time.Hour},
+		{name: "idle and other branch idle", branch: "main", status: stepmodel.RunPassed, age: 8 * 24 * time.Hour, other: 7 * 24 * time.Hour, want: "default branch idle 7d"},
 		{name: "running", branch: "main", status: stepmodel.RunRunning},
 		{name: "unreadable mirror", branch: "main", status: stepmodel.RunPassed, unreadable: true},
 	} {
@@ -52,6 +55,9 @@ func TestRepositoryReasonsWholeRESTAndMCP(t *testing.T) {
 			}
 			if tc.status != "" {
 				f.store.native.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: runID, Repo: repository, Ref: ref, Status: tc.status, CreatedAt: at().Add(-tc.age)}})
+			}
+			if tc.other != 0 {
+				f.store.native.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: strings.Repeat("b", 32), Repo: repository, Ref: "refs/heads/fix/other", Status: stepmodel.RunFailed, CreatedAt: at().Add(-tc.other)}})
 			}
 			checkWholeRepositoryReasonTransports(t, f, tc.want)
 		})
@@ -108,4 +114,36 @@ func checkWholeRepositoryReasonTransports(t *testing.T, f *fixture, want string)
 		t.Fatal(mcp.Code, mcp.Body.String())
 	}
 	checkWholeRepositoryReason(t, []byte(scopeMCPBody(t, mcp)), want)
+}
+
+// An active branch can predate the entire strip. Check all idle candidates in
+// one read, including for a list that only asks for the newest mark.
+func TestRepoIdleExcludesActiveBranchesOutsideStrip(t *testing.T) {
+	f := setup(t)
+	f.git.Refs = []gitport.Ref{{Name: "refs/heads/main"}, {Name: "refs/heads/build"}}
+	names, _ := seedStrips(f)
+	id := 2000
+	seed := func(name, ref string, status stepmodel.RunStatus, age time.Duration) {
+		id++
+		f.store.native.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: fmt.Sprintf("%032x", id), Repo: name, Ref: "refs/heads/" + ref, Status: status, CreatedAt: at().Add(-age)}})
+	}
+	active, quiet := names[2], names[3]
+	seed(active, "build", stepmodel.RunRunning, 10*24*time.Hour)
+	for range stateport.RecentRunLimit {
+		seed(active, "main", stepmodel.RunPassed, 8*24*time.Hour)
+	}
+	seed(quiet, "main", stepmodel.RunPassed, 8*24*time.Hour)
+	for _, strip := range []bool{false, true} {
+		before := f.store.Calls()["RunCountGroups"]
+		reasons := map[string]string{}
+		for _, r := range listRepos(t, f, workerCaller(), strip).Repositories {
+			reasons[r.Repo] = r.DisplayReason
+		}
+		if reason, ok := reasons[active]; !ok || reason != "" || reasons[quiet] != "default branch idle 7d" {
+			t.Fatalf("strip=%t active=%q quiet=%q", strip, reason, reasons[quiet])
+		}
+		if calls := f.store.Calls()["RunCountGroups"] - before; calls != 1 {
+			t.Fatalf("strip=%t active group reads=%d, want 1", strip, calls)
+		}
+	}
 }

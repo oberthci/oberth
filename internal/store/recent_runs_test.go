@@ -9,12 +9,12 @@ import (
 
 // TestRecentRunsWalksTheHistoryIndex pins the cost of the repository strip:
 // the named repositories are looked up by name, each one's newest runs come
-// from a bounded walk of run_ref, and each run row by its key, so no plan
+// from a bounded walk of run_history, and each run row by its key, so no plan
 // step scans the run history.
 func TestRecentRunsWalksTheHistoryIndex(t *testing.T) {
 	s := testStore(t)
 	rows, err := s.readers.QueryContext(t.Context(), `EXPLAIN QUERY PLAN `+recentRunsQuery+` ORDER BY repositories.id,runs.sequence`,
-		encode(map[string]stateport.RunHistory{"origin/team/repo": {Ref: "refs/heads/main", Through: 100}, "origin/team/other": {Ref: "refs/heads/other", Through: 100}}), stateport.RecentRunLimit)
+		encode([]string{"origin/team/repo", "origin/team/other"}), stateport.RecentRunLimit)
 	requireOK(t, err)
 	defer func() { _ = rows.Close() }()
 	var plan []string
@@ -31,7 +31,7 @@ func TestRecentRunsWalksTheHistoryIndex(t *testing.T) {
 			t.Fatal("the strip scans run history:\n" + text)
 		}
 	}
-	if !strings.Contains(text, "USING INDEX run_ref") && !strings.Contains(text, "USING COVERING INDEX run_ref") {
-		t.Fatal("the strip does not walk run_ref:\n" + text)
+	if !strings.Contains(text, "USING INDEX run_history") && !strings.Contains(text, "USING COVERING INDEX run_history") {
+		t.Fatal("the strip does not walk run_history:\n" + text)
 	}
 }

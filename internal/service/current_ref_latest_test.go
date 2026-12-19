@@ -46,7 +46,7 @@ func TestDeletedOnlyRepositoryKeepsHistoryWithoutCurrentRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := listRepos(t, f, workerCaller(), true)
-	if len(page.Repositories) != 1 || page.Repositories[0].LatestRun != nil || len(page.Repositories[0].RecentRuns) != 0 {
+	if len(page.Repositories) != 1 || page.Repositories[0].LatestRun != nil || len(page.Repositories[0].RecentRuns) != 1 {
 		t.Fatal(page)
 	}
 }
