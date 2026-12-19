@@ -19,7 +19,7 @@ test('issue list, fallback and hover keep authored names separate',()=>{
 test('linked run facts prefer short names and retain full hover',()=>{
  for(const short_title of ['Brief invented name','']){
   const issue={id:1,title:'Full invented task',short_title};
-  const link=find(box.runFacts({issues:[issue]}),n=>n.tag==='a');
+  const link=find(box.runFacts({id:'45454545454545454545454545454545',issues:[issue]}),n=>n.attrs.class==='run-issue-list').children[0];
   assert.equal(text(link),'#1 '+(short_title||issue.title));assert.equal(link.attrs.title,issue.title);
  }
 });

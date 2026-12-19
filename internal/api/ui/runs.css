@@ -67,7 +67,10 @@
 .run-identity { display: flex; align-items: center; gap: var(--space-3); min-width: 0; white-space: nowrap; }
 .run-identity h1 { margin: 0; min-width: 0; font-size: var(--text-lg); line-height: 30px; }
 .run-identity .run-repo { display: block; color: var(--fg); overflow: hidden; text-overflow: ellipsis; }
-.run-branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.run-branch { display: inline-flex; min-width: 0; max-width: 42ch; overflow: hidden; }
+.run-branch-start { overflow: hidden; text-overflow: ellipsis; }
+.run-branch-end { display: flex; justify-content: flex-end; flex: none; max-width: 50%; overflow: hidden; }
+.run-branch-copy { flex: none; height: 24px; padding-inline: 5px; font-size: var(--text-xs); }
 .run-identity .state { flex: none; }
 .run-actions { display: flex; flex: none; margin-left: auto; gap: var(--space-2); }
 .run-actions button { height: 30px; font-size: var(--text-sm); padding: 0 11px; }
@@ -76,7 +79,16 @@
 .run-facts.live-progress :is(.run-commit, .run-workflow) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .run-facts b { font-weight: var(--weight-medium); color: var(--fg); }
 .run-facts .duration { font: inherit; color: var(--fg); }
-.run-facts > a { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.run-facts > .run-workflow { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.run-facts > .run-issues { display: flex; align-items: baseline; flex: 1 1 0; min-width: 8ch; gap: 1ch; }
+.run-issue-chip, .run-issues-more { flex: none; }
+.run-issues-more { height: 20px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--accent); font: inherit; }
+.run-issue-list { position: fixed; inset: auto; margin: 0; width: max-content; max-width: calc(100% - 16px); max-height: 60vh; overflow: auto; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); box-shadow: var(--shadow-float); white-space: nowrap; }
+.run-issue-list a { display: block; padding-block: 4px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 379px) {
+ .run-facts:is(.live-progress, :has(.run-issues)) { gap: 4px; }
+ .run-facts:has(.run-issues) .run-duration { display: none; }
+}
 .run-workspace { display: grid; grid-template-columns: minmax(max-content, 240px) minmax(0, 1fr); align-items: start; gap: var(--space-4); }
 .run-workspace .steps { order: 0; flex-basis: auto; display: block; min-width: 0; padding: 0; border: 1px solid var(--window-edge); box-shadow: var(--shadow-panel); border-radius: var(--radius-panel); background: var(--panel); position: sticky; top: calc(60px + env(safe-area-inset-top, 0px)); overflow: hidden; }
 .run-workspace .steps-head { background: light-dark(var(--panel2), transparent); display: flex; align-items: center; height: 42px; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/16px var(--mono); text-transform: none; letter-spacing: normal; }
@@ -138,8 +150,9 @@
  :root main:has(> .run-workspace) { padding: 12px max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
  .run-workspace { grid-template-columns: minmax(0, 1fr); }
  .run-workspace .steps { position: static; }
- .run-facts { gap: 14px; }
- .run-facts .run-started, .run-facts .run-trigger, .run-facts > a { display: none; }
+ .run-facts { gap: var(--space-2); }
+ .run-facts .run-started, .run-facts .run-trigger { display: none; }
+ .run-facts.live-progress .run-progress { align-self: center; font-family: var(--sans); }
  .run-identity { gap: var(--space-2); }
  .run-identity h1 { font-size: var(--text-base); }
  .run-identity .run-repo { max-width: 120px; }
