@@ -42,11 +42,11 @@ type assistAccumulator struct {
 	abandonReasons                   map[string]int
 	notPickedUp, fromSteps           map[string]int
 	expiredReasons                   map[string]int
-	agents                           map[string]*model.AssistAgentCount
+	agents                           map[statsAgentKey]*model.AssistAgentCount
 }
 
 func newAssistAccumulator() *assistAccumulator {
-	return &assistAccumulator{agents: map[string]*model.AssistAgentCount{}, expiredReasons: map[string]int{}, fromSteps: map[string]int{}, notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, abandonReasons: map[string]int{}}
+	return &assistAccumulator{agents: map[statsAgentKey]*model.AssistAgentCount{}, expiredReasons: map[string]int{}, fromSteps: map[string]int{}, notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, abandonReasons: map[string]int{}}
 }
 
 type statsCycleKey struct {
@@ -131,11 +131,11 @@ func (a *assistAccumulator) abandonedHolds(ctx context.Context, cycles []model.A
 
 func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle) error {
 	a.holdClaims(f)
-	if err := a.agentHolds(ctx, f); err != nil {
-		return err
-	}
 	resumes, err := a.cycleAudits(ctx, f)
 	if err != nil {
+		return err
+	}
+	if err = a.agentHolds(ctx, f, resumes); err != nil {
 		return err
 	}
 	if err := a.offers(ctx, f, holds); err != nil {
@@ -180,6 +180,9 @@ func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun,
 		if c.Outcome == "passed" {
 			a.counts.HoldsPassed++
 			a.savedMinutes(f, c)
+			if count := a.auditAgent(v); count != nil {
+				count.Passed++
+			}
 		}
 		if observedContinuation(f.Run.Status, c) {
 			a.counts.StepsContinued++

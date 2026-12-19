@@ -66,7 +66,7 @@ func assertFixResumeAgents(t *testing.T, f *fixture, db *store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []model.AssistAgentCount{{Agent: "repair-a", Opened: 1}, {Agent: "repair-b", Opened: 1, Resumed: 1, Passed: 1}}
+	want := []model.AssistAgentCount{{Agent: "repair-a", Actor: "worker", Opened: 1}, {Agent: "repair-b", Actor: "worker", Opened: 1, Resumed: 1, Passed: 1}}
 	if !reflect.DeepEqual(stats.Totals.Agents, want) {
 		t.Fatalf("agents %+v; want %+v", stats.Totals.Agents, want)
 	}

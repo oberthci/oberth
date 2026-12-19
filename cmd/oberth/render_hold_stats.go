@@ -80,7 +80,7 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	s += fmt.Sprintf("Holds with an exec, patch or resume: %d\nHolds only opened: %d\n", c.HoldsWithExecPatchOrResume, c.HoldsOnlyOpened)
 	s += fmt.Sprintf("Holds resumed: %d\nHolds passed: %d\n", c.HoldsResumed, c.HoldsPassed)
 	for _, a := range c.Agents {
-		s += fmt.Sprintf("  Agent %s: opened %d, resumed %d, passed %d\n", safeDisplay(a.Agent), a.Opened, a.Resumed, a.Passed)
+		s += fmt.Sprintf("  Agent %s: opened %d, resumed %d, passed %d\n", holdStatsAgent(a), a.Opened, a.Resumed, a.Passed)
 	}
 	s += fmt.Sprintf("Minutes not repeated: %s (upper bound; each resumed run needs a clean run; %d passed steps; %d unknown)\n", statsMinutes(c.MinutesNotRepeated), c.MinutesNotRepeatedSamples, c.MinutesNotRepeatedUnknown)
 	s += fmt.Sprintf("Hold claims: %d\nHolds ended past estimate: %d\n", c.HoldClaims, c.HoldsEndedOverExpected)
@@ -171,4 +171,12 @@ func statsMinutes(v *float64) string {
 		return "unknown"
 	}
 	return fmt.Sprintf("%.1f", *v)
+}
+
+// holdStatsAgent names the unverified label apart from the identity behind it.
+func holdStatsAgent(a model.AssistAgentCount) string {
+	if a.Agent == a.Actor {
+		return safeDisplay(a.Agent)
+	}
+	return safeDisplay(a.Agent) + " of " + safeDisplay(a.Actor)
 }
