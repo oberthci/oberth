@@ -24,7 +24,7 @@ steps](pipelines.md#plans-and-budgets) follow dependency levels. Web rails and C
 mark parallel group ends. Missing duration is unknown. `secret` marks credential intent.
 `Earlier failure lines:` are ordered and deduped within 40 lines/4 KiB, counting omissions.
 Runs may be Argo-queued, waiting, running, passed, failed or cancelled. Holds show live containers.
-Backfill keeps history; archives log failures and wait an hour. Finish removes owned Pods after
+Backfill keeps history. Failed archives log and back off to an hour. Finish removes owned Pods after
 log handoff. Unfinished Pods are stopped first; unscheduled, unstarted Pods get never-ran receipts.
 Archive guards give up after 24 hours of failed collection. Workflow TTL: 300 seconds after success,
 24 hours after failure. Archived cancelled runs use TTL zero. Eligible finished log bodies are
