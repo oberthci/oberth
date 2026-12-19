@@ -338,8 +338,8 @@ maximum 200, using next_assist_after. The browser reuses its reason and detail
 areas for `assisted ×N · steps · actors` and per-cycle outcomes. Zero-cycle taint
 retains `assisted; not evidence`, never `×0`; no new status or run-row label.
 Run steps carry optional assist_count and assist_state from complete C7 cycle facts.
-The fixed-width wrench column between status and name shows grey `picked-up`, yellow `fixed`,
-or red `gave-up`; no assistance leaves it empty. The words also label the icon accessibly.
+The fixed-width wrench column uses the [hold history vocabulary](../pipelines.md#ordering-retries-and-deadlines).
+Grey marks an open hold or pending resume result, yellow a passing resume, and red the other known ends.
 `TestUIStepAssistanceMarks` and the assisted-steps browser check guard all states and alignment.
 `TestAssistPatchTransportSurface`, `TestAssistDisplayCountStepsActors` and
 `TestAssistMessageBounds` guard the surface and complete bounded messages.

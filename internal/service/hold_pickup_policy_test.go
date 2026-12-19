@@ -57,7 +57,7 @@ func checkDefaultHoldPickup(t *testing.T, read, role string) {
 	// A log read opens the hold only for the run's pusher; admins and other agents only look.
 	want := ""
 	if role == "pusher" && read == "log" {
-		want = "picked-up"
+		want = "opened"
 	}
 	assistState(t, f, want)
 }

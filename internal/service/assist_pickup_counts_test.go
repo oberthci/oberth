@@ -25,10 +25,10 @@ func TestRefusedFixAfterPickupKeepsCount(t *testing.T) {
 	f.restart(t)
 	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
 	out, err := execute(t.Context(), get, err)
-	if err != nil || out.AssistCount != 1 || len(out.AssistCycles) != 1 || out.AssistCycles[0].Actor != caller().Identity || out.AssistCycles[0].Outcome != "abandoned" {
+	if err != nil || out.AssistCount != 1 || len(out.AssistCycles) != 1 || out.AssistCycles[0].Actor != caller().Identity || out.AssistCycles[0].Outcome != "released" || out.AssistCycles[0].Cause != "cannot fix live" {
 		t.Fatal("refused fix counted or lost pickup history", out, err)
 	}
-	if out.Steps[0].AssistCount != 1 || out.Steps[0].AssistState != "gave-up" || out.AssistanceExclusion.Reason == "" {
+	if out.Steps[0].AssistCount != 1 || out.Steps[0].AssistState != "released" || out.AssistanceExclusion.Reason == "" {
 		t.Fatal("pickup lost the wrench or evidence exclusion", out)
 	}
 }

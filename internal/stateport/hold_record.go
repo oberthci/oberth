@@ -1,6 +1,7 @@
 package stateport
 
 import (
+	"cmp"
 	"github.com/oberthci/oberth/internal/model"
 	"time"
 )
@@ -24,6 +25,10 @@ func ObserveHoldRecord(record *model.HoldRecord, a HoldAudit, at time.Time, acto
 		return
 	}
 	switch a.Cycle.Operation {
+	case "abandon":
+		if record.ReleaseReason == "" {
+			record.ReleaseReason = cmp.Or(a.Reason, a.Category)
+		}
 	case "exec":
 		record.ExecCount++
 	case "resume":

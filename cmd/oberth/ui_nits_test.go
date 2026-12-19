@@ -38,7 +38,7 @@ func checkPatchStepCLI(t *testing.T, b apicontract.Bindings, detail bool) {
 		t.Fatal(diag.String())
 	}
 	for _, line := range strings.Split(out.String(), "\n") {
-		if strings.Contains(line, "└ p2") && (!strings.Contains(line, "passed") || !strings.Contains(line, "fixed") || strings.Contains(line, "before patch")) {
+		if strings.Contains(line, "└ p2") && (!strings.Contains(line, "passed") || !strings.Contains(line, "resumed, passed") || strings.Contains(line, "before patch")) {
 			t.Fatal("step row contradicts its final outcome", line)
 		}
 	}

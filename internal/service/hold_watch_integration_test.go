@@ -179,7 +179,7 @@ func checkRecoveredResumeReceipt(t *testing.T, outcome string) {
 	if err != nil || len(page.Events) != 1 {
 		t.Fatal("confirmed resume receipt lost end", page, err)
 	}
-	assertRecoveredResumeEnd(t, page.Events[0], h.Generation-1)
+	assertRecoveredResumeEnd(t, page.Events[0], h.Generation-1, "resumed, "+outcome)
 	stats, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: f.c.Now().Add(-time.Hour), Until: f.c.Now().Add(time.Hour), Repositories: []string{repository}})
 	if err != nil {
 		t.Fatal(err)
@@ -189,10 +189,10 @@ func checkRecoveredResumeReceipt(t *testing.T, outcome string) {
 	}
 }
 
-func assertRecoveredResumeEnd(t *testing.T, event model.AgentEvent, generation int64) {
+func assertRecoveredResumeEnd(t *testing.T, event model.AgentEvent, generation int64, want string) {
 	t.Helper()
 	var end model.HoldEnd
-	if json.Unmarshal(event.Data, &end) != nil || end.Outcome != "resumed" || end.Generation != generation || len(end.Participants) != 1 || end.Participants[0].Label != "lane" {
+	if json.Unmarshal(event.Data, &end) != nil || end.Outcome != want || end.Generation != generation || len(end.Participants) != 1 || end.Participants[0].Label != "lane" {
 		t.Fatal(string(event.Data))
 	}
 }

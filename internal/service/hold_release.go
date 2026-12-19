@@ -5,6 +5,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func (s *Service) acknowledgeHoldRelease(ctx context.Context, q holdRequest, lease holdLease) error {
@@ -15,7 +16,7 @@ func (s *Service) acknowledgeHoldRelease(ctx context.Context, q holdRequest, lea
 	defer release()
 	intent := holdCycleIntent(lease.run, lease.hold, "abandon_ack")
 	intent.Participant = s.holdParticipant(ctx, q.actor.Identity)
-	event, err := s.holdEndEvent(ctx, lease.run, intent, model.HoldEnd{Outcome: "released", Category: q.category, Reason: q.reason})
+	event, err := s.holdEndEvent(ctx, lease.run, intent, model.HoldEnd{Outcome: stepmodel.HoldReleased, Category: q.category, Reason: q.reason})
 	if err != nil {
 		return err
 	}

@@ -1,8 +1,10 @@
 package stateport
 
 import (
+	"cmp"
 	"context"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // RunHoldCounts uses the same offer and attempt rules as the stats cohort.
@@ -19,12 +21,46 @@ func RunHoldCounts(ctx context.Context, f AssistStatsRun) (model.HoldCounts, err
 	if err != nil {
 		return model.HoldCounts{}, err
 	}
-	passed := 0
+	passed, failed := 0, 0
 	for _, c := range f.Cycles {
-		if _, ok := resumes[statsKey(c)]; ok && c.Outcome == "passed" {
+		if _, ok := resumes[statsKey(c)]; !ok {
+			continue
+		}
+		switch stepmodel.HoldEndOutcome(c.Outcome) {
+		case stepmodel.HoldResumedPassed:
 			passed++
-			delete(resumes, statsKey(c))
+		case stepmodel.HoldResumedFailed:
+			failed++
+		}
+		delete(resumes, statsKey(c))
+	}
+	return model.HoldCounts{Offered: a.counts.HoldsOffered, Opened: a.counts.HoldsOpened, StepEnds: recordedStepEnds(f), ExecPatchOrResume: a.counts.HoldsWithExecPatchOrResume, Resumed: a.counts.HoldsResumed, Passed: passed, Failed: failed}, nil
+}
+
+// Keep the journal ending only when it describes the latest recorded hold.
+// A cycle of that generation can supply a result after the resume receipt.
+func recordedStepEnds(f AssistStatsRun) map[string]string {
+	latest := map[string]model.AssistCycle{}
+	for _, c := range f.Cycles {
+		latest[c.Step] = c
+	}
+	ends := map[string]string{}
+	for _, end := range f.HoldEnds {
+		c, ok := latest[end.Step]
+		outcome := stepmodel.HoldEndOutcome(end.Outcome)
+		samePod := c.NodeID == end.NodeID && c.PodUID == end.PodUID
+		switch {
+		case !ok:
+		case samePod && c.Generation > end.Generation:
+			continue
+		case samePod && c.Generation == end.Generation:
+			outcome = cmp.Or(stepmodel.HoldEndOutcome(c.Outcome), outcome)
+		case !samePod && !end.At.After(c.StartedAt):
+			continue
+		}
+		if outcome != "" {
+			ends[end.Step] = outcome
 		}
 	}
-	return model.HoldCounts{Offered: a.counts.HoldsOffered, Opened: a.counts.HoldsPickedUp, ExecPatchOrResume: a.counts.HoldsWithExecPatchOrResume, Resumed: a.counts.HoldsResumed, Passed: passed}, nil
+	return ends
 }

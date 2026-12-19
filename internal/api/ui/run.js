@@ -159,7 +159,8 @@ function assistMark(label, value = "") {
  return h("span", {class: "assist-mark" + (value ? " " + value : ""), title: label, role: "img", "aria-label": label}, document.querySelector("#assist-mark").content.cloneNode(true));
 }
 function stepAssistMark(value) {
- return ["picked-up", "fixed", "gave-up"].includes(value) ? assistMark("assist: " + value.replaceAll("-", " "), value) : null;
+ if (!value) return null;
+ return assistMark("assist: " + value, value === "opened" || value === "resumed" ? "opened" : value.endsWith(", passed") ? "fixed" : "gave-up");
 }
 function stepRows(view, steps, path, pane) {
  const rows = [];

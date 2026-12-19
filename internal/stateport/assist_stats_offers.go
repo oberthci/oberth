@@ -61,7 +61,7 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 		}
 		a.counts.HoldsOffered++
 		a.offerPickup(c, activity[statsKey(c)], cancelled[statsKey(c)])
-		if c.Outcome == "expired" {
+		if stepmodel.HoldEndOutcome(c.Outcome) == stepmodel.HoldExpired {
 			a.counts.ExpiredHolds++
 			reason := c.Cause
 			if !stepmodel.HoldExpiryReason(reason) {
@@ -73,7 +73,7 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 	return nil
 }
 
-type holdActivity struct{ picked, told, worked bool }
+type holdActivity struct{ picked, told, worked, released bool }
 
 func statsHoldActivity(ctx context.Context, audits []AssistStatsAudit) (map[statsCycleKey]holdActivity, error) {
 	activity := map[statsCycleKey]holdActivity{}
@@ -87,9 +87,18 @@ func statsHoldActivity(ctx context.Context, audits []AssistStatsAudit) (map[stat
 		}
 		key := statsCycleKey{v.NodeID, v.PodUID, c.NativeUID, c.Generation}
 		value := activity[key]
-		value.picked = value.picked || pickupOperation(c)
-		value.told = value.told || c.Operation == "told"
-		value.worked = value.worked || c.Operation == "exec" || c.Operation == "resume" || c.Operation == "checkpoint" && c.Patch != nil && c.Patch.State == "sealed"
+		opened := pickupOperation(c)
+		value.picked = value.picked || opened
+		switch c.Operation {
+		case "told":
+			value.told = true
+		case "abandon_ack":
+			value.released = true
+		case "exec", "resume":
+			value.worked = true
+		case "checkpoint":
+			value.worked = value.worked || opened
+		}
 		activity[key] = value
 	}
 	return activity, nil
@@ -101,10 +110,10 @@ func (f AssistStatsRun) cancelledHolds(ctx context.Context) (map[statsCycleKey]s
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if v.Kind != "offer" || v.Cycle == nil || v.Cycle.Outcome != "canceled" {
+		if v.Kind != "offer" || v.Cycle == nil || stepmodel.HoldEndOutcome(v.Cycle.Outcome) != stepmodel.HoldCancelled {
 			continue
 		}
-		reason := "run cancelled"
+		reason := stepmodel.HoldCancelled
 		if v.SupersededBy != "" {
 			reason = "run superseded"
 		}
@@ -114,11 +123,9 @@ func (f AssistStatsRun) cancelledHolds(ctx context.Context) (map[statsCycleKey]s
 }
 
 func unpickedHoldReason(c model.AssistCycle) string {
-	switch c.Outcome {
-	case "expired":
-		return "expired"
-	case "canceled":
-		return "run cancelled"
+	switch end := stepmodel.HoldEndOutcome(c.Outcome); end {
+	case stepmodel.HoldExpired, stepmodel.HoldCancelled, stepmodel.HoldReleased:
+		return end
 	}
 	return "outcome unknown"
 }
@@ -138,20 +145,23 @@ func pickupOperation(c *AssistCycleChange) bool {
 
 func (a *assistAccumulator) offerPickup(c model.AssistCycle, activity holdActivity, cancellation string) {
 	if activity.picked || c.Actor != "" {
-		a.counts.HoldsPickedUp++
+		a.counts.HoldsOpened++
 		if activity.worked {
 			a.counts.HoldsWithExecPatchOrResume++
 		} else {
 			a.counts.HoldsOnlyOpened++
 		}
 	} else {
-		a.counts.HoldsNotPickedUp++
+		a.counts.HoldsNotOpened++
 		if activity.told {
-			a.counts.HoldsNotPickedUpTold++
+			a.counts.HoldsNotOpenedTold++
 		} else {
-			a.counts.HoldsNotPickedUpUntold++
+			a.counts.HoldsNotOpenedUntold++
 		}
 		reason := unpickedHoldReason(c)
+		if activity.released {
+			reason = stepmodel.HoldReleased
+		}
 		if cancellation != "" {
 			reason = cancellation
 		}

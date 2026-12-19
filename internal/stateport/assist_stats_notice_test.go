@@ -49,7 +49,7 @@ func assertNoticeSplit(t *testing.T, counts []model.AssistStatsCounts, told, unt
 		if err = json.Unmarshal(raw, &wire); err != nil {
 			t.Fatal(err)
 		}
-		if wire["holds_not_picked_up_told"] != float64(told) || wire["holds_not_picked_up_untold"] != float64(untold) || value.HoldsNotPickedUp != told+untold {
+		if wire["holds_not_opened_told"] != float64(told) || wire["holds_not_opened_untold"] != float64(untold) || value.HoldsNotOpened != told+untold {
 			t.Fatalf("notice split lost or crossed hold binding: %s", raw)
 		}
 	}

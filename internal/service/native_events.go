@@ -26,7 +26,11 @@ func (s *Service) projectNativeEvents(ctx context.Context, a actor.Actor, page *
 				e.Data = nil
 				continue
 			}
-			end.Step = r.StepNames().StepSelector(end.Step)
+			s.projectHoldEnd(ctx, r, &end)
+			e.Summary = "hold ended"
+			if end.Outcome != "" {
+				e.Summary = "hold " + end.Outcome
+			}
 			e.Data, _ = json.Marshal(end)
 		case model.EventRunUpdated:
 			e.Summary = nativeEventReason(e.Summary)

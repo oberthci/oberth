@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -30,7 +31,7 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 	for i := range out.AssistSteps {
 		out.AssistSteps[i] = r.StepNames().StepSelector(out.AssistSteps[i])
 	}
-	stepAssistance(r, h, out.Steps)
+	stepAssistance(r, h, counts, out.Steps)
 	out.AssistPatch = &stepmodel.AssistPatch{PatchDigest: h.Patch.Digest, Bytes: h.Patch.Size, State: h.Patch.State, Version: h.Patch.Version}
 	out.AssistCycles, err = s.cycleRecords(ctx, r, h.Cycles)
 	if err != nil {
@@ -61,22 +62,23 @@ func (s *Service) assistSummary(ctx context.Context, r stateport.Run, v *stepmod
 	return nil
 }
 
-// Grey requires a live hold or running step; final native states end the fix.
 func stepAssistState(step stepmodel.RunStep, outcome string, active bool) string {
-	if step.AssistCount == 0 && outcome == "" {
-		return ""
+	if end := stepmodel.HoldEndOutcome(outcome); end != "" {
+		return end
 	}
-	if outcome == "abandoned" || outcome == "expired" || step.Status == stepmodel.StepFailed {
-		return "gave-up"
+	if step.Diagnostic != nil {
+		for _, fact := range step.Diagnostic.FailureFacts {
+			if fact.IsHoldEnding() {
+				if end := stepmodel.HoldEndOutcome(fact.Reason); end != "" {
+					return end
+				}
+			}
+		}
 	}
-	live := active && liveAssistStep(step)
-	if !live && step.Status != stepmodel.StepPassed {
-		return "gave-up"
+	if step.AssistCount > 0 && active && liveAssistStep(step) {
+		return stepmodel.HoldOpened
 	}
-	if outcome == "passed" || step.Status == stepmodel.StepPassed {
-		return "fixed"
-	}
-	return "picked-up"
+	return ""
 }
 
 func liveAssistStep(step stepmodel.RunStep) bool {
@@ -86,12 +88,16 @@ func liveAssistStep(step stepmodel.RunStep) bool {
 	return step.Status == stepmodel.StepHeld || step.Status == stepmodel.StepRunning || step.Status == stepmodel.StepUnknown && step.HoldAvailabilityUnknown
 }
 
-func stepAssistance(r stateport.Run, h model.AssistHistory, steps []stepmodel.RunStep) {
+func stepAssistance(r stateport.Run, h model.AssistHistory, counts *model.HoldCounts, steps []stepmodel.RunStep) {
 	active := !terminal(r.Status)
 	for i := range steps {
 		step := &steps[i]
 		step.AssistCount = h.StepCounts[step.Path]
-		step.AssistState = stepAssistState(*step, h.StepOutcomes[step.Path], active)
+		outcome := h.StepOutcomes[step.Path]
+		if counts != nil && counts.StepEnds[step.Path] != "" {
+			outcome = counts.StepEnds[step.Path]
+		}
+		step.AssistState = stepAssistState(*step, outcome, active)
 	}
 }
 
@@ -105,6 +111,17 @@ func (s *Service) cycleRecords(ctx context.Context, r stateport.Run, records []m
 			return nil, err
 		}
 		c.Cause = lastAnswerCause(c, record)
+		if end := stepmodel.HoldEndOutcome(c.Outcome); end != "" {
+			c.Outcome = end
+		} else if c.Outcome == "open" && record.ResumedAt != nil {
+			event, found, err := s.holdEndRecord(ctx, r, record.HeldNotice)
+			if err != nil {
+				return nil, err
+			}
+			if found && event.Event.Summary == "hold "+stepmodel.HoldResumed {
+				c.Outcome = stepmodel.HoldResumed
+			}
+		}
 
 		cycles = append(cycles, apicontract.AssistCycle{ResumedBy: record.ResumedBy, ResumedAt: record.ResumedAt, ExecCount: record.ExecCount, Refusals: record.Refusals, RefusalCount: record.RefusalCount, Sequence: c.Sequence, Step: r.StepNames().StepSelector(c.Step), Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})
 	}
@@ -115,6 +132,9 @@ func (s *Service) cycleRecords(ctx context.Context, r stateport.Run, records []m
 // accepted resume after it answers the cycle with the resumed step's outcome,
 // and a cycle that ended after an accepted resume keeps its own cause, or none.
 func lastAnswerCause(c model.AssistCycle, record model.HoldRecord) string {
+	if stepmodel.HoldEndOutcome(c.Outcome) == stepmodel.HoldReleased {
+		return cmp.Or(record.ReleaseReason, c.Cause)
+	}
 	if c.Cause != "" || len(record.Refusals) == 0 {
 		return c.Cause
 	}

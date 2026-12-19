@@ -8,16 +8,21 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func (s *Store) cancelRunHolds(ctx context.Context, tx *sql.Tx, a stateport.Action, input stateport.RunCancellation) (int, error) {
-	count, err := s.cancelHoldOffers(ctx, tx, a, input)
+type holdCancellation struct {
+	run                 stateport.Run
+	actor, supersededBy string
+}
+
+func (s *Store) cancelRunHolds(ctx context.Context, tx *sql.Tx, cancellation holdCancellation) (int, error) {
+	count, err := s.cancelHoldOffers(ctx, tx, cancellation)
 	if err != nil {
 		return 0, err
 	}
-	return count, s.closeRunAssistCycles(ctx, tx, input.ID, "canceled")
+	return count, s.closeRunAssistCycles(ctx, tx, cancellation.run.ID, "canceled")
 }
 
-func (s *Store) cancelHoldOffers(ctx context.Context, tx *sql.Tx, a stateport.Action, input stateport.RunCancellation) (int, error) {
-	id := input.ID
+func (s *Store) cancelHoldOffers(ctx context.Context, tx *sql.Tx, cancellation holdCancellation) (int, error) {
+	id := cancellation.run.ID
 	var snapshot stateport.CancelHoldSnapshot
 	if err := cancelOfferAudits(ctx, tx, id, &snapshot); err != nil {
 		return 0, err
@@ -43,12 +48,26 @@ func (s *Store) cancelHoldOffers(ctx context.Context, tx *sql.Tx, a stateport.Ac
 		return 0, err
 	}
 	for _, h := range holds {
-		h.SupersededBy = input.SupersededBy
-		if err := s.appendAudit(ctx, tx, mutation{a.Actor, "run.assist", "run", id, h}); err != nil {
+		h.SupersededBy = cancellation.supersededBy
+		if err := s.appendAudit(ctx, tx, mutation{cancellation.actor, "run.assist", "run", id, h}); err != nil {
+			return 0, err
+		}
+		event := stateport.CancelledHoldEvent(cancellation.run, h, s.options.Clock().UTC())
+		if err := s.recordCancelledHoldEnd(ctx, tx, event); err != nil {
 			return 0, err
 		}
 	}
 	return len(holds), nil
+}
+
+func (s *Store) recordCancelledHoldEnd(ctx context.Context, tx *sql.Tx, event stateport.EventWrite) error {
+	var recorded bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE dedupe=?)`, event.Dedupe).Scan(&recorded)
+	if err != nil || recorded {
+		return databaseError(err)
+	}
+	_, err = s.insertEvent(ctx, tx, event)
+	return err
 }
 
 const cancelOfferAuditsSQL = `SELECT coalesce(json_extract(details,'$.NodeID'),''),

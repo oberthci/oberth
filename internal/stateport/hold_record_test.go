@@ -65,7 +65,7 @@ func TestHoldRecordSixteenDecemberCounts(t *testing.T) {
 	if err = json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual([]int{counts.HoldsPickedUp, got.Attempts, got.OpenOnly, len(got.Reasons), len(repos)}, []int{17, 14, 3, 2, 1}) {
+	if !reflect.DeepEqual([]int{counts.HoldsOpened, got.Attempts, got.OpenOnly, len(got.Reasons), len(repos)}, []int{17, 14, 3, 2, 1}) {
 		t.Fatalf("counts=%s", raw)
 	}
 }

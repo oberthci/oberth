@@ -15,7 +15,7 @@ import (
 
 func TestHoldViewReleaseGuidanceAndExplicitRetry(t *testing.T) {
 	for _, pickup := range []bool{false, true} {
-		t.Run(map[bool]string{false: "untouched", true: "picked-up"}[pickup], func(t *testing.T) { checkHoldViewReleaseRetry(t, pickup) })
+		t.Run(map[bool]string{false: "untouched", true: "opened"}[pickup], func(t *testing.T) { checkHoldViewReleaseRetry(t, pickup) })
 	}
 }
 

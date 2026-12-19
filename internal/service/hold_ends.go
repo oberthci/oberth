@@ -7,6 +7,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport.HoldAction, end model.HoldEnd) (stateport.EventWrite, error) {
@@ -54,7 +55,8 @@ func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport
 
 // holdEndRecord uses the writer's exact generation identity, independently of wait acknowledgments.
 func (s *Service) holdEndRecord(ctx context.Context, r stateport.Run, h model.HeldNotice) (stateport.EventWrite, bool, error) {
-	e := s.event(r, model.EventRunHoldEnded, "", "hold-end:"+heldIdentity(h))
+	e := s.event(r, model.EventRunHoldEnded, "", "")
+	e.Dedupe = h.EndEventKey()
 	page, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Dedupe: e.Dedupe, Limit: 1, InitialHistory: true})
 	if err != nil {
 		return e, false, err
@@ -67,7 +69,7 @@ func (s *Service) holdEndRecord(ctx context.Context, r stateport.Run, h model.He
 }
 
 func (s *Service) expiredHoldEvent(ctx context.Context, r stateport.Run, h model.LiveHold) error {
-	e, err := s.holdEndEvent(ctx, r, holdCycleIntent(r, h, "finish"), model.HoldEnd{Outcome: "expired", Reason: h.ClockReason})
+	e, err := s.holdEndEvent(ctx, r, holdCycleIntent(r, h, "finish"), model.HoldEnd{Outcome: stepmodel.HoldExpired, Reason: h.ClockReason})
 	if err != nil {
 		return err
 	}
@@ -83,7 +85,7 @@ func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64
 	for _, event := range page.Events {
 		var end model.HoldEnd
 		if json.Unmarshal(event.Data, &end) == nil && end.RunID == r.ID {
-			end.Step = r.StepNames().StepSelector(end.Step)
+			s.projectHoldEnd(ctx, r, &end)
 			out = append(out, end)
 		}
 	}
@@ -96,7 +98,7 @@ func (s *Service) recordResumedEnd(ctx context.Context, r stateport.Run, q state
 		return err
 	}
 	defer release()
-	event, err := s.holdEndEvent(ctx, r, q, model.HoldEnd{Outcome: "resumed"})
+	event, err := s.holdEndEvent(ctx, r, q, model.HoldEnd{Outcome: stepmodel.HoldResumed})
 	if err != nil {
 		return err
 	}
@@ -119,4 +121,21 @@ func marshalHoldEnd(end model.HoldEnd) ([]byte, error) {
 		}
 		end.Refusals = end.Refusals[1:]
 	}
+}
+
+// The journal acknowledges dispatch immediately. The exact cycle supplies a
+// result on later reads without moving the journal cursor or replacing its time.
+func (s *Service) projectHoldEnd(ctx context.Context, r stateport.Run, end *model.HoldEnd) {
+	end.Outcome = stepmodel.HoldEndOutcome(end.Outcome)
+	if end.Outcome == stepmodel.HoldResumed {
+		q := holdCycleIntent(r, model.LiveHold{HeldNotice: end.HeldNotice}, "")
+		cycle, err := s.c.HoldStore.AssistCycle(ctx, q)
+		if err == nil && cycle.Sequence > 0 && cycle.NativeUID == q.Cycle.NativeUID && cycle.Step == end.Step {
+			switch result := stepmodel.HoldEndOutcome(cycle.Outcome); result {
+			case stepmodel.HoldResumedPassed, stepmodel.HoldResumedFailed, stepmodel.HoldCancelled:
+				end.Outcome = result
+			}
+		}
+	}
+	end.Step = r.StepNames().StepSelector(end.Step)
 }

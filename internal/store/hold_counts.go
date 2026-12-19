@@ -18,7 +18,7 @@ func (s *Store) HoldCounts(ctx context.Context, id string) (*model.HoldCounts, e
 	f := stateport.AssistStatsRun{}
 	f.Run.ID = id
 	read := statsRead{tx: tx}
-	for _, load := range []func(context.Context, *stateport.AssistStatsRun) error{read.cycles, read.audits} {
+	for _, load := range []func(context.Context, *stateport.AssistStatsRun) error{read.cycles, read.audits, read.holdEnds} {
 		if err = load(ctx, &f); err != nil {
 			if errors.Is(err, errStatsBudget) {
 				return nil, nil

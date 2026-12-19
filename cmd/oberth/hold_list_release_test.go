@@ -163,6 +163,10 @@ func checkReleasedSiblingReads(t *testing.T, f *heldStatusFixture, live model.Li
 		t.Fatal(reply.Code, reply.Body.String())
 	}
 	checkReleasedSiblingView(t, reply.Body.Bytes(), live)
+	out, diagnostic, code := runAgreementCLI(t, f, []string{"run", "hold", "list", f.run.ID})
+	if code != 0 || !strings.Contains(out, "hold ends[0] / outcome: released") {
+		t.Error("CLI hold list lost the release outcome", code, out, diagnostic)
+	}
 	checkReleasedSiblingRunLists(t, f, live, cursor)
 }
 
@@ -171,6 +175,9 @@ func checkReleasedSiblingList(t *testing.T, raw []byte, live model.LiveHold) {
 	var page apicontract.HoldPage
 	if err := json.Unmarshal(raw, &page); err != nil || len(page.Holds) != 1 || page.Holds[0].PodUID != live.PodUID || !page.Holds[0].Actionable || page.Holds[0].AvailabilityUnknown {
 		t.Error("released step remains in hold list", string(raw), err)
+	}
+	if len(page.HoldEnds) != 1 || page.HoldEnds[0].Outcome != "released" || page.HoldEnds[0].Step != "build" {
+		t.Error("hold list lost the release outcome", page.HoldEnds)
 	}
 	for _, h := range page.Holds {
 		checkHoldListReason(t, h.Reason)
@@ -192,6 +199,9 @@ func checkReleasedSiblingView(t *testing.T, raw []byte, live model.LiveHold) {
 	}
 	checkHoldListReason(t, run.DisplayReason)
 	for _, step := range run.Steps {
+		if step.Path == "build" && step.AssistState != "released" {
+			t.Error("run view lost the release outcome", step)
+		}
 		checkHoldListReason(t, step.DisplayReason)
 	}
 }

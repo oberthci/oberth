@@ -24,7 +24,7 @@ func TestAssistStatsAbandonCategoryCountsHoldsOnce(t *testing.T) {
 	got, repos := aggregateStats(t, []AssistStatsRun{f})
 	for _, counts := range []model.AssistStatsCounts{got, repos[0].AssistStatsCounts} {
 		want := []model.AssistReasonCount{{Reason: "logs", Count: 1}, {Reason: "unknown", Count: 1}}
-		if counts.ReleasedHolds != 2 || !reflect.DeepEqual(counts.AbandonReasons, want) {
+		if counts.ReleasedHolds != 2 || !reflect.DeepEqual(counts.ReleaseReasons, want) {
 			t.Fatal("category counts duplicated or missing", counts)
 		}
 		if counts.Resumes != 0 || counts.ExecSessions != 0 || counts.StepsContinued != 0 {

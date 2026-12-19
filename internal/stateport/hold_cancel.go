@@ -3,9 +3,12 @@ package stateport
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // CancelHoldSnapshot retains only the latest generation per native identity.
@@ -73,4 +76,12 @@ func (s *CancelHoldSnapshot) Holds(ctx context.Context) ([]HoldAudit, error) {
 		return cmp.Or(cmp.Compare(a.NodeID, b.NodeID), cmp.Compare(a.PodUID, b.PodUID), cmp.Compare(a.Cycle.NativeUID, b.Cycle.NativeUID), cmp.Compare(a.Cycle.Generation, b.Cycle.Generation))
 	})
 	return out, nil
+}
+
+// CancelledHoldEvent journals the end alongside its generation-bound cancellation audit.
+func CancelledHoldEvent(r Run, h HoldAudit, at time.Time) EventWrite {
+	notice := model.HeldNotice{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Generation: h.Cycle.Generation}
+	end := model.HoldEnd{HeldNotice: notice, At: at, Outcome: stepmodel.HoldCancelled, Participants: []model.HoldParticipant{}}
+	body, _ := json.Marshal(end)
+	return EventWrite{Dedupe: notice.EndEventKey(), Event: model.AgentEvent{Kind: string(model.EventRunHoldEnded), At: at, Repo: r.Repo, RunID: r.ID, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Summary: "hold " + end.Outcome, Data: body}}
 }

@@ -27,7 +27,7 @@ func TestAbandonStatsKeepAuditIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []model.AssistReasonCount{{Reason: "logs", Count: 1}}
-	if got.Totals.ReleasedHolds != 1 || !reflect.DeepEqual(got.Totals.AbandonReasons, want) {
+	if got.Totals.ReleasedHolds != 1 || !reflect.DeepEqual(got.Totals.ReleaseReasons, want) {
 		t.Fatal("first audit identity was not loaded", got)
 	}
 }

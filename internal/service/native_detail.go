@@ -211,6 +211,9 @@ func scopedFailureFacts(captured []stepmodel.FailureFact) []stepmodel.FailureFac
 	var facts []stepmodel.FailureFact
 	for _, fact := range captured[:min(64, len(captured))] {
 		if fact.IsHoldEnding() {
+			if end := stepmodel.HoldEndOutcome(fact.Reason); end != "" && !stepmodel.HoldExpiryReason(fact.Reason) {
+				fact.Reason = end
+			}
 			facts = append(facts, fact)
 			continue
 		}

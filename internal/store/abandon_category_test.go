@@ -41,7 +41,7 @@ func TestAbandonCategoryDurableAuditAndStats(t *testing.T) {
 	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)})
 	requireOK(t, err)
 	want := []model.AssistReasonCount{{Reason: "outside-container", Count: 1}}
-	if got.Totals.ReleasedHolds != 1 || !reflect.DeepEqual(got.Totals.AbandonReasons, want) || !reflect.DeepEqual(got.Repositories[0].AbandonReasons, want) {
+	if got.Totals.ReleasedHolds != 1 || !reflect.DeepEqual(got.Totals.ReleaseReasons, want) || !reflect.DeepEqual(got.Repositories[0].ReleaseReasons, want) {
 		t.Fatal("durable category missing from stats", got)
 	}
 }
@@ -72,7 +72,7 @@ func TestAbandonStatsLoadAuditIdentity(t *testing.T) {
 	}
 	got, _ := aggregate.Result()
 	want := []model.AssistReasonCount{{Reason: "logs", Count: 1}}
-	if !reflect.DeepEqual(got.AbandonReasons, want) {
+	if !reflect.DeepEqual(got.ReleaseReasons, want) {
 		t.Fatal("first audit identity was not loaded", got)
 	}
 }

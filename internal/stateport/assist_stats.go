@@ -109,7 +109,7 @@ func (a *assistAccumulator) abandonedHolds(ctx context.Context, cycles []model.A
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if c.Outcome == "abandoned" {
+		if stepmodel.HoldEndOutcome(c.Outcome) == stepmodel.HoldReleased {
 			if key := statsKey(c); released[key].Cycle == nil {
 				released[key] = AssistStatsAudit{}
 			}
@@ -176,8 +176,11 @@ func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun,
 			continue
 		}
 		delete(resumes, statsKey(c))
-		failedAgain = failedAgain || c.Outcome == "failed"
-		if c.Outcome == "passed" {
+		switch stepmodel.HoldEndOutcome(c.Outcome) {
+		case stepmodel.HoldResumedFailed:
+			failedAgain = true
+			a.counts.HoldsFailed++
+		case stepmodel.HoldResumedPassed:
 			a.counts.HoldsPassed++
 			a.savedMinutes(f, c)
 			if count := a.auditAgent(v); count != nil {
@@ -254,8 +257,8 @@ func (a *assistAccumulator) result() model.AssistStatsCounts {
 	a.activityResult(&c)
 	c.NotOfferedReasons, c.Refusals = reasonCounts(a.notOffered), reasonCounts(a.refusals)
 	c.UnrecordedHoldReasons = reasonCounts(a.unrecorded)
-	c.AbandonReasons = reasonCounts(a.abandonReasons)
-	c.NotPickedUpReasons = reasonCounts(a.notPickedUp)
+	c.ReleaseReasons = reasonCounts(a.abandonReasons)
+	c.NotOpenedReasons = reasonCounts(a.notPickedUp)
 	c.ExpiredHoldReasons = reasonCounts(a.expiredReasons)
 	if len(a.fromSteps) > 0 {
 		c.ResumesByFromStep = maps.Clone(a.fromSteps)

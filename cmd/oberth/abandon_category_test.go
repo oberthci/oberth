@@ -34,12 +34,12 @@ func TestHoldReleaseCLIRequiresCategory(t *testing.T) {
 
 func TestHoldStatsAbandonCategories(t *testing.T) {
 	for _, detail := range []bool{false, true} {
-		value := map[string]any{"totals": map[string]any{"released_holds": 2, "abandon_reasons": []map[string]any{{"reason": "outside-container", "count": 1}, {"reason": "unknown", "count": 1}}}}
+		value := map[string]any{"totals": map[string]any{"released_holds": 2, "release_reasons": []map[string]any{{"reason": "outside-container", "count": 1}, {"reason": "unknown", "count": 1}}}}
 		var out strings.Builder
 		if err := renderHoldStats(&out, value, detail); err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"Abandon outside-container: 1\n", "Abandon unknown: 1\n"} {
+		for _, want := range []string{"Release outside-container: 1\n", "Release unknown: 1\n"} {
 			if !strings.Contains(out.String(), want) {
 				t.Fatal("abandon breakdown disclosure", out.String())
 			}

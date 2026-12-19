@@ -212,7 +212,7 @@ time { font-variant-numeric: tabular-nums; }
 @media (hover: hover) and (pointer: fine) { .back:hover { color: var(--fg); border-color: var(--edge); text-decoration: none; } }
 .summary-line { min-width: 0; margin: 6px 0 0; white-space: normal; overflow-wrap: anywhere; font: 12px/1.65 var(--mono); }
 .assist-mark { display: inline-flex; color: var(--assist); }
-.assist-mark.picked-up { color: var(--muted); }
+.assist-mark.opened { color: var(--muted); }
 .assist-mark.fixed { color: var(--assist); }
 .assist-mark.gave-up { color: var(--failed); }
 .assist-mark svg { width: 11px; height: 11px; fill: currentColor; }

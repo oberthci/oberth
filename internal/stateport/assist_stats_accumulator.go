@@ -85,12 +85,12 @@ func (a *assistAccumulator) runDuration(r Run) {
 func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.AssistedFailedRuns += v.counts.AssistedFailedRuns
 	a.counts.HoldsOffered += v.counts.HoldsOffered
-	a.counts.HoldsPickedUp += v.counts.HoldsPickedUp
+	a.counts.HoldsOpened += v.counts.HoldsOpened
 	a.counts.HoldsWithExecPatchOrResume += v.counts.HoldsWithExecPatchOrResume
 	a.counts.HoldsOnlyOpened += v.counts.HoldsOnlyOpened
-	a.counts.HoldsNotPickedUpTold += v.counts.HoldsNotPickedUpTold
-	a.counts.HoldsNotPickedUpUntold += v.counts.HoldsNotPickedUpUntold
-	a.counts.HoldsNotPickedUp += v.counts.HoldsNotPickedUp
+	a.counts.HoldsNotOpenedTold += v.counts.HoldsNotOpenedTold
+	a.counts.HoldsNotOpenedUntold += v.counts.HoldsNotOpenedUntold
+	a.counts.HoldsNotOpened += v.counts.HoldsNotOpened
 	a.counts.CancelledWhileHeld += v.counts.CancelledWhileHeld
 	a.counts.SupersededWhileHeld += v.counts.SupersededWhileHeld
 	a.counts.FailedStepsWithoutRecordedHold += v.counts.FailedStepsWithoutRecordedHold
@@ -100,6 +100,7 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.ExecSessions += v.counts.ExecSessions
 	a.counts.Resumes += v.counts.Resumes
 	a.counts.HoldsResumed += v.counts.HoldsResumed
+	a.counts.HoldsFailed += v.counts.HoldsFailed
 	a.counts.HoldsPassed += v.counts.HoldsPassed
 	a.counts.MinutesNotRepeatedSamples += v.counts.MinutesNotRepeatedSamples
 	a.counts.MinutesNotRepeatedUnknown += v.counts.MinutesNotRepeatedUnknown

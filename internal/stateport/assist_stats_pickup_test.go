@@ -26,21 +26,26 @@ func TestAssistStatsPickupOutcomes(t *testing.T) {
 			f.Audits = append(f.Audits, pickup)
 		}
 	}
+	release := f.Audits[0]
+	cycle := *release.Cycle
+	release.Kind, release.Cycle = "cycle", &cycle
+	release.Cycle.Operation = "abandon_ack"
+	f.Audits = append(f.Audits, release)
 	counts, repos := aggregateStats(t, []AssistStatsRun{f})
 	raw, err := json.Marshal(counts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got struct {
-		Picked    int                       `json:"holds_picked_up"`
-		Unpicked  int                       `json:"holds_not_picked_up"`
+		Picked    int                       `json:"holds_opened"`
+		Unpicked  int                       `json:"holds_not_opened"`
 		Cancelled int                       `json:"cancelled_while_held"`
-		Reasons   []model.AssistReasonCount `json:"not_picked_up_reasons"`
+		Reasons   []model.AssistReasonCount `json:"not_opened_reasons"`
 	}
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	want := []model.AssistReasonCount{{Reason: "expired", Count: 1}, {Reason: "outcome unknown", Count: 2}, {Reason: "run cancelled", Count: 1}}
+	want := []model.AssistReasonCount{{Reason: "cancelled", Count: 1}, {Reason: "expired", Count: 1}, {Reason: "outcome unknown", Count: 1}, {Reason: "released", Count: 1}}
 	if !reflect.DeepEqual([]int{counts.HoldsOffered, counts.ExpiredHolds, got.Picked, got.Unpicked, got.Cancelled}, []int{6, 2, 2, 4, 2}) || !reflect.DeepEqual(got.Reasons, want) || len(repos) != 1 || !reflect.DeepEqual(repos[0].AssistStatsCounts, counts) {
 		t.Fatal("pickup partition, terminal split or repo merge", string(raw), repos)
 	}

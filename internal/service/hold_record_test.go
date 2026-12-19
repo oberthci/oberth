@@ -101,14 +101,14 @@ func TestHoldRecordUnopenedExpiryReason(t *testing.T) {
 		t.Fatal(events, err)
 	}
 	var end model.HoldEnd
-	if err = json.Unmarshal(events.Events[0].Data, &end); err != nil || end.Reason != "notice window" || len(end.Participants) != 0 {
+	if err = json.Unmarshal(events.Events[0].Data, &end); err != nil || end.Outcome != "expired" || end.Reason != "notice window" || len(end.Participants) != 0 {
 		t.Fatal(end, err)
 	}
 	stats, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: f.c.Now().Add(-time.Hour), Until: f.c.Now().Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := []any{stats.Totals.HoldsOffered, stats.Totals.ExpiredHolds, stats.Totals.HoldsPickedUp, stats.Totals.ExpiredHoldReasons}
+	got := []any{stats.Totals.HoldsOffered, stats.Totals.ExpiredHolds, stats.Totals.HoldsOpened, stats.Totals.ExpiredHoldReasons}
 	want := []any{1, 1, 0, []model.AssistReasonCount{{Reason: "notice window", Count: 1}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal(stats)
@@ -117,4 +117,6 @@ func TestHoldRecordUnopenedExpiryReason(t *testing.T) {
 	if err != nil || len(r.Assistance.Cycles) != 0 {
 		t.Fatal("unopened expiry created a repair cycle", r.Assistance, err)
 	}
+	assistState(t, f, "expired")
+	checkListedEndWord(t, f, h.Generation, "expired")
 }

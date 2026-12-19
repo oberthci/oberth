@@ -41,13 +41,13 @@ func TestAssistVelocityPickupRequiresReceipt(t *testing.T) {
 	f := savedStatsEvidence()
 	f.Audits[0].Cycle.Operation = "reserve"
 	c, _ := aggregateStats(t, []AssistStatsRun{f})
-	if c.HoldsPickedUp != 0 {
+	if c.HoldsOpened != 0 {
 		t.Fatal("reserve cycle is not a successful server pickup", c)
 	}
 	f.Audits[0].Cycle.Operation = "pickup"
 	f.Audits = append(f.Audits, f.Audits[0])
 	c, _ = aggregateStats(t, []AssistStatsRun{f})
-	if c.HoldsPickedUp != 1 {
+	if c.HoldsOpened != 1 {
 		t.Fatal("pickup receipts must deduplicate", c)
 	}
 }
@@ -99,7 +99,7 @@ func TestAssistVelocityOtherReasonRetainedOnce(t *testing.T) {
 	f.Audits[0].Reason = "source change"
 	f.Audits = append(f.Audits, f.Audits[0])
 	c, _ := aggregateStats(t, []AssistStatsRun{f})
-	if len(c.AbandonReasons) != 1 || c.AbandonReasons[0] != (model.AssistReasonCount{Reason: "other: source change", Count: 1}) {
+	if len(c.ReleaseReasons) != 1 || c.ReleaseReasons[0] != (model.AssistReasonCount{Reason: "other: source change", Count: 1}) {
 		t.Fatal("other must retain the recorded explanation", c)
 	}
 }
