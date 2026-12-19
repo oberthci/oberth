@@ -36,6 +36,5 @@ func eventNextText(next *stepmodel.NextStep) string {
 		return "commit the patch and push without assist"
 	}
 	// Follow output historically names the event's tool and JSON arguments.
-	args, _ := json.Marshal(next.Arguments)
-	return next.Name + " " + string(args)
+	return next.CallText()
 }

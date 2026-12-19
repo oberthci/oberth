@@ -15,6 +15,28 @@ func NextCall(name string, arguments map[string]any) *NextStep {
 	return &NextStep{Name: name, Arguments: arguments}
 }
 
+// TaskWait is a Task's own next wait: commit_wait keeps its tool, run_wait keeps
+// its until, and only a held wait continues by after_task.
+func TaskWait(tool, id, until, taskID string) *NextStep {
+	if tool == "commit_wait" {
+		return NextCall(tool, map[string]any{"id": id})
+	}
+	args := map[string]any{"id": id}
+	if until != "" {
+		args["until"] = until
+	}
+	if until == "held" {
+		args["after_task"] = taskID
+	}
+	return NextCall("run_wait", args)
+}
+
+// CallText names the tool and its JSON arguments, as agents send them.
+func (n *NextStep) CallText() string {
+	args, _ := json.Marshal(n.Arguments)
+	return n.Name + " " + string(args)
+}
+
 // Clone owns the call's JSON arguments independently of its source projection.
 func (n *NextStep) Clone() *NextStep {
 	if n == nil {

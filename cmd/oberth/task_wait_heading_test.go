@@ -66,7 +66,7 @@ func requireTaskWaitDisplay(t *testing.T, result apicontract.WaitResult, taskID 
 	raw, _ := json.Marshal(result)
 	params, _ := json.Marshal(map[string]string{"taskId": taskID})
 	display, ok := displayBridge(t.Context(), nil, client.ToolDisplay{Name: "run_wait", Params: params, Result: raw})
-	if !ok || strings.Contains(display, "oberth run wait ") {
+	if !ok || strings.Contains(display, "oberth run wait ") || strings.Contains(strings.ToLower(display), "cursor") {
 		t.Fatal("Task display still offers a CLI wait", display)
 	}
 	if strings.Count(display, `"after_task"`) != 1 || strings.Contains(display, "Next hold:") {
@@ -82,4 +82,34 @@ func requireTaskWaitDisplay(t *testing.T, result apicontract.WaitResult, taskID 
 		t.Fatal("wrong Task wait heading", display, err)
 	}
 	return display
+}
+
+// A Task keeps no cursors: its timeout line names the Task's own next wait.
+func TestTaskTimeoutNamesItsOwnContinuation(t *testing.T) {
+	taskID := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	for _, c := range []struct{ name, tool, until, want string }{
+		{"held", "run_wait", "held", "timed_out:true: call run_wait again with after_task.\n"},
+		{"finished", "run_wait", "finished", "timed_out:true: call run_wait again.\n"},
+		{"default", "run_wait", "", "timed_out:true: call run_wait again.\n"},
+		{"commit", "commit_wait", "", "timed_out:true: call commit_wait again.\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			result := bridgeWaitResult("timed-out")
+			result.HeldNotices, result.HoldEndCursor, result.AfterHolds = nil, 7, []string{"key"}
+			result.Run.Next = stepmodel.TaskWait(c.tool, result.Run.ID, c.until, taskID)
+			raw, _ := json.Marshal(result)
+			params, _ := json.Marshal(map[string]string{"taskId": taskID})
+			display, ok := displayBridge(t.Context(), nil, client.ToolDisplay{Name: "run_wait", Params: params, Result: raw})
+			if !ok || strings.Count(display, c.want) != 1 || strings.Contains(strings.ToLower(display), "cursor") || strings.Contains(display, "after_holds") {
+				t.Fatal("Task timeout line does not name its own continuation", c.want, display)
+			}
+			if strings.Count(display, "next: "+result.Run.Next.CallText()+"\n") != 1 {
+				t.Fatal("Task heading lost its call", display)
+			}
+			foreground, _ := displayBridge(t.Context(), nil, client.ToolDisplay{Name: "run_wait", Result: raw})
+			if !strings.Contains(foreground, apicontract.WaitTimeoutGuidance) {
+				t.Fatal("foreground timeout guidance changed", foreground)
+			}
+		})
+	}
 }
