@@ -21,10 +21,11 @@ Verify scoped CI reads and refused control calls before enabling pushes; revoke/
 through the operator profile. No launcher creates grants or falls back to operator access.
 
 ## Launcher environment and brief template
-Both local and remote launchers export `OBERTH_AGENT` as the selected lane name, using
-at most 24 ASCII letters, digits, dots, hyphens or underscores; use the host's restricted
-profile for CLI calls and its SSH key for pushes. The remote launcher must set this on
-the destination host. Supply this brief after those credentials are installed:
+Both local and remote launchers export `OBERTH_AGENT` as the selected lane name.
+Use 1–24 ASCII characters, starting with a letter or digit. The remaining characters
+may be letters, digits, dots, hyphens or underscores. Use the host's restricted profile
+for CLI calls and its SSH key for pushes. Set the label on the destination host for a
+remote launch. Supply this brief after those credentials are installed:
 
 For an authorized lane task, park `fix/<id>-slug` at the base before editing; require the claim receipt, then read `issue_get` for the task ID.
 Append a concise result and next step after each check/fix round and before handoff; resolve uncertain replies from the issue.

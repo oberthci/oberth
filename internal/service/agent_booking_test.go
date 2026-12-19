@@ -43,6 +43,58 @@ func TestStdioAgentLeaseRegistrationAndRoster(t *testing.T) {
 	second.close(t)
 }
 
+func TestStdioAgentLeaseBookingLabel(t *testing.T) {
+	for _, tc := range []struct {
+		name, label, want string
+	}{
+		{"explicit", "A._-" + strings.Repeat("9", 20), "A._-" + strings.Repeat("9", 20)},
+		{"default", "", "worker"},
+		{"leading underscore", "_lane", ""},
+		{"overlength", strings.Repeat("a", 25), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, handler, _ := agentBookingAPI(t)
+			t.Setenv("OBERTH_AGENT", tc.label)
+			t.Setenv("OBERTH_ISSUE", "")
+			peer := openBookingBridge(t, handler, false)
+			var want []string
+			if tc.want == "" {
+				assertBookingLabelRefusal(t, peer.initialize(t, "anthropic"))
+			} else {
+				peer.requireInitialized(t, "anthropic")
+				want = []string{tc.want}
+			}
+			rows, err := p.state.LiveAgentLeases(t.Context(), p.f.c.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var labels []string
+			for _, row := range rows {
+				labels = append(labels, row.Label.Agent)
+			}
+			if !reflect.DeepEqual(labels, want) {
+				t.Fatalf("stored labels %q, want %q", labels, want)
+			}
+			peer.close(t)
+		})
+	}
+}
+
+func assertBookingLabelRefusal(t *testing.T, reply map[string]json.RawMessage) {
+	t.Helper()
+	var problem struct {
+		Code int
+		Data struct {
+			Code   publicerr.Code
+			Remedy string
+		}
+	}
+	if err := json.Unmarshal(reply["error"], &problem); err != nil || problem.Code != -32602 ||
+		problem.Data.Code != publicerr.InvalidInput || !strings.Contains(problem.Data.Remedy, "OBERTH_AGENT") || reply["result"] != nil {
+		t.Fatalf("invalid booking label must get an input error, got result %s and error %s", reply["result"], reply["error"])
+	}
+}
+
 func assertBookedRows(t *testing.T, handler http.Handler, issue, other model.Issue) {
 	t.Helper()
 	page := issueBookingWire(t, handler, "/api/issues?workspace=true&limit=1&view=working")

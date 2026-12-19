@@ -24,7 +24,7 @@ type agentLeaseCall struct {
 }
 
 func (s *Server) prepareAgentLease(ctx context.Context, req rpcRequest, c apicontract.Caller) *agentLeaseCall {
-	if s.config.AgentLeases == nil || req.Method == "server/discover" {
+	if s.config.AgentLeases == nil || req.Method == "server/discover" || !agentLeaseEligible(c) {
 		return nil
 	}
 	key, _ := agentLeaseSession(req, c)
@@ -42,10 +42,11 @@ func (s *Server) prepareAgentLease(ctx context.Context, req rpcRequest, c apicon
 	return nil
 }
 
+func agentLeaseEligible(c apicontract.Caller) bool {
+	return c.Actor.Kind == "agent" && !c.Actor.Admin && c.CredentialID != "" && !c.PassiveRead
+}
+
 func agentLeaseSession(req rpcRequest, c apicontract.Caller) (string, model.IssueSession) {
-	if c.Actor.Kind != "agent" || c.Actor.Admin || c.CredentialID == "" || observerRequest(req) {
-		return "", model.IssueSession{}
-	}
 	id, label := leaseSessionLabel(req, c.Actor.Identity)
 	if id == "" {
 		return "", label
@@ -55,17 +56,19 @@ func agentLeaseSession(req rpcRequest, c apicontract.Caller) (string, model.Issu
 }
 
 func (s *Server) bookAgentLease(ctx context.Context, req rpcRequest, c apicontract.Caller) *rpcError {
-	if s.config.AgentLeases == nil {
+	if s.config.AgentLeases == nil || !agentLeaseEligible(c) {
+		return nil
+	}
+	booking := stateport.AgentLease{Scope: c.Actor.Scope}
+	if json.Unmarshal(req.Metadata().Meta[apicontract.AgentBookingMeta], &booking.Issue) != nil || booking.Issue < 0 {
 		return nil
 	}
 	key, label := agentLeaseSession(req, c)
 	if key == "" {
-		return nil
+		problem := publicerr.New(publicerr.InvalidInput, "Invalid agent booking session.", "Use an OBERTH_AGENT label of 1-24 ASCII letters, digits, dots, hyphens or underscores starting with a letter or digit.", nil)
+		return &rpcError{-32602, problem.Reason(), problem}
 	}
-	booking := stateport.AgentLease{Label: label, Scope: c.Actor.Scope}
-	if json.Unmarshal(req.Metadata().Meta[apicontract.AgentBookingMeta], &booking.Issue) != nil || booking.Issue < 0 {
-		return nil
-	}
+	booking.Label = label
 	booking.Vendor = model.IssueAgentVendor(clientName(req))
 	booking.Started = s.config.Runtime.Now()
 	booking.Action = model.AgentAction{Operation: req.Method, At: booking.Started}

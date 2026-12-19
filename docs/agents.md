@@ -43,8 +43,10 @@ For negotiated waits, retain Task handles, honor pollIntervalMs and follow capab
 Use `--priority` on issue create, update and list; list accepts a comma-separated set. REST: POST
 `/api/issues`, POST `/api/issues/update` (ID in body), GET `/api/issues?priority=high`.
 ## Run many agents
-The tools bridge books a 15m lease. Set `OBERTH_AGENT` and optionally `OBERTH_ISSUE` before launch.
-Use an issue number. Valid calls renew the lease. Exit ends it. Reconnect after expiry.
+The tools bridge books a 15m lease. Set `OBERTH_AGENT` to 1–24 ASCII letters, digits, dots,
+hyphens or underscores, starting with a letter or digit. An unset label uses the uplink
+identity. Set `OBERTH_ISSUE` to an issue number before launch to link the booking.
+Valid calls renew the lease. Exit ends it. Reconnect after expiry.
 Keep per-agent scoped profiles and private keys. Join an SSH invite or add a local bearer:
 `oberth uplink add --identity agent --scope '["<upstream/org/repo>"]' --bearer-file <private-file>`.
 Size install/upgrade with `--source-concurrent-runs N` (1..100, default 4) or the chart's
