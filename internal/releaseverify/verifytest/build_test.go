@@ -63,7 +63,9 @@ func TestFixtureOverlayPreservesSourcePinAndMutation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := fixtureOverlay(t.Context(), directory, key, nil)
+	// An extra replacement reaches only the test executable and never the pin.
+	extra := map[string]string{"/fixture/probe.go": "/fixture/instrumented.go", canonical: "/fixture/other.pub"}
+	files, err := fixtureOverlay(t.Context(), directory, nil, extra)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,9 +81,14 @@ func TestFixtureOverlayPreservesSourcePinAndMutation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := struct{ source, embedded, mutation string }{string(before), string(key), "/fixture/mutated.go"}
-	got := struct{ source, embedded, mutation string }{string(after), string(embedded), overlay["/fixture/source.go"]}
+	caller, err := overlayFiles(directory, filepath.Join(directory, "caller.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type result struct{ source, embedded, mutation, extra, callerExtra string }
+	want := result{string(before), string(key), "/fixture/mutated.go", "/fixture/instrumented.go", ""}
+	got := result{string(after), string(embedded), overlay["/fixture/source.go"], overlay["/fixture/probe.go"], caller["/fixture/probe.go"]}
 	if got != want {
-		t.Fatal("fixture overlay changed source pin or discarded the mutation")
+		t.Fatal("fixture overlay changed source pin, lost a replacement or leaked it to products")
 	}
 }

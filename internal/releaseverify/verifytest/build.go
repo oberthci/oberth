@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,7 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/testwait"
 )
 
-func runFixture(ctx context.Context, key []byte) error {
+func runFixture(ctx context.Context) error {
 	directory := os.Getenv("GOTMPDIR")
 	if !filepath.IsAbs(directory) {
 		return errors.New("fixture build requires absolute GOTMPDIR")
@@ -26,7 +27,7 @@ func runFixture(ctx context.Context, key []byte) error {
 	if err != nil {
 		return err
 	}
-	binary, flags, err := buildFixture(ctx, directory, key, parentArgs)
+	binary, flags, err := buildFixture(ctx, directory, parentArgs, nil)
 	if err != nil {
 		return err
 	}
@@ -39,15 +40,19 @@ func runFixture(ctx context.Context, key []byte) error {
 // Call from the consumer directory; caller overlays must be in GOFLAGS.
 // The returned flags preserve those overlays for nested product builds.
 func Build(ctx context.Context, directory string) (binary, flags string, err error) {
-	key, err := fixturePublicKey()
-	if err != nil {
-		return "", "", err
-	}
-	return buildFixture(ctx, directory, key, nil)
+	return buildFixture(ctx, directory, nil, nil)
 }
 
-func buildFixture(ctx context.Context, directory string, key []byte, parentArgs []string) (string, string, error) {
-	files, err := fixtureOverlay(ctx, directory, key, parentArgs)
+// BuildReplacing compiles the consumer fixture with extra source replacements,
+// for a test that runs an instrumented copy of its own package. Call from the
+// consumer directory before the tests start, so no test times the compile.
+func BuildReplacing(ctx context.Context, directory string, replace map[string]string) (string, error) {
+	binary, _, err := buildFixture(ctx, directory, nil, replace)
+	return binary, err
+}
+
+func buildFixture(ctx context.Context, directory string, parentArgs []string, replace map[string]string) (string, string, error) {
+	files, err := fixtureOverlay(ctx, directory, parentArgs, replace)
 	if err != nil {
 		return "", "", err
 	}
@@ -65,7 +70,11 @@ func buildFixture(ctx context.Context, directory string, key []byte, parentArgs 
 
 type fixtureFiles struct{ overlay, goTool, goFlags string }
 
-func fixtureOverlay(ctx context.Context, directory string, key []byte, parentArgs []string) (fixtureFiles, error) {
+func fixtureOverlay(ctx context.Context, directory string, parentArgs []string, replace map[string]string) (fixtureFiles, error) {
+	key, err := fixturePublicKey()
+	if err != nil {
+		return fixtureFiles{}, err
+	}
 	command := exec.CommandContext(ctx, "go", "env", "-json", "GOMOD", "GOFLAGS", "GOROOT")
 	command.WaitDelay = 5 * time.Second
 	raw, err := command.Output()
@@ -93,6 +102,8 @@ func fixtureOverlay(ctx context.Context, directory string, key []byte, parentArg
 	if err = os.WriteFile(fixture, key, 0600); err != nil {
 		return fixtureFiles{}, err
 	}
+	// Extra replacements reach only this executable; the pin always wins.
+	maps.Copy(replacements, replace)
 	replacements[filepath.Join(filepath.Dir(environment.GOMOD), "internal", "releaseverify", "release-cosign.pub")] = fixture
 	path := filepath.Join(directory, "overlay.json")
 	files := fixtureFiles{
