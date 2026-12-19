@@ -179,13 +179,7 @@ func TestChannelStopsOnRefusal(t *testing.T) {
 	if !strings.Contains(err.Error(), "Watch refused.") {
 		t.Fatal("refusal was not delivered", err)
 	}
-	select {
-	case extra, ok := <-p.frames:
-		if ok {
-			t.Fatal("duplicate stop notice", string(extra))
-		}
-	default:
-	}
+	p.noFrame("duplicate stop notice")
 }
 
 func TestChannelEOFJoinsWatch(t *testing.T) {

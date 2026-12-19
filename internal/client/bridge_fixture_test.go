@@ -165,9 +165,22 @@ func (p *bridgePeer) nextFrame(wait time.Duration) (json.RawMessage, error) {
 	}
 	select {
 	case err := <-p.done:
-		return nil, fmt.Errorf("bridge stopped: %v", err)
+		return nil, fmt.Errorf("bridge stopped: %w", err)
 	case <-timer.C:
 		return nil, errors.New("bridge output ended but the bridge did not stop")
+	}
+}
+
+// noFrame fails when a frame is waiting; a closed p.frames means the bridge
+// wrote nothing more.
+func (p *bridgePeer) noFrame(what string) {
+	p.t.Helper()
+	select {
+	case extra, ok := <-p.frames:
+		if ok {
+			p.t.Fatalf("%s: %s", what, extra)
+		}
+	default:
 	}
 }
 func (p *bridgePeer) discover() json.RawMessage {
