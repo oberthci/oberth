@@ -1,5 +1,5 @@
-import {runControls} from './removal-controls.mjs';
-await runControls('log-pane',[
+import {inLane,runSelectedControls,runsDirectly} from './removal-controls.mjs';
+export const controls=inLane('log-pane',[
  {
   "name": "attempt-pagination-source",
   "file": "log.js",
@@ -70,4 +70,5 @@ await runControls('log-pane',[
   "to": "if (false) view.logAttemptPicked = true;",
   "failure": "picked attempt did not survive reload or Raw/Copy"
  }
-].filter(control=>!process.argv[2]||process.argv.slice(2).includes(control.name)));
+]);
+if(runsDirectly(import.meta.url))await runSelectedControls(controls);

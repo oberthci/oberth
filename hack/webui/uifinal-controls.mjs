@@ -10,7 +10,36 @@ import {headerLabel} from './header-labels.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
 import {inlineFontDraw} from './layout-checks.mjs';
 import {tallerDraw} from './one-line-rows.mjs';
+import {applyTarget,runsDirectly} from './removal-controls.mjs';
 
+// The first three controls change the source of a shared rule; the rest inject
+// their change into the page at run time and have no source target.
+export const controlRoot=new URL('./',import.meta.url);
+const wholeFactRemovals=[
+ ['Agent whole value','.issue-detail-workspace .page-fact .holder-name{flex:none;white-space:nowrap}'],
+ ['fixed label column','.issue-detail-workspace .page-side .page-fact:has(.holder){grid-template-columns:max-content minmax(0,1fr)}'],
+ ['chips move whole','.issue-detail-workspace .labels{flex-wrap:nowrap}'],
+ ['chips never break','.issue-detail-workspace .issue-label{width:5ch;white-space:normal;overflow-wrap:anywhere}'],
+ ['readable font','.issue-detail-workspace .issue-label{font-size:10px}'],
+ ['hidden Agent','.issue-detail-workspace .holder-name{visibility:hidden}'],
+ ['hidden chip','.issue-detail-workspace .issue-label{visibility:hidden}'],
+ ['invisible value','.issue-detail-workspace .fact-value{opacity:0}'],
+ ['invisible ancestor','.issue-detail-workspace .page-side{opacity:0}'],
+ ['transparent text','.issue-detail-workspace .fact-value,.issue-detail-workspace .fact-value *{color:transparent!important}'],
+ ['hidden content','.issue-detail-workspace .fact-value{content-visibility:hidden}'],
+].map(([name,inject])=>({name,inject}));
+export const controls=[
+ {name:'D1 facts are whole values',file:'rule-geometry.mjs',from:".filter(node=>visible(node)&&!node.matches('.issue-detail-workspace .page-fact'))",to:'.filter(visible)'},
+ {name:'Status facts remain G1 rows',file:'rule-geometry.mjs',from:"!node.matches('.issue-detail-workspace .page-fact')",to:"!node.matches('.page-fact')"},
+ {name:'Status facts retain font stress',file:'one-line-rows.mjs',from:"!row.matches('.issue-detail-workspace .page-fact')",to:"!row.matches('.page-fact')"},
+ ...wholeFactRemovals.map(({name,inject})=>({name:'D1 '+name,inject})),
+ {name:'D1 empty fact value',inject:'emptied Agent value'},
+ {name:'D2 phone columns',inject:'restored phone Reason column'},
+ {name:'Status keeps the beside predicate live',inject:'shifted Status label'},
+];
+const changed=(source,name)=>applyTarget(source,controls.find(control=>control.name===name),name);
+
+if(runsDirectly(import.meta.url)){
 const client=await launch(),results=[];
 try {
  for(const [file,fn,path,palette] of [['one-line-rows','oneLineRows','/issues/12154?tab=activity','dark'],['list-rows','listRows','/repos','dark']]) {
@@ -28,24 +57,11 @@ try {
      const facts=await checkIssueFacts(browser,input,true);
      check(facts.normal.some(f=>f.key==='Agent'&&f.height>37)&&facts.normal.some(f=>f.key==='Code'&&f.height>37),'whole facts must actually wrap');
      check(facts.normal.find(f=>f.key==='Labels').chips.length===3,'whole-fact check must exercise multiple chips');
-     const original=ruleGeometry.toString().replace(".filter(node=>visible(node)&&!node.matches('.issue-detail-workspace .page-fact'))",'.filter(visible)');
-     check(original!==ruleGeometry.toString(),'G1 removal target absent');
+     const original=changed(ruleGeometry.toString(),'D1 facts are whole values');
      const removed=ruleFailures(await browser.evaluate('('+original+')(undefined,'+headerLabel.toString()+',{"rowProfile":"workspace"})'));
      check(removed.some(f=>f.rule==='G1'&&f.selector.includes('page-fact')),'restoring G1 for facts must fail');
      results.push({name:'D1 facts are whole values',input,before,removed:removed.filter(f=>f.rule==='G1'),facts});
-     for(const [name,css] of [
-      ['Agent whole value','.issue-detail-workspace .page-fact .holder-name{flex:none;white-space:nowrap}'],
-      ['fixed label column','.issue-detail-workspace .page-side .page-fact:has(.holder){grid-template-columns:max-content minmax(0,1fr)}'],
-      ['chips move whole','.issue-detail-workspace .labels{flex-wrap:nowrap}'],
-      ['chips never break','.issue-detail-workspace .issue-label{width:5ch;white-space:normal;overflow-wrap:anywhere}'],
-      ['readable font','.issue-detail-workspace .issue-label{font-size:10px}'],
-      ['hidden Agent','.issue-detail-workspace .holder-name{visibility:hidden}'],
-      ['hidden chip','.issue-detail-workspace .issue-label{visibility:hidden}'],
-      ['invisible value','.issue-detail-workspace .fact-value{opacity:0}'],
-      ['invisible ancestor','.issue-detail-workspace .page-side{opacity:0}'],
-      ['transparent text','.issue-detail-workspace .fact-value,.issue-detail-workspace .fact-value *{color:transparent!important}'],
-      ['hidden content','.issue-detail-workspace .fact-value{content-visibility:hidden}'],
-     ]) {
+     for(const {name,inject:css} of wholeFactRemovals) {
       await browser.evaluate(`window.removalSheet=new CSSStyleSheet();removalSheet.replaceSync(${JSON.stringify(css)});document.adoptedStyleSheets=[...document.adoptedStyleSheets,removalSheet]`);
       let failure='';
       try {await checkIssueFacts(browser,input,true);}catch(error){failure=error.message;}
@@ -83,8 +99,7 @@ try {
  const statusBefore=await measureRuleLayout(client,statusInput);check(!statusBefore.failures.length,'Status baseline must pass');
  await client.evaluate(`window.statusMutation=new CSSStyleSheet();statusMutation.replaceSync('.server-facts .page-fact:is(:nth-child(2),:nth-child(3)){block-size:auto;height:auto}.server-facts .page-fact:is(:nth-child(2),:nth-child(3))>.fact-value{white-space:normal;overflow-wrap:anywhere;max-width:6ch;height:auto;overflow:visible}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,statusMutation]`);
  const statusRemoved=await measureRuleLayout(client,statusInput);check(statusRemoved.failures.some(f=>f.rule==='G1'&&f.selector.includes('page-fact')),'wrapped Status facts must fail G1');
- const broad=ruleGeometry.toString().replace("!node.matches('.issue-detail-workspace .page-fact')","!node.matches('.page-fact')");
- check(broad!==ruleGeometry.toString(),'Status scope removal target absent');
+ const broad=changed(ruleGeometry.toString(),'Status facts remain G1 rows');
  const broadStatus=ruleFailures(await client.evaluate('('+broad+')(undefined,'+headerLabel.toString()+', {rowProfile:"lists"})'));
  check(!broadStatus.some(f=>f.rule==='G1'&&f.selector.includes('page-fact')),'the overbroad exclusion must reproduce lost Status coverage');
  await client.evaluate('document.adoptedStyleSheets=document.adoptedStyleSheets.filter(sheet=>sheet!==statusMutation)');
@@ -98,8 +113,7 @@ try {
  await client.evaluate(`statusMutation.replaceSync('.server-facts .page-fact{block-size:auto;min-height:37px;padding-block:7px}.server-facts .fact-value{display:block;height:auto;line-height:1}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,statusMutation];window.statusProbe=document.createElement('span');statusProbe.textContent='X';statusProbe.style.cssText='display:inline-block;height:1em;font-size:16px';document.querySelector('.server-facts .fact-value').append(statusProbe)`);
  let stressFailure='';try{await tallerDraw(client,statusInput);}catch(error){stressFailure=error.message;}
  check(stressFailure.startsWith('row height depends on font metrics'),'Status facts must remain in font stress');
- const broadDrawSource=tallerDraw.toString().replace("!row.matches('.issue-detail-workspace .page-fact')","!row.matches('.page-fact')");
- check(broadDrawSource!==tallerDraw.toString(),'font-stress scope removal target absent');
+ const broadDrawSource=changed(tallerDraw.toString(),'Status facts retain font stress');
  await vm.runInNewContext('('+broadDrawSource+')',{check,inlineFontDraw})(client,statusInput);
  await client.evaluate('statusProbe.remove();document.adoptedStyleSheets=document.adoptedStyleSheets.filter(sheet=>sheet!==statusMutation)');await tallerDraw(client,statusInput);
  results.push({name:'Status facts retain font stress',input:statusInput,removed:stressFailure,restored:'PASS'});
@@ -115,3 +129,4 @@ try {
  await writeFile(client.artifacts+'/uifinal-controls.json',JSON.stringify(results,null,2)+'\n');
  console.log('UIFINAL removal controls: PASS ('+results.length+' controls)');
 } finally {await client.close();}
+}

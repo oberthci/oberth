@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 type replayArchives struct {
@@ -32,7 +33,7 @@ func TestArchiveFinalizerReplaysCommittedHandoffWithoutRecapture(t *testing.T) {
 	defer func() { _ = logs.Close() }()
 	logs.BindArchiveOwner(db)
 	compositionOK(t, logs.CompleteArchive(t.Context(), r.ID, b.Workflow.UID, true))
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}

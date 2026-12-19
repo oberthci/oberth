@@ -1,27 +1,72 @@
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {test} from 'node:test';
+import {changesOf,laneFailed,targetProblem,testFailed,uiRoot} from './removal-controls.mjs';
 
 // Every gate runs this unit without a browser: a removal control whose target
-// is gone or ambiguous protects nothing, so its list fails here first.
-const here=new URL('.',import.meta.url),ui=new URL('../../internal/api/ui/',import.meta.url);
-const lists=[];
-for(const name of (await readdir(here)).filter(name=>name.endsWith('-controls.mjs')).sort())
- if((await readFile(new URL(name,here),'utf8')).includes('\nexport const controls=['))lists.push(name);
+// is gone or ambiguous protects nothing, so its list fails here first. Every
+// list exports its controls and runs them only when executed directly.
+const here=new URL('.',import.meta.url);
+const names=(await readdir(here)).filter(name=>name.endsWith('-controls.mjs')&&name!=='removal-controls.mjs').sort();
+const lists=await Promise.all(names.map(async name=>({name,...await import(new URL(name,here))})));
 
-test('the design-pass control lists export their controls',()=>{
- for(const name of ['design-pass-controls.mjs','issue-r2-controls.mjs','repo-pick-controls.mjs','shared-tabs-controls.mjs','theme-controls.mjs'])assert.ok(lists.includes(name),name);
+test('every control list exports named controls with a target or a run-time injection',()=>{
+ assert.ok(lists.length>=60,'control lists found: '+lists.length);
+ const problems=[];
+ for(const {name,controls} of lists){
+  if(!Array.isArray(controls)||!controls.length){problems.push(name+': no exported controls');continue;}
+  const seen=new Set();
+  for(const control of controls){
+   if(!control.name||seen.has(control.name))problems.push(name+': missing or repeated name '+control.name);
+   seen.add(control.name);
+   const targets=changesOf(control);
+   if(Boolean(control.inject)===Boolean(targets.length))problems.push(name+' '+control.name+': needs either source targets or an injection');
+   for(const change of targets)if(!change.file||typeof change.to!=='string')problems.push(name+' '+control.name+': incomplete target');
+  }
+ }
+ assert.deepEqual(problems,[]);
 });
 
-test('each exported control target exists exactly once',async()=>{
+test('each control target exists exactly as often as its control says',async()=>{
  const stale=[];
- for(const name of lists){
-  const {controls}=await import(new URL(name,here));
-  assert.ok(controls.length>0,name);
-  for(const control of controls)for(const change of control.changes||[control]){
-   const text=await readFile(new URL(change.file,ui),'utf8');
-   if(text.split(change.from).length!==2)stale.push(name+' '+control.name+' '+change.file);
+ for(const {name,controls,controlRoot=uiRoot} of lists)for(const control of controls){
+  for(const change of changesOf(control)){
+   const problem=targetProblem(await readFile(new URL(change.file,controlRoot),'utf8'),change);
+   if(problem)stale.push(name+' '+control.name+' '+change.file+' '+problem);
   }
  }
  assert.deepEqual(stale,[],'control target missing or ambiguous');
+});
+
+test('a control target counts every occurrence',()=>{
+ assert.equal(targetProblem('a b a',{from:'a'}),'ambiguous (2 of 1)');
+ assert.equal(targetProblem('a b a',{from:'a',occurrences:2}),'');
+ assert.equal(targetProblem('a b',{from:'c'}),'missing (0 of 1)');
+});
+
+test('each part of a multi-file control needs its own source text',()=>{
+ const changes=[{file:'a',from:'x',to:''},{file:'b',to:''}];
+ const targets=changesOf({changes});
+ assert.deepEqual(targets.map(change=>targetProblem('x',change)),['','missing source text']);
+ assert.deepEqual(changesOf({inject:'dom'}),[]);
+ assert.ok(targetProblem('x',{from:'missing',occurrences:0}));
+});
+
+test('a control fails only on its own deciding test result',()=>{
+ const name='archive keeps the last page';
+ const passing=['TAP version 13','# Subtest: '+name,'ok 1 - '+name,'# Subtest: other','not ok 2 - other','# fail 1'].join('\n');
+ assert.ok(passing.includes(name),'the old output match passes a control whose deciding test passed');
+ assert.equal(testFailed(passing,name),false);
+ assert.equal(testFailed(passing.replace('not ok 2 - other','not ok 2 - '+name+' after reload'),name),false);
+ assert.equal(testFailed('not ok 1 - another '+name,name),false);
+ assert.equal(testFailed(passing.replace('ok 1 - '+name,'not ok 1 - '+name),name),true);
+ assert.equal(testFailed('    not ok 1 - '+name,name),true,'subtest results count');
+});
+
+test('a browser control fails only on its own lane failure',()=>{
+ const failure='header must be one row at 1100';
+ const passing='ui-browser: start\nchecked: '+failure+'\nui-browser: FAIL (issue-followup: phone header must stay within 100px)';
+ assert.ok(passing.includes(failure),'the old output match passes a control whose own assertion held');
+ assert.equal(laneFailed(passing,failure),false);
+ assert.equal(laneFailed(passing+'\nui-browser: FAIL (issue-followup: '+failure+')',failure),true);
 });

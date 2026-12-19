@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/runlog"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -34,7 +35,7 @@ func TestCommittedHandoffSurvivesExpiredRestart(t *testing.T) {
 	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
 	cache := &fake.Cache{WorkflowObject: native.Object, PodObjects: []*core.Pod{pod}}
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	reports := 1
 	config := argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: stopBeforeArchiveRelease{native, cancel}, Pods: &fake.Pods{Object: pod}, Cache: cache, Now: compositionClock, Reporter: collectionReporter(t, db, native, &reports)}
 	_ = newTestExecutor(t, config).Run(ctx)
@@ -44,7 +45,7 @@ func TestCommittedHandoffSurvivesExpiredRestart(t *testing.T) {
 		t.Fatal("bad crash fixture: finalizer already released")
 	}
 
-	ctx, cancel = argojob.CollectionContext(t)
+	ctx, cancel = testwait.Collection(t)
 	defer cancel()
 	released := false
 	config.Now = func() time.Time { return compositionClock().Add(25 * time.Hour) }

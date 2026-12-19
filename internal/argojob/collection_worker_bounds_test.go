@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/testwait"
 	"golang.org/x/time/rate"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -53,7 +54,7 @@ func TestCollectionWorkerRetainsEightAttemptsPerWindow(t *testing.T) {
 		collector.track(b, live.plan, trackingSeed{completed: true, archiveOnly: true})
 	}
 	collector.queue.Add("barrier")
-	ctx, cancel := CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	done := make(chan struct{})
 	go func() { defer close(done); collector.runCollection(ctx) }()
 	t.Cleanup(func() { cancel(); collector.queue.ShutDown(); <-done })

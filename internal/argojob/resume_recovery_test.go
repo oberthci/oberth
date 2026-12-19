@@ -19,6 +19,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
 
@@ -33,7 +34,7 @@ func TestResumeRestartBeforeApplyAndAfterRelabel(t *testing.T) {
 	// A second process starts after the labels moved. It must observe R2,
 	// finish its record, and release the finalizer through R2's native UID.
 	native.Object.Status = wf.WorkflowStatus{Phase: wf.WorkflowSucceeded}
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	finished := ""
 	collected := false

@@ -15,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -60,7 +61,7 @@ func lr1957FinishedLogs(t *testing.T, running bool) {
 	r, err := db.Run(t.Context(), b.RunID)
 	compositionOK(t, err)
 	compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
@@ -122,7 +123,7 @@ func TestCollectionCapturesEveryAvailableContainerBeforeDelete(t *testing.T) {
 				deletes++
 				return false, nil, nil
 			})
-			ctx, cancel := argojob.CollectionContext(t)
+			ctx, cancel := testwait.Collection(t)
 			defer cancel()
 			collected := false
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
@@ -217,7 +218,7 @@ func TestLR1957ColdPodCacheCapturesEveryAvailableContainerBeforeDelete(t *testin
 				deletes++
 				return false, nil, nil
 			})
-			ctx, cancel := argojob.CollectionContext(t)
+			ctx, cancel := testwait.Collection(t)
 			defer cancel()
 			collected := false
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
@@ -277,7 +278,7 @@ func TestLR1957RestartingInitSidecarLogsSurviveCleanup(t *testing.T) {
 				deletes++
 				return false, nil, nil
 			})
-			ctx, cancel := argojob.CollectionContext(t)
+			ctx, cancel := testwait.Collection(t)
 			defer cancel()
 			collected := false
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}

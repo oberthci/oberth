@@ -1,5 +1,5 @@
-import {runSelectedControls} from './removal-controls.mjs';
-const controls=[
+import {runSelectedControls,runsDirectly} from './removal-controls.mjs';
+export const controls=[
  {"only":"list-rows","name":"repository-reason-home","file":"run-views.js","from":"notice.append(view.repoNotice);","to":"","failure":"attention reason home is missing or clipped"},
  {"only":"list-rows","name":"repository-remedy-home","file":"run-views.js","from":"repository.ssh_identity.remedy : \"\"","to":"\"\" : \"\"","failure":"attention reason home is missing or clipped"},
  {"only":"list-rows","name":"repository-nowrap","file":"app.css","from":".repos .row > * { min-width: 0; white-space: nowrap; }","to":".repos .row > * { min-width: 0; white-space: normal; }","failure":"\"oneLine\":false"},
@@ -13,6 +13,6 @@ const controls=[
  {"only":"list-rows","name":"refusal-text","file":"lists.js","from":"title: why === identity?.display_reason ? key : why}, why));","to":"title: why === identity?.display_reason ? key : why}, why === identity?.display_reason ? \"!\" : why));","failure":"status or reason truncated"},
  {"only":"list-rows","name":"identity-legend","file":"lists.js","from":"h(\"span\", {title: key}","to":"h(\"span\", {}","failure":"identity source mark lacks its legend"},
  {"only":"list-rows","name":"repository-fixed-minimums","file":"status.css","from":"grid-template-columns: minmax(min-content, .45fr) minmax(0, max-content) minmax(min-content, max-content) max-content minmax(var(--run-bar-width), 1.55fr) max-content;","to":"grid-template-columns: minmax(130px, 1fr) max-content minmax(220px, 1.4fr) max-content max-content;","failure":"UI layout rules"},
- {"only":"list-rows","name":"assist-gives-way","file":"runs.css","from":"@media (max-width: 899px) {\n /* The status and the 40-character reason","to":"@media (max-width: 599px) {\n /* The status and the 40-character reason","failure":"assist count cut or shown on a phone"},
+ {"only":"list-rows","name":"assist-gives-way","file":"runs.css","from":"@media (max-width: 899px) {\n /* List rows reserve room for the reason","to":"@media (max-width: 599px) {\n /* List rows reserve room for the reason","failure":"assist count cut or shown on a phone"},
 ];
-await runSelectedControls(controls);
+if(runsDirectly(import.meta.url))await runSelectedControls(controls);

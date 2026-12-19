@@ -7,33 +7,38 @@ import {measureRuleLayout} from './rule-layout.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 import {checkIssueFacts} from './issue-detail-whole.mjs';
 import {inlineFontDraw} from './layout-checks.mjs';
+import {runsDirectly} from './removal-controls.mjs';
 
-const client=await launch(),results=[];
-try {
- for(const {name,file,fn,path,widths,css,select,theme:requiredTheme,effective=true} of [
+let client;const results=[];
+// Each control injects its CSS into the page at run time; none has a source target.
+export const controls=[
   {name:'M1 header breakpoint band',file:'narrow-viewport',fn:'narrowViewport',path:'/repos?view=all',widths:[1215,1219,1220,1221,1225],
-   css:'@media (min-width:1215px) and (max-width:1225px){header{min-width:1500px}}',select:f=>f.rule==='G2'&&f.selector==='document'},
+   inject:'@media (min-width:1215px) and (max-width:1225px){header{min-width:1500px}}',select:f=>f.rule==='G2'&&f.selector==='document'},
   {name:'M2 nested issue title mutation',file:'one-line-rows',fn:'oneLineRows',path:'/issues?view=all',widths:[500,519],effective:false,
-   css:'@media (min-width:500px) and (max-width:519px){.issues .title{white-space:normal}}',select:f=>f.rule==='G1'},
+   inject:'@media (min-width:500px) and (max-width:519px){.issues .title{white-space:normal}}',select:f=>f.rule==='G1'},
   {name:'M3 hidden run ref mutation',file:'list-rows',fn:'listRows',path:'/runs',widths:[760,899],effective:false,
-   css:'@media (min-width:760px) and (max-width:899px){.runs .ref{white-space:normal}}',select:f=>f.rule==='G1'},
+   inject:'@media (min-width:760px) and (max-width:899px){.runs .ref{white-space:normal}}',select:f=>f.rule==='G1'},
   {name:'M4 long repository names',file:'list-rows',fn:'listRows',path:'/runs',widths:[1440],
-   css:'@media (min-width:1430px) and (max-width:1450px){.runs .row>.repo{white-space:normal}}',select:f=>f.rule==='G1'&&!f.oneLine},
+   inject:'@media (min-width:1430px) and (max-width:1450px){.runs .row>.repo{white-space:normal}}',select:f=>f.rule==='G1'&&!f.oneLine},
   {name:'M5 issue width mutation',file:'one-line-rows',fn:'oneLineRows',path:'/issues?view=all',widths:[500,519],effective:false,
-   css:'@media (min-width:500px) and (max-width:519px){.issues{min-width:700px}}',select:f=>f.rule==='G2'},
+   inject:'@media (min-width:500px) and (max-width:519px){.issues{min-width:700px}}',select:f=>f.rule==='G2'},
   {name:'M6 repository phone minimum',file:'narrow-viewport',fn:'narrowViewport',path:'/repos?view=all',widths:[359,360],
-   css:'@media (min-width:355px) and (max-width:365px){.repos{min-width:500px}}',select:f=>f.rule==='G2'},
+   inject:'@media (min-width:355px) and (max-width:365px){.repos{min-width:500px}}',select:f=>f.rule==='G2'},
   // Qualify the event selector so this mutation beats the served page-side
   // and activity-name rules, rather than being ignored by CSS specificity.
   {name:'M7 issue-detail event rows',file:'one-line-rows',fn:'oneLineRows',path:'/issues/12154?tab=activity',widths:[500,519],
-   css:'@media (min-width:500px) and (max-width:519px){.issues a.row>*,.issue-event>*,.issue-events .issue-event>*{white-space:normal}}',select:f=>f.rule==='G1'&&f.selector.includes('issue-event')&&(!f.oneLine||f.singleRow===false)},
+   inject:'@media (min-width:500px) and (max-width:519px){.issues a.row>*,.issue-event>*,.issue-events .issue-event>*{white-space:normal}}',select:f=>f.rule==='G1'&&f.selector.includes('issue-event')&&(!f.oneLine||f.singleRow===false)},
   {name:'M8 dark long repository names',file:'list-rows',fn:'listRows',path:'/runs',widths:[1440],theme:'dark',
-   css:'@media (min-width:1430px) and (max-width:1450px){[data-theme=dark] .runs .row>.repo{white-space:normal}}',select:f=>f.rule==='G1'&&f.singleRow===false},
+   inject:'@media (min-width:1430px) and (max-width:1450px){[data-theme=dark] .runs .row>.repo{white-space:normal}}',select:f=>f.rule==='G1'&&f.singleRow===false},
   {name:'M9 light header overflow',file:'narrow-viewport',fn:'narrowViewport',path:'/repos?view=all',widths:[1220],theme:'light',
-   css:'@media (min-width:1215px) and (max-width:1225px){[data-theme=light] header{min-width:1500px}}',select:f=>f.rule==='G2'&&f.selector==='document'},
+   inject:'@media (min-width:1215px) and (max-width:1225px){[data-theme=light] header{min-width:1500px}}',select:f=>f.rule==='G2'&&f.selector==='document'},
   {name:'dark workspace event rows',file:'one-line-rows',fn:'oneLineRows',path:'/issues/12154?tab=activity',widths:[500,519],theme:'dark',
-   css:'@media (min-width:500px) and (max-width:519px){[data-theme=dark] .issue-events .issue-event>*{white-space:normal}}',select:f=>f.rule==='G1'&&f.selector.includes('issue-event')&&f.singleRow===false},
- ])await test(name+' uses the actual input generator and shared predicate',async()=>{
+   inject:'@media (min-width:500px) and (max-width:519px){[data-theme=dark] .issue-events .issue-event>*{white-space:normal}}',select:f=>f.rule==='G1'&&f.selector.includes('issue-event')&&f.singleRow===false},
+];
+if(runsDirectly(import.meta.url)){
+client=await launch();
+try {
+ for(const {name,file,fn,path,widths,inject:css,select,theme:requiredTheme,effective=true} of controls)await test(name+' uses the actual input generator and shared predicate',async()=>{
   const seen=new Set(),stop=Symbol('all target inputs checked');let clippedChipsChecked=false;
   const source=await readFile(new URL('./'+file+'.mjs',import.meta.url),'utf8');
   const imports={};
@@ -67,3 +72,4 @@ try {
  });
  await writeFile(client.artifacts+'/rule-input-controls.json',JSON.stringify(results,null,2)+'\n');
 } finally {await client.close();}
+}

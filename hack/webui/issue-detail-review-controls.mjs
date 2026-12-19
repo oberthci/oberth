@@ -1,5 +1,5 @@
-import {runSelectedControls} from './removal-controls.mjs';
-const controls=[
+import {runSelectedControls,runsDirectly} from './removal-controls.mjs';
+export const controls=[
  {"only":"issue-tabs","name":"agent-suffix","case":"facts","file":"issues.css","from":".issue .holder-age { display: inline-block; vertical-align: top; }","to":".issue .holder-age { display: none; }","failure":"every detail fact value is whole"},
  {"only":"issue-tabs","name":"agent-width","case":"facts","file":"status.css","from":".issue-detail-workspace .page-fact .holder { min-width: 0; max-width: 100%; height: auto; gap: 3px; font-size: inherit; }","to":".issue-detail-workspace .page-fact .holder { min-width: 0; max-width: 12ch; max-height: 22px; overflow: hidden; gap: 3px; font-size: inherit; }","failure":"every detail fact value is whole"},
  {"only":"issue-tabs","name":"agent-glyph","case":"agent","file":"status.css","from":".issue-detail-workspace .page-fact .holder .vendor-glyph { display: inline-block;","to":".issue-detail-workspace .page-fact .holder .vendor-glyph { display: none;","failure":"Agent fact lease and run value whole"},
@@ -11,4 +11,4 @@ const controls=[
  {"only":"issue-tabs","name":"status-reason","case":"reasons","file":"issues.js","from":"issue.work_status === \"waiting\" ? h(\"p\", {class:\"fact-reason\"}, issue.waiting_reason || \"no reason given\") : null,","to":"null,","failure":"status and aggregate reasons have one fact home"},
  {"only":"issue-tabs","name":"summary-reason","case":"reasons","file":"issues.js","from":"issue.milestone_summary_reason ? h(\"p\", {class:\"fact-reason\"}, issue.milestone_summary_reason) : null,","to":"null,","failure":"status and aggregate reasons have one fact home"},
 ];
-await runSelectedControls(controls);
+if(runsDirectly(import.meta.url))await runSelectedControls(controls);

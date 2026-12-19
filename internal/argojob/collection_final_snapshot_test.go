@@ -6,6 +6,7 @@ import (
 	"io"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -15,6 +16,7 @@ import (
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/clock"
@@ -72,55 +74,59 @@ func (s *blockedFinalSnapshot) Close() error { close(s.closed); return nil }
 
 func TestExpiredHandoffFinalCaptureAndRelease(t *testing.T) {
 	t.Parallel()
+	window := testwait.CollectionWindow(t)
 	for _, mode := range []string{"captured", "blocked", "missing-identity", "missing-logs"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
-			db, native, b, pod := collectionFixture(t)
-			native.Object.DeletionTimestamp = nil
-			native.Object.Status.Nodes = wf.Nodes{}
-			native.Object.Finalizers = append(native.Object.Finalizers, "another.ci/owner")
-			pod.Spec.Containers = []core.Container{{Name: "main"}, {Name: "wait"}}
-			pod.ResourceVersion = "2"
-			pod.Status.Phase = core.PodRunning
-			pod.Status.ContainerStatuses[1].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
-			if mode == "missing-identity" {
-				delete(pod.Annotations, "workflows.argoproj.io/node-name")
-			}
-			sequence, err := db.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: b.RunID, Nodes: 1})
-			compositionOK(t, err)
-			compositionOK(t, db.PutNodes(t.Context(), stateport.Action{}, stateport.NodeBatch{RunID: b.RunID, Sequence: sequence, Nodes: []stateport.Node{{NodeID: "old-node", Path: "build", Template: "build", PodName: "old-pod", Attempt: 1, Status: stepmodel.StepPassed, Exit: new(0), Credential: new(false)}}}))
-			compositionOK(t, db.CompleteEvidence(t.Context(), stateport.Action{}, stateport.EvidenceCompletion{RunID: b.RunID, Sequence: sequence}))
-			r, err := db.Run(t.Context(), b.RunID)
-			compositionOK(t, err)
-			compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
-			logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
-			compositionOK(t, err)
-			logs.BindArchiveOwner(db)
-			defer func() { compositionOK(t, logs.Close()) }()
-			pods := &expiredHandoffPods{m8StartingUnrecordedPods: &m8StartingUnrecordedPods{Pods: &fake.Pods{Object: pod}}, t: t, logs: logs, binding: b, block: mode == "blocked"}
-			metrics := &argojob.Metrics{}
-			config := argojob.Config{ObservationTimeout: time.Minute, Metrics: metrics, Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: pods, Cache: &fake.Cache{WorkflowObject: native.Object}, Now: compositionClock}
-			if pods.block {
-				config.ObservationTimeout = 2 * time.Second
-			}
-			if mode == "missing-logs" {
-				config.Logs, config.Archives = nil, logs
-			}
-			e := newTestExecutor(t, config)
-			_, _, _ = argojob.ReviewExpiredArchivePasses(e, t.Context(), b)
-			if slices.Contains(native.Object.Finalizers, nativebinding.RecordFinalizer) || !slices.Contains(native.Object.Finalizers, "another.ci/owner") {
-				t.Fatal("final attempt did not release only the record finalizer", native.Object.Finalizers)
-			}
-			archive, err := db.ArchiveState(t.Context(), b.RunID)
-			compositionOK(t, err)
-			r, err = db.Run(t.Context(), b.RunID)
-			compositionOK(t, err)
-			if mode == "captured" {
-				pods.assertCaptured(archive.Handoff != nil, r.EvidenceComplete, metrics.IncompleteEvidence.Load())
-			} else {
-				pods.assertFailed(native.Object, archive.Handoff != nil, r.EvidenceComplete, metrics.IncompleteEvidence.Load())
-			}
+			// Virtual time paces the reads and expires the blocked snapshot, so the
+			// window follows the test deadline whatever the load.
+			synctest.Test(t, func(t *testing.T) { expiredHandoffFinalCapture(t, mode, window) })
 		})
+	}
+}
+
+func expiredHandoffFinalCapture(t *testing.T, mode string, window time.Duration) {
+	db, native, b, pod := collectionFixture(t)
+	native.Object.DeletionTimestamp = nil
+	native.Object.Status.Nodes = wf.Nodes{}
+	native.Object.Finalizers = append(native.Object.Finalizers, "another.ci/owner")
+	pod.Spec.Containers = []core.Container{{Name: "main"}, {Name: "wait"}}
+	pod.ResourceVersion = "2"
+	pod.Status.Phase = core.PodRunning
+	pod.Status.ContainerStatuses[1].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
+	if mode == "missing-identity" {
+		delete(pod.Annotations, "workflows.argoproj.io/node-name")
+	}
+	sequence, err := db.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: b.RunID, Nodes: 1})
+	compositionOK(t, err)
+	compositionOK(t, db.PutNodes(t.Context(), stateport.Action{}, stateport.NodeBatch{RunID: b.RunID, Sequence: sequence, Nodes: []stateport.Node{{NodeID: "old-node", Path: "build", Template: "build", PodName: "old-pod", Attempt: 1, Status: stepmodel.StepPassed, Exit: new(0), Credential: new(false)}}}))
+	compositionOK(t, db.CompleteEvidence(t.Context(), stateport.Action{}, stateport.EvidenceCompletion{RunID: b.RunID, Sequence: sequence}))
+	r, err := db.Run(t.Context(), b.RunID)
+	compositionOK(t, err)
+	compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
+	logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
+	compositionOK(t, err)
+	logs.BindArchiveOwner(db)
+	defer func() { compositionOK(t, logs.Close()) }()
+	pods := &expiredHandoffPods{m8StartingUnrecordedPods: &m8StartingUnrecordedPods{Pods: &fake.Pods{Object: pod}}, t: t, logs: logs, binding: b, block: mode == "blocked"}
+	metrics := &argojob.Metrics{}
+	config := argojob.Config{ObservationTimeout: window, Metrics: metrics, Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: pods, Cache: &fake.Cache{WorkflowObject: native.Object}, Now: compositionClock}
+	if mode == "missing-logs" {
+		config.Logs, config.Archives = nil, logs
+	}
+	e := newTestExecutor(t, config)
+	_, _, _ = argojob.ReviewExpiredArchivePasses(e, t.Context(), b)
+	if slices.Contains(native.Object.Finalizers, nativebinding.RecordFinalizer) || !slices.Contains(native.Object.Finalizers, "another.ci/owner") {
+		t.Fatal("final attempt did not release only the record finalizer", native.Object.Finalizers)
+	}
+	archive, err := db.ArchiveState(t.Context(), b.RunID)
+	compositionOK(t, err)
+	r, err = db.Run(t.Context(), b.RunID)
+	compositionOK(t, err)
+	if mode == "captured" {
+		pods.assertCaptured(archive.Handoff != nil, r.EvidenceComplete, metrics.IncompleteEvidence.Load())
+	} else {
+		pods.assertFailed(native.Object, archive.Handoff != nil, r.EvidenceComplete, metrics.IncompleteEvidence.Load())
 	}
 }
 
