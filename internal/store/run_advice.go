@@ -18,7 +18,10 @@ const runAdviceBindings = `CASE WHEN json_type(` + runAdviceBody + `,'$.source_b
 
 // The frozen default head lives in a shared export payload. Extract just its
 // ref in the selected row's query; advice does not load or authorize a checkout.
-const runDefaultBranch = `coalesce((SELECT json_extract(payloads.value,'$.default_branch.ref')
+// SQLite reuses parsed JSON text across rows. The json_valid flag 4 identifies
+// JSONB, which keeps its binary representation.
+const runDefaultBranch = `coalesce((SELECT json_extract(
+ CASE WHEN json_valid(payloads.value,4) THEN payloads.value ELSE CAST(payloads.value AS TEXT) END,'$.default_branch.ref')
  FROM json_each(` + runAdviceBindings + `) AS binding JOIN payloads
  ON payloads.digest=json_extract(binding.value,'$.export."$payload"')
  WHERE json_extract(binding.value,'$.descriptor.kind')='main' LIMIT 1),'')`

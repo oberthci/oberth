@@ -48,6 +48,37 @@ func TestRunAdviceMetadataUsesAdmittedFailureNameAndDefaultRef(t *testing.T) {
 	}
 }
 
+func TestRunAdviceDefaultRefExportEncodings(t *testing.T) {
+	s := testStore(t)
+	r, _ := accepted(t, s, "export-encoding")
+	for _, tc := range []struct{ name, value string }{
+		{"text", `'{"default_branch":{"ref":"refs/heads/saved","ref":"refs/heads/later"}}'`},
+		{"text blob", `CAST('{"default_branch":{"ref":"refs/heads/saved"}}' AS BLOB)`},
+		{"JSONB", `jsonb('{"default_branch":{"ref":"refs/heads/saved"}}')`},
+		{"JSON5", `'{default_branch:{ref:"refs/heads/saved"}}'`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := s.writer.ExecContext(t.Context(), `INSERT INTO payloads VALUES(?,`+tc.value+`)`, tc.name)
+			requireOK(t, err)
+			_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET admission=json_set(admission,
+ '$.source_bindings',json_array(json_object('descriptor',json_object('kind','main'),'export',json_object('$payload',?)))) WHERE id=?`, tc.name, r.ID)
+			requireOK(t, err)
+			lookup, err := s.LookupRun(t.Context(), nil, r.ID)
+			requireOK(t, err)
+			if lookup.DefaultBranch() != "refs/heads/saved" {
+				t.Fatal("lookup default ref", lookup.DefaultBranch())
+			}
+			for _, filter := range []stateport.RunFilter{{Limit: 10}, {Limit: 10, LatestRepository: true}} {
+				rows, err := s.Runs(t.Context(), filter)
+				requireOK(t, err)
+				if len(rows) != 1 || rows[0].DefaultBranch() != lookup.DefaultBranch() {
+					t.Fatal("history default ref", rows)
+				}
+			}
+		})
+	}
+}
+
 func TestRunAdviceUnreadableAdmissionKeepsHistory(t *testing.T) {
 	for _, admission := range []string{
 		`{`,

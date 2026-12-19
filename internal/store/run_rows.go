@@ -121,15 +121,17 @@ func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args [
 	return result.rows, result.size + n - 128, nil
 }
 
-// Completeness reads the same binary body as the projection. Unused malformed
-// bindings decline retention, never change the projection's success or failure.
+// Completeness reads the same binary body as the projection. Many steps bind
+// the same export, and a seek in payloads can read the entire export record.
+// Check each distinct reference once. Malformed bindings decline retention.
 func runHistoryCacheable() string {
 	bindings := strings.ReplaceAll(runAdviceBindings, runAdviceBody, "runs.advice_body")
 	bindings = strings.ReplaceAll(bindings, "json_extract(", "jsonb_extract(")
-	return `NOT EXISTS (SELECT 1 FROM jsonb_each(` + bindings + `) AS binding
- WHERE CASE WHEN binding.type<>'object' THEN 1 ELSE
- json_extract(binding.value,'$.export."$payload"') IS NOT NULL
- AND NOT EXISTS (SELECT 1 FROM payloads WHERE payloads.digest=json_extract(binding.value,'$.export."$payload"')) END)`
+	return `NOT EXISTS (SELECT 1 FROM (
+ SELECT DISTINCT binding.type<>'object' AS malformed,
+ CASE WHEN binding.type='object' THEN CAST(json_extract(binding.value,'$.export."$payload"') AS TEXT) END AS digest
+ FROM jsonb_each(` + bindings + `) AS binding
+ ) AS refs WHERE malformed OR (digest IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payloads WHERE payloads.digest=refs.digest)))`
 }
 
 func runHistoryInputQuery(page string) string {

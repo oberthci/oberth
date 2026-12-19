@@ -12,7 +12,7 @@ import (
 )
 
 // Opt-in measurements exclude Open and never assert wall-clock windows on CI.
-// Every sample reopens the store: no page, row or issue-fact cache is warm.
+// Each pair compares the first read after Open with the next read.
 func TestFirstListsAfterOpenTiming(t *testing.T) {
 	if os.Getenv("FIRSTLIST_TIMING") == "" {
 		t.Skip("opt-in first-read measurement")
@@ -73,15 +73,20 @@ func measureFirstList(t *testing.T, seed *Store, read func(*Store)) {
 	t.Helper()
 	path, options := seed.path, seed.options
 	requireOK(t, seed.Close())
-	var samples []time.Duration
+	var first, repeated []time.Duration
 	for range 5 {
 		s, err := Open(t.Context(), path, options)
 		requireOK(t, err)
 		start := time.Now() //nolint:forbidigo // Diagnostic timing with no wall-time assertions.
 		read(s)
-		samples = append(samples, time.Since(start)) //nolint:forbidigo // Record only the first list after Open.
+		first = append(first, time.Since(start)) //nolint:forbidigo // Measure the first list after Open.
+		start = time.Now()                       //nolint:forbidigo // Measure the immediate repeat for comparison.
+		read(s)
+		repeated = append(repeated, time.Since(start)) //nolint:forbidigo // Report the repeated read separately.
 		requireOK(t, s.Close())
 	}
-	slices.Sort(samples)
-	t.Logf("first read after Open: median=%s max=%s samples=%v", samples[2], samples[4], samples)
+	slices.Sort(first)
+	slices.Sort(repeated)
+	t.Logf("first read after Open: median=%s max=%s samples=%v", first[2], first[4], first)
+	t.Logf("repeated read: median=%s max=%s samples=%v", repeated[2], repeated[4], repeated)
 }

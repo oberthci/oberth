@@ -265,3 +265,22 @@ func TestRepositoryRunRowsKeepOriginalWork(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstRunListPayloadWork(t *testing.T) {
+	// The codec puts the same export behind 41 bindings per run. Checking
+	// that record per binding takes more than 200,000 SQLite steps per page.
+	s, repos := sizedListCostFixture(t, 240)
+	path, options := s.path, s.options
+	requireOK(t, s.Close())
+	s, err := Open(t.Context(), path, options)
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, s.Close()) })
+	f := stateport.RunFilter{Repositories: repos, Limit: 100}
+	page, args := runListSelection(f, 0)
+	rows, _, steps := holdSQLWork(t, s, runHistoryInputQuery(page), args)
+	t.Logf("first page: rows=%d VM steps=%d", rows, steps)
+	const budget = 190000
+	if rows != f.Limit || steps > budget {
+		t.Fatalf("first page: rows=%d VM steps=%d, want %d rows within %d steps", rows, steps, f.Limit, budget)
+	}
+}
