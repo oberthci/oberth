@@ -9,5 +9,6 @@ export const controls=[
  {"only":"issue-views","name":"milestone-title-surface","file":"issues.css","from":".milestones .ms-title { display: flex; align-items: center; gap: var(--space-2); background: var(--strip);","to":".milestones .ms-title { display: flex; align-items: center; gap: var(--space-2); background: var(--panel);","failure":"P3 emphasis"},
  {"only":"issue-views","name":"rounded-bar","file":"issues.css","from":".done-bar { border-radius: 2px;","to":".done-bar { border-radius: 0;","failure":"P3 emphasis"},
  {"only":"issue-views","name":"slash-keycap","file":"issues.css","from":".list-filter kbd { position: absolute;","to":".list-filter kbd { display: none; position: absolute;","failure":"P3 slash keycap"},
+ {"only":"issue-views","name":"filter-background","file":"issues.css","from":".filter-input { background: transparent;","to":".filter-input {","failure":"filter background must match its bar"},
 ];
 if(import.meta.url===pathToFileURL(process.argv[1]).href)await runSelectedControls(controls);

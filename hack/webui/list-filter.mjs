@@ -84,26 +84,30 @@ export async function listFilters(client) {
 
 export async function filterAppearance(client) {
  const results=[];
- for(const width of [1280,320])for(const palette of ['light','dark'])for(const [page,path] of [
-  ['runs','/runs?view=all'],['repos','/repos?view=all'],['issues','/issues?view=all'],['milestones','/issues?kind=milestone&view=all']]) {
+ for(const width of [1280,320,1440,360])for(const palette of ['light','dark'])for(const [page,path] of [
+  ['runs','/runs?view=all'],['repos','/repos?view=all'],['issues','/issues?view=all'],['milestones','/issues?kind=milestone&view=all'],['milestone-sidebar','/issues?view=all']]) {
+  const sidebar=page==='milestone-sidebar';
+  const inputSelector=sidebar?'.milestone-search':'.list-filter input';
+  const barSelector=sidebar?'.milestone-title':'.list-filter-bar';
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-  await client.loaded(path,'.list-filter input');await client.evaluate('screen.reading');
-  await client.evaluate(`theme(${JSON.stringify(palette)});document.activeElement?.blur();document.fonts.ready`);
+  await client.loaded(path,inputSelector);await client.evaluate('screen.reading');
+  await client.evaluate(`theme(${JSON.stringify(palette)});document.activeElement?.blur();document.fonts.ready.then(()=>document.querySelector('${barSelector}').scrollIntoView({block:'nearest'}))`);
   const appearance=()=>client.evaluate(`(()=>{
-   const input=document.querySelector('.list-filter input'),bar=input.closest('.list-filter-bar'),tabs=bar.querySelector('.lens-tabs'),kbd=bar.querySelector('kbd'),style=getComputedStyle(input),probe=document.createElement('span');
+   const input=document.querySelector('${inputSelector}'),bar=input.closest('${barSelector}'),tabs=bar.querySelector('.lens-tabs'),kbd=bar.querySelector('kbd'),style=getComputedStyle(input),probe=document.createElement('span');
    probe.style.color='var(--edge)';bar.append(probe);const controlEdge=getComputedStyle(probe).color;probe.remove();
-   return {border:style.borderTopColor,borderWidth:style.borderTopWidth,hintBorder:getComputedStyle(kbd).borderTopColor,expectedBorder:getComputedStyle(bar).borderBottomColor,controlEdge,background:style.backgroundColor,bar:getComputedStyle(bar).backgroundColor,tabs:getComputedStyle(tabs).backgroundColor,
-    hint:kbd.checkVisibility(),focus:input.matches(':focus-visible'),outline:style.outlineStyle,outlineWidth:style.outlineWidth,
-    overflow:document.documentElement.scrollWidth>innerWidth,count:document.querySelectorAll('.list-filter input').length};
+   return {border:style.borderTopColor,borderWidth:style.borderTopWidth,hintBorder:kbd&&getComputedStyle(kbd).borderTopColor,expectedBorder:getComputedStyle(bar).borderBottomColor,controlEdge,background:style.backgroundColor,bar:getComputedStyle(bar).backgroundColor,tabs:tabs&&getComputedStyle(tabs).backgroundColor,
+    hint:!!kbd?.checkVisibility(),focus:input.matches(':focus-visible'),outline:style.outlineStyle,outlineWidth:style.outlineWidth,
+    overflow:document.documentElement.scrollWidth>innerWidth,count:document.querySelectorAll('${inputSelector}').length};
   })()`);
   const rest=await appearance();
-  check(rest.bar===rest.tabs&&(rest.background==='rgba(0, 0, 0, 0)'||rest.background===rest.bar),'filter background must match its bar '+JSON.stringify({page,width,palette,rest}));
-  check(rest.count===1&&rest.hint&&!rest.focus&&!rest.overflow,'filter at rest '+JSON.stringify({page,width,palette,rest}));
-  check(rest.border===rest.controlEdge&&rest.hintBorder===rest.expectedBorder&&rest.borderWidth==='1px','filter uses the shared accessible control edge '+JSON.stringify({page,width,palette,rest}));
+  check((sidebar||rest.bar===rest.tabs)&&(rest.background==='rgba(0, 0, 0, 0)'||rest.background===rest.bar),'filter background must match its bar '+JSON.stringify({page,width,palette,rest}));
+  check(rest.count===1&&rest.hint===!sidebar&&!rest.focus&&!rest.overflow,'filter at rest '+JSON.stringify({page,width,palette,rest}));
+  check(rest.border===rest.controlEdge&&(sidebar||rest.hintBorder===rest.expectedBorder)&&rest.borderWidth==='1px','filter uses the shared accessible control edge '+JSON.stringify({page,width,palette,rest}));
   const contrast=await themeContrast(client);
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
   await writeFile(`${client.artifacts}/filter-${page}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
-  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'/',text:'/'});
+  if(sidebar)await client.evaluate(`document.querySelector('${inputSelector}').focus({preventScroll:true})`);
+  else await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'/',text:'/'});
   const focus=await appearance();
   check(focus.focus&&focus.outline==='solid'&&focus.outlineWidth==='2px'&&!focus.hint&&focus.background===rest.background,'filter focus must retain its background and ring '+JSON.stringify({page,width,palette,focus}));
   const focusedContrast=await themeContrast(client);
