@@ -58,6 +58,8 @@ type holdOwner struct {
 	// undo restores the tree the pending submission replaced until a rerun
 	// accepts it or a refused resume reverts it.
 	undo *assistpatch.Undo
+
+	gitRestoreFailed bool
 }
 
 type holdCommandResult struct {
@@ -199,7 +201,7 @@ func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 		return
 	}
 	stream.generation, stream.operationID = r.Generation, r.OperationID
-	o.execute(conn, stream, cmd, budget)
+	o.execute(ctx, stream, cmd, budget)
 }
 
 func patchHoldOperation(op string) bool {
@@ -243,37 +245,15 @@ func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, hold
 	if frame.Type != "" {
 		return nil, frame, nil, r.Op == "release" && frame.Type == "closed" && frame.OperationID == r.OperationID
 	}
-	if r.Op == "rerun" {
-		if o.sourceUnsealed() {
-			return nil, holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Refusal: "hold_source_unsealed", Reason: "source capture required"}, nil, false
-		}
-		o.rerunRefusal = nil
-		o.pendingRerun = &r
-		defer func() { o.pendingRerun = nil }()
-		o.publishStatusLocked(true)
-		wasClosing := o.closing
-		o.stopLocked()
-		if refusal := o.checkRerun(ctx); refusal != nil {
-			if wasClosing {
-				refusal.Remedy = model.HoldAbandonRemedy
-			} else {
-				o.closing = false
-				o.stopped = make(chan struct{})
-			}
-			refusal.Generation, refusal.OperationID = r.Generation, r.OperationID
-			o.rerunRefusal = refusal
-			return nil, *refusal, nil, false
-		}
-		o.rerunRefusal = nil
-		o.waitLocked(false)
-		o.acceptCapture()
-		o.rerun = &r
-		o.dispatch <- r
-		return nil, holdFrame{Type: "rerunning", Generation: r.Generation, OperationID: r.OperationID}, nil, false
+	if o.gitInspectionActive() {
+		return nil, inspectionGitRefusal(r, gitInspectionBusy), nil, false
 	}
-	child, err := o.runtime.start(r.Argv, r.Stdin)
-	if err != nil {
-		return nil, holdFrame{Type: "start_failed", Generation: o.generation, OperationID: r.OperationID, Reason: "command could not start"}, nil, false
+	if r.Op == "rerun" {
+		return nil, o.admitRerun(ctx, r), nil, false
+	}
+	child, failure := o.startHeldInspection(ctx, r)
+	if child == nil {
+		return nil, failure, nil, false
 	}
 	child.stopped = o.stopped
 	o.children[child.cmd.Process.Pid] = child

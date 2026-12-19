@@ -21,6 +21,15 @@ type HoldRefusal struct {
 	Participant                                    *model.HoldParticipant
 }
 
+// HoldRefusalError associates a refusal with the hold selected by native execution.
+type HoldRefusalError struct {
+	Hold model.LiveHold
+	Err  error
+}
+
+func (e *HoldRefusalError) Error() string { return e.Err.Error() }
+func (e *HoldRefusalError) Unwrap() error { return e.Err }
+
 func (q HoldRefusal) Audit() HoldAudit {
 	a := HoldAudit{Kind: "refusal", Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, RefusalReason: q.Reason, Reason: q.Reason, Participant: q.Participant, Reported: q.Reported}
 	if q.Generation > 0 {

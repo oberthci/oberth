@@ -18,6 +18,14 @@ import (
 // through a later exec. A process with different credentials that we cannot kill
 // makes the capture/rerun fail closed.
 func quiesceHoldProcesses(ctx context.Context) error {
+	return quiesceInHold(ctx, false)
+}
+
+func quiesceHoldInspection(ctx context.Context) error {
+	return quiesceInHold(ctx, true)
+}
+
+func quiesceInHold(ctx context.Context, keepRuntimeExecs bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	var proc *os.File
@@ -34,7 +42,7 @@ func quiesceHoldProcesses(ctx context.Context) error {
 				return "", err
 			}
 		}
-		return killHoldProcesses(ctx, proc)
+		return killHoldProcesses(ctx, proc, keepRuntimeExecs)
 	})
 }
 
@@ -89,7 +97,7 @@ func holdProtectedProcesses(proc *os.File) (map[int]bool, error) {
 	return protected, nil
 }
 
-func killHoldProcesses(ctx context.Context, proc *os.File) (string, error) {
+func killHoldProcesses(ctx context.Context, proc *os.File, keepRuntimeExecs bool) (string, error) {
 	protected, err := holdProtectedProcesses(proc)
 	if err != nil {
 		return "", err
@@ -97,6 +105,7 @@ func killHoldProcesses(ctx context.Context, proc *os.File) (string, error) {
 	if _, err := proc.Seek(0, 0); err != nil {
 		return "", err
 	}
+	scan := holdProcessSweep{proc: proc, protected: protected, keepRuntimeExecs: keepRuntimeExecs}
 	remaining, count := "", 0
 	for {
 		names, err := proc.Readdirnames(128)
@@ -110,7 +119,7 @@ func killHoldProcesses(ctx context.Context, proc *os.File) (string, error) {
 			if err := ctx.Err(); err != nil {
 				return "", err
 			}
-			live, err := killHoldProcess(ctx, proc, name, protected)
+			live, err := scan.kill(ctx, name)
 			if err != nil {
 				return "", err
 			}
@@ -123,12 +132,18 @@ func killHoldProcesses(ctx context.Context, proc *os.File) (string, error) {
 	}
 }
 
-func killHoldProcess(ctx context.Context, proc *os.File, name string, protected map[int]bool) (string, error) {
+type holdProcessSweep struct {
+	proc             *os.File
+	protected        map[int]bool
+	keepRuntimeExecs bool
+}
+
+func (s holdProcessSweep) kill(ctx context.Context, name string) (string, error) {
 	pid, err := strconv.Atoi(name)
-	if err != nil || pid <= 0 || protected[pid] {
+	if err != nil || pid <= 0 || s.protected[pid] {
 		return "", nil
 	}
-	state, err := holdProcessAlive(ctx, proc, pid)
+	state, err := s.alive(ctx, pid)
 	if err != nil || state == "" {
 		return "", err
 	}
@@ -150,18 +165,23 @@ func signalHoldProcess(pid int, state string) (string, error) {
 	return fmt.Sprintf("pid=%d state=%s signal=%s", pid, state, signal), nil
 }
 
-func holdProcessAlive(ctx context.Context, proc *os.File, pid int) (string, error) {
-	state, _, err := holdProcessStat(proc, pid)
+func (s holdProcessSweep) alive(ctx context.Context, pid int) (string, error) {
+	state, parent, err := holdProcessStat(s.proc, pid)
 	if holdProcessGone(err) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
+	// A runtime-injected client has no parent in this namespace. Keep its
+	// connection alive so it can receive the inspection's final reply.
+	if s.keepRuntimeExecs && parent == 0 {
+		return "", nil
+	}
 	// An exited leader may still have live worker threads. Only skip a TGID
 	// after every task is dead; reaping here would race exec.Cmd.Wait.
 	if state == "Z" || state == "X" {
-		live, err := holdLiveTasks(ctx, proc, pid)
+		live, err := holdLiveTasks(ctx, s.proc, pid)
 		if err != nil || !live {
 			return "", err
 		}

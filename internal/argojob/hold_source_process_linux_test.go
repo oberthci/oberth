@@ -186,7 +186,7 @@ func assertRealProcessSummary(t *testing.T, children []*exec.Cmd, signal string)
 		t.Fatal(err)
 	}
 	defer proc.Close()
-	summary, err := killHoldProcesses(t.Context(), proc)
+	summary, err := killHoldProcesses(t.Context(), proc, false)
 	if err != nil {
 		t.Fatal(err)
 	}

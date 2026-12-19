@@ -1,14 +1,16 @@
 package argojob
 
 import (
+	"context"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/oberthci/oberth/internal/assistpatch"
 )
 
 type inspection struct {
@@ -17,6 +19,7 @@ type inspection struct {
 	done        chan struct{}
 	stopped     <-chan struct{}
 	err         error
+	git         *assistpatch.GitCheckpoint
 }
 
 func startInspection(argv []string, input string) (*inspection, error) {
@@ -45,9 +48,7 @@ func startInspection(argv []string, input string) (*inspection, error) {
 	go func() { child.err = cmd.Wait(); close(child.done) }()
 	return child, nil
 }
-func (o *holdOwner) execute(conn net.Conn, s *holdStream, child *inspection, timer <-chan time.Time) {
-	pid := child.cmd.Process.Pid
-	defer func() { o.mu.Lock(); delete(o.children, pid); o.unlock(); _ = syscall.Kill(-pid, syscall.SIGKILL) }()
+func (o *holdOwner) execute(ctx context.Context, s *holdStream, child *inspection, timer <-chan time.Time) {
 	defer child.out.Close()
 	defer child.detail.Close()
 	lost := make(chan struct{})
@@ -64,30 +65,36 @@ func (o *holdOwner) execute(conn net.Conn, s *holdStream, child *inspection, tim
 	}()
 	go func() {
 		var b [1]byte
-		_, _ = conn.Read(b[:])
+		_, _ = s.conn.Read(b[:])
 		if err := s.send(holdFrame{Type: "out"}); err != nil {
 			lose()
 		}
 	}()
+	frame := o.finishInspection(ctx, child, inspectionOutcome(child, timer, drained, lost))
+	if frame.Type != "" {
+		_ = s.send(frame)
+	}
+}
+
+func inspectionOutcome(child *inspection, timer <-chan time.Time, drained, lost <-chan struct{}) holdFrame {
 	select {
 	case <-child.done:
 		select {
 		case <-drained:
-			_ = s.send(inspectionEnd(holdFrame{Type: "exit", Code: commandStatus(child.err)}, child.stopped))
+			return inspectionEnd(holdFrame{Type: "exit", Code: commandStatus(child.err)}, child.stopped)
 		case <-timer:
-			_ = syscall.Kill(-pid, syscall.SIGKILL)
-			_ = s.send(inspectionEnd(holdFrame{Type: "timeout"}, child.stopped))
+			return inspectionEnd(holdFrame{Type: "timeout"}, child.stopped)
 		case <-child.stopped:
-			_ = s.send(holdFrame{Type: "closed"})
+			return holdFrame{Type: "closed"}
 		case <-lost:
 		}
 	case <-timer:
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
-		_ = s.send(inspectionEnd(holdFrame{Type: "timeout"}, child.stopped))
+		return inspectionEnd(holdFrame{Type: "timeout"}, child.stopped)
 	case <-child.stopped:
-		_ = s.send(holdFrame{Type: "closed"})
+		return holdFrame{Type: "closed"}
 	case <-lost:
 	}
+	return holdFrame{}
 }
 func drainHoldOutput(r io.Reader, s *holdStream, kind string, lose func()) {
 	buf := make([]byte, 64<<10)

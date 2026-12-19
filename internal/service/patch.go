@@ -2,8 +2,11 @@ package service
 
 import (
 	"context"
+	"errors"
+
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func (s *Service) PrepareRunPatch(ctx context.Context, c apicontract.Caller, q apicontract.RunPatchArgs) (apicontract.Call[apicontract.RunPatch], error) {
@@ -27,7 +30,12 @@ func (s *Service) PrepareRunPatch(ctx context.Context, c apicontract.Caller, q a
 			if err = holdToolPolicy(a, r); err != nil {
 				return apicontract.RunPatch{}, err
 			}
-			return s.c.Holds.Patch(ctx, r, q)
+			out, err := s.c.Holds.Patch(ctx, r, q)
+			var refusal *stateport.HoldRefusalError
+			if errors.As(err, &refusal) {
+				err = s.recordHoldRefusal(holdCallerContext(ctx, c), stateport.Action{Actor: a.Identity}, holdRefusal(r, refusal.Hold), err)
+			}
+			return out, err
 		})
 	}, nil
 }
