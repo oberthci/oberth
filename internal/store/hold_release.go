@@ -52,8 +52,7 @@ func (s *Store) releaseHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 		if state != "pending" {
 			return refuse(conflict, nil)
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE runs SET revision=revision+1 WHERE id=?`, w.run.ID)
-		return databaseError(err)
+		return acknowledgeRelease(ctx, tx, w.q)
 	}
 	if state == "released" {
 		return stateport.CheckHoldRelease(state)
@@ -75,6 +74,24 @@ func (s *Store) releaseHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 	}
 
 	return s.assistCycle(ctx, tx, w)
+}
+
+func acknowledgeRelease(ctx context.Context, tx *sql.Tx, q stateport.HoldAction) error {
+	var cancelled bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM audit INDEXED BY assist_audit_cycle
+ WHERE resource_type='run' AND action='run.assist' AND resource_id=?
+ AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=?
+ AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=?
+ AND json_extract(details,'$.Step')=? AND json_extract(details,'$.Kind')='offer'
+ AND json_extract(details,'$.Cycle.Outcome')='canceled')`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID, q.Step).Scan(&cancelled)
+	if err != nil {
+		return databaseError(err)
+	}
+	if cancelled {
+		return refuse(conflict, nil)
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE runs SET revision=revision+1 WHERE id=?`, q.RunID)
+	return databaseError(err)
 }
 
 // HoldReleased reads retained completion for a missing live release selection.

@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func checkCancelOpenOffers(t *testing.T, f RunFixture) {
@@ -151,5 +153,78 @@ func assertCancelledClaim(t *testing.T, end model.HoldEnd) {
 	}
 	if end.RefusalCount != 1 || len(end.Refusals) != 1 || end.Refusals[0].Reason != "hold pod changed" {
 		t.Fatal("cancellation lost the generation refusal", end.Refusals)
+	}
+}
+
+func checkCancelPendingReleases(t *testing.T, f RunFixture, native bool) {
+	t.Helper()
+	r := assistCycleRun(t, f)
+	var pending []stateport.HoldAction
+	for _, mode := range []string{"claimed", "unclaimed", "confirmed"} {
+		q := cycleIntent(r, "build", 1)
+		q.NodeID, q.PodUID = mode, mode
+		q.Kind, q.Cycle.Operation, q.Argv, q.TimeoutS = "offer", "offer", nil, 0
+		r = writeCycle(t, f, "", q)
+		q.Kind = "cycle"
+		if mode != "unclaimed" {
+			q.Cycle.Operation = "claim"
+			r = writeCycle(t, f, "reader", q)
+		}
+		q.Cycle.Operation, q.Category = "abandon", "infra"
+		r = writeCycle(t, f, "operator", q)
+		q.Cycle.Operation = "abandon_ack"
+		if mode == "confirmed" {
+			r = writeCycle(t, f, "operator", q)
+		} else {
+			pending = append(pending, q)
+		}
+	}
+	repeats := 2
+	if native {
+		repeats = 1
+	}
+	for range repeats {
+		var err error
+		if native {
+			err = f.Port.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunCancelled})
+		} else {
+			_, err = f.Port.Cancel(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: r.ID, Revision: r.Revision})
+		}
+		mustRun(t, err)
+		r, err = f.Port.Run(t.Context(), r.ID)
+		mustRun(t, err)
+		checkPendingCancellationReceipts(t, f, r)
+	}
+	for _, q := range pending {
+		err := moving(t, f).Assist(t.Context(), stateport.Action{Actor: "operator"}, q)
+		runCode(t, err, publicerr.Conflict)
+	}
+	checkPendingCancellationReceipts(t, f, r)
+}
+
+func checkPendingCancellationReceipts(t *testing.T, f RunFixture, r stateport.Run) {
+	t.Helper()
+	ev, err := f.Port.(interface {
+		Events(context.Context, stateport.EventFilter) (model.EventPage, error)
+	}).Events(t.Context(), stateport.EventFilter{RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Limit: 10, InitialHistory: true})
+	mustRun(t, err)
+	pods := map[string]int{}
+	for _, event := range ev.Events {
+		var end model.HoldEnd
+		mustRun(t, json.Unmarshal(event.Data, &end))
+		if end.Outcome != stepmodel.HoldCancelled {
+			t.Fatal("cancellation wrote another ending", end)
+		}
+		pods[end.PodUID]++
+	}
+	if len(pods) != 2 || pods["claimed"] != 1 || pods["unclaimed"] != 1 {
+		t.Error("cancellation lost or duplicated a pending release", pods)
+	}
+	stats, err := f.Port.(interface {
+		AssistStats(context.Context, stateport.AssistStatsFilter) (model.AssistStats, error)
+	}).AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)})
+	mustRun(t, err)
+	if stats.Totals.CancelledWhileHeld != 2 || stats.Totals.ReleasedHolds != 1 {
+		t.Error("cancellation or release totals disagree with confirmation", stats.Totals)
 	}
 }

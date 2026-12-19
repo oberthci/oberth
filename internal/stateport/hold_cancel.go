@@ -54,9 +54,9 @@ func (s *CancelHoldSnapshot) Close(a HoldAudit) {
 }
 
 // ClosesHeldInterval distinguishes closing receipts from inspection history.
-// A resume intent ends the held interval before its native result arrives.
+// Resume dispatch ends the held interval. Release requires helper confirmation.
 func (a HoldAudit) ClosesHeldInterval() bool {
-	return a.Cycle != nil && (a.Cycle.Operation == "resume" || a.Cycle.Operation == "abandon" || a.Kind == "offer" && a.Cycle.Outcome != "")
+	return a.Cycle != nil && (a.Cycle.Operation == "resume" || a.Cycle.Operation == "abandon_ack" || a.Kind == "offer" && a.Cycle.Outcome != "")
 }
 
 func (s *CancelHoldSnapshot) Holds(ctx context.Context) ([]HoldAudit, error) {
@@ -66,7 +66,7 @@ func (s *CancelHoldSnapshot) Holds(ctx context.Context) ([]HoldAudit, error) {
 			return nil, err
 		}
 		c := h.cycle
-		if h.closed || c.Outcome != "" && c.Outcome != "open" {
+		if h.closed || c.Outcome != "" && c.Outcome != "open" && c.Outcome != "abandoned" {
 			continue
 		}
 		out = append(out, HoldAudit{Kind: "offer", Step: c.Step, NodeID: c.NodeID, PodUID: c.PodUID, Cycle: &AssistCycleChange{Operation: "offer", NativeUID: c.NativeUID, Generation: c.Generation, Outcome: "canceled"}})

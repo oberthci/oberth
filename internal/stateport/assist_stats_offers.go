@@ -67,6 +67,9 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 		if outcome == stepmodel.HoldExpired {
 			a.counts.ExpiredHolds++
 			reason := c.Cause
+			if end := receipts.matchingEnd(c); stepmodel.HoldEndOutcome(end.Outcome) == stepmodel.HoldExpired {
+				reason = end.Reason
+			}
 			if !stepmodel.HoldExpiryReason(reason) {
 				reason = "unknown"
 			}

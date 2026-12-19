@@ -35,7 +35,7 @@ function statusScreen(view) {
    get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal), view.stats]);
   if (signal.aborted) return;
   const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
-  const velocity = number(totals.resumed_passed_runs) + " fixed, " + countText(totals.steps_continued, "step") + " continued";
+  const velocity = number(totals.resumed_passed_runs) + " passed after resume, " + countText(totals.steps_continued, "step") + " continued";
   const agents = milestoneAgents(workspaceAgents(presence.agents), true);
   const general = [["Version", status.version],
    ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],

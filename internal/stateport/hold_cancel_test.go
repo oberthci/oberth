@@ -23,7 +23,7 @@ func TestCancelHoldSnapshotRetainsLatestIdentity(t *testing.T) {
 }
 
 func TestCancelHoldOffersIdentityAndClosure(t *testing.T) {
-	for _, operation := range []string{"exec", "resume", "abandon"} {
+	for _, operation := range []string{"exec", "resume", "abandon", "abandon_ack"} {
 		t.Run(operation, func(t *testing.T) {
 			f := AssistStatsRun{}
 			for _, generation := range []int64{2, 1} { // Input ordering carries no meaning.
@@ -44,7 +44,7 @@ func TestCancelHoldOffersIdentityAndClosure(t *testing.T) {
 			f.Audits = append(f.Audits, AssistStatsAudit{HoldAudit: HoldAudit{Kind: "cycle", NodeID: "node", PodUID: "pod", Cycle: &AssistCycleChange{Operation: operation, NativeUID: "native", Generation: 2}}})
 			got, err = cancelSnapshotForTest(f).Holds(t.Context())
 			want := 0
-			if operation == "exec" {
+			if operation == "exec" || operation == "abandon" {
 				want = 1
 			}
 			if err != nil || len(got) != want {

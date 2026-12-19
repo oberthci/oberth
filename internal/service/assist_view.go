@@ -33,7 +33,9 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 	for i := range out.AssistSteps {
 		out.AssistSteps[i] = r.StepNames().StepSelector(out.AssistSteps[i])
 	}
-	stepAssistance(r, h, counts, out.Steps)
+	if err := s.stepAssistance(ctx, r, h, counts, out.Steps); err != nil {
+		return err
+	}
 	out.AssistPatch = &stepmodel.AssistPatch{PatchDigest: h.Patch.Digest, Bytes: h.Patch.Size, State: h.Patch.State, Version: h.Patch.Version}
 	out.AssistCycles, err = s.cycleRecords(ctx, r, h.Cycles)
 	if err != nil {
@@ -90,23 +92,50 @@ func liveAssistStep(step stepmodel.RunStep) bool {
 	return step.Status == stepmodel.StepHeld || step.Status == stepmodel.StepRunning || step.Status == stepmodel.StepUnknown && step.HoldAvailabilityUnknown
 }
 
-func stepAssistance(r stateport.Run, h model.AssistHistory, counts *model.HoldCounts, steps []stepmodel.RunStep) {
+func (s *Service) stepAssistance(ctx context.Context, r stateport.Run, h model.AssistHistory, counts *model.HoldCounts, steps []stepmodel.RunStep) error {
 	active := !terminal(r.Status)
 	for i := range steps {
 		step := &steps[i]
 		step.AssistCount = h.StepCounts[step.Path]
 		outcome := stateport.HoldEnding(h.StepOutcomes[step.Path], "", false)
-		if counts != nil && counts.StepEnds[step.Path] != "" {
-			outcome = counts.StepEnds[step.Path]
+		if counts != nil {
+			outcome = cmp.Or(counts.StepEnds[step.Path], outcome)
+		} else if c, ok := h.StepCycles[step.Path]; ok {
+			var err error
+			outcome, err = s.stepCycleEnding(ctx, r, c)
+			if err != nil {
+				return err
+			}
 		}
 		step.AssistState = stepAssistState(*step, outcome, active)
 	}
+	return nil
+}
+
+func (s *Service) stepCycleEnding(ctx context.Context, r stateport.Run, c model.AssistCycle) (string, error) {
+	receipt, err := s.cycleEndReceipt(ctx, r, c)
+	if err != nil {
+		return "", err
+	}
+	var release string
+	if receipt.Outcome == "" && c.NativeUID == r.Origin.NativeUID() && stepmodel.HoldEndOutcome(c.Outcome) == stepmodel.HoldReleased {
+		q := holdCycleIntent(r, model.LiveHold{HeldNotice: cycleNotice(r, c)}, "")
+		release, err = s.c.HoldStore.HoldRelease(ctx, q)
+		if err != nil {
+			return "", err
+		}
+	}
+	return stateport.HoldEnding(c.Outcome, receipt.Outcome, release == "released"), nil
+}
+
+func cycleNotice(r stateport.Run, c model.AssistCycle) model.HeldNotice {
+	return model.HeldNotice{RunID: r.ID, Step: c.Step, NodeID: c.NodeID, PodUID: c.PodUID, Generation: c.Generation}
 }
 
 func (s *Service) cycleRecords(ctx context.Context, r stateport.Run, records []model.AssistCycle) ([]apicontract.AssistCycle, error) {
 	var cycles []apicontract.AssistCycle
 	for _, c := range records {
-		q := holdCycleIntent(r, model.LiveHold{HeldNotice: model.HeldNotice{Step: c.Step, NodeID: c.NodeID, PodUID: c.PodUID, Generation: c.Generation}}, "")
+		q := holdCycleIntent(r, model.LiveHold{HeldNotice: cycleNotice(r, c)}, "")
 		q.Cycle.NativeUID = c.NativeUID
 		record, err := s.c.HoldStore.HoldRecord(ctx, q)
 		if err != nil {
@@ -122,42 +151,62 @@ func (s *Service) cycleRecords(ctx context.Context, r stateport.Run, records []m
 	return cycles, nil
 }
 
+func (s *Service) cycleEndReceipt(ctx context.Context, r stateport.Run, c model.AssistCycle) (model.HoldEnd, error) {
+	var receipt model.HoldEnd
+	if c.NativeUID != r.Origin.NativeUID() {
+		return receipt, nil
+	}
+	event, found, err := s.holdEndRecord(ctx, r, cycleNotice(r, c))
+	if err != nil || !found {
+		return receipt, err
+	}
+	if err := json.Unmarshal(event.Event.Data, &receipt); err != nil {
+		return model.HoldEnd{}, err
+	}
+	if !stateport.HoldEndMatches(c, receipt, r.Origin.NativeUID()) || receipt.RunID != r.ID {
+		return model.HoldEnd{}, nil
+	}
+	return receipt, nil
+}
+
 func (s *Service) resolveCycleEnding(ctx context.Context, r stateport.Run, c model.AssistCycle, record model.HoldRecord) (model.AssistCycle, error) {
 	var receipt model.HoldEnd
-	if c.NativeUID == r.Origin.NativeUID() && (record.ResumedAt != nil || c.Outcome != "open") {
-		event, found, err := s.holdEndRecord(ctx, r, record.HeldNotice)
+	if record.ResumedAt != nil || c.Outcome != "open" {
+		var err error
+		receipt, err = s.cycleEndReceipt(ctx, r, c)
 		if err != nil {
 			return c, err
 		}
-		if found {
-			if err := json.Unmarshal(event.Event.Data, &receipt); err != nil {
-				return c, err
-			}
-		}
 	}
-	if !stateport.HoldEndMatches(c, receipt, r.Origin.NativeUID()) || receipt.RunID != r.ID {
-		receipt = model.HoldEnd{}
-	}
+	return applyCycleEnding(c, record, receipt), nil
+}
+
+func applyCycleEnding(c model.AssistCycle, record model.HoldRecord, receipt model.HoldEnd) model.AssistCycle {
 	end := stateport.HoldEnding(c.Outcome, receipt.Outcome, record.ReleaseAcknowledged)
-	c.Cause = lastAnswerCause(c, record)
+	receiptOutcome := stepmodel.HoldEndOutcome(receipt.Outcome)
 	switch {
 	case end == stepmodel.HoldResumed:
-		c.Outcome, c.Cause, c.FinishedAt = end, "", nil
-	case end != "":
-		c.Outcome = end
-	case c.Outcome == "abandoned":
+		c.Cause, c.FinishedAt = "", nil
+	case end == stepmodel.HoldReleased:
+		c.Cause = cmp.Or(record.ReleaseReason, record.ReleaseCategory, receipt.Reason, receipt.Category, c.Cause)
+	case receiptOutcome == stepmodel.HoldExpired || receiptOutcome == stepmodel.HoldCancelled:
+		c.Cause, c.FinishedAt = "", &receipt.At
+		if receiptOutcome == stepmodel.HoldExpired && stepmodel.HoldExpiryReason(receipt.Reason) {
+			c.Cause = receipt.Reason
+		}
+	case end == "" && c.Outcome == "abandoned":
 		c.Outcome, c.Cause, c.FinishedAt = "open", "", nil
+	default:
+		c.Cause = lastAnswerCause(c, record)
 	}
-	return c, nil
+	c.Outcome = cmp.Or(end, c.Outcome)
+	return c
 }
 
 // lastAnswerCause names a refusal only when it is the cycle's last answer: an
 // accepted resume after it answers the cycle with the resumed step's outcome,
 // and a cycle that ended after an accepted resume keeps its own cause, or none.
 func lastAnswerCause(c model.AssistCycle, record model.HoldRecord) string {
-	if stepmodel.HoldEndOutcome(c.Outcome) == stepmodel.HoldReleased {
-		return cmp.Or(record.ReleaseReason, record.ReleaseCategory, c.Cause)
-	}
 	if c.Cause != "" || len(record.Refusals) == 0 {
 		return c.Cause
 	}

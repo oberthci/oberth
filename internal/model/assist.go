@@ -29,12 +29,14 @@ type AssistPatch struct {
 
 // AssistHistory counts generations with a pickup or exec/resume dispatch intent.
 // Cycles includes uncounted reservations; LastSequence bounds paging independently of Count.
+// StepCycles carries the latest identity and outcome per step across pages.
 type AssistHistory struct {
 	Count        int64
 	LastSequence int64 `json:"-"`
 	Steps        []string
 	StepCounts   map[string]int64
 	StepOutcomes map[string]string
+	StepCycles   map[string]AssistCycle `json:"-"`
 	Cycles       []AssistCycle
 	Patch        AssistPatch
 }
@@ -43,6 +45,7 @@ func (v AssistHistory) Clone() AssistHistory {
 	v.Steps = slices.Clone(v.Steps)
 	v.StepCounts = maps.Clone(v.StepCounts)
 	v.StepOutcomes = maps.Clone(v.StepOutcomes)
+	v.StepCycles = maps.Clone(v.StepCycles)
 	v.Cycles = slices.Clone(v.Cycles)
 	for i := range v.Cycles {
 		v.Cycles[i].FinishedAt = copyPointer(v.Cycles[i].FinishedAt)

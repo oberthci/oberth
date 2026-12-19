@@ -43,6 +43,10 @@ func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		t.Run(name, func(t *testing.T) { check(t, factory(t)) })
 	}
 	t.Run("terminal_actions", func(t *testing.T) { checkCycleTerminalActions(t, factory) })
+	t.Run("cancel_pending_release", func(t *testing.T) {
+		t.Run("operator", func(t *testing.T) { checkCancelPendingReleases(t, factory(t), false) })
+		t.Run("native", func(t *testing.T) { checkCancelPendingReleases(t, factory(t), true) })
+	})
 }
 
 func assistCycleRun(t *testing.T, f RunFixture) stateport.Run { return assistCyclePlanRun(t, f, false) }

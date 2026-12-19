@@ -223,10 +223,12 @@ func (f *migrationFixture) projectAssistStepCounts() error {
 	}
 	f.Assistance.StepCounts = map[string]int64{}
 	f.Assistance.StepOutcomes = map[string]string{}
+	f.Assistance.StepCycles = map[string]model.AssistCycle{}
 	for _, cycle := range f.Assistance.Cycles {
 		f.Assistance.LastSequence = max(f.Assistance.LastSequence, cycle.Sequence)
 		f.Assistance.StepCounts[cycle.Step]++
 		f.Assistance.StepOutcomes[cycle.Step] = cycle.Outcome
+		f.Assistance.StepCycles[cycle.Step] = model.AssistCycle{Step: cycle.Step, NativeUID: cycle.NativeUID, NodeID: cycle.NodeID, PodUID: cycle.PodUID, Generation: cycle.Generation, Outcome: cycle.Outcome}
 	}
 	return nil
 }

@@ -29,10 +29,13 @@ func (f *Runs) AssistHistory(ctx context.Context, id string, after int64, limit 
 
 func assistStepOutcomes(h *model.AssistHistory) {
 	h.StepOutcomes = nil
+	h.StepCycles = nil
 	if len(h.Cycles) > 0 {
 		h.StepOutcomes = map[string]string{}
+		h.StepCycles = map[string]model.AssistCycle{}
 	}
 	for _, c := range h.Cycles {
 		h.StepOutcomes[c.Step] = c.Outcome
+		h.StepCycles[c.Step] = model.AssistCycle{Step: c.Step, NativeUID: c.NativeUID, NodeID: c.NodeID, PodUID: c.PodUID, Generation: c.Generation, Outcome: c.Outcome}
 	}
 }

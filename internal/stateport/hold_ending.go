@@ -57,14 +57,16 @@ func (f AssistStatsRun) holdEndReceipts() holdEndReceipts {
 	return receipts
 }
 
-func (r holdEndReceipts) outcome(c model.AssistCycle) string {
-	key := statsKey(c)
-	end := r.ends[key]
-	receipt := ""
+func (r holdEndReceipts) matchingEnd(c model.AssistCycle) model.HoldEnd {
+	end := r.ends[statsKey(c)]
 	if HoldEndMatches(c, end, r.nativeUID) {
-		receipt = end.Outcome
+		return end
 	}
-	return HoldEnding(c.Outcome, receipt, r.acknowledgements[key])
+	return model.HoldEnd{}
+}
+
+func (r holdEndReceipts) outcome(c model.AssistCycle) string {
+	return HoldEnding(c.Outcome, r.matchingEnd(c).Outcome, r.acknowledgements[statsKey(c)])
 }
 
 // MarshalHoldEnd keeps the newest refusal details that fit the event. The
