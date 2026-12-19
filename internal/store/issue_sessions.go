@@ -69,7 +69,7 @@ func (s *Store) recoverIssueSessionActivity(ctx context.Context, sessions map[st
 	}
 	return deliveryRows(rows, nil, func(rows *sql.Rows) error {
 		var ref, raw string
-		if err := rows.Scan(&ref, &raw); err != nil {
+		if err := rows.Scan(&ref, recordField[string]{leaseRecord, &raw}); err != nil {
 			return databaseError(err)
 		}
 		expires, err := time.Parse(time.RFC3339Nano, raw)

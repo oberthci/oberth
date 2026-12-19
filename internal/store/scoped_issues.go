@@ -104,7 +104,7 @@ func (s *Store) RunIssues(ctx context.Context, scope stateport.IssueScope, branc
 	out := []model.Issue{}
 	for rows.Next() {
 		var issue model.Issue
-		if err := rows.Scan(&issue.ID, &issue.Title, &issue.ShortTitle); err != nil {
+		if err := rows.Scan(&issue.ID, recordField[string]{issueRecord, &issue.Title}, &issue.ShortTitle); err != nil {
 			return nil, databaseError(err)
 		}
 		out = append(out, issue)

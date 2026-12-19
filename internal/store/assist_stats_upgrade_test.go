@@ -46,6 +46,7 @@ func TestAssistStatsDecodeFailureIsNotIntegrityFailure(t *testing.T) {
 		{"origin", `UPDATE runs SET origin=json_set(origin,'$.actor',7)`, runRecord},
 		{"plan", `UPDATE runs SET admission=json_set(admission,'$.plan.entries',7)`, runRecord},
 		{"steps", `UPDATE native_steps SET value='7'`, stepsRecord},
+		{"missing hold data", `INSERT INTO events(repo,kind,dedupe,at,value) SELECT '', 'run.hold_ended','no-data:'||id,'',json_object('run_id',id) FROM runs`, eventRecord},
 		{"hold end", `INSERT INTO events(repo,kind,dedupe,at,value) SELECT '', 'run.hold_ended','bad-end:'||id,'',json_object('run_id',id,'data',json_object('hold_generation','bad')) FROM runs`, eventRecord},
 	} {
 		t.Run(row.name, func(t *testing.T) { checkStatsDecodeFailure(t, row.query, row.record) })

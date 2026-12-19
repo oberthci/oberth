@@ -76,14 +76,9 @@ func statsClaimRunEnds(ctx context.Context, tx *sql.Tx, members []model.Issue, n
 	}
 	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
 		var run model.IssueLeaseRun
-		var created string
 		var finished sql.NullString
-		if err := rows.Scan(&run.ID, &run.Repo, &run.Ref, &run.Actor, &run.Trigger, &created, &finished); err != nil {
+		if err := scanLeaseRunFields(rows, &run, &finished); err != nil {
 			return err
-		}
-		run.CreatedAt, err = time.Parse(time.RFC3339Nano, created)
-		if err != nil {
-			return undecodable(runRecord, err)
 		}
 		var end *time.Time
 		if finished.Valid {

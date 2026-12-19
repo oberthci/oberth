@@ -105,7 +105,7 @@ func (l issueList) milestones(ctx context.Context, scope issueScope, id int64) (
 	out := []model.MilestoneProgress{}
 	for rows.Next() {
 		var v model.MilestoneProgress
-		if err := rows.Scan(&v.ID, &v.Title, &v.ShortTitle, &v.Due, &v.State); err != nil {
+		if err := rows.Scan(&v.ID, recordField[string]{issueRecord, &v.Title}, &v.ShortTitle, &v.Due, recordField[model.IssueState]{issueRecord, &v.State}); err != nil {
 			return nil, databaseError(err)
 		}
 		out = append(out, v)

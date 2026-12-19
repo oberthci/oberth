@@ -134,20 +134,32 @@ func readLeaseRuns(ctx context.Context, tx *sql.Tx, members []model.Issue) ([]mo
 	})
 	return out, err
 }
-func scanLeaseRun(rows *sql.Rows) (model.IssueLeaseRun, error) {
-	var r model.IssueLeaseRun
-	var stamp, steps, reason string
-	var status stepmodel.RunStatus
-	if err := rows.Scan(&r.ID, &r.Repo, &r.Ref, &r.Actor, &r.Trigger, &stamp, &status, &steps, &reason); err != nil {
-		return r, err
+
+// Both live runs and retained completions start with the same run fields.
+func scanLeaseRunFields(rows *sql.Rows, r *model.IssueLeaseRun, extra ...any) error {
+	var stamp string
+	fields := []any{&r.ID, &r.Repo, &r.Ref, recordField[string]{runRecord, &r.Actor},
+		recordField[string]{runRecord, &r.Trigger}, recordField[string]{runRecord, &stamp}}
+	if err := rows.Scan(append(fields, extra...)...); err != nil {
+		return err
 	}
 	var err error
 	r.CreatedAt, err = time.Parse(time.RFC3339Nano, stamp)
 	if err != nil {
-		return r, undecodable(runRecord, err)
+		return undecodable(runRecord, err)
+	}
+	return nil
+}
+
+func scanLeaseRun(rows *sql.Rows) (model.IssueLeaseRun, error) {
+	var r model.IssueLeaseRun
+	var steps, reason string
+	var status stepmodel.RunStatus
+	if err := scanLeaseRunFields(rows, &r, &status, &steps, &reason); err != nil {
+		return r, err
 	}
 	var projection []stepmodel.RunStep
-	if err = json.Unmarshal([]byte(steps), &projection); err != nil {
+	if err := json.Unmarshal([]byte(steps), &projection); err != nil {
 		return r, undecodable(stepsRecord, err)
 	}
 	r.State = stateport.IssueLeaseRunState(status, projection, reason)

@@ -51,7 +51,9 @@ func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (m
 	for rows.Next() {
 		p := &deliveryPromotion{}
 		var ids, basis, reverts string
-		if err = rows.Scan(&p.repo, &p.id, &p.ref, &p.target, &p.result, &p.base, &p.source, &ids, &basis, &reverts, &p.batchUncertain, &p.created); err != nil {
+		if err = rows.Scan(&p.repo, &p.id, recordField[string]{promotionRecord, &p.ref}, recordField[string]{promotionRecord, &p.target},
+			recordField[string]{promotionRecord, &p.result}, recordField[string]{promotionRecord, &p.base}, recordField[string]{promotionRecord, &p.source},
+			&ids, &basis, &reverts, recordField[bool]{promotionRecord, &p.batchUncertain}, &p.created); err != nil {
 			return nil, databaseError(err)
 		}
 		if err = json.Unmarshal([]byte(ids), &p.issues); err != nil {

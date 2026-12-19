@@ -180,6 +180,23 @@ func undecodable(record storedRecord, cause error) *publicerr.Error {
 	return publicerr.New(code, fmt.Sprintf(reason, record), remedy, cause)
 }
 
+// recordField scans a required JSON projection. SQLite returns NULL for a
+// missing field. Only conversion failures belong to the record, so leave
+// query and iteration errors to databaseError.
+type recordField[T any] struct {
+	record storedRecord
+	target *T
+}
+
+func (f recordField[T]) Scan(value any) error {
+	var field sql.Null[T]
+	if err := field.Scan(value); err != nil || !field.Valid {
+		return undecodable(f.record, err)
+	}
+	*f.target = field.V
+	return nil
+}
+
 func measuredRefusal(kind refusal, detail string) error {
 	code, reason, remedy := message(kind)
 	err := publicerr.New(code, reason, remedy, nil)
