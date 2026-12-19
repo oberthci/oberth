@@ -24,7 +24,6 @@ import (
 // only when the hold ended. run_get, run_logs and the CLI keep the command's exit
 // as the reason and show the kill as failure evidence (#2592).
 func TestHoldEndOOMKeepsCommandExitInReads(t *testing.T) {
-	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.pickUp(t)
 	f.endHoldWithOOM(t)
