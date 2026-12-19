@@ -40,12 +40,12 @@ func (f AssistStatsRun) recordedHolds(ctx context.Context) ([]model.AssistCycle,
 	return out, nil
 }
 
-func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle) error {
+func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle, receipts holdEndReceipts) error {
 	activity, err := statsHoldActivity(ctx, f.Audits)
 	if err != nil {
 		return err
 	}
-	cancelled, err := f.cancelledHolds(ctx)
+	cancelled, err := f.cancelledHolds(ctx, receipts)
 	if err != nil {
 		return err
 	}
@@ -60,8 +60,11 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 			return err
 		}
 		a.counts.HoldsOffered++
-		a.offerPickup(c, activity[statsKey(c)], cancelled[statsKey(c)])
-		if stepmodel.HoldEndOutcome(c.Outcome) == stepmodel.HoldExpired {
+		key := statsKey(c)
+		value := activity[key]
+		outcome := receipts.outcome(c)
+		a.offerPickup(c, value, outcome, cancelled[key])
+		if outcome == stepmodel.HoldExpired {
 			a.counts.ExpiredHolds++
 			reason := c.Cause
 			if !stepmodel.HoldExpiryReason(reason) {
@@ -73,7 +76,7 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 	return nil
 }
 
-type holdActivity struct{ picked, told, worked, released bool }
+type holdActivity struct{ picked, told, worked bool }
 
 func statsHoldActivity(ctx context.Context, audits []AssistStatsAudit) (map[statsCycleKey]holdActivity, error) {
 	activity := map[statsCycleKey]holdActivity{}
@@ -85,15 +88,13 @@ func statsHoldActivity(ctx context.Context, audits []AssistStatsAudit) (map[stat
 		if v.RefusalReason != "" || c == nil {
 			continue
 		}
-		key := statsCycleKey{v.NodeID, v.PodUID, c.NativeUID, c.Generation}
+		key := statsAuditKey(v)
 		value := activity[key]
 		opened := pickupOperation(c)
 		value.picked = value.picked || opened
 		switch c.Operation {
 		case "told":
 			value.told = true
-		case "abandon_ack":
-			value.released = true
 		case "exec", "resume":
 			value.worked = true
 		case "checkpoint":
@@ -104,7 +105,7 @@ func statsHoldActivity(ctx context.Context, audits []AssistStatsAudit) (map[stat
 	return activity, nil
 }
 
-func (f AssistStatsRun) cancelledHolds(ctx context.Context) (map[statsCycleKey]string, error) {
+func (f AssistStatsRun) cancelledHolds(ctx context.Context, receipts holdEndReceipts) (map[statsCycleKey]string, error) {
 	out := map[statsCycleKey]string{}
 	for _, v := range f.Audits {
 		if err := ctx.Err(); err != nil {
@@ -117,13 +118,16 @@ func (f AssistStatsRun) cancelledHolds(ctx context.Context) (map[statsCycleKey]s
 		if v.SupersededBy != "" {
 			reason = "run superseded"
 		}
-		out[statsCycleKey{v.NodeID, v.PodUID, v.Cycle.NativeUID, v.Cycle.Generation}] = reason
+		c := model.AssistCycle{Step: v.Step, NodeID: v.NodeID, PodUID: v.PodUID, NativeUID: v.Cycle.NativeUID, Generation: v.Cycle.Generation, Outcome: v.Cycle.Outcome}
+		if receipts.outcome(c) == stepmodel.HoldCancelled {
+			out[statsAuditKey(v)] = reason
+		}
 	}
 	return out, nil
 }
 
-func unpickedHoldReason(c model.AssistCycle) string {
-	switch end := stepmodel.HoldEndOutcome(c.Outcome); end {
+func unpickedHoldReason(end string) string {
+	switch end {
 	case stepmodel.HoldExpired, stepmodel.HoldCancelled, stepmodel.HoldReleased:
 		return end
 	}
@@ -143,7 +147,7 @@ func pickupOperation(c *AssistCycleChange) bool {
 	return false
 }
 
-func (a *assistAccumulator) offerPickup(c model.AssistCycle, activity holdActivity, cancellation string) {
+func (a *assistAccumulator) offerPickup(c model.AssistCycle, activity holdActivity, outcome, cancellation string) {
 	if activity.picked || c.Actor != "" {
 		a.counts.HoldsOpened++
 		if activity.worked {
@@ -158,10 +162,7 @@ func (a *assistAccumulator) offerPickup(c model.AssistCycle, activity holdActivi
 		} else {
 			a.counts.HoldsNotOpenedUntold++
 		}
-		reason := unpickedHoldReason(c)
-		if activity.released {
-			reason = stepmodel.HoldReleased
-		}
+		reason := unpickedHoldReason(outcome)
 		if cancellation != "" {
 			reason = cancellation
 		}

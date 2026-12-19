@@ -10,11 +10,15 @@ import (
 func (f *Runs) HoldRecord(ctx context.Context, q stateport.HoldAction) (model.HoldRecord, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	record := model.HoldRecord{HeldNotice: model.HeldNotice{RunID: q.RunID, Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, Generation: q.Cycle.Generation}}
 	if err := f.before(ctx, "HoldRecord", false); err != nil {
-		return record, err
+		return model.HoldRecord{}, err
 	}
-	for _, row := range f.data.audits {
+	return memoryHoldRecord(f.data.audits, q, false)
+}
+
+func memoryHoldRecord(audits []model.AuditAction, q stateport.HoldAction, refusalsOnly bool) (model.HoldRecord, error) {
+	record := model.HoldRecord{HeldNotice: model.HeldNotice{RunID: q.RunID, Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, Generation: q.Cycle.Generation}}
+	for _, row := range audits {
 		if row.ResourceID != q.RunID || row.ResourceType != "run" || row.Action != "run.assist" {
 			continue
 		}
@@ -22,7 +26,7 @@ func (f *Runs) HoldRecord(ctx context.Context, q stateport.HoldAction) (model.Ho
 		if err := json.Unmarshal([]byte(row.Details), &audit); err != nil {
 			return record, err
 		}
-		if !sameHoldRecord(audit, q) {
+		if !sameHoldRecord(audit, q) || refusalsOnly && audit.RefusalReason == "" {
 			continue
 		}
 		stateport.ObserveHoldRecord(&record, audit, row.CreatedAt, row.Actor)

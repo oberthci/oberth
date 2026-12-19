@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -24,6 +26,15 @@ func (s *Store) HoldCounts(ctx context.Context, id string) (*model.HoldCounts, e
 				return nil, nil
 			}
 			return nil, err
+		}
+	}
+	if len(f.HoldEnds) > 0 {
+		var origin []byte
+		if err := tx.QueryRowContext(ctx, `SELECT origin FROM runs WHERE id=?`, id).Scan(&origin); err != nil {
+			return nil, databaseError(err)
+		}
+		if err := json.Unmarshal(origin, &f.Run.Origin); err != nil {
+			return nil, undecodable(runRecord, err)
 		}
 	}
 	counts, err := stateport.RunHoldCounts(ctx, f)

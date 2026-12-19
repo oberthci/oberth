@@ -17,10 +17,11 @@ import (
 	"github.com/oberthci/oberth/internal/service"
 	ports "github.com/oberthci/oberth/internal/service/contracttest"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/store"
 )
 
 func TestRVStackHoldEndStandingLine(t *testing.T) {
-	for _, outcome := range []string{"released", "resumed", "expired"} {
+	for _, outcome := range []string{"released", "resumed", "expired", "cancelled"} {
 		t.Run(outcome, func(t *testing.T) {
 			checkHoldEndStandingLine(t, outcome)
 		})
@@ -29,7 +30,7 @@ func TestRVStackHoldEndStandingLine(t *testing.T) {
 
 func checkHoldEndStandingLine(t *testing.T, outcome string) {
 	t.Helper()
-	f, _, h := observationHoldFixture(t)
+	f, db, h := observationHoldFixture(t)
 	h.RemainingMS = 1200000
 	f.holds.setLive(runID, []model.LiveHold{h})
 	if _, err := claimHold(t, f, holdWorker(), nil); err != nil {
@@ -42,7 +43,11 @@ func checkHoldEndStandingLine(t *testing.T, outcome string) {
 		t.Fatal(err)
 	}
 	watch := createObservation(t, f, "events_wait", apicontract.EventsWaitArgs{Own: true, Kinds: []string{"run.hold_ended"}})
-	endHoldAction(t, f, h, outcome)
+	if outcome == "cancelled" {
+		cancelClaimedHold(t, f, db, h)
+	} else {
+		endHoldAction(t, f, h, outcome)
+	}
 	page := observationPayload[apicontract.EventResult](t, readObservation(t, f, watch.TaskID))
 	if len(page.Events) != 1 {
 		t.Fatal(page)
@@ -55,6 +60,28 @@ func checkHoldEndStandingLine(t *testing.T, outcome string) {
 	}
 	if string(e.Data) != `{"step":"build"}` || !strings.Contains(eventTestText(e.NextCommand), "run_get") || strings.Contains(e.Summary, "source change") {
 		t.Fatal("unsafe or incomplete watch projection", e)
+	}
+}
+
+func cancelClaimedHold(t *testing.T, f *fixture, db *store.Store, h model.LiveHold) {
+	t.Helper()
+	r, err := db.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Cancel(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: runID, Revision: r.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	f.holds.setLive(runID, nil)
+	checkPublicCycleWord(t, f, h.Generation, "cancelled")
+	page := participationPage(t, t.Context(), f)
+	if len(page.HoldEnds) != 1 || len(page.HoldEnds[0].Participants) != 2 {
+		t.Fatal("cancelled history lost participants", page)
+	}
+	for _, p := range page.HoldEnds[0].Participants {
+		if p.Session != "" {
+			t.Fatal("session disclosed")
+		}
 	}
 }
 

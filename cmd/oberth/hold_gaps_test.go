@@ -26,7 +26,7 @@ func TestHoldGapsStatsMeasuredCoverage(t *testing.T) {
 	if err := renderHoldStats(&out, value, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Totals across 1 repositories", "Holds offered: 3", "Holds opened: 2", "Holds with an exec, patch or resume: 1", "Holds resumed: 1 (1 passed, 0 failed)", "  Agent repair-a of worker: holds acted on 1, resumed 1, passed 1\n  Agent worker: holds acted on 1, resumed 0, passed 0", "Agent rows: holds acted on counts holds that agent claimed, exec'd or resumed, excluding looks.", "Minutes not repeated: 30.0 (upper bound; each resumed run needs a clean run; 1 passed steps; 0 unknown)", "participants recorded since 2030-01-01T00:00:00Z; participant figures partial"} {
+	for _, want := range []string{"Totals across 1 repositories", "Holds offered: 3", "Holds opened: 2 (claim, look, exec or resume)", "Holds with an exec, patch or resume: 1", "Holds resumed: 1 (1 passed, 0 failed)", "  Agent repair-a of worker: holds acted on 1, resumed 1, passed 1\n  Agent worker: holds acted on 1, resumed 0, passed 0", "Agent rows: holds acted on counts holds that agent claimed, exec'd or resumed, excluding looks.", "Minutes not repeated: 30.0 (upper bound; each resumed run needs a clean run; 1 passed steps; 0 unknown)", "participants recorded since 2030-01-01T00:00:00Z; participant figures partial"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(want, out.String())
 		}

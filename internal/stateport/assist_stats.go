@@ -58,18 +58,20 @@ func statsKey(c model.AssistCycle) statsCycleKey {
 	return statsCycleKey{c.NodeID, c.PodUID, c.NativeUID, c.Generation}
 }
 
-func (a *assistAccumulator) cycleAudits(ctx context.Context, f AssistStatsRun) (map[statsCycleKey]AssistStatsAudit, error) {
+func statsAuditKey(a AssistStatsAudit) statsCycleKey {
+	return statsCycleKey{a.NodeID, a.PodUID, a.Cycle.NativeUID, a.Cycle.Generation}
+}
+
+func (a *assistAccumulator) cycleAudits(ctx context.Context, f AssistStatsRun, receipts holdEndReceipts) (map[statsCycleKey]AssistStatsAudit, error) {
 	resumes := map[statsCycleKey]AssistStatsAudit{}
-	released := map[statsCycleKey]AssistStatsAudit{}
+	intents := map[statsCycleKey]AssistStatsAudit{}
 	for _, v := range f.Audits {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		a.cycleAudit(v, resumes, released)
+		a.cycleAudit(v, resumes, intents)
 	}
-	if err := a.abandonedHolds(ctx, f.Cycles, released); err != nil {
-		return nil, err
-	}
+	a.countReleasedHolds(receipts, intents)
 	for _, v := range resumes {
 		if v.FromStep != "" {
 			a.fromSteps[v.FromStep]++
@@ -88,13 +90,13 @@ func (a *assistAccumulator) cycleAudit(v AssistStatsAudit, resumes, released map
 	if v.Cycle == nil {
 		return
 	}
-	key := statsCycleKey{v.NodeID, v.PodUID, v.Cycle.NativeUID, v.Cycle.Generation}
+	key := statsAuditKey(v)
 	switch v.Cycle.Operation {
 	case "exec":
 		a.counts.ExecSessions++
 	case "abandon":
 		// The first audit owns the reason even when a release intent is repeated.
-		if old, ok := released[key]; !ok || v.ID < old.ID {
+		if old, ok := released[key]; v.Category != "" && (!ok || v.ID < old.ID) {
 			released[key] = v
 		}
 	case "resume":
@@ -104,41 +106,45 @@ func (a *assistAccumulator) cycleAudit(v AssistStatsAudit, resumes, released map
 	}
 }
 
-func (a *assistAccumulator) abandonedHolds(ctx context.Context, cycles []model.AssistCycle, released map[statsCycleKey]AssistStatsAudit) error {
-	for _, c := range cycles {
-		if err := ctx.Err(); err != nil {
-			return err
+func (a *assistAccumulator) countReleasedHolds(receipts holdEndReceipts, intents map[statsCycleKey]AssistStatsAudit) {
+	released := map[statsCycleKey]model.HoldEnd{}
+	for key := range receipts.acknowledgements {
+		if end := receipts.ends[key]; HoldEnding("", end.Outcome, true) == stepmodel.HoldReleased {
+			released[key] = end
 		}
-		if stepmodel.HoldEndOutcome(c.Outcome) == stepmodel.HoldReleased {
-			if key := statsKey(c); released[key].Cycle == nil {
-				released[key] = AssistStatsAudit{}
-			}
+	}
+	for key, end := range receipts.ends {
+		if HoldEnding("", end.Outcome, false) == stepmodel.HoldReleased {
+			released[key] = end
 		}
 	}
 	a.counts.ReleasedHolds += len(released)
-	for _, v := range released {
-		category := v.Category
+	for key, end := range released {
+		category, reason := end.Category, end.Reason
+		if first, ok := intents[key]; ok {
+			category, reason = first.Category, first.Reason
+		}
 		if category == "" {
 			category = "unknown"
 		}
-		if category == "other" && v.Reason != "" {
-			category += ": " + v.Reason
+		if category == "other" && reason != "" {
+			category += ": " + reason
 		}
 		a.abandonReasons[category]++
 	}
-	return nil
 }
 
 func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle) error {
 	a.holdClaims(f)
-	resumes, err := a.cycleAudits(ctx, f)
+	receipts := f.holdEndReceipts()
+	resumes, err := a.cycleAudits(ctx, f, receipts)
 	if err != nil {
 		return err
 	}
 	if err = a.agentHolds(ctx, f, resumes); err != nil {
 		return err
 	}
-	if err := a.offers(ctx, f, holds); err != nil {
+	if err := a.offers(ctx, f, holds, receipts); err != nil {
 		return err
 	}
 	resumed := len(resumes) > 0 || f.Run.Origin.Resumed()
@@ -151,7 +157,7 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 			}
 		}
 	}
-	failedAgain, err := a.resumedCycles(ctx, f, resumes)
+	failedAgain, err := a.resumedCycles(ctx, f, resumes, receipts)
 	if err != nil {
 		return err
 	}
@@ -162,7 +168,7 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 	return nil
 }
 
-func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit) (bool, error) {
+func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit, receipts holdEndReceipts) (bool, error) {
 	failedAgain := false
 	for _, c := range f.Cycles {
 		if err := ctx.Err(); err != nil {
@@ -176,7 +182,7 @@ func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun,
 			continue
 		}
 		delete(resumes, statsKey(c))
-		switch stepmodel.HoldEndOutcome(c.Outcome) {
+		switch receipts.outcome(c) {
 		case stepmodel.HoldResumedFailed:
 			failedAgain = true
 			a.counts.HoldsFailed++

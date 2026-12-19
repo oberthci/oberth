@@ -3,11 +3,13 @@ package service
 import (
 	"cmp"
 	"context"
+	"encoding/json"
+	"slices"
+
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
-	"slices"
 )
 
 func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, out *apicontract.RunRecord) error {
@@ -93,7 +95,7 @@ func stepAssistance(r stateport.Run, h model.AssistHistory, counts *model.HoldCo
 	for i := range steps {
 		step := &steps[i]
 		step.AssistCount = h.StepCounts[step.Path]
-		outcome := h.StepOutcomes[step.Path]
+		outcome := stateport.HoldEnding(h.StepOutcomes[step.Path], "", false)
 		if counts != nil && counts.StepEnds[step.Path] != "" {
 			outcome = counts.StepEnds[step.Path]
 		}
@@ -110,17 +112,9 @@ func (s *Service) cycleRecords(ctx context.Context, r stateport.Run, records []m
 		if err != nil {
 			return nil, err
 		}
-		c.Cause = lastAnswerCause(c, record)
-		if end := stepmodel.HoldEndOutcome(c.Outcome); end != "" {
-			c.Outcome = end
-		} else if c.Outcome == "open" && record.ResumedAt != nil {
-			event, found, err := s.holdEndRecord(ctx, r, record.HeldNotice)
-			if err != nil {
-				return nil, err
-			}
-			if found && event.Event.Summary == "hold "+stepmodel.HoldResumed {
-				c.Outcome = stepmodel.HoldResumed
-			}
+		c, err = s.resolveCycleEnding(ctx, r, c, record)
+		if err != nil {
+			return nil, err
 		}
 
 		cycles = append(cycles, apicontract.AssistCycle{ResumedBy: record.ResumedBy, ResumedAt: record.ResumedAt, ExecCount: record.ExecCount, Refusals: record.Refusals, RefusalCount: record.RefusalCount, Sequence: c.Sequence, Step: r.StepNames().StepSelector(c.Step), Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})
@@ -128,12 +122,41 @@ func (s *Service) cycleRecords(ctx context.Context, r stateport.Run, records []m
 	return cycles, nil
 }
 
+func (s *Service) resolveCycleEnding(ctx context.Context, r stateport.Run, c model.AssistCycle, record model.HoldRecord) (model.AssistCycle, error) {
+	var receipt model.HoldEnd
+	if c.NativeUID == r.Origin.NativeUID() && (record.ResumedAt != nil || c.Outcome != "open") {
+		event, found, err := s.holdEndRecord(ctx, r, record.HeldNotice)
+		if err != nil {
+			return c, err
+		}
+		if found {
+			if err := json.Unmarshal(event.Event.Data, &receipt); err != nil {
+				return c, err
+			}
+		}
+	}
+	if !stateport.HoldEndMatches(c, receipt, r.Origin.NativeUID()) || receipt.RunID != r.ID {
+		receipt = model.HoldEnd{}
+	}
+	end := stateport.HoldEnding(c.Outcome, receipt.Outcome, record.ReleaseAcknowledged)
+	c.Cause = lastAnswerCause(c, record)
+	switch {
+	case end == stepmodel.HoldResumed:
+		c.Outcome, c.Cause, c.FinishedAt = end, "", nil
+	case end != "":
+		c.Outcome = end
+	case c.Outcome == "abandoned":
+		c.Outcome, c.Cause, c.FinishedAt = "open", "", nil
+	}
+	return c, nil
+}
+
 // lastAnswerCause names a refusal only when it is the cycle's last answer: an
 // accepted resume after it answers the cycle with the resumed step's outcome,
 // and a cycle that ended after an accepted resume keeps its own cause, or none.
 func lastAnswerCause(c model.AssistCycle, record model.HoldRecord) string {
 	if stepmodel.HoldEndOutcome(c.Outcome) == stepmodel.HoldReleased {
-		return cmp.Or(record.ReleaseReason, c.Cause)
+		return cmp.Or(record.ReleaseReason, record.ReleaseCategory, c.Cause)
 	}
 	if c.Cause != "" || len(record.Refusals) == 0 {
 		return c.Cause

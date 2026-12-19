@@ -57,7 +57,7 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 		assertHoldStatsJSON(t, text)
 		return
 	}
-	for _, want := range []string{"Superseded while held: 1", "Holds opened: 3", "Holds not opened: 2", "Cancelled while held: 1", "Not opened, expired: 1", "Not opened, cancelled: 1", "Holds offered: 5", "Failed steps without a recorded hold (offer unknown): 2", "Median open to resume: unknown", "covered through 2026-11-16T11:00:00Z", "Steps continued after a resume: 3", "Successful continuations: 2", "whether they later pass or fail", "Median run: 6m0s", "refusal reasons recorded since unknown", "partial: request rows: budget reached", "through sequence 42 inclusive"} {
+	for _, want := range []string{"Superseded while held: 1", "Holds opened: 3 (claim, look, exec or resume)", "Holds not opened: 2", "Cancelled while held: 1", "Not opened, expired: 1", "Not opened, cancelled: 1", "Holds offered: 5", "Failed steps without a recorded hold (offer unknown): 2", "Median open to resume: unknown", "covered through 2026-11-16T11:00:00Z", "Steps continued after a resume: 3", "Successful continuations: 2", "whether they later pass or fail", "Median run: 6m0s", "refusal reasons recorded since unknown", "partial: request rows: budget reached", "through sequence 42 inclusive"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, text)
 		}
@@ -182,7 +182,7 @@ func checkHoldStatsHumanFooter(t *testing.T, text string, detail bool) {
 
 func TestHoldRecordStatsTextSplitsAttemptsAndClocks(t *testing.T) {
 	text := holdStatsRows(model.AssistStatsCounts{HoldsOpened: 17, HoldsWithExecPatchOrResume: 14, HoldsOnlyOpened: 3, ExpiredHolds: 6, ExpiredHoldReasons: []model.AssistReasonCount{{Reason: "native deadline", Count: 5}, {Reason: "notice window", Count: 1}}}, false)
-	for _, want := range []string{"Holds opened: 17", "Holds with an exec, patch or resume: 14", "Holds only opened: 3", "Expired, native deadline: 5", "Expired, notice window: 1"} {
+	for _, want := range []string{"Holds opened: 17 (claim, look, exec or resume)", "Holds with an exec, patch or resume: 14", "Holds only opened: 3", "Expired, native deadline: 5", "Expired, notice window: 1"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(text)
 		}

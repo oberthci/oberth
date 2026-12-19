@@ -28,7 +28,14 @@ func checkCancelOpenOffers(t *testing.T, f RunFixture) {
 		}
 		if mode == "picked" || mode == "resumed" {
 			q.Kind, q.Cycle.Operation = "cycle", "pickup"
+			if mode == "picked" {
+				q.Cycle.Operation = "claim"
+				q.Participant = &model.HoldParticipant{Actor: "reader", Label: "lane", Host: "box", Session: "session-one", At: r.CreatedAt}
+			}
 			r = writeCycle(t, f, "reader", q)
+		}
+		if mode == "picked" {
+			assertCancellationRefusal(t, f, r, q)
 		}
 		if mode == "resumed" {
 			q.Revision, q.Cycle.Operation = r.Revision, "resume"
@@ -43,6 +50,15 @@ func checkCancelOpenOffers(t *testing.T, f RunFixture) {
 		assertCancelledOffers(t, f)
 		assertCancelledHoldEnds(t, f, r)
 	}
+}
+
+func assertCancellationRefusal(t *testing.T, f RunFixture, r stateport.Run, q stateport.HoldAction) {
+	t.Helper()
+	writer := f.Port.(interface {
+		RefuseHold(context.Context, stateport.Action, stateport.HoldRefusal) error
+	})
+	refusal := stateport.HoldRefusal{RunID: r.ID, Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, Generation: q.Cycle.Generation, NativeUID: q.Cycle.NativeUID, Reason: "hold pod changed"}
+	mustRun(t, writer.RefuseHold(t.Context(), stateport.Action{Actor: "reader"}, refusal))
 }
 
 func checkSupersededOpenOffer(t *testing.T, f RunFixture) {
@@ -114,9 +130,26 @@ func assertCancelledHoldEnds(t *testing.T, f RunFixture, r stateport.Run) {
 		if end.Outcome != "cancelled" || event.Summary != "hold cancelled" || end.Generation != want[end.PodUID] {
 			t.Fatal("cancellation event did not name the exact ended hold", event, end)
 		}
+		if end.PodUID == "picked" {
+			assertCancelledClaim(t, end)
+		}
 		delete(want, end.PodUID)
 	}
 	if len(want) != 0 {
 		t.Fatal("missing cancellation events", want)
+	}
+}
+
+func assertCancelledClaim(t *testing.T, end model.HoldEnd) {
+	t.Helper()
+	if len(end.Participants) != 1 {
+		t.Fatal("cancellation lost the public claim", end.Participants)
+	}
+	p := end.Participants[0]
+	if p.Display() != "lane@box" || p.Session != "" || p.Actions["claimed"].IsZero() {
+		t.Fatal("cancellation lost the public claim", p)
+	}
+	if end.RefusalCount != 1 || len(end.Refusals) != 1 || end.Refusals[0].Reason != "hold pod changed" {
+		t.Fatal("cancellation lost the generation refusal", end.Refusals)
 	}
 }

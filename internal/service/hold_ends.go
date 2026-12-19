@@ -22,10 +22,6 @@ func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport
 	if h.OpenBy.IsZero() {
 		h.OpenBy = q.OpenBy
 	}
-	end.Refusals, end.RefusalCount = record.Refusals, record.RefusalCount
-	if record.SecondsAfterOpen > 0 {
-		end.SecondsAfterOpen = new(record.SecondsAfterOpen)
-	}
 	e, ended, err := s.holdEndRecord(ctx, r, h)
 	if err != nil {
 		return stateport.EventWrite{}, err
@@ -41,11 +37,11 @@ func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport
 	if q.Participant != nil {
 		people = stateport.MergeHoldParticipant(people, *q.Participant, q.Cycle.Operation)
 	}
-	for i := range people {
-		people[i].Session = ""
+	record.HeldNotice = h
+	if end.Outcome == stepmodel.HoldReleased && record.ReleaseCategory != "" {
+		end.Category, end.Reason = record.ReleaseCategory, record.ReleaseReason
 	}
-	end.HeldNotice, end.At, end.Participants = h, s.c.Now().UTC(), people
-	body, err := marshalHoldEnd(end)
+	body, err := stateport.MarshalHoldEnd(end, record, people, s.c.Now().UTC())
 	if err != nil {
 		return stateport.EventWrite{}, err
 	}
@@ -111,18 +107,6 @@ func holdEndContains(ends []model.HoldEnd, h model.HeldNotice) bool {
 	})
 }
 
-// Keep the newest refusal details that fit the event, with the exact total.
-// The complete refusal journal remains in the generation's audits.
-func marshalHoldEnd(end model.HoldEnd) ([]byte, error) {
-	for {
-		body, err := json.Marshal(end)
-		if err != nil || len(body) <= model.MaxEventDataBytes || len(end.Refusals) == 0 {
-			return body, err
-		}
-		end.Refusals = end.Refusals[1:]
-	}
-}
-
 // The journal acknowledges dispatch immediately. The exact cycle supplies a
 // result on later reads without moving the journal cursor or replacing its time.
 func (s *Service) projectHoldEnd(ctx context.Context, r stateport.Run, end *model.HoldEnd) {
@@ -130,11 +114,8 @@ func (s *Service) projectHoldEnd(ctx context.Context, r stateport.Run, end *mode
 	if end.Outcome == stepmodel.HoldResumed {
 		q := holdCycleIntent(r, model.LiveHold{HeldNotice: end.HeldNotice}, "")
 		cycle, err := s.c.HoldStore.AssistCycle(ctx, q)
-		if err == nil && cycle.Sequence > 0 && cycle.NativeUID == q.Cycle.NativeUID && cycle.Step == end.Step {
-			switch result := stepmodel.HoldEndOutcome(cycle.Outcome); result {
-			case stepmodel.HoldResumedPassed, stepmodel.HoldResumedFailed, stepmodel.HoldCancelled:
-				end.Outcome = result
-			}
+		if err == nil && cycle.Sequence > 0 && stateport.HoldEndMatches(cycle, *end, q.Cycle.NativeUID) {
+			end.Outcome = stateport.HoldEnding(cycle.Outcome, end.Outcome, false)
 		}
 	}
 	end.Step = r.StepNames().StepSelector(end.Step)

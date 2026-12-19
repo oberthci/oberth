@@ -27,7 +27,15 @@ func (m *runMemory) cancelHoldOffers(ctx context.Context, a stateport.Action, r 
 	for _, h := range holds {
 		h.SupersededBy = input.SupersededBy
 		m.appendAudit(model.AuditAction{Actor: a.Actor, Action: "run.assist", ResourceType: "run", ResourceID: r.ID, Details: jsonValue(h)})
-		event := stateport.CancelledHoldEvent(r, h, m.now)
+		q := stateport.CancelHoldAction(r.ID, h)
+		record, err := memoryHoldRecord(m.audits, q, true)
+		if err != nil {
+			return 0, err
+		}
+		event, err := stateport.CancelledHoldEvent(r, record, memoryHoldParticipants(m.audits, q), m.now)
+		if err != nil {
+			return 0, err
+		}
 		if _, exists := m.dedupe[event.Dedupe]; !exists {
 			if err := m.appendEvents([]stateport.EventWrite{event}); err != nil {
 				return 0, err

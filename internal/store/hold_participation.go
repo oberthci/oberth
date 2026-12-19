@@ -13,7 +13,11 @@ import (
 // Reuse the generation index; no unbounded run history or command bytes enter
 // this display projection. Refuse an incomplete suffix instead of inventing it.
 func (s *Store) HoldParticipants(ctx context.Context, q stateport.HoldAction) ([]model.HoldParticipant, error) {
-	rows, err := s.readers.QueryContext(ctx, `SELECT details,participant_group FROM (SELECT id,details,
+	return readHoldParticipants(ctx, s.readers, q)
+}
+
+func readHoldParticipants(ctx context.Context, db holdAuditReader, q stateport.HoldAction) ([]model.HoldParticipant, error) {
+	rows, err := db.QueryContext(ctx, `SELECT details,participant_group FROM (SELECT id,details,
  dense_rank() OVER (ORDER BY actor,json_extract(details,'$.Participant.label'),json_extract(details,'$.Participant.host'),json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation')) AS participant_group,
  row_number() OVER (PARTITION BY actor,json_extract(details,'$.Participant.label'),json_extract(details,'$.Participant.host'),json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation') ORDER BY id) AS first,
  row_number() OVER (PARTITION BY actor,json_extract(details,'$.Participant.label'),json_extract(details,'$.Participant.host'),json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation') ORDER BY id DESC) AS last

@@ -74,7 +74,7 @@ func (tc scopedFactLineCase) check(t *testing.T, reader actor.Actor) {
 
 func TestHoldEndingFactVisibility(t *testing.T) {
 	for _, reader := range []actor.Actor{caller(), admin()} {
-		for _, reason := range []string{"workflow deadline", "native deadline", "cancelled", "hold expired", "hold released", "interrupted", "PRIVATE_SENTINEL"} {
+		for _, reason := range []string{"workflow deadline", "notice window", "assist window", "native deadline", "4h hold cap", "cancelled", "hold expired", "hold released", "interrupted", "PRIVATE_SENTINEL"} {
 			t.Run(reader.Identity+"/"+reason, func(t *testing.T) {
 				checkHoldEndingFactVisibility(t, reader, reason)
 			})
@@ -92,6 +92,9 @@ func checkHoldEndingFactVisibility(t *testing.T, reader actor.Actor, reason stri
 	want := reason
 	if reason == "hold expired" || reason == "hold released" {
 		want = strings.TrimPrefix(reason, "hold ")
+	}
+	if stepmodel.HoldExpiryReason(reason) {
+		want = "expired (" + reason + ")"
 	}
 	for _, summary := range failureReadViews(t, f, reader) {
 		if reason == "PRIVATE_SENTINEL" || reason == "workflow deadline" {

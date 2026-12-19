@@ -52,12 +52,30 @@ func (s *Store) cancelHoldOffers(ctx context.Context, tx *sql.Tx, cancellation h
 		if err := s.appendAudit(ctx, tx, mutation{cancellation.actor, "run.assist", "run", id, h}); err != nil {
 			return 0, err
 		}
-		event := stateport.CancelledHoldEvent(cancellation.run, h, s.options.Clock().UTC())
+		event, err := s.cancelledHoldEvent(ctx, tx, cancellation.run, h)
+		if err != nil {
+			return 0, err
+		}
 		if err := s.recordCancelledHoldEnd(ctx, tx, event); err != nil {
 			return 0, err
 		}
 	}
 	return len(holds), nil
+}
+
+func (s *Store) cancelledHoldEvent(ctx context.Context, tx *sql.Tx, r stateport.Run, h stateport.HoldAudit) (stateport.EventWrite, error) {
+	q := stateport.CancelHoldAction(r.ID, h)
+	// Cancellation needs only refusal details and participation. Other actions
+	// can be numerous even on one generation.
+	record, err := readHoldRecord(ctx, tx, q, true)
+	if err != nil {
+		return stateport.EventWrite{}, err
+	}
+	people, err := readHoldParticipants(ctx, tx, q)
+	if err != nil {
+		return stateport.EventWrite{}, err
+	}
+	return stateport.CancelledHoldEvent(r, record, people, s.options.Clock().UTC())
 }
 
 func (s *Store) recordCancelledHoldEnd(ctx context.Context, tx *sql.Tx, event stateport.EventWrite) error {

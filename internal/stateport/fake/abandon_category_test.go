@@ -21,6 +21,8 @@ func TestAbandonStatsKeepAuditIdentity(t *testing.T) {
 		q.Category = category
 		f.data.appendAudit(model.AuditAction{Action: "run.assist", ResourceType: "run", ResourceID: r.ID, Details: jsonValue(q.Audit(""))})
 	}
+	q.Cycle.Operation = "abandon_ack"
+	f.data.appendAudit(model.AuditAction{Action: "run.assist", ResourceType: "run", ResourceID: r.ID, Details: jsonValue(q.Audit(""))})
 	slices.Reverse(f.data.audits)
 	got, err := f.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: at.Add(-24 * time.Hour), Until: at})
 	if err != nil {

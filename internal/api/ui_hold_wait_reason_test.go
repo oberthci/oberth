@@ -6,7 +6,7 @@ import "testing"
 
 func TestUIHoldWaitReasonStates(t *testing.T) {
 	runUIActionContract(t, `
-const offered='held; not picked up yet, 3 min left';
+const offered='held; not opened yet, 3 min left';
 for(const phase of ['offered','picked up','ended']){
  const view=reset(),active=phase!=='ended';
  const reason=phase==='offered'?offered:phase==='picked up'?'held for a fix':'exited with code 7';
@@ -26,7 +26,7 @@ for(const phase of ['offered','picked up','ended']){
 func TestUIOfferedHoldKeepsClockReason(t *testing.T) {
 	runUIActionContract(t, `
 for(const clockReason of ['notice window','sibling wait; 4h cap','4h hold cap','native deadline']){
- const view=reset(),offered='held; not picked up yet, 3 min left';
+ const view=reset(),offered='held; not opened yet, 3 min left';
  const hold={step:'build',actionable:true,remaining_seconds:180,reason:offered,clock_reason:clockReason,ttl_paused:clockReason.startsWith('sibling')};
  Object.assign(view,{run:{...run,held:true,display_reason:'held for a fix'},holds:[hold]});
  const region=h('section',{},stepHeader({plan_path:'build',name:'build',status:'held',display_reason:offered},view));

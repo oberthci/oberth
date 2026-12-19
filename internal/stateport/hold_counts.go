@@ -1,8 +1,8 @@
 package stateport
 
 import (
-	"cmp"
 	"context"
+
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -14,10 +14,11 @@ func RunHoldCounts(ctx context.Context, f AssistStatsRun) (model.HoldCounts, err
 	if err != nil {
 		return model.HoldCounts{}, err
 	}
-	if err = a.offers(ctx, f, holds); err != nil {
+	receipts := f.holdEndReceipts()
+	if err = a.offers(ctx, f, holds, receipts); err != nil {
 		return model.HoldCounts{}, err
 	}
-	resumes, err := a.cycleAudits(ctx, f)
+	resumes, err := a.cycleAudits(ctx, f, receipts)
 	if err != nil {
 		return model.HoldCounts{}, err
 	}
@@ -26,7 +27,7 @@ func RunHoldCounts(ctx context.Context, f AssistStatsRun) (model.HoldCounts, err
 		if _, ok := resumes[statsKey(c)]; !ok {
 			continue
 		}
-		switch stepmodel.HoldEndOutcome(c.Outcome) {
+		switch receipts.outcome(c) {
 		case stepmodel.HoldResumedPassed:
 			passed++
 		case stepmodel.HoldResumedFailed:
@@ -34,33 +35,37 @@ func RunHoldCounts(ctx context.Context, f AssistStatsRun) (model.HoldCounts, err
 		}
 		delete(resumes, statsKey(c))
 	}
-	return model.HoldCounts{Offered: a.counts.HoldsOffered, Opened: a.counts.HoldsOpened, StepEnds: recordedStepEnds(f), ExecPatchOrResume: a.counts.HoldsWithExecPatchOrResume, Resumed: a.counts.HoldsResumed, Passed: passed, Failed: failed}, nil
+	return model.HoldCounts{Offered: a.counts.HoldsOffered, Opened: a.counts.HoldsOpened, StepEnds: recordedStepEnds(f, receipts), ExecPatchOrResume: a.counts.HoldsWithExecPatchOrResume, Resumed: a.counts.HoldsResumed, Passed: passed, Failed: failed}, nil
 }
 
 // Keep the journal ending only when it describes the latest recorded hold.
 // A cycle of that generation can supply a result after the resume receipt.
-func recordedStepEnds(f AssistStatsRun) map[string]string {
+func recordedStepEnds(f AssistStatsRun, receipts holdEndReceipts) map[string]string {
 	latest := map[string]model.AssistCycle{}
 	for _, c := range f.Cycles {
 		latest[c.Step] = c
 	}
 	ends := map[string]string{}
+	for step, c := range latest {
+		ends[step] = receipts.outcome(c)
+	}
 	for _, end := range f.HoldEnds {
-		c, ok := latest[end.Step]
-		outcome := stepmodel.HoldEndOutcome(end.Outcome)
-		samePod := c.NodeID == end.NodeID && c.PodUID == end.PodUID
-		switch {
-		case !ok:
-		case samePod && c.Generation > end.Generation:
-			continue
-		case samePod && c.Generation == end.Generation:
-			outcome = cmp.Or(stepmodel.HoldEndOutcome(c.Outcome), outcome)
-		case !samePod && !end.At.After(c.StartedAt):
+		if end.RunID != f.Run.ID {
 			continue
 		}
-		if outcome != "" {
+		if c, ok := latest[end.Step]; ok && !holdEndAfterCycle(end, c) {
+			continue
+		}
+		if outcome := HoldEnding("", end.Outcome, false); outcome != "" {
 			ends[end.Step] = outcome
 		}
 	}
 	return ends
+}
+
+func holdEndAfterCycle(end model.HoldEnd, c model.AssistCycle) bool {
+	if c.NodeID == end.NodeID && c.PodUID == end.PodUID {
+		return end.Generation > c.Generation
+	}
+	return end.At.After(c.StartedAt)
 }

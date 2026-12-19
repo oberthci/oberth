@@ -8,7 +8,7 @@ No observer, form, retry advice or inspection reruns.
 A step that fails without a code fault should carry an Argo retryStrategy; a native retry keeps
 the run unassisted.
 
-open_by: unopened end; seconds_after_open: pickup budget. Read first_command.
+open_by: unopened end; seconds_after_open: time after opening. Read first_command.
 MCP Tasks: after_task.
 Holds carry current availability: actionable/detail/remedy; blocked holds may show.
 Page hold_ends by hold_end_cursor; hold_ends_unavailable means unknown.

@@ -69,6 +69,7 @@ func TestAssistStateMultipleCycles(t *testing.T) {
 			want = "resumed, passed"
 		}
 		assistState(t, f, want)
+		checkPublicCycleWord(t, f, generation, want)
 		checkListedEndWord(t, f, generation, want)
 		checkHoldEndEventWord(t, f, generation, want)
 	}
@@ -130,6 +131,15 @@ func TestAssistStateAbandonAndExpiry(t *testing.T) {
 	}
 }
 
+func TestClaimedExpiryCycleOutcome(t *testing.T) {
+	f, _, h := endingFixture(t)
+	if _, err := claimHold(t, f, holdWorker(), nil); err != nil {
+		t.Fatal(err)
+	}
+	endHoldAction(t, f, h, "expired")
+	checkPublicCycleWord(t, f, h.Generation, "expired")
+}
+
 func checkAssistEnding(t *testing.T, ending string, pickup bool) {
 	t.Helper()
 	f := heldFixture(t)
@@ -153,11 +163,7 @@ func checkAssistEnding(t *testing.T, ending string, pickup bool) {
 	case "failed":
 		f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepFailed}})
 	}
-	want := map[string]string{"abandon": "released", "expired": "expired"}[ending]
-	if ending == "expired" && !pickup {
-		want = "" // ReconcileHold alone sees cycles. ObserveHold records unopened expiry.
-	}
-	assistState(t, f, want)
+	assistState(t, f, expectedAssistEnding(ending, pickup))
 	r, err := f.store.Run(t.Context(), runID)
 	wantCount := int64(0)
 	if pickup {
@@ -165,6 +171,18 @@ func checkAssistEnding(t *testing.T, ending string, pickup bool) {
 	}
 	if err != nil || r.Origin.Assisted != pickup || r.Assistance.Count != wantCount {
 		t.Fatal("untouched ending invented assistance", r, err)
+	}
+}
+
+// ReconcileHold alone sees cycles. ObserveHold records unopened expiry.
+func expectedAssistEnding(ending string, opened bool) string {
+	switch {
+	case ending == "abandon":
+		return "released"
+	case ending == "expired" && opened:
+		return "expired"
+	default:
+		return ""
 	}
 }
 
@@ -287,6 +305,17 @@ func checkResolvedLogPickup(t *testing.T, name string) {
 	if out.Steps[0].AssistState != "" || out.Steps[1].AssistState != want {
 		t.Fatal("pickup did not match resolved selection", out.Steps)
 	}
+}
+
+func checkPublicCycleWord(t *testing.T, f *fixture, generation int64, want string) {
+	t.Helper()
+	view := readHoldRun(t, f)
+	for _, c := range view.AssistCycles {
+		if c.Generation == generation && c.Outcome == want {
+			return
+		}
+	}
+	t.Fatalf("cycle %d want %q: %+v", generation, want, view.AssistCycles)
 }
 
 func checkListedEndWord(t *testing.T, f *fixture, generation int64, want string) {

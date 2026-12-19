@@ -9,14 +9,18 @@ import (
 )
 
 func (f *Runs) HoldParticipants(_ context.Context, q stateport.HoldAction) ([]model.HoldParticipant, error) {
+	return memoryHoldParticipants(f.Audits(), q), nil
+}
+
+func memoryHoldParticipants(audits []model.AuditAction, q stateport.HoldAction) []model.HoldParticipant {
 	people := []model.HoldParticipant{}
-	for _, row := range f.Audits() {
+	for _, row := range audits {
 		a, ok := bannerAudit(row, q)
 		if ok && a.Participant != nil {
 			people = stateport.MergeHoldParticipant(people, *a.Participant, a.Cycle.Operation)
 		}
 	}
-	return people, nil
+	return people
 }
 
 func (f *Runs) TellHold(ctx context.Context, a stateport.Action, q stateport.HoldAction) error {

@@ -1,22 +1,13 @@
 package stateport
 
 import (
-	"cmp"
 	"github.com/oberthci/oberth/internal/model"
 	"time"
 )
 
 // ObserveHoldRecord consumes audits in journal order, within one native binding.
 func ObserveHoldRecord(record *model.HoldRecord, a HoldAudit, at time.Time, actor string) {
-	if !a.HeldSince.IsZero() && record.HeldSince.IsZero() {
-		record.HeldSince = a.HeldSince
-	}
-	if !a.OpenBy.IsZero() && record.OpenBy.IsZero() {
-		record.OpenBy = a.OpenBy
-	}
-	if a.TTLSeconds > 0 {
-		record.SecondsAfterOpen = a.TTLSeconds
-	}
+	observeHoldClock(record, a)
 	if a.RefusalReason != "" {
 		observeHoldRefusal(record, a, at, actor)
 		return
@@ -26,15 +17,29 @@ func ObserveHoldRecord(record *model.HoldRecord, a HoldAudit, at time.Time, acto
 	}
 	switch a.Cycle.Operation {
 	case "abandon":
-		if record.ReleaseReason == "" {
-			record.ReleaseReason = cmp.Or(a.Reason, a.Category)
+		if record.ReleaseCategory == "" && a.Category != "" {
+			record.ReleaseCategory, record.ReleaseReason = a.Category, a.Reason
 		}
+	case "abandon_ack":
+		record.ReleaseAcknowledged = true
 	case "exec":
 		record.ExecCount++
 	case "resume":
 		if record.ResumedAt == nil {
 			record.ResumedAt, record.ResumedBy = new(at), actor
 		}
+	}
+}
+
+func observeHoldClock(record *model.HoldRecord, a HoldAudit) {
+	if !a.HeldSince.IsZero() && record.HeldSince.IsZero() {
+		record.HeldSince = a.HeldSince
+	}
+	if !a.OpenBy.IsZero() && record.OpenBy.IsZero() {
+		record.OpenBy = a.OpenBy
+	}
+	if a.TTLSeconds > 0 {
+		record.SecondsAfterOpen = a.TTLSeconds
 	}
 }
 

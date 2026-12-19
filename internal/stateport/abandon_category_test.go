@@ -18,8 +18,13 @@ func TestAssistStatsAbandonCategoryCountsHoldsOnce(t *testing.T) {
 	later := first
 	later.Category = "infra"
 	later.ID, later.At = 2, first.At.Add(time.Minute)
-	// Repeated intents and the terminal cycle describe the same held generation.
-	f.Audits = []AssistStatsAudit{later, first, later}
+	// Repeated intents and the acknowledgement describe the same held generation.
+	ack := later
+	ack.Cycle = new(*later.Cycle)
+	ack.Cycle.Operation = "abandon_ack"
+	legacyAck := ack
+	legacyAck.NodeID, legacyAck.PodUID = "old", "old"
+	f.Audits = []AssistStatsAudit{later, first, ack, later, legacyAck}
 	f.Cycles = append(f.Cycles, model.AssistCycle{NodeID: "old", PodUID: "old", NativeUID: "native", Generation: 1, Outcome: "abandoned"})
 	got, repos := aggregateStats(t, []AssistStatsRun{f})
 	for _, counts := range []model.AssistStatsCounts{got, repos[0].AssistStatsCounts} {

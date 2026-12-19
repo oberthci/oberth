@@ -105,6 +105,7 @@ func statsFixture(t *testing.T) (*Store, stateport.Run) {
 			statsAudit(t, s, r, stateport.AssistStatsAudit{HoldAudit: stateport.HoldAudit{NodeID: v.step, PodUID: "pod-" + v.step, Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: r.Origin.NativeUID(), Generation: v.generation}}, At: now.Add(v.resumed)})
 		}
 	}
+	statsAudit(t, s, r, stateport.AssistStatsAudit{HoldAudit: stateport.HoldAudit{NodeID: "test", PodUID: "pod-test", Cycle: &stateport.AssistCycleChange{Operation: "abandon_ack", NativeUID: r.Origin.NativeUID(), Generation: 1}}, At: now.Add(-time.Minute)})
 	for range 2 {
 		statsAudit(t, s, r, stateport.AssistStatsAudit{HoldAudit: stateport.HoldAudit{NodeID: "build", PodUID: "pod-build", Cycle: &stateport.AssistCycleChange{Operation: "exec", NativeUID: r.Origin.NativeUID(), Generation: 1}}, At: now.Add(-79 * time.Minute)})
 	}
