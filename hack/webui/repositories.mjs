@@ -4,7 +4,7 @@ import {wholeDetailValue} from './issue-detail-whole.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
 
-// The repositories page: each row shows its last runs as bars, oldest left, in
+// The repositories page: each row shows its last runs on any branch or tag as bars, oldest left, in
 // the example's spelled order (p passed, f failed, r running, q queued, c
 // cancelled); every bar links to its run with status, ref and time as its title;
 // a repository without runs says so. One read serves every row, and each row
@@ -173,16 +173,18 @@ async function repositoryDefaultReasons(client) {
     repo.display_reason=${JSON.stringify(scenario==='default-unknown'?'default branch unknown':scenario==='default-idle'?'default branch idle 7d':'no default branch run')};
     repo.default_branch=${JSON.stringify(scenario==='default-unknown'?'':'refs/heads/main')};
     repo.branch_count=${scenario==='default-unknown'?'null':'2'};
-    repo.recent_runs=${scenario==='default-idle'?"[{...repo.recent_runs.at(-1),created_at:'2026-11-08T14:00:00Z'}]":'[]'};
+    repo.recent_runs=${scenario==='default-idle'?"[{...repo.recent_runs.at(-1),created_at:'2026-11-08T14:00:00Z'}]":scenario==='feature-only'?"['fix/1-a','tag v1','land/v2'].map((ref,i)=>({...repo.recent_runs[i],ref:ref.startsWith('tag ')?'refs/tags/'+ref.slice(4):'refs/heads/'+ref,created_at:new Date(Date.parse('2026-11-16T18:22:00Z')+i*3600000).toISOString()}))":'[]'};
     repo.latest_run=${scenario==='default-idle'?"{...repo.latest_run,created_at:'2026-11-08T14:00:00Z'}":'null'};
     page.repositories=[repo];return new Response(JSON.stringify(page));
    };`});
   try {
    await client.loaded('/repos?view=attention&upstreams=*','.repos a.row');
-   const row=await client.evaluate(`(()=>{const row=document.querySelector('.repos a.row');return {latest:row.querySelector('.latest').textContent.trim(),why:row.querySelector('.repo-why').textContent,bars:row.querySelectorAll('.bar').length,height:row.getBoundingClientRect().height,scroll:document.documentElement.scrollWidth};})()`);
+   const row=await client.evaluate(`(()=>{const row=document.querySelector('.repos a.row');return {latest:row.querySelector('.latest').textContent.trim(),why:row.querySelector('.repo-why').textContent,bars:row.querySelectorAll('.bar').length,refs:[...row.querySelectorAll('.bar')].map(bar=>bar.title.split(' · ')[1]),last:row.querySelector('.recent').title,height:row.getBoundingClientRect().height,scroll:document.documentElement.scrollWidth};})()`);
    const reason=scenario==='feature-only'?'no default branch run':scenario==='default-unknown'?'default branch unknown':'default branch idle 7d';
    check(row.why===reason&&(scenario==='default-idle'?row.latest==='passed':row.latest===reason),'repository default-branch reason is false '+JSON.stringify({scenario,row}));
-   check(row.bars===(scenario==='default-idle'?1:0)&&row.height<=44&&row.scroll<=width&&reason.length<=40,'default-branch reason lost history or whole words '+JSON.stringify({width,scenario,row}));
+   check(row.bars===(scenario==='default-idle'?1:scenario==='feature-only'?3:0)&&row.height<=44&&row.scroll<=width&&reason.length<=40,'default-branch reason lost history or whole words '+JSON.stringify({width,scenario,row}));
+   // Runs only on other branches and tags still fill the strip, oldest left, and its title names the newest.
+   check(scenario!=='feature-only'||JSON.stringify(row.refs)==='["fix/1-a","tag v1","land/v2"]'&&row.last==='last run on land/v2, just now','strip lost runs on other branches '+JSON.stringify({width,scenario,row}));
    results.push({width,scenario,...row});
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  }

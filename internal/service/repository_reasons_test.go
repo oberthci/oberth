@@ -21,7 +21,7 @@ func TestRepositoryReasonsWholeRESTAndMCP(t *testing.T) {
 	for _, tc := range []struct {
 		name, branch, want         string
 		status                     stepmodel.RunStatus
-		age                        time.Duration
+		age, other                 time.Duration
 		empty, unknown, unreadable bool
 	}{
 		{name: "no run", branch: "main", want: "no default branch run"},
@@ -32,6 +32,8 @@ func TestRepositoryReasonsWholeRESTAndMCP(t *testing.T) {
 		{name: "failed", branch: "main", status: stepmodel.RunFailed, want: "default branch failed"},
 		{name: "idle", branch: "main", status: stepmodel.RunPassed, age: 7 * 24 * time.Hour, want: "default branch idle 7d"},
 		{name: "recent", branch: "main", status: stepmodel.RunPassed, age: 7*24*time.Hour - time.Second},
+		{name: "idle but other branch ran", branch: "main", status: stepmodel.RunPassed, age: 7 * 24 * time.Hour, other: time.Hour},
+		{name: "idle and other branch idle", branch: "main", status: stepmodel.RunPassed, age: 8 * 24 * time.Hour, other: 7 * 24 * time.Hour, want: "default branch idle 7d"},
 		{name: "running", branch: "main", status: stepmodel.RunRunning},
 		{name: "unreadable mirror", branch: "main", status: stepmodel.RunPassed, unreadable: true},
 	} {
@@ -52,6 +54,9 @@ func TestRepositoryReasonsWholeRESTAndMCP(t *testing.T) {
 			}
 			if tc.status != "" {
 				f.store.native.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: runID, Repo: repository, Ref: ref, Status: tc.status, CreatedAt: at().Add(-tc.age)}})
+			}
+			if tc.other != 0 {
+				f.store.native.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: strings.Repeat("b", 32), Repo: repository, Ref: "refs/heads/fix/other", Status: stepmodel.RunFailed, CreatedAt: at().Add(-tc.other)}})
 			}
 			checkWholeRepositoryReasonTransports(t, f, tc.want)
 		})

@@ -124,6 +124,7 @@ function relativeAge(value, now = Date.now(), compact = false) {
  return new Date(value).toLocaleDateString("en-CA");
 }
 function fullTime(value) { return new Date(value).toString(); }
+function lastRun(ref, at, now = Date.now()) { return "last run on " + ref + ", " + relativeAge(at, now); }
 function fullTimes(value) {
  return [["Created", value.created_at], ["Started", value.started_at], ["Finished", value.finished_at]]
   .filter(([, at]) => at).map(([label, at]) => label + ": " + fullTime(at)).join("\n");
@@ -149,6 +150,7 @@ function refreshTimes() {
  const now = Date.now();
  document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
  document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
+ document.querySelectorAll(".recent[data-at]").forEach(node => { node.title = lastRun(node.dataset.ref, node.dataset.at, now); });
  fitStepClocks();
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }

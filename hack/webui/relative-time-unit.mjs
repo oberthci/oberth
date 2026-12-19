@@ -16,7 +16,7 @@ const h = (tag, attrs = {}, ...children) => ({tag, attrs, children: children.fla
  get textContent() {return this.children.map(node => typeof node === 'object' ? node.textContent : node).join('');},
  set textContent(value) {this.children = [value];},
  get dateTime() {return this.attrs.datetime;}, set title(value) {this.attrs.title = value;}});
-const box = {Date: ViewerDate, h, document: {querySelectorAll: selector => nodes.filter(node => selector === 'time[datetime]' ? node.tag === 'time' : selector === '[data-start]' ? node.dataset.start : false)},
+const box = {Date: ViewerDate, h, document: {querySelectorAll: selector => nodes.filter(node => selector === 'time[datetime]' ? node.tag === 'time' : selector === '[data-start]' ? node.dataset.start : selector === '.recent[data-at]' ? node.dataset.at : false)},
  setInterval: (fn, ms) => timers.push({fn, ms})};
 box.fitStepClocks=()=>{};box.statusGlossary={};box.statusInfo = () => null;box.tabGlossary = () => null;
 vm.createContext(box);
@@ -90,6 +90,19 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
  await t.test('recent-run bar hover', () => {
   const bar = box.recentRuns([run]).children[0];
   assert.equal(bar.attrs.title, 'passed · main · ' + new Date(at).toString());
+ });
+ // Runs move a promoted default branch only on other branches and tags: the
+ // strip names the newest run's branch and age, never an idle default branch.
+ await t.test('recent-run strip names its newest run', () => {
+  const strip = box.recentRuns([run, {...run, id: 'fix-run', ref: 'fix/2-b', status: 'failed', created_at: new Date(now - 2 * 3600000).toISOString()}]);
+  assert.equal(strip.attrs.title, 'last run on fix/2-b, 2h 0m ago');
+  assert.equal(strip.children.length, 2);
+  assert.equal(box.recentRuns([]).attrs.title, undefined);
+  strip.dataset = {ref: strip.attrs['data-ref'], at: strip.attrs['data-at']};
+  nodes.push(strip);
+  const originalNow = ViewerDate.now;
+  try {ViewerDate.now = () => now + 3600000; timers[0].fn();} finally {ViewerDate.now = originalNow; nodes.pop();}
+  assert.equal(strip.attrs.title, 'last run on fix/2-b, 3h 0m ago');
  });
  // Compact activity cells keep the short age and full viewer-local time.
  const updated = box.touched(issue, now);

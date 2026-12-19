@@ -32,7 +32,7 @@ func TestRepoListReadsEveryStripInOneStoreCall(t *testing.T) {
 		strips[r.Repo] = r.RecentRuns
 	}
 	checkStrip(t, strips[repository], widget[3:])
-	if one := strips[names[1]]; len(one) != 0 {
+	if one := strips[names[1]]; len(one) != 1 || one[0].Ref != "refs/heads/fix" || one[0].Status != stepmodel.RunFailed {
 		t.Fatal("single run strip wrong", one)
 	}
 	if _, listed := strips[hiddenRepository]; listed || strips[names[2]] == nil || len(strips[names[2]]) != 0 {
@@ -59,13 +59,14 @@ func repoJSON(t *testing.T, page apicontract.RepoPage, name string) string {
 	return ""
 }
 
-// TestRepoListStripOnlyWhenAsked: a plain repository list reads no strip, and
-// an unscoped caller sees the strip of a repository the worker cannot see.
+// TestRepoListStripOnlyWhenAsked: a plain repository list reads only each
+// repository's newest run, for its idle reason, in one store call and sends no
+// strip; an unscoped caller sees the strip of a repository the worker cannot see.
 func TestRepoListStripOnlyWhenAsked(t *testing.T) {
 	f := setup(t)
 	seedStrips(f)
-	if page := listRepos(t, f, workerCaller(), false); f.store.Calls()["RecentRuns"] != 0 || strings.Contains(repoJSON(t, page, repository), "recent_runs") {
-		t.Fatal("strip read or sent although not asked for", f.store.Calls(), page.Repositories[0])
+	if page := listRepos(t, f, workerCaller(), false); f.store.Calls()["RecentRuns"] != 1 || strings.Contains(repoJSON(t, page, repository), "recent_runs") {
+		t.Fatal("strip read more than once or sent although not asked for", f.store.Calls(), page.Repositories[0])
 	}
 	seen := 0
 	for _, r := range listRepos(t, f, apicontract.Caller{Actor: admin()}, true).Repositories {
@@ -81,15 +82,15 @@ func TestRepoListStripOnlyWhenAsked(t *testing.T) {
 	}
 }
 
-// seedStrips registers twelve visible repositories and one the worker cannot
+// seedStrips registers a hundred visible repositories and one the worker cannot
 // see; the widget repository gets three runs more than a strip holds.
 func seedStrips(f *fixture) ([]string, []stateport.RunMark) {
 	names := []string{repository}
-	for i := range 11 {
+	for i := range 99 {
 		names = append(names, fmt.Sprintf("origin/team/repo%02d", i))
 		f.store.native.SeedRepository(stateport.Repository{ID: int64(i + 2), Upstream: "origin", Name: fmt.Sprintf("repo%02d", i), Canonical: names[i+1]})
 	}
-	f.store.native.SeedRepository(stateport.Repository{ID: 99, Upstream: "hidden", Name: "secret", Canonical: hiddenRepository})
+	f.store.native.SeedRepository(stateport.Repository{ID: 999, Upstream: "hidden", Name: "secret", Canonical: hiddenRepository})
 	statuses := []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunRunning, stepmodel.RunQueued, stepmodel.RunCancelled}
 	var widget []stateport.RunMark
 	for i := range stateport.RecentRunLimit + 3 {
@@ -142,8 +143,33 @@ func TestRepoLatestRunUsesDefaultBranchAndKeepsAllRefBars(t *testing.T) {
 	if repo.LatestRun == nil || repo.LatestRun.Ref != repo.DefaultBranch || repo.LatestRun.Status != stepmodel.RunPassed {
 		t.Fatalf("feature failure changed default-branch health: %+v", repo.LatestRun)
 	}
-	if len(repo.RecentRuns) != 1 || repo.RecentRuns[0].ID != repo.LatestRun.ID || repo.RecentRuns[0].Status != stepmodel.RunPassed {
-		t.Fatal("default-branch bars disagree with latest", repo.RecentRuns)
+	if len(repo.RecentRuns) != 2 || repo.RecentRuns[0].ID != repo.LatestRun.ID || repo.RecentRuns[1].Ref != "refs/heads/feature" || repo.RecentRuns[1].Status != stepmodel.RunFailed {
+		t.Fatal("all-ref bars lost", repo.RecentRuns)
+	}
+}
+
+// TestRepoStripShowsRunsOnNonDefaultBranches: a repository whose default branch
+// moves by promotion has runs only on other branches and tags. Its strip shows
+// them all, oldest first with their own status and ref, and its reason never
+// calls it idle while they run.
+func TestRepoStripShowsRunsOnNonDefaultBranches(t *testing.T) {
+	f := setup(t)
+	f.git.Refs = []gitport.Ref{{Name: "refs/heads/main"}, {Name: "refs/heads/fix/1-a"}}
+	want := []stateport.RunMark{
+		{ID: fmt.Sprintf("%032x", 1), Ref: "refs/heads/fix/1-a", Status: stepmodel.RunPassed, CreatedAt: at().Add(-3 * time.Hour)},
+		{ID: fmt.Sprintf("%032x", 2), Ref: "refs/tags/v1.0.0", Status: stepmodel.RunFailed, CreatedAt: at().Add(-2 * time.Hour)},
+		{ID: fmt.Sprintf("%032x", 3), Ref: "refs/heads/land/v1", Status: stepmodel.RunRunning, CreatedAt: at().Add(-time.Hour)},
+	}
+	for _, m := range want {
+		f.store.native.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: m.ID, Repo: repository, Ref: m.Ref, Status: m.Status, CreatedAt: m.CreatedAt}})
+	}
+	repo := listRepos(t, f, workerCaller(), true).Repositories[0]
+	if repo.DefaultBranch != "refs/heads/main" || repo.LatestRun != nil {
+		t.Fatalf("fixture default branch has a run: %+v", repo)
+	}
+	checkStrip(t, repo.RecentRuns, want)
+	if repo.DisplayReason != "no default branch run" {
+		t.Fatal("reason changed", repo.DisplayReason)
 	}
 }
 
@@ -164,7 +190,7 @@ func TestRepoDefaultBranchMissingRunFacts(t *testing.T) {
 			}
 			f.store.native.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: fmt.Sprintf("%032x", 1), Repo: repository, Ref: ref, Status: stepmodel.RunPassed, CreatedAt: at()}})
 			repo := listRepos(t, f, workerCaller(), true).Repositories[0]
-			if repo.LatestRun != nil || len(repo.RecentRuns) != 0 || (repo.DefaultBranch == "") != unknown {
+			if repo.LatestRun != nil || len(repo.RecentRuns) != 1 || repo.RecentRuns[0].Ref != ref || (repo.DefaultBranch == "") != unknown {
 				t.Fatalf("default selection must distinguish unknown from no default run: %+v", repo)
 			}
 		})
@@ -172,8 +198,9 @@ func TestRepoDefaultBranchMissingRunFacts(t *testing.T) {
 }
 
 // A run may finish between the latest-cell and strip reads; both displays use
-// the same already selected snapshot for that run.
-func TestRepoLastBarKeepsLatestSnapshotWhenRunFinishes(t *testing.T) {
+// the same already selected snapshot for that run, wherever its bar is: here a
+// newer run on another branch holds the last bar and keeps its own state.
+func TestRepoLatestBarKeepsLatestSnapshotWhenRunFinishes(t *testing.T) {
 	f := setup(t)
 	r := f.seed(stepmodel.RunRunning)
 	r.Ref = "refs/heads/main"
@@ -182,14 +209,44 @@ func TestRepoLastBarKeepsLatestSnapshotWhenRunFinishes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	other := stateport.Run{RunSummary: stepmodel.RunSummary{ID: strings.Repeat("f", 32), Repo: repository, Ref: "refs/heads/feature", Status: stepmodel.RunFailed, CreatedAt: at().Add(time.Minute)}}
+	f.store.native.SeedRun(other)
 	f.store.RunStore = finishingRecentStore{RunStore: f.store.native, finish: func() {
 		r.Status = stepmodel.RunPassed
 		f.store.native.SeedRun(r)
 	}}
 	repo := listRepos(t, f, workerCaller(), true).Repositories[0]
-	if repo.LatestRun == nil || len(repo.RecentRuns) != 1 || repo.RecentRuns[0].ID != repo.LatestRun.ID || repo.RecentRuns[0].Status != repo.LatestRun.Status {
-		t.Fatalf("latest cell and final bar use different snapshots: %+v %+v", repo.LatestRun, repo.RecentRuns)
+	if repo.LatestRun == nil || len(repo.RecentRuns) != 2 || repo.RecentRuns[0].ID != repo.LatestRun.ID || repo.RecentRuns[0].Status != repo.LatestRun.Status {
+		t.Fatalf("latest cell and its bar use different snapshots: %+v %+v", repo.LatestRun, repo.RecentRuns)
 	}
+	if last := repo.RecentRuns[1]; last.ID != other.ID || last.Status != stepmodel.RunFailed {
+		t.Fatalf("the newest bar took the latest-cell snapshot: %+v", last)
+	}
+}
+
+// TestRepoListPlainReadsNewestRunOnly: a list that sends no strip reads one
+// run per repository, the newest, so it costs about what it did before the
+// idle reason looked past the default branch.
+func TestRepoListPlainReadsNewestRunOnly(t *testing.T) {
+	f := setup(t)
+	seedStrips(f)
+	var limits []int
+	f.store.RunStore = limitRecentStore{RunStore: f.store.native, limits: &limits}
+	listRepos(t, f, workerCaller(), false)
+	listRepos(t, f, workerCaller(), true)
+	if len(limits) != 2 || limits[0] != 1 || limits[1] != stateport.RecentRunLimit {
+		t.Fatal("strip read limits", limits)
+	}
+}
+
+type limitRecentStore struct {
+	service.RunStore
+	limits *[]int
+}
+
+func (s limitRecentStore) RecentRuns(ctx context.Context, scope []string, limit int) (map[string][]stateport.RunMark, error) {
+	*s.limits = append(*s.limits, limit)
+	return s.RunStore.RecentRuns(ctx, scope, limit)
 }
 
 type finishingRecentStore struct {
@@ -197,7 +254,7 @@ type finishingRecentStore struct {
 	finish func()
 }
 
-func (s finishingRecentStore) RecentRuns(ctx context.Context, scope map[string]stateport.RunHistory) (map[string][]stateport.RunMark, error) {
+func (s finishingRecentStore) RecentRuns(ctx context.Context, scope []string, limit int) (map[string][]stateport.RunMark, error) {
 	s.finish()
-	return s.RunStore.RecentRuns(ctx, scope)
+	return s.RunStore.RecentRuns(ctx, scope, limit)
 }

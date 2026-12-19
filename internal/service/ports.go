@@ -45,7 +45,7 @@ type RunStore interface {
 	RunByCommit(context.Context, []string, string) (stateport.Run, error)
 	RunByRef(context.Context, []string, string) (stateport.Run, error)
 	Runs(context.Context, stateport.RunFilter) ([]stateport.Run, error)
-	RecentRuns(context.Context, map[string]stateport.RunHistory) (map[string][]stateport.RunMark, error)
+	RecentRuns(context.Context, []string, int) (map[string][]stateport.RunMark, error)
 	Nodes(context.Context, string) ([]stateport.Node, error)
 	Steps(context.Context, string) ([]stepmodel.RunStep, error)
 	Finish(context.Context, stateport.Action, stateport.RunUpdate) error
