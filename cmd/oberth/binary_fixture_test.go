@@ -55,6 +55,11 @@ func buildCommandFixture() {
 	if cliBinary.err != nil {
 		return
 	}
+	var probe sync.WaitGroup
+	defer probe.Wait()
+	if whoamiProbeSelected() {
+		probe.Go(func() { buildWhoamiProbe(cliBinary.directory) })
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	cliBinary.path, cliBinary.err = verifytest.Product(ctx, filepath.Join("..", ".."), cliBinary.directory)

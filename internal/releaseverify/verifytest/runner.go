@@ -44,7 +44,7 @@ func WithKey(m interface{ Run() int }) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	err = runFixture(ctx, key)
+	err = runFixture(ctx)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		return exit.ExitCode()
