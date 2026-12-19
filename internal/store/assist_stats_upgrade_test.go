@@ -21,6 +21,11 @@ func TestAssistStatsPreviousReleaseHoldEnd(t *testing.T) {
 	requireOK(t, err)
 	tx, err := s.writer.BeginTx(t.Context(), nil)
 	requireOK(t, err)
+	// This fixture starts on the current layout. Schema 28 predates the
+	// run-list projection, which the upgrade will rebuild from these payloads.
+	_, err = tx.ExecContext(t.Context(), `DROP TRIGGER payload_list_ref_insert; DROP TABLE payload_list_refs;`)
+	requireOK(t, err)
+	requireOK(t, checkLayout(t.Context(), tx, baseline28))
 	requireOK(t, advanceSchema(t.Context(), tx, 28))
 	requireOK(t, tx.Commit())
 	requireOK(t, s.Close())
