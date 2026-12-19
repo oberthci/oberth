@@ -448,6 +448,36 @@ class PayloadRetentionDocumentation(unittest.TestCase):
                 self.assertIn(phrase, text)
 
 
+MARKDOWN_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)|^\s*\[[^\]]+\]:\s*<?([^\s>]+)", re.M)
+
+
+def links_leaving(folder):
+    """List relative Markdown links that point outside the installed folder."""
+    found = []
+    for path in sorted(folder.rglob("*.md")):
+        for match in MARKDOWN_LINK.finditer(path.read_text()):
+            target = (match[1] or match[2]).split("#", 1)[0]
+            if not target or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target):
+                continue
+            if not (path.parent / target).resolve().is_relative_to(folder.resolve()):
+                found.append(f"{path.relative_to(folder)}: {target}")
+    return found
+
+
+class AgentPluginLinks(unittest.TestCase):
+    def test_plugin_links_stay_inside_the_installed_folder(self):
+        self.assertEqual(links_leaving(ROOT / "agent"), [], "agent/ is installed alone")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "agent"
+            (folder / "skills").mkdir(parents=True)
+            (folder / "README.md").write_text("[x](skills/a.md)\n")
+            (folder / "skills/a.md").write_text(
+                "[in](../README.md#top) [web](https://example.com/a.md) [here](#a)\n"
+                "[out](../../docs/x.md) [root](/docs/y.md)\n[ref]: ../../z.md\n")
+            self.assertEqual(links_leaving(folder), [
+                "skills/a.md: ../../docs/x.md", "skills/a.md: /docs/y.md", "skills/a.md: ../../z.md"])
+
+
 class DocumentationCommands(unittest.TestCase):
     maxDiff = None
 
