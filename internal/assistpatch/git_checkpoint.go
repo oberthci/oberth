@@ -203,13 +203,13 @@ func unpackGitCheckpoint(ctx context.Context, tr *tar.Reader, dir string) error 
 		if err != nil || ctx.Err() != nil || !filepath.IsLocal(h.Name) {
 			return Unavailable()
 		}
-		p, mode := filepath.Join(dir, h.Name), h.FileInfo().Mode()
+		p := filepath.Join(dir, h.Name)
 		if h.Typeflag == tar.TypeDir {
 			if err := os.Mkdir(p, 0700); err != nil {
 				return err
 			}
-			dirs = append(dirs, directory{p, mode})
-		} else if err := restoreGitCheckpointFile(ctx, tr, p, mode, h); err != nil {
+			dirs = append(dirs, directory{p, h.FileInfo().Mode()})
+		} else if err := restoreGitCheckpointFile(ctx, tr, p, h); err != nil {
 			return err
 		}
 	}
@@ -221,13 +221,13 @@ func unpackGitCheckpoint(ctx context.Context, tr *tar.Reader, dir string) error 
 	return nil
 }
 
-func restoreGitCheckpointFile(ctx context.Context, tr *tar.Reader, p string, mode fs.FileMode, h *tar.Header) error {
+func restoreGitCheckpointFile(ctx context.Context, tr *tar.Reader, p string, h *tar.Header) error {
 	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
 	_, writeErr := io.Copy(f, &contextReader{ctx: ctx, r: tr})
-	chmodErr := f.Chmod(mode)
+	chmodErr := f.Chmod(h.FileInfo().Mode())
 	closeErr := f.Close()
 	if writeErr != nil || chmodErr != nil || closeErr != nil {
 		return Unavailable()
