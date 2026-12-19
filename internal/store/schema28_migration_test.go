@@ -101,7 +101,7 @@ func TestMilestoneMigrationNamesInvalidLink(t *testing.T) {
 				t.Fatal("invalid link migrated")
 			}
 			p := publicerr.Classify(err)
-			if p.Code() != publicerr.InvalidInput || !strings.Contains(p.Reason(), "Issue #93") || !strings.Contains(p.Detail, fmt.Sprint(link)) || !strings.Contains(p.Remedy(), "milestone link") {
+			if p.Code() != publicerr.InvalidInput || !strings.Contains(p.Reason(), "Issue #93") || !strings.Contains(p.Detail, fmt.Sprint(link)) || p.Remedy() != "Open the database with the previous release, clear or correct the milestone of issue #93, then upgrade." {
 				t.Fatal("migration refusal lost issue/link/remedy", p)
 			}
 			// A refusal leaves the released database usable for repair.

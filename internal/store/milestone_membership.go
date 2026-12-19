@@ -30,7 +30,8 @@ func migrateMilestoneMembership(ctx context.Context, tx *sql.Tx) error {
  AND (m.id IS NULL OR m.id=i.id OR m.id<=0)
  ORDER BY i.id LIMIT 1`).Scan(&issue, &link)
 	if err == nil {
-		problem := publicerr.New(publicerr.InvalidInput, fmt.Sprintf("Issue #%d: bad link.", issue), "Repair the milestone link in the source backup, then retry the upgrade.", nil)
+		remedy := fmt.Sprintf("Open the database with the previous release, clear or correct the milestone of issue #%d, then upgrade.", issue)
+		problem := publicerr.New(publicerr.InvalidInput, fmt.Sprintf("Issue #%d: bad link.", issue), remedy, nil)
 		problem.Detail = "Milestone link: " + link
 		return problem
 	}
