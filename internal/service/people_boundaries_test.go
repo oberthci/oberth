@@ -246,7 +246,7 @@ func TestIssueMutationBodyBoundaries(t *testing.T) {
 			t.Fatal("update complete issue N/N+1", extra, e)
 		}
 	}
-	body := strings.Repeat("b", capacity-1-len(`\n\n[worker@]\n`))
+	body := strings.Repeat("b", capacity-1-len(`\n\n[worker]\n`))
 	update, e := p.f.s.PrepareIssueUpdate(ctx, workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Body: &body})
 	if _, e = execute(ctx, update, e); e != nil {
 		t.Fatal(e)

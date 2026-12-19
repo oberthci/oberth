@@ -102,11 +102,24 @@ Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep cl
 Review/waiting/close, release, deletion/merge ends claims. New work after an end gets a new claim.
 Only proven `fix/` branch merges whose leading IDs name the issue end claims; slug optional.
 Idle bridges end after 1h; EOF/INT/TERM/HUP sends best-effort close. Generations survive restart.
-Live leases fence status/close/delete to holders; admins need reasons. Appends label authors.
+Live leases fence status/close/delete to holders; admins need reasons.
+`issue append` heads each note with `[agent]` when a label is supplied and `[identity]` otherwise.
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
 Receipts name claim/refusal; issue answers warn at ≤15m or ended. `issue.leased`/`issue.released`:
 leases; `issue.updated`: edits. Ended claims are Idle; untouched work stays Backlog.
 `oberth issue list --working` / `issue_list {"working":true}`: agent/host, run/state/time left.
+## Legacy issue note headers
+An administrator with filesystem access can remove old note hosts from the database while the server is stopped.
+Back up the database, then preview the candidate issue IDs and one-based body line numbers.
+
+```bash
+oberth issue migrate-notes --database /data/oberth.db --dry-run
+oberth issue migrate-notes --database /data/oberth.db --apply
+```
+
+Run the second command after reviewing the preview. The legacy format stored notes as plain text,
+so an authored line with the same shape can appear in the preview. Registered identities containing
+`@` are preserved as labels. The command rewrites matching body lines and advances those issues' revisions.
 ## Grants and secrets
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.

@@ -15,6 +15,9 @@ func (a application) entry(ctx context.Context, args []string) (int, bool) {
 	if len(args) > 0 && args[0] == "restore-database" {
 		return a.restoreDatabase(ctx, args[1:]), true
 	}
+	if helpPrefix(args, issueNoteMigration) {
+		return a.migrateIssueNotes(ctx, args[2:]), true
+	}
 
 	if code, ok := a.versionEntry(args); ok {
 		return code, true

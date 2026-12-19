@@ -9,7 +9,7 @@ import (
 )
 
 func (a application) bespokeHelp(words []string) (int, bool) {
-	if len(words) == 1 && words[0] == "tool" {
+	if slices.Equal(words, []string{"tool"}) {
 		return a.nativeHelp(nativeHelpRequest{"tool <name> [JSON|-]", commandCatalogue()["tool"].Summary, flag.NewFlagSet("tool", flag.ContinueOnError), true}), true
 	}
 	if slices.Equal(words, []string{"tool", "list"}) {
@@ -31,6 +31,10 @@ func (a application) bespokeHelp(words []string) (int, bool) {
 		var destination string
 		flags := restoreDatabaseFlags(&destination, &stateport.Options{})
 		return a.nativeHelp(nativeHelpRequest{flags.Name() + " [flags]", commandCatalogue()[flags.Name()].Summary, flags, false}), true
+	}
+	if helpPrefix(words, issueNoteMigration) {
+		flags := issueNoteMigrationFlags(&issueNoteMigrationOptions{})
+		return a.nativeHelp(nativeHelpRequest{issueNoteMigration + " --database <path> [--dry-run|--apply]", commandCatalogue()[issueNoteMigration].Summary, flags, false}), true
 	}
 	if helpPrefix(words, "version") {
 		name := "version"
