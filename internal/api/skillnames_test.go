@@ -79,7 +79,8 @@ func TestSkillFollowsNextActionAndRunConsent(t *testing.T) {
 			t.Errorf("contradictory guidance: %s", obsolete)
 		}
 	}
-	requireGuidance(t, repair, "Reuse the assisted push consent for exec and resume in this run")
+	requireGuidance(t, repair, "Reuse the assisted push consent for exec and resume in this run",
+		"Git status, diff, log and show are allowed.", "Commit outside the hold.")
 	if strings.Contains(repair, "With consent:") {
 		t.Error("live repair still asks per operation")
 	}

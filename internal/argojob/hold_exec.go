@@ -105,6 +105,9 @@ func (e *Executor) HoldExec(ctx context.Context, r HoldExecRequest) (ExecResult,
 	if err := e.checkHoldExec(ctx, r); err != nil {
 		return ExecResult{}, err
 	}
+	if !allowsHoldGit(r.Command) {
+		return ExecResult{}, publicerr.New(publicerr.InvalidTransition, "Git writes are disabled in holds", "Edit files here and commit outside the hold.", nil)
+	}
 	if err := e.checkHoldExecInput(ctx, r); err != nil {
 		return ExecResult{}, err
 	}

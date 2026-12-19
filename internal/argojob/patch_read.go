@@ -86,8 +86,8 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 	if err = e.restorePatch(ctx, p.binding, p.run, s); err != nil {
 		return assistpatch.State{}, err
 	}
-	var capture assistpatch.Capture
-	if err = e.patchRPC(ctx, h, "preview", &capture); err != nil {
+	capture, err := e.readHoldPreview(ctx, h)
+	if err != nil {
 		return assistpatch.State{}, err
 	}
 	cycle, err := e.config.Runs.OpenAssistCycle(ctx, p.run.ID, h.NodeID)
@@ -103,6 +103,15 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 		e.recordPatchExport(ctx, &next, patchExportCapture{run: p.run, request: HoldResumeRequest{Binding: p.binding, Hold: h}, before: *s, capture: capture})
 	}
 	return next, err
+}
+
+func (e *Executor) readHoldPreview(ctx context.Context, h model.LiveHold) (assistpatch.Capture, error) {
+	var capture assistpatch.Capture
+	err := e.patchRPC(ctx, h, "preview", &capture)
+	if holdRefusal(err) && publicerr.Classify(err).Reason() != assistpatch.UnavailableReason {
+		err = &stateport.HoldRefusalError{Hold: h, Err: err}
+	}
+	return capture, err
 }
 
 func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.LiveHold, error) {

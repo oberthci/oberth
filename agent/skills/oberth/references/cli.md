@@ -33,29 +33,27 @@ Never print secrets, credential files or the environment during assistance; acce
 Resume saved command:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
 Repeat: read a fresh hold list for pod_uid/hold_generation.
-Failure reholds in the same run and Pod.
+Failure reholds the same run and Pod.
+Git writes are refused. Status, diff, log and show are allowed.
 Never commit or push between live fixes.
 Capture/resume stop held-container processes, including exec, restore the delivered
 git index and remove stale .git/index.lock. Other .git changes refuse resume.
 Check exit_code: exit 1 means failed/refused inspection; lost exec replies are unknown.
 A zero inspection exit never resumes the original command or proves its fix.
-Missing exits: unknown.
 Do not abandon before resuming.
 Release never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
 Holds use Pod/run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds); default offers use
 assist.default_ttl_seconds (shipped as 1800 seconds). remaining_seconds is remaining time;
-seconds_after_open is configured. Read expiry.
+Read expiry; seconds_after_open is set.
 Running/pending siblings permit resume; old checkouts do not validate the final patch.
 Both offers pause idle TTL for siblings, capped at four hours from first failure.
 Under 60s left skips the offer. Resume needs command duration plus 1s.
-Lists cap remaining time by the earliest native deadline; short budgets refuse:
-"native deadline too soon". Accepted reruns finish under native deadlines; failures after expiry
-end assistance.
+Lists cap time by the earliest native deadline. Short holds refuse "native deadline too soon".
+Reruns honor native deadlines. Failures after expiry end assistance.
 Exec ignores sibling receipt lag; bounded status reads.
-Wait for native receipts before resume. Resume explicitly; fixes/restarts never renew TTL or the
-cap.
+Wait for native receipts before resume. Resume explicitly. Fixes/restarts keep the TTL and cap.
 Resolve uncertain resume by generation and receipt.
 
 At the last hold before final resume, keep the complete combined patch inline:
