@@ -57,7 +57,7 @@ func renderRepositoryRuns(out io.Writer, path, key string, value any) (bool, err
 	return false, nil
 }
 
-// recentLetters spells runs as the web page colours them: P passed, F failed,
+// recentLetters spells runs in one line: P passed, F failed,
 // R queued or running, - cancelled or any other status; a pass that is not
 // evidence (its mark carries a reason) is -, never P.
 func recentLetters(runs []any) string {

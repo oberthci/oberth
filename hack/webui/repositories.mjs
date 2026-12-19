@@ -13,7 +13,7 @@ import {check,deadline} from './cdp.mjs';
 // latest-run cell's title; the cell keeps the status word.
 const spelled={'origin/team/api':'pfpppcfppppfrppppqfp','origin/team/web':'ppapa','mirror/tools/cli':''};
 const why={'origin/team/api':'','origin/team/web':'','mirror/tools/cli':'no branches synced'};
-const colour={p:'passed',a:'other',f:'failed',r:'running',q:'running',c:'other'};
+const colour={p:'passed',a:'other',f:'failed',r:'running',q:'other',c:'other'};
 
 export async function repositories(client){
  const results=[{history:await repoBars(client)},{longReasons:await repositoryLongReasons(client)}];
@@ -58,6 +58,7 @@ export async function repositories(client){
  const looks=[];
  for(const palette of ['light','dark']){
   const bars=await barLooks(client,palette);looks.push({palette,bars});
+  check(bars.every(bar=>bar.matches),'history and run list disagree on status colour '+JSON.stringify({palette,bars}));
   check(new Set(bars.map(bar=>bar.fill)).size===4&&bars.every(bar=>bar.fill!=='rgba(0, 0, 0, 0)'),'bar colours not four visible fills '+JSON.stringify({palette,bars}));
  }
  // A pass that is not evidence is drawn as a cancelled run (other), never as a pass or a failure,
@@ -120,7 +121,13 @@ export async function repositories(client){
 async function barLooks(client,theme){
  await client.loaded('/repos?view=all','.repos .bar');
  return client.evaluate(`(()=>{document.documentElement.dataset.theme=${JSON.stringify(theme)};
-  const looks=['passed','failed','running','other'].map(kind=>{const style=getComputedStyle(document.querySelector('.repos .bar.'+kind));return {kind,fill:style.backgroundColor,edge:style.borderTopStyle+' '+style.borderTopColor};});
+  const looks=['passed','failed','running','queued','cancelled'].map(status=>{
+   const bar=document.querySelector('.repos .bar[title^="'+status+' · "]'),style=getComputedStyle(bar);
+   const pill=state(status);main.append(pill);
+   const matches=style.color===getComputedStyle(pill).color;
+   pill.remove();
+   return {kind:bar.classList[1],fill:style.backgroundColor,edge:style.borderTopStyle+' '+style.borderTopColor,matches};
+  });
   document.documentElement.dataset.theme='light';return looks;})()`);
 }
 

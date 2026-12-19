@@ -106,13 +106,13 @@ function repoRow(repo, why = "", label = repo.repo) {
   cells.slice(0, 4), recentRuns(repo.recent_runs || []), h("span", {id: cellID(4), "aria-label": why === identity?.display_reason ? key : null, class: "repo-why running" + (why === identity?.display_reason ? " key-reason" : ""), title: why === identity?.display_reason ? key : why}, why));
 }
 // A repository's last runs on any branch or tag as bars, oldest left: green passed,
-// red failed, yellow queued or running, grey cancelled or a pass that is not
+// red failed, yellow running, grey queued, cancelled or a pass that is not
 // evidence (its reason ends the title). Each bar opens its run and names it in its
 // title; the strip's own title names the newest run's branch or tag and its age.
 // The bars sit inside the row's link, which stays the one stop for the
 // keyboard and for assistive technology: the strip is hidden from the tree, the
 // row's name leaves it out, and the bars take no tab stops.
-const barColours = {passed: "passed", failed: "failed", queued: "running", running: "running"};
+const barColours = {passed: "passed", failed: "failed", running: "running"};
 function recentRuns(runs) {
  const last = runs.at(-1), newest = last ? {"data-ref": refName(last.ref), "data-at": last.created_at, title: lastRun(refName(last.ref), last.created_at)} : {};
  return h("span", {class: "recent", "aria-hidden": "true", ...newest}, runs.map(run => {
