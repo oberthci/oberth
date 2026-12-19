@@ -25,6 +25,7 @@ const selections={
  'held-log':['heldLog'],
  'hold-release':['holdRelease'],
  'hold-stats':['holdStats'],
+ 'initial-timeout':['initialTimeout'],
  'issue-all':['issueAll'],
  'issue-priority':['issuePriority'],
  'issue-followup':['issueFollowup'],
@@ -124,6 +125,7 @@ const full=[
  'panelState',
  'waitingLog',
  'waitingPace',
+ 'initialTimeout',
  'liveness',
  'runRows',
  'behavior',
@@ -137,7 +139,7 @@ const full=[
  'busy',
 ];
 const behavior=full.filter(name=>!['statusSettings','runHeader','parallel','captures','repositories','busy'].includes(name));
-const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','busy']);
+const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','initialTimeout','busy']);
 
 async function run(args=[],text=source,{fail,beforeTask,workers=2,failLaunch,failWrite,files=new Map()}={}) {
  const calls=[],events=[],errors=[],writes=[],logs=[],owned=new Set(),active=new Set(),scopes=new AsyncLocalStorage();let maximum=0;
@@ -176,7 +178,7 @@ test('full, behavior-only and empty selection retain all checks and artifacts',a
  }
 });
 // Frozen v0.30.49 scheduling contract, independent of the queue implementation.
-const releasedAuxiliary=new Set(['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease','heldLog','logPane','progress','panelState','waitingLog','waitingPace']);
+const releasedAuxiliary=new Set(['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease','heldLog','logPane','progress','panelState','waitingLog','waitingPace','initialTimeout']);
 test('quota shards retain the released shared main client and auxiliary order',async()=>{
  for(const part of [0,1]) {
   const seen=new Map(),finished=new Set();

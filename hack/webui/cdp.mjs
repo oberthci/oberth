@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdir} from 'node:fs/promises';
 import {once} from 'node:events';
+import {availableParallelism,loadavg} from 'node:os';
 import {writeFileSync} from 'node:fs';
 
 export const check = (condition, message) => assert.ok(condition, message);
@@ -51,6 +52,25 @@ export async function closeBrowser(browser, exited) {
   // The disposable test browser may ignore graceful shutdown; observe forced exit.
   check((signal===null&&(code===0||code===137))||(code===null&&signal==='SIGKILL'),'browser exited during shutdown: '+(signal||code));
  });
+}
+
+async function loadFailure(evaluate,events,selector,phase,started,loopStart) {
+ const elapsedMS=Math.round(performance.now()-started);
+ const host={load:loadavg(),cpus:availableParallelism(),eventLoop:performance.eventLoopUtilization(loopStart)};
+ const pending=new Map();
+ for(const {method,params} of events) {
+  if(method==='Network.requestWillBeSent'&&['Document','Fetch','XHR'].includes(params.type)) {
+   pending.set(params.requestId,new URL(params.request.url).pathname);
+  } else if(method==='Network.loadingFinished'||method==='Network.loadingFailed')pending.delete(params.requestId);
+ }
+ const page=await deadline('collect page load diagnostics',()=>evaluate(`({
+  ready:document.readyState, matched:!!document.querySelector(${JSON.stringify(selector)}),
+  notice:document.querySelector('#notice')?.textContent.slice(0,500),
+  main:document.querySelector('main')?.textContent.slice(0,500),
+  signin:document.querySelector('#signin')?.checkVisibility(),
+  now:performance.now(), navigation:performance.getEntriesByType('navigation')[0]?.toJSON()
+ })`),1000).catch(error=>({snapshotError:error.message}));
+ return {phase,elapsedMS,host,pending:[...pending.values()],page};
 }
 
 export async function launch(options = {}) {
@@ -133,13 +153,17 @@ export async function launch(options = {}) {
   await cdp('Emulation.setTimezoneOverride',{timezoneId:'Europe/Amsterdam'});
   const injection=await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`if(!sessionStorage.getItem('ui-example-initialized')){localStorage.setItem('oberth.token',${JSON.stringify(token)});localStorage.removeItem('oberth.upstreams');sessionStorage.setItem('ui-example-initialized','1');}Date.now=()=>Date.parse('2026-11-16T20:22:00Z');window.uiFetches=[];const nativeFetch=window.fetch;window.fetch=(path,options={})=>{window.uiFetches.push({path:new URL(path,location.href).pathname,credentials:options.credentials,redirect:options.redirect,authorization:Boolean(options.headers?.Authorization)});return nativeFetch(path,options);};`});
   async function loaded(path,selector,milliseconds=5000){
+   const started=performance.now(),loopStart=performance.eventLoopUtilization(),firstEvent=events.length;
+   let phase='navigate';
    try { await deadline('load '+path,async()=>{
-    const ready=nextEvent('Page.loadEventFired');await cdp('Page.navigate',{url:origin+path});await ready;
+    const ready=nextEvent('Page.loadEventFired');await cdp('Page.navigate',{url:origin+path});
+    phase='document load';await ready;
+    phase='wait for '+selector;
     await evaluate(`new Promise(resolve=>{const test=()=>{if(!document.querySelector(${JSON.stringify(selector)}))return;observer.disconnect();resolve();};const observer=new MutationObserver(test);observer.observe(document,{subtree:true,childList:true});test();})`);
-    if(fontSet)await applyFontSet({cdp,evaluate},fontSet);
+    phase='apply fonts';if(fontSet)await applyFontSet({cdp,evaluate},fontSet);
    },milliseconds); } catch(error) {
-    const page=await evaluate(`({notice:document.querySelector('#notice')?.textContent,main:document.querySelector('main')?.textContent,signin:document.querySelector('#signin')?.checkVisibility()})`);
-    throw new Error(error.message+' '+JSON.stringify(page));
+    const context=await loadFailure(evaluate,events.slice(firstEvent),selector,phase,started,loopStart);
+    throw new Error(error.message+' '+JSON.stringify(context),{cause:error});
    }
   }
   async function close(){

@@ -14,6 +14,7 @@ export const browserLanes = [
  {name:'heldLog', seconds:23.91, calls:1},
  {name:'holdRelease', seconds:24.59, calls:1},
  {name:'holdStats', seconds:16.11, calls:1},
+ {name:'initialTimeout', seconds:3, calls:1},
  {name:'issuePriority', seconds:1, calls:1},
  {name:'issueAll', seconds:1, calls:1},
  {name:'issueFollowup', seconds:14.07, calls:1},

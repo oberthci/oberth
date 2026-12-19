@@ -37,6 +37,7 @@ import {statusSettings} from './status-settings.mjs';
 import {holdStats} from './hold-stats.mjs';
 import {repositories} from './repositories.mjs';
 import {selectedWorkflow} from './selected-workflow.mjs';
+import {initialTimeout} from './initial-timeout.mjs';
 import {liveness} from './liveness.mjs';
 import {startingRun} from './starting-run.mjs';
 import {progress} from './progress.mjs';
@@ -85,7 +86,7 @@ function checked(name,task) {
  if(!included(name))return;
  const job={name,task,result:undefined};jobs.push(job);return {job};
 }
-const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','busy']);
+const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','initialTimeout','busy']);
 function recordTiming(name,started) {
  const seconds=(Date.now()-started)/1000;timings.push({name,seconds});console.log('UI lane '+name+': '+seconds.toFixed(2)+'s');
 }
@@ -162,6 +163,7 @@ try {
   'held-log',
   'hold-release',
   'hold-stats',
+  'initial-timeout',
   'issue-all',
   'issue-followup',
   'issue-holder',
@@ -264,6 +266,7 @@ try {
  if(!only||only==='panel-state')result.panelState=await checked('panelState',()=>panelState());
  if(!only||only==='waiting-log')result.waitingLog=await checked('waitingLog',()=>waitingLog());
  if(!only||only==='waiting-pace')result.waitingPace=await checked('waitingPace',()=>waitingPace());
+ if(!only||only==='initial-timeout')result.initialTimeout=await checked('initialTimeout',()=>initialTimeout());
  if(!only||only==='liveness')result.liveness=await checked("liveness", client=>liveness(client));
  if(only==='run-header')result.runHeader=await checked("runHeader", client=>runHeader(client));
  if(only==='captures')result.captures=await checked("captures", client=>captures(client));

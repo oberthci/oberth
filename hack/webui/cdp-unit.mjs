@@ -25,7 +25,7 @@ test('page loading preserves the default bound and forwards explicit step owners
  const loaded=vm.runInNewContext(body+'\nloaded',{
   deadline:async(label,task,milliseconds=5000)=>{bounds.push(milliseconds);return task();},
   nextEvent:async method=>calls.push(method),cdp:async method=>calls.push(method),
-  evaluate:async()=>{},origin:'http://fixture.example',fontSet:null,
+  performance,events:[],evaluate:async()=>{},origin:'http://fixture.example',fontSet:null,
  });
  await loaded('/runs/fixture','.log h2');await loaded('/runs/fixture','.log h2',null);
  assert.deepEqual(bounds,[5000,null]);
@@ -145,7 +145,7 @@ test('holdRelease waits for the selected log beyond five seconds under the suite
  const page=new Promise(resolve=>{pageReady=resolve;}),log=new Promise(resolve=>{logReady=resolve;});
  const calls=[],client={cdp:async method=>calls.push(method)};
  client.loaded=vm.runInNewContext(loader+'\nloaded',{
-  deadline,origin:'http://fixture.example',fontSet:null,
+  performance,events:[],deadline,origin:'http://fixture.example',fontSet:null,
   nextEvent:method=>{assert.equal(method,'Page.loadEventFired');return page;},cdp:client.cdp,
   evaluate:async expression=>{
    if(expression.includes('new MutationObserver')){assert.ok(expression.includes('".log-line"'),'still requires selected log');return log;}

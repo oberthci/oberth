@@ -25,9 +25,9 @@ function listFilterBar(view, tabs, kind) {
    if (kind === "issues") { url.searchParams.delete("milestone_before"); url.searchParams.delete("milestone_after"); }
    history.replaceState(null, "", url.pathname + url.search);
    clearTimeout(timer);
+   if (kind === "repositories") { view.paint(); fitTabs(main); return; }
    view.revision = (view.revision || 0) + 1;
    view.readController?.abort();
-   if (kind === "repositories") { view.paint(); fitTabs(main); return; }
    view.filterPending = true;
    filterLoadedRows(view, kind, input.value);
    view.requery();

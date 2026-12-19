@@ -52,17 +52,16 @@ export async function milestoneFocus(client) {
    await client.evaluate(`window.focusNext=[...document.querySelectorAll('a[href],button,select,input')].filter(n=>n.checkVisibility()&&!n.disabled);window.focusExpected=focusNext[focusNext.indexOf(document.activeElement)+1];`);
    await key('Tab','Tab',9);
    const tabContinues=await client.evaluate('document.activeElement===focusExpected');
-   results.push({width,activation,view,id,before,immediate,after,backImmediate,back,forwardImmediate,forward,reread,tabContinues});
+   const result={width,activation,view,id,before,immediate,after,backImmediate,back,forwardImmediate,forward,reread,tabContinues};
+   results.push(result);
+   for(const phase of ['immediate','after','backImmediate','back','forwardImmediate','forward','reread']) {
+    const actual=result[phase];
+    if(phase.endsWith('Immediate')||phase==='immediate') { check(actual.tag==='BODY'||(result.width===375?actual.picker:actual.key===String(result.id)),'unexpected pending focus');continue; }
+    check(result.width===375?actual.picker:actual.tag==='A'&&actual.key===String(result.id),
+     'milestone keyboard focus lost '+JSON.stringify({width:result.width,activation:result.activation,phase,actual}));
+   }
+   check(result.tabContinues,'Tab must continue after the chosen milestone control');
   }
- for(const result of results){
-  for(const phase of ['immediate','after','backImmediate','back','forwardImmediate','forward','reread']) {
-   const actual=result[phase];
-   if(phase.endsWith('Immediate')||phase==='immediate') { check(actual.tag==='BODY'||(result.width===375?actual.picker:actual.key===String(result.id)),'unexpected pending focus');continue; }
-   check(result.width===375?actual.picker:actual.tag==='A'&&actual.key===String(result.id),
-    'milestone keyboard focus lost '+JSON.stringify({width:result.width,activation:result.activation,phase,actual}));
-  }
-  check(result.tabContinues,'Tab must continue after the chosen milestone control');
- }
   for(const width of [1280,375])for(const action of ['mouse','Enter','Space'])for(const history of [false,true]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view=all&upstreams=*','.ms-row');await client.evaluate('screen.reading');

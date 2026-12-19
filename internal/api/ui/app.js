@@ -9,6 +9,7 @@ const copy = {
  clearRepo: ["Select it again to show all repositories."],
  protocol: ["Server protocol request was refused.", "Reload this page and try again."],
  network: ["Oberth is not reachable.", "Check that the server is running, then reload this page."],
+ initialTimeout: ["Page load timed out."],
  reconnecting: ["Reconnecting to Oberth.", "Live updates retry by themselves."],
  ready: ["Server ready."], notReady: ["Server unavailable."], unknown: ["Server status."],
  live: ["Live updates stopped.", "They resume when the server answers again."],
@@ -48,8 +49,11 @@ async function exchange(path, options = {}) {
    }});
   const revision = response.headers.get("X-Oberth-UI");
   if (revision && revision !== document.querySelector('meta[name="oberth-ui"]').content) document.querySelector("#upgrade").hidden = false;
-  if (!response.ok) { value = await response.json();
-   if (value.error) value = value.error.data?.reason ? remedyMessages(value.error.data) : {reason: copy.protocol[0], remedy: copy.protocol[1]}; }
+  if (!response.ok) { value = await response.json().catch(error => {
+    if (response.status === 504 && error.name === "SyntaxError") return {};
+    throw error;
+   });
+   if (value?.error) value = value.error.data?.reason ? remedyMessages(value.error.data) : {reason: copy.protocol[0], remedy: copy.protocol[1]}; }
  } catch (error) { if (error.name !== "AbortError") observe(false); throw error; }
  observe(!unavailable(response.status));
  if (!response.ok) {
@@ -188,56 +192,6 @@ document.addEventListener("click", event => {
 });
 window.addEventListener("popstate", () => route(true));
 window.addEventListener("resize", () => { fitTabs(main); placeStepRelease(); });
-function refresh(view, spaced = false) {
- if (view.filterPending) { view.dirty = true; return view.reading || Promise.resolve(); }
- view.dirty = true; view.urgent ||= !spaced;
- if (!spaced) view.readPause?.abort();
- if (!view.reading) {
-  const reading = redraw(view, spaced).finally(() => {
-   if (view.reading !== reading) return;
-   view.reading = null;
-   if (view.dirty && !document.hidden && !view.controller.signal.aborted) refresh(view);
-  });
-  view.reading = reading;
- }
- return view.reading;
-}
-async function redraw(view, spaced) {
- const signal = view.controller.signal;
- try {
-  while (view.dirty && !signal.aborted) {
-   if (signal.aborted || document.hidden) return false;
-   const immediate = view.urgent; view.urgent = false; view.dirty = false;
-   const revision = view.revision, reader = view.requery ? new AbortController() : null;
-   const stop = () => reader?.abort();
-   if (reader) { view.readController = reader; signal.addEventListener("abort", stop, {once: true}); }
-   try { await view.read(); }
-   catch (error) { if (revision === view.revision) throw error; }
-   finally { signal.removeEventListener("abort", stop); fitTabs(main); updateReloadLinks(); }
-   if (revision !== view.revision) return false;
-   view.search = location.search;
-
-   view.readSucceeded = true;
-   view.readError?.remove(); view.liveError?.remove();
-   if (spaced && !immediate && !view.urgent) {
-    const pause = view.readPause = new AbortController(), stop = () => pause.abort();
-    signal.addEventListener("abort", stop, {once: true});
-    if (signal.aborted) stop();
-    try { await waitRetry(readSpacing, pause.signal); }
-    finally { signal.removeEventListener("abort", stop); view.readPause = null; }
-   }
-  }
-  if (view.actionAccepted && !signal.aborted) releaseActions(view);
-  return !signal.aborted;
- } catch (error) {
-  // Connection trouble shows only the Reconnecting notice (first read); a server that answered shows its read error.
-  if (!signal.aborted) {
-   if (!trouble(error) && !connection.notice?.isConnected) view.readError = showError(error);
-   else if (!view.readSucceeded) reconnecting();
-  }
-  return false;
- }
-}
 function updateReloadLinks() {
  document.querySelectorAll("#server .reload, #upgrade a").forEach(link => { link.href = location.pathname + location.search + location.hash; });
 }
@@ -295,7 +249,7 @@ function listScope(search) {
 function repositoryChoice(search) { const query = new URLSearchParams(search); return (query.get("repo") || "") + "&" + (query.get("repos") || ""); }
 async function route(inPlace = false) {
  releasePointer();
- if (inPlace && screen?.requery && screen.pathname === location.pathname && listScope(screen.search) === listScope(location.search)) {
+ if (inPlace && screen?.requery && !screen.controller.signal.aborted && screen.pathname === location.pathname && listScope(screen.search) === listScope(location.search)) {
   // Another page of the same choice starts at its top; a repository choice keeps the scroll position.
   if (repositoryChoice(screen.search) === repositoryChoice(location.search)) scrollTo(0, 0);
   screen.revision = (screen.revision || 0) + 1;
@@ -322,11 +276,13 @@ async function route(inPlace = false) {
   else if (parts[0] === "status") statusScreen(view);
   if (view.controller.signal.aborted) return;
   await refresh(view);
-  if (!view.controller.signal.aborted && document.activeElement === document.body && focus) main.querySelector(focus)?.focus({preventScroll: true});
-  if (!view.controller.signal.aborted && upstreamNames === null) await get("/api/repos?names_only=true", view.controller.signal);
+  if (view.controller.signal.aborted) return;
+  if (document.activeElement === document.body && focus) main.querySelector(focus)?.focus({preventScroll: true});
   if (view.filter) live(view);
+  if (!view.controller.signal.aborted && upstreamNames === null) await get("/api/repos?names_only=true", view.controller.signal);
  } catch (error) {
   if (view.controller.signal.aborted) return;
+  if (loadTimedOut(error)) { if (!view.readSucceeded) showInitialTimeout(view); return; }
   if (!trouble(error)) { showError(error); return; }
   await waitRetry(error.retry ?? 5000, view.controller.signal);
   if (!view.controller.signal.aborted) route();
@@ -468,7 +424,7 @@ function reached(ok) {
 }
 // One Reconnecting notice carries connection trouble: it takes the place of a page read error and a read error never replaces it.
 function reconnecting() {
- if (!signin.hidden || connection.notice?.isConnected) return;
+ if (!signin.hidden || screen?.initialTimedOut || connection.notice?.isConnected) return;
  screen?.readError?.remove();
  connection.notice = empty(copy.reconnecting); notice.append(connection.notice);
 }

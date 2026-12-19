@@ -11,7 +11,12 @@ async function context() {
  // app.js reconnecting(): one Reconnecting notice per outage; the network layer (reached) removes it on the next answer.
  box.reconnecting=()=>{if(box.connection.notice?.isConnected)return;box.connection.notice={isConnected:true,remove(){this.isConnected=false;}};box.reconnects.push(box.connection.notice);};
  box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;box.listFilterBar=(_view,tabs)=>tabs;vm.createContext(box);
- const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function refresh('),app.indexOf('function chooseStep(')),box);
+ const app=await source('app.js');
+ vm.runInContext(app.slice(app.indexOf('const unavailable ='),app.indexOf('async function get(')),box);
+ vm.runInContext(await source('page-read.js'),box);
+ vm.runInContext(app.slice(app.indexOf('function updateReloadLinks('),app.indexOf('function chooseStep(')),box);
+ box.AbortSignal=AbortSignal;
+ box.notice=node('notice');box.button=(text,onclick)=>node('button',{onclick},text);box.copy.initialTimeout=['Page load timed out.'];
  vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);
  for(const name of ['issue-data.js','issue-views.js','issues.js','run-views.js'])vm.runInContext(await source(name),box);
  box.fitTabs=()=>{};
@@ -19,7 +24,50 @@ async function context() {
 }
 const view=()=>({controller:new AbortController()});
 const refused=()=>Object.assign(Error(),{reason:'Read refused',remedy:'Reload.',status:500});
-const unreachable=[()=>Error('network'),...[502,503,504].map(status=>()=>Object.assign(Error(),{reason:'Unavailable',status}))];
+const unreachable=[()=>Error('network'),...[502,503].map(status=>()=>Object.assign(Error(),{reason:'Unavailable',status}))];
+test('a first read deadline cancels the view and leaves a manual retry',async()=>{
+ const box=await context(),v=view(),clock=new AbortController();
+ let reads=0,reloads=0;
+ box.AbortSignal={any:AbortSignal.any,timeout:()=>clock.signal};
+ box.location.reload=()=>reloads++;
+ v.read=async()=>{reads++;await new Promise(()=>{});};
+ const pending=box.refresh(v);
+ clock.abort(new DOMException('Deadline','TimeoutError'));
+ assert.equal(await Promise.race([pending,new Promise(resolve=>setImmediate(()=>resolve("pending")))]),false);
+ assert.equal(v.controller.signal.aborted,true);
+ assert.match(box.notice.textContent,/Page load timed out.*Try again/);
+ assert.equal(await box.refresh(v),false);
+ assert.equal(reads,1);
+ assert.equal(reloads,0);
+ box.notice.children[0].children.at(-1).attrs.onclick();
+ assert.equal(reloads,1);
+});
+test('a server timeout shows manual retry only before the first successful read',async()=>{
+ for(const error of [Object.assign(Error(),{status:504}),Object.assign(Error(),{status:503,reason:'Observation timed out.'})]){
+  const box=await context(),v=view();v.read=async()=>{throw error;};
+  assert.equal(await box.refresh(v),false);
+  assert.match(box.notice.textContent,/Page load timed out/);
+  const loaded=view();loaded.read=async()=>{};await box.refresh(loaded);
+  loaded.read=v.read;
+  assert.equal(await box.refresh(loaded),false);
+  assert.equal(loaded.controller.signal.aborted,false);
+  assert.equal(box.reconnects.length,0);
+ }
+});
+test('a repository picker timeout after a run renders does not stop live events or retry the route',async()=>{
+ const box=await context(),calls=[];
+ box.location.pathname='/runs/22222222';
+ box.releasePointer=box.readUpstreamURL=()=>{};
+ box.screen=null;box.upstreamNames=null;
+ box.runScreen=v=>{v.read=async()=>calls.push('dashboard');};
+ box.get=async path=>{calls.push(path);throw Object.assign(Error(),{status:504});};
+ box.live=v=>{calls.push('live');assert.equal(v.readSucceeded,true);};
+ box.waitRetry=async()=>assert.fail('must not retry the route');
+ await box.route();
+ assert.deepEqual(calls.sort(),['/api/repos?names_only=true','dashboard','live']);
+ assert.equal(box.screen.controller.signal.aborted,false);
+ assert.equal(box.notice.textContent,'');
+});
 test('first read failures show the existing notice; successful refreshes clear it; later connection failures stay quiet',async()=>{
  for(const error of [refused(),Object.assign(Error(),{reason:'Read refused',remedy:'Reload.'})]) {
   const box=await context(),v=view();v.read=async()=>{throw error;};assert.equal(await box.refresh(v),false);
