@@ -61,6 +61,7 @@ func backupTables() map[string]bool {
 		"observation_owners":  false, // History: transient observation counts.
 		"assist_cycles":       false, // History: run assistance cycles.
 		"payloads":            true,  // Essential: schedule blobs; omit history-only.
+		"payload_list_refs":   true,  // Essential: rebuilt as retained payloads are copied.
 	}
 }
 
@@ -199,6 +200,9 @@ func (b tableBackup) write(ctx context.Context, number int) error {
 }
 
 func (b tableBackup) copy(ctx context.Context, name string) error {
+	if name == "payload_list_refs" {
+		return nil // The payload insert trigger copies the projection with its owner.
+	}
 	if name == "payloads" {
 		return b.payloads(ctx)
 	}

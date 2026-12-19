@@ -357,6 +357,12 @@ func assertSchedulePayloads(t *testing.T, source, restored *Store) {
 	if len(backupRows(t, restored.readers, "payloads")) == 0 || len(backupRows(t, restored.readers, "payloads")) >= len(backupRows(t, source.readers, "payloads")) {
 		t.Fatal("essential payload owners were not filtered")
 	}
+	var missing int
+	requireOK(t, restored.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM payloads
+ LEFT JOIN payload_list_refs USING(digest) WHERE payload_list_refs.digest IS NULL`).Scan(&missing))
+	if missing != 0 {
+		t.Fatalf("%d restored payloads lack their list projections", missing)
+	}
 }
 
 func TestEssentialBackupPreservesAllCounters(t *testing.T) {

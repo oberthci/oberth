@@ -287,7 +287,7 @@ func TestFirstRunListPayloadWork(t *testing.T) {
 	}
 	// Count successful completeness seeks separately from the native work
 	// meter. The selected main export already proves that this digest exists.
-	observed := strings.Replace(query, "payloads.digest=refs.digest", "payloads.digest=refs.digest AND oberth_test_holdsql_visit(payloads.digest)", 1)
+	observed := strings.Replace(query, "payload_list_refs.digest=refs.digest", "payload_list_refs.digest=refs.digest AND oberth_test_holdsql_visit(payload_list_refs.digest)", 1)
 	holdSQLVisits.Store(0)
 	holdSQLWork(t, s, observed, args)
 	if seeks := holdSQLVisits.Load(); seeks != 0 {

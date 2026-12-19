@@ -128,18 +128,23 @@ func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args [
 // Share the export facts between runs with identical bindings in this snapshot.
 // The first main export already proves that its payload exists. Check each
 // other digest once and decline retention for malformed bindings.
-func runHistoryExportFacts(bindings, mainExport string) string {
+func runHistoryExportFacts(bindings string) string {
+	const ref = `CASE WHEN facts.default_ref IS NULL THEN
+ (SELECT ` + runExportDefaultRef + ` FROM payloads WHERE payloads.digest=facts.digest)
+ ELSE json_extract(facts.default_ref,'$[0]') END`
+	const main = `SELECT jsonb_array(facts.digest,` + ref + `)
+ FROM jsonb_each(body) AS binding JOIN payload_list_refs AS facts ON facts.digest=` + runBindingExportDigest + runMainExportFilter
 	return `, binding_sets AS (
 SELECT DISTINCT ` + bindings + ` AS body FROM admitted AS runs
 ), main_exports AS MATERIALIZED (
-SELECT body,(SELECT jsonb_array(payloads.digest,` + runExportDefaultRef + `)` + mainExport + `) AS main FROM binding_sets
+SELECT body,(` + main + `) AS main FROM binding_sets
 ), export_facts AS MATERIALIZED (
 SELECT body,main,NOT EXISTS (SELECT 1 FROM (
  SELECT DISTINCT binding.type<>'object' AS malformed,
- CASE WHEN binding.type='object' THEN CAST(json_extract(binding.value,'$.export."$payload"') AS TEXT) END AS digest
+ CASE WHEN binding.type='object' THEN CAST(` + runBindingExportDigest + ` AS TEXT) END AS digest
  FROM jsonb_each(body) AS binding
  ) AS refs WHERE malformed OR (digest IS NOT NULL AND digest IS NOT json_extract(main,'$[0]')
- AND NOT EXISTS (SELECT 1 FROM payloads WHERE payloads.digest=refs.digest))) AS complete FROM main_exports)`
+ AND NOT EXISTS (SELECT 1 FROM payload_list_refs WHERE payload_list_refs.digest=refs.digest))) AS complete FROM main_exports)`
 }
 
 func runHistoryInputQuery(page string) string {

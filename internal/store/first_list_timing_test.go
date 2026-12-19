@@ -18,6 +18,7 @@ func TestFirstListsAfterOpenTiming(t *testing.T) {
 		t.Skip("opt-in first-read measurement")
 	}
 	t.Run("runs", measureFirstRunLists)
+	t.Run("distinct runs", measureDistinctFirstRunLists)
 	for _, analyzed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("recent/analyzed=%t", analyzed), func(t *testing.T) {
 			s, repos := sizedListCostFixture(t, 1240)
@@ -66,6 +67,22 @@ func measureFirstRunLists(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func measureDistinctFirstRunLists(t *testing.T) {
+	for _, tags := range []int{80, 2400} {
+		s, repos := sizedListCostFixture(t, 240)
+		setDistinctRunExports(t, s, 100, tags)
+		for _, limit := range []int{50, 100} {
+			t.Run(fmt.Sprintf("tags=%d/limit=%d", tags, limit), func(t *testing.T) {
+				measureFirstList(t, s, func(s *Store) {
+					rows, err := s.Runs(t.Context(), stateport.RunFilter{Limit: limit, Repositories: repos})
+					requireOK(t, err)
+					checkDistinctExportRows(t, rows, limit)
+				})
+			})
+		}
 	}
 }
 

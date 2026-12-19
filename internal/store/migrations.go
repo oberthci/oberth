@@ -30,6 +30,7 @@ func currentSchema() schemaDefinition {
 		26: {baseline: baseline26, apply: migrateCertificateRecords},
 		27: {baseline: baseline27, apply: migrateMilestoneMembership},
 		28: {baseline: baseline28, apply: migrateEventAdvice},
+		29: {baseline: baseline29, apply: migratePayloadListRefs},
 	}}
 }
 

@@ -51,11 +51,15 @@ func TestRunAdviceMetadataUsesAdmittedFailureNameAndDefaultRef(t *testing.T) {
 func TestRunAdviceDefaultRefExportEncodings(t *testing.T) {
 	s := testStore(t)
 	r, _ := accepted(t, s, "export-encoding")
-	for _, tc := range []struct{ name, value string }{
-		{"text", `'{"default_branch":{"ref":"refs/heads/saved","ref":"refs/heads/later"}}'`},
-		{"text blob", `CAST('{"default_branch":{"ref":"refs/heads/saved"}}' AS BLOB)`},
-		{"JSONB", `jsonb('{"default_branch":{"ref":"refs/heads/saved"}}')`},
-		{"JSON5", `'{default_branch:{ref:"refs/heads/saved"}}'`},
+	for _, tc := range []struct{ name, value, want string }{
+		{"text", `'{"default_branch":{"ref":"refs/heads/saved","ref":"refs/heads/later"}}'`, "refs/heads/saved"},
+		{"text blob", `CAST('{"default_branch":{"ref":"refs/heads/saved"}}' AS BLOB)`, "refs/heads/saved"},
+		{"JSONB", `jsonb('{"default_branch":{"ref":"refs/heads/saved"}}')`, "refs/heads/saved"},
+		{"JSON5", `'{default_branch:{ref:"refs/heads/saved"}}'`, "refs/heads/saved"},
+		{"numeric", `'{"default_branch":{"ref":42}}'`, "42"},
+		{"object", `'{"default_branch":{"ref":{"saved":42}}}'`, `{"saved":42}`},
+		{"absent", `'{"default_branch":{}}'`, ""},
+		{"oversize", `json_object('default_branch',json_object('ref',printf('%01000d',1)))`, strings.Repeat("0", 999) + "1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := s.writer.ExecContext(t.Context(), `INSERT INTO payloads VALUES(?,`+tc.value+`)`, tc.name)
@@ -65,7 +69,7 @@ func TestRunAdviceDefaultRefExportEncodings(t *testing.T) {
 			requireOK(t, err)
 			lookup, err := s.LookupRun(t.Context(), nil, r.ID)
 			requireOK(t, err)
-			if lookup.DefaultBranch() != "refs/heads/saved" {
+			if lookup.DefaultBranch() != tc.want {
 				t.Fatal("lookup default ref", lookup.DefaultBranch())
 			}
 			for _, filter := range []stateport.RunFilter{{Limit: 10}, {Limit: 10, LatestRepository: true}} {

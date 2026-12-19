@@ -133,8 +133,7 @@ func runHistoryColumns(page, order string, retain bool) string {
 	var facts, join, extra string
 	if retain {
 		bindings := project(runAdviceBindings)
-		mainExport := binary.Replace(strings.ReplaceAll(runMainExportSource, runAdviceBindings, "body"))
-		facts = runHistoryExportFacts(bindings, mainExport)
+		facts = runHistoryExportFacts(bindings)
 		join = " CROSS JOIN export_facts ON export_facts.body IS " + bindings
 		branch = "coalesce(json_extract(export_facts.main,'$[1]'),'')"
 		extra = `,runs.summary,(SELECT raw.admission FROM runs AS raw WHERE raw.sequence=runs.sequence),runs.status,export_facts.complete`
