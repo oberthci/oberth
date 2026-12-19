@@ -3,7 +3,6 @@ package assistpatch
 import (
 	"archive/tar"
 	"context"
-	"crypto/sha256"
 	"io"
 	"io/fs"
 	"os"
@@ -14,9 +13,10 @@ import (
 const maxGitCheckpoint = 1 << 30
 
 // GitCheckpoint retains the complete pre-inspection .git in an unlinked file.
+// Its stamp is the preview's: index refreshes and timestamps are not changes.
 type GitCheckpoint struct {
-	file *os.File
-	sum  [32]byte
+	file  *os.File
+	stamp Stamp
 }
 
 func CheckpointGit(ctx context.Context, root string) (*GitCheckpoint, error) {
@@ -34,12 +34,16 @@ func CheckpointGit(ctx context.Context, root string) (*GitCheckpoint, error) {
 		_ = f.Close()
 		return nil, Unavailable()
 	}
-	sum, err := archiveGitCheckpoint(ctx, path, f)
+	if err := archiveGitCheckpoint(ctx, path, f); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	stamp, err := gitMetadataStamp(ctx, path)
 	if err != nil {
 		_ = f.Close()
 		return nil, err
 	}
-	return &GitCheckpoint{file: f, sum: sum}, nil
+	return &GitCheckpoint{file: f, stamp: stamp}, nil
 }
 
 func (c *GitCheckpoint) Close() {
@@ -59,7 +63,7 @@ func (c *GitCheckpoint) Restore(ctx context.Context, root string) (bool, error) 
 		}
 		return true, os.RemoveAll(path)
 	}
-	if sum, err := archiveGitCheckpoint(ctx, path, io.Discard); err == nil && sum == c.sum {
+	if stamp, err := gitMetadataStamp(ctx, path); err == nil && stamp == c.stamp {
 		return false, nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -68,14 +72,13 @@ func (c *GitCheckpoint) Restore(ctx context.Context, root string) (bool, error) 
 	return true, c.replace(ctx, root)
 }
 
-func archiveGitCheckpoint(ctx context.Context, path string, out io.Writer) ([32]byte, error) {
-	h := sha256.New()
-	a := gitCheckpointArchive{ctx: ctx, root: path, out: tar.NewWriter(io.MultiWriter(out, h)), left: maxGitCheckpoint}
+func archiveGitCheckpoint(ctx context.Context, path string, out io.Writer) error {
+	a := gitCheckpointArchive{ctx: ctx, root: path, out: tar.NewWriter(out), left: maxGitCheckpoint}
 	err := walkInventory(ctx, path, MaxInventory-1, a.add)
 	if err != nil || a.out.Close() != nil {
-		return [32]byte{}, Unavailable()
+		return Unavailable()
 	}
-	return [32]byte(h.Sum(nil)), nil
+	return nil
 }
 
 type gitCheckpointArchive struct {
