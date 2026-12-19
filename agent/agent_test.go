@@ -88,7 +88,7 @@ func TestAtomicCliInstallationContract(t *testing.T) {
 //   - hold_guidance_distinguishes_default_offers_from_explicit_opt_in
 //   - process_refusal_stats_keep_distinct_remedies
 //   - next_advice_preserves_consent_and_evidence
-//   - next_terminal_retry_uses_the_stable_manual_route
+//   - failed_run_guidance_follows_the_displayed_action
 //   - operator_help_requires_additional_failure_detail
 //   - reported_times_keep_their_timezone
 //   - install_summary_keeps_both_printed_web_signin_lines
