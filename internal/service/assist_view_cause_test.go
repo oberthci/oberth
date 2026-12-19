@@ -31,3 +31,24 @@ func TestAssistCycleCauseComesFromTheLastAnswer(t *testing.T) {
 		}
 	}
 }
+
+// Every ended cycle after an accepted resume keeps its own cause, or none; a
+// refusal after that resume names the cause only while the cycle is open.
+func TestAssistCycleEndedAfterResumeKeepsItsOwnCause(t *testing.T) {
+	resumed := time.Date(2026, 12, 19, 1, 53, 38, 0, time.UTC)
+	finished := resumed.Add(time.Minute)
+	record := model.HoldRecord{Refusals: []model.HoldRefusal{{Reason: "unsafe route after upstream retry", At: resumed.Add(time.Second)}}, ResumedAt: &resumed}
+	for _, outcome := range []string{"passed", "failed", "canceled", "abandoned", "unknown", "lost", "expired"} {
+		t.Run(outcome, func(t *testing.T) {
+			for _, cause := range []string{"", "exec_failed"} {
+				c := model.AssistCycle{Outcome: outcome, Cause: cause, FinishedAt: &finished}
+				if got := lastAnswerCause(c, record); got != cause {
+					t.Errorf("cause %q shows %q", cause, got)
+				}
+			}
+		})
+	}
+	if got := lastAnswerCause(model.AssistCycle{Outcome: "open"}, record); got != "unsafe route after upstream retry" {
+		t.Errorf("open cycle after resume lost its last refusal: %q", got)
+	}
+}

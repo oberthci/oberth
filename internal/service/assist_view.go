@@ -113,13 +113,13 @@ func (s *Service) cycleRecords(ctx context.Context, r stateport.Run, records []m
 
 // lastAnswerCause names a refusal only when it is the cycle's last answer: an
 // accepted resume after it answers the cycle with the resumed step's outcome,
-// and a cycle that passed or failed after an accepted resume keeps its own cause.
+// and a cycle that ended after an accepted resume keeps its own cause, or none.
 func lastAnswerCause(c model.AssistCycle, record model.HoldRecord) string {
 	if c.Cause != "" || len(record.Refusals) == 0 {
 		return c.Cause
 	}
 	last := record.Refusals[len(record.Refusals)-1]
-	if record.ResumedAt != nil && (!last.At.After(*record.ResumedAt) || c.Outcome == "passed" || c.Outcome == "failed") {
+	if record.ResumedAt != nil && (!last.At.After(*record.ResumedAt) || stateport.CheckAssistCycleOpen(c) != nil) {
 		return c.Cause
 	}
 	return last.Reason
