@@ -30,7 +30,7 @@ JOIN receive_runs rr ON rr.receive_id=r.id WHERE rr.run_id=?`, q.RunID).Scan(&bo
 		}
 		var binding receiveBinding
 		if err := json.Unmarshal(body, &binding); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(receiveRecord, err)
 		}
 		heads, previous := bindingReceivedHeads(q, binding)
 		if heads != nil {
@@ -66,7 +66,7 @@ func receiptHeads(binding receiveBinding, r model.CIRequest) []string {
 func receivedRequest(body []byte) ([]byte, error) {
 	var binding receiveBinding
 	if err := json.Unmarshal(body, &binding); err != nil {
-		return nil, refuse(corrupt, err)
+		return nil, undecodable(receiveRecord, err)
 	}
 	binding.Heads = nil
 	binding.ClaimLines = nil

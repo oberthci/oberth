@@ -45,7 +45,7 @@ func (s *Store) RunTiming(ctx context.Context, run string, paths []string) (stat
 	for _, row := range selected {
 		var value stepmodel.NativeTiming
 		if err := json.Unmarshal([]byte(row.body), &value); err != nil {
-			return out, refuse(corrupt, err)
+			return out, undecodable(timingRecord, err)
 		}
 		if row.kind == "workflow" {
 			out.Workflow = value

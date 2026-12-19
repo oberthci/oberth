@@ -34,7 +34,7 @@ func captureReceivedHeads(ctx context.Context, tx *sql.Tx, repoID int64, batch p
 		var previous []string
 		if body != nil {
 			if err := json.Unmarshal(body, &previous); err != nil {
-				return nil, refuse(corrupt, err)
+				return nil, undecodable(receiveHeadRecord, err)
 			}
 		}
 		heads := stateport.InheritReceivedHeads(r.PreviousSHA, object, previous)
@@ -64,7 +64,7 @@ func (s *Store) lastReceivedHeads(ctx context.Context, q stateport.ReceivedRef) 
 	var heads []string
 	if body != nil {
 		if err := json.Unmarshal(body, &heads); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(receiveHeadRecord, err)
 		}
 	}
 	return heads, nil

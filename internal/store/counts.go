@@ -20,7 +20,7 @@ func readPlan(ctx context.Context, tx *sql.Tx, runID string) (admissioncontract.
 		return plan, refuse(noAdmission, nil)
 	}
 	if err := json.Unmarshal([]byte(body.String), &plan); err != nil {
-		return plan, refuse(corrupt, err)
+		return plan, undecodable(runRecord, err)
 	}
 	return plan, nil
 }

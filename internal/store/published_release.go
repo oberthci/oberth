@@ -16,7 +16,7 @@ func (s *Store) PublishedRelease(ctx context.Context, repo, ref string) (model.P
 		return p, databaseError(err)
 	}
 	if err := json.Unmarshal([]byte(body), &p); err != nil {
-		return p, refuse(corrupt, err)
+		return p, undecodable(publicationRecord, err)
 	}
 	return p, nil
 }

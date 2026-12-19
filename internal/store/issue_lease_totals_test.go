@@ -88,8 +88,8 @@ func compareLeaseFactTotals(t *testing.T, s *Store, scope issueScope, f model.Is
 	defer func() { _ = tx.Rollback() }()
 	list := issueList{now: now, tx: tx, filter: f, in: scope.in, delivery: map[int64]string{2037: "merged", 2038: "released"}}
 	list.set, list.args = issueSet(scope.sql, scope.args, f)
-	facts, ok := s.snapshotFacts(t.Context(), tx)
-	if !ok {
+	facts, err := s.snapshotFacts(t.Context(), tx)
+	if err != nil {
 		t.Fatal("could not read authored facts")
 	}
 	facts = slices.Clone(facts)

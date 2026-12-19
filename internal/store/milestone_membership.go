@@ -55,7 +55,7 @@ const issueMembershipJSON = `(SELECT json_group_array(milestone_id) FROM
 
 func decodeMemberships(raw string, issue *model.Issue) error {
 	if err := json.Unmarshal([]byte(raw), &issue.Milestones); err != nil {
-		return refuse(corrupt, err)
+		return undecodable(issueRecord, err)
 	}
 	if len(issue.Milestones) == 0 {
 		issue.Milestones = nil

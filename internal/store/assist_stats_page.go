@@ -56,9 +56,10 @@ func (r *statsRead) runPage(ctx context.Context, q statsPageQuery, page *statsPa
 		for _, item := range []struct {
 			body   string
 			target any
-		}{{summary, &v.Run.RunSummary}, {origin, &v.Run.Origin}, {plan, &v.Run.Admission.Plan}, {steps, &v.Run.Steps}} {
+			record storedRecord
+		}{{summary, &v.Run.RunSummary, runRecord}, {origin, &v.Run.Origin, runRecord}, {plan, &v.Run.Admission.Plan, runRecord}, {steps, &v.Run.Steps, stepsRecord}} {
 			if err = json.Unmarshal([]byte(item.body), item.target); err != nil {
-				return refuse(recordFormat, err)
+				return undecodable(item.record, err)
 			}
 		}
 		v.Run.Sequence = page.cursor.sequence

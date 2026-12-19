@@ -29,7 +29,7 @@ func (s *Store) AssistBanner(ctx context.Context, q stateport.HoldAction) (model
 			return c, "", databaseError(err)
 		}
 		if err = json.Unmarshal([]byte(raw), &a); err != nil {
-			return c, "", refuse(corrupt, err)
+			return c, "", undecodable(auditRecord, err)
 		}
 		audits = append(audits, a)
 	}

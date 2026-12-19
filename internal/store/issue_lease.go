@@ -106,7 +106,7 @@ func queryLeaseMembers(ctx context.Context, tx *sql.Tx, from string, args []any)
 			return err
 		}
 		if err := json.Unmarshal([]byte(raw), &v.Lock); err != nil {
-			return refuse(corrupt, err)
+			return undecodable(leaseRecord, err)
 		}
 		out = append(out, v)
 		return nil
@@ -259,7 +259,7 @@ func (l issueList) observeMergedClaims(ctx context.Context, s *Store, members []
 				continue
 			}
 			if f.malformed {
-				return refuse(corrupt, nil)
+				return undecodable(issueRecord, nil)
 			}
 			if leaseBranchFact(f) {
 				branches = append(branches, f)

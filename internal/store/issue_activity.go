@@ -18,6 +18,21 @@ func (s *Store) IssueActivity(ctx context.Context, q stateport.IssueActivityQuer
 	return s.issueBranchActivity(ctx, q)
 }
 
+// activityRecord names the record a branch activity row was read from.
+func activityRecord(v model.IssueActivity) storedRecord {
+	switch {
+	case v.Kind == "push":
+		return publicationRecord
+	case v.Kind == "hold":
+		return eventRecord
+	case v.Kind == "promote":
+		return promotionRecord
+	case v.Kind == "resume" && v.Status == "requested":
+		return auditRecord
+	}
+	return runRecord
+}
+
 func (s *Store) issueBranchActivity(ctx context.Context, q stateport.IssueActivityQuery) ([]model.IssueActivity, error) {
 	if !q.All && !q.Valid() {
 		return nil, refuse(invalid, nil)
@@ -71,7 +86,7 @@ ORDER BY stamp DESC,kind,run,promotion,tie DESC LIMIT ?6`
 		}
 		v.Time, err = time.Parse(time.RFC3339Nano, stamp)
 		if err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(activityRecord(v), err)
 		}
 		out = append(out, v)
 	}

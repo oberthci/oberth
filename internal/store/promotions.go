@@ -48,10 +48,10 @@ func readPromotion(ctx context.Context, tx *sql.Tx, id string) (model.Promotion,
 		return p, databaseError(err)
 	}
 	if err := json.Unmarshal([]byte(body), &p); err != nil {
-		return p, refuse(corrupt, err)
+		return p, undecodable(promotionRecord, err)
 	}
 	if err := json.Unmarshal([]byte(caller), &p.Caller); err != nil {
-		return p, refuse(corrupt, err)
+		return p, undecodable(promotionRecord, err)
 	}
 	return p, nil
 }
@@ -161,10 +161,10 @@ func (s *Store) Promotions(ctx context.Context, f stateport.RecordFilter) ([]mod
 			return nil, databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(body), &p); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(promotionRecord, err)
 		}
 		if err := json.Unmarshal([]byte(caller), &p.Caller); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(promotionRecord, err)
 		}
 		out = append(out, p)
 	}

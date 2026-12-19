@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"time"
@@ -229,8 +230,8 @@ func scanHistoryFields(rows *sql.Rows, extra ...any) (stateport.Run, int, histor
 		return r, 0, data, databaseError(err)
 	}
 	counts := r.LogicalStepCounts
-	if json.Unmarshal([]byte(data.summary), &r.RunSummary) != nil || json.Unmarshal([]byte(data.origin), &r.Origin) != nil || json.Unmarshal([]byte(data.admission), &r.Admission) != nil {
-		return r, 0, data, refuse(corrupt, nil)
+	if err := errors.Join(json.Unmarshal([]byte(data.summary), &r.RunSummary), json.Unmarshal([]byte(data.origin), &r.Origin), json.Unmarshal([]byte(data.admission), &r.Admission)); err != nil {
+		return r, 0, data, undecodable(runRecord, err)
 	}
 	r.LogicalStepCounts = counts
 	return r, 4 * (len(data.summary) + len(data.origin) + len(data.admission) + len(r.DefaultBranchRef)), data, nil

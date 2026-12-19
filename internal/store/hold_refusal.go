@@ -49,7 +49,7 @@ func (s *Store) recentHoldRefusal(ctx context.Context, tx *sql.Tx, actor string,
 	}
 	at, err := time.Parse(time.RFC3339Nano, raw)
 	if err != nil {
-		return refuse(corrupt, err)
+		return undecodable(auditRecord, err)
 	}
 	if age := now.Sub(at); q.Reported || age >= 0 && age < time.Minute {
 		return unchanged{}

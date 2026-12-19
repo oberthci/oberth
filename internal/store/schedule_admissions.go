@@ -95,8 +95,11 @@ func (s *Store) ScheduleAdmission(ctx context.Context, id int64, entry, digest s
 	if err != nil {
 		return v, err
 	}
-	if err := json.Unmarshal(body, &v); err != nil || v.Digest != digest || v.Repository != repository || v.ScheduleEntry != storedEntry {
-		return v, refuse(corrupt, err)
+	if err := json.Unmarshal(body, &v); err != nil {
+		return v, undecodable(scheduleAdmissionRecord, err)
+	}
+	if v.Digest != digest || v.Repository != repository || v.ScheduleEntry != storedEntry {
+		return v, undecodable(scheduleAdmissionRecord, nil)
 	}
 	return v, nil
 }

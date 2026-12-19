@@ -140,8 +140,8 @@ func essentialAuditEnd(ctx context.Context, tx *sql.Tx, options stateport.Option
 			return end, databaseError(err)
 		}
 	}
-	if !validAuditEnd(end) {
-		return end, refuse(corrupt, nil)
+	if err := auditEndError(end); err != nil {
+		return end, err
 	}
 	return end, nil
 }

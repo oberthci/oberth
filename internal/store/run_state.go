@@ -20,7 +20,7 @@ FROM runs WHERE id=?`, id).Scan(&summary, &result.Revision, &result.Total, &resu
 	}
 	counts := result.LogicalStepCounts
 	if err := json.Unmarshal([]byte(summary), &result.RunSummary); err != nil {
-		return result, refuse(corrupt, err)
+		return result, undecodable(runRecord, err)
 	}
 	result.LogicalStepCounts = counts
 	return result, nil

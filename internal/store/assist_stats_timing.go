@@ -29,7 +29,7 @@ func (r *statsRead) resumeTiming(ctx context.Context, f *stateport.AssistStatsRu
 			Timing stepmodel.NativeTiming
 		}
 		if err := json.Unmarshal([]byte(raw), &row); err != nil {
-			return refuse(recordFormat, err)
+			return undecodable(timingRecord, err)
 		}
 		f.Run.Steps[indices[row.Path]].Timing = &row.Timing
 		return nil

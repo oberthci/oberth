@@ -26,7 +26,7 @@ func decodeIssueLease(v *model.Issue, raw sql.NullString, released bool) error {
 	}
 	var lock model.IssueLock
 	if err := json.Unmarshal([]byte(raw.String), &lock); err != nil {
-		return refuse(corrupt, err)
+		return undecodable(leaseRecord, err)
 	}
 	if v.State == model.IssueClosed && lock.EndedAt == nil {
 		end := lock.AcquiredAt

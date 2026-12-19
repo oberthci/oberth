@@ -18,8 +18,8 @@ func primeGroupFacts(t *testing.T, s *Store) {
 	t.Helper()
 	tx, err := s.readers.BeginTx(t.Context(), nil)
 	requireOK(t, err)
-	_, ok := s.snapshotFacts(t.Context(), tx)
-	if !ok {
+	_, err = s.snapshotFacts(t.Context(), tx)
+	if err != nil {
 		t.Fatal("could not prime facts")
 	}
 	requireOK(t, tx.Rollback())

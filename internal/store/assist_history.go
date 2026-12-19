@@ -86,7 +86,7 @@ func scanAssistCycle(row interface{ Scan(...any) error }) (model.AssistCycle, er
 		return c, err
 	}
 	if err = json.Unmarshal([]byte(files), &c.Patch.Files); err != nil {
-		return c, refuse(corrupt, err)
+		return c, undecodable(cycleRecord, err)
 	}
 	c.Patch.Version = c.Sequence
 	c.StartedAt, err = time.Parse(time.RFC3339Nano, started)

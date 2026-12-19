@@ -98,8 +98,8 @@ func compareViewTotals(t *testing.T, s *Store, scope issueScope, f model.IssueFi
 	defer func() { _ = tx.Rollback() }()
 	l := issueList{tx: tx, filter: f, in: scope.in, now: s.options.Clock()}
 	l.set, l.args = issueSet(scope.sql, scope.args, f)
-	facts, ok := s.snapshotFacts(t.Context(), tx)
-	if !ok {
+	facts, err := s.snapshotFacts(t.Context(), tx)
+	if err != nil {
 		t.Fatal("facts")
 	}
 	l.work, err = s.issueWork(t.Context(), tx, scope, l.now)

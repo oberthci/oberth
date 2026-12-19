@@ -91,8 +91,8 @@ func TestIssueWorkspaceProductionQueryCost(t *testing.T) {
 	measureLeaseRead(t, "lease metadata", func() { work, err = s.issueWork(t.Context(), tx, scope, s.options.Clock()) })
 	requireOK(t, err)
 	list := issueList{tx: tx, filter: f, in: scope.in, work: work, now: s.options.Clock()}
-	facts, ok := s.snapshotFacts(t.Context(), tx)
-	if !ok {
+	facts, err := s.snapshotFacts(t.Context(), tx)
+	if err != nil {
 		t.Fatal("facts")
 	}
 	requireOK(t, list.observeWorkspace(t.Context(), s, scope, facts))

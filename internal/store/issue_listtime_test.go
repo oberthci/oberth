@@ -17,8 +17,8 @@ func listTimeRead(t *testing.T, s *Store, f model.IssueFilter) issueList {
 	tx, err := s.readers.BeginTx(t.Context(), nil)
 	requireOK(t, err)
 	t.Cleanup(func() { _ = tx.Rollback() })
-	facts, ok := s.snapshotFacts(t.Context(), tx)
-	if !ok {
+	facts, err := s.snapshotFacts(t.Context(), tx)
+	if err != nil {
 		t.Fatal("facts unavailable")
 	}
 	facts, delivery, err := s.snapshotDelivery(t.Context(), tx, facts, scope)

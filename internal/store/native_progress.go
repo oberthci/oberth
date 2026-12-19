@@ -79,7 +79,7 @@ func sameProgressSteps(previous string, steps []stepmodel.RunStep) (bool, error)
 	}
 	var before []stepmodel.RunStep
 	if err := json.Unmarshal([]byte(previous), &before); err != nil {
-		return false, refuse(corrupt, err)
+		return false, undecodable(stepsRecord, err)
 	}
 	return stateport.EqualStepFacts(before, steps), nil
 }
@@ -121,7 +121,7 @@ func (s *Store) Steps(ctx context.Context, id string) ([]stepmodel.RunStep, erro
 	if body.Valid {
 		var steps []stepmodel.RunStep
 		if err = json.Unmarshal([]byte(body.String), &steps); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(stepsRecord, err)
 		}
 		return steps, nil
 	}
@@ -188,8 +188,10 @@ func (s *Store) writeNativeProjection(ctx context.Context, tx *sql.Tx, row nativ
 
 func retainsProgressAttempts(body string, steps []stepmodel.RunStep) error {
 	var previous []stepmodel.RunStep
-	if body != "" && json.Unmarshal([]byte(body), &previous) != nil {
-		return refuse(corrupt, nil)
+	if body != "" {
+		if err := json.Unmarshal([]byte(body), &previous); err != nil {
+			return undecodable(stepsRecord, err)
+		}
 	}
 	if !stateport.RetainsAttemptNumbers(previous, steps) {
 		return refuse(nodeBinding, nil)

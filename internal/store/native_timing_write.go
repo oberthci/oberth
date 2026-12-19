@@ -56,7 +56,7 @@ func validateNativeTiming(ctx context.Context, tx timingTransaction, batch nativ
 	}
 	var origin model.RunOrigin
 	if err := json.Unmarshal([]byte(body), &origin); err != nil {
-		return "", refuse(corrupt, err)
+		return "", undecodable(runRecord, err)
 	}
 	uid := origin.NativeUID()
 	if uid == "" || batch.uid != uid {
@@ -66,11 +66,11 @@ func validateNativeTiming(ctx context.Context, tx timingTransaction, batch nativ
 		return "", unchanged{}
 	}
 	if err := json.Unmarshal([]byte(steps), &budget.steps); err != nil {
-		return "", refuse(corrupt, err)
+		return "", undecodable(timingRecord, err)
 	}
 	var digests []string
 	if err := json.Unmarshal([]byte(details), &digests); err != nil {
-		return "", refuse(corrupt, err)
+		return "", undecodable(timingRecord, err)
 	}
 	budget.details = make(map[string]bool, len(digests))
 	for _, digest := range digests {

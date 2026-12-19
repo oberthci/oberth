@@ -49,11 +49,11 @@ func (s *Store) RecentRuns(ctx context.Context, repositories map[string]statepor
 			return nil, databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(origin), &mark.Origin); err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(runRecord, err)
 		}
 		if created.Valid {
 			if mark.CreatedAt, err = time.Parse(time.RFC3339Nano, created.String); err != nil {
-				return nil, refuse(corrupt, err)
+				return nil, undecodable(runRecord, err)
 			}
 		}
 		out[repo] = append(out[repo], mark)

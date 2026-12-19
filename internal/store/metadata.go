@@ -16,7 +16,7 @@ func (s *Store) StateMetadata(ctx context.Context) (int, stateport.Protocol, err
 		return 0, stateport.Protocol{}, databaseError(err)
 	}
 	if schema <= 0 || protocol.Validate() != nil {
-		return 0, stateport.Protocol{}, refuse(corrupt, nil)
+		return 0, stateport.Protocol{}, undecodable(protocolRecord, nil)
 	}
 	return schema, protocol, nil
 }

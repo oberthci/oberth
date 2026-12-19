@@ -91,8 +91,5 @@ func (s *Store) checkAuditLink(ctx context.Context, tx *sql.Tx, v stateport.Audi
 			return refuse(corrupt, err)
 		}
 	}
-	if !validAuditLink(s.options.Protocol.AuditDomain, stateport.AuditHead{ID: v.ID - 1, SHA256: previous}, v) {
-		return refuse(corrupt, nil)
-	}
-	return nil
+	return auditLinkError(s.options.Protocol.AuditDomain, stateport.AuditHead{ID: v.ID - 1, SHA256: previous}, v)
 }

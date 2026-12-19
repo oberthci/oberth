@@ -61,7 +61,7 @@ func putNode(ctx context.Context, tx *sql.Tx, input nodeWrite) error {
 		}
 		old, err := decodeNode(oldBody)
 		if err != nil {
-			return refuse(corrupt, err)
+			return undecodable(nodeRecord, err)
 		}
 		if err := requireNodeUpdate(old, n, credential); err != nil {
 			return err
@@ -94,7 +94,7 @@ func readNodes(ctx context.Context, tx *sql.Tx, runID string) ([]stateport.Node,
 		}
 		n, err := decodeNode(body)
 		if err != nil {
-			return nil, refuse(corrupt, err)
+			return nil, undecodable(nodeRecord, err)
 		}
 		result = append(result, n)
 	}
@@ -190,7 +190,7 @@ func requireTerminalEvidence(ctx context.Context, tx *sql.Tx, runID string) erro
 		}
 		n, err := decodeNode(body)
 		if err != nil {
-			return refuse(corrupt, err)
+			return undecodable(nodeRecord, err)
 		}
 		if !nodeTerminal(n.Status) || n.Credential == nil || (n.Status == stepmodel.StepPassed && n.Exit == nil) {
 			return refuse(incompleteEvidence, nil)
