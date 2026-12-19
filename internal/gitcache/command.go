@@ -148,8 +148,8 @@ func (c *Cache) commandFailure(s command, detail *nativeDetail, err error) error
 			out.DeniedKey = s.remote.IdentityFingerprint
 		}
 		if owner := s.remote.promotionFailure; owner != nil && owner.Report != nil {
-			owner.Report(out)
-		} else if c.config.Log != nil {
+			owner.Log(out)
+		} else if c.config.Log != nil && out.ClaimLog() {
 			c.config.Log(gitport.ForgeStatusReason, s.remote.repository+": "+gitport.ForgeOperatorRemedy+" operation="+out.Command+" cause="+out.NativeFailureCause())
 		}
 		return out

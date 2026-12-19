@@ -197,7 +197,7 @@ func (c *Cache) followHead(ctx context.Context, r Remote, result outcome) {
 	}
 	p := result.proof.store
 	key := forgeJobKey(p, "object", r, result.head.ObjectSHA)
-	c.leave(key, c.joinTransfer(key, c.objectRun(p, r, result), noEnd)) //nolint:contextcheck // The cache lifetime owns the fetch.
+	c.leave(key, c.joinTransfer(key, r.promotionFailure, c.objectRun(p, r, result), noEnd)) //nolint:contextcheck // The cache lifetime owns the fetch.
 }
 
 // Policy consumers can carry their own live observation across a compatible

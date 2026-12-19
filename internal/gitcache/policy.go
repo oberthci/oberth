@@ -40,7 +40,7 @@ func (c *Cache) policyProof(ctx context.Context, p string, r Remote) outcome {
 		}
 		return result
 	}
-	job := store.joinTransfer(key, run, noEnd) //nolint:contextcheck // The cache lifetime owns the job.
+	job := store.joinTransfer(key, gitport.PromotionFailureFrom(ctx), run, noEnd) //nolint:contextcheck // The cache lifetime owns the job.
 	result, ended := store.awaitTransfer(wait, key, job)
 	if !ended {
 		return outcome{err: unanswered(wait, job)}
@@ -105,7 +105,7 @@ func (c *Cache) headRead(ctx context.Context, p string, r Remote, limit time.Dur
 			c.followHead(ctx, r, result)
 		}
 	}
-	job := c.joinTransfer(key, run, ended) //nolint:contextcheck // The cache lifetime owns the job, not the caller who waits for it.
+	job := c.joinTransfer(key, gitport.PromotionFailureFrom(ctx), run, ended) //nolint:contextcheck // The cache lifetime owns the job, not the caller who waits for it.
 	if limit <= c.budgets.headWait && c.unansweredRead(job) {
 		// An earlier caller already waited its whole head wait for this read
 		// in vain: the forge is not answering in time, so a later caller (a
@@ -172,7 +172,7 @@ func (c *Cache) root() *Cache {
 // forgeJob joins or starts the forge job of key and waits for it within ctx.
 // A caller that stops waiting leaves the job running.
 func (c *Cache) forgeJob(ctx context.Context, key string, run func(context.Context, *atomic.Bool) outcome) (gitport.Ref, error) {
-	job := c.root().joinTransfer(key, run, noEnd) //nolint:contextcheck // The cache lifetime owns the job, not the caller who waits for it.
+	job := c.root().joinTransfer(key, gitport.PromotionFailureFrom(ctx), run, noEnd) //nolint:contextcheck // The cache lifetime owns the job, not the caller who waits for it.
 	result, ended := c.root().awaitTransfer(ctx, key, job)
 	if !ended {
 		return gitport.Ref{}, unanswered(ctx, job)

@@ -82,7 +82,6 @@ func (c *Cache) refreshQuietly(ctx context.Context, repo string, force bool) ([]
 // catalogue ID it started with.
 func (c *Cache) startFetch(caller context.Context, repo, p string, force bool) *transfer {
 	var registered int64
-	failure := gitport.PromotionFailureFrom(caller)
 	run := func(ctx context.Context, sending *atomic.Bool) outcome {
 		if !force {
 			if recent, err := c.recentRefresh(p); recent {
@@ -93,7 +92,6 @@ func (c *Cache) startFetch(caller context.Context, repo, p string, force bool) *
 		if err != nil {
 			return outcome{err: err}
 		}
-		remote.promotionFailure = failure
 		registered = remote.RepositoryID
 		updates, err := c.fetch(ctx, fetchTarget{store: p, repo: repo, remote: remote, sending: sending})
 		return outcome{updates: updates, err: c.recordRefreshResult(p, err)}
@@ -103,7 +101,7 @@ func (c *Cache) startFetch(caller context.Context, repo, p string, force bool) *
 			c.changed(ctx, repo, result.updates)
 		}
 	}
-	return c.joinTransfer(p+"/fetch", run, ended) //nolint:contextcheck // The cache owns the fetch lifetime; only diagnostic ownership comes from caller.
+	return c.joinTransfer(p+"/fetch", gitport.PromotionFailureFrom(caller), run, ended) //nolint:contextcheck // The cache owns the fetch lifetime; only diagnostic ownership comes from caller.
 }
 
 func (c *Cache) recentRefresh(p string) (bool, error) {

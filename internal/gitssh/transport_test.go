@@ -1,6 +1,25 @@
 package gitssh
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+// FailureReason returns only the fixed shim reason carried in native
+// diagnostics, never the text around it, and nothing for an unknown line.
+func TestFailureReasonReturnsOnlyTheFixedReason(t *testing.T) {
+	for _, reason := range []string{ReasonUnanswered, ReasonLost, ReasonTransport, ReasonEnded, HostKeyMismatchReason, ReasonIdentityRefused, ReasonNoPin, ReasonRefused} {
+		diagnostics := "Cloning into bare repository.\n" + reason + "\nfatal: https://user:credential-SENTINEL@forge.example/repo"
+		if got := FailureReason(diagnostics); got != reason {
+			t.Fatalf("FailureReason(%q) = %q, want %q", diagnostics, got, reason)
+		}
+	}
+	for _, diagnostics := range []string{"", "fatal: Could not read from remote repository.", strings.ToLower(ReasonUnanswered)} {
+		if got := FailureReason(diagnostics); got != "" {
+			t.Fatalf("FailureReason(%q) = %q, want no reason", diagnostics, got)
+		}
+	}
+}
 
 // Only a connection that reached no server or lost it is a transport
 // failure; an answer (a refused key, identity, session or command), a

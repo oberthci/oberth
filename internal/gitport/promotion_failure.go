@@ -25,6 +25,18 @@ func PromotionFailureFrom(ctx context.Context) *PromotionFailure {
 	return failure
 }
 
+// ClaimLog reports whether the caller writes this failure's one log line.
+// Shared Git work hands one error to every caller that joined it: the work's
+// starter claims it where the work failed, so a joined caller adds no line.
+func (e *UnavailableError) ClaimLog() bool { return e.logged.CompareAndSwap(false, true) }
+
+// Log reports e through the owner unless its one line was already written.
+func (p *PromotionFailure) Log(e *UnavailableError) {
+	if p != nil && p.Report != nil && e.ClaimLog() {
+		p.Report(e)
+	}
+}
+
 func (e *UnavailableError) Operation(fallback string) string {
 	if e.Command != "" {
 		return e.Command

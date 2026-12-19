@@ -35,7 +35,7 @@ func checkFetchDeadlineOrder(t *testing.T, idle bool) {
 	at := c.config.Now()
 	// Model only the held transport. Use the actual transfer lifetime, progress
 	// watcher, error classification, durable failure record and caller wait paths.
-	job := c.joinTransfer(p+"/fetch", func(ctx context.Context, sending *atomic.Bool) outcome {
+	job := c.joinTransfer(p+"/fetch", nil, func(ctx context.Context, sending *atomic.Bool) outcome {
 		ctx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
 		progress := watchProgress(cancel, c.budgets.idle)

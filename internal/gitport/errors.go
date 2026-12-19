@@ -3,6 +3,7 @@ package gitport
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 )
@@ -80,6 +81,8 @@ type UnavailableError struct {
 	NativeReason string
 	Cause        error
 	DeniedKey    string
+	// logged is set by the one caller that writes this failure's log line.
+	logged atomic.Bool
 }
 
 func (e *UnavailableError) Reason() string {
