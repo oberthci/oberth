@@ -184,3 +184,19 @@ test('holdRelease waits for the completed refresh under the suite deadline',asyn
  screen.logStep.status='failed';frame();await pending;
  assert.equal(finished,true);assert.equal(failure,undefined);
 });
+
+test('a browser that exits before its first answer reports its exit and stderr',async()=>{
+ const {mkdtemp,rm,writeFile}=await import('node:fs/promises'),{tmpdir}=await import('node:os');
+ const {launch}=await import('./cdp.mjs');
+ const directory=await mkdtemp(tmpdir()+'/cdp-unit-');
+ const saved={binary:process.env.OBERTH_UI_BINARY,browser:process.env.CHROMIUM_BIN};
+ try {
+  process.env.OBERTH_UI_BINARY=directory+'/server';process.env.CHROMIUM_BIN=directory+'/browser';
+  await writeFile(process.env.OBERTH_UI_BINARY,'#!/bin/sh\necho "Fixed examples at http://127.0.0.1:1/"\nexec sleep 60\n',{mode:0o700});
+  await writeFile(process.env.CHROMIUM_BIN,'#!/bin/sh\necho "cannot open shared object file" >&2\nexit 127\n',{mode:0o700});
+  await assert.rejects(launch({artifacts:directory+'/artifacts'}),/^Error: browser exited before listening: 127 cannot open shared object file$/);
+ } finally {
+  for(const [key,value] of [['OBERTH_UI_BINARY',saved.binary],['CHROMIUM_BIN',saved.browser]])if(value===undefined)delete process.env[key];else process.env[key]=value;
+  await rm(directory,{recursive:true,force:true});
+ }
+});

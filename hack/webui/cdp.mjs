@@ -72,6 +72,7 @@ export async function launch(options = {}) {
   });
   browser = spawn(process.env.CHROMIUM_BIN, ['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--metrics-recording-only','--window-size=1280,900','--remote-debugging-pipe','--user-data-dir='+artifacts+'/profile','about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe']});
   const browserExit=once(browser,'exit');
+  const browserClosed=new Promise(resolve=>browser.once('close',(code,signal)=>resolve(signal||code)));
   let browserErrors='',answered=false;
   browser.stderr.on('data',chunk=>{browserErrors=(browserErrors+String(chunk)).slice(-65536);});
   // DevTools over the browser's own pipe (fd 3 in, fd 4 out), as NUL-terminated JSON. Its
@@ -85,12 +86,17 @@ export async function launch(options = {}) {
   const fatal = new Promise((_,reject)=>{fail=error=>{fatalError=error;reject(error);};});
   fatal.catch(()=>{});
   // A crashed browser answers nothing: fail its lane now instead of waiting for the suite limit.
-  const closed=error=>{
-   pipe.open=false;
-   if(closing)return;
-   fail(error instanceof Error?error:new Error(answered?'browser connection closed':'browser exited before listening: '+browserErrors.trim()));
+  const stop=error=>{
+   fail(error);
    for(const item of pending.values())item.reject(fatalError);
    pending.clear();
+  };
+  const closed=()=>{
+   if(closing||!pipe.open)return;
+   pipe.open=false;
+   // A browser that never answered failed to start: name its exit and stderr, not the broken pipe.
+   if(!answered)browserClosed.then(status=>stop(new Error('browser exited before listening: '+status+' '+browserErrors.trim())));
+   else stop(new Error('browser connection closed'));
   };
   output.on('close',closed);input.on('error',closed);output.on('error',closed);
   let partial='';output.setEncoding('utf8');
