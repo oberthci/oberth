@@ -15,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/app"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -29,9 +30,7 @@ func TestCLIHoldPrintedPathWalk(t *testing.T) {
 		t.Fatal("expected the original check to fail for missing ready.txt", err)
 	}
 	helper.Pods.ExecFunc = walkSourceExec(helper, workspace)
-	h := f.listAndWait(t, 1)
-	saveReaderStep(t, serverLogs{f.status.owner}, f.status.run, stepmodel.RunStep{Path: h.Step, Name: "unit", Status: stepmodel.StepRunning, Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: f.status.run.Origin.NativeUID()}, AttemptCount: 1, Attempts: []stepmodel.StepAttempt{{NodeID: h.NodeID, PodName: h.PodName, Status: stepmodel.StepRunning}}})
-	f.status.owner.native = f.status.published()
+	prepareRepairLog(t, f)
 	receipt := strings.Join((app.PushResult{Outcomes: []app.Outcome{{RunID: f.status.run.ID, Ref: "refs/heads/topic", State: "started"}}}).Lines(), "\n")
 	t.Logf("push receipt:\n%s", receipt)
 	line := cliHoldNext(t, receipt, "run wait")
@@ -59,6 +58,14 @@ func TestCLIHoldPrintedPathWalk(t *testing.T) {
 		t.Fatal("walk dispatched unexpected work", helper)
 	}
 	cliHoldAwaitVerdict(t, f, line)
+}
+
+func prepareRepairLog(t *testing.T, f *productionChain) model.LiveHold {
+	t.Helper()
+	h := f.listAndWait(t, 1)
+	saveReaderStep(t, serverLogs{f.status.owner}, f.status.run, stepmodel.RunStep{Path: h.Step, Name: "unit", Status: stepmodel.StepRunning, Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: f.status.run.Origin.NativeUID()}, AttemptCount: 1, Attempts: []stepmodel.StepAttempt{{NodeID: h.NodeID, PodName: h.PodName, Status: stepmodel.StepRunning}}})
+	f.status.owner.native = f.status.published()
+	return h
 }
 
 func runWalkCommand(t *testing.T, f *productionChain, line string) string {
