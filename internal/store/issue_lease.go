@@ -102,12 +102,13 @@ func queryLeaseMembers(ctx context.Context, tx *sql.Tx, from string, args []any)
 	out := []model.Issue{}
 	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
 		var v model.Issue
-		var raw string
+		var raw sql.NullString
 		if err := rows.Scan(&v.ID, &v.Repo, &v.Upstream, &v.State, &raw); err != nil {
 			return err
 		}
-		if err := json.Unmarshal([]byte(raw), &v.Lock); err != nil {
-			return undecodable(leaseRecord, err)
+		// Both current and historical members carry their lease in Lock.
+		if err := decodeIssueLease(&v, raw, false); err != nil {
+			return err
 		}
 		out = append(out, v)
 		return nil

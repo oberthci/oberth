@@ -24,8 +24,8 @@ func decodeIssueLease(v *model.Issue, raw sql.NullString, released bool) error {
 	if !raw.Valid {
 		return nil
 	}
-	var lock model.IssueLock
-	if err := json.Unmarshal([]byte(raw.String), &lock); err != nil {
+	var lock *model.IssueLock
+	if err := json.Unmarshal([]byte(raw.String), &lock); err != nil || lock == nil {
 		return undecodable(leaseRecord, err)
 	}
 	if v.State == model.IssueClosed && lock.EndedAt == nil {
@@ -33,9 +33,9 @@ func decodeIssueLease(v *model.Issue, raw sql.NullString, released bool) error {
 		lock.EndedAt = &end
 	}
 	if released {
-		v.LastWorker = &lock
+		v.LastWorker = lock
 	} else {
-		v.Lock = &lock
+		v.Lock = lock
 	}
 	return nil
 }
