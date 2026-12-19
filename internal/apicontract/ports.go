@@ -10,6 +10,7 @@ type Caller struct {
 	// PassiveRead suppresses hold pickup for web observations, never authority checks.
 	Agent, Host  string
 	PassiveRead  bool
+	HTTPRead     bool
 	LeaseSession string
 	AgentVendor  string
 	Actor        actor.Actor

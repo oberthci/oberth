@@ -193,7 +193,7 @@ function issueScreen(view, id) {
     pageSide("This issue", [pageFact("Priority", issue.priority), pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
      issue.work_status === "waiting" ? h("p", {class:"fact-reason"}, issue.waiting_reason || "no reason given") : null,
      issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", h("span", {class: "short-title"}, issue.short_title)) : null,
-     pageFact("Agent", issueAgentFact(issue, now)), ...milestoneFacts,
+     pageFact("Agent", issueAgentFact(issue, now)), ...issueBookingFacts(issue), ...milestoneFacts,
      issue.milestone_summary_reason ? h("p", {class:"fact-reason"}, issue.milestone_summary_reason) : null,
      pageFact("Code", codeValue),
      code.delivery ? pageFact("Delivery", h("span", {class: releasedText(issue) ? "release-version" : "delivery"}, code.delivery)) : null,
@@ -207,6 +207,13 @@ function issueAgentFact(issue, now) {
  const agent = holder(issue, now);
  const presence = workspaceAgents(issue.agents);
  return presence?.online ? [agent, h("span", {title: agentVendors(presence)}, " · " + countText(presence.online, "agent") + " online")] : agent;
+}
+
+function issueBookingFacts(issue) {
+ return (issue.agents?.rows || []).map(agent => {
+  const label = agent.agent + (agent.host ? "@" + agent.host : "");
+  return pageFact("", h("span", {class: "issue-booking-label", title: label}, label));
+ });
 }
 
 function issueActivity(issue, query) {

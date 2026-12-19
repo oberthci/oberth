@@ -13,7 +13,7 @@ type AgentAction struct {
 	At        time.Time `json:"at"`
 }
 
-// OnlineAgent is one scoped live claimant, with all its visible issue IDs.
+// OnlineAgent is one scoped roster row with its visible issue IDs.
 // Transport session references and account metadata are never included.
 type OnlineAgent struct {
 	LastAction *AgentAction `json:"last_action,omitempty"`

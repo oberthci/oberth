@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -42,6 +43,13 @@ func TestAgentLastActionAndSessionState(t *testing.T) {
 	raw := agentObservationJSON(t, &s.presence, hidden.Actor, now)
 	if strings.Contains(string(raw), `"operation"`) {
 		t.Fatalf("foreign scope exposed action: %s", raw)
+	}
+}
+
+func TestBookedAgentPushMarkerAloneHasNoRepositoryGrant(t *testing.T) {
+	row := stateport.AgentLeaseObservation{AgentLease: stateport.AgentLease{Scope: []string{reponame.PushOnlyScope}}}
+	if _, ok := bookedAgent(row, apicontract.AgentRosterQuery{}); ok {
+		t.Fatal("removing a push-only marker must preserve the empty selection")
 	}
 }
 

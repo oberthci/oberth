@@ -30,6 +30,11 @@ assert.equal(box.issueAgentFact(issue,now).textContent,worker.textContent,'detai
 const [detailWorker,online]=box.issueAgentFact({...issue,agents:{count:2,by_vendor:{chatgpt:2}}},now);
 assert.equal(detailWorker.textContent,worker.textContent);
 assert.equal(online.textContent,' · 2 agents online');
+const bookings=[{agent:'worker-a',host:'runner'},{agent:'worker-b'}];
+const labels=rows=>Array.from(box.issueBookingFacts({...issue,agents:{rows}}),row=>row.textContent);
+assert.deepEqual(labels(bookings),['worker-a@runner','worker-b']);
+assert.deepEqual(labels(bookings.slice(1)),['worker-b']);
+assert.deepEqual(labels([]),[]);
 for(const source of ['issues.js','issue-views.js'])assert.doesNotMatch(await readFile(new URL('../../internal/api/ui/'+source,import.meta.url),'utf8'),/"(?:Holder|Assignee|Account)"|function (?:agentCell|lockLine|issueWorker)\(/);
 for(const prior of [
  {last_worker:{...lock,expires_at:'2026-11-16T17:22:00Z'}},

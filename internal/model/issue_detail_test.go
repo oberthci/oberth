@@ -15,6 +15,23 @@ func TestIssueDetailMilestoneSummaryClone(t *testing.T) {
 	}
 }
 
+func TestIssueDetailAgentBookingClone(t *testing.T) {
+	original := Issue{Agents: &AgentsOnline{
+		ByVendor: map[string]int{"claude": 1},
+		Rows:     []OnlineAgent{{Agent: "worker", Issues: []int64{7}, LastAction: &AgentAction{Operation: "ping"}}},
+		Count:    1,
+	}}
+	clone := original.Clone()
+	clone.Agents.ByVendor["claude"] = 2
+	clone.Agents.Rows[0].Agent = "other"
+	clone.Agents.Rows[0].Issues[0] = 8
+	clone.Agents.Rows[0].LastAction.Operation = "tools/list"
+	row := original.Agents.Rows[0]
+	if original.Agents.ByVendor["claude"] != 1 || row.Agent != "worker" || row.Issues[0] != 7 || row.LastAction.Operation != "ping" {
+		t.Fatal("clone changed original bookings", original.Agents)
+	}
+}
+
 func TestMilestonePanelFiltersBeforeWindow(t *testing.T) {
 	rows := []MilestoneProgress{}
 	for i := int64(1); i <= 25; i++ {

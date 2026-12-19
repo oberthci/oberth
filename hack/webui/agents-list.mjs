@@ -11,7 +11,8 @@ export async function agentsList(client) {
   {agent:'lane-2',host:'test-host',vendor:'claude',issues:[12152,12151,12150,12149,12148],state:'gone',last_action:{operation:'git push',at:'2026-11-16T20:08:00Z'}},
   {agent:'lane-3',host:'local',vendor:'gemini',issues:[],state:'connected'},
  ]};
- fixture.issues[0].agents={count:2,by_vendor:{chatgpt:1,claude:1}};
+ const bookings=[{agent:'worker-a',host:'runner',vendor:'claude'},{agent:'worker-b',host:'runner',vendor:'claude'}];
+ fixture.issues[0].agents={count:2,by_vendor:{claude:2},rows:bookings};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
   await client.loaded('/issues?view=working','.ltab.agents');await client.evaluate('screen.reading');
@@ -66,10 +67,27 @@ export async function agentsList(client) {
   for(const width of [1440,390]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues/12154','.issue-detail-workspace');await client.evaluate('screen.reading');
-   const detail=await client.evaluate(`(()=>{const row=[...document.querySelectorAll('.page-fact')].find(row=>row.firstChild.textContent==='Agent'),count=[...row.querySelectorAll('[title]')].find(n=>n.textContent.includes('2 agents online'));return {vendors:count?.title.match(/\\d+/g),fit:document.documentElement.scrollWidth===document.documentElement.clientWidth};})()`);
-   check(detail.vendors?.join(',')==='1,1'&&detail.fit,'issue detail counts its live bookings '+JSON.stringify({width,detail}));
+   await checkIssueBookings(client,width,['worker-a@runner','worker-b@runner']);
+   await client.evaluate(`workspaceData.issues[0].agents={count:1,by_vendor:{claude:1},rows:[workspaceData.issues[0].agents.rows[1]]};screen.read()`);
+   await checkIssueBookings(client,width,['worker-b@runner']);
+   await client.evaluate(`workspaceData.issues[0].agents={count:0,by_vendor:{},rows:[]};screen.read()`);
+   await checkIssueBookings(client,width,[]);
   }
   await writeFile(client.artifacts+'/agents-list.json',JSON.stringify(results,null,2)+'\n');
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  return results;
+}
+
+async function checkIssueBookings(client,width,want) {
+ const detail=await client.evaluate(`(()=>{
+  const row=[...document.querySelectorAll('.page-fact')].find(row=>row.firstChild.textContent==='Agent');
+  const count=[...row.querySelectorAll('[title]')].find(n=>n.textContent.includes(' online'));
+  const labels=[...document.querySelectorAll('.issue-booking-label')];
+  return {holder:row.querySelector('.holder-name')?.textContent,count:count?.textContent.trim(),vendors:count?.title.match(/\\d+/g),
+   names:labels.map(n=>n.textContent),fit:document.documentElement.scrollWidth===document.documentElement.clientWidth,
+   oneLine:labels.every(n=>n.clientWidth>=n.scrollWidth&&n.getClientRects().length===1&&getComputedStyle(n).whiteSpace==='nowrap')};
+ })()`);
+ const count=want.length ? '· '+want.length+' agent'+(want.length===1?'':'s')+' online' : undefined;
+ check(detail.holder==='worker-0@builder'&&detail.count===count&&detail.vendors?.join(',')===(want.length?String(want.length):undefined)
+  &&detail.names.join(',')===want.join(',')&&detail.oneLine&&detail.fit,'issue detail keeps its holder and live booking labels '+JSON.stringify({width,want,detail}));
 }

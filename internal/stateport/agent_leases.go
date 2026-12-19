@@ -32,7 +32,8 @@ type AgentLeaseRenewal struct {
 }
 
 type AgentLeases interface {
-	BookAgentLease(context.Context, string, AgentLease) error
+	// BookAgentLease returns false without error when capacity prevents registration.
+	BookAgentLease(context.Context, string, AgentLease) (bool, error)
 	RenewAgentLease(context.Context, AgentLeaseRenewal) error
 	EndAgentLease(context.Context, string) error
 	LiveAgentLeases(context.Context, time.Time) ([]AgentLeaseObservation, error)

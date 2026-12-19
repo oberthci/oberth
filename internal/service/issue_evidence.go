@@ -14,20 +14,26 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func (s *Service) issueDetailResult(ctx context.Context, a actor.Actor, v model.Issue, now time.Time) (model.Issue, error) {
+func (s *Service) issueDetailResult(ctx context.Context, c apicontract.Caller, v model.Issue, now time.Time) (model.Issue, error) {
+	var bookings []model.OnlineAgent
 	if roster := apicontract.ReadAgentRoster(ctx); roster != nil {
-		rows, err := roster(ctx, apicontract.AgentRosterQuery{Scope: issueReadScope(a), Issue: v.ID, Now: now})
+		rows, err := roster(ctx, apicontract.AgentRosterQuery{Scope: issueReadScope(c.Actor), Issue: v.ID, Now: now})
 		if err != nil {
 			return v, err
 		}
-		online := model.OnlineAgents(rows, false)
+		online := model.OnlineAgents(rows, c.HTTPRead)
+		bookings, online.Rows = online.Rows, nil
 		v.Agents = &online
 	}
 	raw, err := json.Marshal(v)
 	if err == nil && len(raw) > issueReadBytes {
 		return model.Issue{}, refuse(issueTooLarge)
 	}
-	return v, s.checkIssueDelivery(ctx, a, v.ID, err)
+	if v.Agents != nil {
+		// The booking store caps the roster and HTTP applies its own output limit.
+		v.Agents.Rows = bookings
+	}
+	return v, s.checkIssueDelivery(ctx, c.Actor, v.ID, err)
 }
 
 func (s *Service) issueActivity(ctx context.Context, a actor.Actor, v *model.Issue, q stateport.IssueActivityQuery) error {

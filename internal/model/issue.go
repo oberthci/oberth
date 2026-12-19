@@ -108,6 +108,12 @@ func (v Issue) Clone() Issue {
 	v.Agents = copyPointer(v.Agents)
 	if v.Agents != nil {
 		v.Agents.ByVendor = maps.Clone(v.Agents.ByVendor)
+		v.Agents.Rows = slices.Clone(v.Agents.Rows)
+		for i := range v.Agents.Rows {
+			row := &v.Agents.Rows[i]
+			row.Issues = slices.Clone(row.Issues)
+			row.LastAction = copyPointer(row.LastAction)
+		}
 	}
 	v.Imported = copyPointer(v.Imported)
 	v.SourceClosedAt = copyPointer(v.SourceClosedAt)

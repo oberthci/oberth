@@ -25,21 +25,29 @@ func migrateAgentLeases(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-func (s *Store) BookAgentLease(ctx context.Context, key string, lease stateport.AgentLease) error {
-	return s.observe(ctx, func(tx *sql.Tx) error {
+func (s *Store) BookAgentLease(ctx context.Context, key string, lease stateport.AgentLease) (bool, error) {
+	var accepted bool
+	err := s.observe(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM agent_leases WHERE expires_at<=?`, lease.Action.At.UnixNano()); err != nil {
 			return databaseError(err)
 		}
 		expires := lease.Action.At.Add(stateport.AgentLeaseTTL).UnixNano()
-		_, err := tx.ExecContext(ctx, `INSERT INTO agent_leases(id,owner,expires_at,value)
+		result, err := tx.ExecContext(ctx, `INSERT INTO agent_leases(id,owner,expires_at,value)
  SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM agent_leases WHERE id=?) OR (
  (SELECT count(*) FROM agent_leases WHERE owner=?)<? AND (SELECT count(*) FROM agent_leases)<?)
- ON CONFLICT(id) DO UPDATE SET expires_at=excluded.expires_at,
- value=json_set(excluded.value,'$.Started',json_extract(agent_leases.value,'$.Started'))
- WHERE agent_leases.expires_at<=excluded.expires_at`, key, lease.Label.Owner, expires, encode(lease), key,
+ ON CONFLICT(id) DO UPDATE SET expires_at=max(agent_leases.expires_at,excluded.expires_at),
+ value=CASE WHEN agent_leases.expires_at<=excluded.expires_at
+ THEN json_set(excluded.value,'$.Started',json_extract(agent_leases.value,'$.Started'))
+ ELSE agent_leases.value END`, key, lease.Label.Owner, expires, encode(lease), key,
 			lease.Label.Owner, agentLeaseUplinkLimit, stateport.IssueSessionLimit)
+		if err != nil {
+			return databaseError(err)
+		}
+		count, err := result.RowsAffected()
+		accepted = count == 1
 		return databaseError(err)
 	})
+	return accepted && err == nil, err
 }
 
 func (s *Store) RenewAgentLease(ctx context.Context, renewal stateport.AgentLeaseRenewal) error {

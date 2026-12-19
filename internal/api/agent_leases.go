@@ -11,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -23,18 +24,16 @@ type agentLeaseCall struct {
 }
 
 func (s *Server) prepareAgentLease(ctx context.Context, req rpcRequest, c apicontract.Caller) *agentLeaseCall {
-	if s.config.AgentLeases == nil {
+	if s.config.AgentLeases == nil || req.Method == "server/discover" {
 		return nil
 	}
-	key, label := agentLeaseSession(req, c)
+	key, _ := agentLeaseSession(req, c)
 	if key == "" {
 		return nil
 	}
 	switch {
 	case req.Method == apicontract.SessionEndMethod && len(req.ID) == 0:
 		s.agentLeaseError(ctx, s.config.AgentLeases.EndAgentLease(ctx, key))
-	case req.Method == "server/discover" && len(req.ID) != 0:
-		s.bookAgentLease(ctx, req, key, stateport.AgentLease{Label: label, Scope: c.Actor.Scope})
 	case len(req.ID) != 0:
 		if operation := s.rpcOperation(req); operation != "" {
 			return &agentLeaseCall{renewal: stateport.AgentLeaseRenewal{Key: key, Scope: c.Actor.Scope, Action: model.AgentAction{Operation: operation}}}
@@ -55,14 +54,32 @@ func agentLeaseSession(req rpcRequest, c apicontract.Caller) (string, model.Issu
 	return hex.EncodeToString(digest[:]), label
 }
 
-func (s *Server) bookAgentLease(ctx context.Context, req rpcRequest, key string, booking stateport.AgentLease) {
+func (s *Server) bookAgentLease(ctx context.Context, req rpcRequest, c apicontract.Caller) *rpcError {
+	if s.config.AgentLeases == nil {
+		return nil
+	}
+	key, label := agentLeaseSession(req, c)
+	if key == "" {
+		return nil
+	}
+	booking := stateport.AgentLease{Label: label, Scope: c.Actor.Scope}
 	if json.Unmarshal(req.Metadata().Meta[apicontract.AgentBookingMeta], &booking.Issue) != nil || booking.Issue < 0 {
-		return
+		return nil
 	}
 	booking.Vendor = model.IssueAgentVendor(clientName(req))
 	booking.Started = s.config.Runtime.Now()
 	booking.Action = model.AgentAction{Operation: req.Method, At: booking.Started}
-	s.agentLeaseError(ctx, s.config.AgentLeases.BookAgentLease(ctx, key, booking))
+	accepted, err := s.config.AgentLeases.BookAgentLease(ctx, key, booking)
+	if err != nil {
+		s.agentLeaseError(ctx, err)
+		problem := publicerr.New(publicerr.Unavailable, "Agent booking unavailable.", "Initialize again after storage recovers.", nil)
+		return &rpcError{-32000, problem.Reason(), problem}
+	}
+	if !accepted {
+		problem := publicerr.New(publicerr.Unavailable, "Agent booking capacity reached.", "Close a tools bridge or wait for a booking to expire before initializing again.", nil)
+		return &rpcError{-32000, problem.Reason(), problem}
+	}
+	return nil
 }
 
 func (s *Server) renewAgentLease(ctx context.Context) {
@@ -100,7 +117,7 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 }
 
 func bookedAgent(v stateport.AgentLeaseObservation, q apicontract.AgentRosterQuery) (model.OnlineAgent, bool) {
-	booker := repositoryBookingScope(v.Scope)
+	booker := repositoryBookingScope((actor.Actor{Scope: v.Scope}).RepositoryGrant())
 	if booker != nil && len(booker) == 0 || !presenceOverlap(actor.Actor{Scope: q.Scope.Upstreams}, actor.Actor{Scope: booker}) {
 		return model.OnlineAgent{}, false
 	}
