@@ -18,18 +18,19 @@ func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller,
 	if err != nil {
 		return nil, err
 	}
-	if _, err = s.holdStatsFilter(ctx, a, q); err != nil {
+	if _, err = s.holdStatsFilter(ctx, a, q, s.c.Now().UTC()); err != nil {
 		return nil, err
 	}
 	return bounded(func(ctx context.Context) (apicontract.RunHoldStats, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "run_hold_stats"}, func(ctx context.Context, current actor.Actor) (apicontract.RunHoldStats, error) {
-			filter, err := s.holdStatsFilter(ctx, current, q)
+			now := s.c.Now().UTC()
+			filter, err := s.holdStatsFilter(ctx, current, q, now)
 			if err != nil {
 				return apicontract.RunHoldStats{}, err
 			}
 			stats, err := s.c.HoldStore.AssistStats(ctx, filter)
-			if filter.Until.Before(s.c.Now()) {
-				// Live claims are read from current leases: unknown at a past range end.
+			if filter.RunID == "" && !filter.Until.Equal(now) {
+				// Current leases cannot describe claims at a past or future endpoint.
 				stats.Claims = nil
 			}
 			return apicontract.RunHoldStats{AssistStats: stats}, err
@@ -39,7 +40,7 @@ func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller,
 
 // holdStatsFilter selects the visible runs of the window, or the one run from
 // its start (creation if never started) to now.
-func (s *Service) holdStatsFilter(ctx context.Context, a actor.Actor, q apicontract.RunHoldStatsArgs) (stateport.AssistStatsFilter, error) {
+func (s *Service) holdStatsFilter(ctx context.Context, a actor.Actor, q apicontract.RunHoldStatsArgs, now time.Time) (stateport.AssistStatsFilter, error) {
 	if q.Run != "" {
 		r, err := s.resolveRun(ctx, a, runQuery{ID: q.Run, Repo: q.Repo})
 		if err != nil {
@@ -49,7 +50,7 @@ func (s *Service) holdStatsFilter(ctx context.Context, a actor.Actor, q apicontr
 		if r.StartedAt != nil {
 			at = *r.StartedAt
 		}
-		until := s.c.Now().UTC()
+		until := now
 		if !until.After(at) {
 			until = at.Add(time.Nanosecond)
 		}
@@ -59,7 +60,7 @@ func (s *Service) holdStatsFilter(ctx context.Context, a actor.Actor, q apicontr
 	if err != nil {
 		return stateport.AssistStatsFilter{}, err
 	}
-	since, until, err := holdStatsWindow(q.Since, s.c.Now().UTC())
+	since, until, err := holdStatsWindow(q.Since, now)
 	return stateport.AssistStatsFilter{Repositories: repos, Since: since, Until: until}, err
 }
 

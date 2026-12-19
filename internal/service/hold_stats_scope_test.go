@@ -118,3 +118,25 @@ func holdStats(t *testing.T, f *fixture, q apicontract.RunHoldStatsArgs) apicont
 	}
 	return got
 }
+
+// Reading a cohort takes time. Only an explicit range that ends away from
+// the read time lacks current lease information.
+func TestHoldStatsClaimsAtReadTime(t *testing.T) {
+	f := holdStatsScopeFixture(t)
+	f.c.Now = func() time.Time { return at().Add(time.Duration(f.offset.Add(1))) }
+	f.restart(t)
+	from := at().Add(-4 * time.Hour).Format(time.RFC3339)
+	for _, q := range []apicontract.RunHoldStatsArgs{
+		{}, {Since: "24h"}, {Since: "7d"}, {Since: "30d"}, {Since: from}, {Run: runID},
+	} {
+		if got := holdStats(t, f, q); got.Claims == nil {
+			t.Errorf("current read %+v lost live claims", q)
+		}
+	}
+	for _, end := range []time.Time{at().Add(-time.Hour), at().Add(time.Hour)} {
+		q := apicontract.RunHoldStatsArgs{Since: from + "/" + end.Format(time.RFC3339)}
+		if got := holdStats(t, f, q); got.Claims != nil {
+			t.Errorf("range %s reported live claims at a different instant", q.Since)
+		}
+	}
+}
