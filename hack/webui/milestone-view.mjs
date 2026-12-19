@@ -127,13 +127,13 @@ async function milestoneProgress(client) {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
  const load=async path=>{await client.loaded(path,'.milestone-title');await client.evaluate('screen.reading');};
  try {
-  for(const width of [320,768,1280])for(const palette of ['light','dark']) {
+  for(const width of [320,360,768,1280,1440])for(const palette of ['light','dark']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1200,deviceScaleFactor:1,mobile:false});
    await load('/issues?view=all&upstreams=*');await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const state=await client.evaluate(`({grid:getComputedStyle(document.querySelector('.milestones')).gridTemplateColumns.split(' ').filter(Boolean).length,head:[...document.querySelectorAll('.milestones .head > span')].map(n=>n.textContent),overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.ms-row')].map(row=>{const progress=row.querySelector('.ms-done'),bar=progress.querySelector('.done-bar'),fraction=progress.querySelector('.ms-fraction');return {id:Number(row.dataset.key),height:row.getBoundingClientRect().height,columns:row.children.length,pieces:progress.children.length,fraction:fraction.textContent,whole:fraction.scrollWidth<=fraction.clientWidth,bar:bar.getBoundingClientRect().left,right:fraction.getBoundingClientRect().right,segments:[...bar.children].map(n=>n.getBoundingClientRect().width)};})})`);
    check(state.head.length===0,'milestone progress header '+JSON.stringify(state));
    check(JSON.stringify(state.rows.map(r=>r.id))==='[701,703,702]','unfinished-first milestone order '+JSON.stringify(state));
-   check(JSON.stringify(state.rows.map(r=>r.fraction))==='["4","2","2"]','complete progress fractions '+JSON.stringify(state));
+   check(JSON.stringify(state.rows.map(r=>r.fraction))==='["2/6","0/2","1/3"]','complete progress fractions '+JSON.stringify(state));
    check(state.grid===2&&!state.overflow&&state.rows.every(r=>r.height===37&&r.columns===2&&r.pieces===2&&r.whole&&r.segments.every(w=>w>=2-1/64)),'two-column progress must stay one line '+JSON.stringify({width,palette,state}));
    check(state.rows.every(r=>Math.abs(r.bar-state.rows[0].bar)<1&&Math.abs(r.right-state.rows[0].right)<1),'progress bars and fractions must align');
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/milestones-progress-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));

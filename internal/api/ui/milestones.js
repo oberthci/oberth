@@ -55,7 +55,8 @@ function milestoneRows(sidebar, picker, priorityPicker, page, choice, reload) {
  const selectionChoice = archived ? {...choice, view: "closed", kind: null} : choice;
  const url = item => archived && item.id ? milestoneURL(choice, item.id, item) : issueViewURL(choice, {milestone: item.id || null, milestones: null});
  const count = item => number(issueViewCount(item.counts, selectionChoice.view));
- sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => count(item).length)) + "ch");
+ const fractions = page.milestones.map(item => milestoneCount(item.counts));
+ sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...fractions.map(fraction => fraction.length)) + "ch");
  const input = milestoneSearch(sidebar.querySelector(".milestone-search"), choice, reload);
  const rows = [h("div", {class: "row ms-title milestone-title", "aria-label": "Milestones"}, priorityToggles(choice, page.counts), input),
   ...entries.map((item, index) => {
@@ -67,7 +68,7 @@ function milestoneRows(sidebar, picker, priorityPicker, page, choice, reload) {
     onkeydown: event => { if (event.key === " ") { event.preventDefault(); toggle(); } },
     title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "")},
     h("span", {class: "ms-name", title: item.title}, issueListTitle(item)),
-    h("span", {class: "ms-done"}, milestoneBar(page.milestones[index].counts, "done-bar"), h("span", {class: "ms-fraction"}, count(item))));
+    h("span", {class: "ms-done"}, milestoneBar(page.milestones[index].counts, "done-bar"), h("span", {class: "ms-fraction"}, fractions[index])));
   }), ...(!entries.length ? [h("div", {class: "row milestone-empty"}, "No milestones match these filters")] : []), milestoneFooter(page, choice)];
  const choices = [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries];
  if (current && !entries.some(item => String(item.id) === current) && page.selectedMilestone) choices.push({...page.selectedMilestone, counts: page.counts});
