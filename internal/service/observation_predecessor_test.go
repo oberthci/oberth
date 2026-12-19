@@ -34,7 +34,7 @@ func TestRV1PredecessorDoesNotRevealForeignOwnerExistence(t *testing.T) {
 		}
 		refusal = err.Error()
 		next := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: id})
-		out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, next.TaskID))
+		out := withoutOwnTaskNext(t, observationPayload[apicontract.WaitResult](t, readObservation(t, f, next.TaskID)), next.TaskID)
 		if !out.SnapshotNeeded || len(out.HeldNotices) != 1 {
 			t.Fatal("continuation imported foreign delivery state or certified completeness", out)
 		}
@@ -43,6 +43,16 @@ func TestRV1PredecessorDoesNotRevealForeignOwnerExistence(t *testing.T) {
 		}
 		first = &out
 	}
+}
+
+// Each Task names itself as the next continuation; the rest must not differ.
+func withoutOwnTaskNext(t *testing.T, out apicontract.WaitResult, taskID string) apicontract.WaitResult {
+	t.Helper()
+	if out.Run == nil || out.Run.Next == nil || out.Run.Next.Arguments["after_task"] != taskID {
+		t.Fatal("continuation does not name its own Task", out.Run)
+	}
+	out.Run.Next = nil
+	return out
 }
 
 func TestPredecessorStillRefusesSameOwnerWrongRun(t *testing.T) {

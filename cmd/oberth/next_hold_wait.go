@@ -45,7 +45,12 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, previous
 
 func (a application) nextHoldContinuation(result apicontract.WaitResult, previous []string, taskID string) error {
 	if taskID != "" {
-		_, err := fmt.Fprintln(a.out, "Next hold: "+taskHoldContinuationText(result.Run.ID, taskID))
+		next := taskHoldContinuationText(result.Run.ID, taskID)
+		// The Task heading already shows this call when it is the run's next step.
+		if next == eventNextText(result.Run.Next) {
+			return nil
+		}
+		_, err := fmt.Fprintln(a.out, "Next hold: "+next)
 		return err
 	}
 	keys := result.HoldContinuation(previous)

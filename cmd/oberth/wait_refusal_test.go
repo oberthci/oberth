@@ -184,9 +184,9 @@ func TestTaskLastingRefusalNativeContinuation(t *testing.T) {
 		result := call("tasks/get", map[string]any{"taskId": first.TaskID})
 		requireRefusalResult(t, refusalTaskPayload(t, result), h)
 		display := requireTaskWaitDisplay(t, refusalTaskPayload(t, result), result.TaskID)
-		_, recipe, found := strings.Cut(display, "Next hold: run_wait ")
-		if !found || strings.Contains(display, "Next hold: oberth") {
-			t.Fatal("native Task lost its continuation", display)
+		_, recipe, found := strings.Cut(display, "next: run_wait ")
+		if !found || strings.Contains(display, "Next hold:") {
+			t.Fatal("native Task lost its continuation or printed it twice", display)
 		}
 		if err := json.Unmarshal([]byte(strings.Split(recipe, "\n")[0]), &args); err != nil || args.AfterTask != first.TaskID {
 			t.Fatal("native Task continuation cannot be parsed", display, err)
