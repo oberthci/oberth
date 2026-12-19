@@ -47,21 +47,40 @@ func (s *Store) claimReceivedIssues(ctx context.Context, tx *sql.Tx, b preparedB
 	return lines, nil
 }
 
-func (s *Store) pushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatch, at stateport.IssueBranch) (model.Issue, string, error) {
-	// Check scope before decoding a foreign issue body or lease.
-	var found int64
-	err := tx.QueryRowContext(ctx, `SELECT id FROM issues WHERE id=? AND repo=? AND upstream=?`, at.IssueID, b.Repository, upstreamOf(b.Repository)).Scan(&found)
-	if errors.Is(err, sql.ErrNoRows) || !b.Actor.CanTouchRepository(b.Repository) {
-		return model.Issue{}, "no issue access", nil
+func pushIssueCandidate(ctx context.Context, tx *sql.Tx, b preparedBatch, id int64) (model.Issue, string, error) {
+	if !b.Actor.CanTouchRepository(b.Repository) {
+		return model.Issue{}, "no access", nil
+	}
+	// Scope the metadata lookup before reporting the repository or decoding the issue.
+	scope := stateport.IssueScope{}
+	if len(b.Actor.Scope) > 0 {
+		scope.Upstreams = b.Actor.Scope
+	}
+	predicate, args := scopedIssuePredicate(scope)
+	var repo, upstream string
+	err := tx.QueryRowContext(ctx, `SELECT repo,upstream FROM issues WHERE id=? AND `+predicate, append([]any{id}, args...)...).Scan(&repo, &upstream)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.Issue{}, "no access", nil
 	}
 	if err != nil {
 		return model.Issue{}, "", databaseError(err)
 	}
-	v, err := readIssue(ctx, tx, at.IssueID)
-	if err != nil {
-		return v, "", err
+	if upstream != upstreamOf(b.Repository) || repo != "" && repo != b.Repository {
+		return model.Issue{}, "other repository", nil
 	}
-	reason := pushIssueRefusal(v)
+	v, err := readIssue(ctx, tx, id)
+	if err == nil && repo == "" && v.Kind != model.IssueManual {
+		return model.Issue{}, "no access", nil
+	}
+	return v, "", err
+}
+
+func (s *Store) pushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatch, at stateport.IssueBranch) (model.Issue, string, error) {
+	v, reason, err := pushIssueCandidate(ctx, tx, b, at.IssueID)
+	if err != nil || reason != "" {
+		return v, reason, err
+	}
+	reason = pushIssueRefusal(v)
 	if reason != "" {
 		return v, reason, nil
 	}
@@ -142,7 +161,7 @@ func (s *Store) claimPushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatc
 	q := stateport.IssueLockRequest{Owner: b.Actor.Identity, Agent: b.ClaimAgent, Display: model.IssueLockDisplay{Host: b.ClaimHost}}
 	observed := work[id]
 	if observed.CheckHolder(q.Session(), now) != nil {
-		return "held; not claimed", nil
+		return "locked by another agent", nil
 	}
 	if v.Lock != nil && observed.Live(now) && v.Lock.HeldBy(q.Session()) {
 		v.Lock = v.Lock.Clone()
@@ -152,7 +171,7 @@ func (s *Store) claimPushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatc
 	}
 	v.LastWorker = nil
 	if v.Branch == "" {
-		v.Branch = branch
+		v.Repo, v.Branch = b.Repository, branch
 		v.Revision++
 		v.UpdatedAt = now
 		reason, err = s.savePushedIssueLink(ctx, tx, &v)

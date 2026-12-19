@@ -79,7 +79,7 @@ func TestPushRelinkKeepsLiveForeignClaim(t *testing.T) {
 	}
 	b = claimBatch(v, "second", "lane")
 	b.Received[0].Ref = fmt.Sprintf("refs/heads/fix/%d-next", v.ID)
-	acceptClaim(t, s, b, fmt.Sprintf("#%d held; not claimed", v.ID))
+	acceptClaim(t, s, b, fmt.Sprintf("#%d locked by another agent", v.ID))
 	after, err := s.Issue(t.Context(), v.ID)
 	requireOK(t, err)
 	if encode(before) != encode(after) {
