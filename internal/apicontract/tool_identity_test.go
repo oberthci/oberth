@@ -184,7 +184,7 @@ const pushRepairTable = `For :push, each repair action has the following answer 
 | Hold list | yes | Passive read of own run's live holds. |
 | Claim | yes | Opens own hold; attribution grants nothing. |
 | Exec | yes | Own eligible hold; a later secret step needs push to the run's ref. |
-| Resume | yes | Own eligible hold; a later secret step needs push to the run's ref. |
+| Resume | yes | Own eligible hold; a secret step, held or later, needs push to the run's ref. |
 | Release | yes | Own branch run; release without rerun. |
 | Cancel own run | yes | Own branch run; audit reason required. |
 | Own events | yes | Own visible events only. |

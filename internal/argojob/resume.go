@@ -299,7 +299,7 @@ func relabel(w *wf.Workflow, runID, commit string) {
 func resumeSecretSteps(plan admissioncontract.Plan, remaining []string) []string {
 	names := []string{}
 	for _, entry := range plan.Entries {
-		if entry.SecretRoute && slices.Contains(remaining, entry.Path) {
+		if (entry.SecretRoute || entry.CredentialIntent) && slices.Contains(remaining, entry.Path) {
 			names = append(names, entry.Name)
 		}
 	}

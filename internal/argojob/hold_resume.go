@@ -27,7 +27,7 @@ type HoldResumeRequest struct {
 	BeforeResume   func(context.Context) (string, error)
 	BeforeDispatch func(context.Context) error
 	// SecretPush refuses unless the caller may push to the run's ref; it is
-	// asked only when a secret step would run after the repair.
+	// asked only when a secret step would run in or after the repair.
 	SecretPush func(context.Context) error
 }
 
@@ -262,7 +262,7 @@ type holdEligibilityRequest struct {
 	observed   bool
 	inspection bool
 	offers     *rerunOffers // Only the observer publishes offers; actions plan their own step.
-	// secretPush decides whether this caller's repair may reach a later secret
+	// secretPush decides whether this caller's repair may reach a secret
 	// step; observation offers the hold (offerSecretStep) and leaves that to
 	// each action. Without it the repair is refused.
 	secretPush func(context.Context) error

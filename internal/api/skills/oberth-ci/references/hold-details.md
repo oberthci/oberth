@@ -27,13 +27,13 @@ reason. Refusal stats: "hold processes
 remain" means a complete nonempty scan; retry after exit or abandon. "hold scan unavailable; retry
 resume" means an incomplete scan; retry, check procfs if persistent. Consumed outputs.result,
 unresolved output paths and unsupported globals prevent arming; literal outputs.result text does
-not. Later secret steps need your push right on the run's ref. Private input digests reject edited
-copies. Shared writers and secret readers arm patch-only: no exec or filesystem export. For
-"shared storage", mount it read-only (readOnly: true) or use a per-run claim. Other guards allow
-exec. Patch-only: diff in patch; omit to rerun. Max 1 MiB JSON-RPC request with
-escaping/metadata. Only submitted edits enter run_patch. Holds use run capacity. Held helpers
-need 64 MiB (measured 47–52 MiB), plus exec memory. Pod/sidecars/mounts/run claims stay
-allocated; CPU/memory/storage charges continue. No extra claim/cache copy.
+not. Private input digests reject edited copies. Shared writers and secret readers arm patch-only:
+no exec or filesystem export. For "shared storage", mount it read-only (readOnly: true) or use a
+per-run claim. Other guards allow exec. Patch-only: diff in patch; omit to rerun. Secret steps,
+held ones too, need push right on the run's ref. Max 1 MiB JSON-RPC request with
+escaping/metadata. Only submitted edits enter run_patch. Holds use run capacity; helpers need
+64 MiB (measured 47–52 MiB), plus exec memory. Pod/sidecars/mounts/run claims stay allocated;
+CPU/memory/storage charges continue. No extra claim/cache copy.
 Overlay: 256 files; 5 MiB/file, 7 MiB total; diff 4 MiB; helper 14 MiB.
 Outputs upload on main exit. Patches cover /work/src except declared outputs; source input copies
 can be captured. Optional/overlapping/remountable/secret/unknown inputs refuse.

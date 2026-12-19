@@ -19,7 +19,7 @@ func heldResumeRefusal(reason, remedy string) error {
 	return publicerr.New(publicerr.InvalidTransition, reason, remedy, nil)
 }
 
-// secretStepPush lets a hold repair reach a later secret step only for an
+// secretStepPush lets a hold repair reach a secret step only for an
 // identity that may push to the run's ref: a patch must not reach a secret
 // step its author could not reach by pushing a commit.
 func (s *Service) secretStepPush(a actor.Actor, r stateport.Run) func(context.Context) error {

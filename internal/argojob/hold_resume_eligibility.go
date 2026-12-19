@@ -16,7 +16,7 @@ import (
 	core "k8s.io/api/core/v1"
 )
 
-// inPodSteps also reports whether a secret step would run after the repair;
+// inPodSteps also reports whether a secret step would run in or after the repair;
 // the caller decides who may let it run.
 func inPodSteps(plan admissioncontract.Plan, steps []stepmodel.RunStep, held model.LiveHold) ([]string, []string, bool, error) {
 	carried, remaining, secret := []string{}, []string{}, false
@@ -33,7 +33,7 @@ func inPodSteps(plan admissioncontract.Plan, steps []stepmodel.RunStep, held mod
 		if err := inPodRemainingEntry(plan.Entries[i], held); err != nil {
 			return nil, nil, false, err
 		}
-		secret = secret || laterSecretStep(plan.Entries[i], held)
+		secret = secret || laterSecretStep(plan.Entries[i])
 	}
 	if !slices.Contains(remaining, held.Step) {
 		return nil, nil, false, resumeRefusal(ReasonResumeStart, "held step not in remaining set")
@@ -41,10 +41,10 @@ func inPodSteps(plan admissioncontract.Plan, steps []stepmodel.RunStep, held mod
 	return carried, remaining, secret, nil
 }
 
-// laterSecretStep is a secret step that runs after a repair of the held step;
-// a patch-only hold on the secret step itself patches only that step.
-func laterSecretStep(e admissioncontract.PlanEntry, held model.LiveHold) bool {
-	return e.SecretRoute && (e.Path != held.Step || e.HoldPatchOnly == "")
+// laterSecretStep is a secret or credential step that runs after a repair; the
+// held step reruns with the patch, so a patch-only secret step counts too.
+func laterSecretStep(e admissioncontract.PlanEntry) bool {
+	return e.SecretRoute || e.CredentialIntent
 }
 
 func inPodRemainingEntry(e admissioncontract.PlanEntry, held model.LiveHold) error {
@@ -66,7 +66,7 @@ func inPodSecretRefusal() error {
 	return e
 }
 
-// secretStepRepair lets a repair run a later secret step only when the caller
+// secretStepRepair lets a repair run a secret step only when the caller
 // may push to the run's ref. A request without that check is refused.
 func secretStepRepair(ctx context.Context, pushRight func(context.Context) error) error {
 	if pushRight == nil {

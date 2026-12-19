@@ -2,10 +2,14 @@ package argojob_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
 )
 
@@ -82,4 +86,72 @@ func TestRepairWithoutSecretStepSkipsPushCheck(t *testing.T) {
 	if f.dispatches != 1 {
 		t.Fatal("ordinary repair did not dispatch", f.dispatches)
 	}
+}
+
+// A patch-only hold on a secret-reading step reruns that same step with the
+// caller's repair: the push check decides, as for a later secret step.
+func TestPatchOnlySecretStepAsksPushCheck(t *testing.T) {
+	f := liveResume(t)
+	owner := f.config.Runs.(*statefake.Runs)
+	r, err := owner.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	if r.Admission.Plan.Entries[0].Path != f.request.Hold.Step {
+		t.Fatal("fixture: entry 0 is not the held step", r.Admission.Plan.Entries[0].Path, f.request.Hold.Step)
+	}
+	r.Admission.Plan.Entries[0].SecretRoute = true
+	r.Admission.Plan.Entries[0].HoldPatchOnly = "reads a secret"
+	owner.SeedRun(r)
+	checks := 0
+	f.request.SecretPush = refusedPush(&checks)
+	err = newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
+	if checks == 0 || err == nil || f.writes != 0 || f.dispatches != 0 {
+		t.Fatal("patch-only secret step reran without the push check", checks, err, f.writes, f.dispatches)
+	}
+}
+
+// A later step that holds a credential needs the push check even when its
+// frozen plan entry names no secret route.
+func TestLaterCredentialStepAsksPushCheck(t *testing.T) {
+	f := liveResume(t)
+	laterPlanStep(t, f, admissioncontract.PlanEntry{CredentialIntent: true})
+	checks := 0
+	f.request.SecretPush = refusedPush(&checks)
+	err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
+	if checks == 0 || err == nil || f.writes != 0 || f.dispatches != 0 {
+		t.Fatal("repair reached a later credential step without the push check", checks, err, f.writes, f.dispatches)
+	}
+}
+
+// Reading the patch of a hold before a later secret step runs nothing, so it
+// needs no push right; the patch's own secret check still applies.
+func TestPatchReadBeforeLaterSecretStep(t *testing.T) {
+	f, _ := patchNative(t)
+	laterPlanStep(t, f, admissioncontract.PlanEntry{SecretRoute: true})
+	resolved := false
+	f.config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) {
+		resolved = true
+		return [][]byte{[]byte("invented secret value")}, nil
+	}
+	got, err := newTestExecutor(t, f.config).RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{})
+	if err != nil || !resolved || !strings.Contains(got.Patch, "reviewable edit") || f.writes != 0 || f.dispatches != 0 {
+		t.Fatal("patch read before a later secret step was refused or changed the run", got, err, resolved, f.writes, f.dispatches)
+	}
+}
+
+func refusedPush(checks *int) func(context.Context) error {
+	return func(context.Context) error {
+		*checks++
+		return publicerr.New(publicerr.InvalidTransition, "secret step follows", "Ask an invented pusher to repair the hold.", nil)
+	}
+}
+
+// laterPlanStep adds a pending step after the held one to the frozen plan.
+func laterPlanStep(t *testing.T, f *liveResumeFixture, e admissioncontract.PlanEntry) {
+	t.Helper()
+	owner := f.config.Runs.(*statefake.Runs)
+	r, err := owner.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	e.Path, e.Name, e.Template = "publish", "publish", r.Admission.Plan.Entries[0].Template
+	r.Admission.Plan.Entries = append(r.Admission.Plan.Entries, e)
+	owner.SeedRun(r)
 }

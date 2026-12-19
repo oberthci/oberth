@@ -231,6 +231,21 @@ func TestResumeAllowsSecretStepAfterFailure(t *testing.T) {
 	}
 }
 
+// A remaining credential step counts as a secret step even when its frozen
+// plan entry names no secret route, so an inspected chain cannot reach it.
+func TestResumeCountsCredentialStepAfterFailure(t *testing.T) {
+	t.Parallel()
+	in := resumeFixture(t, resumeDAG)
+	for i := range in.Sealed.Plan.Entries {
+		in.Sealed.Plan.Entries[i].CredentialIntent = true
+	}
+	plan, err := argojob.PlanResume(t.Context(), in)
+	compositionOK(t, err)
+	if len(plan.SecretSteps) != 2 {
+		t.Fatal("credential steps missing from intent", plan.SecretSteps)
+	}
+}
+
 // A failed node with a succeeded descendant stays as Argo leaves it, so the
 // failed entry still counts as remaining (classified as Argo classifies it).
 func TestResumeFailedNodeWithSucceededDescendant(t *testing.T) {
