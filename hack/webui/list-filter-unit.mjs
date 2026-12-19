@@ -44,7 +44,10 @@ test('Escape clears without blurring; abort cancels the trailing read; repositor
   const c=context(kind);c.input.value='text';c.input.oninput();
   c.input.onkeydown({key:'Escape',preventDefault(){},stopPropagation(){}});assert.equal(c.input.value,'');assert.equal(new URL(c.box.location.href).searchParams.has('query'),false);
   c.view.controller.abort();c.flush();assert.equal(c.refreshes(),0);
-  if(kind==='repositories')assert.equal(c.painted(),2);
+  if(kind==='repositories'){
+   assert.equal(c.painted(),2);
+   assert.equal(c.view.revision,undefined,'local filtering must not invalidate the pending first read');
+  }
  }
 });
 test('input applies local rows before a server read and names its list',()=>{
