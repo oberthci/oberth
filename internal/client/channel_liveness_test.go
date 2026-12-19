@@ -118,9 +118,36 @@ func TestChannelFirstStartWithDiagnostics(t *testing.T) {
 
 func checkChannelFirstStartWithDiagnostics(t *testing.T, mode string) {
 	t.Helper()
+	cfg, arrive := firstChannelStartConfig(t)
+	var diagnostic bytes.Buffer
+	cfg.Diagnostic = &diagnostic
+	if mode == "unread" {
+		r, w := io.Pipe()
+		defer r.Close()
+		defer w.Close()
+		cfg.Diagnostic = w
+	}
+	p := startChannelPeer(t, cfg)
+	synctest.Wait()
+	arrive()
+	synctest.Wait()
+	select {
+	case frame := <-p.frames:
+		checkFirstLiveChannelEvent(t, frame)
+	default:
+		recoverChannelFacts(t, p, 1, []string{"2"})
+		t.Fatal("event 2 was available to catch-up but startup never began pushing")
+	}
+	if mode == "drained" && diagnostic.String() != "Channel history through event 1 skipped\n" {
+		t.Fatalf("missing skipped-history line: %q", diagnostic.String())
+	}
+}
+
+func firstChannelStartConfig(t *testing.T) (BridgeConfig, func()) {
+	t.Helper()
 	journal := &channelJournal{t: t}
 	journal.appendEvent(1)
-	arrival := make(chan struct{})
+	snapshot, arrival := make(chan struct{}), make(chan struct{})
 	cfg := bridgeProfile(t, roundTrip(func(r *http.Request) (*http.Response, error) {
 		req := readBridgeRequest(r)
 		if req.Method == apicontract.SessionEndMethod {
@@ -132,9 +159,16 @@ func checkChannelFirstStartWithDiagnostics(t *testing.T, mode string) {
 		}
 		q := params.Arguments
 		if !q.Snapshot {
-			<-arrival
+			select {
+			case <-arrival:
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			}
 		}
 		page := journal.page(q)
+		if q.Snapshot && q.AfterID == nil {
+			close(snapshot)
+		}
 		if !q.Snapshot && len(page.Events) == 0 {
 			<-r.Context().Done()
 			return nil, r.Context().Err()
@@ -142,28 +176,10 @@ func checkChannelFirstStartWithDiagnostics(t *testing.T, mode string) {
 		return channelTestResult(r, req, apicontract.EventResult{EventPage: page}), nil
 	}))
 	cfg.Channel = true
-	var diagnostic bytes.Buffer
-	cfg.Diagnostic = &diagnostic
-	if mode == "unread" {
-		r, w := io.Pipe()
-		defer r.Close()
-		defer w.Close()
-		cfg.Diagnostic = w
-	}
-	p := startChannelPeer(t, cfg)
-	synctest.Wait()
-	journal.appendEvent(2)
-	close(arrival)
-	synctest.Wait()
-	select {
-	case frame := <-p.frames:
-		checkFirstLiveChannelEvent(t, frame)
-	default:
-		recoverChannelFacts(t, p, 1, []string{"2"})
-		t.Fatal("event 2 was available to catch-up but startup never began pushing")
-	}
-	if mode == "drained" && diagnostic.String() != "Channel history through event 1 skipped\n" {
-		t.Fatalf("missing skipped-history line: %q", diagnostic.String())
+	return cfg, func() {
+		<-snapshot
+		journal.appendEvent(2)
+		close(arrival)
 	}
 }
 

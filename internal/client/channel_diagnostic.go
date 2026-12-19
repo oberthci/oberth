@@ -4,50 +4,63 @@ import (
 	"bytes"
 	"io"
 	"os"
-	"sync"
 
 	"golang.org/x/sys/unix"
 )
 
-func bridgeDiagnostics(out io.Writer, channel bool) io.Writer {
+func bridgeDiagnostics(out io.Writer, channel bool) (io.Writer, func()) {
 	if channel {
 		return channelDiagnostics(out)
 	}
 	if out != nil {
-		return &diagnosticWriter{out: out}
+		return &diagnosticWriter{out: out}, nil
 	}
-	return nil
+	return nil, nil
 }
 
-// Channel diagnostics use only sinks that can accept an immediate write.
-// Dropping a line leaves the standing watch free to deliver events.
-func channelDiagnostics(out io.Writer) io.Writer {
+func channelDiagnostics(out io.Writer) (io.Writer, func()) {
 	switch w := out.(type) {
 	case *bytes.Buffer:
-		return &diagnosticWriter{out: w}
+		return &diagnosticWriter{out: w}, nil
 	case *os.File:
-		if info, err := w.Stat(); err == nil && info.Mode()&os.ModeNamedPipe != 0 {
-			return &nonblockingDiagnostic{file: w}
-		}
+		return fileDiagnostic(w)
 	}
-	return nil
+	return nil, nil
 }
 
-type nonblockingDiagnostic struct {
-	mu   sync.Mutex
-	file *os.File
-}
-
-func (w *nonblockingDiagnostic) Write(data []byte) (int, error) {
-	if w.mu.TryLock() {
-		defer w.mu.Unlock()
-		if raw, err := w.file.SyscallConn(); err == nil {
-			_ = raw.Control(func(fd uintptr) {
-				if flags, err := unix.FcntlInt(fd, unix.F_GETFL, 0); err == nil && flags&unix.O_NONBLOCK != 0 {
-					_, _ = unix.Write(int(fd), data)
-				}
-			})
+// One worker owns the duplicate. A blocked write cannot hold up the watch or
+// bridge shutdown, and later diagnostics are dropped if its queue is full.
+func fileDiagnostic(out *os.File) (io.Writer, func()) {
+	raw, err := out.SyscallConn()
+	if err != nil {
+		return nil, nil
+	}
+	var file *os.File
+	_ = raw.Control(func(fd uintptr) {
+		// The open file description is shared with the launcher. Keep its flags.
+		if copyFD, err := unix.FcntlInt(fd, unix.F_DUPFD_CLOEXEC, 3); err == nil {
+			file = os.NewFile(uintptr(copyFD), out.Name())
 		}
+	})
+	if file == nil {
+		return nil, nil
+	}
+	pending := diagnosticQueue(make(chan string, 1))
+	go func() {
+		defer file.Close()
+		for line := range pending {
+			_, _ = file.WriteString(line)
+		}
+	}()
+	return pending, func() { close(pending) }
+}
+
+type diagnosticQueue chan string
+
+func (q diagnosticQueue) Write(data []byte) (int, error) {
+	select {
+	case q <- string(data):
+	default:
 	}
 	return len(data), nil
 }
