@@ -204,11 +204,20 @@ function runScreen(view, id) {
   const [repositories, holds] = await Promise.all([view.repositories, call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}))]);
   if (signal.aborted) return;
   view.run = run; view.holds = holds.holds; view.holdsUnknown = holds.unknown;
+  const openList = header.querySelector(".run-issue-list:popover-open");
+  const scrollTop = openList?.scrollTop, focused = openList?.contains(document.activeElement) && document.activeElement.href;
   replace(header, runHeader(run, runActions(view, run, repositories.repositories)));
   issueFit.disconnect();
   const issues = header.querySelector(".run-issues");
   if (issues) {
    fitRunIssues(issues);
+   const more = issues.querySelector(".run-issues-more");
+   if (openList && !more.hidden) {
+    const list = more.popoverTargetElement;
+    list.showPopover({source: more});
+    list.scrollTop = scrollTop;
+    if (focused) [...list.children].find(link => link.href === focused)?.focus({preventScroll: true});
+   }
    issueFit.observe(issues);
    document.fonts.ready.then(() => { if (issues.isConnected) fitRunIssues(issues); });
   }

@@ -31,7 +31,7 @@ async function longRunHeader(client) {
   await client.loaded('/runs/22222222','.run-facts');
   const widths=[];
   for(const width of [360,768,1100,1440]) {
-   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:width===360?600:900,deviceScaleFactor:1,mobile:false});
    const header=await client.evaluate(`(async()=>{
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const header=document.querySelector('.run-head'),branch=header.querySelector('.run-branch');
@@ -71,6 +71,14 @@ async function longRunHeader(client) {
      text==='#'+(2401+index)+' '+(index?'Report '+(index+1):firstTitle)&&title==='Full inventory report '+(index+1)&&path==='/issues/'+(2401+index)),
      'more issues must open the full titled list '+JSON.stringify({width,choices}));
     check(choices.rows.every(height=>height===28),'issue list rows must stay on one line '+JSON.stringify({width,rows:choices.rows}));
+    if(width===360)check(await client.evaluate(`(async()=>{
+     const list=document.querySelector('.run-issue-list:popover-open');
+     list.lastElementChild.focus();
+     const offset=list.scrollTop,href=document.activeElement.href;
+     await screen.read();
+     const current=document.querySelector('.run-issue-list:popover-open');
+     return offset>0&&current?.scrollTop===offset&&document.activeElement.href===href;
+    })()`),'run refresh must keep the issue list open at the focused link');
     await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     check(await client.evaluate("location.pathname==='/runs/22222222'&&!document.querySelector('.run-issues :popover-open')"),
