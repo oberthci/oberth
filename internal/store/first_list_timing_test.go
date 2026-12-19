@@ -21,18 +21,12 @@ func TestFirstListsAfterOpenTiming(t *testing.T) {
 	for _, analyzed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("recent/analyzed=%t", analyzed), func(t *testing.T) {
 			s, repos := sizedListCostFixture(t, 1240)
-			_, err := s.writer.ExecContext(t.Context(), "UPDATE runs SET ref='refs/heads/main'")
-			requireOK(t, err)
 			if analyzed {
-				_, err = s.writer.ExecContext(t.Context(), "ANALYZE")
+				_, err := s.writer.ExecContext(t.Context(), "ANALYZE")
 				requireOK(t, err)
 			}
-			selection := map[string]stateport.RunHistory{}
-			for _, repo := range repos {
-				selection[repo] = stateport.RunHistory{Ref: "refs/heads/main", Through: 1240}
-			}
 			measureFirstList(t, s, func(s *Store) {
-				rows, err := s.RecentRuns(t.Context(), selection)
+				rows, err := s.RecentRuns(t.Context(), repos, stateport.RecentRunLimit)
 				requireOK(t, err)
 				if len(rows) != len(repos) {
 					t.Fatal("repository count", len(rows), len(repos))

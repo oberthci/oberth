@@ -321,3 +321,4 @@ webui:issue-followup-controls.mjs:control:review-colour # #2595 owner: review wo
 webui:milestone-segments-controls.mjs:control:idle-tone # #2595 owner: idle is now empty track, no idle segment; done-tone and progress-tone pin the two remaining segment colours.
 webui:milestone-segments-controls.mjs:control:blocked-tone # #2595 owner: blocked is now empty track, no blocked segment; done-tone and progress-tone pin the two remaining segment colours.
 webui:theme-controls.mjs:control:backlog-design-fill # #2595 owner: backlog is now empty track and --backlog is removed; progress-runs-colour and progress-track-gap pin the new bar contrast test.
+go:internal/service:TestRepoLastBarKeepsLatestSnapshotWhenRunFinishes # LASTRUNS2612 #2612: the strip holds runs on any branch, so the latest snapshot follows its run ID, not the last bar; renamed TestRepoLatestBarKeepsLatestSnapshotWhenRunFinishes adds a newer bar on another branch.

@@ -357,34 +357,36 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 			out[i].SSHIdentity = &apicontract.RepositoryIdentity{Source: identity.Source, Fingerprint: identity.Fingerprint}
 		}
 	}
-	setRepositoryReasons(out, s.c.Now())
+	setRepositoryReasons(out, s.c.Now(), options.RecentRuns)
 	return out, nil
 }
 
-// runFacts gives each repository its latest default-branch run and, when asked,
-// its recent default-branch runs: one strip read for the whole page, under the names already
-// narrowed to the caller's scope, as for the run list. Asked for, a repository
-// without runs carries an empty list, so every reader can say "no runs".
+// runFacts gives each repository its latest default-branch run and its newest
+// runs on any branch or tag, from one strip read per page under the names already
+// narrowed to the caller's scope, as for the run list. Without the strip it reads
+// only the newest run, for the idle reason. A repository without runs has an empty list.
 func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []apicontract.Repository, wanted bool) ([]apicontract.Repository, error) {
 	latest, err := s.defaultRuns(ctx, repos)
 	if err != nil {
 		return nil, err
 	}
-	var recent map[string][]stateport.RunMark
+	scope := make([]string, len(repos))
+	for i, r := range repos {
+		scope[i] = r.Repo
+	}
+	limit := 1
 	if wanted {
-		scope := make(map[string]stateport.RunHistory, len(latest))
-		for _, run := range latest {
-			scope[run.Repo] = stateport.RunHistory{Ref: run.Ref, Through: run.Sequence}
-		}
-		if recent, err = s.c.Runs.RecentRuns(ctx, scope); err != nil {
-			return nil, err
-		}
+		limit = stateport.RecentRunLimit
+	}
+	recent, err := s.c.Runs.RecentRuns(ctx, scope, limit)
+	if err != nil {
+		return nil, err
 	}
 	for i, r := range repos {
 		v := &repos[i]
 		var latestMark stateport.RunMark
 		v.RecentRuns = recent[r.Repo]
-		if wanted && v.RecentRuns == nil {
+		if v.RecentRuns == nil {
 			v.RecentRuns = []stateport.RunMark{}
 		}
 		for _, run := range latest {
@@ -423,13 +425,13 @@ func (s *Service) defaultRuns(ctx context.Context, repos []apicontract.Repositor
 	return latest, nil
 }
 
-// repositoryMarks uses the latest-cell snapshot for the final bar and keeps
+// repositoryMarks uses the latest-cell snapshot for that run's bar and keeps
 // the qualifications that distinguish a pass in the strip.
 func repositoryMarks(marks []stateport.RunMark, latest stateport.RunMark) []stateport.RunMark {
-	if n := len(marks); n > 0 {
-		marks[n-1] = latest
-	}
 	for i := range marks {
+		if latest.ID != "" && marks[i].ID == latest.ID {
+			marks[i] = latest
+		}
 		if reason := marks[i].DisplayReason; reason != admissioncontract.CredentialWithheldReason && reason != admissioncontract.CredentialUnverifiedReason {
 			marks[i].DisplayReason = ""
 		}
