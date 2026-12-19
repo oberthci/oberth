@@ -22,7 +22,7 @@ func TestHoldEndActionsNotifyEventAndTaskWatchers(t *testing.T) {
 func checkHoldEndAction(t *testing.T, outcome string) {
 	t.Helper()
 	f, db, h := observationHoldFixture(t)
-	h.RemainingMS = 1200000
+	h.RemainingMS, h.OpenBy = 1200000, at().Add(20*time.Minute)
 	f.holds.setLive(runID, []model.LiveHold{h})
 	c := holdWorker()
 	claim, err := f.s.PrepareRunHoldClaim(t.Context(), c, apicontract.RunHoldClaimArgs{ID: runID, Step: h.Step, HoldGeneration: h.Generation, ExpectS: new(int64(60))})

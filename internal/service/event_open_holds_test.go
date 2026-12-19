@@ -3,6 +3,7 @@ package service_test
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -33,6 +34,21 @@ func TestEventTaskSnapshotCarriesOpenHolds(t *testing.T) {
 	out := observationPayload[apicontract.EventResult](t, readObservation(t, f, task.TaskID))
 	if len(out.OpenHolds) != 1 || out.OpenHolds[0].RunID != runID {
 		t.Fatal("task snapshot lost open hold", out)
+	}
+}
+
+// A startup snapshot repeats the recorded offer; live answers keep their own clock.
+func TestEventSnapshotCarriesTheRecordedNotice(t *testing.T) {
+	f, _, h := observationHoldFixture(t)
+	n := h.Notice()
+	n.HoldDeadline = at().Add(5 * time.Minute)
+	if err := f.s.Held(t.Context(), n); err != nil {
+		t.Fatal(err)
+	}
+	out := readOpenHoldSnapshot(t, f, apicontract.EventsWaitArgs{Own: true, Snapshot: true})
+	var got model.HeldNotice
+	if len(out.OpenHolds) != 1 || json.Unmarshal(out.OpenHolds[0].Data, &got) != nil || !got.HoldDeadline.Equal(n.HoldDeadline) || !got.OpenBy.Equal(n.OpenBy) {
+		t.Fatal("snapshot lost the recorded offer", out)
 	}
 }
 

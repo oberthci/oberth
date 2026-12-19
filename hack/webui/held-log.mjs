@@ -14,7 +14,7 @@ export async function heldLog() {
      if(url.pathname.endsWith('/containerlog/stream')){
       state.streams.push(performance.now());
       if(state.streams.length>40)throw new Error('held log request storm');
-      ${eof?`return new Response(state.appended?'stats.go: invalid format\\noberth-hold: command exited 1; held until …\\nrepair output\\n':'stats.go: invalid format\\noberth-hold: command exited 1; held until …\\n');`:''}
+      ${eof?`return new Response(state.appended?'stats.go: invalid format\\noberth-hold: command exited 1; held for a fix; an agent can release the hold\\nrepair output\\n':'stats.go: invalid format\\noberth-hold: command exited 1; held for a fix; an agent can release the hold\\n');`:''}
      }
      if(url.pathname==='/api/runs/${'d'.repeat(32)}')state.runs++;
      return heldFetch(path,options);

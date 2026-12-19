@@ -43,7 +43,10 @@ func nextLive(r stateport.Run, live holdSnapshot) *stepmodel.NextStep {
 		step := r.StepNames().StepSelector(h.Step)
 		next := stepmodel.NextCall("run_logs", map[string]any{"id": r.ID, "step": step})
 		if h.RemainingMS > 0 && !h.TTLPaused {
-			next.Message = fmt.Sprintf("%dm left to pick up", (h.RemainingMS+59999)/60000)
+			next.Message = fmt.Sprintf("%dm left", (h.RemainingMS+59999)/60000)
+			if h.OpenedMS > h.RemainingMS {
+				next.Message += " to pick up"
+			}
 		}
 		return next
 	}

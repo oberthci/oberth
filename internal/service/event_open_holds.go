@@ -66,17 +66,22 @@ func (s *Service) snapshotHoldEvent(ctx context.Context, a actor.Actor, r statep
 		} else {
 			h.HeldNotice = notice
 			if recorded != nil {
-				h.OpenBy = recorded.OpenBy
+				h.OpenBy, h.HoldDeadline = recorded.OpenBy, recorded.HoldDeadline
 			}
 		}
 	}
 	data, _ := json.Marshal(h.Notice())
-	e := model.AgentEvent{RunID: r.ID, Repo: r.Repo, Kind: "run.held", Data: data}
-	s.projectWatchEvent(ctx, a, &e)
+	e := model.AgentEvent{RunID: r.ID, Repo: r.Repo, Ref: r.Ref, Kind: "run.held", Data: data}
 	if h.AvailabilityUnknown {
 		e.Summary = "hold state unknown; read run state"
 		e.NextCommand = stepmodel.NextCall("run_get", map[string]any{"id": r.ID})
-		e.Data, _ = json.Marshal(map[string]any{"availability_unknown": true, "node_id": watchIdentifier(h.NodeID)})
+		data := map[string]any{"availability_unknown": true, "node_id": watchIdentifier(h.NodeID)}
+		if h.NodeID != "" || h.Step != "" {
+			data["step"] = s.watchStep(ctx, a, e, h.Step)
+		}
+		e.Data, _ = json.Marshal(data)
+	} else {
+		s.projectWatchEvent(ctx, a, &e)
 	}
 	return e
 }

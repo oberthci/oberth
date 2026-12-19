@@ -65,6 +65,11 @@ func (o *holdOwner) statusFrame(id string) holdFrame {
 		}
 	}
 	f.OpenBy = wall.Add(max(0, o.remainingAtLocked(wall)))
+	// What a pickup grants: the assist window on the idle clock, within the cap.
+	f.OpenedMS = f.RemainingMS
+	if !o.pickedUp {
+		f.OpenedMS = max(0, min(o.config.ttl, o.holdLimitAtLocked(wall)).Milliseconds())
+	}
 	f.Checking = o.pendingRerun != nil && o.pendingRerun.OperationID == id && o.pendingRerun.Generation == o.generation
 	for _, result := range o.results {
 		f.Results = append(f.Results, result)

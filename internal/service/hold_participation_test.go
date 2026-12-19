@@ -42,6 +42,21 @@ func TestHoldClaimReturnsTheHelperEndAfterPickup(t *testing.T) {
 	}
 }
 
+// The helper's reported deadline is one instant; a countdown read some time
+// after the probe would move it (#2578).
+func TestHoldEndIsTheDeadlineTheHelperReported(t *testing.T) {
+	f := heldFixture(t)
+	h := fixtureHold(runID)
+	h.OpenBy = at().Add(20 * time.Minute)
+	f.holds.setLive(runID, []model.LiveHold{h})
+	f.offset.Store(int64(30 * time.Second))
+	page := participationPage(t, t.Context(), f)
+	out, err := claimHold(t, f, holdWorker(), nil)
+	if err != nil || len(page.Holds) != 1 || !page.Holds[0].End.Equal(h.OpenBy) || !out.End.Equal(h.OpenBy) {
+		t.Fatal("hold end drifted from the reported deadline", page, out, err)
+	}
+}
+
 func claimHold(t *testing.T, f *fixture, c apicontract.Caller, seconds *int64) (apicontract.RunHoldClaimResult, error) {
 	t.Helper()
 	call, err := f.s.PrepareRunHoldClaim(t.Context(), c, apicontract.RunHoldClaimArgs{ID: runID, Step: "build", HoldGeneration: 1, ExpectS: seconds, Note: "checking inputs"})
@@ -249,7 +264,7 @@ func checkHoldClaimRefusal(t *testing.T, mode string) {
 	if err == nil {
 		t.Fatal("claim accepted", mode)
 	}
-	if mode == "too-long" && publicerr.Classify(err).Remedy() != "release the hold and fix in a commit" {
+	if mode == "too-long" && publicerr.Classify(err).Remedy() != "Claim again with an estimate of at most 1200 seconds." {
 		t.Fatal(err)
 	}
 	rows := f.store.native.Audits()[before:]

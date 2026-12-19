@@ -53,14 +53,15 @@ func TestHoldHasOnlyOnePauseCap(t *testing.T) {
 	}
 }
 
+// A log keeps its lines, so only the clock line written at each clock change
+// names a deadline; the failure line never repeats one that an open replaces.
 func TestHoldFailureLogUsesEffectiveDeadline(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		pause, bound time.Duration
+		name  string
+		pause time.Duration
 	}{
-		{"paused", 10 * time.Minute, 0},
-		{"absolute cap", 3*time.Hour + 50*time.Minute, 0},
-		{"context bound", 10 * time.Minute, 5 * time.Minute},
+		{"paused", 10 * time.Minute},
+		{"absolute cap", 3*time.Hour + 50*time.Minute},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			o, _, clock := testHoldOwner(t)
@@ -74,22 +75,19 @@ func TestHoldFailureLogUsesEffectiveDeadline(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			deadline := o.since.Add(min(20*time.Minute+tc.pause, 4*time.Hour))
-			if tc.bound > 0 {
-				deadline = clock.Now().Add(tc.bound)
-				var end context.CancelFunc
-				ctx, end = context.WithDeadline(ctx, deadline)
-				defer end()
-			}
 			sink := &holdReadyWriter{ready: make(chan struct{})}
 			ended := make(chan int, 1)
 			go func() { ended <- o.loop(ctx, nil, sink) }()
 			t.Cleanup(func() { cancel(); <-ended })
-			if !awaitHoldDiagnostic(t, sink, "fix command failed") {
-				t.Fatal("failed rerun did not log its hold")
+			if !awaitHoldDiagnostic(t, sink, "fix command failed") || !awaitHoldDiagnostic(t, sink, "held until") {
+				t.Fatal("failed rerun did not log its hold and clock", holdDiagnosticText(sink))
 			}
-			want := deadline.UTC().Format("15:04")
-			if got := holdDiagnosticText(sink); !strings.Contains(got, "until "+want+" UTC") {
-				t.Fatalf("failure log ignores paused expiry or absolute cap: %q, want %s", got, want)
+			got := holdDiagnosticText(sink)
+			if !strings.Contains(got, "command exited 23; held for a fix; an agent") {
+				t.Fatalf("failure line names a deadline: %q", got)
+			}
+			if want := deadline.UTC().Format("15:04"); strings.Count(got, "until ") != strings.Count(got, "held until "+want+" UTC") {
+				t.Fatalf("hold clock ignores paused expiry or absolute cap: %q, want %s", got, want)
 			}
 		})
 	}

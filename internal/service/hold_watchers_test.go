@@ -14,7 +14,7 @@ import (
 
 func TestHoldTaskWatcherSurvivesServiceRestart(t *testing.T) {
 	f, db, h := observationHoldFixture(t)
-	h.RemainingMS = 1200000
+	h.RemainingMS, h.OpenBy = 1200000, at().Add(20*time.Minute)
 	f.holds.setLive(runID, []model.LiveHold{h})
 	raw, _ := json.Marshal(apicontract.RunWaitArgs{ID: runID, Until: "held"})
 	task, err := f.s.CreateTask(t.Context(), holdWorker(), "run_wait", raw)

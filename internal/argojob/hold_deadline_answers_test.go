@@ -1,0 +1,183 @@
+package argojob
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/logcontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/service"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+// run_get reads log usage beside the footer; this harness keeps no logs.
+func (noticeReadLogs) Usage(context.Context, stateport.Run) (logcontract.Usage, error) {
+	return logcontract.Usage{}, nil
+}
+
+// Claim, hold list and the log footer tell one deadline, the one that applies
+// now, for an unopened and an opened hold (#2578).
+func TestHoldAnswersTellTheDeadlineThatAppliesNow(t *testing.T) {
+	for _, paused := range []bool{false, true} {
+		t.Run(map[bool]string{false: "running", true: "sibling wait"}[paused], func(t *testing.T) {
+			checkHoldAnswerDeadlines(t, paused)
+		})
+	}
+}
+
+func checkHoldAnswerDeadlines(t *testing.T, paused bool) {
+	t.Helper()
+	o, clock := noticeOwner(t, 1800, int(admissioncontract.DefaultHoldNoticeTTL/time.Second))
+	svc, _, caller := noticeReadService(t, o, clock)
+	notice := clock.Now().Add(5 * time.Minute)
+	recordNoticeDeadline(t, svc, answeredHold(t, svc, caller, notice), notice)
+	if got := footer(t, svc, caller); got != "5m left to pick up" {
+		t.Fatal("unopened footer", got)
+	}
+	if paused {
+		// A sibling wait stops the notice clock; an open still grants 30 min.
+		o.mu.Lock()
+		o.waitLocked(true)
+		o.unlock()
+	}
+	clock.advance(time.Minute)
+	refuseEstimate(t, svc, caller, 1800)
+	opened := clock.Now().Add(30 * time.Minute)
+	if end := claimEstimate(t, svc, caller, 900); !end.Equal(opened) {
+		t.Fatal("claim answered another deadline", end, opened)
+	}
+	answeredHold(t, svc, caller, opened)
+	if paused {
+		return
+	}
+	if got := footer(t, svc, caller); got != "30m left" {
+		t.Fatal("opened footer", got)
+	}
+	clock.advance(10 * time.Minute)
+	refuseEstimate(t, svc, caller, 1200)
+	if end := claimEstimate(t, svc, caller, 1200); !end.Equal(opened) {
+		t.Fatal("second claim moved the deadline", end, opened)
+	}
+	answeredHold(t, svc, caller, opened)
+}
+
+// A log read that opens the hold is followed by a footer for the opened clock.
+func TestHeldLogFooterTellsTheOpenedDeadline(t *testing.T) {
+	o, clock := noticeOwner(t, 1800, int(admissioncontract.DefaultHoldNoticeTTL/time.Second))
+	svc, _, caller := noticeReadService(t, o, clock)
+	notice := clock.Now().Add(5 * time.Minute)
+	recordNoticeDeadline(t, svc, answeredHold(t, svc, caller, notice), notice)
+	clock.advance(2 * time.Minute)
+	call, err := svc.PrepareRunLogs(t.Context(), caller, apicontract.RunLogsArgs{ID: "abcdef01", Step: "build"})
+	if _, err = execute(t, call, err); err != nil {
+		t.Fatal(err)
+	}
+	answeredHold(t, svc, caller, clock.Now().Add(30*time.Minute))
+	if got := footer(t, svc, caller); got != "30m left" {
+		t.Fatal("log footer kept the pickup countdown", got)
+	}
+}
+
+// The executor reports the first observation as run.held with its deadline then.
+func recordNoticeDeadline(t *testing.T, svc *service.Service, h model.LiveHold, deadline time.Time) {
+	t.Helper()
+	n := h.Notice()
+	n.HoldDeadline = deadline
+	if err := svc.Held(t.Context(), n); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// answeredHold requires every time a hold row states to be the one deadline.
+func answeredHold(t *testing.T, svc *service.Service, caller apicontract.Caller, want time.Time) model.LiveHold {
+	t.Helper()
+	call, err := svc.PrepareRunHoldList(t.Context(), caller, apicontract.RunHoldListArgs{ID: "abcdef01"})
+	page, err := execute(t, call, err)
+	if err != nil || len(page.Holds) != 1 {
+		t.Fatal(page, err)
+	}
+	h := page.Holds[0]
+	for name, at := range map[string]time.Time{"end": h.End, "open_by": h.OpenBy, "hold_deadline": h.HoldDeadline} {
+		if !at.IsZero() && !at.Equal(want) {
+			t.Fatalf("hold list %s = %s; want the one deadline %s: %+v", name, at, want, h)
+		}
+	}
+	if !h.End.Equal(want) {
+		t.Fatal("hold list lost its deadline", h)
+	}
+	return h
+}
+
+func footer(t *testing.T, svc *service.Service, caller apicontract.Caller) string {
+	t.Helper()
+	call, err := svc.PrepareRunGet(t.Context(), caller, apicontract.RunGetArgs{ID: "abcdef01"})
+	run, err := execute(t, call, err)
+	if err != nil || run.Next == nil {
+		t.Fatal(run, err)
+	}
+	return run.Next.Message
+}
+
+func claimEstimate(t *testing.T, svc *service.Service, caller apicontract.Caller, seconds int64) time.Time {
+	t.Helper()
+	call, err := svc.PrepareRunHoldClaim(t.Context(), caller, apicontract.RunHoldClaimArgs{ID: "abcdef01", Step: "build", HoldGeneration: 1, ExpectS: &seconds})
+	out, err := execute(t, call, err)
+	if err != nil {
+		t.Fatal("claim within what the hold grants was refused", seconds, err)
+	}
+	return out.End
+}
+
+// The estimate one second over the largest accepted is refused, naming the largest.
+func refuseEstimate(t *testing.T, svc *service.Service, caller apicontract.Caller, largest int64) {
+	t.Helper()
+	seconds, remedy := largest+1, fmt.Sprintf("Claim again with an estimate of at most %d seconds.", largest)
+	call, err := svc.PrepareRunHoldClaim(t.Context(), caller, apicontract.RunHoldClaimArgs{ID: "abcdef01", Step: "build", HoldGeneration: 1, ExpectS: &seconds})
+	_, err = execute(t, call, err)
+	if p := publicerr.Classify(err); err == nil || p.Reason() != "estimate exceeds hold end" || p.Remedy() != remedy {
+		t.Fatal("estimate refusal does not name the largest accepted estimate", seconds, err)
+	}
+}
+
+func execute[T any](t *testing.T, call apicontract.Call[T], err error) (T, error) {
+	t.Helper()
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return call(t.Context())
+}
+
+// A status reply tells what an open grants: the assist window within the cap,
+// and after the open the same as the time left.
+func TestHoldStatusTellsWhatAnOpenGrants(t *testing.T) {
+	o, clock := noticeOwner(t, 1800, int(admissioncontract.DefaultHoldNoticeTTL/time.Second))
+	if got := reportedFrame(o); got.OpenedMS != 1800000 || got.RemainingMS != 300000 {
+		t.Fatal("unopened hold misreports its open", got)
+	}
+	o.mu.Lock()
+	o.nativeDeadline = clock.Now().Add(10 * time.Minute)
+	o.unlock()
+	if got := reportedFrame(o); got.OpenedMS != 600000 {
+		t.Fatal("open exceeds the native deadline", got)
+	}
+	o.mu.Lock()
+	o.nativeDeadline = time.Time{}
+	f := o.pickupLocked(holdRequest{Op: "pickup", OperationID: "claim"}, holdFrame{})
+	o.unlock()
+	clock.advance(time.Minute)
+	if got := reportedFrame(o); f.OpenedMS != 1800000 || got.OpenedMS != got.RemainingMS || got.RemainingMS != 1740000 {
+		t.Fatal("opened hold reports another grant", f, got)
+	}
+}
+
+func reportedFrame(o *holdOwner) holdFrame {
+	o.mu.Lock()
+	defer o.unlock()
+	return o.statusFrame("status")
+}

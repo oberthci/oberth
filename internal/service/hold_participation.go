@@ -37,8 +37,9 @@ func (s *Service) holdParticipant(ctx context.Context, identity string) *model.H
 }
 
 // End is an observation of the helper's current clock, not a server deadline.
+// The helper reports it as OpenBy under whichever clock applies, opened or not.
 func (s *Service) holdEnd(h model.LiveHold) time.Time {
-	if !h.OpenBy.IsZero() && h.ClockReason == "notice window" {
+	if !h.OpenBy.IsZero() {
 		return h.OpenBy
 	}
 	return s.c.Now().UTC().Add(time.Duration(max(0, h.RemainingMS)) * time.Millisecond)

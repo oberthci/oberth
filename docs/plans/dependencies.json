@@ -604,7 +604,8 @@
         "C2": [
           "CredentialWithheldReason",
           "CredentialUnverifiedReason",
-          "CredentialUnverifiedRemedy"
+          "CredentialUnverifiedRemedy",
+          "StepIdentifier"
         ],
         "C3": [
           "ReleaseFacts",
@@ -627,7 +628,8 @@
           "ReleaseFacts",
           "CredentialWithheldReason",
           "CredentialUnverifiedReason",
-          "ClusterReference"
+          "ClusterReference",
+          "StepIdentifier"
         ]
       }
     }
@@ -1525,6 +1527,7 @@
       "internal/publicerr",
       "internal/reponame",
       "internal/restartretry",
+      "internal/sourcecontract",
       "internal/stepmodel",
       "internal/apicontract"
     ],
@@ -1807,7 +1810,8 @@
       "internal/store",
       "pkg/argoworkflow",
       "internal/argojob",
-      "internal/testwait"
+      "internal/testwait",
+      "internal/argojob/fake"
     ],
     "internal/client": [
       "internal/actor",

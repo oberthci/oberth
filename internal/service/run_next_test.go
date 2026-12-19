@@ -121,11 +121,11 @@ func requireNextAdvice(t *testing.T, v stepmodel.RunSummary, want string) {
 }
 
 func TestRunNextHeldUsesBoundSnapshotAndCompleteStepSet(t *testing.T) {
-	for _, change := range []string{"live", "unknown", "released", "old node", "long step", "newline", "flag", "quoted", "paused"} {
+	for _, change := range []string{"live", "opened", "unknown", "released", "old node", "long step", "newline", "flag", "quoted", "paused"} {
 		t.Run(change, func(t *testing.T) {
 			f := heldFixture(t)
 			h := fixtureHold(runID)
-			h.RemainingMS = 240000
+			h.RemainingMS = 240000 // An unopened notice window; an open grants OpenedMS.
 			steps, err := f.store.native.Steps(t.Context(), runID)
 			if err != nil {
 				t.Fatal(err)
@@ -184,12 +184,15 @@ func TestRunNextRepositorySummary(t *testing.T) {
 	if err != nil || len(out.Repositories) != 1 || out.Repositories[0].LatestRun == nil {
 		t.Fatal(out, err)
 	}
-	requireNextAdvice(t, *out.Repositories[0].LatestRun, "oberth log "+runID+" "+fixtureHold(runID).Step+" # 20m left to pick up")
+	requireNextAdvice(t, *out.Repositories[0].LatestRun, "oberth log "+runID+" "+fixtureHold(runID).Step+" # 20m left")
 }
 
 func changeNextHold(h *model.LiveHold, steps []stepmodel.RunStep, change string) string {
 	want := "oberth log " + runID + " " + h.Step + " # 4m left to pick up"
 	switch change {
+	case "opened":
+		h.OpenedMS = h.RemainingMS
+		want = "oberth log " + runID + " " + h.Step + " # 4m left"
 	case "unknown":
 		h.AvailabilityUnknown = true
 		want = "oberth run wait " + runID

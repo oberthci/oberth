@@ -41,9 +41,9 @@ func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model
 			e.Summary += "; open by " + h.OpenBy.UTC().Format(time.RFC3339)
 		}
 		e.NextCommand = stepmodel.NextCall("run_hold_list", map[string]any{"id": e.RunID})
-		data, _ = json.Marshal(model.HeldNotice{NodeID: watchIdentifier(h.NodeID), HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, HoldDeadline: h.HoldDeadline, Actionable: h.Actionable, Reason: h.FixedBlockReason()})
+		data, _ = json.Marshal(model.HeldNotice{Step: s.watchStep(ctx, a, *e, h.Step), NodeID: watchIdentifier(h.NodeID), HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, HoldDeadline: h.HoldDeadline, Actionable: h.Actionable, Reason: h.FixedBlockReason()})
 	case model.EventRunHoldEnded:
-		e.Summary = s.watchHoldEnd(ctx, a, *e)
+		e.Summary, data = s.watchHoldEnd(ctx, a, *e)
 		e.NextCommand = stepmodel.NextCall("run_get", map[string]any{"id": e.RunID})
 	case model.EventRunFinished:
 		e.Summary = "Run " + e.RunID + " finished"

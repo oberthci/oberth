@@ -129,7 +129,10 @@ func checkChannelRealFact(t *testing.T, decoder *json.Decoder, f *heldStatusFixt
 
 func checkChannelRealMetadata(t *testing.T, meta map[string]string, f *heldStatusFixture, fact string) {
 	t.Helper()
-	if fact == "held" && (meta["step"] != "node" || meta["open_by"] != f.owner.c.clock.Now().Add(30*time.Minute).UTC().Format(time.RFC3339) || meta["next_command"] != `run_hold_list {"id":"`+f.run.ID+`"}`) {
+	if meta["repo"] != f.run.Repo || meta["ref"] != f.run.Ref {
+		t.Fatal("run source missing", meta)
+	}
+	if fact == "held" && (meta["step"] != "build" || meta["open_by"] != f.owner.c.clock.Now().Add(30*time.Minute).UTC().Format(time.RFC3339) || meta["next_command"] != `run_hold_list {"id":"`+f.run.ID+`"}`) {
 		t.Fatal("hold facts missing", meta)
 	}
 	if fact == "finished" && (meta["result"] != "failed" || meta["next_command"] != `run_get {"id":"`+f.run.ID+`"}`) {

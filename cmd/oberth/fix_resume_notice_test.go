@@ -42,8 +42,9 @@ func TestFixResumeNoticeKeepsDeadline(t *testing.T) {
 		t.Fatal(list, err)
 	}
 	h := list.Holds[0]
-	if h.HoldDeadline.IsZero() {
-		t.Fatal("held notice lost deadline", h)
+	// A live row tells its own clock; only the journal keeps the notice deadline.
+	if h.End.IsZero() || !h.HoldDeadline.IsZero() {
+		t.Fatal("hold row lost its live deadline or repeated the recorded one", h)
 	}
 	checkFixResumeJournal(t, f, h)
 }
@@ -55,7 +56,7 @@ func checkFixResumeJournal(t *testing.T, f *heldStatusFixture, h model.LiveHold)
 		t.Fatal(page, err)
 	}
 	var got model.HeldNotice
-	if err := json.Unmarshal(page.Events[0].Data, &got); err != nil || !got.HoldDeadline.Equal(h.HoldDeadline) {
+	if err := json.Unmarshal(page.Events[0].Data, &got); err != nil || !got.HoldDeadline.Equal(h.End) {
 		t.Fatal("journal lost live diagnostic", got, err)
 	}
 }
