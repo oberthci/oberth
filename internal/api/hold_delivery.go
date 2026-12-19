@@ -15,6 +15,14 @@ type holdDeliveryRecorder interface {
 	RecordHoldDelivery(context.Context, apicontract.Caller, []model.HeldNotice, time.Time) error
 }
 
+func holdObservationCaller(c apicontract.Caller, req rpcRequest) apicontract.Caller {
+	c.PassiveRead = observerRequest(req)
+	if name, _ := req.RoutingName(); req.Method == "tools/call" && name == "events_wait" {
+		_ = json.Unmarshal(req.Metadata().Meta[apicontract.ChannelWatchMeta], &c.ChannelWatch)
+	}
+	return c
+}
+
 func (s *Server) writeJSONBody(w http.ResponseWriter, r *http.Request, body []byte, reply jsonReply) {
 	n, err := w.Write(body)
 	if err != nil || n != len(body) || reply.status != 200 {

@@ -82,6 +82,10 @@ func (s *Service) RecordHoldDelivery(ctx context.Context, c apicontract.Caller, 
 		return nil
 	}
 	ctx = holdCallerContext(ctx, c)
+	via := model.HoldToldWait
+	if c.ChannelWatch {
+		via = model.HoldToldChannel
+	}
 	for _, h := range notices {
 		a, err := s.allow(ctx, c.Actor, "run_wait")
 		if err != nil {
@@ -94,6 +98,7 @@ func (s *Service) RecordHoldDelivery(ctx context.Context, c apicontract.Caller, 
 		q := holdCycleIntent(r, model.LiveHold{HeldNotice: h}, "told")
 		q.Participant = s.holdParticipant(ctx, a.Identity)
 		q.Participant.At = at.UTC()
+		q.Participant.ToldVia = []string{via}
 		if err = s.c.HoldStore.TellHold(ctx, stateport.Action{Actor: a.Identity}, q); err != nil {
 			return err
 		}

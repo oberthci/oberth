@@ -1,13 +1,17 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
-	"github.com/oberthci/oberth/internal/apicontract"
 	"os"
+
+	"github.com/oberthci/oberth/internal/apicontract"
 )
 
+type channelSnapshotKey struct{}
+
 // Attribution is display metadata. Standalone calls never acquire a bridge lease.
-func attributedParams(raw json.RawMessage, session string) json.RawMessage {
+func attributedParams(ctx context.Context, raw json.RawMessage, session string) json.RawMessage {
 	var params map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &params)
 	if params == nil {
@@ -20,6 +24,13 @@ func attributedParams(raw json.RawMessage, session string) json.RawMessage {
 	}
 	if session != "" {
 		meta[apicontract.LeaseSessionMeta], _ = json.Marshal(session)
+	}
+	if snapshot, channel := ctx.Value(channelSnapshotKey{}).(bool); channel {
+		if snapshot {
+			meta[apicontract.ObserverMeta] = json.RawMessage(`true`)
+		} else {
+			meta[apicontract.ChannelWatchMeta] = json.RawMessage(`true`)
+		}
 	}
 	host, _ := os.Hostname()
 	meta[apicontract.ClientAgentMeta], _ = json.Marshal(os.Getenv("OBERTH_AGENT"))

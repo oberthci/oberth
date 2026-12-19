@@ -40,9 +40,7 @@ func MergeHoldParticipant(people []model.HoldParticipant, p model.HoldParticipan
 	old := &people[index]
 	mergeHoldAttribution(old, p)
 	if op == "told" {
-		if old.ToldAt == nil || p.At.Before(*old.ToldAt) {
-			old.ToldAt = new(p.At)
-		}
+		mergeHoldDelivery(old, p)
 		return people
 	}
 	action := holdParticipantAction(op)
@@ -61,6 +59,18 @@ func MergeHoldParticipant(people []model.HoldParticipant, p model.HoldParticipan
 		old.ExpectS, old.ExpectedAt, old.Note = p.ExpectS, p.ExpectedAt, p.Note
 	}
 	return people
+}
+
+func mergeHoldDelivery(old *model.HoldParticipant, p model.HoldParticipant) {
+	if old.ToldAt == nil || p.At.Before(*old.ToldAt) {
+		old.ToldAt = new(p.At)
+	}
+	for _, via := range p.ToldVia {
+		if !slices.Contains(old.ToldVia, via) {
+			old.ToldVia = append(old.ToldVia, via)
+		}
+	}
+	slices.Sort(old.ToldVia)
 }
 
 // holdParticipantAction names the observation, without inferring a repair.
@@ -103,6 +113,9 @@ func recordHoldAction(p *model.HoldParticipant, action string, at time.Time) {
 func ValidHoldObservation(q HoldAction, identity string) bool {
 	if q.Participant == nil || !ValidHoldParticipant(*q.Participant) || q.Cycle == nil || q.Participant.Actor != identity {
 		return false
+	}
+	if via := q.Participant.ToldVia; len(via) != 0 {
+		return q.Cycle.Operation == "told" && len(via) == 1 && (via[0] == model.HoldToldChannel || via[0] == model.HoldToldWait)
 	}
 	return q.Cycle.Operation == "told" || q.Cycle.Operation == "looked"
 }

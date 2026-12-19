@@ -54,5 +54,7 @@ The selected uplink profile keeps the private cursor and sequence in `channel.js
 may use a profile at a time. Catch-up reads authorize again and do not move the push cursor.
 The own filter selects an identity, not a session. Sessions sharing that identity each see its
 facts.
+Hold records list delivery paths in `told_via`. Channel records count server replies to the bridge.
+Wait records count server replies to a wait. Neither confirms the agent saw the notice.
 Channel reads create no retained MCP Tasks and write no observation rows, including on unrelated
 wakes.

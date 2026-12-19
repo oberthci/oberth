@@ -113,18 +113,20 @@ func bridgeClient(config BridgeConfig) (*Client, error) {
 	}
 	config.Config.Options = inheritProfile(Options{}, p, dir)
 	config.Config.Diagnostic = config.Diagnostic
+	if config.Channel {
+		// Reconnect progress must not wait for the host to drain stderr.
+		config.Config.Diagnostic = nil
+	}
 	remote, err := New(config.Config)
-	if remote != nil {
-		remote.renewProfile = config.Profile
-	}
-	if err == nil && config.Channel {
-		err = remote.pinChannelIdentity(config)
-	}
 	if err != nil {
-		if remote != nil {
-			remote.Close()
-		}
 		return nil, err
+	}
+	remote.renewProfile = config.Profile
+	if config.Channel {
+		if err := remote.pinChannelIdentity(config); err != nil {
+			remote.Close()
+			return nil, err
+		}
 	}
 	return remote, nil
 }

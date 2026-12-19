@@ -77,7 +77,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 		s.writeError(w, r, err, 0)
 		return
 	}
-	c.PassiveRead = observerRequest(req)
+	c = holdObservationCaller(c, req)
 	if len(req.ID) == 0 {
 		w.WriteHeader(202)
 		return
