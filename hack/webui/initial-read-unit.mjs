@@ -54,6 +54,20 @@ test('a server timeout shows manual retry only before the first successful read'
   assert.equal(box.reconnects.length,0);
  }
 });
+test('a repository picker timeout after a run renders does not stop live events or retry the route',async()=>{
+ const box=await context(),calls=[];
+ box.location.pathname='/runs/22222222';
+ box.releasePointer=box.readUpstreamURL=()=>{};
+ box.screen=null;box.upstreamNames=null;
+ box.runScreen=v=>{v.read=async()=>calls.push('dashboard');};
+ box.get=async path=>{calls.push(path);throw Object.assign(Error(),{status:504});};
+ box.live=v=>{calls.push('live');assert.equal(v.readSucceeded,true);};
+ box.waitRetry=async()=>assert.fail('must not retry the route');
+ await box.route();
+ assert.deepEqual(calls.sort(),['/api/repos?names_only=true','dashboard','live']);
+ assert.equal(box.screen.controller.signal.aborted,false);
+ assert.equal(box.notice.textContent,'');
+});
 test('first read failures show the existing notice; successful refreshes clear it; later connection failures stay quiet',async()=>{
  for(const error of [refused(),Object.assign(Error(),{reason:'Read refused',remedy:'Reload.'})]) {
   const box=await context(),v=view();v.read=async()=>{throw error;};assert.equal(await box.refresh(v),false);

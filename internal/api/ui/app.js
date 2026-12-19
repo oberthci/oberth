@@ -276,8 +276,8 @@ async function route(inPlace = false) {
   await refresh(view);
   if (view.controller.signal.aborted) return;
   if (document.activeElement === document.body && focus) main.querySelector(focus)?.focus({preventScroll: true});
-  if (!view.controller.signal.aborted && upstreamNames === null) await get("/api/repos?names_only=true", view.controller.signal);
   if (view.filter) live(view);
+  if (!view.controller.signal.aborted && upstreamNames === null) await get("/api/repos?names_only=true", view.controller.signal);
  } catch (error) {
   if (view.controller.signal.aborted) return;
   if (loadTimedOut(error)) { if (!view.readSucceeded) showInitialTimeout(view); return; }
