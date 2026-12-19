@@ -123,12 +123,12 @@ func (f *pauseFixture) requireEnded(t *testing.T, reason string) {
 func TestHeldRunPausesAndAPassingResumeContinuesIt(t *testing.T) {
 	f := newPauseFixture(t, true)
 	f.pass(t, heldHold(1))
-	f.requirePaused(t, `["held"]`)
+	f.requirePaused(t, `[{"node":"held","uid":"pod-held"}]`)
 	// The resume is accepted and the step reruns in its Pod: still one pause.
 	rerunning := heldHold(1)
 	rerunning.State = "rerunning"
 	f.pass(t, rerunning)
-	f.requirePaused(t, `["held"]`)
+	f.requirePaused(t, `[{"node":"held","uid":"pod-held"}]`)
 	// The resumed step passed; the sibling is still running. The run goes on.
 	f.node("held", wf.NodeSucceeded, nil)
 	f.pass(t)
@@ -147,7 +147,7 @@ func TestReleasedHoldEndsTheRunOnceRunningStepsFinish(t *testing.T) {
 	f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: 1, Reason: "hold released"})
 	f.pass(t)
 	// Running steps finish: the sibling still runs, so nothing ends yet.
-	f.requirePaused(t, `["held"]`)
+	f.requirePaused(t, `[{"node":"held","uid":"pod-held"}]`)
 	f.node("sibling", wf.NodeSucceeded, nil)
 	f.pass(t)
 	f.requireEnded(t, reasonHoldReleased)
@@ -169,7 +169,7 @@ func TestReleasedHoldWaitsForAStartedPendingSibling(t *testing.T) {
 	f.node("sibling", wf.NodePending, nil)
 	f.pods = []*core.Pod{{ObjectMeta: meta.ObjectMeta{Name: "paused-sibling", Annotations: map[string]string{"workflows.argoproj.io/node-id": "sibling"}}, Status: core.PodStatus{Phase: core.PodPending}}}
 	f.pass(t)
-	f.requirePaused(t, `["held"]`)
+	f.requirePaused(t, `[{"node":"held","uid":"pod-held"}]`)
 	f.pods = nil
 	f.pass(t)
 	f.requireEnded(t, reasonHoldReleased)
@@ -190,7 +190,7 @@ func TestFailedResumeStaysOnePauseAndEndsTheRunWhenItFailsForGood(t *testing.T) 
 	f.pass(t, heldHold(1))
 	// The resumed step failed inside the window and is held again.
 	f.pass(t, heldHold(2))
-	f.requirePaused(t, `["held"]`)
+	f.requirePaused(t, `[{"node":"held","uid":"pod-held"}]`)
 	if f.listener.asks != 1 {
 		t.Fatal("a second generation of the same hold became a second pause", f.listener.asks)
 	}
@@ -284,7 +284,7 @@ func TestUpstreamRetryLeavesTheOtherHoldPaused(t *testing.T) {
 	f := newPauseFixture(t, true)
 	f.pass(t, heldHold(1))
 	w := f.native.w
-	w.Annotations[holdPauseAnnotation] = `["held","sibling"]`
+	w.Annotations[holdPauseAnnotation] = `[{"node":"held","uid":"pod-held"},{"node":"sibling","uid":"pod-sibling"}]`
 	if !pausedOnlyByHold(w) {
 		t.Fatal("a step-only resume would be refused under the hold pause")
 	}
@@ -297,14 +297,14 @@ func TestUpstreamRetryLeavesTheOtherHoldPaused(t *testing.T) {
 		t.Fatal(err)
 	}
 	w = f.native.w
-	if !suspended(w) || w.Annotations[holdPauseAnnotation] != `["sibling"]` || w.Annotations[upstreamRetryAnnotation] == "" {
+	if !suspended(w) || w.Annotations[holdPauseAnnotation] != `[{"node":"sibling","uid":"pod-sibling"}]` || w.Annotations[upstreamRetryAnnotation] == "" {
 		t.Fatal("the retried hold stayed paused or the other left the pause", w.Annotations)
 	}
 	if err = f.e.releaseUpstreamRetry(t.Context(), f.t.binding, w.DeepCopy(), pending); err != nil {
 		t.Fatal(err)
 	}
 	w = f.native.w
-	if !suspended(w) || w.Annotations[holdPauseAnnotation] != `["sibling"]` || w.Annotations[upstreamRetryAnnotation] != "" {
+	if !suspended(w) || w.Annotations[holdPauseAnnotation] != `[{"node":"sibling","uid":"pod-sibling"}]` || w.Annotations[upstreamRetryAnnotation] != "" {
 		t.Fatal("releasing the upstream retry released the hold pause's suspend", w.Spec.Suspend, w.Annotations)
 	}
 	// A lost acknowledgement of that release is still a success.
@@ -319,7 +319,7 @@ func TestUpstreamRetryLeavesTheOtherHoldPaused(t *testing.T) {
 func TestGoOnReleaseLetsThePausedRunGoOn(t *testing.T) {
 	f := newPauseFixture(t, true)
 	f.pass(t, heldHold(1))
-	f.requirePaused(t, `["held"]`)
+	f.requirePaused(t, `[{"node":"held","uid":"pod-held"}]`)
 	if err := f.e.markGoOn(t.Context(), "paused-run", f.native.w.DeepCopy(), "held"); err != nil {
 		t.Fatal(err)
 	}
@@ -346,11 +346,11 @@ func TestGoOnKeepsTheOtherHoldPaused(t *testing.T) {
 	sibling := heldHold(1)
 	sibling.Step, sibling.NodeID, sibling.PodUID, sibling.PodName = "sibling", "sibling", "pod-sibling", "paused-sibling"
 	f.pass(t, heldHold(1), sibling)
-	f.requirePaused(t, `["held","sibling"]`)
+	f.requirePaused(t, `[{"node":"held","uid":"pod-held"},{"node":"sibling","uid":"pod-sibling"}]`)
 	if err := f.e.markGoOn(t.Context(), "paused-run", f.native.w.DeepCopy(), "held"); err != nil {
 		t.Fatal(err)
 	}
-	f.requirePaused(t, `["sibling"]`)
+	f.requirePaused(t, `[{"node":"sibling","uid":"pod-sibling"}]`)
 }
 
 // A user's stop saved before the hold ends wins: the observer writes no hold
@@ -378,7 +378,7 @@ func TestPausedOffloadedRunReadsItsGraph(t *testing.T) {
 	if holdGraphNeeded(&tracking{}, w, nil) {
 		t.Fatal("an unpaused run without held Pods read its offloaded graph")
 	}
-	w.Annotations = map[string]string{holdPauseAnnotation: `["held"]`}
+	w.Annotations = map[string]string{holdPauseAnnotation: `[{"node":"held","uid":"pod-held"}]`}
 	if !holdGraphNeeded(&tracking{}, w, nil) {
 		t.Fatal("a paused offloaded run never reads its graph")
 	}
@@ -440,9 +440,9 @@ func TestHoldPauseAndUpstreamRetryShareTheSuspend(t *testing.T) {
 		t.Fatal("lifting the hold pause released the upstream retry's suspend", w.Spec.Suspend, w.Annotations)
 	}
 	// A step-only resume takes its node out of the pause; other nodes stay.
-	pause := map[string]string{holdPauseAnnotation: `["held","sibling"]`}
+	pause := map[string]string{holdPauseAnnotation: `[{"node":"held","uid":"pod-held"},{"node":"sibling","uid":"pod-sibling"}]`}
 	dropPausedHold(pause, "held")
-	if pause[holdPauseAnnotation] != `["sibling"]` {
+	if pause[holdPauseAnnotation] != `[{"node":"sibling","uid":"pod-sibling"}]` {
 		t.Fatal(pause)
 	}
 	dropPausedHold(pause, "sibling")

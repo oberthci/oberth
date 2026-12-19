@@ -24,7 +24,7 @@ func (noticeReadLogs) Usage(context.Context, stateport.Run) (logcontract.Usage, 
 // now, for an unopened and an opened hold (#2578).
 func TestHoldAnswersTellTheDeadlineThatAppliesNow(t *testing.T) {
 	for _, paused := range []bool{false, true} {
-		t.Run(map[bool]string{false: "running", true: "sibling wait"}[paused], func(t *testing.T) {
+		t.Run(map[bool]string{false: "running", true: "server wait"}[paused], func(t *testing.T) {
 			checkHoldAnswerDeadlines(t, paused)
 		})
 	}
@@ -40,7 +40,7 @@ func checkHoldAnswerDeadlines(t *testing.T, paused bool) {
 		t.Fatal("unopened footer", got)
 	}
 	if paused {
-		// A sibling wait stops the notice clock; an open still grants 30 min.
+		// A server wait stops the notice clock; an open still grants 30 min.
 		o.mu.Lock()
 		o.waitLocked(true)
 		o.unlock()

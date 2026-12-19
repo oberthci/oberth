@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	core "k8s.io/api/core/v1"
@@ -21,7 +20,7 @@ import (
 // the stop path once nothing runs any more: exit handlers still run, and the
 // run fails with the hold end's words.
 //
-// The hold pause annotation names the paused held nodes. The upstream retry
+// The hold pause binds each node to its held Pod across restarts. The upstream retry
 // of a step-only resume owns spec.suspend too; each owner removes only its own
 // annotation and suspend returns to the admitted value only when neither is left.
 const (
@@ -51,7 +50,7 @@ type heldPass struct {
 }
 
 func (e *Executor) steerHoldPause(ctx context.Context, t *tracking, w *wf.Workflow, seen heldPass) error {
-	if t.child != nil || terminalWorkflow(w) || w.DeletionTimestamp != nil || w.Spec.Shutdown != "" {
+	if t.child != nil || terminalWorkflow(w) || w.DeletionTimestamp != nil || w.Spec.Shutdown != "" || heldRunEnd(w) != "" {
 		return nil
 	}
 	if w.Status.OffloadNodeStatusVersion != "" && len(w.Status.Nodes) == 0 {
@@ -77,60 +76,71 @@ func (e *Executor) steerHoldPause(ctx context.Context, t *tracking, w *wf.Workfl
 	return nil
 }
 
-// newPausedHolds asks once per held Pod whether an agent listens, and only for
-// a hold the server would resume: a hold it refuses by rule never pauses.
-func (e *Executor) newPausedHolds(ctx context.Context, t *tracking, paused []string, holds []model.LiveHold) ([]string, error) {
+type pausedHold struct {
+	Node string `json:"node"`
+	UID  string `json:"uid"`
+}
+
+// A wait is for the run, but its decision belongs to each newly seen Pod.
+// A re-hold in the same Pod keeps the original decision.
+func (e *Executor) newPausedHolds(ctx context.Context, t *tracking, paused []pausedHold, holds []model.LiveHold) ([]pausedHold, error) {
 	if e.config.HoldListeners == nil {
 		return nil, nil
 	}
-	var added []string
+	var added []pausedHold
+	var listening *bool
 	for _, h := range holds {
-		if slices.Contains(paused, h.NodeID) || slices.Contains(added, h.NodeID) {
+		if h.State != "held" || !h.Actionable || h.AvailabilityUnknown {
 			continue
 		}
-		listened, err := e.holdListened(ctx, t, h)
-		if err != nil {
-			return nil, err
+		if len(paused)+len(added) >= maxPausedHolds {
+			break
 		}
-		if listened && len(paused)+len(added) < maxPausedHolds {
-			added = append(added, h.NodeID)
+		owns := func(p pausedHold) bool { return p.Node == h.NodeID }
+		if slices.ContainsFunc(paused, owns) || slices.ContainsFunc(added, owns) {
+			continue
+		}
+		key := pausedHold{h.NodeID, h.PodUID}
+		if _, seen := t.holdListened[key]; !seen {
+			var err error
+			listening, err = e.rememberListener(ctx, t, key, listening)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if t.holdListened[key] {
+			added = append(added, key)
 		}
 	}
 	return added, nil
 }
 
-// notGoingOn drops holds released to go on without a fix: they never pause again.
-func notGoingOn(holds []model.LiveHold, annotations map[string]string) []model.LiveHold {
-	goOn := nodeList(annotations, holdGoOnAnnotation)
-	return slices.DeleteFunc(slices.Clone(holds), func(h model.LiveHold) bool { return slices.Contains(goOn, h.NodeID) })
-}
-
-// holdListened asks once per held Pod. The observer asks before it reports the
-// hold: the report wakes a waiting agent, whose wait then ends.
-func (e *Executor) holdListened(ctx context.Context, t *tracking, h model.LiveHold) (bool, error) {
-	if e.config.HoldListeners == nil || h.State != "held" || !h.Actionable || h.AvailabilityUnknown {
-		return false, nil
-	}
-	key := h.NodeID + "/" + h.PodUID
-	if listened, seen := t.holdListened[key]; seen {
-		return listened, nil
-	}
-	listened, err := e.config.HoldListeners.HoldListened(ctx, t.binding.RunID)
-	if err != nil {
-		return false, err
+func (e *Executor) rememberListener(ctx context.Context, t *tracking, key pausedHold, listening *bool) (*bool, error) {
+	if listening == nil {
+		answer, err := e.config.HoldListeners.HoldListened(ctx, t.binding.RunID)
+		if err != nil {
+			return nil, err
+		}
+		listening = &answer
 	}
 	if t.holdListened == nil {
-		t.holdListened = map[string]bool{}
+		t.holdListened = make(map[pausedHold]bool)
 	}
-	t.holdListened[key] = listened
-	return listened, nil
+	t.holdListened[key] = *listening
+	return listening, nil
+}
+
+// notGoingOn drops holds released to go on without a fix: they never pause again.
+func notGoingOn(holds []model.LiveHold, annotations map[string]string) []model.LiveHold {
+	goOn := nodeList[string](annotations, holdGoOnAnnotation)
+	return slices.DeleteFunc(slices.Clone(holds), func(h model.LiveHold) bool { return slices.Contains(goOn, h.NodeID) })
 }
 
 // pauseOutcome keeps the pause while a paused node runs (held, rerunning or
 // held again after a failed resume). A failed paused node ends the run once no
 // other step runs, a started Pod that still pulls or initialises included;
 // otherwise the run goes on.
-func pauseOutcome(w *wf.Workflow, paused []string, pods []*core.Pod) (pauseStep, string) {
+func pauseOutcome(w *wf.Workflow, paused []pausedHold, pods []*core.Pod) (pauseStep, string) {
 	reason, running := pausedEnd(w, paused)
 	switch {
 	case running:
@@ -145,16 +155,16 @@ func pauseOutcome(w *wf.Workflow, paused []string, pods []*core.Pod) (pauseStep,
 
 // pausedEnd says whether a paused node still runs; else it names how the first
 // failed one ended, or "" when none failed for good.
-func pausedEnd(w *wf.Workflow, paused []string) (string, bool) {
+func pausedEnd(w *wf.Workflow, paused []pausedHold) (string, bool) {
 	reason := ""
-	for _, id := range paused {
-		n, ok := w.Status.Nodes[id]
+	for _, hold := range paused {
+		n, ok := w.Status.Nodes[hold.Node]
 		switch {
 		case !ok || n.Phase == wf.NodeSucceeded || n.Phase == wf.NodeSkipped || n.Phase == wf.NodeOmitted:
 		case n.Phase == wf.NodeFailed || n.Phase == wf.NodeError:
 			// A failure the pipeline tolerates (continueOn) never ends the run.
 			if reason == "" && !toleratedFailure(w, n, indexRetryPrefixes(w)) {
-				reason = holdEnd(w, n)
+				reason = holdEnd(w, n, hold.UID)
 			}
 		default:
 			return "", true
@@ -184,14 +194,9 @@ func livePod(pods []*core.Pod, node string) bool {
 }
 
 // holdEnd names how the hold ended, in the helper's own final receipt.
-func holdEnd(w *wf.Workflow, n wf.NodeStatus) string {
-	t := nodeTemplate(w, n, admissioncontract.MaxNestingDepth)
-	if t == nil || n.Outputs == nil {
-		return reasonHoldUnfixed
-	}
-	body := holdResultValue(t, n.Outputs)
-	var r holdTerminalResult
-	if len(body) > 4096 || json.Unmarshal([]byte(body), &r) != nil || !r.valid(r.PodUID) {
+func holdEnd(w *wf.Workflow, n wf.NodeStatus, uid string) string {
+	r := nativeHoldResult(w, n, uid)
+	if r == nil {
 		return reasonHoldUnfixed
 	}
 	switch {
@@ -205,21 +210,21 @@ func holdEnd(w *wf.Workflow, n wf.NodeStatus) string {
 	return reasonHoldUnfixed
 }
 
-func pausedNodes(annotations map[string]string) []string {
-	return nodeList(annotations, holdPauseAnnotation)
+func pausedNodes(annotations map[string]string) []pausedHold {
+	return nodeList[pausedHold](annotations, holdPauseAnnotation)
 }
 
 // nodeList reads a JSON list of node ids kept in an annotation: nil when
 // absent, empty when unreadable or over the cap.
-func nodeList(annotations map[string]string, key string) []string {
+func nodeList[T any](annotations map[string]string, key string) []T {
 	raw, ok := annotations[key]
 	if !ok {
 		return nil
 	}
-	nodes := []string{}
+	nodes := []T{}
 	if json.Unmarshal([]byte(raw), &nodes) != nil || len(nodes) > maxPausedHolds {
 		// An unreadable mark still owns the pause; the run then goes on.
-		return []string{}
+		return []T{}
 	}
 	return nodes
 }
@@ -228,7 +233,7 @@ func nodeList(annotations map[string]string, key string) []string {
 // decided when its hold ended: a later stop or forced cancel, while its exit
 // handlers run, does not turn it into a cancellation.
 func heldRunEnd(w *wf.Workflow) string {
-	if !w.Spec.Shutdown.Enabled() {
+	if !w.Spec.Shutdown.Enabled() && w.Annotations[holdCleanupAnnotation] == "" {
 		return ""
 	}
 	switch reason := w.Annotations[holdEndAnnotation]; reason {
@@ -238,7 +243,7 @@ func heldRunEnd(w *wf.Workflow) string {
 	return ""
 }
 
-func (e *Executor) pauseRun(ctx context.Context, t *tracking, w *wf.Workflow, nodes []string) error {
+func (e *Executor) pauseRun(ctx context.Context, t *tracking, w *wf.Workflow, nodes []pausedHold) error {
 	raw, err := json.Marshal(nodes)
 	if err != nil {
 		return err
@@ -285,7 +290,7 @@ func (e *Executor) endHoldPause(ctx context.Context, t *tracking, w *wf.Workflow
 		// The stop ends a pending step-only retry too: its fence must not
 		// outlive the run into a resumed successor.
 		delete(annotations, upstreamRetryAnnotation)
-		stop = []map[string]any{{"op": "add", "path": "/spec/shutdown", "value": wf.ShutdownStrategyStop}}
+		stop = holdStopChanges(w, annotations)
 	}
 	changes := append([]map[string]any{{"op": "add", "path": "/spec/suspend", "value": suspendWithout(annotations, r.Admission.Workflow.Spec.Suspend)}}, stop...)
 	if reason != "" {
@@ -314,7 +319,7 @@ func dropPausedHold(annotations map[string]string, node string) {
 	if _, ok := annotations[holdPauseAnnotation]; !ok {
 		return
 	}
-	nodes := slices.DeleteFunc(pausedNodes(annotations), func(id string) bool { return id == node })
+	nodes := slices.DeleteFunc(pausedNodes(annotations), func(h pausedHold) bool { return h.Node == node })
 	if len(nodes) == 0 {
 		delete(annotations, holdPauseAnnotation)
 		return
@@ -335,6 +340,7 @@ func withoutHoldPause(sealed, live *wf.Workflow) *wf.Workflow {
 		live.Spec.Suspend = sealed.Spec.Suspend
 	}
 	if ended {
+		restoreCleanupTarget(sealed, live)
 		live.Spec.Shutdown = sealed.Spec.Shutdown
 		live.Spec.Suspend = sealed.Spec.Suspend
 	}

@@ -324,3 +324,6 @@ webui:theme-controls.mjs:control:backlog-design-fill # #2595 owner: backlog is n
 webui:issue-r2-controls.mjs:control:mobile-nav-width # #2582: the header is a flex row now; nav has no grid column span left to narrow. issue-r2.mjs still asserts no header overflow and whole nav labels.
 go:internal/argojob:TestHoldLogCappedByNativeDeadline # #2578: renamed to TestHoldClockCappedByNativeDeadline; the published hold clock, not the log line, now names the native-capped deadline.
 go:internal/argojob:TestHoldLogCappedByPodDeadline # #2578: renamed to TestHoldClockCappedByPodDeadline; pins the hold clock capped by the Pod deadline for pod, workflow, context and paused.
+go:internal/argojob:TestDefaultHoldObserverPausesOnlyForSiblingWait # #2618 replaces the sibling pause policy. Covered by TestDefaultHoldObserverPausesOnlyForServerWait.
+go:internal/argojob:TestDefaultHoldObserverEndsPauseAfterSiblingFinishes # #2618 replaces the sibling pause policy. Covered by TestDefaultHoldObserverEndsPauseAfterReceiptSettles.
+go:internal/argojob:TestDefaultHoldPausesForSiblingRerunBeforeReadinessUpdate # #2618 replaces the sibling pause policy. Covered by TestDefaultHoldClockRunsDuringSiblingRerun.

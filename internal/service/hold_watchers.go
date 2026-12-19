@@ -90,7 +90,7 @@ func (s *Service) matchesHoldWatch(ctx context.Context, w holdWatch, r stateport
 		}
 	}
 	a, err := s.allow(ctx, w.actor, "run_wait")
-	if err != nil || !a.CanTouchRepository(r.Repo) {
+	if err != nil || !a.CanTouchRepository(r.Repo) || (w.query.Own && r.Origin.Actor != a.Identity) {
 		return false
 	}
 	return holdWatchScope(w.query, r)
@@ -117,7 +117,7 @@ func holdWatchScope(q eventQuery, r stateport.Run) bool {
 	if len(q.Repos) > 0 && !slices.Contains(q.Repos, r.Repo) {
 		return false
 	}
-	if len(q.Kinds) > 0 && !slices.Contains(q.Kinds, model.EventRunHeld) && !slices.Contains(q.Kinds, model.EventRunHoldEnded) {
+	if len(q.Kinds) > 0 && !slices.Contains(q.Kinds, model.EventRunHeld) {
 		return false
 	}
 	return holdWatchRef(q.RefsGlob, r.Ref)

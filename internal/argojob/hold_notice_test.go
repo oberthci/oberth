@@ -182,7 +182,7 @@ func TestNoticeClockReasonsAndShortTTL(t *testing.T) {
 	o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "pickup", Generation: 1, OperationID: "read"})
 	check("assist window")
 	o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "pause", Generation: 1, OperationID: "siblings"})
-	check("sibling wait; 4h cap")
+	check("server wait, 4h cap")
 	clock.advance(4 * time.Hour)
 	if !o.expire() {
 		t.Fatal("pickup bypassed pause cap")

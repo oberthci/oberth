@@ -133,8 +133,16 @@ func (e *Executor) applyResumeWrite(ctx context.Context, r stateport.Run, plan R
 	}
 	// Argo's retry cleared the stop only in its own copy: the stop that ended
 	// a held run (#2618) must leave the live spec too, or the successor stops.
-	if heldRunEnd(w) != "" {
+	if heldRunEnd(w) != "" && w.Spec.Shutdown.Enabled() {
 		changes = append(changes, map[string]any{"op": "remove", "path": "/spec/shutdown"})
+	}
+	if heldRunEnd(w) != "" && w.Annotations[holdCleanupAnnotation] != "" {
+		for i := range plan.Workflow.Spec.Templates {
+			t := &plan.Workflow.Spec.Templates[i]
+			if t.Name == plan.Workflow.Spec.Entrypoint && t.DAG != nil {
+				changes = append(changes, map[string]any{"op": "add", "path": targetPath(i), "value": t.DAG.Target})
+			}
+		}
 	}
 	body, err := json.Marshal(changes)
 	if err != nil {

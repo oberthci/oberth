@@ -2,11 +2,13 @@ package argojob_test
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
+	core "k8s.io/api/core/v1"
 )
 
 type pauseListener struct {
@@ -93,5 +95,25 @@ func requireOnePause(t *testing.T, f *liveResumeFixture, listener *pauseListener
 	held := seen[slices.IndexFunc(seen, func(h model.LiveHold) bool { return h.NodeID == f.request.Hold.NodeID })]
 	if !held.Actionable || f.config.Workflows.(*fake.Workflows).Patches != patches {
 		t.Fatal("the pause closed the hold or paused again", held.Reason, held.Detail, listener.asks)
+	}
+}
+
+func TestObserverCountsBothHoldsBeforeWakingWaiter(t *testing.T) {
+	f, listener := observerPauseFixture(t, observerPauseCase{listened: true})
+	f.config.Cache.(*fake.Cache).PodObjects = []*core.Pod{f.pods.Object, f.config.Pods.(heldSiblings).second}
+	var notices int
+	f.config.Reporter.(*reportSpy).HeldFunc = func(_ context.Context, h model.HeldNotice) error {
+		if h.Actionable {
+			notices++
+			listener.listened = false
+		}
+		return nil
+	}
+	compositionOK(t, newTestExecutor(t, f.config).ObserveHoldsForTest(t.Context(), f.request.Binding))
+	w := f.config.Workflows.(*fake.Workflows).Object
+	var paused []struct{ Node, UID string }
+	compositionOK(t, json.Unmarshal([]byte(w.Annotations["oberth.ci/hold-pause"]), &paused))
+	if notices != 2 || listener.asks != 1 || len(paused) != 2 || paused[0].UID == paused[1].UID || paused[0].Node == paused[1].Node {
+		t.Fatal("wanted one wait covering both held Pods", notices, listener.asks, paused)
 	}
 }

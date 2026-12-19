@@ -13,7 +13,7 @@ import (
 type noticeWaitPods struct{ Pods }
 
 func (noticeWaitPods) Exec(_ context.Context, q ExecRequest) error {
-	_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"held","generation":1,"operation_id":"siblings","remaining_ms":300000,"open_by":"2026-01-01T00:05:00Z","ttl_paused":true,"clock_reason":"sibling wait; 4h cap"}`)
+	_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"held","generation":1,"operation_id":"readiness","remaining_ms":300000,"open_by":"2026-01-01T00:05:00Z","ttl_paused":true,"clock_reason":"server wait, 4h cap"}`)
 	return err
 }
 
@@ -22,7 +22,7 @@ func TestNoticePauseKeepsLimitingClockReason(t *testing.T) {
 		t.Run(fmt.Sprint(native), func(t *testing.T) {
 			e := &Executor{config: Config{Pods: noticeWaitPods{}, ObservationTimeout: time.Minute}}
 			h := model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, PodUID: "uid"}, RemainingMS: 600000, ClockReason: "notice window"}
-			wantRemaining, wantReason := int64(300000), "sibling wait; 4h cap"
+			wantRemaining, wantReason := int64(300000), "server wait, 4h cap"
 			wantOpenBy := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
 			if native {
 				h.RemainingMS = 10000
@@ -74,7 +74,7 @@ func TestPausedHoldClockPlainSentence(t *testing.T) {
 				o.nativeDeadline = clock.Now().Add(2 * time.Minute)
 				deadline = o.nativeDeadline
 			}
-			want := "oberth-hold: held while sibling steps finish, until " + deadline.UTC().Format("15:04") + " UTC at the latest; repair or release it.\n"
+			want := "oberth-hold: held while the server gets ready, until " + deadline.UTC().Format("15:04") + " UTC at the latest; repair or release it.\n"
 			var out bytes.Buffer
 			o.logHoldClock(&out)
 			if out.String() != want {

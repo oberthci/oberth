@@ -299,6 +299,14 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 		e.rememberHolds(ctx, t, holds)
 		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
 	}
+	// Decide the whole batch before any receipt can wake the run's waiter.
+	e.observeHoldBatch(ctx, t, holds)
+	// A pause write that lost a race is tried again on the next pass; it must
+	// not delay hold receipts.
+	if pauseErr := e.steerHoldPause(ctx, t, w, heldPass{holds, pods}); pauseErr != nil {
+		e.config.Logger.Warn("hold pause not changed", "run", t.binding.RunID, "workflow", w.Name, "error", pauseErr)
+		e.queue.AddAfter(w.Name, time.Second)
+	}
 	if err := e.reportUpstreamCycles(ctx, t, w, holds); err != nil {
 		e.logError(ctx, t.binding.RunID, err)
 		return e.holdReportRetry(t, err), err
@@ -306,30 +314,28 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 	liveErr := e.reportLiveHolds(ctx, t, holds)
 	pending, endedErr := e.reportEndedHolds(ctx, t, w, pods)
 	t.terminalHoldsPending = pending
-	// A pause write that lost a race is tried again on the next pass; it must
-	// not delay hold receipts.
-	if pauseErr := e.steerHoldPause(ctx, t, w, heldPass{holds, pods}); pauseErr != nil {
-		e.config.Logger.Warn("hold pause not changed", "run", t.binding.RunID, "workflow", w.Name, "error", pauseErr)
-		e.queue.AddAfter(w.Name, time.Second)
-	}
 	err = errors.Join(liveErr, endedErr)
 	if err != nil {
 		e.logError(ctx, t.binding.RunID, err)
 	}
 	return e.holdReportRetry(t, err), err
 }
-func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) error {
-	var result error
+func (e *Executor) observeHoldBatch(ctx context.Context, t *tracking, holds []model.LiveHold) {
 	for i, h := range holds {
 		if h.AvailabilityUnknown {
 			continue
 		}
 		h = e.observeLiveHold(ctx, t, h)
 		h.HoldDeadline = e.config.Now().UTC().Add(time.Duration(max(0, h.RemainingMS)) * time.Millisecond)
-		holds[i] = h // the hold pause reads the observed availability
-		// Ask before the receipts: they wake a waiting agent, whose wait then ends.
-		if _, err := e.holdListened(ctx, t, h); err != nil {
-			result = errors.Join(result, err)
+		holds[i] = h
+	}
+}
+
+func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) error {
+	var result error
+	for _, h := range holds {
+		if h.AvailabilityUnknown {
+			continue
 		}
 		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
 			result = errors.Join(result, err)

@@ -70,6 +70,7 @@ func PlanResume(ctx context.Context, in ResumeInput) (ResumePlan, error) {
 	if err := sameLiveSpec(in.Sealed.Workflow, w); err != nil {
 		return ResumePlan{}, err
 	}
+	restoreCleanupTarget(in.Sealed.Workflow, w)
 	retried, names, err := formulateRetry(ctx, w, "")
 	if err != nil {
 		return ResumePlan{}, err
@@ -292,6 +293,7 @@ func relabel(w *wf.Workflow, runID, commit string) {
 	// removes the live stop.
 	delete(w.Annotations, holdPauseAnnotation)
 	delete(w.Annotations, holdEndAnnotation)
+	delete(w.Annotations, holdCleanupAnnotation)
 	delete(w.Annotations, holdGoOnAnnotation)
 	w.Labels[nativebinding.RunLabel] = runID
 	w.Labels[nativebinding.CommitLabel] = commit

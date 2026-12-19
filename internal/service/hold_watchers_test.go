@@ -127,3 +127,49 @@ func TestHoldListenedFollowsWaitingAgents(t *testing.T) {
 		t.Fatal("an ended wait still counts as listening")
 	}
 }
+
+func TestHoldListenerMatchesOpeningDelivery(t *testing.T) {
+	for _, tc := range []struct {
+		kind       model.EventKind
+		otherOwner bool
+		want       bool
+	}{
+		{model.EventRunHeld, false, true},
+		{model.EventRunHoldEnded, false, false},
+		{model.EventRunFinished, false, false},
+		{model.EventRunHeld, true, false},
+	} {
+		f, db, h := observationHoldFixture(t)
+		c := holdWorker()
+		if tc.otherOwner {
+			c.Actor = admin()
+			r, err := db.Run(t.Context(), runID)
+			if err != nil || c.Actor.Identity == r.Origin.Actor {
+				t.Fatal("need a distinct owner", err)
+			}
+		}
+		args := apicontract.EventsWaitArgs{Kinds: []string{string(tc.kind)}, Own: tc.otherOwner}
+		if !tc.otherOwner {
+			args.RunIDs = []string{runID}
+		}
+		raw, err := json.Marshal(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		task, err := f.s.CreateTask(t.Context(), c, "events_wait", raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := f.s.HoldListened(t.Context(), runID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = f.s.Held(t.Context(), h.Notice()); err != nil {
+			t.Fatal(err)
+		}
+		result, err := f.s.ReadTask(t.Context(), c, task.TaskID, false)
+		if err != nil || got != tc.want || (result.Status == "completed") != tc.want {
+			t.Errorf("wait %s, other owner %t: listener %t, task %s, want delivery %t: %v", tc.kind, tc.otherOwner, got, result.Status, tc.want, err)
+		}
+	}
+}

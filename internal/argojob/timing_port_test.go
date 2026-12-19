@@ -106,7 +106,9 @@ func reportTimingHold(t *testing.T, e *Executor, tr *tracking, h model.LiveHold)
 	if err := e.queryHold(t.Context(), &h); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.reportLiveHolds(t.Context(), tr, []model.LiveHold{h}); err != nil {
+	holds := []model.LiveHold{h}
+	e.observeHoldBatch(t.Context(), tr, holds)
+	if err := e.reportLiveHolds(t.Context(), tr, holds); err != nil {
 		t.Fatal(err)
 	}
 }

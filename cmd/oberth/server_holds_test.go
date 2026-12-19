@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
@@ -167,5 +168,28 @@ func TestPatchOnlyCheckNotices(t *testing.T) {
 	checks := inspectionChecks(v)
 	if len(checks) != 3 || checks[0].Name != "native identity" || checks[1].State != "armed: patch-only (shared storage)" || checks[2].State != "armed: patch-only (reads a secret)" {
 		t.Fatal(checks)
+	}
+}
+
+func TestNativeReporterHoldWaitOfDisconnectedSession(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	c := f.caller()
+	c.Agent, c.Host, c.LeaseSession = "lane", "host", "disconnected"
+	raw, err := json.Marshal(apicontract.RunWaitArgs{ID: f.run.ID, Until: "held"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.svc.CreateTask(t.Context(), c, "run_wait", raw); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := f.svc.HoldListened(t.Context(), f.run.ID); err != nil || !ok {
+		t.Fatal("expected a durable wait before consulting session presence", ok, err)
+	}
+	// The API regards a session that hasn't reconnected after restart as ended.
+	f.owner.service = f.svc
+	f.owner.c.api = liveLogAPI(t, f.svc.Bindings())
+	reporter := nativeReporter{owner: f.owner}
+	if ok, err := reporter.HoldListened(t.Context(), f.run.ID); err != nil || ok {
+		t.Fatal("native observer counted a disconnected waiter", ok, err)
 	}
 }

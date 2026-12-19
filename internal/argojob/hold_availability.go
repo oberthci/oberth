@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -21,7 +22,7 @@ func holdAvailability(h *model.LiveHold, err error) {
 	}
 }
 
-// Sibling activity pauses idle TTL without blocking an explicit held-cell action.
+// Running siblings do not prevent an explicit held-cell action.
 func holdReadiness(err error) error {
 	if holdWaiting(err) {
 		return nil
@@ -50,7 +51,9 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 
 // Listing is read-only. Only the native observer controls the helper clock.
 func (e *Executor) updateHoldClock(ctx context.Context, h *model.LiveHold, err error) {
-	paused := holdWaiting(err)
+	// Only a temporary refusal by the server stops the agent’s clock.
+	var recovery *holdRecoveryError
+	paused := errors.As(err, &recovery) && recovery.recovery == holdRetry
 	if paused == h.TTLPaused {
 		return
 	}
@@ -64,11 +67,11 @@ func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bo
 	if paused {
 		op = "pause"
 	}
-	command := holdOperation(*h, op, "siblings")
+	command := holdOperation(*h, op, "readiness")
 	output := &boundedOutput{limit: 4096}
 	waitErr := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: &boundedOutput{limit: 4096}, Err: output})
 	frame, _, ok := holdReply(output.body.Bytes())
-	if waitErr != nil || !ok || frame.Type != "held" || frame.Generation != h.Generation || frame.OperationID != "siblings" {
+	if waitErr != nil || !ok || frame.Type != "held" || frame.Generation != h.Generation || frame.OperationID != "readiness" {
 		e.config.Logger.Warn("hold clock update failed", "run", h.RunID, "node", h.NodeID, "pod", h.PodName, "error", waitErr, "valid_reply", ok)
 		return
 	}

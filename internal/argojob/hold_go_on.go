@@ -36,7 +36,7 @@ func (e *Executor) HoldGoOn(ctx context.Context, b nativebinding.RunBinding, h m
 }
 
 func (e *Executor) markGoOn(ctx context.Context, runID string, w *wf.Workflow, node string) error {
-	goOn := nodeList(w.Annotations, holdGoOnAnnotation)
+	goOn := nodeList[string](w.Annotations, holdGoOnAnnotation)
 	if slices.Contains(goOn, node) {
 		return nil
 	}

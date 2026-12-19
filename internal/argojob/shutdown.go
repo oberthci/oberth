@@ -49,3 +49,19 @@ func nativeShutdown(message string) bool {
 		message == "workflow shutdown with strategy: Stop" || message == "workflow shutdown with strategy: Terminate" ||
 		message == "Stopped with strategy 'Stop'" || message == "Stopped with strategy 'Terminate'"
 }
+
+// Argo fails a pending synchronization waiter on Stop without creating a Pod.
+// Never reinterpret an attempt that already has execution evidence.
+func stoppedLockWait(in projectionInput, n wf.NodeStatus) bool {
+	if n.SynchronizationStatus == nil || n.SynchronizationStatus.Waiting == "" ||
+		n.Phase != wf.NodeFailed || !nativeShutdown(n.Message) || heldRunEnd(in.w) == "" ||
+		n.Outputs != nil || n.FailedPodRestarts != 0 {
+		return false
+	}
+	for _, prev := range in.previousNodes {
+		if prev.NodeID == n.ID && (prev.PodUID != "" || prev.Status == stepmodel.StepRunning || prev.Exit != nil) {
+			return false
+		}
+	}
+	return true
+}
