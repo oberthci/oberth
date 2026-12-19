@@ -235,8 +235,8 @@ func heldDeathSnapshot(death string, n *wf.NodeStatus, pod *core.Pod) string {
 	pod.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 137}}}}
 	switch death {
 	case "oom":
+		// The command exited 2 before the hold; the later kill is evidence (#2592).
 		pod.Status.ContainerStatuses[0].State.Terminated.Reason = "OOMKilled"
-		return "out of memory"
 	case "eviction":
 		pod.Status.Reason = "Evicted"
 		return "Pod evicted"
