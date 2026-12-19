@@ -45,7 +45,7 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, previous
 
 func (a application) nextHoldContinuation(result apicontract.WaitResult, previous []string, taskID string) error {
 	if taskID != "" {
-		next := taskHoldContinuationText(result.Run.ID, taskID)
+		next := stepmodel.TaskWait("run_wait", result.Run.ID, "held", taskID).CallText()
 		// The Task heading already shows this call when it is the run's next step.
 		if next == eventNextText(result.Run.Next) {
 			return nil
@@ -63,11 +63,6 @@ func (a application) nextHoldContinuation(result apicontract.WaitResult, previou
 	}
 	_, err := fmt.Fprintf(a.out, "Next hold: oberth run wait %s --until held --after-holds %s%s\n", result.Run.ID, quoted, cursor)
 	return err
-}
-
-func taskHoldContinuationText(id, taskID string) string {
-	next := stepmodel.NextCall("run_wait", map[string]any{"id": id, "until": "held", "after_task": taskID})
-	return eventNextText(next)
 }
 
 func (a application) renderHeldPickups(result apicontract.WaitResult, previous []string) error {

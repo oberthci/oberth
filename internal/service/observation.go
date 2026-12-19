@@ -244,17 +244,7 @@ func taskWaitNext(v stateport.ObservationRecord, until string, next *stepmodel.N
 	if next == nil || next.Name != "run_wait" {
 		return next
 	}
-	if v.Tool == "commit_wait" {
-		return stepmodel.NextCall("commit_wait", map[string]any{"id": v.Target})
-	}
-	args := map[string]any{"id": v.Target}
-	if until != "" {
-		args["until"] = until
-	}
-	if until == "held" {
-		args["after_task"] = v.ID
-	}
-	return stepmodel.NextCall("run_wait", args)
+	return stepmodel.TaskWait(v.Tool, v.Target, until, v.ID)
 }
 
 func observationDiagnostic(id string, err error) error {

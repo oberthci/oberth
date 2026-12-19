@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 const heldPage = 32
@@ -40,9 +41,8 @@ func taskWaitCursorError(q apicontract.RunWaitArgs, field string) error {
 	if after == "" {
 		after = "<taskId>"
 	}
-	next, _ := json.Marshal(apicontract.RunWaitArgs{ID: q.ID, Until: "held", AfterTask: after})
 	problem := publicerr.New(publicerr.InvalidInput, "Task waits use after_task, not "+field+".", "Use the previous server taskId as after_task.", nil)
-	problem.Context = []string{"Next: run_wait " + string(next)}
+	problem.Context = []string{"Next: " + stepmodel.TaskWait("run_wait", q.ID, "held", after).CallText()}
 	return problem
 }
 
