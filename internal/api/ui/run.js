@@ -81,9 +81,9 @@ function stepHeader(step, view = {}) {
   }
   if (hold) {
    release = action("Release", input => call("run_hold_release", {id: view.run.id, reason: "web UI", step: hold.step, ...input}, view.controller.signal), view, {input: () => {
-   const category = prompt(copy.abandon[0]);
+   const category = prompt(copy.abandon.join("\n"));
    if (!category) return null;
-   const reason = category === "other" ? prompt(copy.abandon[1]) : "web UI";
+   const reason = category === "other" ? prompt(copy.abandonReason[0]) : "web UI";
    return reason === null ? null : {category, reason};
   }});
    release.classList.add("hold-release"); tools.append(release);

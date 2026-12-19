@@ -71,6 +71,7 @@ func PlanResume(ctx context.Context, in ResumeInput) (ResumePlan, error) {
 		return ResumePlan{}, err
 	}
 	restoreCleanupTarget(in.Sealed.Workflow, w)
+	resetRetiredLockWaiters(w)
 	retried, names, err := formulateRetry(ctx, w, "")
 	if err != nil {
 		return ResumePlan{}, err

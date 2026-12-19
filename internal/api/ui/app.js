@@ -4,7 +4,7 @@ const copy = {
  filteredRuns: ["No runs match this filter.", "Choose all to see every run."],
  emptyRepos: ["No repositories yet.", "An operator adds one with oberth repo add."],
  filteredIssues: ["No issues match this filter."],
- accepted: ["Request accepted."], cancel: ["Cancel this run?"], abandon: ["Release ends a paused run. Use go-on to continue without a fix. Choose go-on, outside-container, logs, refused, deadline, guidance, infra or other.", "Reason (max 40 chars)?"],
+ accepted: ["Request accepted."], cancel: ["Cancel this run?"], abandon: ["Choose go-on to continue a paused run without a fix.", "End it with outside-container, logs, refused, deadline, guidance, infra or other."], abandonReason: ["Reason (max 40 chars)?"],
  emptySteps: ["This run has no planned steps."], noFailedSteps: ["No step failed."], noRunningSteps: ["No step is running."], emptyLog: ["This step wrote no output."], notStartedLog: ["This step has not started."], waitingAttemptLog: ["Waiting for this attempt's log."], absentAttemptLog: ["No log was created for this attempt."], unstoredAttemptLog: ["Stored log is not available yet."],
  clearRepo: ["Select it again to show all repositories."],
  protocol: ["Server protocol request was refused.", "Reload this page and try again."],

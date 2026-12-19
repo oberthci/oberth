@@ -324,11 +324,10 @@ func (e *Executor) forgetObservedHolds(workflow string) {
 	}
 }
 
-func (e *Executor) publishHolds(ctx context.Context, t *tracking, holds []model.LiveHold) {
+func (e *Executor) publishHolds(holds []model.LiveHold) {
 	for _, h := range holds {
 		if !h.AvailabilityUnknown {
 			e.saveObservedHold(h)
-			e.timingHold(ctx, t, h)
 		}
 	}
 }

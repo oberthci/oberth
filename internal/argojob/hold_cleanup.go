@@ -155,6 +155,21 @@ func retiredLockWait(n wf.NodeStatus) bool {
 		n.SynchronizationStatus != nil && n.SynchronizationStatus.Waiting != ""
 }
 
+// Argo keeps omitted nodes on retry and drops failed execution nodes. Mark
+// retired waiters on the retry input so the restored DAG can visit them again.
+// The predecessor's native record keeps the omission.
+func resetRetiredLockWaiters(w *wf.Workflow) {
+	if w.Annotations[holdCleanupAnnotation] == "" || heldRunEnd(w) == "" {
+		return
+	}
+	for id, n := range w.Status.Nodes {
+		if retiredLockWait(n) {
+			n.Phase = wf.NodeFailed
+			w.Status.Nodes[id] = n
+		}
+	}
+}
+
 // A cleanup path may use settled inputs. Never pull in a new independent
 // prerequisite to make the path runnable, or widen an explicit DAG target.
 func dependentTargets(dag *wf.DAGTemplate, done, selected map[string]bool) string {

@@ -307,7 +307,7 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 		e.queue.AddAfter(w.Name, time.Second)
 		return false, nil
 	}
-	e.publishHolds(ctx, t, holds)
+	e.publishHolds(holds)
 	if e.config.Now().Before(t.holdReportRetryAt) {
 		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
 	}
@@ -333,6 +333,7 @@ func (e *Executor) observeHoldBatch(ctx context.Context, t *tracking, holds []mo
 			e.observeHoldAvailability(ctx, t, &h)
 		}
 		h.HoldDeadline = e.config.Now().UTC().Add(time.Duration(max(0, h.RemainingMS)) * time.Millisecond)
+		e.timingHold(ctx, t, h)
 		holds[i] = h
 	}
 }
