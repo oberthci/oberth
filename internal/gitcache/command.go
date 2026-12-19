@@ -139,22 +139,28 @@ func (c *Cache) commandFailure(s command, detail *nativeDetail, err error) error
 	if message := strings.TrimSpace(detail.String()); message != "" {
 		err = errors.Join(err, fmt.Errorf("%s", message))
 	}
-	if w, ok := s.output.(*limitedWriter); ok && w.err != nil {
-		return errors.Join(w.err, &gitport.UnavailableError{Op: "git", Command: nativeOperation(s.args), Cause: err})
-	}
+	out := &gitport.UnavailableError{Op: "git", Command: nativeOperation(s.args), Cause: err}
 	if s.remote != nil {
-		out := &gitport.UnavailableError{Op: "forge", Command: nativeOperation(s.args), NativeReason: gitssh.FailureReason(detail.String()), Cause: err}
-		if strings.Contains(detail.String(), gitssh.ReasonIdentityRefused) {
-			out.DeniedKey = s.remote.IdentityFingerprint
-		}
-		if owner := s.remote.promotionFailure; owner != nil && owner.Report != nil {
-			owner.Log(out)
-		} else if c.config.Log != nil && out.ClaimLog() {
-			c.config.Log(gitport.ForgeStatusReason, s.remote.repository+": "+gitport.ForgeOperatorRemedy+" operation="+out.Command+" cause="+out.NativeFailureCause())
-		}
-		return out
+		// A forge command is a forge failure on every path, an overflowed
+		// output bound included: its text reaches logs only as a class.
+		out = c.forgeFailure(s, detail, err)
 	}
-	return &gitport.UnavailableError{Op: "git", Command: nativeOperation(s.args), Cause: err}
+	if w, ok := s.output.(*limitedWriter); ok && w.err != nil {
+		return errors.Join(w.err, out)
+	}
+	return out
+}
+func (c *Cache) forgeFailure(s command, detail *nativeDetail, err error) *gitport.UnavailableError {
+	out := &gitport.UnavailableError{Op: "forge", Command: nativeOperation(s.args), NativeReason: gitssh.FailureReason(detail.String()), Cause: err}
+	if strings.Contains(detail.String(), gitssh.ReasonIdentityRefused) {
+		out.DeniedKey = s.remote.IdentityFingerprint
+	}
+	if owner := s.remote.promotionFailure; owner != nil && owner.Report != nil {
+		owner.Log(out)
+	} else if c.config.Log != nil && out.ClaimLog() {
+		c.config.Log(gitport.ForgeStatusReason, s.remote.repository+": "+gitport.ForgeOperatorRemedy+" operation="+out.Command+" cause="+out.NativeFailureCause())
+	}
+	return out
 }
 func (c *Cache) commandEnv(remote *Remote) []string {
 	env := []string{
