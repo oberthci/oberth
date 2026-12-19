@@ -146,6 +146,9 @@ func essentialAuditEnd(ctx context.Context, tx *sql.Tx, options stateport.Option
 	return end, nil
 }
 
+// The staging file keeps SQLite's own settings, as the history snapshot's does:
+// it is only read into the archive and removed with its stage. A restore syncs
+// the file it extracts before linking it as a store.
 func createBackupTarget(path string) (*sql.DB, error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 	if err != nil {

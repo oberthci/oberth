@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -103,6 +105,58 @@ func TestRestoreSyncFailuresAndNoReplacement(t *testing.T) {
 	requireOK(t, err)
 	_, err = b.Restore(t.Context(), request, bytes.NewReader(body.Bytes()))
 	requireCode(t, err, publicerr.Conflict)
+}
+
+// The staging file needs none of the store's connection settings: it never
+// becomes a store, and a restore syncs what it publishes before the link.
+func TestBackupStagingIsSyncedOnlyWhenRestorePublishes(t *testing.T) {
+	t.Parallel()
+	for _, history := range []bool{false, true} {
+		t.Run(fmt.Sprint("history=", history), func(t *testing.T) {
+			s := testStore(t)
+			options := backupOptions(s)
+			options.WithHistory = history
+			parent := filepath.Dir(s.path)
+			before := directoryNames(t, parent)
+			var body bytes.Buffer
+			_, err := s.Snapshot(t.Context(), options, &body)
+			requireOK(t, err)
+			if after := directoryNames(t, parent); !slices.Equal(before, after) {
+				t.Fatalf("snapshot left %v beside the store, want %v", after, before)
+			}
+			destination := filepath.Join(t.TempDir(), "restore.sqlite")
+			var synced []os.FileInfo
+			b := &Backup{path: s.path, syncFile: func(path string) error {
+				if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
+					t.Error("restore published before it synced", err)
+				}
+				info, err := os.Stat(path)
+				if err != nil {
+					return err
+				}
+				synced = append(synced, info)
+				return syncFile(path)
+			}}
+			_, err = b.Restore(t.Context(), stateport.RestoreRequest{Options: options, Destination: destination}, bytes.NewReader(body.Bytes()))
+			requireOK(t, err)
+			published, err := os.Stat(destination)
+			requireOK(t, err)
+			if len(synced) != 1 || !os.SameFile(synced[0], published) {
+				t.Fatalf("restore synced %d files, want the published one", len(synced))
+			}
+		})
+	}
+}
+
+func directoryNames(t *testing.T, path string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(path)
+	requireOK(t, err)
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
 }
 
 func TestStagingSweepKeepsActiveAndUnownedDirectories(t *testing.T) {

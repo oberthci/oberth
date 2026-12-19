@@ -10,8 +10,10 @@ import (
 	"modernc.org/sqlite"
 )
 
-// SQLite's busy handler does not observe context cancellation. Immediate lock
-// attempts plus a cancellable wait keep both the configured timeout and deadline.
+// The pinned driver (modernc.org/sqlite v1.54, SQLite 3.53.3) keeps sleeping in
+// the busy handler after the context ends; driver v1.61 stops that wait. The
+// writer uses busy_timeout(0): immediate lock attempts plus a cancellable wait
+// keep both the configured timeout and the deadline on either driver.
 func (s *Store) beginWrite(ctx context.Context) (*sql.Tx, func(), error) {
 	r, err := s.acquireExclusive(ctx, false)
 	if err != nil {
