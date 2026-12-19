@@ -16,7 +16,8 @@ show the update remedy once. Only on "Observation Tasks are required.", use
 verified joined CLI references/cli.md.
 Blocking waits: default 240 s, max 600 s. On timeout, follow the tool answer.
 run_wait: pass returned after_holds and hold_end_cursor back; Tasks pass after_task instead.
-Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep it.
+Push fix/<id>-slug claims open issues you may edit. With upstream access, it fills a manual issue's
+empty repo from the push in that upstream. Writes/fix pushes renew 1h; live runs keep it.
 Review/waiting/close/release/delete/merge ends it; reads never renew.
 Browse: select issue.updated with events_wait; refresh issue_list or issue_get.
 Continue next_after_id; keep filters or start new history. Deadlines end waiting, not ID-page

@@ -30,6 +30,51 @@ func acceptClaim(t *testing.T, s *Store, b stateport.BatchAcceptance, want strin
 	}
 }
 
+func TestPushClaimBindsRepository(t *testing.T) {
+	s := testStore(t)
+	repo := atomicRepository(t, s).Canonical
+	v, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "unlinked task", Upstream: "origin"})
+	requireOK(t, err)
+	target := v
+	target.Repo = repo
+	b := claimBatch(target, "claim-unlinked", "lane")
+	acceptClaim(t, s, b, fmt.Sprintf("#%d claimed for 60m", v.ID))
+	got, err := s.ScopedIssue(t.Context(), stateport.IssueScope{Upstreams: []string{repo}}, v.ID)
+	requireOK(t, err)
+	if got.Repo != repo || got.Upstream != v.Upstream || got.Branch != b.Received[0].Ref || got.Lock == nil || got.Lock.Owner != b.Actor.Identity || got.Revision != v.Revision+1 {
+		t.Fatal("push did not bind and claim the issue", got)
+	}
+}
+
+func TestPushClaimRequiresAccessToUnlinkedIssue(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		kind  model.IssueKind
+		scope string
+	}{
+		{"repository-only", model.IssueManual, "origin/team/repo"},
+		{"milestone", model.IssueMilestone, "origin"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := testStore(t)
+			repo := atomicRepository(t, s).Canonical
+			v, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: tt.kind, Title: "upstream work", Upstream: "origin"})
+			requireOK(t, err)
+			target := v
+			target.Repo = repo
+			b := claimBatch(target, "claim-upstream", "lane")
+			b.Actor.Scope = []string{tt.scope}
+			b.Received[0].Actor = b.Actor
+			acceptClaim(t, s, b, fmt.Sprintf("#%d no access", v.ID))
+			got, err := s.Issue(t.Context(), v.ID)
+			requireOK(t, err)
+			if encode(got) != encode(v) {
+				t.Fatal("push changed a refused issue", got)
+			}
+		})
+	}
+}
+
 func TestPushClaimStartsRenewsReplaysAndExpires(t *testing.T) {
 	s := testStore(t)
 	atomicRepository(t, s)
@@ -115,14 +160,14 @@ func configureClaimRefusal(t *testing.T, s *Store, v model.Issue, mode string) (
 	case "foreign-repo":
 		_, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.IssuePatch{ID: v.ID, Repo: new("origin/team/other")})
 		requireOK(t, err)
-		reason = "no issue access"
+		reason = "other repository"
 	case "scope":
 		b.Actor.Scope = []string{"private"}
 		b.Received[0].Actor = b.Actor
-		reason = "no issue access"
+		reason = "no access"
 	case "held":
 		requireOK(t, s.ChangeIssueLock(t.Context(), stateport.Action{Actor: "other"}, stateport.IssueLockRequest{ID: v.ID, Owner: "other", Agent: "lane"}))
-		reason = "held; not claimed"
+		reason = "locked by another agent"
 	case "closed":
 		requireOK(t, s.CloseIssue(t.Context(), stateport.Action{Actor: "operator"}, stateport.IssueClose{ID: v.ID, Revision: v.Revision}))
 		reason = "closed"
@@ -283,7 +328,7 @@ func TestPushClaimConcurrentPushersCannotSteal(t *testing.T) {
 	other, err := s.ReceiveClaims(t.Context(), second.ReceiveID)
 	requireOK(t, err)
 	joined := strings.Join(append(lines, other...), "\n")
-	if strings.Count(joined, "claimed for 60m") != 1 || strings.Count(joined, "held; not claimed") != 1 {
+	if strings.Count(joined, "claimed for 60m") != 1 || strings.Count(joined, "locked by another agent") != 1 {
 		t.Fatal("concurrent pushes stole claim", joined)
 	}
 }
@@ -314,7 +359,7 @@ func TestPushClaimHostBindingAndReplay(t *testing.T) {
 				changed.Actor.Identity = "other"
 				changed.Received[0].Actor = changed.Actor
 			}
-			acceptClaim(t, s, changed, fmt.Sprintf("#%d held; not claimed", v.ID))
+			acceptClaim(t, s, changed, fmt.Sprintf("#%d locked by another agent", v.ID))
 			got, err := s.Issue(t.Context(), v.ID)
 			requireOK(t, err)
 			if got.Lock.Session() != first.Lock.Session() || got.Lock.ExpiresAt != first.Lock.ExpiresAt {

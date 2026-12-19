@@ -96,11 +96,11 @@ Only review and waiting are authored; waiting requires a reason. Clear work_stat
 ## Issue work leases
 `OBERTH_AGENT`: CLI/bridge/push label ([lanes](dev/LANES.md)); push: `-o oberth.agent=lane`.
 Agents online = distinct live owner+agent/host claims; no access by label. Helper/CLI share host.
-Push `fix/<n>[-<n>...]-slug` claims open repo issues; merged/deleted links relink, without takeover.
+Push `fix/<n>[-<n>...]-slug` claims open issues you may edit. Merged or deleted branches can relink.
+With upstream access it sets an empty manual issue repo to the pushed repo in that upstream.
 Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
 8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat.
-Review/waiting/close, release, deletion/merge ends claims. New work after an end gets a new claim.
-Only proven `fix/` branch merges whose leading IDs name the issue end claims; slug optional.
+Review/waiting/close, release, delete or proven `fix/` merge by leading ID ends it (slug optional).
 Idle bridges end after 1h; EOF/INT/TERM/HUP sends best-effort close. Generations survive restart.
 Leases limit status/close/delete to holders. Admins need reasons. [Issue notes](dev/LANES.md#notes).
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.

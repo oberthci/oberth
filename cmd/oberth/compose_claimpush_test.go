@@ -32,7 +32,7 @@ func TestRealReceivePushClaims(t *testing.T) {
 	f.waitStarted(t, done)
 	f.enrollJoined(t)
 	f.bindClient(t)
-	v, err := f.owners.c.store.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "receive claim", Repo: gittest.Repository, Upstream: "origin"})
+	v, err := f.owners.c.store.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "receive claim", Upstream: "origin"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func (c *pushClaimFixture) renewClaim(t *testing.T, first model.Issue) {
 	if run.Ref != c.ref || run.Origin.Actor != "joined-agent" {
 		t.Fatal("claim changed run attribution", run)
 	}
-	if output := c.push(t, "other"); !strings.Contains(output, fmt.Sprintf("#%d held; not claimed", c.issue.ID)) {
+	if output := c.push(t, "other"); !strings.Contains(output, fmt.Sprintf("#%d locked by another agent", c.issue.ID)) {
 		t.Fatal("another label stole live claim", output)
 	}
 	held, err := c.owners.c.store.Issue(t.Context(), c.issue.ID)
@@ -106,7 +106,7 @@ func (c *pushClaimFixture) refuseForeignIssue(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.ref = fmt.Sprintf("refs/heads/fix/%d-work", foreign.ID)
-	if output := c.push(t, "lane"); !strings.Contains(output, fmt.Sprintf("#%d no issue access", foreign.ID)) {
+	if output := c.push(t, "lane"); !strings.Contains(output, fmt.Sprintf("#%d no access", foreign.ID)) {
 		t.Fatal("foreign issue lacked short refusal", output)
 	}
 	unchanged, err := c.owners.c.store.Issue(t.Context(), foreign.ID)
@@ -144,7 +144,7 @@ func (c *pushClaimFixture) checkDefaultClaim(t *testing.T) {
 		t.Fatal("default helper lost claim", output)
 	}
 	got, err := c.owners.c.store.Issue(t.Context(), c.issue.ID)
-	if err != nil || got.Lock == nil || got.Lock.Agent != "joined-agent" {
+	if err != nil || got.Lock == nil || got.Lock.Agent != "joined-agent" || got.Repo != gittest.Repository {
 		t.Fatal("default push lost local session", got, err)
 	}
 	checkNativeClaimHost(t, *got.Lock)
