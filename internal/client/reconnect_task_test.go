@@ -172,8 +172,10 @@ func TestLostTaskReplyBridgeRoutes(t *testing.T) {
 				p.send("fence", "ping", nil)
 				p.frame()
 				select {
-				case extra := <-p.frames:
-					t.Fatalf("extra answer: %s", extra)
+				case extra, ok := <-p.frames:
+					if ok {
+						t.Fatalf("extra answer: %s", extra)
+					}
 				default:
 				}
 			})
@@ -237,8 +239,10 @@ func checkLostTaskCancellation(t *testing.T, mode string) {
 		t.Fatal("cancel waited or resent", calls.Load(), c.now().Sub(start))
 	}
 	select {
-	case frame := <-p.frames:
-		t.Fatalf("cancelled reply: %s", frame)
+	case frame, ok := <-p.frames:
+		if ok {
+			t.Fatalf("cancelled reply: %s", frame)
+		}
 	default:
 	}
 }
@@ -397,8 +401,10 @@ func TestLostTaskReplyEOFDrainsAcceptedQuestion(t *testing.T) {
 		}
 		synctest.Wait()
 		select {
-		case extra := <-p.frames:
-			t.Fatalf("extra answer: %s", extra)
+		case extra, ok := <-p.frames:
+			if ok {
+				t.Fatalf("extra answer: %s", extra)
+			}
 		default:
 		}
 	})

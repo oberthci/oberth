@@ -180,8 +180,10 @@ func TestChannelStopsOnRefusal(t *testing.T) {
 		t.Fatal("refusal was not delivered", err)
 	}
 	select {
-	case extra := <-p.frames:
-		t.Fatal("duplicate stop notice", string(extra))
+	case extra, ok := <-p.frames:
+		if ok {
+			t.Fatal("duplicate stop notice", string(extra))
+		}
 	default:
 	}
 }
