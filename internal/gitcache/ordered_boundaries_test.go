@@ -227,18 +227,14 @@ func TestFirstSlowPinConsumesAnIndependentlyDemandedSnapshot(t *testing.T) {
 func TestSlowPinNeverWaitsForAnUncommittedSnapshot(t *testing.T) {
 	x := newPinFixture(t)
 	x.start(t)
+	gitcache.SetHeadWait(x.c, time.Duration(1<<63-1))
+	gitcache.SetRefreshWait(x.c, time.Duration(1<<63-1))
 	advanceEvidence(x, gitcache.CacheTrustWindow)
-	x.forge.arm(t, "pipeline")
-	x.forge.holdOnly(t, "refs/heads/main^{}")
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
-	defer cancel()
-	done := make(chan pinResult, 1)
-	go func() {
-		_, reachable, err := x.c.Pin(ctx, sourcecontract.Revision{Repository: pinnedPipeline, Commit: x.pipeline.Commit})
-		done <- pinResult{reachable: reachable, err: err}
-	}()
-	reviewWait(t, x.forge.log)
+	x.forge.arm(t, "none")
+	expireHead := gitcache.HoldSlowHead(t, x.c, pinnedPipeline)
 	barrier := stopEvidence(t, x.c, "snapshot publication")
+	done := asyncPin(t, x, x.pipeline.Commit)
+	waitHeadPin(t, x, done)
 	refreshed := make(chan error, 1)
 	go func() { refreshed <- x.c.Fetch(t.Context(), pinnedPipeline) }()
 	barrier.wait(t)
@@ -247,13 +243,17 @@ func TestSlowPinNeverWaitsForAnUncommittedSnapshot(t *testing.T) {
 		t.Fatal("caller left before the import barrier", got)
 	default:
 	}
+	// An unanswered forge makes the pin choose from completed evidence
+	// while the caller is still live and snapshot publication is paused.
+	expireHead()
 	select {
 	case got := <-done:
-		if got.reachable || got.err == nil {
-			t.Fatal("unfinished snapshot authorized a pin", got)
+		var refusal interface{ Reason() string }
+		if got.reachable || !errors.As(got.err, &refusal) || refusal.Reason() != gitcache.ReasonForgeSilent {
+			t.Fatal("pin did not refuse the unanswered forge before snapshot publication", got)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("pin waited for an uncommitted snapshot beyond its selected forge wait")
+	case <-time.After(15 * time.Second):
+		t.Fatal("pin did not decide while snapshot publication was blocked")
 	}
 	barrier.open()
 	if err := <-refreshed; err != nil {
