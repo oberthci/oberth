@@ -22,7 +22,7 @@ function summaryLine(text, kind) {
 function runHeld(run) { return run.held && (run.display_reason === "held for a fix" || run.steps?.some(step => step.status === "held")); }
 function runHeader(run, actions) {
  return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repos: run.repo})}, run.repo.split("/").at(-1))),
-  h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repos: run.repo, ref: run.ref})}, refName(run.ref)), (runHeld(run) ? h("span", {class: "state held", title: "held for a fix"}, "held for a fix") : state(run.status, run.display_reason)), actions),
+  h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repos: run.repo, ref: run.ref})}, refName(run.ref)), (runHeld(run) ? h("span", {class: "state held", title: "With a waiting agent, a fixable hold pauses new steps. Running steps finish. A passing fix continues the run. Expiry or a final failure ends it."}, "held for a fix") : state(run.status, run.display_reason)), actions),
   runFacts(run),
   runNotice(run),
   summaryLine(run.next?.name === "run_patch" ? "oberth run patch " + run.next.arguments.id + (run.next.message ? " #commit; push -o oberth.run=1" : "") : run.next?.message?.startsWith("Saved patch ") ? run.next.message : "", "run-next")].filter(Boolean);
@@ -32,6 +32,7 @@ function runNotice(run) {
  const detail = (run.detail || "").split("\n");
  // A cancellation names who stopped the run, also when it killed a step. The detail keeps a name too long for the reason.
  if (run.status === "cancelled") return summaryLine(run.display_reason !== "run cancelled" && run.display_reason || detail.find(line => line.startsWith("Cancelled by ")) || run.display_reason, "run-notice");
+ if (run.status === "failed" && ["hold released", "hold expired", "resumed step failed", "hold ended without a fix"].includes(run.display_reason)) return summaryLine(run.display_reason, "run-notice");
  const failedStep = run.failed > 0 || run.held || run.failure?.failed_step || run.failure?.failed_step_name || run.steps?.some(step => step.status === "failed" || step.status === "held");
  return run.status === "failed" && !failedStep ? summaryLine(run.display_reason || detail.find(line => line && line !== "Failure evidence:"), "run-notice") : null;
 }

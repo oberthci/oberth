@@ -8,13 +8,13 @@ import (
 
 func TestUIHoldReleaseCategoryFlow(t *testing.T) {
 	runUIActionContract(t, `
-for(const category of [null,'','outside-container','logs','refused','deadline','guidance','infra','other']){
+for(const category of [null,'','outside-container','logs','refused','deadline','guidance','infra','go-on','other']){
  const view=reset();answer=category==='other'?[category,'source change']:category;
  const region=regionFor(view,{step:'build',remaining_ms:1000});
  const release=all(region).find(node=>node.label==='Release');
  await release.click();
  assert(prompts.length===(category==='other'?2:1)&&confirms.length===0,'release must ask for a category in its existing confirmation step');
- assert(['outside-container','logs','refused','deadline','guidance','infra','other'].every(value=>prompts[0].includes(value)),'category choices missing');
+ assert(['outside-container','logs','refused','deadline','guidance','infra','go-on','other'].every(value=>prompts[0].includes(value)),'category choices missing');
  if(!category){assert(calls.length===0&&!view.actionPending&&!release.disabled,'cancelled category dispatched or locked actions');continue}
  assert(calls.length===1&&calls[0].name==='run_hold_release','release must make one request');
  assert(JSON.stringify(calls[0].args)===JSON.stringify({id:run.id,reason:category==='other'?'source change':'web UI',step:'build',category}),'release category or identity lost');
@@ -62,7 +62,7 @@ for(const label of ['Rerun','Promote']){
 
 func TestUIHoldCountdownExplainsClock(t *testing.T) {
 	runUIActionContract(t, `
-for(const reason of ['notice window','assist window','sibling wait; 4h cap','4h hold cap','native deadline']){
+for(const reason of ['notice window','assist window','server wait, 4h cap','4h hold cap','native deadline']){
  const view=reset(),region=regionFor(view,{step:'build',remaining_seconds:151,remaining_ms:150001,clock_reason:reason});
  const shown=text(region);
  assert(shown.includes('151s left')&&shown.includes(reason),'countdown lost its clock: '+shown);
@@ -103,5 +103,15 @@ const resume=action('Resume',async()=>({mode:'held',detail:note}),view);
 await resume.click();
 assert(text(h('section',{},...shown)).includes(note),'accepted resume hid export note');
 assert(view.actionAccepted&&errors.length===0,'export note refused the resume');
+`)
+}
+
+func TestUIRunHoldEndReasonSurvivesFailedStep(t *testing.T) {
+	runUIActionContract(t, `
+for (const why of ['hold released','hold expired','resumed step failed','hold ended without a fix']) {
+ const ended={...run,status:'failed',failed:1,display_reason:why,steps:[{status:'failed'},{status:'skipped'}]};
+ assert(text(runNotice(ended))===why && runMessage(ended).includes(why),'missing run or list reason '+why);
+ assert(!runNotice({...ended,display_reason:'exited with code 7'}),'ordinary step diagnosis duplicated');
+}
 `)
 }

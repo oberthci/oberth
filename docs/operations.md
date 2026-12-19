@@ -51,8 +51,8 @@ Held logs finish; `oberth log <run> <step> --follow` waits. Hold notice: 300s
 (assist.notice_ttl_seconds); claim/exec/patch/resume/pusher log grants 1800s TTL. Exec stdin: 65536
 bytes/60s max; older helpers refuse before recording inspection. Exec accepts ready steps while
 siblings settle. Read-only sources: write a sibling file; mv. Release: `oberth run hold release
-<run> --step <step> --category outside-container`. Idle holds use Pod/run capacity for TTL; pauses
-cap at 4h. A held run pauses while an agent waits; release, expiry or a failed resume ends it.
+<run> --step <step> --category outside-container`. With a listener, a fixable hold pauses new steps.
+A pass or go-on release continues. Other releases, expiry or a final failure end the paused run.
 H=min(notice+assist, 4h): Pod budget N+H; command budget N. Init/source delivery may last N+H but
 cannot start the user command late. Timeout holds: patch-only (no exec); explicit resume resets N.
 Workflow deadlines/cancellation win. Fix live in the held step; resume to learn whether the fix

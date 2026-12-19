@@ -15,7 +15,7 @@ receipts decide outcomes; absent is unknown. Only recorded expiry proves hold ex
 finalization/reader time. Receipt errors add a hold-report warning in run_get detail; evidence
 settling and patch cleanup continue.
 
-Pending/running siblings allow resume once native receipts settle. Sibling activity pauses idle TTL,
+Siblings allow resume and use idle time. Only server waits pause the clock,
 capped at four hours from first failure. Native deadlines keep counting and allow arming. Resume
 needs one second plus command duration before the earliest deadline or refuses with "native deadline
 too soon". Accepted reruns keep native deadlines; later failures end assist. Notice:
