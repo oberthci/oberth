@@ -79,22 +79,53 @@ func (p *agentPresence) ObserveAgents(a actor.Actor, now time.Time, rows map[str
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.expireSessions(now)
+	through := goneRows(rows)
+	for _, v := range p.sessions {
+		if !presenceOverlap(a, v.Actor) {
+			continue
+		}
+		for _, key := range v.rowKeys(through) {
+			if row, ok := rows[key]; ok {
+				rows[key] = v.observe(row)
+			}
+		}
+	}
+}
+
+// goneRows marks every row gone until a connection shows otherwise, and maps
+// each connection ref to the rows whose claims were taken through it.
+func goneRows(rows map[string]model.OnlineAgent) map[string][]string {
+	through := map[string][]string{}
 	for key, row := range rows {
 		row.State = "gone"
 		rows[key] = row
+		for _, ref := range row.SessionRefs {
+			through[ref] = append(through[ref], key)
+		}
 	}
-	for _, v := range p.sessions {
-		key := v.Label.Key()
-		row, ok := rows[key]
-		if !ok || !presenceOverlap(a, v.Actor) {
-			continue
-		}
-		if v.Ended == nil {
-			row.State = "connected"
-		}
-		if v.action != nil && (row.LastAction == nil || row.LastAction.At.Before(v.action.At)) {
-			row.LastAction = v.action
-		}
-		rows[key] = row
+	return through
+}
+
+// rowKeys names the rows a connection belongs to: by its label, or by the
+// connection their claims were taken through, since helpers on one bridge name
+// their own labels (#2614).
+func (v leaseConnection) rowKeys(through map[string][]string) []string {
+	var keys []string
+	if v.Ref != "" {
+		keys = through[v.Ref]
 	}
+	if key := v.Label.Key(); !slices.Contains(keys, key) {
+		keys = append(slices.Clip(keys), key)
+	}
+	return keys
+}
+
+func (v leaseConnection) observe(row model.OnlineAgent) model.OnlineAgent {
+	if v.Ended == nil {
+		row.State = "connected"
+	}
+	if v.action != nil && (row.LastAction == nil || row.LastAction.At.Before(v.action.At)) {
+		row.LastAction = v.action
+	}
+	return row
 }

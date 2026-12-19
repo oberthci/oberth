@@ -234,7 +234,7 @@ function onlineAgentRow(agent, now) {
  const links = ids.length > 3 ? [number(ids.length) + " issues"] : ids.map(id => h("a", {href: "/issues/" + id}, "#" + id));
  const doing = agent.last_action ? agent.last_action.operation + " " + span(now - Date.parse(agent.last_action.at)) : "";
  return h("div", {class: "row online-agent"},
-  h("span", {class: "agent-identity", title: label}, vendorGlyph(agent.vendor), h("span", {}, label)),
+  h("span", {class: "agent-identity", title: label + " · unverified"}, vendorGlyph(agent.vendor), h("span", {}, label)),
   h("span", {class: "agent-issues", title: ids.map(id => "#" + id).join(", ")}, links),
   h("span", {class: "agent-doing", title: doing}, doing),
   h("span", {class: "agent-state"}, agent.state));

@@ -53,7 +53,7 @@ func TestIssueLockBridgeIdentityWins(t *testing.T) {
 			cfg.Config.IssueAccount = account
 			p := newBridgePeer(t, cfg)
 			for i, input := range []string{
-				`{"id":1,"account":"ceo@bigcorp.com","host":"prod-db","vendor":"chatgpt"}`,
+				`{"id":1,"account":"ceo@bigcorp.com","host":"prod-db","vendor":"chatgpt","agent":"helper-a"}`,
 				`{"id":1,"ACCOUNT":"ceo@bigcorp.com","HOST":"prod-db","VENDOR":"chatgpt"}`,
 				`{"id":1,"account":"invalid","host":"/tmp/forged","vendor":"chatgpt"}`,
 			} {
@@ -71,6 +71,10 @@ func TestIssueLockBridgeIdentityWins(t *testing.T) {
 					t.Fatal(err)
 				}
 				assertBridgeIssueLockDisplay(t, got, mask, shortIssueHost(host))
+				// The helper's own unverified label passes through the bridge (#2614).
+				if i == 0 && got.Agent != "helper-a" {
+					t.Fatal("bridge dropped the agent label", got.Agent)
+				}
 			}
 		})
 	}

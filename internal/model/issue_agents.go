@@ -26,6 +26,9 @@ type OnlineAgent struct {
 	RunID      string       `json:"run_id,omitempty"`
 	RunState   string       `json:"run_state,omitempty"`
 	Step       string       `json:"step,omitempty"`
+	// Connections the claims were taken through; never serialized. Helpers that
+	// share one bridge keep their own labels but share its connection (#2614).
+	SessionRefs []string `json:"-"`
 }
 
 // IssueAgents groups the same observed claims used by the Working view.
@@ -55,6 +58,9 @@ func IssueAgents(work map[int64]IssueLock, now time.Time) map[string]OnlineAgent
 			}
 		}
 		row.Issues = append(row.Issues, id)
+		if lock.SessionRef != "" && !slices.Contains(row.SessionRefs, lock.SessionRef) {
+			row.SessionRefs = append(row.SessionRefs, lock.SessionRef)
+		}
 		row.LastSeen = agentLastSeen(row.LastSeen, lock)
 		if row.RunID == "" && lock.RunLive {
 			row.RunID, row.RunState, row.Step = lock.RunID, lock.RunState, lock.RunStep

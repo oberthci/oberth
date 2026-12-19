@@ -29,8 +29,9 @@ func (m *runMemory) withIssueWork(ctx context.Context, v model.Issue, scope stat
 				continue
 			}
 			v.Lock.RunLive = true
+			// The session's run keeps this claim live; only a run covering this issue is shown on it.
 			code := model.Issue{Repo: r.Repo, Upstream: strings.SplitN(r.Repo, "/", 2)[0]}
-			if issueInScope(code, scope) && (v.Lock.RunID == "" || run.Sequence > newest) {
+			if member.ID == v.ID && issueInScope(code, scope) && (v.Lock.RunID == "" || run.Sequence > newest) {
 				v.Lock.RunID = r.ID
 				v.Lock.RunState = r.State
 				v.Lock.RunStep, v.Lock.RunActivity = r.Step, r.ActivityAt

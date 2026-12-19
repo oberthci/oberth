@@ -18,8 +18,9 @@ func issueLeaseScope(id int64) issueScope {
 }
 
 // Read coordination metadata, not issue bodies. Run evidence is selected on
-// the same snapshot. A session's live run keeps every member live; run details
-// remain bounded by the reader's repository scope.
+// the same snapshot. A session's live run keeps every member live, but a lock
+// shows only a run that covers its own issue (#2614); run details remain
+// bounded by the reader's repository scope.
 func (s *Store) issueWork(ctx context.Context, tx *sql.Tx, scope issueScope, now time.Time) (map[int64]model.IssueLock, error) {
 	return (issueList{tx: tx, now: now}).readWork(ctx, s, scope)
 }
@@ -47,10 +48,10 @@ func (l issueList) readWork(ctx context.Context, s *Store, scope issueScope) (ma
 	for i := range members {
 		stateport.ObserveIssueSession(ctx, members[i].Lock)
 	}
-	live := liveLeaseRuns(members, runs, scope)
+	live, covering := liveLeaseRuns(members, runs, scope)
 	for _, v := range members {
 		if scope.in(&issueFact{repo: v.Repo, upstream: v.Upstream}) {
-			out[v.ID] = observedIssueLock(*v.Lock, live, l.now)
+			out[v.ID] = observedIssueLock(*v.Lock, live[v.Lock.Session().Key()], covering[v.ID], l.now)
 		}
 	}
 	return out, nil
@@ -149,21 +150,25 @@ func scanLeaseRun(rows *sql.Rows) (model.IssueLeaseRun, error) {
 	r.Step, r.ActivityAt = stateport.IssueLeaseRunActivity(projection, r.CreatedAt, r.State)
 	return r, nil
 }
-func liveLeaseRuns(members []model.Issue, runs []model.IssueLeaseRun, scope issueScope) map[string]model.IssueLeaseRun {
-	live := map[string]model.IssueLeaseRun{}
+
+// liveLeaseRuns returns the sessions that a live run keeps, and for each
+// covered issue the newest run that covers it.
+func liveLeaseRuns(members []model.Issue, runs []model.IssueLeaseRun, scope issueScope) (map[string]bool, map[int64]*model.IssueLeaseRun) {
+	live, covering := map[string]bool{}, map[int64]*model.IssueLeaseRun{}
 	for _, r := range runs {
 		for _, v := range members {
 			if r.Keeps(v) {
-				rememberLeaseRun(live, v.Lock.Session().Key(), r, scope)
+				live[v.Lock.Session().Key()] = true
+				rememberLeaseRun(covering, v.ID, r, scope)
 			}
 		}
 	}
-	return live
+	return live, covering
 }
-func rememberLeaseRun(live map[string]model.IssueLeaseRun, key string, r model.IssueLeaseRun, scope issueScope) {
-	previous, ok := live[key]
+func rememberLeaseRun(covering map[int64]*model.IssueLeaseRun, id int64, r model.IssueLeaseRun, scope issueScope) {
+	previous := covering[id]
 	visible := scope.in(&issueFact{repo: r.Repo, upstream: upstreamOf(r.Repo)})
-	if ok && (previous.ID != "" || !visible) {
+	if previous != nil && (previous.ID != "" || !visible) {
 		return
 	}
 	if !visible {
@@ -172,11 +177,16 @@ func rememberLeaseRun(live map[string]model.IssueLeaseRun, key string, r model.I
 		r.Step = ""
 		r.ActivityAt = time.Time{}
 	}
-	live[key] = r
+	covering[id] = &r
 }
-func observedIssueLock(lock model.IssueLock, live map[string]model.IssueLeaseRun, now time.Time) model.IssueLock {
-	if r, ok := live[lock.Session().Key()]; ok && lock.EndedAt == nil {
+
+// observedIssueLock marks a claim that its session's run keeps live, and shows
+// the run that covers its issue, if any.
+func observedIssueLock(lock model.IssueLock, live bool, r *model.IssueLeaseRun, now time.Time) model.IssueLock {
+	if live && lock.EndedAt == nil {
 		lock.RunLive = true
+	}
+	if r != nil && lock.EndedAt == nil {
 		lock.RunID = r.ID
 		lock.RunState = r.State
 		lock.RunStep, lock.RunActivity = r.Step, r.ActivityAt

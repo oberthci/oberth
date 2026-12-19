@@ -55,7 +55,7 @@ func (c *Client) issueLockInput(input json.RawMessage, wire rpcExchange) (json.R
 		return nil, failure("bridge_input", nil)
 	}
 	if wire.bridge {
-		// Tool arguments cannot replace the bridge's locally declared identity.
+		// Tool arguments cannot replace the bridge's locally declared host and account.
 		args.Account, args.Host = c.issueAccount, ""
 	}
 	if args.Account == "" {
@@ -94,7 +94,9 @@ func LocalIssueSession(agent string) (model.IssueSession, error) {
 
 func localIssueSession(agent, host string, bridge bool) (model.IssueSession, error) {
 	if bridge {
-		agent, host = "", ""
+		// The bridge declares the host. Helpers sharing one bridge keep the agent
+		// label each names, so their claims and writes stay apart (#2614).
+		host = ""
 	}
 	if agent == "" {
 		agent = os.Getenv("OBERTH_AGENT")

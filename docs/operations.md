@@ -94,8 +94,8 @@ Revocation cannot retract copied data. Issue bodies are plain text. An administr
 issue with `oberth issue close <id> --reason '<why>'`. Views use claims, live runs and delivery.
 Only review and waiting are authored; waiting requires a reason. Clear work_status to end a handoff.
 ## Issue work leases
-`OBERTH_AGENT`: CLI/bridge/push label ([lanes](dev/LANES.md)); push: `-o oberth.agent=lane`.
-Agents online = distinct live owner+agent/host claims; no access by label. Helper/CLI share host.
+`OBERTH_AGENT`, push `-o oberth.agent=lane`: label ([lanes](dev/LANES.md)); a call's `agent` wins.
+Agents online = distinct live owner+agent/host claims (no agent: owner); no access by label.
 Push `fix/<n>[-<n>...]-slug` claims open repo issues; merged/deleted links relink, without takeover.
 Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
 8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat.

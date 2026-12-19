@@ -1,0 +1,90 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/store"
+)
+
+// Helpers share one identity and one bridge; each names its own agent label
+// in its tool calls. Their claims keep the labels, so the agents count sees
+// two agents, and each helper can still write to the issue it holds (#2614).
+func TestBridgeHelpersKeepTheirAgentLabels(t *testing.T) {
+	t.Setenv("OBERTH_AGENT", "")
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	db, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(func() time.Time { return now }))
+	reviewClaimOK(t, err)
+	t.Cleanup(func() { reviewClaimOK(t, db.Close()) })
+	action := stateport.Action{Actor: "operator"}
+	reviewClaimOK(t, db.RegisterUpstream(t.Context(), action, stateport.Upstream{Name: "origin", Org: "team", Kind: "git", BaseURL: "https://oberth.ci", KeyName: "source"}))
+	_, err = db.RegisterRepository(t.Context(), action, "origin/team/repo")
+	reviewClaimOK(t, err)
+	issues := map[string]model.Issue{}
+	for _, agent := range []string{"helper-a", "helper-b"} {
+		issues[agent], err = db.CreateIssue(t.Context(), action, model.Issue{Kind: model.IssueManual, Title: "work for " + agent, Repo: "origin/team/repo", Upstream: "origin"})
+		reviewClaimOK(t, err)
+	}
+	b := fake.Bindings()
+	b.IssueLock.Handler = apicontract.HandlerFunc[apicontract.IssueLockArgs, model.IssueLock](func(_ context.Context, c apicontract.Caller, q apicontract.IssueLockArgs) (apicontract.Call[model.IssueLock], error) {
+		return func(ctx context.Context) (model.IssueLock, error) {
+			return model.IssueLock{}, db.ChangeIssueLock(ctx, stateport.Action{Actor: c.Actor.Identity}, stateport.IssueLockRequest{ID: q.ID, Owner: c.Actor.Identity, Agent: q.Agent, Display: model.IssueLockDisplay{Host: q.Host, Vendor: q.Vendor}})
+		}, nil
+	})
+	b.IssueUpdate.Handler = apicontract.HandlerFunc[apicontract.IssueUpdateArgs, apicontract.IssueResult](func(_ context.Context, c apicontract.Caller, q apicontract.IssueUpdateArgs) (apicontract.Call[apicontract.IssueResult], error) {
+		return func(ctx context.Context) (apicontract.IssueResult, error) {
+			status := model.IssueWorkStatus(*q.WorkStatus)
+			got, err := db.UpdateIssue(ctx, stateport.Action{Actor: c.Actor.Identity, IssueSession: model.IssueSession{Agent: q.Agent, Host: q.Host}}, model.IssuePatch{ID: q.ID, WorkStatus: &status})
+			return apicontract.IssueResult{Issue: &got}, err
+		}, nil
+	})
+	a, _ := boundMCPApplication(t, b)
+	enc, dec := mcpPeer(t, a, []string{"mcp", "--profile", "pinned"})
+	serial := 0
+	call := func(tool string, args map[string]any) {
+		t.Helper()
+		serial++
+		reviewClaimOK(t, enc.Encode(modernMCPFrame(map[string]any{"jsonrpc": "2.0", "id": serial, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}})))
+		var reply struct {
+			Result struct {
+				IsError bool
+				Content json.RawMessage
+			}
+			Error json.RawMessage
+		}
+		reviewClaimOK(t, dec.Decode(&reply))
+		if reply.Error != nil || reply.Result.IsError {
+			t.Fatalf("%s through the bridge failed: %s %s", tool, reply.Error, reply.Result.Content)
+		}
+	}
+	for agent, v := range issues {
+		call("issue_lock", map[string]any{"id": v.ID, "agent": agent, "vendor": "claude"})
+	}
+	// A holder write names the same label; a lost label would refuse it as another holder's.
+	call("issue_update", map[string]any{"id": issues["helper-a"].ID, "agent": "helper-a", "work_status": ""})
+	assertHelperClaims(t, db, issues)
+}
+
+func assertHelperClaims(t *testing.T, db *store.Store, issues map[string]model.Issue) {
+	t.Helper()
+	page, err := db.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Working: true, Workspace: true, State: "open", Limit: 20})
+	reviewClaimOK(t, err)
+	online := model.OnlineAgents(page.LeaseAgents, true)
+	if online.Count != 2 || online.ByVendor["claude"] != 2 || len(online.Rows) != 2 {
+		t.Fatalf("two helper labels of one identity must count as two agents: %+v", online)
+	}
+	for agent, v := range issues {
+		got, err := db.Issue(t.Context(), v.ID)
+		reviewClaimOK(t, err)
+		if got.Lock == nil || got.Lock.Agent != agent || got.Lock.Owner != "operator" || got.Lock.Vendor != "claude" {
+			t.Fatalf("lock lost the given label: %+v", got.Lock)
+		}
+	}
+}
