@@ -94,7 +94,7 @@ func dependentTargets(dag *wf.DAGTemplate, done, selected map[string]bool) strin
 	for {
 		before := len(selected)
 		for name, inputs := range deps {
-			if !selected[name] && (allowed == nil || allowed[name]) && cleanupInputs(inputs, done, selected) {
+			if cleanupCandidate(name, selected, allowed) && cleanupInputs(inputs, done, selected) {
 				selected[name] = true
 			}
 		}
@@ -112,6 +112,10 @@ func dependentTargets(dag *wf.DAGTemplate, done, selected map[string]bool) strin
 		}
 	}
 	return strings.Join(targets, " ")
+}
+
+func cleanupCandidate(name string, selected, allowed map[string]bool) bool {
+	return !selected[name] && (allowed == nil || allowed[name])
 }
 
 func cleanupInputs(inputs []string, done, selected map[string]bool) bool {
@@ -149,4 +153,26 @@ func originalTargets(target string, deps map[string][]string) map[string]bool {
 		}
 	}
 	return allowed
+}
+
+// Restore the observer's spec changes in the successor's fenced write.
+func resumeHoldChanges(w, successor *wf.Workflow) []map[string]any {
+	if heldRunEnd(w) == "" {
+		return nil
+	}
+	var changes []map[string]any
+	// Argo's retry cleared the stop only in its own copy: the stop that ended
+	// a held run (#2618) must leave the live spec too, or the successor stops.
+	if w.Spec.Shutdown.Enabled() {
+		changes = append(changes, map[string]any{"op": "remove", "path": "/spec/shutdown"})
+	}
+	if w.Annotations[holdCleanupAnnotation] != "" {
+		for i := range successor.Spec.Templates {
+			t := &successor.Spec.Templates[i]
+			if t.Name == successor.Spec.Entrypoint && t.DAG != nil {
+				changes = append(changes, map[string]any{"op": "add", "path": targetPath(i), "value": t.DAG.Target})
+			}
+		}
+	}
+	return changes
 }

@@ -16,9 +16,8 @@ import (
 // pause: while a failed step of an assisted run is held, an agent listens and
 // the server would accept the step's resume, spec.suspend keeps new steps from
 // starting and the steps already running finish. When every paused hold has
-// passed the run goes on. When one ended without a fix, the run ends through
-// the stop path once nothing runs any more: exit handlers still run, and the
-// run fails with the hold end's words.
+// passed the run goes on. A final failure drains the running steps, allows
+// failure cleanup and exit handlers, and fails with the hold end's words.
 //
 // The hold pause binds each node to its held Pod across restarts. The upstream retry
 // of a step-only resume owns spec.suspend too; each owner removes only its own
@@ -50,10 +49,10 @@ type heldPass struct {
 }
 
 func (e *Executor) steerHoldPause(ctx context.Context, t *tracking, w *wf.Workflow, seen heldPass) error {
-	if t.child != nil || terminalWorkflow(w) || w.DeletionTimestamp != nil || w.Spec.Shutdown != "" || heldRunEnd(w) != "" {
+	if t.child != nil || terminalWorkflow(w) || w.DeletionTimestamp != nil || w.Spec.Shutdown != "" || w.Annotations[holdCleanupAnnotation] != "" {
 		return nil
 	}
-	if w.Status.OffloadNodeStatusVersion != "" && len(w.Status.Nodes) == 0 {
+	if unreadHoldGraph(w) {
 		return nil // an unread graph decides nothing
 	}
 	paused := pausedNodes(w.Annotations)
@@ -76,6 +75,10 @@ func (e *Executor) steerHoldPause(ctx context.Context, t *tracking, w *wf.Workfl
 	return nil
 }
 
+func unreadHoldGraph(w *wf.Workflow) bool {
+	return w.Status.OffloadNodeStatusVersion != "" && len(w.Status.Nodes) == 0
+}
+
 type pausedHold struct {
 	Node string `json:"node"`
 	UID  string `json:"uid"`
@@ -90,7 +93,7 @@ func (e *Executor) newPausedHolds(ctx context.Context, t *tracking, paused []pau
 	var added []pausedHold
 	var listening *bool
 	for _, h := range holds {
-		if h.State != "held" || !h.Actionable || h.AvailabilityUnknown {
+		if !pauseCandidate(h) {
 			continue
 		}
 		if len(paused)+len(added) >= maxPausedHolds {
@@ -113,6 +116,10 @@ func (e *Executor) newPausedHolds(ctx context.Context, t *tracking, paused []pau
 		}
 	}
 	return added, nil
+}
+
+func pauseCandidate(h model.LiveHold) bool {
+	return h.State == "held" && h.Actionable && !h.AvailabilityUnknown
 }
 
 func (e *Executor) rememberListener(ctx context.Context, t *tracking, key pausedHold, listening *bool) (*bool, error) {
@@ -211,7 +218,7 @@ func pausedNodes(annotations map[string]string) []pausedHold {
 	return nodeList[pausedHold](annotations, holdPauseAnnotation)
 }
 
-// nodeList reads a JSON list of node ids kept in an annotation: nil when
+// nodeList reads a JSON list of node records kept in an annotation: nil when
 // absent, empty when unreadable or over the cap.
 func nodeList[T any](annotations map[string]string, key string) []T {
 	raw, ok := annotations[key]
@@ -260,8 +267,8 @@ func (e *Executor) pauseRun(ctx context.Context, t *tracking, w *wf.Workflow, no
 	return err
 }
 
-// endHoldPause lifts the pause, or with a reason ends the run in the same
-// write as the stop, so no step can start between the two.
+// endHoldPause lifts the pause and applies any necessary stop or cleanup
+// restriction in one write, so no unrelated step can start between them.
 func (e *Executor) endHoldPause(ctx context.Context, t *tracking, w *wf.Workflow, reason string) error {
 	r, err := e.config.Runs.Run(ctx, t.binding.RunID)
 	if err != nil {
