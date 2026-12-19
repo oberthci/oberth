@@ -126,30 +126,27 @@ func TestPollingAndMutationsNeverCreateTasks(t *testing.T) {
 	}
 }
 
-func TestStandingWatchTaskAndBlockingLimits(t *testing.T) {
+func TestEventsWaitTaskAndBlockingLimits(t *testing.T) {
 	spy := &observationSpy{}
 	events := &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{}
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) { c.Observations = spy; b.EventsWait.Handler = events })
-	for _, seconds := range []int{0, 601, 86400} {
+	for _, seconds := range []int{0, 600} {
 		w := taskRequest(f, "tools/call", map[string]any{"name": "events_wait", "arguments": map[string]any{"timeout_s": seconds}}, true)
 		var q apicontract.EventsWaitArgs
-		expected := seconds
-		if expected == 0 {
-			expected = 86400
-		}
-		if json.Unmarshal(spy.arguments, &q) != nil || q.TimeoutS != expected || !bytes.Contains(w.Body.Bytes(), []byte(`"resultType":"task"`)) {
+		if json.Unmarshal(spy.arguments, &q) != nil || q.TimeoutS != 600 || !bytes.Contains(w.Body.Bytes(), []byte(`"resultType":"task"`)) {
 			t.Fatal(w.Body.String(), q)
 		}
 	}
-	wBlocking := taskRequest(f, "tools/call", map[string]any{"name": "events_wait", "arguments": map[string]any{"timeout_s": 86400}}, false)
+	wBlocking := taskRequest(f, "tools/call", map[string]any{"name": "events_wait", "arguments": map[string]any{"timeout_s": 600}}, false)
 	inputs, _, _ := events.Observed()
 	if len(inputs) != 1 || inputs[0].TimeoutS != 600 || !bytes.Contains(wBlocking.Body.Bytes(), []byte(`"resultType":"complete"`)) {
 		t.Fatal("blocking cap changed", wBlocking.Body.String(), inputs)
 	}
-
 	before := spy.creates
-	w := taskRequest(f, "tools/call", map[string]any{"name": "events_wait", "arguments": map[string]any{"timeout_s": 86401}}, true)
-	if spy.creates != before || !bytes.Contains(w.Body.Bytes(), []byte(`"isError":true`)) {
-		t.Fatal("task limit bypass", w.Body.String())
+	for _, task := range []bool{true, false} {
+		w := taskRequest(f, "tools/call", map[string]any{"name": "events_wait", "arguments": map[string]any{"timeout_s": 601}}, task)
+		if spy.creates != before || !bytes.Contains(w.Body.Bytes(), []byte(`"isError":true`)) {
+			t.Fatal("events_wait accepted more than 600 seconds", task, w.Body.String())
+		}
 	}
 }

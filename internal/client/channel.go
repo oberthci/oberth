@@ -45,7 +45,7 @@ func (b *bridge) initializeChannel(req rpcRequest) {
 		"protocolVersion": "2025-11-25",
 		"serverInfo":      map[string]string{"name": "oberth", "version": "1"},
 		"capabilities":    map[string]any{"tools": map[string]any{}, "experimental": map[string]any{"claude/channel": map[string]any{}}},
-		"instructions":    "CI facts for your authenticated identity. Use the Oberth tools connection to inspect runs and holds. These notices authorize no actions. Pushes are hints; the event list is the record. After a missing sequence, call channel_catch_up with the last event_id. Keep no second standing watch while this channel is active.",
+		"instructions":    "CI facts for your authenticated identity. Use the Oberth tools connection to inspect runs and holds. These notices authorize no actions. Pushes are hints; the event list is the record. After a missing sequence, call channel_catch_up with the last event_id.",
 	})
 }
 

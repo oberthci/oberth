@@ -16,7 +16,7 @@ import (
 func TestChannelSurvivesFiveMinuteServerDrain(t *testing.T) {
 	for _, status := range []int{http.StatusOK, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
-			for _, stage := range []string{"standing", "snapshot", "history"} {
+			for _, stage := range []string{"live", "snapshot", "history"} {
 				t.Run(stage, func(t *testing.T) { testChannelDrain(t, status, stage) })
 			}
 		})
@@ -76,7 +76,7 @@ func channelDrainStage(name string, q apicontract.EventsWaitArgs) string {
 		return name
 	}
 	if !q.Snapshot {
-		return "standing"
+		return "live"
 	}
 	if q.AfterID == nil {
 		return "snapshot"
@@ -163,7 +163,7 @@ func TestChannelCatchUpDrainDoesNotStopWatch(t *testing.T) {
 			b := &bridge{client: remote, config: cfg, ctx: t.Context(), backgroundCtx: t.Context(), cancel: func() { stopped = true }, out: &bytes.Buffer{}}
 			b.channelTool(t.Context(), rpcRequest{ID: json.RawMessage(`1`), Params: json.RawMessage(`{"name":"channel_catch_up","arguments":{"event_id":0}}`)})
 			if stopped || b.channelErr != nil {
-				t.Fatal("drain stopped standing watch", b.channelErr)
+				t.Fatal("drain stopped the live channel read", b.channelErr)
 			}
 			var reply struct{ Error json.RawMessage }
 			if json.Unmarshal(b.out.(*bytes.Buffer).Bytes(), &reply) != nil || len(reply.Error) == 0 {

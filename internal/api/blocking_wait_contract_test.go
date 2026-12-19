@@ -113,7 +113,9 @@ func TestWaitTasksKeepDefaultAndExplicitTimeout(t *testing.T) {
 				TimeoutS int `json:"timeout_s"`
 			}
 			want := seconds
-			if want == 0 {
+			if want == 0 && name == "events_wait" {
+				want = 600
+			} else if want == 0 {
 				want = 86400
 			}
 			if err := json.Unmarshal(spy.arguments, &input); err != nil || input.TimeoutS != want || spy.creates != 1 || !strings.Contains(w.Body.String(), `"resultType":"task"`) {

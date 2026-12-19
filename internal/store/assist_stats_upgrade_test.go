@@ -21,6 +21,8 @@ func TestAssistStatsPreviousReleaseHoldEnd(t *testing.T) {
 	requireOK(t, err)
 	tx, err := s.writer.BeginTx(t.Context(), nil)
 	requireOK(t, err)
+	// Schema 28 still kept the per-owner Task counts that schema 30 removes.
+	requireOK(t, migrateObservationAccounting(t.Context(), tx))
 	requireOK(t, advanceSchema(t.Context(), tx, 28))
 	requireOK(t, tx.Commit())
 	requireOK(t, s.Close())

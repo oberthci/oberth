@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"sync"
 	"syscall"
 
@@ -121,10 +120,6 @@ func (a application) runCommand(ctx context.Context, args []string) int {
 	}
 	var input []byte
 	if ok {
-		if row.supportsEventFollow() {
-			options.eventFollow = slices.Contains(tail, "--follow")
-			tail = slices.DeleteFunc(tail, func(word string) bool { return word == "--follow" })
-		}
 		input, problems = row.toolArgs(ctx, tail, a.in, problems)
 		problems = options.holdWaitProblems(row, input, problems)
 	}
@@ -156,9 +151,6 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 		return a.failedDetail(err, options.detail)
 	}
 	defer client.CleanupCredentials(paths)
-	if options.eventFollow {
-		return session.failed(session.followEvents(input))
-	}
 	if row.definition.LongPoll {
 		if err = writeWaitDiagnostic(a.diagnostic, waitingFor(row.definition, input)); err != nil {
 			return a.failedDetail(err, options.detail)

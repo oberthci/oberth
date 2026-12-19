@@ -11,7 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func TestStandingWatchRejectsHostileTextForEveryFactKind(t *testing.T) {
+func TestOwnedEventsRejectsHostileTextForEveryFactKind(t *testing.T) {
 	body, err := os.ReadFile("../model/testdata/hostile-ci-event.json")
 	if err != nil {
 		t.Fatal(err)

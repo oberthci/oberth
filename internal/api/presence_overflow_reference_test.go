@@ -20,15 +20,15 @@ func TestIssueSessionOverflowReferencesStayStableAndScoped(t *testing.T) {
 				t.Fatal("overflow reference became live")
 			}
 			if again := p.testSession(t, request, c, now); again != ref {
-				t.Fatal("one watch session received a new retention bucket on its next request")
+				t.Fatal("one bridge session received a new reference on its next request")
 			}
 			other := p.testSession(t, capacitySessionRequest("overflow-bridge-0002"), c, now)
 			if other == ref {
-				t.Fatal("different sessions shared an overflow retention bucket")
+				t.Fatal("different sessions shared an overflow reference")
 			}
 			c.CredentialID = "another-credential"
 			if other := p.testSession(t, request, c, now); other == ref {
-				t.Fatal("different credentials shared an overflow retention bucket")
+				t.Fatal("different credentials shared an overflow reference")
 			}
 		})
 	}

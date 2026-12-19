@@ -50,8 +50,7 @@ SSH. Size with install/upgrade `--source-concurrent-runs N` (1..100, default 4) 
 `sourceDelivery.concurrentRuns`; source delivery/storage scale too; admission stays independent.
 Each identity may hold 64 HTTP event waits, 64 native log streams and 64 active MCP Tasks, with four
 waits and four streams outside shared pools of max(256,64+N) each.
-`observations.retainedPerIdentity` sets Tasks per identity (1..65536, default 1024); owned event
-watches with a session reference use that cap per session, other Tasks per identity. At limit times
+`observations.retainedPerIdentity` sets Tasks per identity (1..65536, default 1024). At limit times
 N, the largest holder's oldest finished Task goes after its first hour. Refusals show usage and time
 until a slot opens. Polling, mutations and CLI waits retain no Tasks. A quota follow notice
 preserves promotion success; follow its command later. Discovery keeps no session; close

@@ -72,9 +72,6 @@ func commandFlagSyntax(row command) commandSyntax {
 			}
 		}
 	}
-	if row.supportsEventFollow() {
-		syntax.Flags["--follow"] = 0
-	}
 	if row.definition.Name == "run_wait" {
 		syntax.Flags["--after-holds"] = 1
 	}

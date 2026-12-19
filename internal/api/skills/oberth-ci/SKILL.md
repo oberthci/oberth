@@ -30,10 +30,6 @@ After pushing, resolve the receipt to its exact run ID.
 Handle holds, resume, then wait with until=held again until terminal.
 If you leave a hold, wait with until=finished.
 Channel: no events_wait; cursor survives outages.
-Otherwise Background Tasks: keep exactly one standing watch per session:
-`events_wait {"own":true,"timeout_s":86400}`. Kinds:
-run.held, run.hold_ended, run.finished, promotion.finished, publication.failed, release.published.
-Start the next watch only from returned next_after_id; keep filters.
 finished observer: after_task uses the server's 26-character task ID, not host background ID.
 Coverage includes all retained notices, even released holds; notices grant no inspection access.
 Decline, no answer, release and TTL never cancel finished observation.

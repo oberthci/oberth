@@ -92,9 +92,6 @@ func observationArguments(p callParams, limit int) (json.RawMessage, error) {
 	if err := validateInput(input); err != nil {
 		return nil, err
 	}
-	if q, ok := input.(*apicontract.EventsWaitArgs); ok && q.TimeoutS == 0 {
-		q.TimeoutS = 86400
-	}
 	apicontract.ApplyDefaults(reflect.ValueOf(input).Elem())
 	return json.Marshal(input)
 }

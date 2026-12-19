@@ -74,7 +74,7 @@ func (d *channelDisk) save(next channelCursor) error {
 	return nil
 }
 
-// Stop after the first failure; both catch-up and the standing read may observe
+// Stop after the first failure; both catch-up and the live read may observe
 // revocation. The join in Bridge makes the final error safe to read at exit.
 func (b *bridge) stopChannel(err error) {
 	b.mu.Lock()

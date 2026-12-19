@@ -321,3 +321,41 @@ webui:issue-followup-controls.mjs:control:review-colour # #2595 owner: review wo
 webui:milestone-segments-controls.mjs:control:idle-tone # #2595 owner: idle is now empty track, no idle segment; done-tone and progress-tone pin the two remaining segment colours.
 webui:milestone-segments-controls.mjs:control:blocked-tone # #2595 owner: blocked is now empty track, no blocked segment; done-tone and progress-tone pin the two remaining segment colours.
 webui:theme-controls.mjs:control:backlog-design-fill # #2595 owner: backlog is now empty track and --backlog is removed; progress-runs-colour and progress-track-gap pin the new bar contrast test.
+go:cmd/oberth:TestEventsFollowContinuesDeadlineUntilStopped # #2552 removes events wait --follow with the standing watch; 0 holds in the 17-19 Dec measurement reached an agent only through it.
+go:cmd/oberth:TestEventsFollowCursorAndRestart # #2552 removes events wait --follow with the standing watch; the channel keeps its own cursor tests.
+go:cmd/oberth:TestEventsFollowEmptyPagePrintsCursor # #2552 removes events wait --follow; blocking events wait prints event lines only for pages with events.
+go:cmd/oberth:TestEventsFollowKeepsExplicitFilters # #2552 removes events wait --follow; blocking events wait passes flags through the shared tool arguments.
+go:cmd/oberth:TestEventsFollowPushOnlyFacts # #2552 removes events wait --follow; TestPushOnlyEventsRefusal keeps the push-only authority refusal.
+go:cmd/oberth:TestEventsFollowRejectsOtherOwnershipOrKinds # #2552 removes events wait --follow and its fixed owned-kind arguments.
+go:cmd/oberth:TestRVStandingWatchIncludesHoldEnd # #2552 removes standingWatchArgs; TestCIFactKindsAreIndependent pins run.hold_ended in the CI fact kinds.
+go:cmd/oberth:TestStandingWatchEventRendering # #2552 renamed TestEventLineRendering; same events_wait line rendering assertion.
+go:cmd/oberth:TestStandingWatchFollowsNativeHoldEnds # #2552 renamed TestEventsWaitShowsNativeHoldEnds; same three hold endings through one blocking events wait instead of --follow.
+go:internal/api:TestStandingWatchSkillContract # #2552 replaced by TestChannelSkillContract: the skill keeps the channel rule and no longer teaches a standing watch.
+go:internal/api:TestStandingWatchTaskAndBlockingLimits # #2552 renamed TestEventsWaitTaskAndBlockingLimits; events_wait Tasks return to the 600 s blocking limit.
+go:internal/client:TestChannelHandshakeAndSingleStandingWatch # #2552 renamed TestChannelHandshakeAndSingleReader; same single channel reader assertion.
+go:internal/client:TestStandingWatchBridgeProgress # #2552 renamed TestBridgeTaskProgress; bridge tasks/get progress applies to every retained Task.
+go:internal/client:TestStandingWatchClientSession # #2552 removes the client watch session reference with the standing watch.
+go:internal/client:TestStandingWatchClosedClientsReleaseSessions # #2552 removes ObserveEvents and its watch session end with the standing watch.
+go:internal/client:TestStandingWatchCreateRefusal # #2552 removes ObserveEvents; schema validation still refuses events_wait timeouts above 600 s.
+go:internal/client:TestStandingWatchResumesExistingTaskAfterDrain # #2552 removes the client event Task reader; channel drain tests keep restart coverage.
+go:internal/client:TestStandingWatchTaskDrainStops # #2552 removes the client event Task reader with the standing watch.
+go:internal/client:TestStandingWatchTaskProgress # #2552 removes the client event Task progress line with the standing watch.
+go:internal/model:TestStandingWatchKindsAreIndependent # #2552 folds StandingWatchKinds into CIFactKinds; TestCIFactKindsAreIndependent checks order, validity and copies.
+go:internal/service:TestPushOnlyStandingWatchRefusal # #2552 renamed TestPushOnlyEventsRefusal; same refusal through blocking events_wait.
+go:internal/service:TestStandingWatchAllFactsSurviveRestart # #2552 renamed TestOwnedEventsAllFactsSurviveRestart; owned events projection used by the channel.
+go:internal/service:TestStandingWatchCursorTextAndRevocation # #2552 renamed TestOwnedEventsCursorTextAndRevocation; owned events projection used by the channel.
+go:internal/service:TestStandingWatchFilteredBacklogDeadline # #2552 renamed TestOwnedEventsFilteredBacklogDeadline; owned events projection used by the channel.
+go:internal/service:TestStandingWatchIgnoresEmptyFilteredPage # #2552 renamed TestOwnedEventsIgnoresEmptyFilteredPage; owned events projection used by the channel.
+go:internal/service:TestStandingWatchOwnAcrossRuns # #2552 renamed TestOwnedEventsOwnAcrossRuns; owned events projection used by the channel.
+go:internal/service:TestStandingWatchPassAdvice # #2552 renamed TestOwnedEventsPassAdvice; owned events projection used by the channel.
+go:internal/service:TestStandingWatchPassAdviceTrigger # #2552 renamed TestOwnedEventsPassAdviceTrigger; owned events projection used by the channel.
+go:internal/service:TestStandingWatchPromotionResultIsTyped # #2552 renamed TestOwnedEventsPromotionResultIsTyped; owned events projection used by the channel.
+go:internal/service:TestStandingWatchRejectsHostileTextForEveryFactKind # #2552 renamed TestOwnedEventsRejectsHostileTextForEveryFactKind; same hostile-text check for every CI fact kind.
+go:internal/service:TestStandingWatchSessionsShareIdentityRetention # #2552 removes the watch session reference; identity retention stays pinned by store retention tests.
+go:internal/service:TestStandingWatchTimeoutLimits # #2552 replaced by TestOwnedEventsTaskTimeoutLimit: events_wait Tasks return to the 600 s limit.
+go:internal/store:TestObservationAccountingDiscountsExpiredBacklog # #2552 replaced by TestObservationRetentionIgnoresExpiredBacklog without the removed per-owner counts.
+go:internal/store:TestObservationAccountingMigratesAndTracksLifecycle # #2552 schema 30 removes the per-owner counts; TestObservationAccountingRemovalSchema30Upgrade and Rollback pin the step.
+go:internal/store:TestObservationInsertWorkAt1024RetainedTasks # #2552 schema 30 removes the per-owner counts this test measured; admission counts live Tasks directly.
+go:internal/store:TestObservationSessionActiveBudgetShared # #2552 removes the Task session reference; active budgets stay per identity.
+go:internal/store:TestObservationSessionRetentionAdmissionRace # #2552 removes the Task session reference; retention admission races stay covered per identity.
+go:internal/store:TestObservationSessionRetentionSharedByIdentity # #2552 removes the Task session reference; retention stays per identity.

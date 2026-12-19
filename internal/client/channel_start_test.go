@@ -87,7 +87,7 @@ func firstChannelEventHandler(t *testing.T, held bool) *fake.Handler[apicontract
 		inputs, _, _ := events.Observed()
 		q := inputs[len(inputs)-1]
 		if !q.Own || !q.Snapshot {
-			t.Error("bootstrap became a standing or unscoped read", q)
+			t.Error("bootstrap became a live or unscoped read", q)
 		}
 		page := model.EventPage{}
 		if held {

@@ -122,7 +122,7 @@ func TestForegroundWaitRejectsTaskContinuation(t *testing.T) {
 	requireCode(t, err, publicerr.InvalidInput)
 }
 
-func TestPushOnlyStandingWatchRefusal(t *testing.T) {
+func TestPushOnlyEventsRefusal(t *testing.T) {
 	f, _, _, _ := realNoticeFixture(t)
 	a := caller()
 	a.Scope = []string{":push", repository}
@@ -130,8 +130,8 @@ func TestPushOnlyStandingWatchRefusal(t *testing.T) {
 	who := workerCaller()
 	who.Actor = a
 	remote := quotaHTTPClient(t, f, who)
-	_, err := remote.ObserveEvents(t.Context(), apicontract.EventsWaitArgs{Own: false})
+	_, err := remote.ReadEvents(t.Context(), apicontract.EventsWaitArgs{Own: false})
 	if err == nil || !strings.Contains(err.Error(), "Use events_wait with own:true and CI fact kinds") {
-		t.Fatal("watch lost public authority refusal", err)
+		t.Fatal("events lost public authority refusal", err)
 	}
 }

@@ -21,7 +21,7 @@ type EventsWaitArgs struct {
 	RefsGlob []string `json:"refs_glob,omitempty" desc:"Reference globs; stars never cross slashes." maxItems:"32" sensitive:"false" position:"0"`
 	Repos    []string `json:"repos,omitempty" desc:"Select these repositories within credential scope." maxItems:"32" format:"repos" sensitive:"false" position:"0"`
 	RunIDs   []string `json:"run_ids,omitempty" desc:"Exact runs or unambiguous visible prefixes." maxItems:"32" sensitive:"false" position:"0"`
-	TimeoutS int      `json:"timeout_s,omitempty" desc:"Task default/max 86400 seconds; blocking default/max 600." min:"0" max:"86400" default:"600" timeout:"true" sensitive:"false" position:"0"`
+	TimeoutS int      `json:"timeout_s,omitempty" desc:"Wait seconds; zero uses advertised default." min:"0" max:"600" default:"600" timeout:"true" sensitive:"false" position:"0"`
 }
 
 type ScheduleListArgs struct {

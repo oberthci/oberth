@@ -47,7 +47,7 @@ func TestChannelSnapshotHoldJournalAdvancesWithoutDuplicate(t *testing.T) {
 				t.Fatal("late journal deduplication changed another hold or lost the cursor", b.channelDisk.cursor, b.out)
 			}
 			if len(b.channelHolds) != 1 {
-				t.Fatal("standing events grew the startup identity set", b.channelHolds)
+				t.Fatal("live events grew the startup identity set", b.channelHolds)
 			}
 		})
 	}

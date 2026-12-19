@@ -1,0 +1,168 @@
+package store
+
+import (
+	"crypto/ed25519"
+	"crypto/x509"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/sourcecontract"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+// Run only in an archive of the source tree recorded in schema29.json.
+func TestBuildMigrationFixture(t *testing.T) {
+	if os.Getenv("OBERTH_SCHEMA_FIXTURE") == "" {
+		t.Skip("explicit evidence run only")
+	}
+	path := os.Getenv("OBERTH_SCHEMA_FIXTURE")
+	s, err := Create(t.Context(), path, testOptions())
+	requireOK(t, err)
+	_, input := accepted(t, s, "fixture-seed")
+	view := input.Prepared.View()
+	view.RunID = "migration-run"
+	view.Workflow.Annotations = map[string]string{"fixture": strings.Repeat("workflow\u003c&\u003e", 100)}
+	revision := sourcecontract.Revision{Repository: view.Repository, Commit: view.CommitSHA}
+	export := sourcecontract.Export{Ref: sourcecontract.Ref{Name: view.Ref, ObjectSHA: view.ObjectSHA, CommitSHA: view.CommitSHA}}
+	export.DefaultBranch = export.Ref
+	for i := 0; i < 3; i++ {
+		export.Tags = append(export.Tags, sourcecontract.Ref{Name: fmt.Sprintf("refs/tags/release-%03d", i), ObjectSHA: view.ObjectSHA, CommitSHA: view.CommitSHA})
+	}
+	for i := 0; i < 2; i++ {
+		view.SourceBindings = append(view.SourceBindings, sourcecontract.Binding{Template: fmt.Sprintf("step-%02d", i), Artifact: "source", Path: "/work/src", Descriptor: sourcecontract.Descriptor{Version: 1, Kind: sourcecontract.Main}, RepositoryID: 1, Revision: revision, Export: export})
+	}
+	input.Prepared, err = admissioncontract.Seal(view)
+	requireOK(t, err)
+	input.Request.ReceiveID = "receive-migration-run"
+	input.Actions = []model.AuditAction{{Actor: "operator", Action: "ci.argo.submit.binding", ResourceType: "run", ResourceID: view.RunID, Details: encode(map[string]any{"reason": "admitted", "commit_sha": view.CommitSHA, "sources": view.SourceBindings})}}
+	run, err := acceptForTest(t.Context(), s, input)
+	requireOK(t, err)
+	batch := importedBatch()
+	for i := range batch.Records {
+		batch.Records[i].Upstream = "origin"
+		batch.Records[i].Repo = run.Repo
+	}
+	batch.Records[0].WorkStatus = model.IssueWorkStatus("")
+	_, err = s.ImportIssues(t.Context(), importAdmin(), batch)
+	requireOK(t, err)
+	_, err = s.ChangeGrant(t.Context(), stateport.Action{Actor: "operator"}, stateport.GrantChange{
+		Kind: stateport.GrantSecret, Repository: run.Repo, File: ".oberth/build.yaml", Step: "build", Path: "fixture/value",
+	}, nil)
+	requireOK(t, err)
+	requireOK(t, s.Finish(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunUpdate{ID: run.ID, Revision: run.Revision, Status: stepmodel.RunPassed}))
+	run, err = s.Run(t.Context(), run.ID)
+	requireOK(t, err)
+	requireOK(t, s.BeginPurge(t.Context(), stateport.Action{Actor: "operator"}, run.ID, "legacy-migration-receipt"))
+	requireOK(t, s.FinishPurge(t.Context(), stateport.Action{Actor: "operator"}, run.ID, "legacy-migration-receipt"))
+	purge, err := s.PurgeReceipt(t.Context(), run.ID)
+	requireOK(t, err)
+	now := s.options.Clock().UTC()
+	observations := []stateport.ObservationRecord{
+		{ID: "migration-working", Owner: "migration-owner", Tool: "run_get", Repo: run.Repo, Target: run.ID, Status: "working", Revision: 3, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(24 * time.Hour), State: json.RawMessage(`{"cursor":7}`)},
+		{ID: "migration-completed", Owner: "migration-owner", Tool: "run_wait", Repo: run.Repo, Target: run.ID, Status: "completed", Revision: 5, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(24 * time.Hour), State: json.RawMessage(`{"cursor":9}`), Result: json.RawMessage(`{"status":"passed"}`)},
+		{ID: "migration-failed", Owner: "other-owner", Tool: "run_get", Repo: run.Repo, Target: run.ID, Status: "failed", Revision: 11, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(24 * time.Hour), Error: json.RawMessage(`{"reason":"fixture refusal"}`)},
+		{ID: "migration-watch", Owner: "migration-owner", Tool: "events_wait", Session: "fixture-watch-session", Status: "completed", Revision: 2, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(24 * time.Hour), State: json.RawMessage(`{"cursor":4}`), Result: json.RawMessage(`{"events":[],"next_after_id":4}`)},
+	}
+	for _, v := range observations {
+		requireOK(t, s.InsertObservation(t.Context(), v))
+	}
+	var receive json.RawMessage
+	receiveID := "receive-" + run.ID
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT binding FROM receives WHERE id=?`, receiveID).Scan(&receive))
+	tx, err := s.readers.BeginTx(t.Context(), nil)
+	requireOK(t, err)
+	receive, err = resolvePayloadJSON(t.Context(), tx, receive, "receive")
+	requireOK(t, err)
+	requireOK(t, tx.Rollback())
+	repository, err := s.Repository(t.Context(), run.Repo, nil)
+	requireOK(t, err)
+	requireOK(t, s.SetRepositorySSHKey(t.Context(), repository.ID, "SHA256:fixture-repository"))
+	// Certificate identities: the installation administrator, an enrolled lane whose server
+	// certificate has an expiry, and a revoked lane.
+	pin := func(seed byte) string {
+		key := ed25519.NewKeyFromSeed(bytes32(seed))
+		body, err := x509.MarshalPKIXPublicKey(key.Public())
+		requireOK(t, err)
+		return base64.StdEncoding.EncodeToString(body)
+	}
+	requireOK(t, s.InstallAdmin(t.Context(), stateport.Action{Actor: "installation"}, stateport.IdentityRegistration{
+		Key: stateport.Key{Fingerprint: "SHA256:fixture-install-admin", Identity: "install-admin", Kind: "installer", Admin: true}, SPKI: pin(1)}))
+	for i, fingerprint := range []string{"SHA256:fixture-lane", "SHA256:fixture-revoked-lane"} {
+		requireOK(t, s.RegisterIdentity(t.Context(), stateport.Action{Actor: "operator"}, stateport.IdentityRegistration{
+			Key: stateport.Key{Fingerprint: fingerprint, Identity: "fixture-lane", Kind: "agent", ParkOnPush: true, Scope: []string{":push", run.Repo}, ExpiresAt: now.Add(720 * time.Hour)}, SPKI: pin(byte(2 + i))}))
+	}
+	requireOK(t, s.RevokeKey(t.Context(), stateport.Action{Actor: "operator"}, "SHA256:fixture-revoked-lane"))
+ root, err := s.CreateIssue(t.Context(),stateport.Action{Actor:"operator"},model.Issue{Kind:model.IssueMilestone,Title:"Invented release grouping",Upstream:"origin"})
+ requireOK(t,err)
+ child, err := s.CreateIssue(t.Context(),stateport.Action{Actor:"operator"},model.Issue{Kind:model.IssueMilestone,Title:"Invented component grouping",Upstream:"origin",Milestones:[]int64{root.ID}})
+ requireOK(t,err)
+ _,err = s.CreateIssue(t.Context(),stateport.Action{Actor:"operator"},model.Issue{Kind:model.IssueManual,Title:"Invented migration task",Upstream:"origin",Milestones:[]int64{child.ID}})
+ requireOK(t,err)
+	issues, err := migrationIssues(t.Context(), s)
+	requireOK(t, err)
+	for i := range issues {
+		issues[i].View = ""
+		issues[i].Delivery = ""
+		issues[i].RunLive = false
+	}
+	grants, err := s.Grants(t.Context(), nil)
+	requireOK(t, err)
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET archive_generation=13,archive_unknown=1,origin=json_set(origin,'$.assisted',json('true'),'$.assistance_exclusion',json('{"reason":"held","step":"build"}')) WHERE id=?`, run.ID)
+	requireOK(t, err)
+	for _, row := range [][]any{
+		{run.ID, 1, "build", "operator", "workflow-fixture", "node-build", "pod-build", 1, "2026-11-16T11:59:58Z", "2026-11-16T11:59:59Z", "failed", 7, "exec_failed", strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64), 17, `["fix.txt"]`, "sealed"},
+		{run.ID, 2, "build", "observer", "workflow-fixture", "node-build", "pod-build", 2, "2026-11-16T12:00:00Z", nil, "open", nil, "", strings.Repeat("a", 64), "", "", 0, `[]`, "none"},
+		{run.ID, 3, "", "root-fixer", "workflow-fixture", "node-root", "pod-root", 1, "2026-11-16T12:00:00Z", nil, "open", nil, "", "", "", "", 0, `[]`, "none"},
+	} {
+		_, err = s.writer.ExecContext(t.Context(), `INSERT INTO assist_cycles VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, row...)
+		requireOK(t, err)
+	}
+	for i, cause := range []string{"native deadline", "notice window", "assist window", "4h hold cap"} {
+		row := []any{run.ID, i + 4, "build", "observer", "workflow-fixture", "node-build", "pod-build", i + 4,
+			"2026-11-16T12:00:00Z", "2026-11-16T12:00:01Z", "expired", nil, cause, "", "", "", 0, `[]`, "none"}
+		_, err = s.writer.ExecContext(t.Context(), `INSERT INTO assist_cycles VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, row...)
+		requireOK(t, err)
+	}
+	run, err = s.Run(t.Context(), run.ID)
+	requireOK(t, err)
+	var cycleRows []json.RawMessage
+	rows, err := s.readers.QueryContext(t.Context(), `SELECT json_array(run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome,exit_code,cause,before_digest,after_digest,patch_digest,patch_size,patch_files,patch_state) FROM assist_cycles ORDER BY run_id,seq`)
+	requireOK(t, err)
+	for rows.Next() {
+		var raw string
+		requireOK(t, rows.Scan(&raw))
+		cycleRows = append(cycleRows, json.RawMessage(raw))
+	}
+	requireOK(t, rows.Err())
+	requireOK(t, rows.Close())
+	failure := stateport.HoldAudit{NodeID: "node-build", PodUID: "pod-build", FailedExit: new(1),
+		Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: "workflow-fixture", Generation: 1}}
+	requireOK(t, s.change(t.Context(), mutation{"operator", "run.assist", "run", run.ID, failure}, func(*sql.Tx) error { return nil }))
+	audit, _, err := s.Audit(t.Context(), 0, 100)
+	requireOK(t, err)
+	body := encode(map[string]any{
+		"source_tree": os.Getenv("OBERTH_FIXTURE_TREE"), "schema": Schema,
+		"archive_generation": 13, "archive_unknown": true,
+		"purge": purge, "observations": observations, "receive_id": receiveID, "receive_binding": receive,
+		"cycle_rows": cycleRows, "assistance": run.Assistance, "run": run, "repository": repository, "issues": issues, "grants": grants, "audit": audit,
+	})
+	requireOK(t, os.WriteFile(path+".json", []byte(body+"\n"), 0600))
+	requireOK(t, s.Close())
+}
+
+func bytes32(seed byte) []byte {
+	out := make([]byte, 32)
+	for i := range out {
+		out[i] = seed
+	}
+	return out
+}

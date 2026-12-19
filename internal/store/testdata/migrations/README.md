@@ -1,7 +1,7 @@
 # Supported database recovery
 
-The supported schemas are 22 through 29. Server startup applies the retained
-22-to-23, 23-to-24, 24-to-25, 25-to-26, 26-to-27, 27-to-28 and 28-to-29 steps in one transaction.
+The supported schemas are 22 through 30. Server startup applies the retained
+22-to-23, 23-to-24, 24-to-25, 25-to-26, 26-to-27, 27-to-28, 28-to-29 and 29-to-30 steps in one transaction.
 Schema 23 is also the schema of v0.30.58, the pinned public base.
 Backup inspection and restore preserve the archived bytes; they never migrate a
 database. Restore verifies before publishing the database or host pins.
@@ -44,3 +44,8 @@ revisions and audit history. Recovery uses the previous writer and its backup.
 `schema28` pins the v0.30.66 writer. The 28-to-29 step retires obsolete string
 advice in event envelopes and hold payloads. Hold facts, authored data and current
 structured advice are preserved; decoding failures do not imply database damage.
+
+`schema29` pins the v0.30.70 writer. The 29-to-30 step drops the per-owner Task
+counts and their triggers and indexes, and removes session references from retained
+Tasks. Every Task row, state and result remain. Recovery uses the previous writer
+and its backup.
