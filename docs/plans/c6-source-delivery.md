@@ -292,8 +292,8 @@ The same validated concurrent-run count sizes C1/C7 budgets for separate agent i
   operation. Only the first-ever attempt skips the recovery preflight; topics still require their live-head policy check. Explicit retries and interrupted attempts read back before local evidence checks. Tags and promotion targets never force-push. Only the default branch may publish to an empty forge; another ref needs a live default head at each publication attempt, including an explicit retry after bootstrap. Promotion retains its exact
   planned base/result, conflicts and object pins. A target in the tested commit's history and committed before it fast-forwards to that commit, with no merge and no promotion run; otherwise the merge takes the tested commit's committer date, or one second after the base's when the base is not older, so a repeat writes the same commit and Go pseudo-versions rank it above the base; C2 decides whether to
   reprepare/retest. Git commands use sanitized environment and managed no-detach
-  configuration. Cancellation preserves its cause, signals only the pinned command group
-  and reaps its descendants within the cleanup bound.
+  configuration. Cancellation preserves its cause and signals the pinned command group.
+  The command's supervisor stops and reaps adopted descendants, including detached sessions.
 
 Validate names with `internal/reponame`, object IDs with `internal/gitoid`, and refs and
 relative paths with C6's validators once before Git commands, file paths or URLs. Reuse

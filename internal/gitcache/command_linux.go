@@ -6,59 +6,38 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
+	"strconv"
 	"syscall"
-
-	"golang.org/x/sys/unix"
 )
 
-// The unreaped leader pins the group ID until cancellation and cleanup finish.
+// Keep orphan adoption inside the supervisor so it cannot collect children
+// that another caller in the server must wait for.
 func runOwned(ctx context.Context, cmd *exec.Cmd) error {
-	if err := ctx.Err(); err != nil {
-		return context.Cause(ctx)
-	}
-	if err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0); err != nil {
+	if err := context.Cause(ctx); err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
+	if cmd.Err != nil {
+		return cmd.Err
+	}
+	control, cancel, err := os.Pipe()
+	if err != nil {
 		return err
 	}
-	exited := make(chan error, 1)
-	go func() {
-		var info unix.Siginfo
-		for {
-			err := unix.Waitid(unix.P_PID, cmd.Process.Pid, &info, unix.WEXITED|unix.WNOWAIT, nil)
-			if !errors.Is(err, syscall.EINTR) {
-				exited <- err
-				return
-			}
-		}
-	}()
-	var cause error
-	select {
-	case cause = <-exited:
-	case <-ctx.Done():
-		cause = context.Cause(ctx)
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		cause = errors.Join(cause, <-exited)
-	}
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	return errors.Join(cause, cmd.Wait(), reapGroup(cmd.Process.Pid))
-}
+	defer func() { _ = control.Close(); _ = cancel.Close() }()
+	stop := context.AfterFunc(ctx, func() { _ = cancel.Close() })
+	defer stop()
 
-func reapGroup(group int) error {
-	for {
-		var status syscall.WaitStatus
-		_, err := syscall.Wait4(-group, &status, 0, nil)
-		if errors.Is(err, syscall.ECHILD) {
-			return nil
-		}
-		if errors.Is(err, syscall.EINTR) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-	}
+	path, args, attr, files := cmd.Path, cmd.Args, cmd.SysProcAttr, cmd.ExtraFiles
+	defer func() {
+		cmd.Path, cmd.Args, cmd.SysProcAttr, cmd.ExtraFiles = path, args, attr, files
+	}()
+	cmd.Path = "/proc/self/exe"
+	cmd.Args = append([]string{gitSupervisor, path, strconv.Itoa(3 + len(files))}, args...)
+	cmd.ExtraFiles = append(slices.Clone(files), control)
+	// Closing the control pipe also stops Git if the server exits.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return errors.Join(cmd.Run(), context.Cause(ctx))
 }
 
 func configureOwnedCommand(cmd *exec.Cmd) {
