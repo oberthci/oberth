@@ -2,8 +2,10 @@ package argojob
 
 import (
 	"context"
+	"slices"
 	"time"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
@@ -15,9 +17,10 @@ import (
 )
 
 type patchRead struct {
-	binding nativebinding.RunBinding
-	query   assistpatch.ReadRequest
-	run     stateport.Run
+	binding    nativebinding.RunBinding
+	query      assistpatch.ReadRequest
+	run        stateport.Run
+	sourceFree bool
 }
 
 func (e *Executor) RunPatch(ctx context.Context, b nativebinding.RunBinding, q assistpatch.ReadRequest) (assistpatch.PageResult, error) {
@@ -30,10 +33,11 @@ func (e *Executor) RunPatch(ctx context.Context, b nativebinding.RunBinding, q a
 		if err != nil {
 			return err
 		}
-		if !patchReadBinding(r, b) {
-			return assistpatch.Unavailable()
+		sourceFree, err := patchReadBinding(r, b)
+		if err != nil {
+			return err
 		}
-		read := patchRead{binding: b, query: q, run: r}
+		read := patchRead{binding: b, query: q, run: r, sourceFree: sourceFree}
 		if err := e.checkRetainedPatch(ctx, read); err != nil {
 			return err
 		}
@@ -60,9 +64,32 @@ func (e *Executor) RunPatch(ctx context.Context, b nativebinding.RunBinding, q a
 	return out, nil
 }
 
-func patchReadBinding(r stateport.Run, b nativebinding.RunBinding) bool {
-	main, ok := mainBinding(r)
-	return ok && r.ID == b.RunID && r.Origin.AssistRequested && b.Workflow.UID != "" && r.Origin.NativeUID() == b.Workflow.UID && r.Origin.WorkflowName == b.Workflow.Name && r.Admission.Identity.Namespace == b.Workflow.Namespace && main.Revision == b.Revision
+func patchReadBinding(r stateport.Run, b nativebinding.RunBinding) (sourceFree bool, err error) {
+	if r.ID != b.RunID || !r.Origin.AssistRequested || b.Workflow.UID == "" || r.Origin.NativeUID() != b.Workflow.UID || r.Origin.WorkflowName != b.Workflow.Name || r.Admission.Identity.Namespace != b.Workflow.Namespace {
+		return false, assistpatch.Unavailable()
+	}
+	if main, ok := mainBinding(r); ok {
+		if main.Revision != b.Revision {
+			return false, assistpatch.Unavailable()
+		}
+		return false, nil
+	}
+	if r.Status != stepmodel.RunRunning || r.Assistance.Patch.State != "" || r.Admission.SourceReceipt.Revision != b.Revision || r.Admission.Workflow == nil {
+		return false, assistpatch.Unavailable()
+	}
+	// A missing binding yields an empty patch only if the sealed workflow
+	// never declared a workspace to capture.
+	if err := eachTemplate(r.Admission.Workflow, checkNoPatchSource); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func checkNoPatchSource(t *wf.Template, _ string) error {
+	if slices.ContainsFunc(t.Inputs.Artifacts, func(a wf.Artifact) bool { return a.Path == "/work/src" }) {
+		return assistpatch.Unavailable()
+	}
+	return nil
 }
 
 func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpatch.State, present bool) (assistpatch.State, error) {
@@ -82,6 +109,12 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 	h, err := e.selectedPatchHold(ctx, p)
 	if err != nil {
 		return assistpatch.State{}, err
+	}
+	if p.sourceFree {
+		if s.Metadata.State != "" {
+			return assistpatch.State{}, assistpatch.Unavailable()
+		}
+		return s.Fold(0, assistpatch.Capture{}, nil, nil)
 	}
 	if err = e.restorePatch(ctx, p.binding, p.run, s); err != nil {
 		return assistpatch.State{}, err
@@ -130,9 +163,16 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 		return model.LiveHold{}, problem
 	}
 	if len(selected) != 1 {
-		return model.LiveHold{}, assistpatch.Refuse("select one held step")
+		return model.LiveHold{}, patchHoldListRefusal(p.run.ID, "select one held step", "List held steps and use --step to read one contribution.")
 	}
 	return e.checkedPatchHold(ctx, p, selected[0])
+}
+
+func patchHoldListRefusal(runID, reason, remedy string) error {
+	problem := publicerr.New(publicerr.InvalidTransition, reason, remedy, nil)
+	problem.ID = "assist_patch"
+	problem.Context = []string{"next: oberth run hold list " + publicerr.ShellWord(runID)}
+	return problem
 }
 
 func (e *Executor) checkedPatchHold(ctx context.Context, p patchRead, h model.LiveHold) (model.LiveHold, error) {
@@ -148,7 +188,7 @@ func (e *Executor) checkedPatchHold(ctx context.Context, p patchRead, h model.Li
 	if err != nil {
 		return model.LiveHold{}, err
 	}
-	if !heldHasMain(p.run, w, h) {
+	if !p.sourceFree && !heldHasMain(p.run, w, h) {
 		return model.LiveHold{}, assistpatch.Unavailable()
 	}
 	return h, nil
