@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -104,5 +105,76 @@ func assertLiveChannelEvent(t *testing.T, data []byte, id int) {
 	}
 	if err := json.Unmarshal(data, &frame); err != nil || frame.Method != "notifications/claude/channel" || frame.Params.Meta["event_id"] != strconv.Itoa(id) || frame.Params.Meta["sequence"] != strconv.Itoa(id) {
 		t.Fatalf("wanted event and sequence %d, got %s (%v)", id, data, err)
+	}
+}
+
+func TestChannelFirstStartWithDiagnostics(t *testing.T) {
+	for _, mode := range []string{"drained", "unread"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { checkChannelFirstStartWithDiagnostics(t, mode) })
+		})
+	}
+}
+
+func checkChannelFirstStartWithDiagnostics(t *testing.T, mode string) {
+	t.Helper()
+	journal := &channelJournal{t: t}
+	journal.appendEvent(1)
+	arrival := make(chan struct{})
+	cfg := bridgeProfile(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+		req := readBridgeRequest(r)
+		if req.Method == apicontract.SessionEndMethod {
+			return protocolResponse(r, http.StatusAccepted, nil), nil
+		}
+		var params struct{ Arguments apicontract.EventsWaitArgs }
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			return nil, err
+		}
+		q := params.Arguments
+		if !q.Snapshot {
+			<-arrival
+		}
+		page := journal.page(q)
+		if !q.Snapshot && len(page.Events) == 0 {
+			<-r.Context().Done()
+			return nil, r.Context().Err()
+		}
+		return channelTestResult(r, req, apicontract.EventResult{EventPage: page}), nil
+	}))
+	cfg.Channel = true
+	var diagnostic bytes.Buffer
+	cfg.Diagnostic = &diagnostic
+	if mode == "unread" {
+		r, w := io.Pipe()
+		defer r.Close()
+		defer w.Close()
+		cfg.Diagnostic = w
+	}
+	p := startChannelPeer(t, cfg)
+	synctest.Wait()
+	journal.appendEvent(2)
+	close(arrival)
+	synctest.Wait()
+	select {
+	case frame := <-p.frames:
+		checkFirstLiveChannelEvent(t, frame)
+	default:
+		recoverChannelFacts(t, p, 1, []string{"2"})
+		t.Fatal("event 2 was available to catch-up but startup never began pushing")
+	}
+	if mode == "drained" && diagnostic.String() != "Channel history through event 1 skipped\n" {
+		t.Fatalf("missing skipped-history line: %q", diagnostic.String())
+	}
+}
+
+func checkFirstLiveChannelEvent(t *testing.T, data []byte) {
+	t.Helper()
+	var frame struct {
+		Method string
+		Params channelNotice
+	}
+	if err := json.Unmarshal(data, &frame); err != nil || frame.Method != "notifications/claude/channel" ||
+		frame.Params.Meta["event_id"] != "2" || frame.Params.Meta["sequence"] != "1" {
+		t.Fatalf("wanted first push of event 2, got %s (%v)", data, err)
 	}
 }

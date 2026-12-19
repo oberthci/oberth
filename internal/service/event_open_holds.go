@@ -13,10 +13,10 @@ import (
 )
 
 // Snapshot holds are observations at the journal boundary, never action authority.
-func (s *Service) eventOpenHolds(ctx context.Context, a actor.Actor, q eventQuery, end int64) ([]model.AgentEvent, error) {
-	facts := []model.AgentEvent{}
+func (s *Service) eventOpenHolds(ctx context.Context, a actor.Actor, q eventQuery, result *apicontract.EventResult) error {
+	result.OpenHolds = []model.AgentEvent{}
 	filter := stateport.RunFilter{Repositories: q.repositories, Actor: a.Identity, HoldCandidatesOnly: true}
-	err := s.walkLiveRuns(ctx, filter, func(r stateport.Run, live holdSnapshot) (bool, error) {
+	return s.walkLiveRuns(ctx, filter, func(r stateport.Run, live holdSnapshot) (bool, error) {
 		if !holdWatchScope(q, r) {
 			return false, nil
 		}
@@ -34,13 +34,15 @@ func (s *Service) eventOpenHolds(ctx context.Context, a actor.Actor, q eventQuer
 			if !h.AvailabilityUnknown && !h.BoundTo(r.ID) {
 				continue
 			}
-			e := s.snapshotHoldEvent(ctx, a, r, h)
-			e.ID = end
-			facts = append(facts, e)
+			e := s.snapshotHoldEvent(ctx, a, r, &h)
+			e.ID = result.NextAfterID
+			result.OpenHolds = append(result.OpenHolds, e)
+			if !h.AvailabilityUnknown {
+				result.OpenHoldDeliveries = append(result.OpenHoldDeliveries, h.HeldNotice)
+			}
 		}
 		return false, nil
 	})
-	return facts, err
 }
 
 func (s *Service) eventSnapshot(ctx context.Context, a actor.Actor, q eventQuery) (apicontract.EventResult, error) {
@@ -50,7 +52,7 @@ func (s *Service) eventSnapshot(ctx context.Context, a actor.Actor, q eventQuery
 	}
 	result := apicontract.EventResult{EventPage: page}
 	if q.Future && q.Own && (len(q.Kinds) == 0 || slices.Contains(q.Kinds, model.EventRunHeld)) {
-		result.OpenHolds, err = s.eventOpenHolds(ctx, a, q, page.NextAfterID)
+		err = s.eventOpenHolds(ctx, a, q, &result)
 	}
 	if err == nil {
 		err = s.confirmEventScope(ctx, a, q)
@@ -58,7 +60,7 @@ func (s *Service) eventSnapshot(ctx context.Context, a actor.Actor, q eventQuery
 	return result, err
 }
 
-func (s *Service) snapshotHoldEvent(ctx context.Context, a actor.Actor, r stateport.Run, h model.LiveHold) model.AgentEvent {
+func (s *Service) snapshotHoldEvent(ctx context.Context, a actor.Actor, r stateport.Run, h *model.LiveHold) model.AgentEvent {
 	if !h.AvailabilityUnknown {
 		notice, recorded, err := s.heldGuidance(ctx, r, h.Notice())
 		if err != nil {

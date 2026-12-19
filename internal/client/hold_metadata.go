@@ -8,7 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-type channelSnapshotKey struct{}
+type channelPassiveReadKey struct{}
 
 // Attribution is display metadata. Standalone calls never acquire a bridge lease.
 func attributedParams(ctx context.Context, raw json.RawMessage, session string) json.RawMessage {
@@ -25,8 +25,8 @@ func attributedParams(ctx context.Context, raw json.RawMessage, session string) 
 	if session != "" {
 		meta[apicontract.LeaseSessionMeta], _ = json.Marshal(session)
 	}
-	if snapshot, channel := ctx.Value(channelSnapshotKey{}).(bool); channel {
-		if snapshot {
+	if passive, channel := ctx.Value(channelPassiveReadKey{}).(bool); channel {
+		if passive {
 			meta[apicontract.ObserverMeta] = json.RawMessage(`true`)
 		} else {
 			meta[apicontract.ChannelWatchMeta] = json.RawMessage(`true`)

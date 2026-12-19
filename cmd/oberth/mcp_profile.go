@@ -53,7 +53,14 @@ func (a application) runBridge(ctx context.Context, profile string, channel bool
 		return a.failed(err)
 	}
 	defer closePipes()
-	err = client.Bridge(ctx, a.in, a.out, client.BridgeConfig{Config: a.config, Base: a.base, Profile: profile, Display: displayBridge, Diagnostic: a.diagnostic, Channel: channel})
+	diagnostic := a.diagnostic
+	if channel {
+		if pipe, _ := bridgePipe(diagnostic); pipe != nil {
+			defer pipe.Close()
+			diagnostic = pipe
+		}
+	}
+	err = client.Bridge(ctx, a.in, a.out, client.BridgeConfig{Config: a.config, Base: a.base, Profile: profile, Display: displayBridge, Diagnostic: diagnostic, Channel: channel})
 	if err != nil {
 		if channel {
 			reason := errorRefusal(err).Reason

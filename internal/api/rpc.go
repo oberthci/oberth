@@ -39,9 +39,10 @@ type content struct {
 	Text string `json:"text"`
 }
 type toolResult struct {
-	Content           []content `json:"content"`
-	StructuredContent any       `json:"structuredContent,omitempty"`
-	IsError           bool      `json:"isError"`
+	Content            []content `json:"content"`
+	StructuredContent  any       `json:"structuredContent,omitempty"`
+	IsError            bool      `json:"isError"`
+	openHoldDeliveries []model.HeldNotice
 }
 
 func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {

@@ -55,9 +55,7 @@ type bridge struct {
 // Bridge speaks newline JSON-RPC until EOF or cancellation, then joins requests.
 // Blocking input and output must be closable so cancellation can interrupt I/O.
 func Bridge(ctx context.Context, in io.Reader, out io.Writer, config BridgeConfig) error {
-	if config.Diagnostic != nil {
-		config.Diagnostic = &diagnosticWriter{out: config.Diagnostic}
-	}
+	config.Diagnostic = bridgeDiagnostics(config.Diagnostic, config.Channel)
 	remote, err := bridgeClient(config)
 	if err != nil {
 		return err

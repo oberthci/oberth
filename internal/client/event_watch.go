@@ -33,7 +33,7 @@ func followEventPages(ctx context.Context, args apicontract.EventsWaitArgs, read
 // ReadEvents uses the same event endpoint without requesting Task retention.
 func (c *Client) ReadEvents(ctx context.Context, args apicontract.EventsWaitArgs) (apicontract.EventResult, error) {
 	if c.channelIdentity != nil {
-		ctx = context.WithValue(ctx, channelSnapshotKey{}, args.Snapshot)
+		ctx = context.WithValue(ctx, channelPassiveReadKey{}, args.Snapshot && args.AfterID != nil)
 	}
 	d, _ := toolDefinition("events_wait")
 	input, err := json.Marshal(args)
