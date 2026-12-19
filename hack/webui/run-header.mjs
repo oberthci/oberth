@@ -22,7 +22,7 @@ async function longRunHeader(client) {
    if(new URL(path,location.href).pathname!=='/api/runs/22222222'||!response.ok)return response;
    const run=await response.json();
    run.ref='refs/heads/'+${JSON.stringify(ref)};
-   run.issues=Array.from({length:18},(_,index)=>({id:2401+index,title:'Inventory report '+(index+1)}));
+   run.issues=Array.from({length:18},(_,index)=>({id:2401+index,title:'Full inventory report '+(index+1),short_title:'Report '+(index+1)}));
    return new Response(JSON.stringify(run),{headers:{'Content-Type':'application/json'}});
   };
  `});
@@ -31,26 +31,59 @@ async function longRunHeader(client) {
   const widths=[];
   for(const width of [360,768,1100,1440]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   const header=await client.evaluate(`(()=>{
+   const header=await client.evaluate(`(async()=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const header=document.querySelector('.run-head'),branch=header.querySelector('.run-branch');
     const start=branch.firstElementChild,end=branch.lastElementChild;
     const tail=document.createRange();tail.selectNodeContents(end || branch);
     const tailBox=tail.getBoundingClientRect(),branchBox=branch.getBoundingClientRect();
+    const group=header.querySelector('.run-issues'),groupBox=group.getBoundingClientRect();
+    const chips=[...group.querySelectorAll(':scope > a')].filter(link=>link.checkVisibility());
+    const more=group.querySelector('button'),moreBox=more?.getBoundingClientRect();
+    const fits=box=>box.left>=groupBox.left-.5&&box.right<=groupBox.right+.5;
     return {repo:header.querySelector('.run-repo').textContent,branch:branch.textContent,title:branch.title,
      run:[...header.querySelectorAll('.run-number')].map(node=>node.textContent),commit:header.querySelector('.run-commit').textContent,
-     issues:[...header.querySelectorAll('.run-facts a')].map(link=>({text:link.textContent,whole:link.scrollWidth===link.clientWidth,visible:link.checkVisibility()})),
+     issues:chips.map(link=>({text:link.textContent,whole:fits(link.getBoundingClientRect())})),
+     more:more?.checkVisibility()?more.textContent:'',
+     moreFits:more?.checkVisibility()?fits(moreBox):true,
      clipped:start?.scrollWidth>start?.clientWidth&&getComputedStyle(start).textOverflow==='ellipsis',
      tail:end?.textContent,tailVisible:tailBox.left>=branchBox.left-.5&&tailBox.right<=branchBox.right+.5,
      rows:[...document.querySelectorAll('.steps .row')].map(row=>row.getBoundingClientRect().height),
+     identityHeight:header.querySelector('.run-identity').getBoundingClientRect().height,
+     factsHeight:header.querySelector('.run-facts').getBoundingClientRect().height,
      overflow:document.documentElement.scrollWidth>innerWidth};
    })()`);
    check(header.repo==='api'&&header.commit==='commit 1234567890ab'&&header.run.join('|')==='run 22222222','run header identity text differs '+JSON.stringify({width,header}));
-   check(header.issues.length===18&&header.issues.every((issue,index)=>issue.text==='#'+(2401+index)+' Inventory report '+(index+1)&&issue.whole&&issue.visible===(width>=700)),
-    'run header clips an issue link '+JSON.stringify({width,header}));
+   const hidden=18-header.issues.length;
+   if(width===1440)check(header.issues.length>widths[0].issues.length,'wider headers should fit more full issue numbers');
+   check(header.issues.length>0&&hidden>0&&header.issues.every((issue,index)=>issue.text==='#'+(2401+index)&&issue.whole)&&
+    header.more===(hidden?'+'+hidden+' more':'')&&header.moreFits,
+    'run header must fit whole issue numbers and the remaining count '+JSON.stringify({width,header}));
+   if(hidden){
+    const choices=await client.evaluate(`(()=>{
+     const group=document.querySelector('.run-issues');group.querySelector('button').click();
+     const list=group.querySelector(':popover-open'),links=[...list.querySelectorAll('a')],box=list.getBoundingClientRect();
+     return {inside:box.left>=0&&box.right<=document.documentElement.clientWidth,links:links.map(link=>[link.textContent,link.title,link.pathname])};
+    })()`);
+    check(choices.inside&&choices.links.length===18&&choices.links.every(([text,title,path],index)=>
+     text==='#'+(2401+index)+' Report '+(index+1)&&title==='Full inventory report '+(index+1)&&path==='/issues/'+(2401+index)),
+     'more issues must open the full titled list '+JSON.stringify({width,choices}));
+    await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    check(await client.evaluate("location.pathname==='/runs/22222222'&&!document.querySelector('.run-issues :popover-open')"),
+     'Escape must close the issue list and keep the run page');
+   }
    check(header.branch===ref&&header.title===ref&&header.clipped&&header.tailVisible&&ref.endsWith(header.tail)&&header.tail.endsWith('v1-24-36'),'run branch must show both ends and the full name on hover '+JSON.stringify({width,header}));
-   check(!header.overflow&&header.rows.length&&header.rows.every(height=>height===36),'run header overflowed or a step row changed height '+JSON.stringify({width,header}));
+   check(!header.overflow&&header.identityHeight===30&&header.factsHeight===20&&header.rows.length&&header.rows.every(height=>height===36),'run header overflowed or a step row changed height '+JSON.stringify({width,header}));
    widths.push({width,...header});
   }
+  const copied=await client.evaluate(`(async()=>{
+   let copied;
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{copied=text;}}});
+   try { document.querySelector('.run-branch-copy')?.click();await Promise.resolve();return copied; }
+   finally { delete navigator.clipboard; }
+  })()`);
+  check(copied===ref,'copy must use the full branch name');
   return widths;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',injection);
