@@ -31,6 +31,8 @@ type Client struct {
 	eventSessionUsed    atomic.Bool
 	eventSession        string
 	leaseSession        string
+	bookAgent           bool
+	bookingIssue        int64
 	issueAccount        string
 	diagnostic          io.Writer
 	http                *http.Client

@@ -7,6 +7,8 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"io"
+	"os"
+	"strconv"
 	"sync"
 	"unicode/utf8"
 
@@ -64,6 +66,8 @@ func Bridge(ctx context.Context, in io.Reader, out io.Writer, config BridgeConfi
 	}
 	if remote != nil {
 		remote.leaseSession = rand.Text()
+		remote.bookAgent = !config.Channel
+		remote.bookingIssue = bridgeBookingIssue()
 		defer remote.Close()
 		defer remote.endLease(ctx)
 	}
@@ -95,6 +99,14 @@ func Bridge(ctx context.Context, in io.Reader, out io.Writer, config BridgeConfi
 		return failure(failureClass(ctx.Err()), ctx.Err())
 	}
 	return err
+}
+
+func bridgeBookingIssue() int64 {
+	issue, err := strconv.ParseInt(os.Getenv("OBERTH_ISSUE"), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return max(0, issue)
 }
 
 func bridgeClient(config BridgeConfig) (*Client, error) {

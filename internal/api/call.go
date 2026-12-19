@@ -13,16 +13,13 @@ import (
 
 func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.Caller, x rpcExchange) {
 	req, resp := x.req, x.resp
-	var params callParams
-	if err := decode(req.Params, &params, apicontract.RequestBytes); err != nil {
+	params, err := readCallParams(req.Params)
+	if err != nil {
 		resp.Error = &rpcError{-32602, refusal("input").Reason(), s.publicError(r.Context(), err)}
 		s.writeRPC(w, r, resp)
 		return
 	}
 	lookupCtx := callContext(r.Context(), c, params)
-	if string(params.Arguments) == "null" {
-		params.Arguments = nil
-	}
 	t, ok := s.config.Registry.entries[params.Name]
 	if !ok {
 		resp.Error = &rpcError{-32602, refusal("unknown").Reason(), nil}
@@ -62,6 +59,7 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		s.writeRPC(w, r, resp)
 		return
 	}
+	s.renewAgentLease(ctx)
 	if !p.meta.LongPoll {
 		value, err := p.call(ctx)
 		if budget.expired {
@@ -73,6 +71,16 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 	}
 	s.longPoll(ctx, w, r, streamInvocation{c, p, resp, trace})
 }
+
+func readCallParams(raw json.RawMessage) (callParams, error) {
+	var params callParams
+	err := decode(raw, &params, apicontract.RequestBytes)
+	if string(params.Arguments) == "null" {
+		params.Arguments = nil
+	}
+	return params, err
+}
+
 func callContext(ctx context.Context, c apicontract.Caller, params callParams) context.Context {
 	ctx = context.WithValue(ctx, nextFormKey{}, c)
 	return stateport.WithHoldParticipant(withLookupTool(ctx, params.Name), model.HoldParticipant{Actor: c.Actor.Identity, Label: c.Agent, Host: c.Host, Session: c.LeaseSession})

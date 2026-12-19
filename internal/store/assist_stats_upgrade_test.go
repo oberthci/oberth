@@ -21,6 +21,8 @@ func TestAssistStatsPreviousReleaseHoldEnd(t *testing.T) {
 	requireOK(t, err)
 	tx, err := s.writer.BeginTx(t.Context(), nil)
 	requireOK(t, err)
+	_, err = tx.ExecContext(t.Context(), `DROP TABLE agent_leases`)
+	requireOK(t, err)
 	requireOK(t, advanceSchema(t.Context(), tx, 28))
 	requireOK(t, tx.Commit())
 	requireOK(t, s.Close())

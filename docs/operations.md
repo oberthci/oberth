@@ -95,13 +95,13 @@ issue with `oberth issue close <id> --reason '<why>'`. Views use claims, live ru
 Only review and waiting are authored; waiting requires a reason. Clear work_status to end a handoff.
 ## Issue work leases
 `OBERTH_AGENT`: CLI/bridge/push label ([lanes](dev/LANES.md)); push: `-o oberth.agent=lane`.
-Agents online = distinct live owner+agent/host claims; no access by label. Helper/CLI share host.
+Agents online counts [live stdio bookings](agents.md#run-many-agents), even without claims.
 Push `fix/<n>[-<n>...]-slug` claims open repo issues; merged/deleted links relink, without takeover.
 Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
 8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat.
 Review/waiting/close, release, deletion/merge ends claims. New work after an end gets a new claim.
 Only proven `fix/` branch merges whose leading IDs name the issue end claims; slug optional.
-Idle bridges end after 1h; EOF/INT/TERM/HUP sends best-effort close. Generations survive restart.
+Issue bridge generations survive restart and idle out in 1h. EOF/INT/TERM/HUP asks to close.
 Live leases fence status/close/delete to holders; admins need reasons. Appends label authors.
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
 Receipts name claim/refusal; issue answers warn at ≤15m or ended. `issue.leased`/`issue.released`:

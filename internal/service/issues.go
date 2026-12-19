@@ -98,14 +98,11 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			if q.Activity != "" {
 				_ = s.issueActivity(ctx, a, &v, stateport.IssueActivityQuery{All: q.Activity == "all", Since: now.Add(-activity), Until: now})
 			}
-			raw, e := json.Marshal(v)
-			if e == nil && len(raw) > issueReadBytes {
-				return model.Issue{}, refuse(issueTooLarge)
-			}
-			return v, s.checkIssueDelivery(ctx, a, q.ID, e)
+			return s.issueDetailResult(ctx, a, v, now)
 		})
 	}), nil
 }
+
 func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_list")
 	if e != nil {
@@ -178,10 +175,16 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 		return out, err
 	}
 	now := s.c.Now()
-	if presence := apicontract.Presence(ctx); presence != nil && f.Workspace && c.PassiveRead {
+	includeRows := f.Workspace && c.PassiveRead
+	if roster := apicontract.ReadAgentRoster(ctx); roster != nil {
+		page.LeaseAgents, err = roster(ctx, apicontract.AgentRosterQuery{Scope: scope, Now: now})
+		if err != nil {
+			return out, err
+		}
+	} else if presence := apicontract.Presence(ctx); presence != nil && includeRows {
 		presence.ObserveAgents(c.Actor, now, page.LeaseAgents)
 	}
-	online := model.OnlineAgents(page.LeaseAgents, f.Workspace && c.PassiveRead)
+	online := model.OnlineAgents(page.LeaseAgents, includeRows)
 	out.Agents = &online
 	for _, v := range page.Issues {
 		v.Body = ""

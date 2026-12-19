@@ -53,7 +53,7 @@ func schema26PreservedRows(t *testing.T, db *sql.DB) map[string][]string {
 	requireOK(t, tx.Rollback())
 	rows := make(map[string][]string)
 	for _, name := range names {
-		if name != "protocol" && name != "observation_owners" && name != "certificate_records" && name != "issue_milestones" {
+		if name != "protocol" && name != "observation_owners" && name != "certificate_records" && name != "issue_milestones" && name != "agent_leases" {
 			rows[name] = backupRows(t, db, name)
 		}
 	}
