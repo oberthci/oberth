@@ -189,7 +189,7 @@ class RunBoxContract(unittest.TestCase):
             self.assertEqual(manifest["name"], "oberth")
             versions.add(manifest["version"])
         # One package version for both hosts: an update delivers the shared skill to each.
-        self.assertEqual(versions, {"0.30.69"})
+        self.assertEqual(versions, {"0.30.70"})
         manifest = json.loads((AGENT / ".codex-plugin/plugin.json").read_text())
         self.assertEqual(manifest["skills"], "./skills/")
         self.assertEqual(manifest["hooks"], [])
