@@ -275,9 +275,13 @@ func TestServedFixResumeLessons(t *testing.T) {
 		}
 	}
 	reference := readSkillText(t, f, strings.TrimSuffix(skillManifest(t, f).URI, "SKILL.md")+"references/fix-resume.md")
-	const nativeRetry = "A step that fails without a code fault should carry an Argo retryStrategy; a native retry keeps the run unassisted."
-	if !strings.Contains(strings.Join(strings.Fields(reference), " "), nativeRetry) {
-		t.Fatal("missing native retry guidance")
+	for _, sentence := range []string{
+		"Argo retryStrategy handles flakes without assistance.",
+		"An eligible step can hold if its final configured attempt fails.",
+	} {
+		if !strings.Contains(strings.Join(strings.Fields(reference), " "), sentence) {
+			t.Errorf("missing native retry guidance: %s", sentence)
+		}
 	}
 
 	if len(strings.Split(strings.TrimSpace(section), "\n")) > 15 {

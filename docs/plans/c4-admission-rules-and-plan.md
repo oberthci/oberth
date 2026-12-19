@@ -256,16 +256,16 @@ workspace or overlay. Changed pipeline or grant inputs require that full pushed 
 run-secret matching on patch reads is defence in depth under C2's existing exec authority,
 not a second admission layer or a guarantee about encoded/undeclared secrets. The single release gate enables assistance for eligible branch runs by default.
 
-Assistance retry eligibility permits leaves without retries or with OnError. A canonical zero
-retry limit (integer 0 or exactly string "0") or a trimmed literal false retry expression also permits leaves and groups: the pinned controller cannot replay them. Other
-group retries stay unarmed: even OnError can replay a failed child after a sibling errors.
-Leaf OnTransientError, Always, OnFailure and omitted policies without a disabled-retry proof stay unarmed with
-`not armed: retries on failure`. Expression-only retry inherits
-Argo's Always default. Native retry limits, backoff and expression remain authored.
-TestAssistProductionRetryShapes and TestHoldRetryPolicyDecisionIgnoresErrorRetryBudget
-check leaf policy. TestAssistErrorRetryAncestorsStayUnarmed checks effective DAG/steps ancestry;
-TestHoldRetryAncestorMatchesPinnedController proves failed exit 7 plus a sibling Error retries
-the OnError DAG. TestHoldRetryPolicyMatchesPinnedController checks transient failure messages.
+Leaves with a finite literal retry limit can combine native command-failure retries and holds.
+The helper can hold a command failure on the configured final attempt. Earlier results go to
+Argo, whose retry policy still decides whether another attempt runs. OnError leaves can hold
+the current command failure because Argo retries only infrastructure errors under that policy.
+Canonical zero limits and literal false expressions disable replay for leaves and groups.
+Retry expressions other than literal true or false and maximum retry durations remain
+ineligible on replayable leaves because the helper cannot resolve their final attempt locally.
+A replayable DAG or steps group can replay its children, which stay unarmed with
+`not armed: inside replayable group`. TestHoldRetryAncestorMatchesPinnedController proves
+the group replay. TestFinalRetryNative checks admitted leaves against the native controller.
 
 TestAssistZeroRetryLimitArming and TestHoldZeroRetryMatchesPinnedController cover canonical zero limits, effective ancestry and native no-replay decisions with backoff. TestHoldZeroRetryLimitNeedsCanonicalProof refuses noncanonical and overflowing strings. TestHoldSharedVolumeZeroRetryOrdering preserves secret storage ordering.
 

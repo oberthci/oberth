@@ -175,8 +175,8 @@ func TestCommonShapesPreciseArming(t *testing.T) {
 				leaf.Inputs.Artifacts[0].Optional = true
 				reason = "input deps: optional mount"
 			case "retry":
-				leaf.RetryStrategy.RetryPolicy = wf.RetryPolicyOnTransientError
-				reason = "retries on failure"
+				leaf.RetryStrategy.Limit = nil
+				reason = "has unresolved retry limit"
 			}
 			document, err := json.Marshal(w)
 			compositionOK(t, err)

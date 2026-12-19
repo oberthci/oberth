@@ -27,7 +27,7 @@ import (
 
 func TestOberthFinalRetryHold(t *testing.T) {
 	t.Setenv("INFORMER_WRITE_BACK", "true")
-	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnFailure, wf.RetryPolicyAlways} {
+	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnTransientError, wf.RetryPolicyOnFailure, wf.RetryPolicyAlways} {
 		t.Run(string(policy), func(t *testing.T) { finalRetryHold(t, policy) })
 	}
 }
@@ -59,14 +59,15 @@ func finalRetryHold(t *testing.T, policy wf.RetryPolicy) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(fix) })
-	for attempt := 0; attempt < 3; attempt++ {
+	passesOnRetry := os.Getenv("OBERTH_FINAL_RETRY_OUTCOME") == "passes-on-retry"
+	for attempt := range 2 {
 		p := finalRetryPod(t, ctx, woc, attempt)
 		main := p.Spec.Containers[slices.IndexFunc(p.Spec.Containers, func(c core.Container) bool { return c.Name == "main" })]
 		values := map[string]string{}
 		for _, v := range main.Env {
 			values[v.Name] = v.Value
 		}
-		if values["OBERTH_HOLD_ATTEMPT"] != strconv.Itoa(attempt) || values["OBERTH_HOLD_LIMIT"] != "2" {
+		if values["OBERTH_HOLD_ATTEMPT"] != strconv.Itoa(attempt) || values["OBERTH_HOLD_LIMIT"] != "1" {
 			t.Fatal("native controller did not resolve retry declaration", values)
 		}
 		root, err := os.MkdirTemp("", "retry-hold-")
@@ -92,18 +93,23 @@ func finalRetryHold(t *testing.T, policy wf.RetryPolicy) {
 		}
 		command := finalRetryCommand(t, root, values, argv)
 		command.Env = append(command.Env, "RETRYHOLD_FIX_ROOT="+fix)
-		if attempt < 2 {
-			// A wrong early hold expires through an injected clock and then fails
-			// this assertion; it cannot stall the oracle on a wall-clock timeout.
-			command.Env = append(command.Env, "OBERTH_FINAL_RETRY_EARLY=1")
-			out, err := command.CombinedOutput()
-			if err == nil || command.ProcessState.ExitCode() != 7 || bytes.Contains(out, []byte("held for a fix")) {
-				t.Fatal("earlier attempt did not fail natively without holding", attempt, err, string(out))
-			}
-			finalRetryPhase(ctx, woc, core.PodFailed, 7)
-			continue
+		if passesOnRetry {
+			command.Env = append(command.Env, "RETRYHOLD_PASS_ON_RETRY=1")
 		}
-		finalRetryFix(t, ctx, woc, command, root, values, fix)
+		if attempt == 0 {
+			finalRetryWithoutHold(t, command, root, 7)
+			message := ""
+			if policy == wf.RetryPolicyOnTransientError {
+				// Argo reads the failed Pod's message when it classifies a transient failure.
+				message = "i/o timeout"
+			}
+			finalRetryPhase(ctx, woc, core.PodFailed, 7, message)
+		} else if passesOnRetry {
+			finalRetryWithoutHold(t, command, root, 0)
+			finalRetryPhase(ctx, woc, core.PodSucceeded, 0, "")
+		} else {
+			finalRetryFix(t, ctx, woc, command, root, values, fix)
+		}
 	}
 	for range 10 {
 		woc.operate(ctx)
@@ -112,8 +118,8 @@ func finalRetryHold(t *testing.T, policy wf.RetryPolicy) {
 		}
 	}
 	pods, err := c.kubeclientset.CoreV1().Pods(w.Namespace).List(ctx, meta.ListOptions{})
-	if err != nil || len(pods.Items) != 3 || woc.wf.Status.Phase != wf.WorkflowSucceeded {
-		t.Fatal("resume did not finish the same final native attempt", woc.wf.Status, len(pods.Items), err)
+	if err != nil || len(pods.Items) != 2 || woc.wf.Status.Phase != wf.WorkflowSucceeded {
+		t.Fatal("workflow did not finish with two native attempts", woc.wf.Status, len(pods.Items), err)
 	}
 	failed, passed := 0, 0
 	for _, n := range woc.wf.Status.Nodes {
@@ -127,10 +133,48 @@ func finalRetryHold(t *testing.T, policy wf.RetryPolicy) {
 		}
 	}
 	commands, err := os.ReadFile(filepath.Join(fix, "commands"))
-	if err != nil || string(commands) != "run\nrun\nrun\nrun\n" || failed != 2 || passed != 1 {
+	want := "run\nrun\n"
+	if !passesOnRetry {
+		want += "run\n" // The explicit resume reruns in the second Pod.
+	}
+	if err != nil || string(commands) != want || failed != 1 || passed != 1 {
 		t.Fatal("wrong native failures or explicit resume count", failed, passed, string(commands), err)
 	}
-	t.Log("two native failures; third failure held; exec/fix/resume once; same final Pod passed; three Pods total")
+	t.Logf("workflow %s: %d Pods, %d failed, %d passed, %d command invocations", woc.wf.Status.Phase, len(pods.Items), failed, passed, strings.Count(string(commands), "\n"))
+}
+
+func finalRetryWithoutHold(t *testing.T, command *exec.Cmd, root string, exitCode int) []byte {
+	t.Helper()
+	// The fake clock makes an unexpected hold fail fast.
+	command.Env = append(command.Env, "OBERTH_FINAL_RETRY_EARLY=1", "OBERTH_SHAPES_EARLY_EVIDENCE=1")
+	out, err := command.CombinedOutput()
+	if command.ProcessState == nil || command.ProcessState.ExitCode() != exitCode {
+		t.Fatal("unexpected native command exit", exitCode, err, string(out))
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "early-evidence.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var evidence struct {
+		HoldTimers *int `json:"hold_timers"`
+		ExitCode   *int `json:"exit_code"`
+		Receipt    *struct {
+			Generation int64  `json:"generation"`
+			Outcome    string `json:"outcome"`
+		} `json:"receipt"`
+	}
+	if err := json.Unmarshal(raw, &evidence); err != nil {
+		t.Fatal(err)
+	}
+	if evidence.ExitCode == nil || *evidence.ExitCode != exitCode {
+		t.Fatal("native command exit receipt differs", string(raw))
+	}
+	if evidence.HoldTimers == nil || *evidence.HoldTimers != 0 ||
+		evidence.Receipt != nil && (evidence.Receipt.Generation != 0 || evidence.Receipt.Outcome != "") {
+		t.Fatal("native command opened a hold", string(raw), string(out))
+	}
+	t.Logf("native exit %d: %s", exitCode, raw)
+	return raw
 }
 
 func finalRetryPod(t *testing.T, ctx context.Context, woc *wfOperationCtx, attempt int) core.Pod {
@@ -173,7 +217,7 @@ func finalRetryCommand(t *testing.T, root string, values map[string]string, args
 	return cmd
 }
 
-func finalRetryPhase(ctx context.Context, woc *wfOperationCtx, phase core.PodPhase, code int32) {
+func finalRetryPhase(ctx context.Context, woc *wfOperationCtx, phase core.PodPhase, code int32, message string) {
 	setPodPhases(ctx, woc, func(n *wf.NodeStatus) core.PodPhase {
 		if n.Fulfilled() {
 			return ""
@@ -183,6 +227,7 @@ func finalRetryPhase(ctx context.Context, woc *wfOperationCtx, phase core.PodPha
 		woc.wf.Status.MarkTaskResultComplete(ctx, n.ID)
 		return phase
 	}, func(p *core.Pod, _ *wfOperationCtx) {
+		p.Status.Message = message
 		p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: code}}}, {Name: "wait", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 0}}}}
 	})
 }
@@ -199,7 +244,7 @@ func finalRetryFix(t *testing.T, ctx context.Context, woc *wfOperationCtx, comma
 	t.Cleanup(func() { _ = command.Process.Kill() })
 	line, err := bufio.NewReader(stderr).ReadString('\n')
 	if err != nil || !strings.Contains(line, "command exited 7; held for a fix") {
-		t.Fatal("third failure was not held", line, err)
+		t.Fatal("second failure was not held", line, err)
 	}
 	setPodPhases(ctx, woc, func(n *wf.NodeStatus) core.PodPhase {
 		if n.Fulfilled() {
@@ -213,7 +258,7 @@ func finalRetryFix(t *testing.T, ctx context.Context, woc *wfOperationCtx, comma
 		woc.operate(ctx)
 	}
 	pods, err := woc.controller.kubeclientset.CoreV1().Pods(woc.wf.Namespace).List(ctx, meta.ListOptions{})
-	if err != nil || len(pods.Items) != 3 || woc.wf.Status.Phase != wf.WorkflowRunning {
+	if err != nil || len(pods.Items) != 2 || woc.wf.Status.Phase != wf.WorkflowRunning {
 		t.Fatal("held final attempt scheduled work", woc.wf.Status.Phase, err)
 	}
 	for _, args := range [][]string{
@@ -224,13 +269,13 @@ func finalRetryFix(t *testing.T, ctx context.Context, woc *wfOperationCtx, comma
 		if err != nil {
 			t.Fatal("native final attempt action failed", args[0], err, string(out))
 		}
-		if args[0] == "exec" && !bytes.Contains(out, []byte("run\nrun\nrun\n")) {
-			t.Fatal("exec did not inspect all three failures", string(out))
+		if args[0] == "exec" && !bytes.Contains(out, []byte("run\nrun\n")) {
+			t.Fatal("exec did not inspect both failures", string(out))
 		}
 	}
 	_, _ = io.Copy(io.Discard, stderr)
 	if err = command.Wait(); err != nil {
 		t.Fatal("fixed final attempt failed", err)
 	}
-	finalRetryPhase(ctx, woc, core.PodSucceeded, 0)
+	finalRetryPhase(ctx, woc, core.PodSucceeded, 0, "")
 }

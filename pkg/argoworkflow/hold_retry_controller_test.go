@@ -3,6 +3,8 @@ package argoworkflow
 import (
 	"testing"
 
+	"k8s.io/apimachinery/pkg/util/intstr"
+
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 )
 
@@ -15,12 +17,13 @@ func TestHoldRetryPolicyMatchesPinnedController(t *testing.T) {
 		t.Log(string(raw))
 	}
 	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError, wf.RetryPolicyOnTransientError} {
-		want := ""
+		wantAttempt, wantLimit := "0", "0"
 		if policy == wf.RetryPolicyOnTransientError {
-			want = "retries on failure"
+			wantAttempt, wantLimit = "{{retries}}", "2"
 		}
-		if reason := holdRetryRefusal(&wf.RetryStrategy{RetryPolicy: policy}); reason != want {
-			t.Fatal("arming contradicts the native failure retry decision", policy, reason)
+		attempt, limit, reason := HoldRetryControl(&wf.RetryStrategy{RetryPolicy: policy, Limit: new(intstr.FromInt(2))})
+		if reason != "" || attempt != wantAttempt || limit != wantLimit {
+			t.Fatal("arming contradicts the native failure retry decision", policy, attempt, limit, reason)
 		}
 	}
 }
@@ -35,7 +38,7 @@ func TestHoldRetryAncestorMatchesPinnedController(t *testing.T) {
 	}
 	u := holdInvocations{}
 	n := &node{template: &wf.Template{RetryStrategy: &wf.RetryStrategy{RetryPolicy: wf.RetryPolicyOnError}, DAG: &wf.DAGTemplate{FailFast: new(false)}}}
-	if reason := u.groupRetryRefusal(n); reason != holdRetriesFailure {
+	if reason := u.groupRetryRefusal(n); reason != holdReplayableGroup {
 		t.Fatal("arming contradicts the native group retry decision", reason)
 	}
 }

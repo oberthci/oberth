@@ -216,9 +216,6 @@ func HoldRetryControl(r *wf.RetryStrategy) (attempt, limit, refusal string) {
 	if !holdMayReplay(r) {
 		return "0", "0", ""
 	}
-	if r.RetryPolicyActual() == wf.RetryPolicyOnTransientError {
-		return "", "", holdRetriesFailure
-	}
 	if r.Expression != "" && strings.TrimSpace(r.Expression) != "true" {
 		return "", "", "has retry expression"
 	}

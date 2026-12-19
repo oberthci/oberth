@@ -346,23 +346,23 @@ Never print secrets or the environment during assistance. These instructions do 
 the gate or waive the existing Pod-replacement/retry-authority reviews and real native walks.
 
 Explicit bash and /usr/bin/env commands use the same hold wrapper, preserving argv and
-image. OnError strategies can arm; the helper holds the current
-failed command without waiting for the authored error-retry limit. Native retry strategy,
-limit and backoff remain unchanged. OnTransientError, Always, OnFailure and omitted policy refuse with
-`not armed: retries on failure` unless a zero limit or false expression proves no replay, including inherited group policies.
-Literal integer/string zero limits and false retry expressions arm under every supported policy at leaves and groups;
-TestAssistZeroRetryLimitArming and TestHoldZeroRetryMatchesPinnedController prove no replay.
-Expression-only retry uses Argo's Always default; a literal false expression proves no replay. An explicit error-only
-policy may narrow retries with an expression without losing eligibility. Unknown policies
-remain ineligible. TestAssistProductionRetryShapes reproduces the confirmed retry shape of
-both runs; TestAssistFailureRetryPoliciesStayUnarmed and
-TestAssistFailureRetryAncestorRefusesErrorOnlyLeaf guard the exclusion.
-OnTransientError can retry a main failure with a transient termination message, so release
-and expiry cannot safely hold under that policy. TestAssistTransientRetryPoliciesStayUnarmed
-checks leaf, workflow, defaults, group and overridden policies.
-TestAssistInheritedErrorRetryPolicies checks defaults, workflow, group and explicit override;
+image. Bounded leaves with Always, OnFailure, OnTransientError or an omitted policy can
+combine native retries and holds. The helper uses Argo's zero-based retry index and the
+authored literal limit, keeping the authored retry strategy and backoff intact. A failure on the
+configured final attempt can hold. Earlier command exits go straight to Argo, including
+a non-transient failure that Argo ends early under OnTransientError. TestFinalRetryNative
+checks a retry that passes and a final failure held on the second Pod.
+OnError leaves hold a failed command on its current attempt because Argo does not retry
+that command failure. A replayable DAG or steps group stays ineligible for leaf holds,
+including OnError groups whose siblings can trigger a replay.
+A canonical zero limit or a literal false expression proves no replay for a leaf or group.
+Expression-only retry uses Argo's Always default. Replayable leaves with an unresolved
+limit, a nonliteral expression or a maximum retry duration stay ineligible. Unknown
+policies stay ineligible. TestAssistFailureRetryPoliciesArmFinalAttempt covers bounded
+leaf policies. TestAssistErrorRetryAncestorsStayUnarmed covers effective group policies.
+TestAssistTransientRetryPoliciesStayUnarmed checks the same gate for transient group retry.
 TestErrorRetryWrapperHoldsFirstFailedExit and TestErrorOnlyRetriesDiscoverEveryFailedAttempt
-verify immediate hold and native discovery on every error-retry attempt.
+verify immediate hold and native discovery on error-retry attempts.
 
 Original command launch errors also enter the same generation-one hold with exit 127; fixing the executable permits the saved command to rerun. TestAssistCommandLaunchFailureArming and TestHoldOriginalLaunchFailureCanBeFixed cover missing executables, permissions, interpreter errors and repeated failures. Cancellation and owner setup failures still terminate normally.
 

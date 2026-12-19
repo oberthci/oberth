@@ -28,18 +28,18 @@ func checkHoldInvocationContext(t *testing.T, shape, route string) {
 		w.Spec.Templates[0].RetryStrategy = retry
 	case "parent retry":
 		group.RetryStrategy = retry
-		want = holdRetriesFailure
+		want = holdReplayableGroup
 	case "outer retry":
 		outer := wf.Template{Name: "outer", DAG: &wf.DAGTemplate{Tasks: []wf.DAGTask{{Name: "outer", Template: "group"}}}, RetryStrategy: retry}
 		w.Spec.Templates = append(w.Spec.Templates, outer)
 		w.Spec.Entrypoint = "outer"
-		want = holdRetriesFailure
+		want = holdReplayableGroup
 	case "workflow retry":
 		w.Spec.RetryStrategy = retry
-		want = holdRetriesFailure
+		want = holdReplayableGroup
 	case "default retry":
 		w.Spec.TemplateDefaults = &wf.Template{RetryStrategy: retry}
-		want = holdRetriesFailure
+		want = holdReplayableGroup
 	case "items", "param", "sequence":
 		setHoldInvocationLoop(group, shape, route)
 		want = holdLoop
@@ -117,7 +117,7 @@ func TestHoldAllUsesIncludesBoundedSubtree(t *testing.T) {
 }
 func TestHoldInvocationRefusalsAreBounded(t *testing.T) {
 	t.Parallel()
-	for _, reason := range []string{holdRetriesFailure, holdLoop, holdSharedUse} {
+	for _, reason := range []string{holdReplayableGroup, holdLoop, holdSharedUse} {
 		if len(reason) > 80 || len("assist not used: "+reason) > 80 || strings.Contains(reason, "...") {
 			t.Fatal("unbounded refusal", reason)
 		}
