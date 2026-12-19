@@ -18,7 +18,7 @@ func (s *Service) runAssistDetail(ctx context.Context, r stateport.Run, h model.
 }
 
 func (s *Service) assistDetail(ctx context.Context, r stateport.Run, c model.AssistCycle) (string, error) {
-	patched := c.Patch.State == "sealed"
+	patched := c.Patch.State == "sealed" && c.Patch.Size > 0
 	switch c.Outcome {
 	case "abandoned":
 		return s.releasedAssistDetail(ctx, r, c, patched)

@@ -76,16 +76,21 @@ func TestAssistDetailSurvivesOlderCyclePages(t *testing.T) {
 	writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "abandon_ack"})
 	f.holds.setLive(runID, nil)
 	assertAssistListAndPage(t, f, "held, claimed by repair-agent, released without a patch")
+	edited := &model.AssistPatch{State: "sealed", Digest: strings.Repeat("a", 64), Size: 1, Files: []string{"fixture.txt"}}
+	empty := &model.AssistPatch{State: "sealed", Digest: strings.Repeat("b", 64)}
 	for _, tc := range []struct {
 		outcome, text string
 		exit          int
+		patch         *model.AssistPatch
 	}{
-		{"failed", "patched and resumed, failed again", 7},
-		{"passed", "patched and resumed, passed", 0},
+		{"failed", "patched and resumed, failed again", 7, edited},
+		{"passed", "patched and resumed, passed", 0, edited},
+		{"failed", "resumed without a patch, failed again", 7, empty},
+		{"passed", "resumed without a patch, passed", 0, empty},
 	} {
 		h.Generation++
 		writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "claim"})
-		writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "checkpoint"})
+		writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "checkpoint", Patch: tc.patch})
 		writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "resume"})
 		writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "finish", Outcome: tc.outcome, Exit: &tc.exit})
 		assertAssistListAndPage(t, f, tc.text)
@@ -99,9 +104,6 @@ func writeAssistDetailFixture(t *testing.T, db *store.Store, h model.LiveHold, c
 		t.Fatal(err)
 	}
 	change.NativeUID, change.Generation = r.Origin.NativeUID(), h.Generation
-	if change.Operation == "checkpoint" {
-		change.Patch = &model.AssistPatch{State: "sealed", Digest: strings.Repeat("a", 64), Size: 1, Files: []string{"fixture.txt"}}
-	}
 	q := stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Revision: r.Revision, Kind: "cycle", Cycle: &change}
 	if err = db.Assist(t.Context(), stateport.Action{Actor: "operator"}, q); err != nil {
 		t.Fatal(change.Operation, err)

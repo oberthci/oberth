@@ -58,7 +58,7 @@ func readLatestAssistCycles(ctx context.Context, tx *sql.Tx, id string, h *model
 	if h.Count == 0 {
 		return nil
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT step,seq,outcome,patch_state,native_uid,node_id,pod_uid,hold_generation
+	rows, err := tx.QueryContext(ctx, `SELECT step,seq,outcome,patch_state,patch_size,native_uid,node_id,pod_uid,hold_generation
  FROM assist_cycles WHERE run_id=? AND seq IN (
  SELECT max(seq) FROM assist_cycles WHERE run_id=? AND actor<>'' GROUP BY step)`, id, id)
 	if err != nil {
@@ -68,7 +68,7 @@ func readLatestAssistCycles(ctx context.Context, tx *sql.Tx, id string, h *model
 	h.LatestCycles = map[string]model.AssistCycle{}
 	for rows.Next() {
 		c := model.AssistCycle{RunID: id}
-		if err = rows.Scan(&c.Step, &c.Sequence, &c.Outcome, &c.Patch.State, &c.NativeUID, &c.NodeID, &c.PodUID, &c.Generation); err != nil {
+		if err = rows.Scan(&c.Step, &c.Sequence, &c.Outcome, &c.Patch.State, &c.Patch.Size, &c.NativeUID, &c.NodeID, &c.PodUID, &c.Generation); err != nil {
 			return databaseError(err)
 		}
 		h.LatestCycles[c.Step] = c
