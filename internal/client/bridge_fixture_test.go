@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -68,6 +70,10 @@ func wrappedBridgePeer(t *testing.T, cfg BridgeConfig, wrap func(io.WriteCloser)
 		close(p.done)
 	}()
 	go func() {
+		// Closing frames at EOF lets frame() return every frame the bridge
+		// wrote before it reports the end: Bridge's goroutine closes out
+		// before it sends on done.
+		defer close(p.frames)
 		s := bufio.NewScanner(read)
 		s.Buffer(make([]byte, 4096), apicontract.RPCReplyBytes(apicontract.ResponseBytes)+1)
 		for s.Scan() {
@@ -132,20 +138,50 @@ func (p *bridgePeer) send(id any, method string, params any) {
 }
 func (p *bridgePeer) frame() json.RawMessage {
 	p.t.Helper()
-	timer := time.NewTimer(2 * time.Second)
+	data, err := p.nextFrame(2 * time.Second)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return data
+}
+
+// nextFrame returns the next frame the bridge wrote. It reports the bridge's
+// end only after p.frames is closed, so a frame written just before the end is
+// never lost to a select between frames and done (#2602).
+func (p *bridgePeer) nextFrame(wait time.Duration) (json.RawMessage, error) {
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
-	case data := <-p.frames:
-		if !json.Valid(data) {
-			p.t.Fatal("stdout contains non-protocol output")
+	case data, ok := <-p.frames:
+		if !ok {
+			break
 		}
-		return data
-	case err := <-p.done:
-		p.t.Fatalf("bridge stopped: %v", err)
+		if !json.Valid(data) {
+			return nil, errors.New("stdout contains non-protocol output")
+		}
+		return data, nil
 	case <-timer.C:
-		p.t.Fatal("bridge did not answer while another request was open")
+		return nil, errors.New("bridge did not answer while another request was open")
 	}
-	return nil
+	select {
+	case err := <-p.done:
+		return nil, fmt.Errorf("bridge stopped: %w", err)
+	case <-timer.C:
+		return nil, errors.New("bridge output ended but the bridge did not stop")
+	}
+}
+
+// noFrame fails when a frame is waiting; a closed p.frames means the bridge
+// wrote nothing more.
+func (p *bridgePeer) noFrame(what string) {
+	p.t.Helper()
+	select {
+	case extra, ok := <-p.frames:
+		if ok {
+			p.t.Fatalf("%s: %s", what, extra)
+		}
+	default:
+	}
 }
 func (p *bridgePeer) discover() json.RawMessage {
 	p.t.Helper()

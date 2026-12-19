@@ -26,7 +26,9 @@ func TestBridgeTaskGetKeepsReleasedTransportLimit(t *testing.T) {
 		cfg.Config.Now = now
 		p := newBridgePeer(t, cfg)
 		p.send("quiet", "tasks/get", map[string]any{"taskId": "observer"})
-		<-p.frames
+		if _, ok := <-p.frames; !ok {
+			t.Fatal("bridge stopped without a reply", <-p.done)
+		}
 		if elapsed := now().Sub(start); elapsed != 75*time.Second {
 			t.Fatalf("quiet transport expired at %s", elapsed)
 		}

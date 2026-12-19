@@ -96,7 +96,10 @@ func checkResumePatchBridgeReply(t *testing.T, peer *bridgePeer, raw []byte, ext
 			t.Fatal(writeErr)
 		}
 		select {
-		case reply := <-peer.frames:
+		case reply, ok := <-peer.frames:
+			if !ok {
+				t.Fatal("bridge stopped", <-peer.done)
+			}
 			if bytes.Contains(reply, []byte(`"error":`)) || bytes.Contains(reply, []byte(`"isError":true`)) {
 				t.Fatalf("bounded bridge patch refused: %s", reply)
 			}
