@@ -50,7 +50,7 @@ func verifyOpenDatabase(ctx context.Context, db *sql.DB, options stateport.Optio
 	if err != nil {
 		return report, err
 	}
-	essential, err := snapshotIsEssential(ctx, tx, head)
+	essential, err := snapshotIsEssential(ctx, tx, head, options.Schema)
 	if err != nil {
 		return report, err
 	}
@@ -117,7 +117,7 @@ func verifySnapshotAudit(ctx context.Context, tx *sql.Tx, options stateport.Opti
 
 // A one-entry seam is the essential export's boundary. Once new audit actions
 // follow it, a history snapshot carries that chain as ordinary retained history.
-func snapshotIsEssential(ctx context.Context, tx *sql.Tx, head stateport.AuditHead) (bool, error) {
+func snapshotIsEssential(ctx context.Context, tx *sql.Tx, head stateport.AuditHead, number int) (bool, error) {
 	if head.ID != 1 {
 		return false, nil
 	}
@@ -128,5 +128,5 @@ func snapshotIsEssential(ctx context.Context, tx *sql.Tx, head stateport.AuditHe
 	if action != restoreSeamAction {
 		return false, nil
 	}
-	return verifyEssentialSnapshot(ctx, tx)
+	return verifyEssentialSnapshot(ctx, tx, number)
 }

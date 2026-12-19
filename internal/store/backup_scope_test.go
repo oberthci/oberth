@@ -70,7 +70,7 @@ func TestEssentialBackupRoundTrip(t *testing.T) {
 			restored, _ := scopeRoundTrip(t, s, history)
 			assertEssentialTables(t, s, restored)
 			if history {
-				for name := range backupTables() {
+				for name := range backupTables(Schema) {
 					if !reflect.DeepEqual(backupRows(t, s.readers, name), backupRows(t, restored.readers, name)) {
 						t.Errorf("history table %s changed", name)
 					}
@@ -139,7 +139,7 @@ func assertEssentialTables(t *testing.T, source, restored *Store) {
 
 func assertEmptyHistory(t *testing.T, s *Store) {
 	t.Helper()
-	for name, keep := range backupTables() {
+	for name, keep := range backupTables(Schema) {
 		if keep || name == "audit" {
 			continue
 		}
@@ -319,7 +319,7 @@ func TestBackupScopeClassifiesEveryTable(t *testing.T) {
 	defer func() { requireOK(t, tx.Rollback()) }()
 	names, err := backupTableNames(t.Context(), tx)
 	requireOK(t, err)
-	tables := backupTables()
+	tables := backupTables(Schema)
 	if len(names) != len(tables) {
 		t.Fatal("backup scope has missing or obsolete tables", names, tables)
 	}

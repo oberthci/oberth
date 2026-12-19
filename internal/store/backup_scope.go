@@ -16,8 +16,8 @@ import (
 // Every database table has one backup classification. Essential state survives
 // without run history; shared payloads follow their essential schedule owners.
 // sqlite_sequence preserves all identities, including omitted history owners.
-func backupTables() map[string]bool {
-	return map[string]bool{
+func backupTables(number int) map[string]bool {
+	tables := map[string]bool{
 		"protocol":            true,  // Essential: server schema and identity.
 		"upstreams":           true,  // Essential: forge registrations.
 		"repositories":        true,  // Essential: repository registrations.
@@ -61,6 +61,11 @@ func backupTables() map[string]bool {
 		"assist_cycles":       false, // History: run assistance cycles.
 		"payloads":            true,  // Essential: schedule blobs; omit history-only.
 	}
+	// Frozen schemas 26 to 29 include the derived counts even in an empty archive.
+	if number >= 26 && number <= 29 {
+		tables["observation_owners"] = false
+	}
+	return tables
 }
 
 type essentialSnapshot struct {
@@ -124,7 +129,7 @@ func essentialAuditEnd(ctx context.Context, tx *sql.Tx, options stateport.Option
 	if err != nil {
 		return end, err
 	}
-	if _, err := essentialTableNames(ctx, tx); err != nil {
+	if _, err := essentialTableNames(ctx, tx, backupTables(options.Schema)); err != nil {
 		return end, err
 	}
 	if err := checkLayout(ctx, tx, layout); err != nil {
@@ -175,11 +180,11 @@ func (b tableBackup) write(ctx context.Context, number int) error {
 	if _, err := b.target.ExecContext(ctx, layout); err != nil {
 		return databaseError(err)
 	}
-	names, err := essentialTableNames(ctx, b.source)
+	tables := backupTables(number)
+	names, err := essentialTableNames(ctx, b.source, tables)
 	if err != nil {
 		return err
 	}
-	tables := backupTables()
 	for _, name := range names {
 		if !tables[name] {
 			continue
@@ -274,12 +279,12 @@ func (b tableBackup) progress(ctx context.Context) error {
 }
 
 // Scope is a checked archive fact, not an unchecked manifest label.
-func verifyEssentialSnapshot(ctx context.Context, tx *sql.Tx) (bool, error) {
-	names, err := essentialTableNames(ctx, tx)
+func verifyEssentialSnapshot(ctx context.Context, tx *sql.Tx, number int) (bool, error) {
+	tables := backupTables(number)
+	names, err := essentialTableNames(ctx, tx, tables)
 	if err != nil {
 		return false, err
 	}
-	tables := backupTables()
 	for _, name := range names {
 		if tables[name] || name == "audit" {
 			continue
@@ -298,12 +303,11 @@ func verifyEssentialSnapshot(ctx context.Context, tx *sql.Tx) (bool, error) {
 	return true, nil
 }
 
-func essentialTableNames(ctx context.Context, tx *sql.Tx) ([]string, error) {
+func essentialTableNames(ctx context.Context, tx *sql.Tx, tables map[string]bool) ([]string, error) {
 	names, err := backupTableNames(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
-	tables := backupTables()
 	for _, name := range names {
 		if _, ok := tables[name]; !ok {
 			return nil, measuredRefusal(unknownBackupTable, fmt.Sprintf("Table %q is outside the essential backup catalogue.", name))
