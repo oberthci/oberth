@@ -437,6 +437,18 @@ class CurrentToolPlanDocumentation(unittest.TestCase):
         self.assertIn("id or sha with optional repo", logs)
 
 
+class AdviceUpgradeDocumentation(unittest.TestCase):
+    def test_event_advice_upgrade(self):
+        releases = ROOT / "docs/releases"
+        self.assertIn("(v0.30.67.md)", (releases / "v0.30.71.md").read_text())
+        text = " ".join((releases / "v0.30.67.md").read_text().split())
+        for phrase in ("client matching the server release", "v0.30.66 or later",
+                       "CLI v0.30.65", "`oberth run get`", "`oberth events wait`",
+                       '"Command failed."', "`next_command`", "same client version", "host's version"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+
 class PayloadRetentionDocumentation(unittest.TestCase):
     def test_schedule_pruning_explains_payload_lifetime_and_cost(self):
         text = " ".join((ROOT / "docs/operations.md").read_text().split())
