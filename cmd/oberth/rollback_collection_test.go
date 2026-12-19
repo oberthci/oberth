@@ -23,15 +23,19 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestRollbackActiveRunCollectsAfterRestoredServerFinishes(t *testing.T) {
-	synctest.Test(t, rollbackActiveRunCollection)
+	// The bubble paces collection in virtual time; its window still follows the
+	// real test deadline, read before the bubble starts.
+	window := testwait.CollectionWindow(t)
+	synctest.Test(t, func(t *testing.T) { rollbackActiveRunCollection(t, window) })
 }
 
-func rollbackActiveRunCollection(t *testing.T) {
+func rollbackActiveRunCollection(t *testing.T, window time.Duration) {
 	reader, run, prepared, _ := serverLogFixture(t, starterWorkflow(), "18551855185518551855185518551855")
 	db, logs := reader.owner.c.store, reader.owner.c.logs
 	logs.BindArchiveOwner(db)
@@ -71,11 +75,12 @@ func rollbackActiveRunCollection(t *testing.T) {
 	if string(before) != string(after) || rollback.charts.History.Latest.Version != "v0.30.51" {
 		t.Fatal("rollback changed an active Workflow or missed its target")
 	}
-	reader.finishRollbackCollection(t, run.ID, config, native)
+	reader.finishRollbackCollection(t, run.ID, config, window)
 }
 
-func (reader serverLogs) finishRollbackCollection(t *testing.T, id string, config argojob.Config, native *nativefake.Workflows) {
+func (reader serverLogs) finishRollbackCollection(t *testing.T, id string, config argojob.Config, window time.Duration) {
 	t.Helper()
+	native := config.Workflows.(*nativefake.Workflows)
 	db := reader.owner.c.store
 	// Completion happens only after rollback, with a fresh executor and durable
 	// store/log ports. The collector implementation is unchanged since v0.30.51.
@@ -85,7 +90,7 @@ func (reader serverLogs) finishRollbackCollection(t *testing.T, id string, confi
 	w.Status = wf.WorkflowStatus{Phase: wf.WorkflowSucceeded, Nodes: wf.Nodes{node.ID: node}}
 	pod := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: "pod", Namespace: w.Namespace, UID: "pod-uid", ResourceVersion: "1", Labels: map[string]string{"workflows.argoproj.io/workflow": w.Name}, Annotations: map[string]string{"workflows.argoproj.io/node-id": node.ID, "workflows.argoproj.io/node-name": node.Name}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}, Spec: core.PodSpec{Containers: []core.Container{{Name: "main"}}}, Status: core.PodStatus{Phase: core.PodSucceeded, ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{}}}}}}
 	pods := &nativefake.Pods{Object: pod}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	ctx, cancel := testwait.CollectionFor(t, window)
 	defer cancel()
 	config.Pods, config.Cache = pods, &nativefake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{pod}}
 	config.Reporter = factsOnlyReporter{finish: func(ctx context.Context, id string, o argojob.Observation) error {

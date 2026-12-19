@@ -15,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 )
 
@@ -52,7 +53,7 @@ func TestCollectionKeepsSourcesPastEvidenceDeadlineUntilArchivesCommit(t *testin
 		default:
 		}
 	}}
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	reports := 1
 	var premature atomic.Bool
@@ -98,7 +99,7 @@ func TestFinishedStepArchivesWhileWorkflowStillRuns(t *testing.T) {
 	compositionOK(t, err)
 	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	config := argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: f, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}, Now: compositionClock}
 	done := make(chan struct{})

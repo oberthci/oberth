@@ -1,5 +1,5 @@
-import {runSelectedControls} from './removal-controls.mjs';
-const controls=[
+import {runSelectedControls,runsDirectly} from './removal-controls.mjs';
+export const controls=[
  {only:'run-review',name:'unknown-hold-action',file:'run.js',from:'hold && !view.holdsUnknown && !hold.availability_unknown',to:'hold',failure:'held action invitation or single fact home is wrong'},
  {"only":"hold-release","name":"phone-release","file":"runs.css","from":".step-reason .hold-release { display: inline-block; }","to":".step-reason .hold-release { display: none; }","failure":"live Release is unreachable at this width"},
  {"only":"run-review","name":"truthful-attempt","file":"app.js","from":"{step: step.plan_path, node_id: chosen.node_id, tail: true, limit: 500}","to":"{node_id: chosen.node_id, container: \"main\"}","failure":"default attempt header does not describe its first log read"},
@@ -11,4 +11,4 @@ const controls=[
  {"only":"run-review","name":"failure-after-first-page","file":"run-views.js","from":"if (!query.has(\"step_offset\") &&","to":"if (false &&","failure":"failed step past page 100 was not selected"},
  {"only":"starting-run","name":"queued-native-binding","file":"run.js","from":"view.selectAttempt(attempt, false); return;","to":"return;","failure":"failed log read stopped live updates or became a page error"},
 ];
-await runSelectedControls(controls);
+if(runsDirectly(import.meta.url))await runSelectedControls(controls);

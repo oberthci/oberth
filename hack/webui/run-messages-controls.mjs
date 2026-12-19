@@ -1,5 +1,5 @@
-import {runSelectedControls} from './removal-controls.mjs';
-const controls=[
+import {runSelectedControls,runsDirectly} from './removal-controls.mjs';
+export const controls=[
  {only:'run-messages',name:'recorded-list-assistance',file:'run.js',from:'run.assist_detail || (run.assist_count > 0 ? assistSummary(run) : "")',to:'run.assist_count > 0 ? assistSummary(run) : ""',failure:'run list lost the assistance description'},
  {only:'run-messages',name:'recorded-wrench-text',file:'run.js',from:'step.assist_detail || "assist: "',to:'"assist: "',failure:'step header or assist mark lost the recorded outcome'},
  {only:'run-messages',name:'recorded-step-header',file:'run.js',from:'assist ? h("p", {}, assist) : null, ',to:'',failure:'step header or assist mark lost the recorded outcome'},
@@ -13,4 +13,4 @@ const controls=[
  {only:'run-messages',name:'held-whole-fallback',file:'lists.js',from:'if (needed() > room + .5) cell.classList.add("held-prefix-only");',to:'',failure:'run list scrolls sideways'},
  {only:'run-messages',name:'held-reason-when-fitting',file:'lists.js',from:'if (needed() > room + .5) cell.classList.add("held-prefix-only");',to:'cell.classList.add("held-prefix-only");',failure:'held reason must show exactly when the full message fits at 11px'},
 ];
-await runSelectedControls(controls);
+if(runsDirectly(import.meta.url))await runSelectedControls(controls);

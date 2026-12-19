@@ -1,5 +1,5 @@
-import {runSelectedControls} from './removal-controls.mjs';
-await runSelectedControls([
+import {runSelectedControls,runsDirectly} from './removal-controls.mjs';
+export const controls=[
  {
   "only": "run-views",
   "name": "owner-page-from-top",
@@ -88,4 +88,5 @@ await runSelectedControls([
   "to": "",
   "failure": "paged failed step repeated a run-level cause"
  }
-]);
+];
+if(runsDirectly(import.meta.url))await runSelectedControls(controls);

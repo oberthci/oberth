@@ -15,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -39,7 +40,7 @@ func TestNativeCollectionWaitsForDurableFinishAndKeepsRunAndLogs(t *testing.T) {
 	compositionOK(t, err)
 	logs.BindArchiveOwner(s)
 	defer func() { compositionOK(t, logs.Close()) }()
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	patches := 0
 	native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {

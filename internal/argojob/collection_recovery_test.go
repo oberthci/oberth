@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 )
 
@@ -40,7 +41,7 @@ func checkCollectionRecovery(t *testing.T, historical bool) {
 	compositionOK(t, err)
 	logs.BindArchiveOwner(s)
 	defer func() { compositionOK(t, logs.Close()) }()
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {
@@ -70,7 +71,7 @@ func TestCollectionPatchFencesConcurrentReplacement(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{"uid", "resourceVersion"} {
 		s, f, b, pod := collectionFixture(t)
-		ctx, cancel := argojob.CollectionContext(t)
+		ctx, cancel := testwait.Collection(t)
 		defer cancel()
 		f.BeforePatch = func() {
 			if field == "uid" {
