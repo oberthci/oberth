@@ -3,6 +3,8 @@
 package gitcache_test
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -38,6 +40,7 @@ func TestReceiveRandomStopFixtureInit(t *testing.T) {
 type rsFixture struct {
 	base    *gittest.Fixture
 	commits [3]string
+	packs   rsPacks
 }
 
 func rsNewFixture(t *testing.T) rsFixture {
@@ -46,6 +49,11 @@ func rsNewFixture(t *testing.T) rsFixture {
 	for i, name := range []string{"next", "racing", "follow"} {
 		fixture.base.Write(t, name+".txt", []byte(name+"\n"))
 		fixture.commits[i] = fixture.base.CommitFile(t, name)
+	}
+	fixture.packs = make(rsPacks)
+	// Each seed sends the same objects. The multi-ref push names next twice.
+	for _, roots := range [][]string{{fixture.commits[0]}, {fixture.commits[1]}, {fixture.commits[2]}, {fixture.commits[0], fixture.commits[0]}} {
+		fixture.packs[strings.Join(roots, "\n")] = receivePack(t, fixture.base, roots)
 	}
 	// Initial cloning and ref setup happen before stops are armed. Repeating
 	// them for every seed adds Git processes without exercising another case.
@@ -66,6 +74,19 @@ func rsNewFixture(t *testing.T) rsFixture {
 		fixture.base.Git(t, fixture.base.Store(), "update-ref", "refs/heads/"+ref, fixture.base.Commit)
 	}
 	return fixture
+}
+
+type rsPacks map[string][]byte
+
+func (p rsPacks) input(t *testing.T, updates []gitcache.RefUpdate) []byte {
+	t.Helper()
+	return receivePacket(updates, nil, func(roots []string) []byte {
+		pack, ok := p[strings.Join(roots, "\n")]
+		if !ok {
+			t.Fatalf("no fixture pack for %v", roots)
+		}
+		return pack
+	})
 }
 
 func (f rsFixture) copy(t *testing.T) *gittest.Fixture {
@@ -141,5 +162,33 @@ func TestReceiveRandomStopBatchReleasesFixture(t *testing.T) {
 	}
 	if len(entries) != 1 {
 		t.Fatalf("batch retained %d fixture directories until the whole soak ends", len(entries)-1)
+	}
+}
+
+func TestReceiveRandomStopSetupReusesPacks(t *testing.T) {
+	fixture := rsNewFixture(t)
+	wantGit := *fixture.base
+	noPack := filepath.Join(t.TempDir(), "git")
+	script := "#!/bin/sh\nif [ \"$1\" = pack-objects ]; then exit 90; fi\nexec " + shellQuote(wantGit.Binary) + " \"$@\"\n"
+	if err := testwait.WriteExecutable(noPack, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	fixture.base.Binary = noPack
+	for _, sc := range []rsScenario{{Shape: "delete"}, {Shape: "multi"}, {Race: true}} {
+		sc.Damage = "none"
+		run := rsSetup(t, fixture, sc)
+		for i, path := range run.inputs {
+			got, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := io.ReadAll(receiveBatchInput(t, &wantGit, run.pushes[i], nil))
+			if err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("push %d for %+v changed its packet: %v", i, sc, err)
+			}
+		}
+		if problems := run.followUp(t, rsOpen(t, run.cfg), run.observe(t)); len(problems) != 0 {
+			t.Fatal(problems)
+		}
 	}
 }
