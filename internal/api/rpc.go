@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
-	"strings"
-	"unicode"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -175,15 +173,10 @@ func (s *Server) discoveryResult(enrollment bool) any {
 }
 
 func (s *Server) rpcCaller(ctx context.Context, req rpcRequest, c apicontract.Caller) (apicontract.Caller, error) {
-	if name := clientName(req); len(name) <= 64 && strings.IndexFunc(name, unicode.IsControl) < 0 {
+	if name := clientName(req); model.ValidHoldClientName(name) {
 		c.ClientName = name
 	}
-	switch s.rpcOperation(req) {
-	case "commit_wait", "run_wait":
-		c.HoldDelivery = "wait"
-	default:
-		c.HoldDelivery = "notice"
-	}
+	c.HoldDelivery = holdDeliveryType(s.rpcOperation(req))
 	if vendor, agent := presenceVendor(req, c); agent {
 		c.AgentVendor = vendor
 	}

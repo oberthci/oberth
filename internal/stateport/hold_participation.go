@@ -12,11 +12,7 @@ import (
 )
 
 func ValidHoldParticipant(p model.HoldParticipant) bool {
-	return validHoldClientName(p.ClientName) && (model.IssueSession{Agent: p.Label, Host: p.Host}).Valid() && len(p.Session) <= 128 && p.Actor != "" && !p.At.IsZero() && (p.ExpectS == nil || *p.ExpectS >= 0) && utf8.ValidString(p.Note) && utf8.RuneCountInString(p.Note) <= 80 && strings.IndexFunc(p.Note, unicode.IsControl) < 0
-}
-
-func validHoldClientName(name string) bool {
-	return len(name) <= 64 && utf8.ValidString(name) && strings.IndexFunc(name, unicode.IsControl) < 0
+	return model.ValidHoldClientName(p.ClientName) && (model.IssueSession{Agent: p.Label, Host: p.Host}).Valid() && len(p.Session) <= 128 && p.Actor != "" && !p.At.IsZero() && (p.ExpectS == nil || *p.ExpectS >= 0) && utf8.ValidString(p.Note) && utf8.RuneCountInString(p.Note) <= 80 && strings.IndexFunc(p.Note, unicode.IsControl) < 0
 }
 
 type holdParticipantKey struct{}

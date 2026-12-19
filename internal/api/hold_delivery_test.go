@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,14 +36,27 @@ func (w refusedHoldWriter) Write(p []byte) (int, error) { return 0, io.ErrClosed
 func TestHoldNoticeReceiptRequiresSuccessfulAnswerWrite(t *testing.T) {
 	for _, mode := range []string{"agent", "browser", "failed-write"} {
 		t.Run(mode, func(t *testing.T) {
-			checkHoldNoticeReceipt(t, mode)
+			checkHoldNoticeReceipt(t, mode, "oberth", "oberth")
+		})
+	}
+}
+
+func TestHoldDeliveryClientNameBoundary(t *testing.T) {
+	for _, test := range []struct{ name, input, want string }{
+		{"empty", "", ""},
+		{"64 UTF-8 bytes", strings.Repeat("é", 32), strings.Repeat("é", 32)},
+		{"65 UTF-8 bytes", strings.Repeat("é", 32) + "a", ""},
+		{"control", "example\u0085client", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			checkHoldNoticeReceipt(t, "agent", test.input, test.want)
 		})
 	}
 }
 
 var _ http.ResponseWriter = refusedHoldWriter{}
 
-func checkHoldNoticeReceipt(t *testing.T, mode string) {
+func checkHoldNoticeReceipt(t *testing.T, mode, name, wantName string) {
 	t.Helper()
 	spy := &holdDeliverySpy{}
 	h := model.HeldNotice{RunID: "12345678", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1}
@@ -51,6 +65,11 @@ func checkHoldNoticeReceipt(t *testing.T, mode string) {
 		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{HeldNotices: []model.HeldNotice{h}}}
 	})
 	meta := apicontract.ClientMetadata()
+	if name == "" {
+		delete(meta, apicontract.ClientInfoMeta)
+	} else {
+		meta[apicontract.ClientInfoMeta], _ = json.Marshal(map[string]string{"name": name, "version": "1"})
+	}
 	meta[apicontract.LeaseSessionMeta] = json.RawMessage(`"bridge-session-0001"`)
 	meta[apicontract.ClientAgentMeta] = json.RawMessage(`"lane"`)
 	meta[apicontract.ClientHostMeta] = json.RawMessage(`"box"`)
@@ -85,7 +104,7 @@ func checkHoldNoticeReceipt(t *testing.T, mode string) {
 		t.Fatal(spy)
 	}
 	c := spy.caller
-	if got := [4]string{c.Agent, c.Host, c.ClientName, c.HoldDelivery}; got != [4]string{"lane", "box", "oberth", "wait"} || c.LeaseSession == "" {
+	if got := [4]string{c.Agent, c.Host, c.ClientName, c.HoldDelivery}; got != [4]string{"lane", "box", wantName, "wait"} || c.LeaseSession == "" {
 		t.Fatal(spy)
 	}
 }

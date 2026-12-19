@@ -48,7 +48,7 @@ func (s *Store) applyHold(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 		return err
 	}
 	if q.RefusalReason != "" {
-		if err := s.recentHoldRefusal(ctx, tx, w.actor, q.Refusal()); err != nil {
+		if err := s.foldHoldRefusal(ctx, tx, w.actor, q.Refusal(), q.Audit("")); err != nil {
 			return err
 		}
 	}

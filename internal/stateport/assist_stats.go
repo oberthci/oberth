@@ -63,15 +63,11 @@ func statsKey(c model.AssistCycle) statsCycleKey {
 
 func (a *assistAccumulator) cycleAudits(ctx context.Context, f AssistStatsRun) (map[statsCycleKey]AssistStatsAudit, error) {
 	resumes := map[statsCycleKey]AssistStatsAudit{}
-	released := map[statsCycleKey]AssistStatsAudit{}
 	for _, v := range f.Audits {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		a.cycleAudit(v, resumes, released)
-	}
-	if err := a.abandonedHolds(ctx, f.Cycles, released); err != nil {
-		return nil, err
+		a.cycleAudit(v, resumes)
 	}
 	for _, v := range resumes {
 		if v.FromStep != "" {
@@ -83,57 +79,34 @@ func (a *assistAccumulator) cycleAudits(ctx context.Context, f AssistStatsRun) (
 	return resumes, nil
 }
 
-func (a *assistAccumulator) cycleAudit(v AssistStatsAudit, resumes, released map[statsCycleKey]AssistStatsAudit) {
+func (a *assistAccumulator) cycleAudit(v AssistStatsAudit, resumes map[statsCycleKey]AssistStatsAudit) {
 	if v.RefusalReason != "" {
-		a.refusals[v.RefusalReason]++
-		a.counts.RefusalCount++
+		if !v.FoldedRefusal {
+			a.refusals[v.RefusalReason]++
+			a.counts.RefusalCount++
+		}
 		return
 	}
 	if v.Cycle == nil {
 		return
 	}
-	key := v.key()
-	switch v.Cycle.Operation {
-	case "exec":
+	if v.Cycle.Operation == "exec" {
 		a.counts.ExecSessions++
-	case "abandon":
-		// The first audit owns the reason even when a release intent is repeated.
-		if old, ok := released[key]; !ok || v.ID < old.ID {
-			released[key] = v
-		}
-	case "resume":
-		if old, ok := resumes[key]; !ok || v.At.Before(old.At) {
-			resumes[key] = v
-		}
+	}
+	selectStatsResume(resumes, v)
+}
+
+func selectStatsResume(resumes map[statsCycleKey]AssistStatsAudit, v AssistStatsAudit) {
+	if v.Cycle == nil || v.Cycle.Operation != "resume" || v.RefusalReason != "" {
+		return
+	}
+	key := v.key()
+	if old, ok := resumes[key]; !ok || v.At.Before(old.At) || v.At.Equal(old.At) && v.ID < old.ID {
+		resumes[key] = v
 	}
 }
 
-func (a *assistAccumulator) abandonedHolds(ctx context.Context, cycles []model.AssistCycle, released map[statsCycleKey]AssistStatsAudit) error {
-	for _, c := range cycles {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if c.Outcome == "abandoned" {
-			if key := statsKey(c); released[key].Cycle == nil {
-				released[key] = AssistStatsAudit{}
-			}
-		}
-	}
-	a.counts.ReleasedHolds += len(released)
-	for _, v := range released {
-		category := v.Category
-		if category == "" {
-			category = "unknown"
-		}
-		if category == "other" && v.Reason != "" {
-			category += ": " + v.Reason
-		}
-		a.abandonReasons[category]++
-	}
-	return nil
-}
-
-func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle) error {
+func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle, original *AssistStatsRun) error {
 	a.holdClaims(f)
 	resumes, err := a.cycleAudits(ctx, f)
 	if err != nil {
@@ -155,7 +128,7 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 			}
 		}
 	}
-	if err := a.resumedCycles(ctx, f, resumes); err != nil {
+	if err := a.resumedCycles(ctx, f, resumes, original); err != nil {
 		return err
 	}
 	if resumed {
@@ -164,41 +137,66 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 	return nil
 }
 
-func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit) error {
-	cycles := make(map[statsCycleKey]model.AssistCycle, len(f.Cycles))
+func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit, original *AssistStatsRun) error {
 	for _, c := range f.Cycles {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		cycles[statsKey(c)] = c
 		if c.Patch.State == "sealed" {
 			a.counts.PatchesCaptured++
 		}
 	}
+	history, cycles, err := statsResumeHistory(ctx, f, resumes, original)
+	if err != nil {
+		return err
+	}
 	var elapsed *float64
 	priorPatch := ""
-	for _, v := range orderedResumes(resumes) {
+	for _, v := range history {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		c, ok := cycles[v.key()]
-		if !ok {
-			a.counts.HoldToResumeUnknown++
-			continue
-		}
-		held := f.holdStartedAt(c)
-		a.resumedCycle(held, v.At)
-		if c.Outcome == "passed" {
-			elapsed = longestPassHold(elapsed, f.Run.StartedAt, held, c.StartedAt)
-			a.recordPassPatch(c, v, priorPatch)
+		key := v.key()
+		c, ok := cycles[key]
+		if _, included := resumes[key]; included {
+			if !ok {
+				a.counts.HoldToResumeUnknown++
+				continue
+			}
+			held := f.holdStartedAt(c)
+			a.resumedCycle(held, v.At)
+			if c.Outcome == "passed" {
+				elapsed = longestPassHold(elapsed, f.Run.StartedAt, held, c.StartedAt)
+				a.recordPassPatch(c, v, priorPatch)
+			}
+			a.observedResume(f.Run.Status, c, v)
 		}
 		if c.Patch.Digest != "" {
 			priorPatch = c.Patch.Digest
 		}
-		a.observedResume(f.Run.Status, c, v)
 	}
 	a.recordRunElapsed(elapsed)
 	return nil
+}
+
+// Patch lineage includes every accepted resume. Exclusion limits credit, while
+// a patch from an excluded hold can still be present on the same run.
+func statsResumeHistory(ctx context.Context, facts AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit, original *AssistStatsRun) ([]AssistStatsAudit, map[statsCycleKey]model.AssistCycle, error) {
+	if original != nil {
+		facts = *original
+		resumes = maps.Clone(resumes)
+		for _, v := range facts.Audits {
+			if err := ctx.Err(); err != nil {
+				return nil, nil, err
+			}
+			selectStatsResume(resumes, v)
+		}
+	}
+	cycles := make(map[statsCycleKey]model.AssistCycle, len(facts.Cycles))
+	for _, c := range facts.Cycles {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		cycles[statsKey(c)] = c
+	}
+	return orderedResumes(resumes), cycles, nil
 }
 
 func longestPassHold(elapsed *float64, start *time.Time, held, pickup time.Time) *float64 {
@@ -372,14 +370,10 @@ func statsMedian(v []float64) *float64 {
 }
 
 // AssistStatsCoverage describes only loaded cohort evidence, never a global
-// refusal-history boundary. Facts must be complete and in the reader's start/sequence order.
+// refusal-history boundary. Facts must be complete and in the reader's descending acceptance sequence.
 func AssistStatsCoverage(facts []AssistStatsRun) (covered, refusals *time.Time) {
 	for _, f := range facts {
-		at := f.Run.CreatedAt
-		if f.Run.StartedAt != nil {
-			at = *f.Run.StartedAt
-		}
-		covered = new(at)
+		covered = new(f.Run.CreatedAt)
 		for _, a := range f.Audits {
 			if a.RefusalReason != "" && (refusals == nil || a.At.Before(*refusals)) {
 				refusals = new(a.At)

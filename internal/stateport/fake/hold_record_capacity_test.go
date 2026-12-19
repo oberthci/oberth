@@ -6,6 +6,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func TestHoldRecordStreamsBusyGeneration(t *testing.T) {
@@ -25,5 +26,47 @@ func TestHoldRecordStreamsBusyGeneration(t *testing.T) {
 	record, err := f.HoldRecord(t.Context(), q)
 	if err != nil || record.ExecCount != 0 {
 		t.Fatal("generation leaked", record, err)
+	}
+}
+
+func TestFakeWaitDeliveryKeepsDistinctClients(t *testing.T) {
+	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	f := NewRuns(func() time.Time { return at })
+	a := stateport.Action{Actor: "operator"}
+	q := stateport.HoldAction{RunID: "run", NodeID: "node", PodUID: "pod", Delivery: "wait",
+		Cycle:       &stateport.AssistCycleChange{NativeUID: "native", Generation: 1, Operation: "told"},
+		Participant: &model.HoldParticipant{Actor: a.Actor, Label: "repair", At: at}}
+	for _, client := range []string{"", "", "first-client", "second-client", "second-client"} {
+		q.Participant.ClientName = client
+		if err := f.TellHold(t.Context(), a, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := len(f.Audits()); got != 3 {
+		t.Fatal("unnamed client and two named clients should have one receipt each", got)
+	}
+}
+
+func TestFakeFoldedRefusalsKeepBoundSubmissions(t *testing.T) {
+	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	f := NewRuns(func() time.Time { return at })
+	r := stateport.Run{RunSummary: stepmodel.RunSummary{ID: "run", Repo: "origin/team/repo", CreatedAt: at.Add(-time.Hour)},
+		Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}}}
+	f.SeedRun(r)
+	a := stateport.Action{Actor: "operator"}
+	c := &stateport.AssistCycleChange{NativeUID: "native", Generation: 1, Operation: "offer"}
+	f.data.appendAudit(model.AuditAction{Action: "run.assist", ResourceType: "run", ResourceID: r.ID,
+		Details: jsonValue(stateport.HoldAudit{Kind: "offer", Step: "build", NodeID: "node", PodUID: "pod", Cycle: c})})
+	q := stateport.HoldRefusal{RunID: r.ID, Step: "build", Reason: "hold changed", NodeID: "node", PodUID: "pod", NativeUID: "native", Generation: 1,
+		Participant: &model.HoldParticipant{Actor: a.Actor, Label: "first", At: at}}
+	for i, label := range []string{"first", "first", "second", "second"} {
+		q.Resume, q.Participant.Label = i != 0, label
+		if err := f.RefuseHold(t.Context(), a, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := f.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt, Until: at.Add(time.Minute), RunID: r.ID})
+	if err != nil || len(out.Totals.Agents) != 2 || out.Totals.HoldsWithPatchOrResume != 1 || out.Totals.RefusalCount != 1 || len(f.Audits()) != 4 {
+		t.Fatal("folded reasons lost or duplicated submissions", out.Totals, err)
 	}
 }

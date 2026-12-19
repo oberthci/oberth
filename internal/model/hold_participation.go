@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // HoldParticipant is display attribution, never control authority or a lease.
@@ -21,6 +23,11 @@ type HoldParticipant struct {
 	Note       string               `json:"note,omitempty"`
 	Working    bool                 `json:"working"`
 	Actions    map[string]time.Time `json:"actions,omitempty"`
+}
+
+// ValidHoldClientName validates the optional client attribution stored with a hold action.
+func ValidHoldClientName(name string) bool {
+	return len(name) <= 64 && utf8.ValidString(name) && strings.IndexFunc(name, unicode.IsControl) < 0
 }
 
 func (p HoldParticipant) Display() string {

@@ -32,8 +32,15 @@ func (m *runMemory) assist(a stateport.Action, q stateport.HoldAction) error {
 	if q.Kind == "offer" {
 		return m.holdOffer(r, q)
 	}
-	if q.RefusalReason != "" && m.recentHoldRefusal(a.Actor, q.Refusal()) {
-		return noRunChange{}
+	if q.RefusalReason != "" {
+		fold := m.recentHoldRefusal(a.Actor, q.Refusal())
+		if fold.ReasonSeen {
+			if fold.AttemptSeen {
+				return noRunChange{}
+			}
+			m.appendHoldRefusal(a.Actor, q.RunID, q.Audit(a.Reason), true)
+			return auditOnlyRunChange{}
+		}
 	}
 	r = r.Clone()
 	if err := m.applyHoldCycle(&r, a.Actor, q); err != nil {

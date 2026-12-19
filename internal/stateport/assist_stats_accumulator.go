@@ -68,9 +68,14 @@ func (a *AssistStatsAccumulator) mergeRun(repository string, delta *assistAccumu
 func assistContribution(ctx context.Context, r AssistStatsRun, excludePlanted, selected bool) (*assistAccumulator, statsRunHistory, []model.AssistStatsHold, error) {
 	delta := newAssistAccumulator()
 	delta.counts.WindowRunCount = 1
+	var original *AssistStatsRun
 	var planted int
 	if excludePlanted {
+		unfiltered := r
 		r, planted = r.withoutPlantedHolds()
+		if planted > 0 {
+			original = &unfiltered
+		}
 		delta.counts.PlantedHoldsExcluded = planted
 	}
 	if len(r.Cycles) == 0 && planted == 0 {
@@ -87,12 +92,17 @@ func assistContribution(ctx context.Context, r AssistStatsRun, excludePlanted, s
 	if err = delta.failures(ctx, r, holds); err != nil {
 		return nil, history, nil, err
 	}
-	if err = delta.cycles(ctx, r, holds); err != nil {
+	if err = delta.cycles(ctx, r, holds, original); err != nil {
 		return nil, history, nil, err
 	}
 	history.observeHolds(r, holds, delta.counts, planted)
 	delta.activity(r.Run)
-	records := r.statsHoldRecords(holds, delta.passCauses, selected)
+	releases, err := r.statsReleases(ctx)
+	if err != nil {
+		return nil, history, nil, err
+	}
+	delta.countReleases(releases)
+	records := r.statsHoldRecords(holds, releases, delta.passCauses, selected)
 	for _, record := range records {
 		delta.outcomeCauses[record.Cause]++
 	}

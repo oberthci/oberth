@@ -70,7 +70,7 @@ func holdStatsMethod(stats model.AssistStats) string {
 	for _, d := range stats.Definitions {
 		text += fmt.Sprintf("%s (%s). %s\n", d.Metric, d.Unit, d.Meaning)
 	}
-	text += "Window: run start in [since, until); creation time for never-started runs.\n"
+	text += "Window: run creation in [since, until).\n"
 	text += fmt.Sprintf("Per-run evidence cap: %d rows per kind.\n", stats.RowCap)
 	text += "Execs and live resumes count audited dispatch intents; terminal resumes count accepted continuations.\n"
 	text += "Holds offered count recorded openings and cycles, including holds never picked up.\n"

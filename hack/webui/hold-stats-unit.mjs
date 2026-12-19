@@ -11,7 +11,7 @@ test('Status durations share the run formatter for totals and repositories, pres
  const app=await source('app.js');vm.runInContext(app.match(/^function countText.*$/m)[0],box);vm.runInContext(app.slice(app.indexOf('function duration('),app.indexOf('function clock(')),box);
  vm.runInContext(await source('status.js'),box);
  for(const [seconds,minutes,pickup,run] of [[null,null,'unknown','unknown'],[0,0,'0s','0s'],[7.1622517844999996,2.1386021323833333,'7s','2m 8s'],[59.99,60,'59s','1h 0m'],[60.9,.5,'1m 0s','30s']]){
-  const counts={run_count:4,exec_sessions:12,median_exec_sessions_per_run:1.5,hold_to_resume_seconds:seconds,median_run_minutes:minutes,top_exec_runs:[{id:'1234567890abcdef',repo:'origin/team/api',count:10,share_percent:83.333}]};
+  const counts={window_run_count:4,run_count:4,exec_sessions:12,median_exec_sessions_per_run:1.5,hold_to_resume_seconds:seconds,median_run_minutes:minutes,top_exec_runs:[{id:'1234567890abcdef',repo:'origin/team/api',count:10,share_percent:83.333}]};
   const panel=h('div',{},box.holdStatsRows({totals:counts,repositories:[{...counts,repo:'origin/team/api'}]}));
   const rows=nodes(panel).filter(n=>n.attrs?.class?.split(' ').includes('setting-row'));
   for(const [label,want] of [['Median hold to resume',pickup],['Median unassisted run',run],['Median execs/run','1.5'],['Exec sessions','12']])assert.deepEqual(rows.filter(n=>text(n.children[0])===label).map(n=>text(n.children[1])),[want,want]);

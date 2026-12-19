@@ -3,8 +3,8 @@
 Read the same server answer with `run_hold_stats`, `oberth run hold stats`,
 `GET /api/runs/hold-stats`, or **Fix-resume** on Status. The default window
 is 24 hours. Use `since` with `7d`, `30d`, or an RFC3339 time, and `until`
-for an exclusive RFC3339 end. Runs enter the window at their recorded start,
-or creation if they never started. The answer gives both the number of runs
+for an exclusive RFC3339 end. Runs enter the window at creation.
+The answer gives both the number of runs
 in the window and the number with assistance enabled or used. The end
 defaults to the server clock.
 Use `id` to select one run. Without `since`, its window starts at that run

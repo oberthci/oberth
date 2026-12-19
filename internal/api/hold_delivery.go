@@ -26,6 +26,15 @@ func (s *Server) writeJSONBody(w http.ResponseWriter, r *http.Request, body []by
 	}
 }
 
+func holdDeliveryType(operation string) string {
+	switch operation {
+	case "run_wait", "commit_wait":
+		return "wait"
+	default:
+		return "notice"
+	}
+}
+
 func (s *Server) holdAnswerWritten(r *http.Request, result any) {
 	at := s.config.Runtime.Now().UTC()
 	c, ok := r.Context().Value(holdDeliveryKey{}).(apicontract.Caller)
@@ -35,6 +44,9 @@ func (s *Server) holdAnswerWritten(r *http.Request, result any) {
 	recorder, ok := s.config.Observations.(holdDeliveryRecorder)
 	if !ok {
 		return
+	}
+	if task, ok := result.(apicontract.Task); ok {
+		c.HoldDelivery = holdDeliveryType(task.Operation)
 	}
 	notices, events := deliveredHoldFacts(result)
 	if len(notices) == 0 && len(events) == 0 {

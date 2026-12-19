@@ -84,8 +84,15 @@ func (r *statsRead) result(parent, ctx context.Context, f stateport.AssistStatsF
 	r.aggregate.AddHistory(&r.out)
 	r.out.ParticipantsPartial = r.out.ParticipantsSince == nil || r.out.Since.Before(*r.out.ParticipantsSince)
 	if !r.out.Partial {
-		if err := r.claims(ctx, f); err != nil {
+		// Check unreadable window timestamps after paging so a diagnostic
+		// cannot prevent a complete prefix from reaching a partial result.
+		if err := r.checkStatsCreation(ctx, f); err != nil && ctx.Err() == nil {
 			return r.out, err
+		}
+		if ctx.Err() == nil {
+			if err := r.claims(ctx, f); err != nil {
+				return r.out, err
+			}
 		}
 	}
 	if parent.Err() != nil {

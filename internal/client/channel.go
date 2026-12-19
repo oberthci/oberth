@@ -104,6 +104,11 @@ func (b *bridge) pushEvents(page apicontract.EventResult) error {
 			continue
 		}
 		if b.channelSnapshotHoldSeen(e) {
+			next := b.channelDisk.cursor
+			next.EventID = e.ID
+			if err := b.saveChannelHoldReceipt(next, e); err != nil {
+				return err
+			}
 			continue
 		}
 		if err := b.pushChannelFact(e, true); err != nil {
@@ -135,10 +140,14 @@ func (b *bridge) pushChannelFact(e model.AgentEvent, journal bool) error {
 		return err
 	}
 	if journal && e.Kind == string(model.EventRunHeld) && e.ID > 0 {
-		receipt := apicontract.ChannelHoldReceipt{ID: e.ID, RunID: e.RunID}
-		return b.channelDisk.saveJournal(next, append(b.channelDisk.receipts, receipt))
+		return b.saveChannelHoldReceipt(next, e)
 	}
 	return nil
+}
+
+func (b *bridge) saveChannelHoldReceipt(next channelCursor, e model.AgentEvent) error {
+	receipt := apicontract.ChannelHoldReceipt{ID: e.ID, RunID: e.RunID}
+	return b.channelDisk.saveJournal(next, append(b.channelDisk.receipts, receipt))
 }
 
 type channelNotice struct {

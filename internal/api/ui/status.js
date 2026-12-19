@@ -46,7 +46,7 @@ function statusScreen(view) {
    ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],
    ["Runs today", [number(counts.total), ", ", h("a", {href: "/runs?view=failed&upstreams=*"}, number(counts.failed) + " failed")]],
    ["Agents", agents || "unknown"]];
-  const summary = countText(totals.run_count, "run") + ", " + countText(totals.resumes, "resume") + ", " + velocity + (stats.partial ? " (partial)" : "");
+  const summary = countText(totals.window_run_count, "run") + ", " + countText(totals.resumes, "resume") + ", " + velocity + (stats.partial ? " (partial)" : "");
   view.serverDetail = detail(status.detail, view.serverDetail?.open);
   details.replaceChildren(h("summary", {}, "Fix-resume" + (view.statsQuery ? "" : " · last 24h") + ": " + summary), filter, ...holdStatsRows(stats));
   region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
@@ -134,17 +134,17 @@ function holdStatsRows(stats) {
   row("Hold to resume samples", c.hold_to_resume_samples, false, sub),
   row("Hold to resume unknown", c.hold_to_resume_unknown, false, sub),
  ];
- const rows = [row("Totals", countText(c.window_run_count ?? c.run_count, "run")), row("Planted holds excluded", c.planted_holds_excluded ?? 0), ...countRows(c),
+ const rows = [row("Totals", countText(c.window_run_count, "run")), row("Assisted runs", c.run_count), row("Planted holds excluded", c.planted_holds_excluded ?? 0), ...countRows(c),
   ...holdHistoryRows(stats, row, seconds),
   ...(stats.claims ? [...["push", "run", "explicit"].map(source => row("Live " + source + " claims", number(stats.claims.live_by_source[source]))), row("Unrenewed claims (24h)", stats.claims.ended_unrenewed_24h)] : [row("Live claims", "unknown")]),
-  ...(stats.repositories || []).flatMap(repo => [row(repo.repo, countText(repo.run_count, "run"), true), ...countRows(repo, true)])];
+  ...(stats.repositories || []).flatMap(repo => [row(repo.repo, countText(repo.window_run_count, "run"), true), row("Assisted runs", repo.run_count, false, true), ...countRows(repo, true)])];
  for (const [label, runs] of [["Top exec runs (up to 5)", c.top_exec_runs], ["Top hold runs (up to 5)", c.top_hold_runs]]) {
   rows.push(row(label, runs?.length ? "" : "none"));
   for (const run of runs || []) rows.push(row(h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.count + " (" + run.share_percent.toFixed(1) + "%)"), row(run.repo, "", true, true));
  }
  return [h("p", {}, time(stats.since), " to ", time(stats.until)), table(rows),
   ...(c.skew_note ? [h("p", {}, c.skew_note)] : []),
-  h("p", {}, (stats.repositories || []).length + " repositories in totals. Totals and repository counts cover loaded assisted runs. Run duration medians use completed unassisted runs. Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
+  h("p", {}, (stats.repositories || []).length + " repositories in totals. Run duration medians use completed unassisted runs. Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
   h("p", {}, "Steps continued after a resume count observed continuations, whether they later pass or fail; terminal resumes require a resumed-step container start. Successful continuations count those that passed. Minutes not repeated (<=) are an upper bound; each resumed run still needs a clean run. They use the largest measured run-start-to-hold time per run."),
   ...(stats.definitions || []).map(d => h("p", {}, d.metric + " (" + d.unit + "). " + d.meaning)),
   h("p", {}, "Covered through ", time(stats.covered_through) || "unknown", "; sequence " + stats.covered_sequence),
@@ -157,13 +157,18 @@ function holdStatsRows(stats) {
 function holdHistoryRows(stats, row, seconds) {
  const history = stats.red_to_green;
  if (!history) return [];
- const group = value => seconds(value.median_minutes == null ? null : value.median_minutes * 60) + " · " + countText(value.episodes, "episode");
+ const elapsed = value => seconds(value.median_minutes == null ? null : value.median_minutes * 60);
+ const repaired = stats.repaired_runs || [];
  return [
-  row("Red to green", group(history.all)),
-  row("With a passing resume", group(history.with_passing_resume)),
-  row("Without a passing resume", group(history.without_passing_resume)),
+  row("Red to green", elapsed(history.all)),
+  row("Episodes closed", history.all.episodes),
+  row("With a passing resume", elapsed(history.with_passing_resume)),
+  row("Episodes with a pass", history.with_passing_resume.episodes),
+  row("Without a passing resume", elapsed(history.without_passing_resume)),
+  row("Episodes without a pass", history.without_passing_resume.episodes),
   row("Open episodes", history.open_episodes),
   row("Rebuilds avoided", "unknown"),
-  ...(stats.repaired_runs || []).map(run => row(run.run_id, run.next_clean_run_passed == null ? "Next clean run unknown" : "Next clean run " + (run.next_clean_run_passed ? "passed" : "did not pass"), true)),
+  ...(repaired.length ? [row("Next clean run", "")] : []),
+  ...repaired.map(run => row(run.run_id, run.next_clean_run_passed == null ? "unknown" : run.next_clean_run_passed ? "passed" : "no pass", true)),
  ];
 }

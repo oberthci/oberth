@@ -157,6 +157,7 @@ func validInspection(q HoldAction) bool {
 
 // HoldAudit identifies an inspection without retaining command arguments.
 type HoldAudit struct {
+	FoldedRefusal                      bool                   `json:",omitempty"`
 	Flake                              bool                   `json:",omitempty"`
 	Delivery                           string                 `json:",omitempty"`
 	Planted                            bool                   `json:",omitempty"`
@@ -185,9 +186,10 @@ func (q HoldAction) Audit(reason string) HoldAudit {
 }
 
 func (q HoldAction) Refusal() HoldRefusal {
-	r := HoldRefusal{RunID: q.RunID, Step: q.Step, Reason: q.RefusalReason, NodeID: q.NodeID, PodUID: q.PodUID}
+	r := HoldRefusal{Participant: q.Participant, RunID: q.RunID, Step: q.Step, Reason: q.RefusalReason, NodeID: q.NodeID, PodUID: q.PodUID}
 	if q.Cycle != nil {
 		r.Generation, r.NativeUID = q.Cycle.Generation, q.Cycle.NativeUID
+		r.Resume = q.Cycle.Operation == "resume_refused"
 	}
 	return r
 }

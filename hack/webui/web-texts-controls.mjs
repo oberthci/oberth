@@ -5,11 +5,11 @@ import assert from 'node:assert/strict';
 import {writableCopy} from './writable-copy-unit.mjs';
 const controls=[
  {name:'upstream',file:'status.js',from:'countText((repositories.upstreams || []).length, "upstream")',to:'number((repositories.upstreams || []).length) + " upstreams"'},
- {name:'summary-runs',file:'status.js',from:'countText(totals.run_count, "run")',to:'number(totals.run_count) + " runs"'},
+ {name:'summary-runs',file:'status.js',from:'countText(totals.window_run_count, "run")',to:'number(totals.window_run_count) + " runs"'},
  {name:'summary-resumes',file:'status.js',from:'countText(totals.resumes, "resume")',to:'number(totals.resumes) + " resumes"'},
  {name:'summary-reruns',file:'status.js',from:'countText(totals.steps_continued, "step")',to:'number(totals.steps_continued) + " steps"'},
- {name:'total-runs',file:'status.js',from:'countText(c.run_count, "run")',to:'c.run_count + " runs"'},
- {name:'repository-runs',file:'status.js',from:'countText(repo.run_count, "run")',to:'repo.run_count + " runs"'},
+ {name:'total-runs',file:'status.js',from:'countText(c.window_run_count, "run")',to:'c.window_run_count + " runs"'},
+ {name:'repository-runs',file:'status.js',from:'countText(repo.window_run_count, "run")',to:'repo.window_run_count + " runs"'},
  {name:'activity-calls',file:'issues.js',from:'countText(row.calls, "call")',to:'number(row.calls) + " calls"'},
  {name:'key-meaning',file:'lists.js',from:'"SSH key: " + identity.source',to:'identity.source'},
  {name:'key-mark-title',file:'lists.js',from:'h("span", {title: key}',to:'h("span", {title: identity.source}'},

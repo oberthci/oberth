@@ -15,7 +15,7 @@ export async function webTexts(client) {
     if(page.repositories[0])page.repositories[0].ssh_identity={source:'upstream'};
    }else if(JSON.parse(options.body).params.name==='run_hold_stats'){
     const stats=page.result.structuredContent;
-    for(const key of ['run_count','resumes','resumed_passed_runs','steps_continued'])stats.totals[key]=1;
+    for(const key of ['window_run_count','run_count','resumes','resumed_passed_runs','steps_continued'])stats.totals[key]=1;
    }
    return new Response(JSON.stringify(page),{status:response.status,headers:response.headers});
   };`});

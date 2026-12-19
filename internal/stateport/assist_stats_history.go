@@ -126,7 +126,7 @@ func (a *statsHistoryResult) observe(lines map[statsLine]statsEpisode, r statsRu
 	}
 	episode.selected = episode.selected || id == "" || id == r.id
 	episode.passingResume = episode.passingResume || r.passingResume
-	if r.clean && r.passed && !r.ended.After(until) {
+	if episode.canClose(r, until) {
 		delete(lines, r.line)
 		if episode.selected {
 			a.closeEpisode(episode, r.ended)
@@ -136,10 +136,11 @@ func (a *statsHistoryResult) observe(lines map[statsLine]statsEpisode, r statsRu
 	lines[r.line] = episode
 }
 
+func (e statsEpisode) canClose(r statsRunHistory, until time.Time) bool {
+	return r.clean && r.passed && !r.ended.After(until) && !e.start.IsZero() && !r.ended.Before(e.start)
+}
+
 func (a *statsHistoryResult) closeEpisode(episode statsEpisode, end time.Time) {
-	if episode.start.IsZero() || end.Before(episode.start) {
-		return
-	}
 	minutes := end.Sub(episode.start).Minutes()
 	if episode.passingResume {
 		a.with = append(a.with, minutes)

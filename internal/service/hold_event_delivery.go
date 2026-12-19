@@ -43,9 +43,18 @@ func (s *Service) deliveredEventNotice(ctx context.Context, c apicontract.Caller
 	if err != nil {
 		return h, false, err
 	}
+	if !validRunID(e.RunID) {
+		return h, false, nil
+	}
 	r, err := s.resolveRun(ctx, a, runQuery{ID: e.RunID})
+	if isMissing(err) {
+		return h, false, nil
+	}
 	if err != nil {
 		return h, false, err
+	}
+	if r.ID != e.RunID {
+		return h, false, nil
 	}
 	filter := stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHeld}, After: e.ID - 1, Limit: 1, InitialHistory: true}
 	if c.HoldDelivery == "channel" {

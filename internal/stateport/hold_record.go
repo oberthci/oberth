@@ -17,7 +17,9 @@ func ObserveHoldRecord(record *model.HoldRecord, a HoldAudit, at time.Time, acto
 		record.SecondsAfterOpen = a.TTLSeconds
 	}
 	if a.RefusalReason != "" {
-		observeHoldRefusal(record, a, at, actor)
+		if !a.FoldedRefusal {
+			observeHoldRefusal(record, a, at, actor)
+		}
 		return
 	}
 	if a.Cycle == nil {

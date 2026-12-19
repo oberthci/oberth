@@ -9,12 +9,10 @@ import (
 
 type statsHoldRecord struct {
 	model.AssistStatsHold
-	claimed, refused, released bool
-	releaseID                  int64
-	releaseCategory            string
+	claimed, refused bool
 }
 
-func (f AssistStatsRun) statsHoldRecords(holds []model.AssistCycle, passCauses map[statsCycleKey]string, includeActions bool) []model.AssistStatsHold {
+func (f AssistStatsRun) statsHoldRecords(holds []model.AssistCycle, releases map[statsCycleKey]statsRelease, passCauses map[statsCycleKey]string, includeActions bool) []model.AssistStatsHold {
 	records := make(map[statsCycleKey]*statsHoldRecord, len(holds))
 	for _, c := range holds {
 		records[statsKey(c)] = &statsHoldRecord{AssistStatsHold: model.AssistStatsHold{
@@ -31,8 +29,12 @@ func (f AssistStatsRun) statsHoldRecords(holds []model.AssistCycle, passCauses m
 	}
 	out := make([]model.AssistStatsHold, 0, len(holds))
 	for _, c := range holds {
-		record := records[statsKey(c)]
-		record.Cause = record.outcomeCause(c, passCauses[statsKey(c)])
+		key := statsKey(c)
+		record := records[key]
+		release := releases[key]
+		applyStatsRelease(record, release, includeActions)
+		category, _ := release.reason()
+		record.Cause = record.outcomeCause(category, passCauses[key])
 		slices.SortStableFunc(record.Actions, func(a, b model.AssistStatsHoldAction) int { return a.At.Compare(b.At) })
 		out = append(out, record.AssistStatsHold)
 	}
@@ -49,14 +51,9 @@ func (r *statsHoldRecord) observe(a AssistStatsAudit, includeActions bool) {
 	if a.RefusalReason == "" && pickupOperation(a.Cycle) {
 		r.OpenedAt = earlierHoldTime(r.OpenedAt, a.At)
 	}
-	switch op {
-	case "claim":
+	if op == "claim" {
 		r.claimed = true
 		r.FirstClaimAt = earlierHoldTime(r.FirstClaimAt, a.At)
-	case "abandon":
-		if !r.released || a.ID < r.releaseID {
-			r.released, r.releaseID, r.releaseCategory = true, a.ID, a.Category
-		}
 	}
 	if includeActions && isStatsHoldAction(a) {
 		action := model.AssistStatsHoldAction{Action: op, At: a.At, Delivery: a.Delivery, Refused: a.RefusalReason != ""}
@@ -71,18 +68,18 @@ func isStatsHoldAction(a AssistStatsAudit) bool {
 	switch a.Cycle.Operation {
 	case "checkpoint":
 		return a.Cycle.Patch != nil
-	case "exec", "claim", "pickup", "looked", "resume", "resume_refused", "refusal", "abandon", "told":
+	case "exec", "claim", "pickup", "looked", "resume", "resume_refused", "refusal", "told":
 		return true
 	}
 	return false
 }
 
-func (r statsHoldRecord) outcomeCause(c model.AssistCycle, passCause string) string {
-	switch c.Outcome {
+func (r statsHoldRecord) outcomeCause(category, passCause string) string {
+	switch r.Outcome {
 	case "passed":
 		return cmp.Or(passCause, "unknown")
 	case "abandoned":
-		return r.releaseCause()
+		return releaseCause(category)
 	case "expired":
 		if r.claimed {
 			return "expired claimed"
@@ -93,14 +90,14 @@ func (r statsHoldRecord) outcomeCause(c model.AssistCycle, passCause string) str
 	case "lost":
 		return "hold lost"
 	}
-	if r.refused && (c.Outcome == "unknown" || c.Outcome == "") {
+	if r.refused && (r.Outcome == "unknown" || r.Outcome == "") {
 		return "refused"
 	}
 	return "unknown"
 }
 
-func (r statsHoldRecord) releaseCause() string {
-	switch r.releaseCategory {
+func releaseCause(category string) string {
+	switch category {
 	case "needs-design":
 		return "released: needs design"
 	case "outside-container":

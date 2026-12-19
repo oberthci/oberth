@@ -72,9 +72,6 @@ func (f *Runs) statsFacts(q stateport.AssistStatsFilter) []stateport.AssistStats
 	facts := []stateport.AssistStatsRun{}
 	for _, r := range f.data.runs {
 		at := r.CreatedAt
-		if r.StartedAt != nil {
-			at = *r.StartedAt
-		}
 		if !visibleRun(q.Repositories, r.Repo) || at.Before(q.Since) || !at.Before(q.Until) {
 			continue
 		}
@@ -120,16 +117,6 @@ func (f *Runs) statsAudits(q stateport.AssistStatsFilter, facts []stateport.Assi
 }
 
 func newestStatsRun(a, b stateport.AssistStatsRun) int {
-	at, bt := a.Run.StartedAt, b.Run.StartedAt
-	if at == nil {
-		at = &a.Run.CreatedAt
-	}
-	if bt == nil {
-		bt = &b.Run.CreatedAt
-	}
-	if order := bt.Compare(*at); order != 0 {
-		return order
-	}
 	if a.Run.Sequence > b.Run.Sequence {
 		return -1
 	}

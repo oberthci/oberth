@@ -80,9 +80,6 @@ func (s *Service) holdStatsRun(ctx context.Context, a actor.Actor, q apicontract
 	f.RunID, f.Repositories = r.ID, []string{r.Repo}
 	if q.Since == "" {
 		f.Since = r.CreatedAt
-		if r.StartedAt != nil {
-			f.Since = *r.StartedAt
-		}
 		if q.Until == "" && !f.Until.After(f.Since) {
 			f.Until = f.Since.Add(time.Nanosecond)
 		}
