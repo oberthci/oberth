@@ -92,24 +92,37 @@ func heldPod(p *core.Pod) bool {
 	return p != nil && slices.ContainsFunc(p.Status.ContainerStatuses, func(c core.ContainerStatus) bool { return c.Name == "main" && c.State.Running != nil })
 }
 func holdArmed(w *wf.Workflow, n wf.NodeStatus) bool {
+	_, limit := holdRetryDeclaration(w, n)
+	return limit != ""
+}
+
+func holdRetryDeclaration(w *wf.Workflow, n wf.NodeStatus) (attempt, limit string) {
 	t := nodeTemplate(w, n, admissioncontract.MaxNestingDepth)
 	if t == nil {
-		return false
+		return "", ""
 	}
 	main := holdMain(t)
-	if main == nil || len(main.Command) < 4 || !slices.Equal(main.Command[:3], []string{holdBinary, "run", "--"}) {
-		return false
+	if main == nil || !wrappedHoldCommand(main.Command) {
+		return "", ""
 	}
 	if main.ReadinessProbe == nil || main.ReadinessProbe.Exec == nil || !slices.Equal(main.ReadinessProbe.Exec.Command, []string{holdBinary, "status", "--probe"}) {
-		return false
+		return "", ""
 	}
 	values := armedEnvironment(main)
 	if values == nil {
-		return false
+		return "", ""
 	}
 	attempt, limit, reason := argoworkflow.HoldRetryControl(t.RetryStrategy)
-	return reason == "" && values["OBERTH_HOLD_ATTEMPT"].Value == attempt && values["OBERTH_HOLD_LIMIT"].Value == limit
+	if reason != "" || values["OBERTH_HOLD_ATTEMPT"].Value != attempt || values["OBERTH_HOLD_LIMIT"].Value != limit {
+		return "", ""
+	}
+	return attempt, limit
 }
+
+func wrappedHoldCommand(command []string) bool {
+	return len(command) >= 4 && slices.Equal(command[:3], []string{holdBinary, "run", "--"})
+}
+
 func armedEnvironment(main *core.Container) map[string]core.EnvVar {
 	values := map[string]core.EnvVar{}
 	for _, v := range main.Env {

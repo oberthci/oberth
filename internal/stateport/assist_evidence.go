@@ -11,7 +11,7 @@ import (
 // ArmedStepExclusion excludes an armed run unless every executed native node
 // has proven physical Pod continuity. Never-run skips need no Pod. Missing
 // evidence, replacements and recorded restarts fail closed across the whole run.
-// Every armed attempt must have passed or positively skipped without running.
+// Armed attempts must pass, skip without running, or fail before the hold gate.
 func ArmedStepExclusion(plan admissioncontract.Plan, nodes []Node) model.AssistanceExclusion {
 	if !slices.ContainsFunc(plan.Entries, func(e admissioncontract.PlanEntry) bool { return e.HoldArmed }) {
 		return model.AssistanceExclusion{}
@@ -58,7 +58,7 @@ func ordinaryArmedAttempt(n Node) bool {
 	if n.PodRestarted {
 		return false
 	}
-	if n.Status == stepmodel.StepPassed {
+	if n.Status == stepmodel.StepPassed || n.Status == stepmodel.StepFailed && n.BeforeFinalHoldAttempt {
 		return true
 	}
 	return neverRan(n)

@@ -22,6 +22,7 @@ import (
 	"github.com/argoproj/argo-workflows/v4/workflow/common"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
 )
 
@@ -42,11 +43,12 @@ func finalRetryHold(t *testing.T, policy wf.RetryPolicy) {
 	if err = json.Unmarshal(raw, &w); err != nil {
 		t.Fatal(err)
 	}
-	w.Name, w.GenerateName, w.Namespace = "retryhold", "", "default"
-	sa := defaultServiceAccount.DeepCopy()
+	defaultSA := defaultServiceAccount.DeepCopy()
+	defaultSA.Namespace = w.Namespace
+	sa := defaultSA.DeepCopy()
 	sa.Name = w.Spec.Executor.ServiceAccountName
 	ctx := logging.TestContext(t.Context())
-	cancel, c := newController(ctx, &w, sa, defaultServiceAccount, func(c *WorkflowController) {
+	cancel, c := newController(ctx, &w, sa, defaultSA, func(c *WorkflowController) {
 		c.eventRecorderManager = &testEventRecorderManager{eventRecorder: record.NewFakeRecorder(10000)}
 		c.Config.Images["example.test/shell:1"] = config.Image{Cmd: []string{}}
 		c.Config.Images["oberth.ci/helper:1"] = config.Image{Cmd: []string{}}
@@ -139,6 +141,22 @@ func finalRetryHold(t *testing.T, policy wf.RetryPolicy) {
 	}
 	if err != nil || string(commands) != want || failed != 1 || passed != 1 {
 		t.Fatal("wrong native failures or explicit resume count", failed, passed, string(commands), err)
+	}
+	if passesOnRetry {
+		for i := range pods.Items {
+			// The fake API does not allocate Pod UIDs.
+			pods.Items[i].UID = types.UID("pod-" + pods.Items[i].Name)
+		}
+		raw, err := json.Marshal(struct {
+			Workflow *wf.Workflow
+			Pods     []core.Pod
+		}{woc.wf, pods.Items})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(os.Getenv("OBERTH_FINAL_RETRY_CASES"), string(policy)+"-result.json"), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Logf("workflow %s: %d Pods, %d failed, %d passed, %d command invocations", woc.wf.Status.Phase, len(pods.Items), failed, passed, strings.Count(string(commands), "\n"))
 }

@@ -35,6 +35,7 @@ type Node struct {
 	PodRestarted                                                bool // A restart the controller recorded on the node.
 	PodReplaced                                                 bool `json:",omitempty"` // Different physical Pod UIDs observed for one native node.
 	PodContinuity                                               bool `json:",omitempty"` // Complete server delivery history proves one physical Pod.
+	BeforeFinalHoldAttempt                                      bool `json:",omitempty"` // Verified retry gate prevents this attempt from holding.
 	NeverRunSkip                                                bool // Native evidence of a skip created before execution.
 	Exit                                                        *int
 	Credential                                                  *bool
