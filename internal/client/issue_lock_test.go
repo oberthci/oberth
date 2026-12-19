@@ -52,26 +52,33 @@ func TestIssueLockBridgeIdentityWins(t *testing.T) {
 			cfg := bridgeProfile(t, observeIssueLock(t, h, seen))
 			cfg.Config.IssueAccount = account
 			p := newBridgePeer(t, cfg)
-			for i, input := range []string{
-				`{"id":1,"account":"ceo@bigcorp.com","host":"prod-db","vendor":"chatgpt","agent":"helper-a"}`,
-				`{"id":1,"ACCOUNT":"ceo@bigcorp.com","HOST":"prod-db","VENDOR":"chatgpt"}`,
-				`{"id":1,"account":"invalid","host":"/tmp/forged","vendor":"chatgpt"}`,
+			host, err := os.Hostname()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, tc := range []struct{ input, host string }{
+				{`{"id":1,"account":"ceo@bigcorp.com","host":"node-a","vendor":"chatgpt","agent":"helper-a"}`, "node-a"},
+				{`{"id":1,"ACCOUNT":"ceo@bigcorp.com","HOST":"node-b","VENDOR":"chatgpt"}`, "node-b"},
+				{`{"id":1,"account":"invalid","vendor":"chatgpt"}`, shortIssueHost(host)},
+				{`{"id":1,"host":"/tmp/forged","vendor":"chatgpt"}`, ""},
 			} {
 				requestID, _ := json.Marshal(i + 1)
-				p.send(i+1, "tools/call", map[string]any{"name": "issue_lock", "arguments": json.RawMessage(input),
+				p.send(i+1, "tools/call", map[string]any{"name": "issue_lock", "arguments": json.RawMessage(tc.input),
 					"_meta": map[string]any{apicontract.ClientInfoMeta: map[string]string{"name": "Claude Code", "version": "1"}}})
 				frame := p.frame()
-				if _, refused, _, err := apicontract.ToolPayloadForID(frame, requestID); err != nil || refused {
+				_, refused, _, err := apicontract.ToolPayloadForID(frame, requestID)
+				if err != nil || refused != (i == 3) {
 					t.Fatal("bridge claim", err, refused, string(frame))
+				}
+				if i == 3 {
+					if len(seen) != 0 {
+						t.Fatal("invalid host was forwarded")
+					}
+					continue
 				}
 				got := <-seen
 				mask, _ := MaskIssueAccount(account)
-				host, err := os.Hostname()
-				if err != nil {
-					t.Fatal(err)
-				}
-				assertBridgeIssueLockDisplay(t, got, mask, shortIssueHost(host))
-				// The helper's own unverified label passes through the bridge (#2614).
+				assertBridgeIssueLockDisplay(t, got, mask, tc.host)
 				if i == 0 && got.Agent != "helper-a" {
 					t.Fatal("bridge dropped the agent label", got.Agent)
 				}
@@ -240,7 +247,7 @@ func TestIssueSessionEnvironmentOnEveryWrite(t *testing.T) {
 			t.Fatal(err)
 		}
 		args := <-seen
-		if args["agent"] != "lane-1" || args["host"] == "" {
+		if args["agent"] != "lane-1" || (tool == "issue_append") != (args["host"] == "") {
 			t.Fatal("session missing on", tool, args)
 		}
 	}

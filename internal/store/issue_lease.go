@@ -48,10 +48,10 @@ func (l issueList) readWork(ctx context.Context, s *Store, scope issueScope) (ma
 	for i := range members {
 		stateport.ObserveIssueSession(ctx, members[i].Lock)
 	}
-	live, covering := liveLeaseRuns(members, runs, scope)
+	sessions, covering := liveLeaseRuns(members, runs, scope)
 	for _, v := range members {
 		if scope.in(&issueFact{repo: v.Repo, upstream: v.Upstream}) {
-			out[v.ID] = observedIssueLock(*v.Lock, live[v.Lock.Session().Key()], covering[v.ID], l.now)
+			out[v.ID] = observedIssueLock(*v.Lock, sessions, covering[v.ID], l.now)
 		}
 	}
 	return out, nil
@@ -116,7 +116,7 @@ func queryLeaseMembers(ctx context.Context, tx *sql.Tx, from string, args []any)
 }
 func readLeaseRuns(ctx context.Context, tx *sql.Tx, members []model.Issue) ([]model.IssueLeaseRun, error) {
 	repos := leaseRunRepositories(members)
-	rows, err := tx.QueryContext(ctx, `SELECT r.id,p.canonical,r.ref,json_extract(r.origin,'$.actor'),json_extract(r.origin,'$.trigger'),json_extract(r.summary,'$.created_at'),r.status,coalesce(n.value,'[]'),coalesce(json_extract(r.summary,'$.display_reason'),'') FROM runs r JOIN repositories p ON p.id=r.repo_id LEFT JOIN native_steps n ON n.run_id=r.id WHERE r.status IN ('queued','running') AND p.canonical IN (SELECT value FROM json_each(?)) ORDER BY r.sequence DESC`, encode(repos))
+	rows, err := tx.QueryContext(ctx, `SELECT r.id,p.canonical,r.ref,json_extract(r.origin,'$.actor'),json_extract(r.origin,'$.trigger'),json_extract(r.summary,'$.created_at'),r.status,coalesce(n.value,'[]'),coalesce(json_extract(r.summary,'$.display_reason'),''),r.sequence FROM runs r JOIN repositories p ON p.id=r.repo_id LEFT JOIN native_steps n ON n.run_id=r.id WHERE r.status IN ('queued','running') AND p.canonical IN (SELECT value FROM json_each(?)) ORDER BY r.sequence DESC`, encode(repos))
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -134,7 +134,7 @@ func scanLeaseRun(rows *sql.Rows) (model.IssueLeaseRun, error) {
 	var r model.IssueLeaseRun
 	var stamp, steps, reason string
 	var status stepmodel.RunStatus
-	if err := rows.Scan(&r.ID, &r.Repo, &r.Ref, &r.Actor, &r.Trigger, &stamp, &status, &steps, &reason); err != nil {
+	if err := rows.Scan(&r.ID, &r.Repo, &r.Ref, &r.Actor, &r.Trigger, &stamp, &status, &steps, &reason, &r.Sequence); err != nil {
 		return r, err
 	}
 	var err error
@@ -151,45 +151,41 @@ func scanLeaseRun(rows *sql.Rows) (model.IssueLeaseRun, error) {
 	return r, nil
 }
 
-// liveLeaseRuns returns the sessions that a live run keeps, and for each
-// covered issue the newest run that covers it.
-func liveLeaseRuns(members []model.Issue, runs []model.IssueLeaseRun, scope issueScope) (map[string]bool, map[int64]*model.IssueLeaseRun) {
-	live, covering := map[string]bool{}, map[int64]*model.IssueLeaseRun{}
+// liveLeaseRuns tracks session liveness and selects visible runs for the
+// agent roster and each covered issue independently. A nil session entry
+// keeps its claims live without exposing the run.
+func liveLeaseRuns(members []model.Issue, runs []model.IssueLeaseRun, scope issueScope) (map[string]*model.IssueLeaseRun, map[int64]*model.IssueLeaseRun) {
+	sessions := map[string]*model.IssueLeaseRun{}
+	covering := map[int64]*model.IssueLeaseRun{}
 	for _, r := range runs {
+		var visible *model.IssueLeaseRun
+		if scope.in(&issueFact{repo: r.Repo, upstream: upstreamOf(r.Repo)}) {
+			visible = &r
+		}
 		for _, v := range members {
-			if r.Keeps(v) {
-				live[v.Lock.Session().Key()] = true
-				rememberLeaseRun(covering, v.ID, r, scope)
+			if !r.Keeps(v) {
+				continue
+			}
+			key := v.Lock.Session().Key()
+			previous, found := sessions[key]
+			if !found || (visible != nil && visible.NewerThan(previous)) {
+				sessions[key] = visible
+			}
+			if visible != nil && visible.NewerThan(covering[v.ID]) {
+				covering[v.ID] = visible
 			}
 		}
 	}
-	return live, covering
-}
-func rememberLeaseRun(covering map[int64]*model.IssueLeaseRun, id int64, r model.IssueLeaseRun, scope issueScope) {
-	previous := covering[id]
-	visible := scope.in(&issueFact{repo: r.Repo, upstream: upstreamOf(r.Repo)})
-	if previous != nil && (previous.ID != "" || !visible) {
-		return
-	}
-	if !visible {
-		r.ID = ""
-		r.State = ""
-		r.Step = ""
-		r.ActivityAt = time.Time{}
-	}
-	covering[id] = &r
+	return sessions, covering
 }
 
-// observedIssueLock marks a claim that its session's run keeps live, and shows
-// the run that covers its issue, if any.
-func observedIssueLock(lock model.IssueLock, live bool, r *model.IssueLeaseRun, now time.Time) model.IssueLock {
-	if live && lock.EndedAt == nil {
+func observedIssueLock(lock model.IssueLock, sessions map[string]*model.IssueLeaseRun, covering *model.IssueLeaseRun, now time.Time) model.IssueLock {
+	if visible, live := sessions[lock.Session().Key()]; live && lock.EndedAt == nil {
 		lock.RunLive = true
-	}
-	if r != nil && lock.EndedAt == nil {
-		lock.RunID = r.ID
-		lock.RunState = r.State
-		lock.RunStep, lock.RunActivity = r.Step, r.ActivityAt
+		lock.AgentRun = visible
+		if covering != nil {
+			lock.RunID, lock.RunState = covering.ID, covering.State
+		}
 	}
 	lock.SecondsLeft = lock.Remaining(now)
 	return lock

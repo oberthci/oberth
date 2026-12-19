@@ -24,12 +24,22 @@ func (s IssueSession) Valid() bool {
 }
 func (s IssueSession) ForActor(actor string) IssueSession {
 	s.Owner = actor
-	if s.Agent == "" {
-		s.Agent = actor
-	}
+	s.Agent = s.AgentLabel()
 	return s
 }
 func (s IssueSession) Key() string { return s.Owner + "\x00" + s.Agent + "\x00" + s.Host }
+
+// AgentLabel is the display label, defaulting to the authenticated owner.
+func (s IssueSession) AgentLabel() string {
+	if s.Agent == "" {
+		return s.Owner
+	}
+	return s.Agent
+}
+
+// AgentKey groups live claims in the roster. Lease sessions also include the host.
+func (s IssueSession) AgentKey() string { return s.Owner + "\x00" + s.AgentLabel() }
+
 func (l IssueLock) Session() IssueSession {
 	return IssueSession{Owner: l.Owner, Agent: l.Agent, Host: l.Host}
 }
@@ -40,25 +50,6 @@ func (l IssueLock) RenewedAt() time.Time { return l.ExpiresAt.Add(-IssueLeaseDur
 func (l IssueLock) HeldBy(s IssueSession) bool { return l.Session() == s }
 func (l IssueLock) Live(now time.Time) bool {
 	return l.EndedAt == nil && (now.Before(l.ExpiresAt) || l.RunLive)
-}
-
-// LiveIssueLeaseAgents uses each session's most recently acquired live claim.
-// Higher issue IDs break timestamp ties, independently of map iteration order.
-func LiveIssueLeaseAgents(work map[int64]IssueLock, now time.Time) map[string]string {
-	out := map[string]string{}
-	chosen := map[string]int64{}
-	for id, lock := range work {
-		if !lock.Live(now) {
-			continue
-		}
-		key := lock.Session().Key()
-		previous, ok := chosen[key]
-		at := work[previous].AcquiredAt
-		if !ok || lock.AcquiredAt.After(at) || lock.AcquiredAt.Equal(at) && id > previous {
-			chosen[key], out[key] = id, lock.Vendor
-		}
-	}
-	return out
 }
 
 func (l IssueLock) Remaining(now time.Time) int64 {
@@ -92,6 +83,11 @@ type IssueLeaseRun struct {
 	ID, Repo, Ref, Actor, Trigger, State, Step string
 	ActivityAt                                 time.Time
 	CreatedAt                                  time.Time
+	Sequence                                   int64
+}
+
+func (r IssueLeaseRun) NewerThan(other *IssueLeaseRun) bool {
+	return other == nil || r.Sequence > other.Sequence
 }
 
 func (r IssueLeaseRun) Keeps(v Issue) bool {
@@ -127,6 +123,7 @@ func (v *Issue) Release(now time.Time) bool {
 	}
 	lock := *v.Lock
 	lock.EndedAt = &now
+	lock.AgentRun = nil
 	lock.RunLive, lock.RunID, lock.RunState, lock.SecondsLeft = false, "", "", 0
 	v.LastWorker, v.Lock = &lock, nil
 	return true

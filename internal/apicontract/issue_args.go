@@ -2,7 +2,7 @@ package apicontract
 
 type IssueAppendArgs struct {
 	Agent string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
-	Host  string `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
+	Host  string `json:"host,omitempty" desc:"Unverified host in note if given; 40 ASCII max" sensitive:"false" position:"0"`
 
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
 	Text   string `json:"text,omitempty" desc:"Text for the session append." required:"true" sensitive:"false" position:"0"`

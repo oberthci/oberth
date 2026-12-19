@@ -5,6 +5,7 @@ import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 import {cellOverlap} from './layout-checks.mjs';
 export async function issueLease(client) {
  await issueHolder(client);
+ await leaseCoverage(client);
  const stuck = await stuckRowsFit(client);
  await leaseMilestoneWidth(client);
  step('live issue lease and working view');
@@ -38,6 +39,44 @@ export async function issueLease(client) {
  await client.loaded('/issues/71?upstreams=*','.issue h1');
  check(await client.evaluate(`document.querySelectorAll('.issue .holder').length===1&&document.querySelector('.issue .holder').textContent==='agent-b@builder · 3m left'`),'#71 detail must draw Agent once');
  return {stuck,live:results};
+}
+
+async function leaseCoverage(client) {
+ step('Agent run details follow visible issue coverage');
+ const data=workspaceFixture(),base=data.issues[0];
+ const lock={...base.lock,agent:'lane-1',host:'builder',expires_at:'2026-11-16T20:20:00Z',run_live:true};
+ data.issues=[
+  {...base,id:1021,lock:{...lock,run_id:'covering-run',run_state:'held'}},
+  {...base,id:1020,lock},
+ ];
+ for(const scoped of [false,true]) {
+  const snapshot=scoped?{...data,issues:[{...data.issues[0],lock},data.issues[1]]}:data;
+  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(snapshot)});
+  try {
+   for(const width of [1440,390]) {
+    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    await client.loaded('/issues?view=working','.issues a.row');
+    for(const id of [1021,1020]){
+     const selector='.issues [data-key="'+id+'"] > .holder';
+     await checkLeaseCoverage(client,selector,id===1021&&!scoped);
+    }
+    for(const id of [1021,1020]){
+     await client.loaded('/issues/'+id,'.issue .holder');
+     await checkLeaseCoverage(client,'.issue .holder',id===1021&&!scoped);
+    }
+   }
+  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ }
+}
+
+async function checkLeaseCoverage(client,selector,covering) {
+ const info=await client.evaluate(`(()=>{
+  const holder=document.querySelector(${JSON.stringify(selector)});
+  return holder&&{title:holder.title,text:holder.textContent,live:!holder.classList.contains('muted')};
+ })()`);
+ const want=covering?'lane-1@builder · live run':'lane-1@builder';
+ check(info?.live&&info.text===want&&info.title.includes('live run')===covering&&info.title.includes('covering-run')===covering,
+  'holder must show only visible covering run '+JSON.stringify({selector,covering,info}));
 }
 
 async function leaseMilestoneWidth(client) {

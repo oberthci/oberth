@@ -58,7 +58,7 @@ func TestAgentRowsFollowTheirClaimConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := func(agent string) string {
-		return (model.IssueSession{Owner: "worker", Agent: agent, Host: "node"}).Key()
+		return (model.IssueSession{Owner: "worker", Agent: agent, Host: "node"}).AgentKey()
 	}
 	rows := map[string]model.OnlineAgent{
 		key("helper-a"): {Agent: "helper-a", Host: "node", Issues: []int64{1}, SessionRefs: []string{c.LeaseSession}},
@@ -83,7 +83,7 @@ func TestAgentRowsFollowTheirClaimConnection(t *testing.T) {
 
 func agentObservationJSON(t *testing.T, p *agentPresence, a actor.Actor, now time.Time) []byte {
 	t.Helper()
-	rows := map[string]model.OnlineAgent{(model.IssueSession{Owner: "worker", Agent: "lane", Host: "node"}).Key(): {Agent: "lane", Host: "node", Issues: []int64{1}}}
+	rows := map[string]model.OnlineAgent{(model.IssueSession{Owner: "worker", Agent: "lane", Host: "display-host"}).AgentKey(): {Agent: "lane", Host: "display-host", Issues: []int64{1}}}
 	p.ObserveAgents(a, now, rows)
 	raw, err := json.Marshal(rows)
 	if err != nil {

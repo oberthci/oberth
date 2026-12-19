@@ -31,7 +31,7 @@ func IssueActivityText(text string) string {
 	return string(runes)
 }
 
-// AgentsOnline counts distinct live claims by identity and agent label (and host).
+// AgentsOnline counts distinct live claims by identity and agent label.
 // Recent traffic is reported separately as activity.
 type AgentsOnline struct {
 	Rows     []OnlineAgent  `json:"rows,omitempty"`

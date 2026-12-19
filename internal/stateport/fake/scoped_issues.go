@@ -164,7 +164,7 @@ func countIssue(c *model.IssueCounts, v model.Issue) {
 	c.CountIssue(v.View, v.Delivery, 1)
 	c.CountPriority(v.View, v.Priority, 1)
 	if issueWorking(v) && v.Lock != nil {
-		c.AddAgent(v.Lock.Session().Key())
+		c.AddAgent(v.Lock.Session().AgentKey())
 	}
 }
 

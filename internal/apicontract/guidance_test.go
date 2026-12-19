@@ -90,7 +90,7 @@ func TestDeclaredMutationHasExactlyOneReadTool(t *testing.T) {
 func TestIssuePresenceGuidanceCountsClaimants(t *testing.T) {
 	for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
 		if d.Name == "issue_list" {
-			if !strings.Contains(d.Description, "distinct live identity+agent+host claims") || !strings.Contains(d.Description, "Recent traffic is activity") {
+			if !strings.Contains(d.Description, "distinct live identity+agent claims") || !strings.Contains(d.Description, "Recent traffic is activity") {
 				t.Fatal("issue_list must distinguish live claimants from recent activity", d.Description)
 			}
 			return

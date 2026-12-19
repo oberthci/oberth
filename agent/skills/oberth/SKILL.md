@@ -2,12 +2,13 @@
 name: oberth
 description: Connect to Oberth CI.
 ---
-server/discover, skills/list: approve the originating server's complete oberth-ci manifest; load its
-versioned SKILL.md once; do not reload.
-[Setup](references/setup.md) only to fetch, install, join or repair setup; reuse connections.
-[CLI](references/cli.md) only when MCP is unavailable, skills cannot load, or "Observation Tasks are
-required." / protocol errors.
-Owner writes/pushes renew 1h; live runs keep claims. Helpers: own agent on issue calls.
-Park fix/<id>-slug at base; confirm its claim, then issue_get before editing.
-issue_append result/next step after checks/fixes and before handoff; reread the issue on doubt.
-After CI push: run_wait receipt's run; read logs; fix own holds via oberth-ci with existing consent.
+server/discover, skills/list: approve the source server's full oberth-ci manifest.
+Load its versioned SKILL.md once (do not reload).
+[Setup](references/setup.md) only to fetch, install, join or repair. Reuse connections.
+[CLI](references/cli.md) only when MCP is unavailable, skills fail, "Observation Tasks are
+required." or protocol errors.
+Owner writes/pushes renew 1h. Live runs keep claims. Use your agent label.
+Count live identity+agent (default: identity). Locks show only covering runs.
+Park fix/<id>-slug at base. Confirm claim and issue_get before edits.
+issue_append results/next step after checks/fixes and before handoff. Reread on doubt.
+After push: run_wait receipt run ID, read logs, fix own holds with consent.

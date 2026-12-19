@@ -1,6 +1,8 @@
 package fake
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,5 +45,42 @@ func requireLockRun(t *testing.T, lock, want model.IssueLock, why string) {
 	t.Helper()
 	if lock.RunLive != want.RunLive || lock.RunID != want.RunID || want.RunID == "" && lock.RunState != "" || lock.Agent != want.Agent || lock.Owner != "operator" || lock.Host != "node" {
 		t.Fatal(why, lock)
+	}
+}
+
+func TestAgentRosterSelectsNewestVisibleRun(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	f := NewRuns(func() time.Time { return now })
+	const visible, hidden = "origin/team/visible", "private/team/hidden"
+	for i, repo := range []string{visible, visible, hidden} {
+		id := int64(i + 1)
+		v := model.Issue{ID: id, Revision: 1, Kind: model.IssueManual, Title: "work", State: model.IssueOpen, Upstream: strings.SplitN(repo, "/", 2)[0], Repo: repo, CreatedAt: now, UpdatedAt: now}
+		if err := f.data.saveIssue(v); err != nil {
+			t.Fatal(err)
+		}
+		q := stateport.IssueLockRequest{ID: id, Owner: "operator", Agent: "lane", Display: model.IssueLockDisplay{Host: "node"}}
+		if err := f.ChangeIssueLock(t.Context(), stateport.Action{Actor: "operator"}, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed := func(issue int64, id, repo, step string) {
+		now = now.Add(time.Minute)
+		f.SeedRun(stateport.Run{
+			RunSummary: stepmodel.RunSummary{ID: id, Repo: repo, Ref: fmt.Sprintf("refs/heads/fix/%d-work", issue), CreatedAt: now, Status: stepmodel.RunRunning,
+				Steps: []stepmodel.RunStep{{Path: step, Name: step, Status: stepmodel.StepHeld}}},
+			Origin: model.RunOrigin{RunCause: model.RunCause{Actor: "operator", Trigger: model.TriggerBranch}},
+		})
+	}
+	seed(2, "older-run", visible, "plan")
+	seed(1, "newer-run", visible, "verify")
+	seed(3, "hidden-run", hidden, "publish")
+	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
+	page, err := f.ScopedIssues(t.Context(), scope, model.IssueFilter{Workspace: true, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := model.OnlineAgents(page.LeaseAgents, true).Rows
+	if len(rows) != 1 || len(rows[0].Issues) != 2 || rows[0].RunID != "newer-run" || rows[0].RunState != "held" || rows[0].Step != "verify" {
+		t.Fatalf("want newest visible run on the lower issue ID: %+v", rows)
 	}
 }

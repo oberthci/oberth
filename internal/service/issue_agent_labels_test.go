@@ -3,8 +3,10 @@ package service_test
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 )
 
 // Two helpers of one identity share one MCP connection and name their own
@@ -39,4 +41,64 @@ func helperLabelPage(t *testing.T) apicontract.IssuePage {
 		t.Fatal(err)
 	}
 	return page
+}
+
+func TestIssueAgentAcrossHosts(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		for _, label := range []string{"helper-a", ""} {
+			p := issueUpstreamPeople(t, real)
+			c := workerCaller()
+			c.PassiveRead = true
+			for i, host := range []string{"node-a", "node-b"} {
+				issue := createTask(t, p, "origin", "Work on "+host)
+				vendor := []string{"chatgpt", "claude"}[i]
+				leaseClaim(t, p, c, apicontract.IssueLockArgs{ID: issue.ID, Agent: label, Host: host, Vendor: vendor})
+			}
+			call, err := p.f.s.PrepareIssueList(t.Context(), c, apicontract.IssueListArgs{Workspace: true})
+			page, err := execute(t.Context(), call, err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := page.Agents
+			if a == nil || a.Count != 1 || a.ByVendor["claude"] != 1 || len(a.Rows) != 1 || page.Workspace.Counts.Agents != 1 || page.Workspace.Unassigned.Agents != 1 {
+				t.Fatalf("store=%t agent=%q: expected one agent in list and workspace, got %+v and %+v", real, label, a, page.Workspace)
+			}
+			want := label
+			if want == "" {
+				want = c.Actor.Identity
+			}
+			if row := a.Rows[0]; row.Agent != want || row.Host != "node-b" || row.Vendor != "claude" || len(row.Issues) != 2 {
+				t.Fatalf("store=%t agent=%q: wrong display claim: %+v", real, label, row)
+			}
+		}
+	}
+}
+
+func TestIssueAppendUsesOnlyExplicitNoteHost(t *testing.T) {
+	p := people(t)
+	m := newLeaseMCP(t, p)
+	for _, tc := range []struct{ agent, host, holderHost, header string }{
+		{"helper-a", "", "node", "[helper-a · unverified]"},
+		{"helper-a", "", "", "[helper-a · unverified]"},
+		{"helper-a", "node-a", "node-a", "[helper-a@node-a · unverified]"},
+		{"", "", "node", "[worker]"},
+	} {
+		task := createTask(t, p, "origin", "Start")
+		var claim model.IssueLock
+		if err := json.Unmarshal(m.call("issue_lock", apicontract.IssueLockArgs{ID: task.ID, Agent: tc.agent, Host: tc.holderHost}), &claim); err != nil {
+			t.Fatal(err)
+		}
+		p.f.offset.Add(int64(time.Minute))
+		raw := m.call("issue_append", apicontract.IssueAppendArgs{ID: task.ID, Agent: tc.agent, Host: tc.host, Text: "A note"})
+		var result apicontract.IssueResult
+		if err := json.Unmarshal(raw, &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.Issue == nil || result.Issue.Body != "Start\n\n"+tc.header+"\nA note" {
+			t.Fatalf("note got the wrong header: %s", raw)
+		}
+		if result.Issue.Lock == nil || result.Issue.Lock.Host != tc.holderHost || !result.Issue.Lock.ExpiresAt.Equal(claim.ExpiresAt.Add(time.Minute)) {
+			t.Fatalf("append did not renew the holder's lease: %s", raw)
+		}
+	}
 }

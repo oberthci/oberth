@@ -96,7 +96,7 @@ func issueCASAndLock(t *testing.T, p *peopleFixture) {
 	}
 	appendCall, e := p.f.s.PrepareIssueAppend(ctx, workerCaller(), apicontract.IssueAppendArgs{ID: v.ID, Text: " + note"})
 	changed, e := execute(ctx, appendCall, e)
-	if e != nil || changed.Issue.Body != "original\n\n[worker@]\n + note" || changed.AppendedBytes != 7 {
+	if e != nil || changed.Issue.Body != "original\n\n[worker]\n + note" || changed.AppendedBytes != 7 {
 		t.Fatal(changed, e)
 	}
 	update, e = p.f.s.PrepareIssueUpdate(ctx, workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, ExpectedRevision: &v.Revision, Title: new("stale")})

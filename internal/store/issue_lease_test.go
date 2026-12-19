@@ -273,10 +273,11 @@ func TestIssueLeaseWorkspaceDistinctAgentsAndStaleDelay(t *testing.T) {
 	requireOK(t, err)
 	child, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueMilestone, Title: "child", Upstream: "origin", Milestones: []int64{root.ID}})
 	requireOK(t, err)
-	for _, parent := range []int64{root.ID, child.ID} {
+	for i, parent := range []int64{root.ID, child.ID} {
 		v := manualIssue(t, s)
-		a := stateport.Action{Actor: "operator", IssueSession: model.IssueSession{Agent: "lane", Host: "node"}}
-		requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor, Agent: "lane", Display: model.IssueLockDisplay{Host: "node"}}))
+		host := fmt.Sprintf("node-%d", i)
+		a := stateport.Action{Actor: "operator", IssueSession: model.IssueSession{Agent: "lane", Host: host}}
+		requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor, Agent: "lane", Display: model.IssueLockDisplay{Host: host}}))
 		_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Milestones: []int64{parent}, WorkStatus: new(model.IssueWorkStatus(""))})
 		requireOK(t, err)
 	}

@@ -35,7 +35,15 @@ func TestBridgeHelpersKeepTheirAgentLabels(t *testing.T) {
 	b := fake.Bindings()
 	b.IssueLock.Handler = apicontract.HandlerFunc[apicontract.IssueLockArgs, model.IssueLock](func(_ context.Context, c apicontract.Caller, q apicontract.IssueLockArgs) (apicontract.Call[model.IssueLock], error) {
 		return func(ctx context.Context) (model.IssueLock, error) {
-			return model.IssueLock{}, db.ChangeIssueLock(ctx, stateport.Action{Actor: c.Actor.Identity}, stateport.IssueLockRequest{ID: q.ID, Owner: c.Actor.Identity, Agent: q.Agent, Display: model.IssueLockDisplay{Host: q.Host, Vendor: q.Vendor}})
+			err := db.ChangeIssueLock(ctx, stateport.Action{Actor: c.Actor.Identity}, stateport.IssueLockRequest{ID: q.ID, Owner: c.Actor.Identity, Agent: q.Agent, Display: model.IssueLockDisplay{Host: q.Host, Vendor: q.Vendor}})
+			if err != nil {
+				return model.IssueLock{}, err
+			}
+			got, err := db.Issue(ctx, q.ID)
+			if err != nil {
+				return model.IssueLock{}, err
+			}
+			return *got.Lock, nil
 		}, nil
 	})
 	b.IssueUpdate.Handler = apicontract.HandlerFunc[apicontract.IssueUpdateArgs, apicontract.IssueResult](func(_ context.Context, c apicontract.Caller, q apicontract.IssueUpdateArgs) (apicontract.Call[apicontract.IssueResult], error) {
@@ -48,27 +56,29 @@ func TestBridgeHelpersKeepTheirAgentLabels(t *testing.T) {
 	a, _ := boundMCPApplication(t, b)
 	enc, dec := mcpPeer(t, a, []string{"mcp", "--profile", "pinned"})
 	serial := 0
-	call := func(tool string, args map[string]any) {
+	call := func(tool string, args map[string]any) json.RawMessage {
 		t.Helper()
 		serial++
 		reviewClaimOK(t, enc.Encode(modernMCPFrame(map[string]any{"jsonrpc": "2.0", "id": serial, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}})))
-		var reply struct {
-			Result struct {
-				IsError bool
-				Content json.RawMessage
-			}
-			Error json.RawMessage
-		}
+		var reply json.RawMessage
 		reviewClaimOK(t, dec.Decode(&reply))
-		if reply.Error != nil || reply.Result.IsError {
-			t.Fatalf("%s through the bridge failed: %s %s", tool, reply.Error, reply.Result.Content)
+		id, _ := json.Marshal(serial)
+		payload, refused, _, err := apicontract.ToolPayloadForID(reply, id)
+		if err != nil || refused {
+			t.Fatalf("%s through the bridge failed: %s (%v)", tool, reply, err)
 		}
+		return payload
 	}
 	for agent, v := range issues {
-		call("issue_lock", map[string]any{"id": v.ID, "agent": agent, "vendor": "claude"})
+		var got model.IssueLock
+		wire := call("issue_lock", map[string]any{"id": v.ID, "agent": agent, "host": "node-a", "vendor": "claude"})
+		reviewClaimOK(t, json.Unmarshal(wire, &got))
+		if got.Agent != agent || got.Owner != "operator" || got.Host != "node-a" {
+			t.Fatalf("bridge lock reply lost the supplied labels: %+v", got)
+		}
 	}
 	// A holder write names the same label; a lost label would refuse it as another holder's.
-	call("issue_update", map[string]any{"id": issues["helper-a"].ID, "agent": "helper-a", "work_status": ""})
+	call("issue_update", map[string]any{"id": issues["helper-a"].ID, "agent": "helper-a", "host": "node-a", "work_status": ""})
 	assertHelperClaims(t, db, issues)
 }
 
@@ -83,7 +93,7 @@ func assertHelperClaims(t *testing.T, db *store.Store, issues map[string]model.I
 	for agent, v := range issues {
 		got, err := db.Issue(t.Context(), v.ID)
 		reviewClaimOK(t, err)
-		if got.Lock == nil || got.Lock.Agent != agent || got.Lock.Owner != "operator" || got.Lock.Vendor != "claude" {
+		if got.Lock == nil || got.Lock.Agent != agent || got.Lock.Owner != "operator" || got.Lock.Vendor != "claude" || got.Lock.Host != "node-a" {
 			t.Fatalf("lock lost the given label: %+v", got.Lock)
 		}
 	}

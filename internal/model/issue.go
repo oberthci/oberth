@@ -118,8 +118,9 @@ func (v Issue) Clone() Issue {
 
 // IssueLock is an explicitly acquired coordination lock.
 type IssueLock struct {
-	RunStep     string     `json:"-"`
-	RunActivity time.Time  `json:"-"`
+	// AgentRun carries the newest visible run for the claimant session.
+	AgentRun *IssueLeaseRun `json:"-"`
+
 	Migrated    bool       `json:"migrated,omitempty"`
 	SessionRef  string     `json:"lease_session,omitempty" schema:"-"`
 	EndedAt     *time.Time `json:"ended_at,omitempty"`
@@ -187,5 +188,6 @@ func (l *IssueLock) Clone() *IssueLock {
 	out.Repos = slices.Clone(l.Repos)
 	out.Branches = slices.Clone(l.Branches)
 	out.EndedAt = copyPointer(l.EndedAt)
+	out.AgentRun = copyPointer(l.AgentRun)
 	return &out
 }

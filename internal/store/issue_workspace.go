@@ -87,7 +87,7 @@ func (l issueList) countWorkspaceFact(group *model.MilestoneProgress, f issueFac
 	group.Counts.CountIssue(view, f.observedStatus(), 1)
 	group.Counts.CountPriority(view, f.priority, 1)
 	if lock, ok := l.work[f.id]; ok && view == "working" && lock.Live(now) {
-		group.Counts.AddAgent(lock.Session().Key())
+		group.Counts.AddAgent(lock.Session().AgentKey())
 	}
 	at, err := f.closingTime()
 	group.ObserveClosedAt(at)

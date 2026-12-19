@@ -16,33 +16,48 @@ func (m *runMemory) withIssueWork(ctx context.Context, v model.Issue, scope stat
 		return v
 	}
 	observeIssueSession(ctx, v)
-	var newest int64
+	m.observeLeaseRuns(ctx, v, scope)
+	return finishIssueWork(v, now)
+}
+
+func (m *runMemory) observeLeaseRuns(ctx context.Context, v model.Issue, scope stateport.IssueScope) {
+	var covering *model.IssueLeaseRun
 	for _, member := range m.issues {
 		if member.Lock == nil || member.Lock.Session() != v.Lock.Session() {
 			continue
 		}
 		member = member.Clone()
 		observeIssueSession(ctx, member)
-		for _, run := range m.runs {
-			r := issueLeaseEvidence(run)
-			if !r.Keeps(member) {
-				continue
-			}
-			v.Lock.RunLive = true
-			// The session's run keeps this claim live; only a run covering this issue is shown on it.
-			code := model.Issue{Repo: r.Repo, Upstream: strings.SplitN(r.Repo, "/", 2)[0]}
-			if member.ID == v.ID && issueInScope(code, scope) && (v.Lock.RunID == "" || run.Sequence > newest) {
-				v.Lock.RunID = r.ID
-				v.Lock.RunState = r.State
-				v.Lock.RunStep, v.Lock.RunActivity = r.Step, r.ActivityAt
-				newest = run.Sequence
-			}
+		covering = m.observeMemberRuns(v, member, scope, covering)
+	}
+	if covering != nil {
+		v.Lock.RunID, v.Lock.RunState = covering.ID, covering.State
+	}
+}
+
+func (m *runMemory) observeMemberRuns(v, member model.Issue, scope stateport.IssueScope, covering *model.IssueLeaseRun) *model.IssueLeaseRun {
+	for _, run := range m.runs {
+		r := issueLeaseEvidence(run)
+		if !r.Keeps(member) {
+			continue
+		}
+		v.Lock.RunLive = true
+		code := model.Issue{Repo: r.Repo, Upstream: strings.SplitN(r.Repo, "/", 2)[0]}
+		if !issueInScope(code, scope) {
+			continue
+		}
+		if r.NewerThan(v.Lock.AgentRun) {
+			v.Lock.AgentRun = &r
+		}
+		if member.ID == v.ID && r.NewerThan(covering) {
+			covering = &r
 		}
 	}
-	return finishIssueWork(v, now)
+	return covering
 }
 func finishIssueWork(v model.Issue, now time.Time) model.Issue {
 	if v.Lock.EndedAt != nil {
+		v.Lock.AgentRun = nil
 		v.Lock.RunLive = false
 		v.Lock.RunID = ""
 		v.Lock.RunState = ""
@@ -68,7 +83,7 @@ func observeIssueSession(ctx context.Context, v model.Issue) {
 	}
 }
 func issueLeaseEvidence(run stateport.Run) model.IssueLeaseRun {
-	r := model.IssueLeaseRun{ID: run.ID, Repo: run.Repo, Ref: run.Ref, Actor: run.Origin.Actor, Trigger: string(run.Origin.Trigger), CreatedAt: run.CreatedAt, State: stateport.IssueLeaseRunState(run.Status, run.Steps, run.DisplayReason)}
+	r := model.IssueLeaseRun{ID: run.ID, Repo: run.Repo, Ref: run.Ref, Actor: run.Origin.Actor, Trigger: string(run.Origin.Trigger), CreatedAt: run.CreatedAt, Sequence: run.Sequence, State: stateport.IssueLeaseRunState(run.Status, run.Steps, run.DisplayReason)}
 	r.Step, r.ActivityAt = stateport.IssueLeaseRunActivity(run.Steps, r.CreatedAt, r.State)
 	return r
 }

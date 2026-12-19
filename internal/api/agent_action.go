@@ -114,7 +114,7 @@ func (v leaseConnection) rowKeys(through map[string][]string) []string {
 	if v.Ref != "" {
 		keys = through[v.Ref]
 	}
-	if key := v.Label.Key(); !slices.Contains(keys, key) {
+	if key := v.Label.AgentKey(); !slices.Contains(keys, key) {
 		keys = append(slices.Clip(keys), key)
 	}
 	return keys
