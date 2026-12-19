@@ -56,7 +56,7 @@ func TestAbandonStatsLoadAuditIdentity(t *testing.T) {
 	q.Cycle.Operation, q.Argv, q.TimeoutS = "abandon", nil, 0
 	for _, category := range []string{"logs", "infra"} {
 		q.Category = category
-		r = cycleWriteForTest(t, s, "agent", q)
+		cycleWriteForTest(t, s, "agent", q)
 	}
 	q.Cycle.Operation = "abandon_ack"
 	r = cycleWriteForTest(t, s, "agent", q)

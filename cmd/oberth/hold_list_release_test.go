@@ -198,7 +198,12 @@ func checkReleasedSiblingView(t *testing.T, raw []byte, live model.LiveHold) {
 		t.Error("visible header did not name live hold", shown)
 	}
 	checkHoldListReason(t, run.DisplayReason)
-	for _, step := range run.Steps {
+	checkReleasedSiblingSteps(t, run.Steps)
+}
+
+func checkReleasedSiblingSteps(t *testing.T, steps []stepmodel.RunStep) {
+	t.Helper()
+	for _, step := range steps {
 		if step.Path == "build" && step.AssistState != "released" {
 			t.Error("run view lost the release outcome", step)
 		}

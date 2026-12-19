@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"strings"
@@ -20,14 +21,8 @@ func (s *Service) watchHoldEnd(ctx context.Context, a actor.Actor, e model.Agent
 		s.projectHoldEnd(ctx, r, &end)
 	}
 	end.Step = admissioncontract.StepIdentifier(end.Step)
-	outcome := stepmodel.HoldEndOutcome(end.Outcome)
-	if outcome == "" {
-		outcome = "ended"
-	}
-	step := end.Step
-	if step == "" {
-		step = "unknown"
-	}
+	outcome := cmp.Or(stepmodel.HoldEndOutcome(end.Outcome), "ended")
+	step := cmp.Or(end.Step, "unknown")
 	line := "Run " + e.RunID + " step " + step + " hold " + outcome
 	if outcome == stepmodel.HoldReleased && end.Category != "" {
 		line += "; category " + watchIdentifier(end.Category)

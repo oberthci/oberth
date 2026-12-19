@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"strings"
@@ -33,16 +34,10 @@ func (s *Service) projectNativeEvents(ctx context.Context, a actor.Actor, page *
 			}
 			e.Data, _ = json.Marshal(end)
 		case model.EventRunUpdated:
-			e.Summary = nativeEventReason(e.Summary)
-			if e.Summary == "" {
-				e.Summary = "run updated"
-			}
+			e.Summary = cmp.Or(nativeEventReason(e.Summary), "run updated")
 			e.Data = nil
 		case model.EventRunFinished:
-			e.Summary = nativeEventReason(e.Summary)
-			if e.Summary == "" {
-				e.Summary = "run finished"
-			}
+			e.Summary = cmp.Or(nativeEventReason(e.Summary), "run finished")
 			e.Data = s.finishedEventData(ctx, a, *e)
 		case model.EventRunHeld:
 			e.Summary = reasonHeld
