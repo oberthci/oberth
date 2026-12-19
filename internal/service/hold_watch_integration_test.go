@@ -53,7 +53,7 @@ func checkHoldEndStandingLine(t *testing.T, outcome string) {
 			t.Fatalf("missing %q: summary=%q next=%q", word, e.Summary, eventTestText(e.NextCommand))
 		}
 	}
-	if len(e.Data) != 0 || !strings.Contains(eventTestText(e.NextCommand), "run_get") || strings.Contains(e.Summary, "source change") {
+	if string(e.Data) != `{"step":"build"}` || !strings.Contains(eventTestText(e.NextCommand), "run_get") || strings.Contains(e.Summary, "source change") {
 		t.Fatal("unsafe or incomplete watch projection", e)
 	}
 }
@@ -293,11 +293,11 @@ func assertStandingHoldData(t *testing.T, body []byte) {
 	if err := json.Unmarshal(tool.StructuredContent.Events[0].Data, &h); err != nil {
 		t.Fatal(err)
 	}
-	want, err := json.Marshal(model.HeldNotice{NodeID: h.NodeID, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, Actionable: h.Actionable, Reason: h.Reason})
+	want, err := json.Marshal(model.HeldNotice{Step: "build", NodeID: h.NodeID, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, Actionable: h.Actionable, Reason: h.Reason})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(tool.StructuredContent.Events) != 1 || !bytes.Equal(tool.StructuredContent.Events[0].Data, want) {
-		t.Fatal("standing read leaked fields outside the safe node/time projection", tool.StructuredContent)
+		t.Fatal("standing read leaked fields outside the safe step/node/time projection", tool.StructuredContent)
 	}
 }

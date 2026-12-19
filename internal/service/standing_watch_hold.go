@@ -6,23 +6,26 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 )
 
 // Keep the line bounded and use only fixed words and validated display IDs.
 // Free-form release reasons, participant notes and step names stay out of it.
-func (s *Service) watchHoldEnd(ctx context.Context, a actor.Actor, e model.AgentEvent) string {
+func (s *Service) watchHoldEnd(ctx context.Context, a actor.Actor, e model.AgentEvent) (string, json.RawMessage) {
 	var end model.HoldEnd
 	_ = json.Unmarshal(e.Data, &end)
-	if r, err := s.resolveRun(ctx, a, runQuery{ID: e.RunID}); err == nil && r.Repo == e.Repo {
-		end.Step = r.StepNames().StepSelector(end.Step)
-	}
+	end.Step = s.watchStep(ctx, a, e, end.Step)
 	outcome := "ended"
 	switch end.Outcome {
 	case "released", "resumed", "expired":
 		outcome = end.Outcome
 	}
-	line := "Run " + e.RunID + " step " + watchIdentifier(end.Step) + " hold " + outcome
+	step := end.Step
+	if step == "" {
+		step = "unknown"
+	}
+	line := "Run " + e.RunID + " step " + step + " hold " + outcome
 	if end.Outcome == "released" && end.Category != "" {
 		line += "; category " + watchIdentifier(end.Category)
 	}
@@ -38,18 +41,25 @@ func (s *Service) watchHoldEnd(ctx context.Context, a actor.Actor, e model.Agent
 	if len(labels) > 0 {
 		line += "; " + strings.Join(labels, ", ")
 	}
-	return line
+	var data json.RawMessage
+	if end.Step != "" {
+		data, _ = json.Marshal(map[string]string{"step": end.Step})
+	}
+	return line, data
+}
+
+func (s *Service) watchStep(ctx context.Context, a actor.Actor, e model.AgentEvent, step string) string {
+	if step == "" {
+		if r, err := s.resolveRun(ctx, a, runQuery{ID: e.RunID}); err == nil && r.Repo == e.Repo {
+			step = r.StepNames().StepSelector(step)
+		}
+	}
+	return admissioncontract.StepIdentifier(step)
 }
 
 func watchIdentifier(id string) string {
-	if id == "" || len(id) > 128 {
-		return "unknown"
+	if id = model.CIFactIdentifier(id, 128); id != "" {
+		return id
 	}
-	for _, c := range id {
-		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._-/:", c) {
-			continue
-		}
-		return "unknown"
-	}
-	return id
+	return "unknown"
 }

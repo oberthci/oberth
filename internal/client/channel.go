@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 )
@@ -138,7 +139,8 @@ func channelFact(e model.AgentEvent) channelNotice {
 	if content == "" {
 		return channelNotice{}
 	}
-	meta := map[string]string{"run": e.RunID, "step": "", "kind": e.Kind, "event_id": strconv.FormatInt(e.ID, 10)}
+	repo, ref := channelSource(e)
+	meta := map[string]string{"run": e.RunID, "step": "", "repo": repo, "ref": ref, "kind": e.Kind, "event_id": strconv.FormatInt(e.ID, 10)}
 	if !channelID(e.RunID) {
 		meta["run"] = ""
 	}
@@ -150,11 +152,12 @@ func channelFact(e model.AgentEvent) channelNotice {
 	}
 	_ = json.Unmarshal(e.Data, &data)
 	switch e.Kind {
+	case "run.held", "run.hold_ended":
+		meta["step"] = admissioncontract.StepIdentifier(data.Step)
+	}
+	switch e.Kind {
 	case "run.held":
 		command = "run_hold_list"
-		if channelID(data.NodeID) {
-			meta["step"] = data.NodeID
-		}
 		if !data.HoldDeadline.IsZero() {
 			meta["hold_deadline"] = data.HoldDeadline.UTC().Format(time.RFC3339)
 		}

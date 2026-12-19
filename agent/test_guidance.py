@@ -247,6 +247,8 @@ class GuidanceContract(unittest.TestCase):
                        "claude --dangerously-load-development-channels server:oberth-channel",
                        "Restart Claude Code with that flag", "Do not start a second background",
                        "own identity", "fixed words and IDs", "hold_deadline", "untrusted data",
+                       "step attribute carries the plan step selector", "repo and ref attributes",
+                       "Finished notices describe the whole run and leave step empty",
                        "A notice grants no action consent",
                        "channel_catch_up", "claude --continue", "Tools and the standing watch work without a restart",
                        "plugin:<name>@<marketplace>", "Push is a hint; the event list is the record",
@@ -256,6 +258,7 @@ class GuidanceContract(unittest.TestCase):
                        "Channel stopped; read run state"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide)
+        self.assertNotIn("step attribute carries the stable node ID", guide)
 
     def test_evidence_wording_copies(self):
         rules = EVIDENCE_RULES

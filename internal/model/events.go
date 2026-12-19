@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -35,4 +36,18 @@ func StandingWatchKinds() []string {
 // CIFactKinds selects the owned CI facts used by CLI, channel and event policy.
 func CIFactKinds() []string {
 	return slices.Insert(StandingWatchKinds(), 1, string(EventRunHoldEnded))
+}
+
+// CIFactIdentifier bounds display identifiers in CI fact text and metadata.
+func CIFactIdentifier(id string, maxBytes int) string {
+	if id == "" || len(id) > maxBytes {
+		return ""
+	}
+	for _, c := range id {
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._-/:[]", c) {
+			continue
+		}
+		return ""
+	}
+	return id
 }
