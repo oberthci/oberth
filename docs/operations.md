@@ -20,8 +20,8 @@ unique hex prefixes (8+ characters), or full scheduled IDs. Runs list trigger, s
 source, actor and assist use. Run messages, the wrench and step headers explain the assist outcome.
 Running and Fix-resume counts exclude recovered steps. Detail shows Pod, message and exit code.
 Reasons fit 40 characters, refusals 80 and remedies 120. Page incomplete logs. [Pending
-steps](pipelines.md#plans-and-budgets) follow dependency levels. Web rails and CLI/agent `┌│└`
-mark parallel group ends. Missing duration is unknown. `secret` marks credential intent.
+steps](pipelines.md#plans-and-budgets) follow dependency levels. The web rails and CLI/agent `┌│└`
+show parallel groups with visible ends. No duration means unknown. `secret` marks credential intent.
 `Earlier failure lines:` are ordered and deduped within 40 lines/4 KiB, counting omissions.
 Runs may be Argo-queued, waiting, running, passed, failed or cancelled. Holds show live containers.
 Backfill keeps history. Failed archives log and back off to an hour. Finish removes owned Pods after
