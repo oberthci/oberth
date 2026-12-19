@@ -59,3 +59,25 @@ func checkHeldOOMReason(t *testing.T, out argojob.Observation, want string) {
 		t.Fatal("held OOM changed the failure record", out.Failure)
 	}
 }
+
+// A later Pod update can arrive with a node snapshot that omits its outputs.
+// The earlier receipt still belongs to this attempt and this Pod.
+func TestHoldEndOOMUsesSavedReceipt(t *testing.T) {
+	in := heldOOMInput(t, 1)
+	terminated := in.Pods[0].Status.ContainerStatuses
+	in.Pods[0].Status.ContainerStatuses = nil
+	in.Workflow.Status.Phase = wf.WorkflowRunning
+	before := project(t, in)
+	if got := before.Steps[0].DisplayReason; got != "exited with code 1" {
+		t.Fatal("missing initial receipt", got)
+	}
+	in.Previous, in.PreviousNodes = before.Steps, before.Nodes
+	in.Pods[0].Status.ContainerStatuses = terminated
+	n := in.Workflow.Status.Nodes["held"]
+	n.Outputs = nil
+	in.Workflow.Status.Phase = wf.WorkflowFailed
+	in.Workflow.Status.Nodes[n.ID] = n
+	after := project(t, in)
+	checkHeldOOMReason(t, after, "exited with code 1")
+	assertSecondaryOOM(t, after.Steps[0].Diagnostic)
+}

@@ -56,15 +56,13 @@ func heldOriginalDiagnosis(d diagnosis, exit int) diagnosis {
 // container later ends OOMKilled: that kill came after the command exited, so it
 // stays failure evidence (the oom cause and the Pod fact), not the outcome. An
 // original exit of 137 is the command killed by that OOM, which stays the reason.
-func keepHeldCommandExit(step *stepmodel.RunStep) {
-	if step.DisplayReason != reasonOOM || !holdCommandFailure(*step) {
+func keepHeldCommandExit(step *stepmodel.RunStep, previous []stepmodel.RunStep) {
+	if step.DisplayReason != reasonOOM {
 		return
 	}
-	for _, fact := range step.Diagnostic.FailureFacts {
-		if fact.IsHoldEnding() && fact.UID == step.Diagnostic.NativeUID && fact.ExitCode != nil && *fact.ExitCode != 137 {
-			step.DisplayReason = heldOriginalDiagnosis(diagnosis{}, int(*fact.ExitCode)).reason
-			return
-		}
+	fact := heldCommandFact(*step, previous)
+	if fact != nil && fact.ExitCode != nil && *fact.ExitCode != 137 {
+		step.DisplayReason = heldOriginalDiagnosis(diagnosis{}, int(*fact.ExitCode)).reason
 	}
 }
 
