@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/oberthci/oberth/internal/model"
 )
@@ -134,19 +133,20 @@ func stripLegacyNoteHosts(body string, identities map[string]bool) (string, []in
 		}
 		// The fallback identity can itself contain an @. The host cannot.
 		at := strings.LastIndexByte(value, '@')
-		if at < 1 || !(model.IssueLockDisplay{Host: value[at+1:]}).Valid() {
+		if at < 1 {
 			continue
 		}
 		label := value[:at]
-		if !identities[label] && (strings.ContainsRune(label, '@') || !validLegacyNoteLabel(label)) {
+		// Only a registered identity can fall outside the agent label grammar.
+		session := model.IssueSession{Host: value[at+1:]}
+		if !identities[label] {
+			session.Agent = label
+		}
+		if !session.Valid() {
 			continue
 		}
 		lines[i] = "[" + label + "]"
 		changed = append(changed, i+1)
 	}
 	return strings.Join(lines, "\n"), changed
-}
-
-func validLegacyNoteLabel(label string) bool {
-	return len(label) <= 256 && strings.TrimSpace(label) == label && !strings.ContainsFunc(label, unicode.IsControl)
 }
