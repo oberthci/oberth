@@ -47,8 +47,8 @@ func TestResumeAdviceCurrentAvailability(t *testing.T) {
 				resumeObservation(t, &r, model.ResumeAvailability{UID: uid, Available: available, Until: until})
 			}
 			f.store.native.SeedRun(r)
-			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}})
-			want := plainRerunAdvice
+			seedLateFailureSteps(f, r)
+			want := fullPushAdvice
 			if scenario == "available" {
 				want = pushResumeAdvice
 			}
@@ -68,7 +68,7 @@ func TestResumeAdvicePushPermission(t *testing.T) {
 				r.Origin.AssistDefault, r.Origin.Actor = true, "other"
 			}
 			f.store.native.SeedRun(r)
-			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}})
+			seedLateFailureSteps(f, r)
 			if scenario == "archived" {
 				f.archiveRepository(t, r.Repo)
 			}
@@ -76,8 +76,11 @@ func TestResumeAdvicePushPermission(t *testing.T) {
 				f.store.PolicyError = fixtureProblem()
 			}
 			want := plainRerunAdvice
-			if scenario == "allowed" {
+			switch scenario {
+			case "allowed":
 				want = pushResumeAdvice
+			case "different owner":
+				want = fullPushAdvice
 			}
 			f.requireResumeAdvice(t, caller(), r, want)
 		})
@@ -90,11 +93,12 @@ func TestResumeAdviceLatestLookupOnce(t *testing.T) {
 	resumeObservation(t, &r, model.ResumeAvailability{UID: r.Origin.NativeUID(), Available: true, Until: at().Add(time.Hour)})
 	for i := 1; i <= 200; i++ {
 		r.Sequence = int64(i)
+		r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
 		if i > 1 {
 			r.ID = fmt.Sprintf("%032x", i)
 		}
 		f.store.native.SeedRun(r)
-		f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}})
+		seedLateFailureSteps(f, r)
 	}
 	before := f.store.Calls()
 	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: r.Repo, Ref: r.Ref, Limit: 200})
@@ -103,9 +107,6 @@ func TestResumeAdviceLatestLookupOnce(t *testing.T) {
 	}
 	for i, row := range page.Runs {
 		want := plainRerunAdvice
-		if i == 0 {
-			want = pushResumeAdvice
-		}
 		wantID := fmt.Sprintf("%032x", 200-i)
 		if i == 199 {
 			wantID = runID
@@ -206,7 +207,9 @@ func TestResumeAdviceExpiredHold(t *testing.T) {
 	}
 	nextSnapshot(&r)
 	r.Status, r.FinishedAt = stepmodel.RunFailed, new(at())
+	r.Origin.HoldExcluded = true
+	r.Origin.AssistanceExclusion.Reason = model.AssistanceHoldExpired
 	f.store.native.SeedRun(r)
 	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: h.Step, Status: stepmodel.StepFailed}})
-	f.requireResumeAdvice(t, caller(), r, plainRerunAdvice)
+	f.requireResumeAdvice(t, caller(), r, "Hold ended without a resume. Fix and push with -o oberth.run=1.")
 }

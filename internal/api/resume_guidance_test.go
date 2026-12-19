@@ -130,7 +130,7 @@ func TestResumeGuidanceFollowsEligibility(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := strings.Join(strings.Fields(string(raw)), " ")
-		phrases := []string{"server's resume advice", "otherwise", "oberth.run=1"}
+		phrases := []string{"server's resume advice", "Otherwise", "oberth.run=1"}
 		if strings.HasSuffix(path, "SKILL.md") {
 			phrases = []string{"Follow the server's next line", "only when the next line names run_resume or oberth.resume=1"}
 		}
@@ -149,7 +149,7 @@ func TestResumeGuidanceFollowsEligibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, phrase := range []string{"latest", "non-default", "available", "allowed", "unknown", "expired", "superseded", "run_resume"} {
+	for _, phrase := range []string{"latest", "non-default", "available", "allowed", "after the midpoint", "unstarted steps", "full-run fallback", "run_resume"} {
 		if !strings.Contains(string(raw), phrase) {
 			t.Error("retry guidance omits", phrase)
 		}

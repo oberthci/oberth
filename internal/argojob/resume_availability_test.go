@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -83,8 +82,11 @@ func TestResumeAvailabilityDiscoveryAfterNativePatch(t *testing.T) {
 	compositionOK(t, err)
 	page, err := list(t.Context())
 	compositionOK(t, err)
-	if len(page.Runs) != 1 || !strings.Contains(detail.Advisory, "-o oberth.resume=1") || !strings.Contains(page.Runs[0].Advisory, "-o oberth.resume=1") {
-		t.Fatal("recreated service lost recovered advice", detail, page)
+	if detail.Advisory != "No hold recorded. Fix and push with -o oberth.run=1." {
+		t.Fatalf("recovered availability without passed work needs a full run, got %q", detail.Advisory)
+	}
+	if len(page.Runs) != 1 || page.Runs[0].Advisory != "No hold recorded. Rerun for a full unassisted run." {
+		t.Fatal("list must use full-run advice without step timing", page)
 	}
 	assertResumeFactRetained(t, db, got)
 }

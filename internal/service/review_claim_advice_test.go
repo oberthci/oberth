@@ -30,15 +30,17 @@ func checkReviewClaimRunAction(t *testing.T, mode string) {
 		return nextTestText(v.Next)
 	}
 	original := read()
+	originalViews := readNextViews(t, p.f, r)
 	if original == "" {
 		t.Fatal("fixture has no run action")
 	}
 	for _, elapsed := range []time.Duration{45 * time.Minute, time.Hour} {
 		p.f.offset.Store(int64(elapsed))
 		got := read()
-		for _, view := range readNextViews(t, p.f, r) {
-			if nextTestText(view.Next) != original {
-				t.Errorf("%s: reader action %q replaced by %q", elapsed, original, nextTestText(view.Next))
+		for i, view := range readNextViews(t, p.f, r) {
+			want := nextTestText(originalViews[i].Next)
+			if nextTestText(view.Next) != want {
+				t.Errorf("%s: reader action %q replaced by %q", elapsed, want, nextTestText(view.Next))
 			}
 		}
 		if !strings.Contains(got, original) {

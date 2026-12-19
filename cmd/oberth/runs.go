@@ -66,7 +66,7 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	if err := renderRunFacts(out, run, detail); err != nil {
 		return err
 	}
-	if advisory := publicText(run["advisory"]); advisory != "" {
+	if advisory := publicText(run["advisory"]); advisory != "" && run["status"] != "failed" {
 		if err := writeWrapped(out, advisory); err != nil {
 			return err
 		}
@@ -93,6 +93,9 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 func renderRunHeading(out io.Writer, run map[string]any) error {
 	if err := writeWrapped(out, "Run "+publicText(run["id"])+"  "+publicText(run["status"])); err != nil {
 		return err
+	}
+	if advisory := publicText(run["advisory"]); run["status"] == "failed" && advisory != "" {
+		return writeWrapped(out, "next: "+advisory)
 	}
 	return renderNext(out, nextStepText(run["next"]))
 }

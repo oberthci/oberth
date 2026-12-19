@@ -70,3 +70,30 @@ func TestSavedPatchWebOfferAndExpiryUseWholeServerLines(t *testing.T) {
 		}
 	}
 }
+
+func TestFailedRunAdviceWebHeaderKeepsWholeServerLine(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatal("browser script runtime unavailable")
+	}
+	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
+	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});
+ const params=v=>new URLSearchParams(v).toString();
+ const state=()=>null,refName=v=>v;
+ ` + source + `
+ runFacts=()=>null;
+ const run={id:'12345678',repo:'org/app',ref:'topic',status:'failed',display_reason:'test failed'};
+ for(const advisory of [
+  'No hold recorded. Fix and push with -o oberth.run=1.',
+  'Hold ended without a resume. Fix and push with -o oberth.run=1.',
+  'Assisted run failed. Fix and push with -o oberth.run=1.',
+  'No hold recorded. Fix and push with -o oberth.resume=1 to retry about 2 of 3 steps.'
+ ]) {
+  const advice=runHeader({...run,advisory},false).filter(node=>node.attrs?.['data-key']==='run-next');
+  if(advice.length!==1||advice[0].children.join('')!==advisory||runMessage({...run,advisory})!=='test failed')throw Error(advisory);
+  if(runHeader({...run,status:'running',advisory},false).some(node=>node.attrs?.['data-key']==='run-next'))throw Error('running advice');
+ }`
+	if data, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
+		t.Fatal(string(data), err)
+	}
+}

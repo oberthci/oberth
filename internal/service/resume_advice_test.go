@@ -7,23 +7,31 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
-	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-const plainRerunAdvice = "Rerun for a full unassisted run."
-const pushResumeAdvice = "Fix locally; push with -o oberth.resume=1 to try failed steps. Assisted; finish with a full unassisted run."
+const plainRerunAdvice = "No hold recorded. Rerun for a full unassisted run."
+const fullPushAdvice = "No hold recorded. Fix and push with -o oberth.run=1."
+const pushResumeAdvice = "No hold recorded. Fix and push with -o oberth.resume=1 to retry about 1 of 2 steps."
 
 func seedResumeAdvice(f *fixture) stateport.Run {
 	r := f.seed(stepmodel.RunFailed)
 	nextSnapshot(&r)
 	r.Sequence = 1
+	r.StartedAt, r.FinishedAt = new(at().Add(-10*time.Minute)), new(at())
 	r.Origin.ResumeAvailability = model.ResumeAvailability{UID: r.Origin.NativeUID(), Available: true, Until: at().Add(time.Hour)}
 	f.store.native.SeedRun(r)
-	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepPassed}, {Path: "test", Status: stepmodel.StepFailed}})
+	seedLateFailureSteps(f, r)
 	return r
+}
+
+func seedLateFailureSteps(f *fixture, r stateport.Run) {
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{
+		{Path: "build", Status: stepmodel.StepPassed, StartedAt: r.StartedAt, FinishedAt: new(at().Add(-2 * time.Minute))},
+		{Path: "test", Status: stepmodel.StepFailed, StartedAt: new(at().Add(-2 * time.Minute)), FinishedAt: r.FinishedAt},
+	})
 }
 
 func (f *fixture) requireResumeAdvice(t *testing.T, a actor.Actor, r stateport.Run, want string) {
@@ -33,6 +41,9 @@ func (f *fixture) requireResumeAdvice(t *testing.T, a actor.Actor, r stateport.R
 	if err != nil || len(page.Runs) != 1 || page.Runs[0].ID != r.ID {
 		t.Fatal(page, err)
 	}
+	if page.Runs[0].Advisory != failedListRerunAdvice(r) || page.Runs[0].Status != r.Status {
+		t.Fatalf("list advice=%q status=%s", page.Runs[0].Advisory, page.Runs[0].Status)
+	}
 	if f.store.Calls()["Steps"] != before["Steps"] {
 		t.Fatal("list loaded steps for advice")
 	}
@@ -41,14 +52,19 @@ func (f *fixture) requireResumeAdvice(t *testing.T, a actor.Actor, r stateport.R
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, record := range []apicontract.RunRecord{got, page.Runs[0]} {
-		if record.Advisory != want || len(record.Advisory) > 120 || record.Status != r.Status {
-			t.Errorf("advisory=%q status=%s; want %q status=%s", record.Advisory, record.Status, want, r.Status)
-		}
+	if got.Advisory != want || len(got.Advisory) > 120 || got.Status != r.Status {
+		t.Errorf("advisory=%q status=%s; want %q status=%s", got.Advisory, got.Status, want, r.Status)
 	}
 	if f.store.Calls()["AcceptBatch"] != 0 || len(f.store.native.Audits()) != 0 {
 		t.Fatal("advice started work")
 	}
+}
+
+func failedListRerunAdvice(r stateport.Run) string {
+	if r.Origin.HoldExcluded {
+		return "Hold ended without a resume. Rerun for a full unassisted run."
+	}
+	return plainRerunAdvice
 }
 
 func TestFailedRunResumeAdviceDefaultBranch(t *testing.T) {
@@ -65,7 +81,11 @@ func TestFailedRunResumeAdviceDefaultBranch(t *testing.T) {
 					f.store.native.SeedRun(r)
 					f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}})
 				}
-				f.requireResumeAdvice(t, a, r, plainRerunAdvice)
+				want := plainRerunAdvice
+				if a.Admin {
+					want = fullPushAdvice
+				}
+				f.requireResumeAdvice(t, a, r, want)
 			})
 		}
 	}
@@ -95,7 +115,7 @@ func TestFailedRunResumeAdviceLatestBranchRun(t *testing.T) {
 				t.Fatal("history retained stale resume advice", page, err)
 			}
 			got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
-			if err != nil || got.Advisory != plainRerunAdvice {
+			if err != nil || got.Advisory != fullPushAdvice {
 				t.Fatal("superseded run retained resume advice", got.Advisory, err)
 			}
 		})
@@ -135,7 +155,11 @@ func TestFailedRunResumeAdviceNeedsFailedStep(t *testing.T) {
 			}
 			f.store.native.SeedRun(r)
 			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}})
-			f.requireResumeAdvice(t, caller(), r, plainRerunAdvice)
+			want := fullPushAdvice
+			if change == "tag" || change == "default unavailable" {
+				want = plainRerunAdvice
+			}
+			f.requireResumeAdvice(t, caller(), r, want)
 		})
 	}
 }

@@ -63,8 +63,12 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 			f.store.native.SeedRun(r)
 			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepPassed}, {Path: "test", Name: "test", Status: stepmodel.StepFailed}})
 			before := f.store.Calls()
-			for _, v := range readNextViews(t, f, r) {
-				requireNextAdvice(t, v, tc.want)
+			for i, v := range readNextViews(t, f, r) {
+				want := tc.want
+				if i < 2 && (tc.name == "author" || tc.name == "unknown") {
+					want = "git push oberth HEAD -o oberth.run=1"
+				}
+				requireNextAdvice(t, v, want)
 			}
 			after := f.store.Calls()
 			for _, key := range []string{"Assist", "Accept", "Mutate", "Audit"} {
@@ -239,12 +243,13 @@ func TestRunNextResumeUsesFlagIndependentManualRoute(t *testing.T) {
 	spy := &resumeStarterSpy{Starter: f.c.Starter}
 	f.c.Starter = spy
 	f.restart(t)
-	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
-	if err != nil {
-		t.Fatal(err)
+	wait, err := f.s.Service.PrepareWait(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.WaitArgs{ID: r.ID})
+	got, err := execute(t.Context(), wait, err)
+	if err != nil || got.Run == nil {
+		t.Fatal("terminal wait", err)
 	}
-	if !strings.HasPrefix(nextTestText(got.Next), "git push oberth HEAD # run_resume "+r.ID) || strings.Contains(nextTestText(got.Next), "oberth.resume") {
-		t.Fatalf("unsupported push-option dependency: %q", nextTestText(got.Next))
+	if !strings.HasPrefix(nextTestText(got.Run.Next), "git push oberth HEAD # run_resume "+r.ID) || strings.Contains(nextTestText(got.Run.Next), "oberth.resume") {
+		t.Fatalf("unsupported push-option dependency: %q", nextTestText(got.Run.Next))
 	}
 	if spy.calls != 0 {
 		t.Fatal("advice started a retry")

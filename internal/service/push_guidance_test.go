@@ -55,7 +55,7 @@ func pushNextGuidance(t *testing.T, a actor.Actor) []pushGuidanceRow {
 		}
 		f.store.Actors[a.Fingerprint] = a
 		f.store.native.SeedRun(r)
-		f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepPassed}, {Path: "test", Status: stepmodel.StepFailed}})
+		seedLateFailureSteps(f, r)
 		got, err := f.s.RunGet(t.Context(), a, viewQuery{ID: r.ID})
 		if err != nil {
 			t.Fatal(tc.name, err)

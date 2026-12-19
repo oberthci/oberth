@@ -35,8 +35,12 @@ func TestUnavailableSavedPatchPreservesTerminalAdvice(t *testing.T) {
 				t.Fatal("expired patch advice must not read bytes")
 				return apicontract.RunPatch{}, nil
 			}
-			for _, v := range savedPatchViews(t, f, r, caller()) {
-				requireNextAdvice(t, v, want)
+			for i, v := range savedPatchViews(t, f, r, caller()) {
+				expected := want
+				if i < 2 && class == stepmodel.FailureAuthor {
+					expected = "oberth log " + r.ID
+				}
+				requireNextAdvice(t, v, expected)
 				requireSavedPatchReason(t, v.Detail, reason)
 			}
 		})

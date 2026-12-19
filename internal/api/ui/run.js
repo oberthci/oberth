@@ -20,12 +20,20 @@ function summaryLine(text, kind) {
  return text ? h("p", {class: "summary-line " + kind, "data-key": kind}, text) : null;
 }
 function runHeld(run) { return run.held && (run.display_reason === "held for a fix" || run.steps?.some(step => step.status === "held")); }
+function runNextLine(run) {
+ const next = run.next;
+ if (next?.name === "run_patch") return "oberth run patch " + next.arguments.id + (next.message ? " #commit; push -o oberth.run=1" : "");
+ if (next?.message?.startsWith("Saved patch ")) return next.message;
+ if (run.status !== "failed") return "";
+ if (next?.name === "run_get" && next.message === "newer run") return h("a", {href: "/runs/" + encodeURIComponent(next.arguments.id)}, "Open the newer run.");
+ return run.advisory;
+}
 function runHeader(run, actions) {
  return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repos: run.repo})}, run.repo.split("/").at(-1))),
   h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repos: run.repo, ref: run.ref})}, refName(run.ref)), (runHeld(run) ? h("span", {class: "state held", title: "held for a fix"}, "held for a fix") : state(run.status, run.display_reason)), actions),
   runFacts(run),
   runNotice(run),
-  summaryLine(run.next?.name === "run_patch" ? "oberth run patch " + run.next.arguments.id + (run.next.message ? " #commit; push -o oberth.run=1" : "") : run.next?.message?.startsWith("Saved patch ") ? run.next.message : "", "run-next")].filter(Boolean);
+  summaryLine(runNextLine(run), "run-next")].filter(Boolean);
 }
 function runNotice(run) {
  if (run.status === "passed" && runAssistanceExcluded(run)) return summaryLine("Cannot promote: needs an unassisted pass", "run-notice");

@@ -13,7 +13,7 @@ export async function runReasons(client) {
    const run=await response.json();run.status=reasonScene==='failed'?'failed':'running';run.held=reasonScene==='held';run.assist_requested=false;
    run.display_reason=reasonScene==='failed'?'test failed: exit 2':reasonScene==='held'?'held for a fix':'waiting for an available build node soon';
    run.next={name:'run_logs',arguments:{id:run.id},message:'Read the complete step output and check the authored command before trying this run again.'};
-   run.advisory='Fix locally; push with -o oberth.resume=1 to try failed steps. Assisted; finish with a full unassisted run.';
+   run.advisory='No hold recorded. Fix and push with -o oberth.resume=1 to retry about 2 of 3 steps.';
    run.findings=[{advisory:true,path:'.oberth/build.yaml',reason:'CPU request exceeds typical use',remedy:'Check the measured use, then adjust the authored request.'}];
    run.assistance_header={reason:'hold state unknown',step:'test'};
    if(reasonScene==='stopped'){run.status='cancelled';run.failed=1;run.display_reason='run cancelled';run.detail='Cancelled by coordinator-with-a-name-of-35-letters.\\nPush a new commit or request a rerun to run again.';run.steps.forEach((step,i)=>{step.status=i?'skipped':'failed';step.display_reason=i?'':'stopped';step.detail='';});}
@@ -38,6 +38,7 @@ export async function runReasons(client) {
     })};
    })()`);
    check(!metrics.overflow&&!metrics.popups&&metrics.messages.length>0&&metrics.messages.every(message=>message.whole&&!message.ellipsis),'run reason is cut or hidden behind a popover '+JSON.stringify({width,theme,scene,metrics}));
+   check(await client.evaluate(`document.querySelector('.run-next')?.textContent||''`) === (scene==='failed'?'No hold recorded. Fix and push with -o oberth.resume=1 to retry about 2 of 3 steps.':''),'failed-run advice must appear once in the header');
    check(!await client.evaluate(`!!document.querySelector('.run-notice')`),'run header repeats the step diagnosis');
    check(!metrics.messages.some(message=>message.text.includes('CPU request exceeds typical use')),'CPU advice remains on run page '+JSON.stringify(metrics));
    results.push({width,theme,scene,...metrics});

@@ -52,8 +52,16 @@ func TestPushResumeSelectsLatestInRepositoryAndBranch(t *testing.T) {
 				if d.Resume == nil || d.Resume.ID != "latest" || d.ResumeReason != "" {
 					t.Fatal("wrong predecessor", d)
 				}
-			} else if d.Resume != nil || d.ResumeReason != "no failed latest run; full run" {
-				t.Fatal("resumed stale failure", d)
+			} else {
+				want := map[stepmodel.RunStatus]string{
+					stepmodel.RunPassed:    "no failed latest run; full run",
+					stepmodel.RunRunning:   "latest run still running; full run",
+					stepmodel.RunQueued:    "latest run still queued; full run",
+					stepmodel.RunCancelled: "latest run cancelled; full run",
+				}[newestStatus]
+				if d.Resume != nil || d.ResumeReason != want {
+					t.Fatalf("resume=%v receipt reason=%q, want %q", d.Resume != nil, d.ResumeReason, want)
+				}
 			}
 		})
 	}
@@ -118,7 +126,7 @@ func TestFailedBranchViewAdvisesOnePushWithoutEffects(t *testing.T) {
 	f := setup(t)
 	r := seedResumeAdvice(f)
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
-	if err != nil || !strings.Contains(got.Advisory, "-o oberth.resume=1") || !strings.Contains(got.Advisory, "full unassisted run") || len(got.Advisory) > 120 {
+	if err != nil || got.Advisory != pushResumeAdvice || len(got.Advisory) > 120 {
 		t.Fatal(got, err)
 	}
 	if f.store.Calls()["AcceptBatch"] != 0 || len(f.store.native.Audits()) != 0 {

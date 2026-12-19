@@ -146,15 +146,10 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 		return omittedReleasedHold(h) || !holdSummaryBinding(r.ID, r.Steps, h)
 	}), RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: advisoryFindings(r.Findings)}
 	if r.Status == stepmodel.RunFailed {
-		record.Advisory = "Rerun for a full unassisted run."
-		if a.PushOnly() {
-			record.Advisory = "Ask an operator to rerun."
-		}
-		if s.pushResumeAdvice(ctx, a, r) {
-			record.Advisory = "Fix locally; push with -o oberth.resume=1 to try failed steps. Assisted; finish with a full unassisted run."
-			if a.PushOnly() {
-				record.Advisory = "Fix/commit; git push oberth HEAD -o oberth.resume=1. Assisted; finish with a full unassisted run."
-			}
+		if options.detail {
+			record.Advisory = s.failedRunAdvice(ctx, a, r, &record)
+		} else {
+			record.Advisory = failedRerunAdvice(a, r.Origin)
 		}
 	}
 	if options.detail && r.Origin.HasAssistance() {

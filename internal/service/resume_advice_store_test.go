@@ -21,7 +21,8 @@ func TestFailedRunResumeAdviceRealStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	bindDeadlineRun(t, db, r)
-	if err = db.SaveProgress(t.Context(), runID, stateport.Progress{Steps: []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepFailed}}}); err != nil {
+	steps := []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepFailed, StartedAt: new(at().Add(-time.Minute)), FinishedAt: new(at())}}
+	if err = db.SaveProgress(t.Context(), runID, stateport.Progress{Steps: steps}); err != nil {
 		t.Fatal(err)
 	}
 	if err = f.s.Finished(t.Context(), service.FinishedRun{RunID: runID, Status: stepmodel.RunFailed}); err != nil {
@@ -31,25 +32,24 @@ func TestFailedRunResumeAdviceRealStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireStoredResumeAdvice(t, f, plainRerunAdvice)
+	requireStoredResumeAdvice(t, f)
 	fact := model.ResumeAvailability{UID: r.Origin.NativeUID(), Available: true, Until: at().Add(time.Hour)}
 	if err = db.SaveProgress(t.Context(), runID, stateport.Progress{Resume: &fact}); err != nil {
 		t.Fatal(err)
 	}
 	f.restart(t)
-	requireStoredResumeAdvice(t, f, pushResumeAdvice)
+	requireStoredResumeAdvice(t, f)
 	fact.Until = at().Add(-time.Hour)
 	if err = db.SaveProgress(t.Context(), runID, stateport.Progress{Resume: &fact}); err != nil {
 		t.Fatal(err)
 	}
 	f.restart(t)
-	requireStoredResumeAdvice(t, f, plainRerunAdvice)
+	requireStoredResumeAdvice(t, f)
 	fact.Until = at().Add(time.Hour)
 	if err = db.SaveProgress(t.Context(), runID, stateport.Progress{Resume: &fact}); err != nil {
 		t.Fatal(err)
 	}
 	for _, superseded := range []bool{false, true} {
-		want := pushResumeAdvice
 		if superseded {
 			b := batch(t)
 			b.ReceiveID, b.Runs[0].Request.ReceiveID = "successor", "successor"
@@ -59,13 +59,12 @@ func TestFailedRunResumeAdviceRealStore(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.restart(t)
-			want = plainRerunAdvice
 		}
-		requireStoredResumeAdvice(t, f, want)
+		requireStoredResumeAdvice(t, f)
 	}
 }
 
-func requireStoredResumeAdvice(t *testing.T, f *fixture, want string) {
+func requireStoredResumeAdvice(t *testing.T, f *fixture) {
 	t.Helper()
 	// A failed-only list excludes the queued successor, but advice still
 	// considers that newer run. The durable summary supplies failed counts.
@@ -77,7 +76,11 @@ func requireStoredResumeAdvice(t *testing.T, f *fixture, want string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, record := range []apicontract.RunRecord{got, page.Runs[0]} {
+	for i, record := range []apicontract.RunRecord{got, page.Runs[0]} {
+		expected := "Hold outcome unavailable. Fix and push with -o oberth.run=1."
+		if i == 1 {
+			expected = "Hold outcome unavailable. Rerun for a full unassisted run."
+		}
 		wire, err := json.Marshal(record)
 		if err != nil {
 			t.Fatal(err)
@@ -86,8 +89,8 @@ func requireStoredResumeAdvice(t *testing.T, f *fixture, want string) {
 			t.Fatal("private observation leaked", string(wire))
 		}
 		var reply apicontract.RunRecord
-		if err = json.Unmarshal(wire, &reply); err != nil || reply.Advisory != want || reply.Status != stepmodel.RunFailed || reply.Failed != 1 {
-			t.Fatalf("reply=%s want=%q err=%v", wire, want, err)
+		if err = json.Unmarshal(wire, &reply); err != nil || reply.Advisory != expected || reply.Status != stepmodel.RunFailed || reply.Failed != 1 {
+			t.Fatalf("reply=%s want=%q err=%v", wire, expected, err)
 		}
 	}
 }
