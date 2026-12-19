@@ -62,6 +62,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 		text += fmt.Sprintf("Per-run evidence cap: %d rows per kind.\n", stats.RowCap)
 		text += "Execs and live resumes count audited dispatch intents; terminal resumes count accepted continuations.\n"
 		text += "Holds offered count recorded openings and cycles, including holds never picked up.\n"
+		text += "Agent rows: holds acted on counts holds that agent claimed, exec'd or resumed, not pickups.\n"
 		text += "Unrecorded hold reasons describe saved evidence; missing records do not prove a refused offer.\n"
 		text += "Action repeats within 60 s per hold, actor and reason count once; reported blocks count once per hold.\n"
 		text += "Pickup-to-resume measures recorded cycle opening to resume intent.\n"
@@ -80,7 +81,7 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	s += fmt.Sprintf("Holds with an exec, patch or resume: %d\nHolds only opened: %d\n", c.HoldsWithExecPatchOrResume, c.HoldsOnlyOpened)
 	s += fmt.Sprintf("Holds resumed: %d\nHolds passed: %d\n", c.HoldsResumed, c.HoldsPassed)
 	for _, a := range c.Agents {
-		s += fmt.Sprintf("  Agent %s: opened %d, resumed %d, passed %d\n", holdStatsAgent(a), a.Opened, a.Resumed, a.Passed)
+		s += fmt.Sprintf("  Agent %s: holds acted on %d, resumed %d, passed %d\n", holdStatsAgent(a), a.Opened, a.Resumed, a.Passed)
 	}
 	s += fmt.Sprintf("Minutes not repeated: %s (upper bound; each resumed run needs a clean run; %d passed steps; %d unknown)\n", statsMinutes(c.MinutesNotRepeated), c.MinutesNotRepeatedSamples, c.MinutesNotRepeatedUnknown)
 	s += fmt.Sprintf("Hold claims: %d\nHolds ended past estimate: %d\n", c.HoldClaims, c.HoldsEndedOverExpected)
