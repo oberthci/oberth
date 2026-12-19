@@ -6,14 +6,14 @@ type IssueAppendArgs struct {
 
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
 	Text   string `json:"text,omitempty" desc:"Text for the session append." required:"true" sensitive:"false" position:"0"`
-	Reason string `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
+	Reason string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
 type IssueCloseArgs struct {
 	Agent  string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
 	Host   string `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	Reason string `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
+	Reason string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
 type IssueCreateArgs struct {
@@ -29,14 +29,14 @@ type IssueCreateArgs struct {
 	ShortTitle string  `json:"short_title,omitempty" desc:"One line; max 60; blank clears." sensitive:"false" position:"0"`
 	Title      string  `json:"title,omitempty" desc:"Issue title for allowed callers." required:"true" sensitive:"false" position:"1"`
 	Upstream   string  `json:"upstream,omitempty" desc:"Upstream that owns this issue." sensitive:"false" position:"0"`
-	Reason     string  `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
+	Reason     string  `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
 type IssueDeleteArgs struct {
 	Agent  string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
 	Host   string `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	Reason string `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
+	Reason string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
 type IssueGetArgs struct {
@@ -89,7 +89,7 @@ type IssueLockArgs struct {
 
 type IssueReopenArgs struct {
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	Reason string `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
+	Reason string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
 type IssueUpdateArgs struct {

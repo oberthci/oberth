@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,15 +76,13 @@ func assertFixResumeAgents(t *testing.T, f *fixture, db *store.Store) {
 func TestFixResumeAgentLabelIsBoundedOnEveryHoldAction(t *testing.T) {
 	f := heldFixture(t)
 	const agent = "not a label"
-	_, err := f.s.PrepareRunHoldClaim(t.Context(), workerCaller(), apicontract.RunHoldClaimArgs{Agent: agent, ID: runID, Step: "build", HoldGeneration: 1})
-	if err == nil {
-		t.Fatal("claim accepted an invalid agent label")
-	}
-	if _, err = f.s.PrepareRunHoldExec(t.Context(), workerCaller(), apicontract.RunHoldExecArgs{Agent: agent, ID: runID, Argv: []string{"true"}}); err == nil {
-		t.Fatal("exec accepted an invalid agent label")
-	}
-	if _, err = f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{Agent: agent, ID: runID}); err == nil {
-		t.Fatal("resume accepted an invalid agent label")
+	_, claim := f.s.PrepareRunHoldClaim(t.Context(), workerCaller(), apicontract.RunHoldClaimArgs{Agent: agent, ID: runID, Step: "build", HoldGeneration: 1})
+	_, exec := f.s.PrepareRunHoldExec(t.Context(), workerCaller(), apicontract.RunHoldExecArgs{Agent: agent, ID: runID, Argv: []string{"true"}})
+	_, resume := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{Agent: agent, ID: runID})
+	for action, err := range map[string]error{"claim": claim, "exec": exec, "resume": resume} {
+		if err == nil || !strings.Contains(err.Error(), "Invalid field: agent.") {
+			t.Fatalf("%s: %v; want the refusal to name the field agent", action, err)
+		}
 	}
 }
 

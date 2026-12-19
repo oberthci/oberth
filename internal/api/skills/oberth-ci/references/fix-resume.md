@@ -30,6 +30,8 @@ zero never resumes original command or proves a fix. Lost replies/exits unknown.
 Never replay an exec if uncertain. Resolve uncertain resume by exact generation/operation receipt.
 Helper deadlines bound only waits; native results decide.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
+Add your agent to it and to each offered call, such as the step-only resume
+a from_step refusal offers.
 After reruns read a fresh hold list; match pod_uid/hold_generation. On rehold,
 inspect/fix/resume. Never commit or push between live fixes. Add `"from_step":"gen"` for an
 armed upstream plan path. Rerun it and dependants in fresh Pods with the combined patch;

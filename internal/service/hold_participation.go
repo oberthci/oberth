@@ -23,8 +23,8 @@ func holdAgentCaller(c apicontract.Caller, agent string) (apicontract.Caller, er
 	if agent == "" {
 		return c, nil
 	}
-	if err := issueSessionError(agent, ""); err != nil {
-		return c, err
+	if !(model.IssueSession{Agent: agent}).Valid() {
+		return c, bad("agent")
 	}
 	c.Agent = agent
 	return c, nil

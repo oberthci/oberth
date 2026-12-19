@@ -104,7 +104,7 @@ func (s *Service) cycleRecords(ctx context.Context, r stateport.Run, records []m
 		if err != nil {
 			return nil, err
 		}
-		c.Cause = lastAnswerCause(c.Cause, record)
+		c.Cause = lastAnswerCause(c, record)
 
 		cycles = append(cycles, apicontract.AssistCycle{ResumedBy: record.ResumedBy, ResumedAt: record.ResumedAt, ExecCount: record.ExecCount, Refusals: record.Refusals, RefusalCount: record.RefusalCount, Sequence: c.Sequence, Step: r.StepNames().StepSelector(c.Step), Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})
 	}
@@ -112,14 +112,15 @@ func (s *Service) cycleRecords(ctx context.Context, r stateport.Run, records []m
 }
 
 // lastAnswerCause names a refusal only when it is the cycle's last answer: an
-// accepted resume after it answers the cycle with the resumed step's outcome.
-func lastAnswerCause(cause string, record model.HoldRecord) string {
-	if cause != "" || len(record.Refusals) == 0 {
-		return cause
+// accepted resume after it answers the cycle with the resumed step's outcome,
+// and a cycle that passed or failed after an accepted resume keeps its own cause.
+func lastAnswerCause(c model.AssistCycle, record model.HoldRecord) string {
+	if c.Cause != "" || len(record.Refusals) == 0 {
+		return c.Cause
 	}
 	last := record.Refusals[len(record.Refusals)-1]
-	if record.ResumedAt != nil && !last.At.After(*record.ResumedAt) {
-		return cause
+	if record.ResumedAt != nil && (!last.At.After(*record.ResumedAt) || c.Outcome == "passed" || c.Outcome == "failed") {
+		return c.Cause
 	}
 	return last.Reason
 }

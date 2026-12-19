@@ -61,6 +61,7 @@ a passed test alone is not delivery. object_sha accepted; commit_sha tested.
 
 ## Fix-resume
 Open in time with run_hold_claim; diagnose, patch, test there, then resume.
+Pass your label as agent on run_hold_claim, run_hold_exec and run_resume.
 Files from earlier steps can be fixed here.
 Unrelated flake: resume once unpatched; report its issue.
 Release superseded holds; they retain Pods and CPU.
