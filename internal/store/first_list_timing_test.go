@@ -12,7 +12,7 @@ import (
 )
 
 // Opt-in measurements exclude Open and never assert wall-clock windows on CI.
-// Each pair compares the first read after Open with the next read.
+// Compare the first read with a cached repeat and a read after a commit.
 func TestFirstListsAfterOpenTiming(t *testing.T) {
 	if os.Getenv("FIRSTLIST_TIMING") == "" {
 		t.Skip("opt-in first-read measurement")
@@ -73,7 +73,7 @@ func measureFirstList(t *testing.T, seed *Store, read func(*Store)) {
 	t.Helper()
 	path, options := seed.path, seed.options
 	requireOK(t, seed.Close())
-	var first, repeated []time.Duration
+	var first, repeated, afterWrite []time.Duration
 	for range 5 {
 		s, err := Open(t.Context(), path, options)
 		requireOK(t, err)
@@ -83,10 +83,18 @@ func measureFirstList(t *testing.T, seed *Store, read func(*Store)) {
 		start = time.Now()                       //nolint:forbidigo // Measure the immediate repeat for comparison.
 		read(s)
 		repeated = append(repeated, time.Since(start)) //nolint:forbidigo // Report the repeated read separately.
+		_, err = s.writer.ExecContext(t.Context(), `INSERT INTO authority_revision VALUES(1,1)
+ON CONFLICT(singleton) DO UPDATE SET revision=revision+1`)
+		requireOK(t, err)
+		start = time.Now() //nolint:forbidigo // Keep the write out of the measured read.
+		read(s)
+		afterWrite = append(afterWrite, time.Since(start)) //nolint:forbidigo // Read after invalidating the page cache.
 		requireOK(t, s.Close())
 	}
 	slices.Sort(first)
 	slices.Sort(repeated)
+	slices.Sort(afterWrite)
 	t.Logf("first read after Open: median=%s max=%s samples=%v", first[2], first[4], first)
 	t.Logf("repeated read: median=%s max=%s samples=%v", repeated[2], repeated[4], repeated)
+	t.Logf("read after write: median=%s max=%s samples=%v", afterWrite[2], afterWrite[4], afterWrite)
 }

@@ -3,6 +3,7 @@ package store
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -267,8 +268,8 @@ func TestRepositoryRunRowsKeepOriginalWork(t *testing.T) {
 }
 
 func TestFirstRunListPayloadWork(t *testing.T) {
-	// The codec puts the same export behind 41 bindings per run. Checking
-	// that record per binding takes more than 200,000 SQLite steps per page.
+	// The codec puts the same export behind 41 bindings in each run. Even one
+	// completeness check per run costs over 170,000 SQLite steps per page.
 	s, repos := sizedListCostFixture(t, 240)
 	path, options := s.path, s.options
 	requireOK(t, s.Close())
@@ -277,10 +278,48 @@ func TestFirstRunListPayloadWork(t *testing.T) {
 	t.Cleanup(func() { requireOK(t, s.Close()) })
 	f := stateport.RunFilter{Repositories: repos, Limit: 100}
 	page, args := runListSelection(f, 0)
-	rows, _, steps := holdSQLWork(t, s, runHistoryInputQuery(page), args)
+	query := runHistoryInputQuery(page)
+	rows, _, steps := holdSQLWork(t, s, query, args)
 	t.Logf("first page: rows=%d VM steps=%d", rows, steps)
-	const budget = 190000
+	const budget = 145000
 	if rows != f.Limit || steps > budget {
 		t.Fatalf("first page: rows=%d VM steps=%d, want %d rows within %d steps", rows, steps, f.Limit, budget)
+	}
+	// Count successful completeness seeks separately from the native work
+	// meter. The selected main export already proves that this digest exists.
+	observed := strings.Replace(query, "payloads.digest=refs.digest", "payloads.digest=refs.digest AND oberth_test_holdsql_visit(payloads.digest)", 1)
+	holdSQLVisits.Store(0)
+	holdSQLWork(t, s, observed, args)
+	if seeks := holdSQLVisits.Load(); seeks != 0 {
+		t.Fatalf("completeness repeated the main export seek %d times", seeks)
+	}
+}
+
+func TestFirstRunListProjectsWithoutSortingAdmissions(t *testing.T) {
+	s, _ := sizedListCostFixture(t, 3)
+	f := stateport.RunFilter{Limit: 2}
+	page, args := runListSelection(f, 0)
+	plan := boundQueryPlan(t, s, runHistoryInputQuery(page), args)
+	if strings.Contains(plan, "USE TEMP B-TREE FOR ORDER BY") {
+		t.Fatalf("first page sorts wide admission records:\n%s", plan)
+	}
+	got, err := s.Runs(t.Context(), f)
+	requireOK(t, err)
+	want := differentialHistory(t, s, runHistoryQuery(page, false), args)
+	if !reflect.DeepEqual(got, want) || len(got) != 2 || got[0].Sequence <= got[1].Sequence {
+		t.Fatal("cold and ordinary history differ", got, want)
+	}
+}
+
+func TestColdRunRowsOrderByDescendingSequence(t *testing.T) {
+	s, _ := sizedListCostFixture(t, 3)
+	tx, err := s.readers.BeginTx(t.Context(), nil)
+	requireOK(t, err)
+	defer func() { _ = tx.Rollback() }()
+	page := `SELECT sequence AS page_sequence FROM runs ORDER BY sequence ASC LIMIT 2`
+	rows, _, err := s.readRunRows(t.Context(), tx, page, nil)
+	requireOK(t, err)
+	if len(rows) != 2 || rows[0].Sequence <= rows[1].Sequence {
+		t.Fatal("cold first-page output must be newest first", rows)
 	}
 }

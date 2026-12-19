@@ -1,12 +1,13 @@
 package store
 
 import (
+	"cmp"
 	"container/list"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"reflect"
-	"strings"
+	"slices"
 	"sync"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -97,7 +98,10 @@ func (c *runRowCache) empty() bool {
 // raw inputs; only changed rows need a projection, with no second parsing pass.
 func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args []any) ([]stateport.Run, int, error) {
 	if s.runRows.empty() {
-		return s.readCachedHistory(ctx, tx, runHistoryInputQuery(page), args)
+		rows, size, err := s.readCachedHistory(ctx, tx, runHistoryInputQuery(page), args)
+		// Sort the compact projection instead of sorting raw admissions in SQLite.
+		slices.SortFunc(rows, func(a, b stateport.Run) int { return cmp.Compare(b.Sequence, a.Sequence) })
+		return rows, size, err
 	}
 	query := `WITH page AS MATERIALIZED (` + page + `) SELECT ` + historyPayloadColumns + `,admission,status,admission IS NOT NULL FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence ORDER BY runs.sequence DESC`
 	rows, err := tx.QueryContext(ctx, query, args...)
@@ -121,21 +125,25 @@ func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args [
 	return result.rows, result.size + n - 128, nil
 }
 
-// Completeness reads the same binary body as the projection. Many steps bind
-// the same export, and a seek in payloads can read the entire export record.
-// Check each distinct reference once. Malformed bindings decline retention.
-func runHistoryCacheable() string {
-	bindings := strings.ReplaceAll(runAdviceBindings, runAdviceBody, "runs.advice_body")
-	bindings = strings.ReplaceAll(bindings, "json_extract(", "jsonb_extract(")
-	return `NOT EXISTS (SELECT 1 FROM (
+// Share the export facts between runs with identical bindings in this snapshot.
+// The first main export already proves that its payload exists. Check each
+// other digest once and decline retention for malformed bindings.
+func runHistoryExportFacts(bindings, mainExport string) string {
+	return `, binding_sets AS (
+SELECT DISTINCT ` + bindings + ` AS body FROM admitted AS runs
+), main_exports AS MATERIALIZED (
+SELECT body,(SELECT jsonb_array(payloads.digest,` + runExportDefaultRef + `)` + mainExport + `) AS main FROM binding_sets
+), export_facts AS MATERIALIZED (
+SELECT body,main,NOT EXISTS (SELECT 1 FROM (
  SELECT DISTINCT binding.type<>'object' AS malformed,
  CASE WHEN binding.type='object' THEN CAST(json_extract(binding.value,'$.export."$payload"') AS TEXT) END AS digest
- FROM jsonb_each(` + bindings + `) AS binding
- ) AS refs WHERE malformed OR (digest IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payloads WHERE payloads.digest=refs.digest)))`
+ FROM jsonb_each(body) AS binding
+ ) AS refs WHERE malformed OR (digest IS NOT NULL AND digest IS NOT json_extract(main,'$[0]')
+ AND NOT EXISTS (SELECT 1 FROM payloads WHERE payloads.digest=refs.digest))) AS complete FROM main_exports)`
 }
 
 func runHistoryInputQuery(page string) string {
-	return runHistoryColumns(page, false, `,runs.summary,(SELECT raw.admission FROM runs AS raw WHERE raw.sequence=runs.sequence),runs.status,`+runHistoryCacheable())
+	return runHistoryColumns(page, "", true)
 }
 
 func (s *Store) readCachedHistory(ctx context.Context, tx *sql.Tx, query string, args []any) ([]stateport.Run, int, error) {

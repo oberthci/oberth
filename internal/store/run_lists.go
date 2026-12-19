@@ -117,17 +117,28 @@ WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + predicate + ` ORDER B
 // to TEXT so jsonb reuses SQLite's validation parse cache. The materialized
 // binary body then serves all three admission consumers without reparsing.
 func runHistoryQuery(page string, newer bool) string {
-	return runHistoryColumns(page, newer, "")
+	order := " ORDER BY runs.sequence DESC"
+	if newer {
+		order = " ORDER BY runs.sequence ASC"
+	}
+	return runHistoryColumns(page, order, false)
 }
 
-func runHistoryColumns(page string, newer bool, extra string) string {
-	order := " DESC"
-	if newer {
-		order = " ASC"
-	}
+func runHistoryColumns(page, order string, retain bool) string {
 	binary := strings.NewReplacer("json_extract(runs.advice_body,", "jsonb_extract(runs.advice_body,", "json_each(", "jsonb_each(")
-	advice := binary.Replace(strings.ReplaceAll(runAdviceAdmission, runAdviceBody, "runs.advice_body"))
-	branch := binary.Replace(strings.ReplaceAll(runDefaultBranch, runAdviceBody, "runs.advice_body"))
+	project := func(query string) string {
+		return binary.Replace(strings.ReplaceAll(query, runAdviceBody, "runs.advice_body"))
+	}
+	advice, branch := project(runAdviceAdmission), project(runDefaultBranch)
+	var facts, join, extra string
+	if retain {
+		bindings := project(runAdviceBindings)
+		mainExport := binary.Replace(strings.ReplaceAll(runMainExportSource, runAdviceBindings, "body"))
+		facts = runHistoryExportFacts(bindings, mainExport)
+		join = " CROSS JOIN export_facts ON export_facts.body IS " + bindings
+		branch = "coalesce(json_extract(export_facts.main,'$[1]'),'')"
+		extra = `,runs.summary,(SELECT raw.admission FROM runs AS raw WHERE raw.sequence=runs.sequence),runs.status,export_facts.complete`
+	}
 	// Only readable bodies reach the display reader; retain historical JSON5/JSONB
 	// and otherwise let the saved summary reason or empty fallback apply. Read the
 	// original by primary key only when the converted body cannot serve it.
@@ -138,9 +149,9 @@ FROM runs AS raw WHERE raw.sequence=runs.sequence)`
 	return `WITH page AS MATERIALIZED (` + page + `), admitted AS MATERIALIZED (
 SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission,
 jsonb(` + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + `) AS advice_body
-FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence)
+FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence)` + facts + `
 SELECT ` + columns + `,has_admission,` + advice + `,` + branch + extra + `
-FROM admitted AS runs ORDER BY runs.sequence` + order
+FROM admitted AS runs` + join + order
 }
 
 func runPageQuery(query string, args []any, f stateport.RunFilter, column string) (string, []any) {
