@@ -42,6 +42,9 @@ func checkHoldViewReleaseRetry(t *testing.T, pickup bool) {
 		return nil
 	}
 	checkHoldReleaseGuidance(t, f, "hold release pending", "Retry run_hold_release for this step to finish releasing the hold.")
+	if pickup {
+		assertAssistListAndPage(t, f, "")
+	}
 	checkReleaseActionRefusals(t, f, "pending", []string{"exec", "resume"})
 	if calls != 1 {
 		t.Fatal("a read or action retried release", calls)
@@ -50,6 +53,9 @@ func checkHoldViewReleaseRetry(t *testing.T, pickup bool) {
 		t.Fatal("explicit retry failed", calls, err)
 	}
 	checkHoldReleaseGuidance(t, f, model.HoldReleasedReason, "List holds again before choosing another action.")
+	if pickup {
+		assertAssistListAndPage(t, f, "held, released without a patch")
+	}
 	checkReleaseActionRefusals(t, f, "released", []string{"exec", "resume", "abandon"})
 	if calls != 2 {
 		t.Fatal("completion redispatched release", calls)

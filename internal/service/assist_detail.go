@@ -21,19 +21,7 @@ func (s *Service) assistDetail(ctx context.Context, r stateport.Run, c model.Ass
 	patched := c.Patch.State == "sealed"
 	switch c.Outcome {
 	case "abandoned":
-		if patched {
-			return "held, patched and released", nil
-		}
-		q := holdCycleIntent(r, model.LiveHold{HeldNotice: model.HeldNotice{Step: c.Step, NodeID: c.NodeID, PodUID: c.PodUID, Generation: c.Generation}}, "")
-		q.Cycle.NativeUID = c.NativeUID
-		record, err := s.c.HoldStore.HoldRecord(ctx, q)
-		if err != nil {
-			return "", err
-		}
-		if record.ClaimedBy != "" {
-			return "held, claimed by " + record.ClaimedBy + ", released without a patch", nil
-		}
-		return "held, released without a patch", nil
+		return s.releasedAssistDetail(ctx, r, c, patched)
 	case "passed", "failed":
 		action := "resumed without a patch"
 		if patched {
@@ -46,4 +34,25 @@ func (s *Service) assistDetail(ctx context.Context, r stateport.Run, c model.Ass
 	default:
 		return "", nil
 	}
+}
+
+// An abandon intent closes the cycle before the helper confirms release.
+func (s *Service) releasedAssistDetail(ctx context.Context, r stateport.Run, c model.AssistCycle, patched bool) (string, error) {
+	q := holdCycleIntent(r, model.LiveHold{HeldNotice: model.HeldNotice{Step: c.Step, NodeID: c.NodeID, PodUID: c.PodUID, Generation: c.Generation}}, "")
+	q.Cycle.NativeUID = c.NativeUID
+	release, err := s.c.HoldStore.HoldRelease(ctx, q)
+	if err != nil || release == "pending" {
+		return "", err
+	}
+	if patched {
+		return "held, patched and released", nil
+	}
+	record, err := s.c.HoldStore.HoldRecord(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	if record.ClaimedBy != "" {
+		return "held, claimed by " + record.ClaimedBy + ", released without a patch", nil
+	}
+	return "held, released without a patch", nil
 }

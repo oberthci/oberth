@@ -72,6 +72,8 @@ func TestAssistDetailSurvivesOlderCyclePages(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "abandon"})
+	assertAssistListAndPage(t, f, "")
+	writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "abandon_ack"})
 	f.holds.setLive(runID, nil)
 	assertAssistListAndPage(t, f, "held, claimed by repair-agent, released without a patch")
 	for _, tc := range []struct {
@@ -108,7 +110,7 @@ func writeAssistDetailFixture(t *testing.T, db *store.Store, h model.LiveHold, c
 
 func assertAssistListAndPage(t *testing.T, f *fixture, want string) {
 	t.Helper()
-	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, AssistLimit: 1})
+	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, StepLimit: 1, AssistLimit: 1})
 	detail, err := execute(t.Context(), get, err)
 	if err != nil || len(detail.Steps) != 1 || len(detail.AssistCycles) != 1 || detail.AssistCycles[0].Outcome != "abandoned" {
 		t.Fatal(detail, err)
