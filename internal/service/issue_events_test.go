@@ -9,6 +9,31 @@ import (
 	"testing"
 )
 
+func TestIssueAppendHeaderOmitsHost(t *testing.T) {
+	for _, tc := range []struct{ name, agent, host, header string }{
+		{"agent label", "review-lane", "build-node", "[review-lane]"},
+		{"identity fallback", "", "build-node", "[worker]"},
+		{"empty host", "", "", "[worker]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := people(t)
+			v := createTask(t, p, "origin", "Original description")
+			call, err := p.f.s.PrepareIssueAppend(t.Context(), workerCaller(), apicontract.IssueAppendArgs{
+				ID: v.ID, Agent: tc.agent, Host: tc.host, Text: "Progress note",
+			})
+			result, err := execute(t.Context(), call, err)
+			want := v.Body + "\n\n" + tc.header + "\nProgress note"
+			if err != nil || result.Issue.Body != want || result.AppendedBytes != len("Progress note") {
+				t.Fatalf("append = %+v, %v", result.Issue, err)
+			}
+			stored, err := p.state.Issue(t.Context(), v.ID)
+			if err != nil || stored.Body != want {
+				t.Fatalf("stored body = %q, %v", stored.Body, err)
+			}
+		})
+	}
+}
+
 func TestManualIssueChangesEmitIssueUpdated(t *testing.T) {
 	t.Parallel()
 	p := people(t)

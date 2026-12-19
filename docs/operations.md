@@ -102,7 +102,7 @@ Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep cl
 Review/waiting/close, release, deletion/merge ends claims. New work after an end gets a new claim.
 Only proven `fix/` branch merges whose leading IDs name the issue end claims; slug optional.
 Idle bridges end after 1h; EOF/INT/TERM/HUP sends best-effort close. Generations survive restart.
-Live leases fence status/close/delete to holders; admins need reasons. Appends label authors.
+Leases limit status/close/delete to holders. Admins need reasons. [Issue notes](dev/LANES.md#notes).
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
 Receipts name claim/refusal; issue answers warn at ≤15m or ended. `issue.leased`/`issue.released`:
 leases; `issue.updated`: edits. Ended claims are Idle; untouched work stays Backlog.

@@ -20,6 +20,23 @@ restricted profile/key in its launcher; keep operator credentials out of lane en
 Verify scoped CI reads and refused control calls before enabling pushes; revoke/rotate
 through the operator profile. No launcher creates grants or falls back to operator access.
 
+## Notes
+`issue append` starts each note with `[agent]` when a label is set and `[identity]` otherwise.
+The header omits the host name.
+
+To remove hosts from older notes, an administrator with filesystem access should stop
+the server and back up the database.
+Preview the affected issue IDs and line numbers using the absolute database path.
+
+```sh
+oberth issue migrate-notes --database /data/oberth.db --dry-run
+```
+
+Check each line in the issue body, counting from 1. Plain text can look like a note header.
+The command preserves registered identities containing `@`. If every match is a header,
+replace `--dry-run` with `--apply` to remove the host suffixes and advance each affected
+issue's revision once.
+
 ## Launcher environment and brief template
 Both local and remote launchers export `OBERTH_AGENT` as the selected lane name, using
 at most 24 ASCII letters, digits, dots, hyphens or underscores; use the host's restricted

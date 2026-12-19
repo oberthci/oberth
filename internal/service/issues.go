@@ -301,9 +301,8 @@ func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, 
 		if err != nil {
 			return apicontract.IssueResult{}, err
 		}
-		session := (model.IssueSession{Agent: q.Agent, Host: q.Host}).ForActor(a.Identity)
-		body := v.Body + "\n\n[" + session.Agent + "@" + session.Host + "]\n" + q.Text
 		fact := s.issueSessionAction(a, model.IssueSession{Agent: q.Agent, Host: q.Host}, q.Reason, v.Repo)
+		body := v.Body + "\n\n[" + fact.IssueSession.Agent + "]\n" + q.Text
 		fact.LeaseSession = c.LeaseSession
 		fact.Events[0].Event.Data, _ = json.Marshal([]model.IssueActivity{{Time: fact.Events[0].Event.At, Kind: "note", Summary: model.IssueActivityText(q.Text), Actor: a.Identity}})
 		v, err = s.c.People.Issues.UpdateIssue(ctx, fact, model.IssuePatch{ID: q.ID, ExpectedRevision: &v.Revision, Body: &body})
