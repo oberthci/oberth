@@ -81,8 +81,8 @@
 .run-facts > .run-issues { display: flex; align-items: baseline; flex: 1 1 0; min-width: 8ch; gap: 1ch; }
 .run-issue-chip, .run-issues-more { flex: none; }
 .run-issues-more { height: 20px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--accent); font: inherit; }
-.run-issue-list { position: fixed; inset: auto; margin: 0; max-width: calc(100vw - 16px); max-height: 60vh; overflow: auto; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); box-shadow: var(--shadow-float); white-space: normal; }
-.run-issue-list a { display: block; padding-block: 4px; overflow-wrap: anywhere; }
+.run-issue-list { position: fixed; inset: auto; margin: 0; width: max-content; max-width: calc(100% - 16px); max-height: 60vh; overflow: auto; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); box-shadow: var(--shadow-float); white-space: nowrap; }
+.run-issue-list a { display: block; padding-block: 4px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 379px) {
  .run-facts:has(.run-issues) { gap: 4px; }
  .run-facts:has(.run-issues) .run-duration { display: none; }

@@ -15,6 +15,7 @@ export async function runHeader(client) {
 
 async function longRunHeader(client) {
  const ref='fix/reconcile-published-inventory-with-nightly-build-summary-and-verify-downstream-release-output-before-landing-v1-24-36';
+ const firstTitle="Check the inventory against published release reports weekly";
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const fetchExampleRun=fetch;
   window.fetch=async(path,options)=>{
@@ -22,7 +23,7 @@ async function longRunHeader(client) {
    if(new URL(path,location.href).pathname!=='/api/runs/22222222'||!response.ok)return response;
    const run=await response.json();
    run.ref='refs/heads/'+${JSON.stringify(ref)};
-   run.issues=Array.from({length:18},(_,index)=>({id:2401+index,title:'Full inventory report '+(index+1),short_title:'Report '+(index+1)}));
+   run.issues=Array.from({length:18},(_,index)=>({id:2401+index,title:'Full inventory report '+(index+1),short_title:index?'Report '+(index+1):${JSON.stringify(firstTitle)}}));
    return new Response(JSON.stringify(run),{headers:{'Content-Type':'application/json'}});
   };
  `});
@@ -60,14 +61,16 @@ async function longRunHeader(client) {
     header.more===(hidden?'+'+hidden+' more':'')&&header.moreFits,
     'run header must fit whole issue numbers and the remaining count '+JSON.stringify({width,header}));
    if(hidden){
-    const choices=await client.evaluate(`(()=>{
+    const choices=await client.evaluate(`(async()=>{
      const group=document.querySelector('.run-issues');group.querySelector('button').click();
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
      const list=group.querySelector(':popover-open'),links=[...list.querySelectorAll('a')],box=list.getBoundingClientRect();
-     return {inside:box.left>=0&&box.right<=document.documentElement.clientWidth,links:links.map(link=>[link.textContent,link.title,link.pathname])};
+     return {rows:links.map(link=>link.getBoundingClientRect().height),inside:box.left>=0&&box.right<=document.documentElement.clientWidth,links:links.map(link=>[link.textContent,link.title,link.pathname])};
     })()`);
     check(choices.inside&&choices.links.length===18&&choices.links.every(([text,title,path],index)=>
-     text==='#'+(2401+index)+' Report '+(index+1)&&title==='Full inventory report '+(index+1)&&path==='/issues/'+(2401+index)),
+     text==='#'+(2401+index)+' '+(index?'Report '+(index+1):firstTitle)&&title==='Full inventory report '+(index+1)&&path==='/issues/'+(2401+index)),
      'more issues must open the full titled list '+JSON.stringify({width,choices}));
+    check(choices.rows.every(height=>height===28),'issue list rows must stay on one line '+JSON.stringify({width,rows:choices.rows}));
     await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     check(await client.evaluate("location.pathname==='/runs/22222222'&&!document.querySelector('.run-issues :popover-open')"),
