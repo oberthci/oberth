@@ -66,7 +66,9 @@
 .run-identity { display: flex; align-items: center; gap: var(--space-3); min-width: 0; white-space: nowrap; }
 .run-identity h1 { margin: 0; min-width: 0; font-size: var(--text-lg); line-height: 30px; }
 .run-identity .run-repo { display: block; color: var(--fg); overflow: hidden; text-overflow: ellipsis; }
-.run-branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.run-branch { display: inline-flex; min-width: 0; max-width: 42ch; overflow: hidden; }
+.run-branch-start { overflow: hidden; text-overflow: ellipsis; }
+.run-branch-end { display: flex; justify-content: flex-end; flex: none; max-width: 50%; overflow: hidden; }
 .run-identity .state { flex: none; }
 .run-actions { display: flex; flex: none; margin-left: auto; gap: var(--space-2); }
 .run-actions button { height: 30px; font-size: var(--text-sm); padding: 0 11px; }
@@ -74,7 +76,10 @@
 .run-facts > * { flex: none; }
 .run-facts b { font-weight: var(--weight-medium); color: var(--fg); }
 .run-facts .duration { font: inherit; color: var(--fg); }
-.run-facts > a { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.run-facts > :is(.run-issues, .run-workflow) { min-width: 0; flex: 0 1 auto; }
+.run-workflow { overflow: hidden; text-overflow: ellipsis; }
+.run-issues { display: flex; gap: inherit; overflow-x: auto; scrollbar-width: none; }
+.run-issues > a { flex: none; }
 .run-workspace { display: grid; grid-template-columns: minmax(max-content, 240px) minmax(0, 1fr); align-items: start; gap: var(--space-4); }
 .run-workspace .steps { order: 0; flex-basis: auto; display: block; min-width: 0; padding: 0; border: 1px solid var(--window-edge); box-shadow: var(--shadow-panel); border-radius: var(--radius-panel); background: var(--panel); position: sticky; top: calc(60px + env(safe-area-inset-top, 0px)); overflow: hidden; }
 .run-workspace .steps-head { background: light-dark(var(--panel2), transparent); display: flex; align-items: center; height: 42px; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/16px var(--mono); text-transform: none; letter-spacing: normal; }
@@ -135,8 +140,8 @@
  :root main:has(> .run-workspace) { padding: 12px max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
  .run-workspace { grid-template-columns: minmax(0, 1fr); }
  .run-workspace .steps { position: static; }
- .run-facts { gap: 14px; }
- .run-facts .run-started, .run-facts .run-trigger, .run-facts .run-progress, .run-facts > a { display: none; }
+ .run-facts { gap: var(--space-2); }
+ .run-facts .run-started, .run-facts .run-trigger, .run-facts .run-progress, .run-facts .run-issues { display: none; }
  .run-identity { gap: var(--space-2); }
  .run-identity h1 { font-size: var(--text-base); }
  .run-identity .run-repo { max-width: 120px; }

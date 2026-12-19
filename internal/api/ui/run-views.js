@@ -148,12 +148,14 @@ async function runsScreen(view) {
 function runFacts(run) {
  return h("div", {class: "run-facts"},
   h("span", {class: "run-commit"}, "commit ", h("b", {title: run.commit_sha}, run.commit_sha?.slice(0, 12) || "unknown")),
+  h("span", {class: "run-number", title: run.id}, "run ", run.id.slice(0, 8)),
   h("span", {class: "run-duration"}, clock(run)),
   h("span", {class: "run-started"}, "started ", run.started_at ? time(run.started_at) : "not started"),
   h("span", {class: "run-trigger"}, runOrigin(run)),
   run.selected_file ? h("span", {class: "run-workflow", title: run.selected_file}, "Workflow: " + run.selected_file) : null,
   h("span", {class: "run-progress"}, run.passed || 0, "/", run.steps_planned_exact ? run.step_count : ">=" + run.step_count, " steps passed"),
-  ...(run.issues || []).map(issue => h("a", {href: "/issues/" + issue.id, title: issue.title}, "#" + issue.id + " " + issueListTitle(issue))));
+  run.issues?.length ? h("span", {class: "run-issues"},
+   ...run.issues.map(issue => h("a", {href: "/issues/" + issue.id, title: issue.title}, "#" + issue.id + " " + issueListTitle(issue)))) : null);
 }
 function runScreen(view, id) {
  const signal = view.controller.signal, path = "/api/runs/" + encodeURIComponent(id), query = new URLSearchParams(location.search);

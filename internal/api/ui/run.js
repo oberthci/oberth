@@ -20,9 +20,16 @@ function summaryLine(text, kind) {
  return text ? h("p", {class: "summary-line " + kind, "data-key": kind}, text) : null;
 }
 function runHeld(run) { return run.held && (run.display_reason === "held for a fix" || run.steps?.some(step => step.status === "held")); }
+function runBranch(run) {
+ const name = refName(run.ref), characters = Array.from(name);
+ const split = Math.max(Math.ceil(characters.length / 2), characters.length - 12);
+ return h("a", {class: "run-branch muted", title: name, href: "/runs?" + params({repos: run.repo, ref: run.ref})},
+  h("span", {class: "run-branch-start"}, characters.slice(0, split).join("")),
+  h("span", {class: "run-branch-end"}, characters.slice(split).join("")));
+}
 function runHeader(run, actions) {
  return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repos: run.repo})}, run.repo.split("/").at(-1))),
-  h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repos: run.repo, ref: run.ref})}, refName(run.ref)), (runHeld(run) ? h("span", {class: "state held", title: "held for a fix"}, "held for a fix") : state(run.status, run.display_reason)), actions),
+  runBranch(run), (runHeld(run) ? h("span", {class: "state held", title: "held for a fix"}, "held for a fix") : state(run.status, run.display_reason)), actions),
   runFacts(run),
   runNotice(run),
   summaryLine(run.next?.name === "run_patch" ? "oberth run patch " + run.next.arguments.id + (run.next.message ? " #commit; push -o oberth.run=1" : "") : run.next?.message?.startsWith("Saved patch ") ? run.next.message : "", "run-next")].filter(Boolean);
