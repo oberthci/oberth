@@ -38,18 +38,18 @@ func (s *Service) watchHolds(ctx context.Context, a actor.Actor, q eventQuery, t
 }
 
 // HoldListened tells the native observer, when it first sees a hold, whether an
-// agent waits for this run's holds. Only then does a held run pause (#2618).
+// agent who can claim waits for this run's holds. Only then does a held run pause (#2618).
 func (s *Service) HoldListened(ctx context.Context, id string) (bool, error) {
 	r, err := s.c.Runs.Run(ctx, id)
 	if err != nil {
 		return false, err
 	}
-	return s.holdWatcher(ctx, r)
+	return s.holdWatcher(ctx, r, true)
 }
 
-func (s *Service) holdWatcher(ctx context.Context, r stateport.Run) (bool, error) {
+func (s *Service) holdWatcher(ctx context.Context, r stateport.Run, requireClaim bool) (bool, error) {
 	for _, w := range s.liveHoldWatches() {
-		if s.matchesHoldWatch(ctx, w, r) {
+		if s.matchesHoldWatch(ctx, w, r, requireClaim) {
 			return true, nil
 		}
 	}
@@ -74,14 +74,14 @@ func (s *Service) holdWatcher(ctx context.Context, r stateport.Run) (bool, error
 		if s.authorizeObservation(ctx, state.Watcher.Actor, v, state) != nil {
 			continue
 		}
-		if s.matchesHoldWatch(ctx, holdWatch{state.Watcher.Actor, q, v.Deadline, state.Watcher.LeaseSession}, r) {
+		if s.matchesHoldWatch(ctx, holdWatch{state.Watcher.Actor, q, v.Deadline, state.Watcher.LeaseSession}, r, requireClaim) {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-func (s *Service) matchesHoldWatch(ctx context.Context, w holdWatch, r stateport.Run) bool {
+func (s *Service) matchesHoldWatch(ctx context.Context, w holdWatch, r stateport.Run, requireClaim bool) bool {
 	if w.session != "" {
 		lock := model.IssueLock{SessionRef: w.session}
 		stateport.ObserveIssueSession(ctx, &lock)
@@ -89,11 +89,15 @@ func (s *Service) matchesHoldWatch(ctx context.Context, w holdWatch, r stateport
 			return false
 		}
 	}
-	a, err := s.allow(ctx, w.actor, "run_wait")
+	action := "run_wait"
+	if requireClaim {
+		action = "run_hold_exec" // same authority as PrepareRunHoldClaim
+	}
+	a, err := s.allow(ctx, w.actor, action)
 	if err != nil || !a.CanTouchRepository(r.Repo) || (w.query.Own && r.Origin.Actor != a.Identity) {
 		return false
 	}
-	return holdWatchScope(w.query, r)
+	return holdWatchScope(w.query, r) && (!requireClaim || holdToolPolicy(a, r) == nil)
 }
 
 func (s *Service) liveHoldWatches() []holdWatch {

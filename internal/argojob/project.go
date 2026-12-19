@@ -175,7 +175,7 @@ func projectAttempt(row *projected, in projectionInput, n wf.NodeStatus) {
 	d = retainedPendingScheduling(d, in, n, p)
 	d = schedulingDeadlineDiagnosis(d, in, n, p)
 	d = heldCommandDiagnosis(d, in, n, p)
-	if p == nil && stoppedLockWait(in, n) {
+	if p == nil && (stoppedLockWait(in, n) || retiredLockWait(n) && heldRunEnd(in.w) != "") {
 		n.Phase, n.Type = wf.NodeSkipped, wf.NodeTypeSkipped
 		d = diagnosis{reason: reasonNotReached}
 	}

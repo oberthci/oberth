@@ -1,11 +1,14 @@
 package argojob
 
 import (
+	"encoding/json"
+	"slices"
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	core "k8s.io/api/core/v1"
 )
 
 func TestHoldStopSkipsUnstartedLockWaiter(t *testing.T) {
@@ -27,17 +30,16 @@ func TestHoldStopSkipsUnstartedLockWaiter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := 0
-	for _, s := range o.Steps {
-		if s.Path == "sibling" || s.Path == "later" {
-			found++
-			if s.Status != stepmodel.StepSkipped || s.DisplayReason != reasonNotReached {
-				t.Error("never started but counted as a failure", s.Path, s.Status, s.DisplayReason)
-			}
+	requireSkippedHoldBranch(t, o.Steps)
+}
+
+func requireSkippedHoldBranch(t *testing.T, steps []stepmodel.RunStep) {
+	t.Helper()
+	for _, path := range []string{"sibling", "later"} {
+		i := slices.IndexFunc(steps, func(s stepmodel.RunStep) bool { return s.Path == path })
+		if i == -1 || steps[i].Status != stepmodel.StepSkipped || steps[i].DisplayReason != reasonNotReached {
+			t.Fatal("expected skipped step", path, steps)
 		}
-	}
-	if found != 2 {
-		t.Fatal("missing rows")
 	}
 }
 
@@ -100,7 +102,7 @@ func TestHoldPauseWaitsForEveryMember(t *testing.T) {
 			if release {
 				f.node(last.NodeID, wf.NodeFailed, &holdTerminalResult{PodUID: last.PodUID, Generation: 1, Reason: "hold released"})
 				f.pass(t)
-				f.requireEnded(t, reasonHoldReleased)
+				f.requireFailure(t, reasonHoldReleased)
 			} else {
 				f.node(last.NodeID, wf.NodeSucceeded, nil)
 				f.pass(t)
@@ -291,4 +293,53 @@ func TestHoldCleanupNestedFailureKeepsBothDAGBoundaries(t *testing.T) {
 	if changes := resumeHoldChanges(w, withoutHoldPause(sealed, w)); len(changes) != 2 {
 		t.Fatal("resume lost a DAG", changes)
 	}
+}
+
+func holdCleanupCase(t *testing.T) (*pauseFixture, *wf.Workflow) {
+	t.Helper()
+	f := newPauseFixture(t, true)
+	w := f.native.w
+	dag := w.Spec.Templates[0].DAG
+	dag.Tasks = append(dag.Tasks,
+		wf.DAGTask{Name: "cleanup", Template: "leaf", Depends: "held.Failed"},
+		wf.DAGTask{Name: "lock-dependent", Template: "leaf", Depends: "held.Failed && sibling.Succeeded"})
+	w.Spec.OnExit = "leaf"
+	w.Spec.Templates[1].Container = &core.Container{Image: "example.test/build:1", Command: []string{"true"}}
+	sealed := w.DeepCopy()
+	f.node("sibling", wf.NodePending, nil)
+	n := w.Status.Nodes["sibling"]
+	n.SynchronizationStatus = &wf.NodeSynchronizationStatus{Waiting: "ci/Mutex/demo/check"}
+	w.Status.Nodes[n.ID] = n
+	f.pass(t, heldHold(1))
+	f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: 1, Reason: reasonHoldReleased})
+	f.pass(t)
+	return f, sealed
+}
+
+func TestHoldCleanupAllowsFailurePathWithUnstartedLockWaiter(t *testing.T) {
+	f, sealed := holdCleanupCase(t)
+	w := f.native.w
+	if suspended(w) || w.Spec.Shutdown.Enabled() || w.Spec.OnExit != "leaf" || w.Spec.Templates[0].DAG.Target != "held cleanup" ||
+		w.Status.Nodes["sibling"].Phase != wf.NodeOmitted {
+		t.Fatal("lock waiter prevented authored cleanup", w.Spec.Shutdown, w.Spec.Templates[0].DAG.Target, w.Status.Nodes["sibling"])
+	}
+	if err := sameLiveSpec(sealed, w); err != nil {
+		t.Fatal(err)
+	}
+	w.Status.Phase = wf.WorkflowFailed
+	o, err := Project(t.Context(), Projection{Plan: f.plan, Workflow: w})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireSkippedHoldBranch(t, o.Steps)
+}
+
+func HoldCleanupControllerInputForTest(t *testing.T) []byte {
+	t.Helper()
+	f, _ := holdCleanupCase(t)
+	raw, err := json.Marshal(f.native.w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }

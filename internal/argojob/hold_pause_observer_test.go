@@ -138,3 +138,37 @@ func TestGoOnDispatchFailureDoesNotLiftPause(t *testing.T) {
 		t.Fatal("failed dispatch changed the pause", err, calls, w.Spec.Suspend)
 	}
 }
+
+func TestObserverWithholdsActionableHoldUntilPauseIsWritten(t *testing.T) {
+	f, _ := observerPauseFixture(t, observerPauseCase{listened: true})
+	workflows := f.config.Workflows.(*fake.Workflows)
+	workflows.BeforePatch = func() {
+		workflows.Object.ResourceVersion += "1"
+	}
+	reporter := f.config.Reporter.(*reportSpy)
+	var opened, actionable int
+	reporter.HeldFunc = func(_ context.Context, h model.HeldNotice) error {
+		opened++
+		return nil
+	}
+	reporter.HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
+		if h.Actionable {
+			actionable++
+		}
+		return nil
+	}
+	e := newTestExecutor(t, f.config)
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	rows, err := e.LiveHolds(t.Context(), r)
+	compositionOK(t, err)
+	if workflows.Patches != 1 || opened != 0 || actionable != 0 || slices.ContainsFunc(rows, func(h model.LiveHold) bool { return h.Actionable }) {
+		t.Fatal("failed suspension exposed the hold", workflows.Patches, opened, actionable, rows)
+	}
+	workflows.BeforePatch = nil
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+	if opened == 0 || actionable == 0 || workflows.Object.Spec.Suspend == nil || !*workflows.Object.Spec.Suspend {
+		t.Fatal("successful suspension did not publish the hold", opened, actionable)
+	}
+}

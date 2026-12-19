@@ -1,12 +1,15 @@
 package argojob
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/argoproj/argo-workflows/v4/workflow/packer"
+	core "k8s.io/api/core/v1"
 )
 
 // Argo Stop admits exit handlers but also blocks authored failure dependencies.
@@ -15,17 +18,35 @@ import (
 // Including the failed task itself keeps the DAG failed even if cleanup passes.
 const holdCleanupAnnotation = "oberth.ci/hold-cleanup"
 
-func holdStopChanges(w *wf.Workflow, annotations map[string]string) []map[string]any {
-	targets := cleanupTargets(w, w, pausedNodes(w.Annotations))
+type holdPauseGraph struct {
+	workflow *wf.Workflow
+	pods     []*core.Pod
+}
+
+func holdStopChanges(ctx context.Context, graph holdPauseGraph, annotations map[string]string) ([]map[string]any, error) {
+	w := graph.workflow
+	targets, retired := graph.cleanupTargets(w, pausedNodes(w.Annotations))
 	if len(targets) == 0 {
-		return []map[string]any{{"op": "add", "path": "/spec/shutdown", "value": wf.ShutdownStrategyStop}}
+		return []map[string]any{{"op": "add", "path": "/spec/shutdown", "value": wf.ShutdownStrategyStop}}, nil
 	}
 	annotations[holdCleanupAnnotation] = w.Annotations[holdPauseAnnotation]
 	var changes []map[string]any
 	for _, i := range slices.Sorted(maps.Keys(targets)) {
 		changes = append(changes, map[string]any{"op": "add", "path": targetPath(i), "value": targets[i]})
 	}
-	return changes
+	if len(retired) != 0 {
+		pruned := w.DeepCopy()
+		for _, id := range retired {
+			n := pruned.Status.Nodes[id]
+			n.Phase, n.Message = wf.NodeOmitted, reasonNotReached
+			pruned.Status.Nodes[id] = n
+		}
+		if err := packer.CompressWorkflowIfNeeded(ctx, pruned); err != nil {
+			return nil, err
+		}
+		changes = append(changes, map[string]any{"op": "add", "path": "/status", "value": pruned.Status})
+	}
+	return changes, nil
 }
 
 func targetPath(i int) string {
@@ -39,7 +60,8 @@ func restoreCleanupTarget(sealed, live *wf.Workflow) {
 	if len(holds) == 0 {
 		return
 	}
-	for i, target := range cleanupTargets(sealed, live, holds) {
+	targets, _ := (holdPauseGraph{workflow: live}).cleanupTargets(sealed, holds)
+	for i, target := range targets {
 		if i >= len(live.Spec.Templates) {
 			return
 		}
@@ -52,31 +74,31 @@ func restoreCleanupTarget(sealed, live *wf.Workflow) {
 // At each enclosing DAG, retain the failed invocation as a target. This
 // prevents a parent which resumes to run a child's cleanup from also starting
 // a sibling. A shared template cannot express two different restrictions.
-func cleanupTargets(source, live *wf.Workflow, holds []pausedHold) map[int]string {
+func (g holdPauseGraph) cleanupTargets(source *wf.Workflow, holds []pausedHold) (map[int]string, []string) {
+	live := g.workflow
 	branches := failureBranches(live, holds)
-	if len(branches) == 0 {
-		return nil
-	}
 	targets := map[int]string{}
+	var retired []string
 	hasCleanup := false
 	for id, selected := range branches {
 		parent := live.Status.Nodes[id]
 		i := slices.IndexFunc(source.Spec.Templates, func(t wf.Template) bool { return t.Name == parent.TemplateName && t.DAG != nil })
 		if i < 0 {
-			return nil
+			return nil, nil
 		}
 		original := len(selected)
-		target := failureTargets(source.Spec.Templates[i].DAG, live, parent, selected)
+		target, waiting := g.failureTargets(source.Spec.Templates[i].DAG, parent, selected)
 		if target == "" || targets[i] != "" && targets[i] != target {
-			return nil
+			return nil, nil
 		}
 		targets[i] = target
+		retired = append(retired, waiting...)
 		hasCleanup = hasCleanup || len(selected) > original
 	}
 	if !hasCleanup {
-		return nil
+		return nil, nil
 	}
-	return targets
+	return targets, retired
 }
 
 func failureBranches(w *wf.Workflow, holds []pausedHold) map[string]map[string]bool {
@@ -101,21 +123,36 @@ func failureBranches(w *wf.Workflow, holds []pausedHold) map[string]map[string]b
 	return branches
 }
 
-func failureTargets(dag *wf.DAGTemplate, w *wf.Workflow, parent wf.NodeStatus, selected map[string]bool) string {
+func (g holdPauseGraph) failureTargets(dag *wf.DAGTemplate, parent wf.NodeStatus, selected map[string]bool) (string, []string) {
+	w := g.workflow
+	statuses := map[string]wf.NodeStatus{}
 	done := map[string]bool{}
 	for _, n := range w.Status.Nodes {
-		if n.BoundaryID != parent.ID || n.IsExitNode() {
+		if n.BoundaryID == parent.ID && !n.IsExitNode() {
+			name := strings.TrimPrefix(n.Name, parent.Name+".")
+			statuses[name] = n
+			done[name] = n.Fulfilled() && !retiredLockWait(n)
+		}
+	}
+	target := dependentTargets(dag, done, selected)
+	var retired []string
+	for name, n := range statuses {
+		if n.Fulfilled() || selected[name] {
 			continue
 		}
-		name := strings.TrimPrefix(n.Name, parent.Name+".")
-		// Dropping an existing unfinished node from the targets could leave
-		// Argo waiting on that node forever. Use Stop to drain it instead.
-		if !n.Fulfilled() && !selected[name] {
-			return ""
+		// Argo's DAG assessment visits existing children even when they are
+		// outside its targets. Retire only a waiter with no execution to drain.
+		if waitingLock(n) == "" || n.Outputs != nil || n.FailedPodRestarts != 0 || boundPod(w, n, g.pods) != nil {
+			return "", nil
 		}
-		done[name] = n.Fulfilled()
+		retired = append(retired, n.ID)
 	}
-	return dependentTargets(dag, done, selected)
+	return target, retired
+}
+
+func retiredLockWait(n wf.NodeStatus) bool {
+	return n.Phase == wf.NodeOmitted && n.Message == reasonNotReached &&
+		n.SynchronizationStatus != nil && n.SynchronizationStatus.Waiting != ""
 }
 
 // A cleanup path may use settled inputs. Never pull in a new independent

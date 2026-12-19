@@ -31,6 +31,7 @@ type holdNativeProbe struct {
 	found              bool
 	findErr, nativeErr error
 	effects            int
+	abandons, goOns    int
 	resumePatch        string
 }
 
@@ -60,11 +61,13 @@ func (p *holdNativeProbe) LiveHolds(ctx context.Context, r stateport.Run) ([]mod
 func (p *holdNativeProbe) Abandon(_ context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
 	p.check(b, h)
 	p.effects++
+	p.abandons++
 	return p.nativeErr
 }
 func (p *holdNativeProbe) HoldGoOn(_ context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
 	p.check(b, h)
 	p.effects++
+	p.goOns++
 	return p.nativeErr
 }
 func (p *holdNativeProbe) HoldExec(_ context.Context, q argojob.HoldExecRequest) (argojob.ExecResult, error) {
@@ -123,7 +126,8 @@ func TestHoldNativeAdapterRefusesMissingBinding(t *testing.T) {
 		}
 		_, execErr := h.Exec(t.Context(), p.run, p.hold, service.HoldInspection{Args: apicontract.RunHoldExecArgs{Argv: []string{"true"}}})
 		releaseErr := h.Abandon(t.Context(), p.run, p.hold)
-		for _, err := range []error{execErr, releaseErr} {
+		goOnErr := h.GoOn(t.Context(), p.run, p.hold)
+		for _, err := range []error{execErr, releaseErr, goOnErr} {
 			if err == nil || fault != nil && !errors.Is(err, fault) {
 				t.Fatal("missing binding was not refused", err)
 			}
@@ -191,5 +195,16 @@ func TestNativeReporterHoldWaitOfDisconnectedSession(t *testing.T) {
 	reporter := nativeReporter{owner: f.owner}
 	if ok, err := reporter.HoldListened(t.Context(), f.run.ID); err != nil || ok {
 		t.Fatal("native observer counted a disconnected waiter", ok, err)
+	}
+}
+
+func TestHoldNativeAdapterRoutesGoOn(t *testing.T) {
+	for _, fault := range []error{nil, errors.New("go-on dispatch failed")} {
+		p := newHoldProbe(t)
+		p.nativeErr = fault
+		err := (heldRuns{p}).GoOn(t.Context(), p.run, p.hold)
+		if !errors.Is(err, fault) || p.goOns != 1 || p.abandons != 0 {
+			t.Fatal("go-on did not use the selected native release", err, p.goOns, p.abandons)
+		}
 	}
 }

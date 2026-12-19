@@ -112,6 +112,14 @@ func (f *pauseFixture) requirePaused(t *testing.T, nodes string) {
 	}
 }
 
+func (f *pauseFixture) requireFailure(t *testing.T, reason string) {
+	t.Helper()
+	w := f.native.w
+	if suspended(w) || w.Annotations[holdPauseAnnotation] != "" || heldRunEnd(w) != reason {
+		t.Fatal("run did not end with", reason, w.Spec.Shutdown, w.Spec.Suspend, w.Annotations)
+	}
+}
+
 func (f *pauseFixture) requireEnded(t *testing.T, reason string) {
 	t.Helper()
 	w := f.native.w
@@ -344,18 +352,45 @@ func TestPausedOffloadedRunReadsItsGraph(t *testing.T) {
 	}
 }
 
-// A held step whose failure the pipeline tolerates (continueOn) pauses the run
-// like any other, but its release does not end the run: it goes on as today.
 func TestToleratedHeldFailureDoesNotEndTheRun(t *testing.T) {
-	f := newPauseFixture(t, true)
+	f := newPauseFixture(t, false)
 	f.native.w.Spec.Templates[0].DAG.Tasks[0].ContinueOn = &wf.ContinueOn{Failed: true}
 	f.pass(t, heldHold(1))
 	f.node("sibling", wf.NodeSucceeded, nil)
-	f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: 1, Reason: "hold released"})
+	f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: 1, Reason: reasonHoldReleased})
 	f.pass(t)
 	w := f.native.w
-	if suspended(w) || w.Spec.Shutdown != "" || w.Annotations[holdEndAnnotation] != "" || w.Annotations[holdPauseAnnotation] != "" {
-		t.Fatal("a tolerated failure ended the run", w.Spec.Suspend, w.Spec.Shutdown, w.Annotations)
+	w.Status.Phase = wf.WorkflowSucceeded
+	status, _ := runVerdict(w, nil, false)
+	if suspended(w) || w.Spec.Shutdown.Enabled() || status != stepmodel.RunPassed {
+		t.Fatal("an unattended tolerated failure changed the native verdict", status, w.Annotations)
+	}
+}
+
+func TestToleratedHeldFailureStillEndsAttendedPause(t *testing.T) {
+	for _, reason := range []string{reasonHoldReleased, reasonHoldExpired} {
+		t.Run(reason, func(t *testing.T) {
+			f := newPauseFixture(t, true)
+			dag := f.native.w.Spec.Templates[0].DAG
+			dag.Tasks[0].ContinueOn = &wf.ContinueOn{Failed: true}
+			dag.Tasks = append(dag.Tasks, wf.DAGTask{Name: "cleanup", Template: "leaf", Depends: "held.Failed"})
+			f.native.w.Spec.OnExit = "leaf"
+			f.pass(t, heldHold(1))
+			f.node("sibling", wf.NodeSucceeded, nil)
+			r := holdTerminalResult{PodUID: "pod-held", Generation: 1, Reason: reason}
+			if reason == reasonHoldExpired {
+				r.Outcome = "expired"
+			}
+			f.node("held", wf.NodeFailed, &r)
+			f.pass(t)
+			w := f.native.w
+			if suspended(w) || w.Spec.Templates[0].DAG.Target != "held cleanup" || w.Spec.OnExit != "leaf" {
+				t.Fatal("attended failure did not restrict execution to cleanup", w.Spec.Templates[0].DAG)
+			}
+			if status, got := runVerdict(w, nil, false); status != stepmodel.RunFailed || got != reason {
+				t.Fatal("attended failure lost its verdict", status, got)
+			}
+		})
 	}
 }
 

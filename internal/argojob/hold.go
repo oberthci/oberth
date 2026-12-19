@@ -279,7 +279,7 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 // holdGraphNeeded says an offloaded node graph must be read: a hold is live,
 // terminal evidence is unchecked, or a hold pause waits for its nodes to end.
 func holdGraphNeeded(t *tracking, w *wf.Workflow, pods []*core.Pod) bool {
-	return w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending || w.Annotations[holdPauseAnnotation] != "")
+	return w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending || w.Annotations[holdPauseAnnotation] != "" || pendingHoldPause(t))
 }
 
 func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (bool, error) {
@@ -299,17 +299,17 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 	if err != nil {
 		return e.holdReportRetry(t, err), err
 	}
-	if e.config.Now().Before(t.holdReportRetryAt) {
-		e.rememberHolds(ctx, t, holds)
-		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
-	}
-	// Decide the whole batch before any receipt can wake the run's waiter.
+	// Fence an attended hold before it becomes actionable in reads or wakes
+	// a waiter. Receipt backoff does not postpone the execution decision.
 	e.observeHoldBatch(ctx, t, holds)
-	// A pause write that lost a race is tried again on the next pass; it must
-	// not delay hold receipts.
 	if pauseErr := e.steerHoldPause(ctx, t, w, heldPass{holds, pods}); pauseErr != nil {
 		e.config.Logger.Warn("hold pause not changed", "run", t.binding.RunID, "workflow", w.Name, "error", pauseErr)
 		e.queue.AddAfter(w.Name, time.Second)
+		return false, nil
+	}
+	e.publishHolds(ctx, t, holds)
+	if e.config.Now().Before(t.holdReportRetryAt) {
+		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
 	}
 	if err := e.reportUpstreamCycles(ctx, t, w, holds); err != nil {
 		e.logError(ctx, t.binding.RunID, err)
@@ -329,7 +329,9 @@ func (e *Executor) observeHoldBatch(ctx context.Context, t *tracking, holds []mo
 		if h.AvailabilityUnknown {
 			continue
 		}
-		h = e.observeLiveHold(ctx, t, h)
+		if h.State == "held" {
+			e.observeHoldAvailability(ctx, t, &h)
+		}
 		h.HoldDeadline = e.config.Now().UTC().Add(time.Duration(max(0, h.RemainingMS)) * time.Millisecond)
 		holds[i] = h
 	}

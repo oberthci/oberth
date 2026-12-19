@@ -225,7 +225,7 @@ func (e *Executor) saveHoldProbe(key holdPodKey, candidate, memo holdObservation
 		candidate.logGeneration = candidate.hold.Generation
 	}
 	// Sibling eligibility uses the raw receipt. Readers keep the last complete
-	// snapshot until observeLiveHold computes and publishes the new eligibility.
+	// snapshot until the observer checks eligibility and applies any hold pause.
 	candidate.published = memo.published
 	if candidate.hold.State != "held" || candidate.hold.AvailabilityUnknown {
 		candidate.published = candidate.hold
@@ -303,16 +303,6 @@ func (o *holdObservation) discoveryInterval(wasActive bool) time.Duration {
 	return holdDiscoveryInterval
 }
 
-// Keep live eligibility, helper clocks and timing independent of receipt writes.
-func (e *Executor) observeLiveHold(ctx context.Context, t *tracking, h model.LiveHold) model.LiveHold {
-	if h.State == "held" {
-		e.observeHoldAvailability(ctx, t, &h)
-	}
-	e.saveObservedHold(h)
-	e.timingHold(ctx, t, h)
-	return h
-}
-
 func (e *Executor) saveObservedHold(h model.LiveHold) {
 	e.holdMu.Lock()
 	defer e.holdMu.Unlock()
@@ -334,10 +324,11 @@ func (e *Executor) forgetObservedHolds(workflow string) {
 	}
 }
 
-func (e *Executor) rememberHolds(ctx context.Context, t *tracking, holds []model.LiveHold) {
+func (e *Executor) publishHolds(ctx context.Context, t *tracking, holds []model.LiveHold) {
 	for _, h := range holds {
 		if !h.AvailabilityUnknown {
-			e.observeLiveHold(ctx, t, h)
+			e.saveObservedHold(h)
+			e.timingHold(ctx, t, h)
 		}
 	}
 }

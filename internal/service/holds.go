@@ -24,7 +24,6 @@ type holdRequest struct {
 	run                stateport.Run
 	step, reason, kind string
 	category           string
-	goOn               bool
 	argv               []string
 	timeoutS           int
 	execID             string
@@ -336,14 +335,14 @@ func (s *Service) PrepareRunHoldRelease(ctx context.Context, c apicontract.Calle
 		return nil, bad("reason")
 	}
 	r.step, r.reason, r.kind = q.Step, q.Reason, "abandon"
-	r.category, r.goOn = q.Category, q.Category == "go-on"
+	r.category = q.Category
 	return bounded(func(ctx context.Context) (apicontract.Receipt, error) {
 		ctx = holdCallerContext(ctx, c)
 		lease, err := s.holdAction(ctx, r)
 		if err != nil {
 			return apicontract.Receipt{}, err
 		}
-		if r.goOn {
+		if r.category == "go-on" {
 			err = s.c.Holds.GoOn(ctx, lease.run, lease.hold)
 		} else {
 			err = s.c.Holds.Abandon(ctx, lease.run, lease.hold)
