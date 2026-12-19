@@ -32,7 +32,7 @@ func checkIssueLeaseSession(t *testing.T, real bool) {
 	requireCode(t, err, publicerr.Conflict)
 	note, err := p.f.s.PrepareIssueAppend(t.Context(), c, apicontract.IssueAppendArgs{ID: one.ID, Agent: "coordinator", Host: "node", Text: "review verdict"})
 	result, err := execute(t.Context(), note, err)
-	if err != nil || !strings.Contains(result.Issue.Body, "[coordinator@node]\nreview verdict") {
+	if err != nil || !strings.Contains(result.Issue.Body, "[coordinator@node · unverified]\nreview verdict") {
 		t.Fatal("append refused or lost author", result, err)
 	}
 	p.f.offset.Add(int64(30 * time.Minute))
