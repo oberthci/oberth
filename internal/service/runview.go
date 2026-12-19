@@ -70,10 +70,10 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if err != nil {
 		return record, err
 	}
+	record.PageSteps(q.StepView, q.Offset, pageLimit(q.Limit, 100))
 	if err = s.cyclePage(ctx, r, q, &record); err != nil {
 		return apicontract.RunRecord{}, err
 	}
-	record.PageSteps(q.StepView, q.Offset, pageLimit(q.Limit, 100))
 	r.Steps = record.Steps
 	value, err := s.readTiming(ctx, &r)
 	if err != nil {

@@ -30,7 +30,7 @@ func TestAssistStatsEveryRowAndDurableRead(t *testing.T) {
 		name      string
 		got, want int
 	}{
-		{"failed runs", c.AssistedFailedRuns, 1}, {"offered", c.HoldsOffered, 5}, {"not offered", c.HoldsNotOffered, 1},
+		{"failed runs", c.AssistedFailedRuns, 1}, {"failed steps", c.FailedSteps, 3}, {"offered", c.HoldsOffered, 5}, {"not offered", c.HoldsNotOffered, 1},
 		{"exec", c.ExecSessions, 2}, {"resumes", c.Resumes, 3}, {"passed", c.ResumedPassedRuns, 1},
 		{"failed again", c.ResumedFailedRuns, 1}, {"captured", c.PatchesCaptured, 2}, {"released", c.ReleasedHolds, 1}, {"expired", c.ExpiredHolds, 1},
 	} {
@@ -112,7 +112,7 @@ func statsFixture(t *testing.T) (*Store, stateport.Run) {
 		_, err = s.writer.ExecContext(t.Context(), `INSERT INTO nodes VALUES(?,?,?,?,?,?)`, r.ID, n.NodeID, n.Path, false, encode(n), 1)
 		requireOK(t, err)
 	}
-	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO native_steps VALUES(?,?)`, r.ID, encode([]stepmodel.RunStep{{Path: "secret", Status: stepmodel.StepFailed}}))
+	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO native_steps VALUES(?,?)`, r.ID, encode([]stepmodel.RunStep{{Path: "secret", Status: stepmodel.StepFailed}, {Path: "build", Status: stepmodel.StepPassed}, {Path: "deploy", Status: stepmodel.StepPassed}}))
 	requireOK(t, err)
 	statsAudit(t, s, r, stateport.AssistStatsAudit{HoldAudit: stateport.HoldAudit{RefusalReason: "hold generation changed"}, At: now.Add(-10 * time.Minute)})
 	return s, r

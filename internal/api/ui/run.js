@@ -4,7 +4,7 @@ function assistSummary(run) {
  return run.assist_requested && !run.assistance_exclusion && !(run.display_reason || "").endsWith("; not evidence") ? "assist available (unused)" : "";
 }
 function runMessagePrefix(run) { return run.selected_file ? run.selected_file + " selected" : ""; }
-function runMessageAssist(run) { return run.assist_count > 0 ? assistSummary(run) : ""; }
+function runMessageAssist(run) { return run.assist_detail || (run.assist_count > 0 ? assistSummary(run) : ""); }
 function runMessageCause(run) {
  const reason = run.display_reason || "";
  const cause = ["passed before patch", "passed before patch; not predictive"].includes(reason) || (run.assist_count > 0 && reason === "assisted; not evidence") ? "not evidence" : reason;
@@ -98,8 +98,9 @@ function stepHeader(step, view = {}) {
  const holdReasonShown = hold?.actionable && reason && reason === hold.reason;
  const holdClock = holdReasonShown ? hold.clock_reason || "" : !Number.isFinite(hold?.remaining_seconds) ? "availability unknown" : hold.remaining_seconds + "s left" + (hold.clock_reason ? " · " + hold.clock_reason : "");
  const next = hold ? [holdReasonShown || runHeld(view.run || {}) ? "" : "Held for a fix, ", view.holdsUnknown || hold.availability_unknown || !holdClock ? "" : holdClock + ". ", [hold.reason === "availability unknown" && (view.holdsUnknown || hold.availability_unknown) ? "" : hold.reason, hold.detail, unavailable || hold.remedy || "Push the fix with -o oberth.resume=1, or resume from here."].filter(value => value && value !== reason && !(value === "held for a fix" && runHeld(view.run || {}))).join(" · ")].join("") : step.status === "held" && !view.holdsUnknown ? (runHeld(view.run || {}) || reason === "held for a fix" ? "Availability unknown. Read the current hold before resuming." : "Held for a fix; availability unknown. Read the current hold before resuming.") : "";
- const diagnosis = stepDiagnosis(step, view, hold), hasReason = reason || diagnosis || next || step.status === "failed";
- return [line, h("div", {class: "step-more"}), !hasReason && stepRefusal ? h("p", {class: "step-action-status muted"}, stepRefusal) : null, hasReason ? h("div", {class: "step-reason" + (hold || step.status === "held" ? " held" : "")}, reason ? h("p", {class: step.hold_reason || hold?.hold_reason ? "hold-participation" : ""}, reason) : null, diagnosis ? h("p", {}, diagnosis) : null, next ? h("p", {class: "step-next"}, next) : null, stepRefusal ? h("p", {class: "step-next"}, stepRefusal) : null, h("div", {class: "step-actions"}, release && globalThis.matchMedia?.("(max-width: 699px)")?.matches ? release : null, step.status === "failed" && view.run?.failure ? action("Rerun and hold failed step", () => call("run_rerun", {id: view.run.id, reason: "web UI", assist: true}, view.controller.signal), view, {rerun: true}) : null)) : null].filter(Boolean);
+ const diagnosis = stepDiagnosis(step, view, hold), assist = step.assist_detail, hasReason = reason || diagnosis || next || assist || step.status === "failed";
+ const reasonStyle = hold || step.status === "held" ? " held" : assist && step.status === "passed" && !reason && !diagnosis ? " assist-outcome" : "";
+ return [line, h("div", {class: "step-more"}), !hasReason && stepRefusal ? h("p", {class: "step-action-status muted"}, stepRefusal) : null, hasReason ? h("div", {class: "step-reason" + reasonStyle}, reason ? h("p", {class: step.hold_reason || hold?.hold_reason ? "hold-participation" : ""}, reason) : null, diagnosis ? h("p", {}, diagnosis) : null, assist ? h("p", {}, assist) : null, next ? h("p", {class: "step-next"}, next) : null, stepRefusal ? h("p", {class: "step-next"}, stepRefusal) : null, h("div", {class: "step-actions"}, release && globalThis.matchMedia?.("(max-width: 699px)")?.matches ? release : null, step.status === "failed" && view.run?.failure ? action("Rerun and hold failed step", () => call("run_rerun", {id: view.run.id, reason: "web UI", assist: true}, view.controller.signal), view, {rerun: true}) : null)) : null].filter(Boolean);
 }
 function fitStepHeader(line) {
  if (!line?.isConnected) return;
@@ -158,8 +159,9 @@ function stepIcon(step) {
 function assistMark(label, value = "") {
  return h("span", {class: "assist-mark" + (value ? " " + value : ""), title: label, role: "img", "aria-label": label}, document.querySelector("#assist-mark").content.cloneNode(true));
 }
-function stepAssistMark(value) {
- return ["picked-up", "fixed", "gave-up"].includes(value) ? assistMark("assist: " + value.replaceAll("-", " "), value) : null;
+function stepAssistMark(step) {
+ const value = step.assist_state;
+ return ["picked-up", "fixed", "gave-up"].includes(value) ? assistMark(step.assist_detail || "assist: " + value.replaceAll("-", " "), value) : null;
 }
 function stepRows(view, steps, path, pane) {
  const rows = [];
@@ -177,7 +179,7 @@ function stepRows(view, steps, path, pane) {
 function stepRow(view, step, path, pane) {
  return h("a", {class: "row", href: "#log", "data-key": step.plan_path, "aria-current": view.selected === step.plan_path ? "step" : null, onclick: event => {
   event.preventDefault(); chooseStep(view, step, path, pane, true);
- }}, stepIcon(step), h("span", {class: "step-label"}, h("span", {class: "step-name", title: step.name}, step.name), stepAssistMark(step.assist_state), step.credential_intent ? h("span", {class: "secret"}, "secret") : null), step.started_at ? clock(step) : h("span", {class: "duration"}, "-"));
+ }}, stepIcon(step), h("span", {class: "step-label"}, h("span", {class: "step-name", title: step.name}, step.name), stepAssistMark(step), step.credential_intent ? h("span", {class: "secret"}, "secret") : null), step.started_at ? clock(step) : h("span", {class: "duration"}, "-"));
 }
 function runAssistanceExcluded(run) { return !!run.assistance_exclusion?.reason || run.assist_count > 0; }
 function runActions(view, run, repositories) {

@@ -45,7 +45,33 @@ func (s *Store) AssistHistory(ctx context.Context, id string, after int64, limit
 			return err
 		}
 		r.Assistance.Patch = head.Patch
-		return readAssistSteps(ctx, tx, &r)
+		if err = readAssistSteps(ctx, tx, &r); err != nil {
+			return err
+		}
+		return readLatestAssistCycles(ctx, tx, id, &r.Assistance)
 	}()
 	return r.Assistance, err
+}
+
+// Latest attributed cycles annotate run views independently of the history cursor.
+func readLatestAssistCycles(ctx context.Context, tx *sql.Tx, id string, h *model.AssistHistory) error {
+	if h.Count == 0 {
+		return nil
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT step,seq,outcome,patch_state,native_uid,node_id,pod_uid,hold_generation
+ FROM assist_cycles WHERE run_id=? AND seq IN (
+ SELECT max(seq) FROM assist_cycles WHERE run_id=? AND actor<>'' GROUP BY step)`, id, id)
+	if err != nil {
+		return databaseError(err)
+	}
+	defer func() { _ = rows.Close() }()
+	h.LatestCycles = map[string]model.AssistCycle{}
+	for rows.Next() {
+		c := model.AssistCycle{RunID: id}
+		if err = rows.Scan(&c.Step, &c.Sequence, &c.Outcome, &c.Patch.State, &c.NativeUID, &c.NodeID, &c.PodUID, &c.Generation); err != nil {
+			return databaseError(err)
+		}
+		h.LatestCycles[c.Step] = c
+	}
+	return databaseError(rows.Err())
 }

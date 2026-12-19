@@ -109,14 +109,6 @@ func statsFailedSteps(ctx context.Context, f AssistStatsRun, holds []model.Assis
 			failed[n.Path] = true
 		}
 	}
-	for _, s := range r.Steps {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if s.Status == stepmodel.StepFailed || s.Status == stepmodel.StepHeld {
-			failed[s.Path] = true
-		}
-	}
 	for _, c := range holds {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -125,6 +117,18 @@ func statsFailedSteps(ctx context.Context, f AssistStatsRun, holds []model.Assis
 	}
 	if r.Failure != nil {
 		failed[r.Failure.Step] = true
+	}
+	// The current logical result supersedes failed attempts and hold history.
+	for _, s := range r.Steps {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		switch s.Status {
+		case stepmodel.StepFailed, stepmodel.StepHeld:
+			failed[s.Path] = true
+		case stepmodel.StepPassed:
+			delete(failed, s.Path)
+		}
 	}
 	return failed, nil
 }

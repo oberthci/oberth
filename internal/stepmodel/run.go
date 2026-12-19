@@ -23,6 +23,7 @@ type RunStep struct {
 	HoldAvailabilityUnknown bool              `json:"-"` // Live projection only; independent of credential qualification.
 	AssistCount             int64             `json:"assist_count,omitempty"`
 	AssistState             string            `json:"assist_state,omitempty"`
+	AssistDetail            string            `json:"assist_detail,omitempty"`
 	Status                  StepStatus        `json:"status"`
 	HoldReason              string            `json:"hold_reason,omitempty"`
 	DisplayReason           string            `json:"display_reason"`
@@ -120,6 +121,7 @@ type RunSummary struct {
 	NextStepOffset    *int           `json:"next_step_offset,omitempty"`
 	Failure           *FailureRecord `json:"failure,omitempty"`
 	AssistCount       int64          `json:"assist_count"`
+	AssistDetail      string         `json:"assist_detail,omitempty"`
 	AssistSteps       []string       `json:"assist_steps,omitzero"`
 	AssistPatch       *AssistPatch   `json:"assist_patch,omitempty"`
 	PassedBeforePatch []string       `json:"passed_before_patch,omitempty"`

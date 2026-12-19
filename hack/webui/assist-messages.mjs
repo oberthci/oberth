@@ -1,0 +1,67 @@
+import {writeFile} from 'node:fs/promises';
+import {check} from './cdp.mjs';
+import {noRowScrollbars} from './one-line-rows.mjs';
+
+const cases=[
+ {id:'assist-released',status:'failed',mark:'gave-up',passed:30,failed:1,text:'held, claimed by repair-agent, released without a patch'},
+ {id:'assist-passed',status:'passed',mark:'fixed',passed:31,failed:0,text:'patched and resumed, passed'},
+ {id:'assist-failed',status:'failed',mark:'gave-up',passed:30,failed:2,text:'patched and resumed, failed again'},
+];
+
+export async function assistMessages(client, assert=true) {
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+  const assistCases=${JSON.stringify(cases)}, assistFetch=fetch, template='/api/runs/2222222222222222';
+  const assistFields=item=>({id:item.id,status:'running',assist_count:1,assist_detail:item.text,display_reason:'',passed:item.passed,failed:item.failed,step_count:42,steps_planned_exact:true});
+  window.fetch=async(path,options)=>{
+   const url=new URL(path,location.href), item=assistCases.find(item=>url.pathname==='/api/runs/'+item.id);
+   const log=assistCases.find(item=>url.pathname==='/api/runs/'+item.id+'/logs');
+   if(log) return Response.json({content:log.status==='passed'?'Running tests after resume\\nPASS pkg/check\\n':'Running tests\\nFAIL pkg/check\\n',meta:{scan_complete:true,bytes_exact:true}});
+   const response=await assistFetch(item?template+url.search:path,options);
+   if(!item&&url.pathname!=='/api/runs')return response;
+   const body=await response.json();
+   if(item) Object.assign(body,assistFields(item),{steps:[{plan_path:'x-test',name:'test',status:item.status,assist_state:item.mark,assist_detail:item.text,
+    attempts:item.status==='passed'?[{node_id:'first',status:'failed'},{node_id:'second',status:'passed'}]:[]},{plan_path:'sibling',name:'package',status:'running'}]});
+   else body.runs=assistCases.map(item=>({...body.runs[0],...assistFields(item),ref:'refs/heads/'+item.id}));
+   return new Response(JSON.stringify(body),{status:response.status,headers:response.headers});
+  };`});
+ const results=[];
+ try {
+  for(const width of assert?[360,400,599,600,700,899,900,1199,1200,1440]:[360,1440]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await client.loaded('/runs?view=all','.runs a.row');
+   const rows=await client.evaluate(`[...document.querySelectorAll('.runs a.row')].map(row=>({id:row.dataset.key,aria:row.getAttribute('aria-label'),title:row.querySelector('.message').title,height:row.getBoundingClientRect().height}))`);
+   if(assert) {
+    check(rows.length===cases.length&&rows.every((row,index)=>row.title===cases[index].text&&row.aria.endsWith(cases[index].text)&&row.height===37),'run list lost the assistance description or one-line row '+JSON.stringify({width,rows}));
+    await noRowScrollbars(client,{width,path:'/runs'});
+   }
+   if(width===360||width===1440)await screenshot(client,'list',width);
+   for(const item of cases) {
+    await client.loaded('/runs/'+item.id,'.steps .assist-mark');
+    // Select the patched step explicitly when a running sibling owns the initial log.
+    await client.evaluate(`document.querySelector('.steps [data-key="x-test"]').click()`);
+    const detail=await client.evaluate(`(()=>{
+     const mark=document.querySelector('.steps .assist-mark'),progress=document.querySelector('.run-progress'),line=document.querySelector('.log-line');
+     return {mark:mark.title,aria:mark.getAttribute('aria-label'),header:document.querySelector('.step-reason')?.innerText||'',neutral:!!document.querySelector('.step-reason.assist-outcome'),
+      progress:progress.textContent,visible:progress.checkVisibility(),overflow:document.documentElement.scrollWidth>innerWidth,row:mark.closest('.row').getBoundingClientRect().height,line:line.getBoundingClientRect().height};
+    })()`);
+    if(assert) {
+     check(detail.mark===item.text&&detail.aria===item.text&&detail.header.includes(item.text)&&detail.neutral===(item.status==='passed'),'step header or assist mark lost the recorded outcome '+JSON.stringify({width,item,detail}));
+     const failed=item.failed?', '+item.failed+' failed':'';
+     check(detail.progress===item.passed+'/42 steps passed'+failed&&detail.visible,'running header shows the wrong current failed count '+JSON.stringify({width,item,detail}));
+     check(detail.row===36&&detail.line===42&&!detail.overflow,'assistance wrapped a row or overflowed the page '+JSON.stringify({width,item,detail}));
+    }
+    if(width===360||width===1440)await screenshot(client,item.id,width);
+    results.push({width,id:item.id,detail});
+   }
+  }
+  return results;
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+ }
+}
+
+async function screenshot(client,name,width) {
+ const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+ await writeFile(`${client.artifacts}/assist-${name}-${width}.png`,Buffer.from(shot.data,'base64'));
+}

@@ -20,5 +20,6 @@ type HoldRecord struct {
 	Refusals     []HoldRefusal `json:"refusals,omitempty"`
 	ResumedBy    string        `json:"resumed_by,omitempty"`
 	ResumedAt    *time.Time    `json:"resumed_at,omitempty"`
+	ClaimedBy    string        `json:"-"`
 	ExecCount    int           `json:"exec_count"`
 }

@@ -17,14 +17,14 @@ After loss, "Everything up-to-date" proves nothing. Retry refused connections/fe
 ## Read a failure
 Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use push/list IDs:
 unique hex prefixes (8+ characters), or full scheduled IDs. Runs list trigger, schedule, rerun
-source, actor and assist use. Detail: Pod, message, exit code. Show full text: status reasons fit 40
-characters; refusals 80, remedies 120. Page incomplete logs. [Pending
-steps](pipelines.md#plans-and-budgets) follow dependency levels; web rails and CLI/agent `┌│└` marks
-enclose parallel groups with visible ends. Missing duration is unknown. `secret` means credential
-intent. Failed/held tails add `Earlier failure lines:` to log detail; whole markers stay ordered
-within 40 lines/4 KiB, counting omissions and excluding duplicates. Runs may be Argo-queued, waiting
-for a node, running, passed, failed or cancelled. Holds show live eligible containers. Backfill
-keeps history; failed archives log a reason and back off to an hour. Finish removes owned Pods after
+source, actor and assist use. Run messages, the wrench and step headers explain the assist outcome.
+Running and Fix-resume counts exclude recovered steps. Detail shows Pod, message and exit code.
+Reasons fit 40 characters, refusals 80 and remedies 120. Page incomplete logs. [Pending
+steps](pipelines.md#plans-and-budgets) follow dependency levels. Web rails and CLI/agent `┌│└`
+mark parallel group ends. Missing duration is unknown. `secret` marks credential intent.
+`Earlier failure lines:` are ordered and deduped within 40 lines/4 KiB, counting omissions.
+Runs may be Argo-queued, waiting, running, passed, failed or cancelled. Holds show live containers.
+Backfill keeps history; archives log failures and wait an hour. Finish removes owned Pods after
 log handoff. Unfinished Pods are stopped first; unscheduled, unstarted Pods get never-ran receipts.
 Archive guards give up after 24 hours of failed collection. Workflow TTL: 300 seconds after success,
 24 hours after failure. Archived cancelled runs use TTL zero. Eligible finished log bodies are

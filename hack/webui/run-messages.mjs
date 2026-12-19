@@ -1,8 +1,10 @@
+import {assistMessages} from './assist-messages.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {noRowScrollbars} from './one-line-rows.mjs';
 
 export async function runMessages(client) {
+ await assistMessages(client);
  const fixtures=[
   {id:'message-held-reason',status:'running',held:true,display_reason:'held for a fix',message:'held for a fix'},
   {id:'message-held-long',status:'failed',held:true,display_reason:'R'.repeat(40),message:'held for a fix · '+'R'.repeat(40)},

@@ -18,6 +18,7 @@ func (f *Runs) AssistHistory(ctx context.Context, id string, after int64, limit 
 	h := f.data.runs[id].Assistance.Clone()
 	assistStepOutcomes(&h)
 	cycles := h.Cycles
+	h.LatestCycles = latestAssistCycles(cycles)
 	h.Cycles = nil
 	for _, c := range cycles {
 		if c.Sequence > after && len(h.Cycles) < limit {
@@ -35,4 +36,15 @@ func assistStepOutcomes(h *model.AssistHistory) {
 	for _, c := range h.Cycles {
 		h.StepOutcomes[c.Step] = c.Outcome
 	}
+}
+
+func latestAssistCycles(cycles []model.AssistCycle) map[string]model.AssistCycle {
+	latest := map[string]model.AssistCycle{}
+	for _, c := range cycles {
+		if c.Actor != "" && c.Sequence > latest[c.Step].Sequence {
+			c.FinishedAt, c.Exit, c.Patch.Files = nil, nil, nil
+			latest[c.Step] = c
+		}
+	}
+	return latest
 }
