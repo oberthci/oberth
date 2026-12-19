@@ -7,7 +7,8 @@ live resume and patch on its own runs, and `oberth renew` of its current certifi
 and scope, at most the recorded lifetime; `oberth mcp` adds a daily line to a tool answer in the
 last 7 days). Terminal API retry, hold abandon and other tools refuse.
 A fix can still request retry through the push option `oberth.resume=1`.
-Log reads do not pick up a hold or record assistance. Agent default-branch rules remain.
+A held log read picks up the hold only for the run's own pusher; other identities' reads do not.
+Agent default-branch rules remain.
 
 ## Operator activation
 After the release containing this policy is live, an operator creates one fresh key and
