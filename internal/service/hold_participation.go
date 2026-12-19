@@ -10,7 +10,7 @@ import (
 )
 
 func holdCallerContext(ctx context.Context, c apicontract.Caller) context.Context {
-	p := model.HoldParticipant{Actor: c.Actor.Identity, Label: c.Agent, Host: c.Host, Session: c.LeaseSession}
+	p := model.HoldParticipant{Actor: c.Actor.Identity, Label: c.Agent, Host: c.Host, Session: c.LeaseSession, ClientName: c.ClientName}
 	if c.PassiveRead {
 		p.Actor = ""
 	}
@@ -94,6 +94,7 @@ func (s *Service) RecordHoldDelivery(ctx context.Context, c apicontract.Caller, 
 		q := holdCycleIntent(r, model.LiveHold{HeldNotice: h}, "told")
 		q.Participant = s.holdParticipant(ctx, a.Identity)
 		q.Participant.At = at.UTC()
+		q.Delivery = c.HoldDelivery
 		if err = s.c.HoldStore.TellHold(ctx, stateport.Action{Actor: a.Identity}, q); err != nil {
 			return err
 		}

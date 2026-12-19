@@ -81,7 +81,11 @@ func checkHoldNoticeReceipt(t *testing.T, mode string) {
 		}
 		return
 	}
-	if len(spy.notices) != 1 || spy.notices[0] != h || spy.caller.Agent != "lane" || spy.caller.Host != "box" || spy.caller.LeaseSession == "" {
+	if len(spy.notices) != 1 || spy.notices[0] != h {
+		t.Fatal(spy)
+	}
+	c := spy.caller
+	if got := [4]string{c.Agent, c.Host, c.ClientName, c.HoldDelivery}; got != [4]string{"lane", "box", "oberth", "wait"} || c.LeaseSession == "" {
 		t.Fatal(spy)
 	}
 }

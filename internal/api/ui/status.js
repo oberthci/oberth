@@ -29,13 +29,18 @@ function statusScreen(view) {
  // screen opens and again when the reader opens their disclosure, never on a
  // live refresh.
  const details = h("details", {class: "stats-details", ontoggle: () => { if (details.open) { view.stats = null; refresh(view); } }});
+ const filter = holdStatsFilter(query => {
+  view.statsQuery = query;
+  view.stats = null;
+  refresh(view);
+ });
  view.read = async () => {
-  view.stats ||= call("run_hold_stats", {since: "24h"}, signal).catch(error => { view.stats = null; throw error; });
+  view.stats ||= call("run_hold_stats", view.statsQuery || {since: "24h"}, signal).catch(error => { view.stats = null; throw error; });
   const [status, repositories, presence, counts, stats] = await Promise.all([
    get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal), view.stats]);
   if (signal.aborted) return;
   const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
-  const velocity = number(totals.resumed_passed_runs) + " fixed, " + countText(totals.steps_continued, "step") + " continued";
+  const velocity = number(totals.resumed_passed_runs) + " passed after resume, " + countText(totals.steps_continued, "step") + " continued";
   const agents = milestoneAgents(workspaceAgents(presence.agents), true);
   const general = [["Version", status.version],
    ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],
@@ -43,7 +48,7 @@ function statusScreen(view) {
    ["Agents", agents || "unknown"]];
   const summary = countText(totals.run_count, "run") + ", " + countText(totals.resumes, "resume") + ", " + velocity + (stats.partial ? " (partial)" : "");
   view.serverDetail = detail(status.detail, view.serverDetail?.open);
-  details.replaceChildren(h("summary", {}, "Fix-resume · last 24h: " + summary), ...holdStatsRows(stats));
+  details.replaceChildren(h("summary", {}, "Fix-resume" + (view.statsQuery ? "" : " · last 24h") + ": " + summary), filter, ...holdStatsRows(stats));
   region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
    h("div", {class: "server-facts"}, general.map(([name, value]) => pageFact(name, value, typeof value === "string" ? value : value?.textContent))), view.serverDetail),
     window.OberthStatus.settings(h, status), details),
@@ -51,6 +56,23 @@ function statusScreen(view) {
     // What to do stays on screen under the part's one-line row, not in a hover title.
     !part.ready && part.remedy ? h("p", {class: "part-remedy"}, part.remedy) : null]), bad.length ? number(bad.length) + " not ready" : "all ready"));
  };
+}
+function holdStatsFilter(apply) {
+ return h("form", {class: "stats-filter", onsubmit: event => {
+  event.preventDefault();
+  const values = new FormData(event.currentTarget);
+  const query = {exclude_planted: values.has("exclude_planted")};
+  for (const field of ["since", "until", "id"]) {
+   const value = values.get(field).trim();
+   if (value) query[field] = value;
+  }
+  apply(query);
+ }},
+  h("label", {}, "Since ", h("input", {name: "since", placeholder: "24h, 7d, 30d or RFC3339"})),
+  h("label", {}, " Until ", h("input", {name: "until", placeholder: "RFC3339"})),
+  h("label", {}, " Run ID ", h("input", {name: "id"})),
+  h("label", {}, h("input", {type: "checkbox", name: "exclude_planted"}), " Exclude planted holds"),
+  h("button", {type: "submit"}, "Apply"));
 }
 function holdStatsRows(stats) {
  const number = value => value == null ? "unknown" : String(value);
@@ -72,11 +94,15 @@ function holdStatsRows(stats) {
   row("Holds ended past estimate", c.holds_ended_over_expected, false, sub),
   row("Holds opened", c.holds_picked_up, false, sub),
   row("With exec, patch or resume", c.holds_with_exec_patch_or_resume, false, sub),
+  row("Patch or resume sent", c.holds_with_patch_or_resume ?? 0, false, sub),
+  row("Passes with new patch", c.passes_with_new_patch ?? 0, false, sub),
+  row("Passes with earlier patch", c.passes_with_unchanged_patch ?? 0, false, sub),
+  row("Passes without patch", c.passes_without_patch ?? 0, false, sub),
   row("Holds resumed", c.holds_resumed, false, sub),
   row("Holds passed", c.holds_passed, false, sub),
   row("Minutes not repeated (max)", c.minutes_not_repeated == null ? "unknown" : c.minutes_not_repeated.toFixed(1), false, sub),
-  row("Measured passed steps", number(c.minutes_not_repeated_samples), false, sub),
-  row("Passing steps, time unknown", number(c.minutes_not_repeated_unknown), false, sub),
+  row("Measured runs", number(c.minutes_not_repeated_samples), false, sub),
+  row("Runs with time unknown", number(c.minutes_not_repeated_unknown), false, sub),
   row("Holds not picked up", c.holds_not_picked_up, false, sub),
   row("Notice returned to an agent", c.holds_not_picked_up_told, false, sub),
   row("Notice returned to nobody", c.holds_not_picked_up_untold, false, sub),
@@ -84,22 +110,32 @@ function holdStatsRows(stats) {
   row("Expired holds", c.expired_holds, false, sub),
   row("Cancelled while held", c.cancelled_while_held, false, sub),
   row("Of cancelled: superseded", c.superseded_while_held, false, sub),
-  row("Fixed runs", c.resumed_passed_runs, false, sub),
+  row("Resumed runs passed", c.resumed_passed_runs, false, sub),
   row("Failed after resume", c.resumed_failed_runs, false, sub),
   row("Resume outcome unknown", c.resumed_unknown_runs, false, sub),
   row("Steps continued", c.steps_continued, false, sub),
   row("Successful continuations", c.successful_continuations, false, sub),
+  ...(c.agents || []).flatMap(agent => [
+   row(agent.agent === agent.actor ? agent.agent : agent.agent + " of " + agent.actor, "", true, sub),
+   row("Holds acted on", agent.opened, false, true),
+   row("Repair tried", agent.repair_tried, false, true),
+   row("Patch or resume sent", agent.patch_or_resume_tried, false, true),
+   row("Holds resumed", agent.resumed, false, true),
+   row("Holds passed", agent.passed, false, true),
+  ]),
   row("Median unassisted run", seconds(c.median_run_minutes == null ? null : c.median_run_minutes * 60), false, sub),
   row("Released holds", c.released_holds, false, sub),
   ...reasonRows("Abandon reasons", c.abandon_reasons, sub),
-  row("Action refusals", (c.refusals || []).reduce((n, r) => n + r.count, 0), false, sub),
+  row("Action refusals", c.refusal_count ?? 0, false, sub),
   ...reasonRows("Refusal reasons", c.refusals, sub),
   row("Patches captured", c.patches_captured, false, sub),
-  row("Median pickup to resume", seconds(c.hold_to_resume_seconds), false, sub),
-  row("Pickup to resume samples", c.hold_to_resume_samples, false, sub),
-  row("Pickup to resume unknown", c.hold_to_resume_unknown, false, sub),
+  ...(c.outcome_causes?.length ? reasonRows("Outcome causes", c.outcome_causes, sub) : []),
+  row("Median hold to resume", seconds(c.hold_to_resume_seconds), false, sub),
+  row("Hold to resume samples", c.hold_to_resume_samples, false, sub),
+  row("Hold to resume unknown", c.hold_to_resume_unknown, false, sub),
  ];
- const rows = [row("Totals", countText(c.run_count, "run")), ...countRows(c),
+ const rows = [row("Totals", countText(c.window_run_count ?? c.run_count, "run")), row("Planted holds excluded", c.planted_holds_excluded ?? 0), ...countRows(c),
+  ...holdHistoryRows(stats, row, seconds),
   ...(stats.claims ? [...["push", "run", "explicit"].map(source => row("Live " + source + " claims", number(stats.claims.live_by_source[source]))), row("Unrenewed claims (24h)", stats.claims.ended_unrenewed_24h)] : [row("Live claims", "unknown")]),
   ...(stats.repositories || []).flatMap(repo => [row(repo.repo, countText(repo.run_count, "run"), true), ...countRows(repo, true)])];
  for (const [label, runs] of [["Top exec runs (up to 5)", c.top_exec_runs], ["Top hold runs (up to 5)", c.top_hold_runs]]) {
@@ -109,9 +145,25 @@ function holdStatsRows(stats) {
  return [h("p", {}, time(stats.since), " to ", time(stats.until)), table(rows),
   ...(c.skew_note ? [h("p", {}, c.skew_note)] : []),
   h("p", {}, (stats.repositories || []).length + " repositories in totals. Totals and repository counts cover loaded assisted runs. Run duration medians use completed unassisted runs. Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
-  h("p", {}, "Steps continued after a resume count observed continuations, whether they later pass or fail; terminal resumes require a resumed-step container start. Successful continuations count those that passed. Minutes not repeated (<=) are an upper bound; each resumed run still needs a clean run. They sum run start to hold for resumed-and-passed steps with measured times."),
+  h("p", {}, "Steps continued after a resume count observed continuations, whether they later pass or fail; terminal resumes require a resumed-step container start. Successful continuations count those that passed. Minutes not repeated (<=) are an upper bound; each resumed run still needs a clean run. They use the largest measured run-start-to-hold time per run."),
+  ...(stats.definitions || []).map(d => h("p", {}, d.metric + " (" + d.unit + "). " + d.meaning)),
   h("p", {}, "Covered through ", time(stats.covered_through) || "unknown", "; sequence " + stats.covered_sequence),
   ...(stats.partial ? [h("p", {}, "partial: " + stats.partial_reason)] : []),
   h("p", {}, "participants recorded since ", time(stats.participants_since) || "unknown", stats.participants_partial ? "; participant figures partial." : "."),
   h("p", {}, "Refusal reasons recorded since ", time(stats.refusals_since) || "unknown", ". Earlier input refusal history: unknown.")];
+}
+
+
+function holdHistoryRows(stats, row, seconds) {
+ const history = stats.red_to_green;
+ if (!history) return [];
+ const group = value => seconds(value.median_minutes == null ? null : value.median_minutes * 60) + " · " + countText(value.episodes, "episode");
+ return [
+  row("Red to green", group(history.all)),
+  row("With a passing resume", group(history.with_passing_resume)),
+  row("Without a passing resume", group(history.without_passing_resume)),
+  row("Open episodes", history.open_episodes),
+  row("Rebuilds avoided", "unknown"),
+  ...(stats.repaired_runs || []).map(run => row(run.run_id, run.next_clean_run_passed == null ? "Next clean run unknown" : "Next clean run " + (run.next_clean_run_passed ? "passed" : "did not pass"), true)),
+ ];
 }

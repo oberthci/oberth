@@ -21,6 +21,9 @@
 .setting-row.head { background: var(--panel2); color: var(--muted); font-weight: var(--weight-strong); }
 .stats-details { margin-top: 16px; }
 .stats-details > summary { padding: 8px 0; }
+.stats-filter { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.stats-filter label { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.stats-filter input:not([type=checkbox]) { min-width: 0; max-width: 18ch; }
 .stats-details p { font-size: var(--text-xs); color: var(--muted); }
 .stats-region { max-width: 100%; }
 .hold-stats-table { display: grid; width: 100%; grid-template-columns: fit-content(calc(100% - 14ch)) minmax(0, 1fr); font-size: var(--text-sm); }

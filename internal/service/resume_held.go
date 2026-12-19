@@ -22,6 +22,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	refusal := stateport.HoldRefusal{RunID: r.ID}
 	defer func() {
 		if resultErr != nil && out.Cycle == 0 {
+			refusal.Resume = true
 			resultErr = s.recordHoldRefusal(ctx, stateport.Action{Actor: a.Identity}, refusal, resultErr)
 		}
 	}()
@@ -55,7 +56,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 		return out, err
 	}
 	attempt := heldResumeAttempt{service: s, actor: a.Identity, caller: a, intent: heldResumeIntent(r, h, q.Note)}
-	attempt.intent.FromStep = q.FromStep
+	attempt.intent.FromStep, attempt.intent.Flake = q.FromStep, q.Flake
 	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{ExportNote: func(note string) { out.Detail = note }, Patch: q.Patch, FromStep: q.FromStep, BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch})
 	out.Cycle = attempt.sequence
 	return out, attempt.result(ctx, holdLease{run: r, hold: h}, err)

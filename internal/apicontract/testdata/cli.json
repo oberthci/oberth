@@ -146,6 +146,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "planted",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "agent",
         "Sensitive": false,
         "Position": 0
@@ -228,6 +233,21 @@
     "Command": "run hold stats",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "id",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "until",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "exclude_planted",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "since",
         "Sensitive": false,
@@ -507,6 +527,11 @@
     "Command": "run resume",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "flake",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "agent",
         "Sensitive": false,
@@ -2408,6 +2433,11 @@
     "Command": "events wait",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "channel_hold_receipts",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "after_id",
         "Sensitive": false,

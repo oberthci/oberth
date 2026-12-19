@@ -36,13 +36,14 @@ func (f *Runs) AssistStats(ctx context.Context, q stateport.AssistStatsFilter) (
 	if len(assisted) > 0 {
 		out.CoveredSequence = assisted[len(assisted)-1].Run.Sequence
 	}
-	var aggregate stateport.AssistStatsAccumulator
+	aggregate := stateport.NewAssistStatsAccumulator(q)
 	if _, err := aggregate.Add(ctx, facts); err != nil {
 		return out, err
 	}
 	claims := f.statsClaims(ctx, q)
 	out.Claims = claims
 	out.Totals, out.Repositories = aggregate.Result()
+	aggregate.AddHistory(&out)
 	return out, ctx.Err()
 }
 

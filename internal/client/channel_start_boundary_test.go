@@ -52,3 +52,20 @@ func TestChannelSnapshotHoldJournalAdvancesWithoutDuplicate(t *testing.T) {
 		})
 	}
 }
+
+func TestChannelHoldReceiptsSurviveRestart(t *testing.T) {
+	b, cfg := channelBootstrapBridge(t, fake.Bindings())
+	hold := snapshotChannelHold(7, false)
+	if err := b.pushChannelFact(hold, true); err != nil {
+		t.Fatal(err)
+	}
+	b.channelDisk.close()
+	disk, err := openChannelDisk(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer disk.close()
+	if len(disk.receipts) != 1 || disk.receipts[0].ID != hold.ID || disk.receipts[0].RunID != hold.RunID {
+		t.Fatal("successful push lost its delivery receipt", disk.receipts)
+	}
+}

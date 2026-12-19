@@ -3,8 +3,11 @@ package apicontract
 import "github.com/oberthci/oberth/internal/model"
 
 type RunHoldStatsArgs struct {
-	Since string `json:"since,omitempty" default:"24h" desc:"Run-start window: 24h, 7d or 30d; creation for never-started runs." sensitive:"false" position:"0"`
-	Repo  string `json:"repo,omitempty" format:"repo" desc:"Visible repo: name or upstream/org/name." sensitive:"false" position:"0"`
+	ID             string `json:"id,omitempty" desc:"Run ID or 8+ hex prefix." sensitive:"false" position:"0"`
+	Until          string `json:"until,omitempty" desc:"Exclusive RFC3339 window end; defaults to server time." sensitive:"false" position:"0"`
+	ExcludePlanted bool   `json:"exclude_planted,omitempty" desc:"Exclude hold generations marked as deliberate test failures." sensitive:"false" position:"0"`
+	Since          string `json:"since,omitempty" desc:"Run start inclusive: 24h (default), 7d, 30d or RFC3339." sensitive:"false" position:"0"`
+	Repo           string `json:"repo,omitempty" format:"repo" desc:"Visible repo: name or upstream/org/name." sensitive:"false" position:"0"`
 }
 
 type RunHoldStats struct {

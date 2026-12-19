@@ -13,7 +13,7 @@ import (
 // Load only the cycle fields used by aggregation, excluding patch file lists.
 func (r *statsRead) cycles(ctx context.Context, f *stateport.AssistStatsRun) error {
 	value := `json_object('NodeID',node_id,'PodUID',pod_uid,'NativeUID',native_uid,'Generation',hold_generation,
- 'Step',step,'StartedAt',started_at,'Outcome',outcome,'Cause',cause,'Patch',json_object('State',patch_state))`
+ 'Step',step,'Actor',actor,'Sequence',seq,'StartedAt',started_at,'Outcome',outcome,'Cause',cause,'Patch',json_object('State',patch_state,'Digest',patch_digest))`
 	query := "SELECT " + statsPayload(value) + " FROM assist_cycles WHERE run_id=? ORDER BY seq LIMIT ?"
 	return r.rows(ctx, query, []any{f.Run.ID, stateport.AssistStatsRowCap + 1}, func(raw string) error {
 		var c model.AssistCycle

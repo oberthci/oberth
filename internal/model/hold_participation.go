@@ -8,6 +8,7 @@ import (
 
 // HoldParticipant is display attribution, never control authority or a lease.
 type HoldParticipant struct {
+	ClientName string               `json:"client_name,omitempty"`
 	Actor      string               `json:"actor"`
 	Label      string               `json:"label"`
 	Host       string               `json:"host,omitempty"`

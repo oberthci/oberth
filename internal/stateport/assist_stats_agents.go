@@ -16,22 +16,26 @@ type statsAgentKey struct{ actor, agent string }
 // or resume receipt, so agents that share one identity stay apart. Resumed
 // credits the first accepted resume that cycleAudits selected for each hold.
 func (a *assistAccumulator) agentHolds(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit) error {
-	opened := map[statsAgentKey]map[statsCycleKey]bool{}
+	actions := map[statsAgentKey]map[statsCycleKey]holdActivity{}
 	for _, v := range f.Audits {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		agent, key, ok := agentHoldAction(v)
-		if !ok {
-			continue
-		}
-		if opened[agent] == nil {
-			opened[agent] = map[statsCycleKey]bool{}
-		}
-		opened[agent][key] = true
+		addAgentHoldAction(actions, v)
 	}
-	for agent, holds := range opened {
-		a.agent(agent).Opened += len(holds)
+	for agent, holds := range actions {
+		count := a.agent(agent)
+		for _, h := range holds {
+			if h.picked {
+				count.Opened++
+			}
+			if h.worked {
+				count.RepairTried++
+			}
+			if h.submitted {
+				count.PatchOrResumeTried++
+			}
+		}
 	}
 	for _, v := range resumes {
 		if count := a.auditAgent(v); count != nil {
@@ -41,18 +45,21 @@ func (a *assistAccumulator) agentHolds(ctx context.Context, f AssistStatsRun, re
 	return nil
 }
 
-// agentHoldAction selects accepted claim, exec and resume receipts with a participant.
-func agentHoldAction(v AssistStatsAudit) (statsAgentKey, statsCycleKey, bool) {
-	if v.RefusalReason != "" || v.Participant == nil || v.Cycle == nil {
-		return statsAgentKey{}, statsCycleKey{}, false
+func addAgentHoldAction(actions map[statsAgentKey]map[statsCycleKey]holdActivity, v AssistStatsAudit) {
+	if v.Participant == nil || v.Participant.Actor == "" || v.Cycle == nil {
+		return
 	}
-	switch v.Cycle.Operation {
-	case "claim", "exec", "resume":
-	default:
-		return statsAgentKey{}, statsCycleKey{}, false
+	agent, key := statsAgent(*v.Participant), v.key()
+	wide, narrow := repairAttempt(v)
+	opened := v.RefusalReason == "" && pickupOperation(v.Cycle)
+	if !opened && !wide && !narrow {
+		return
 	}
-	agent := statsAgent(*v.Participant)
-	return agent, statsCycleKey{v.NodeID, v.PodUID, v.Cycle.NativeUID, v.Cycle.Generation}, agent.actor != ""
+	if actions[agent] == nil {
+		actions[agent] = map[statsCycleKey]holdActivity{}
+	}
+	old := actions[agent][key]
+	actions[agent][key] = holdActivity{picked: old.picked || opened, worked: old.worked || wide, submitted: old.submitted || narrow}
 }
 
 // statsAgent keeps a caller without a label under its identity.
@@ -81,6 +88,8 @@ func (a *assistAccumulator) mergeAgents(v *assistAccumulator) {
 		sum.Opened += count.Opened
 		sum.Resumed += count.Resumed
 		sum.Passed += count.Passed
+		sum.RepairTried += count.RepairTried
+		sum.PatchOrResumeTried += count.PatchOrResumeTried
 	}
 }
 

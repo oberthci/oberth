@@ -9,6 +9,8 @@ import (
 type Caller struct {
 	// PassiveRead suppresses hold pickup for web observations, never authority checks.
 	Agent, Host  string
+	ClientName   string
+	HoldDelivery string
 	PassiveRead  bool
 	LeaseSession string
 	AgentVendor  string

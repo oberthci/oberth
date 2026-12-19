@@ -119,7 +119,11 @@ func (s *Service) PrepareEventsWait(ctx context.Context, c apicontract.Caller, q
 	input.RunIDs = q.RunIDs
 	input.Timeout = timeout
 	call, err := s.prepareEventsWait(ctx, c.Actor, input)
-	return holdWatchCall(c, call), err
+	if err != nil {
+		return nil, err
+	}
+	return s.channelHoldReceipts(c, q, holdWatchCall(c, call))
+
 }
 func (s *Service) PrepareSyncStatus(ctx context.Context, c apicontract.Caller, q apicontract.SyncStatusArgs) (apicontract.Call[apicontract.SyncStatus], error) {
 	call, err := s.prepareSyncStatus(ctx, c.Actor)

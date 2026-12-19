@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
+	"strings"
+	"unicode"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -78,6 +80,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 		return
 	}
 	c.PassiveRead = observerRequest(req)
+
 	if len(req.ID) == 0 {
 		w.WriteHeader(202)
 		return
@@ -172,6 +175,15 @@ func (s *Server) discoveryResult(enrollment bool) any {
 }
 
 func (s *Server) rpcCaller(ctx context.Context, req rpcRequest, c apicontract.Caller) (apicontract.Caller, error) {
+	if name := clientName(req); len(name) <= 64 && strings.IndexFunc(name, unicode.IsControl) < 0 {
+		c.ClientName = name
+	}
+	switch s.rpcOperation(req) {
+	case "commit_wait", "run_wait":
+		c.HoldDelivery = "wait"
+	default:
+		c.HoldDelivery = "notice"
+	}
 	if vendor, agent := presenceVendor(req, c); agent {
 		c.AgentVendor = vendor
 	}

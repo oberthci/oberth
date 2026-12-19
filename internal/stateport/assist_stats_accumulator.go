@@ -11,8 +11,15 @@ import (
 
 // AssistStatsAccumulator retains exact duration samples without run evidence.
 type AssistStatsAccumulator struct {
-	total *assistAccumulator
-	repos map[string]*assistAccumulator
+	total   *assistAccumulator
+	repos   map[string]*assistAccumulator
+	window  AssistStatsFilter
+	history []statsRunHistory
+	holds   []model.AssistStatsHold
+}
+
+func NewAssistStatsAccumulator(f AssistStatsFilter) AssistStatsAccumulator {
+	return AssistStatsAccumulator{window: f}
 }
 
 // Add includes only complete runs, returning the accepted prefix length. A run's
@@ -26,50 +33,78 @@ func (a *AssistStatsAccumulator) Add(ctx context.Context, runs []AssistStatsRun)
 		if err := ctx.Err(); err != nil {
 			return i, err
 		}
-		delta, err := assistContribution(ctx, r)
+		selected := a.window.RunID != "" && a.window.RunID == r.Run.ID
+		delta, history, holds, err := assistContribution(ctx, r, a.window.ExcludePlanted, selected)
 		if err != nil {
 			return i, err
-		}
-		if delta == nil {
-			continue
 		}
 		if err := ctx.Err(); err != nil {
 			return i, err
 		}
-		repo := a.repos[r.Run.Repo]
-		if repo == nil {
-			repo = newAssistAccumulator()
-			a.repos[r.Run.Repo] = repo
+		if !history.created.IsZero() && history.line.ref != "" {
+			a.history = append(a.history, history)
 		}
-		a.total.merge(delta)
-		repo.merge(delta)
+		if selected {
+			a.holds = holds
+		}
+		if a.window.RunID != "" && !selected {
+			continue
+		}
+		a.mergeRun(r.Run.Repo, delta)
 	}
 	return len(runs), ctx.Err()
 }
 
-func assistContribution(ctx context.Context, r AssistStatsRun) (*assistAccumulator, error) {
+func (a *AssistStatsAccumulator) mergeRun(repository string, delta *assistAccumulator) {
+	repo := a.repos[repository]
+	if repo == nil {
+		repo = newAssistAccumulator()
+		a.repos[repository] = repo
+	}
+	a.total.merge(delta)
+	repo.merge(delta)
+}
+
+func assistContribution(ctx context.Context, r AssistStatsRun, excludePlanted, selected bool) (*assistAccumulator, statsRunHistory, []model.AssistStatsHold, error) {
 	delta := newAssistAccumulator()
-	if len(r.Cycles) == 0 {
+	delta.counts.WindowRunCount = 1
+	var planted int
+	if excludePlanted {
+		r, planted = r.withoutPlantedHolds()
+		delta.counts.PlantedHoldsExcluded = planted
+	}
+	if len(r.Cycles) == 0 && planted == 0 {
 		delta.runDuration(r.Run)
 	}
+	history := newStatsRunHistory(r.Run)
 	if !r.Run.Origin.AssistRequested && !r.Run.Origin.HasAssistance() {
-		if len(delta.runMinutes) == 0 {
-			return nil, nil
-		}
-		return delta, nil
+		return delta, history, nil, nil
 	}
 	holds, err := r.recordedHolds(ctx)
 	if err != nil {
-		return nil, err
+		return nil, history, nil, err
 	}
 	if err = delta.failures(ctx, r, holds); err != nil {
-		return nil, err
+		return nil, history, nil, err
 	}
 	if err = delta.cycles(ctx, r, holds); err != nil {
-		return nil, err
+		return nil, history, nil, err
 	}
+	history.observeHolds(r, holds, delta.counts, planted)
 	delta.activity(r.Run)
-	return delta, nil
+	records := r.statsHoldRecords(holds, delta.passCauses, selected)
+	for _, record := range records {
+		delta.outcomeCauses[record.Cause]++
+	}
+	return delta, history, records, nil
+}
+
+// AddHistory completes the answer using only the already loaded run cohort.
+func (a *AssistStatsAccumulator) AddHistory(out *model.AssistStats) {
+	out.Definitions = assistStatDefinitions()
+	out.Holds = a.holds
+	out.RunID, out.ExcludePlanted = a.window.RunID, a.window.ExcludePlanted
+	out.RedToGreen, out.RepairedRuns = summarizeStatsHistory(a.history, a.window.RunID, a.window.Until)
 }
 
 func (a *assistAccumulator) runDuration(r Run) {
@@ -83,6 +118,12 @@ func (a *assistAccumulator) runDuration(r Run) {
 }
 
 func (a *assistAccumulator) merge(v *assistAccumulator) {
+	a.counts.WindowRunCount += v.counts.WindowRunCount
+	a.counts.PlantedHoldsExcluded += v.counts.PlantedHoldsExcluded
+	a.counts.HoldsWithPatchOrResume += v.counts.HoldsWithPatchOrResume
+	a.counts.PassesWithNewPatch += v.counts.PassesWithNewPatch
+	a.counts.PassesWithUnchangedPatch += v.counts.PassesWithUnchangedPatch
+	a.counts.PassesWithoutPatch += v.counts.PassesWithoutPatch
 	a.counts.AssistedFailedRuns += v.counts.AssistedFailedRuns
 	a.counts.HoldsOffered += v.counts.HoldsOffered
 	a.counts.HoldsPickedUp += v.counts.HoldsPickedUp
@@ -112,6 +153,7 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.ResumedPassedRuns += v.counts.ResumedPassedRuns
 	a.counts.ResumedFailedRuns += v.counts.ResumedFailedRuns
 	a.counts.ResumedUnknownRuns += v.counts.ResumedUnknownRuns
+	a.counts.RefusalCount += v.counts.RefusalCount
 	a.counts.PatchesCaptured += v.counts.PatchesCaptured
 	a.counts.ReleasedHolds += v.counts.ReleasedHolds
 	a.counts.ExpiredHolds += v.counts.ExpiredHolds
@@ -119,7 +161,7 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.FailedSteps += v.counts.FailedSteps
 	a.counts.StepsContinued += v.counts.StepsContinued
 	a.counts.SuccessfulContinuations += v.counts.SuccessfulContinuations
-	for _, pair := range [][2]map[string]int{{a.expiredReasons, v.expiredReasons}, {a.notPickedUp, v.notPickedUp}, {a.notOffered, v.notOffered}, {a.unrecorded, v.unrecorded}, {a.refusals, v.refusals}, {a.abandonReasons, v.abandonReasons}, {a.fromSteps, v.fromSteps}} {
+	for _, pair := range [][2]map[string]int{{a.outcomeCauses, v.outcomeCauses}, {a.expiredReasons, v.expiredReasons}, {a.notPickedUp, v.notPickedUp}, {a.notOffered, v.notOffered}, {a.unrecorded, v.unrecorded}, {a.refusals, v.refusals}, {a.abandonReasons, v.abandonReasons}, {a.fromSteps, v.fromSteps}} {
 		for reason, count := range pair[1] {
 			pair[0][reason] += count
 		}

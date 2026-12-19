@@ -14,8 +14,10 @@ import (
 const AssistStatsRowCap = 1000
 
 type AssistStatsFilter struct {
-	Repositories []string
-	Since, Until time.Time
+	RunID          string
+	ExcludePlanted bool
+	Repositories   []string
+	Since, Until   time.Time
 }
 
 // AssistStatsRun contains durable cycles, offer receipts and native evidence.
@@ -41,12 +43,13 @@ type assistAccumulator struct {
 	waits, runMinutes                []float64
 	abandonReasons                   map[string]int
 	notPickedUp, fromSteps           map[string]int
-	expiredReasons                   map[string]int
+	expiredReasons, outcomeCauses    map[string]int
 	agents                           map[statsAgentKey]*model.AssistAgentCount
+	passCauses                       map[statsCycleKey]string
 }
 
 func newAssistAccumulator() *assistAccumulator {
-	return &assistAccumulator{agents: map[statsAgentKey]*model.AssistAgentCount{}, expiredReasons: map[string]int{}, fromSteps: map[string]int{}, notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, abandonReasons: map[string]int{}}
+	return &assistAccumulator{outcomeCauses: map[string]int{}, agents: map[statsAgentKey]*model.AssistAgentCount{}, expiredReasons: map[string]int{}, fromSteps: map[string]int{}, notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, abandonReasons: map[string]int{}}
 }
 
 type statsCycleKey struct {
@@ -83,12 +86,13 @@ func (a *assistAccumulator) cycleAudits(ctx context.Context, f AssistStatsRun) (
 func (a *assistAccumulator) cycleAudit(v AssistStatsAudit, resumes, released map[statsCycleKey]AssistStatsAudit) {
 	if v.RefusalReason != "" {
 		a.refusals[v.RefusalReason]++
+		a.counts.RefusalCount++
 		return
 	}
 	if v.Cycle == nil {
 		return
 	}
-	key := statsCycleKey{v.NodeID, v.PodUID, v.Cycle.NativeUID, v.Cycle.Generation}
+	key := v.key()
 	switch v.Cycle.Operation {
 	case "exec":
 		a.counts.ExecSessions++
@@ -151,48 +155,117 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 			}
 		}
 	}
-	failedAgain, err := a.resumedCycles(ctx, f, resumes)
-	if err != nil {
+	if err := a.resumedCycles(ctx, f, resumes); err != nil {
 		return err
 	}
-	a.counts.HoldToResumeUnknown += len(resumes)
 	if resumed {
-		a.resumedRun(f.Run.Status, failedAgain)
+		a.resumedRun(f.Run.Status)
 	}
 	return nil
 }
 
-func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit) (bool, error) {
-	failedAgain := false
+func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit) error {
+	cycles := make(map[statsCycleKey]model.AssistCycle, len(f.Cycles))
 	for _, c := range f.Cycles {
 		if err := ctx.Err(); err != nil {
-			return false, err
+			return err
 		}
+		cycles[statsKey(c)] = c
 		if c.Patch.State == "sealed" {
 			a.counts.PatchesCaptured++
 		}
-		v, ok := resumes[statsKey(c)]
+	}
+	var elapsed *float64
+	priorPatch := ""
+	for _, v := range orderedResumes(resumes) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		c, ok := cycles[v.key()]
 		if !ok {
+			a.counts.HoldToResumeUnknown++
 			continue
 		}
-		delete(resumes, statsKey(c))
-		failedAgain = failedAgain || c.Outcome == "failed"
+		held := f.holdStartedAt(c)
+		a.resumedCycle(held, v.At)
 		if c.Outcome == "passed" {
-			a.counts.HoldsPassed++
-			a.savedMinutes(f, c)
-			if count := a.auditAgent(v); count != nil {
-				count.Passed++
-			}
+			elapsed = longestPassHold(elapsed, f.Run.StartedAt, held, c.StartedAt)
+			a.recordPassPatch(c, v, priorPatch)
 		}
-		if observedContinuation(f.Run.Status, c) {
-			a.counts.StepsContinued++
-			if c.Outcome != "failed" {
-				a.counts.SuccessfulContinuations++
-			}
+		if c.Patch.Digest != "" {
+			priorPatch = c.Patch.Digest
 		}
-		a.resumedCycle(c, v)
+		a.observedResume(f.Run.Status, c, v)
 	}
-	return failedAgain, nil
+	a.recordRunElapsed(elapsed)
+	return nil
+}
+
+func longestPassHold(elapsed *float64, start *time.Time, held, pickup time.Time) *float64 {
+	if !validSavedTimes(start, held, pickup) {
+		return elapsed
+	}
+	minutes := held.Sub(*start).Minutes()
+	if elapsed == nil || minutes > *elapsed {
+		return &minutes
+	}
+	return elapsed
+}
+
+func (a *assistAccumulator) recordPassPatch(c model.AssistCycle, v AssistStatsAudit, previous string) {
+	if a.passCauses == nil {
+		a.passCauses = map[statsCycleKey]string{}
+	}
+	switch {
+	case c.Patch.Digest != "" && c.Patch.Digest != previous:
+		a.counts.PassesWithNewPatch++
+		a.passCauses[statsKey(c)] = "fixed by patch"
+	case c.Patch.Digest != "" || previous != "":
+		a.counts.PassesWithUnchangedPatch++
+	default:
+		a.counts.PassesWithoutPatch++
+	}
+	if v.Flake && a.passCauses[statsKey(c)] == "" {
+		a.passCauses[statsKey(c)] = "flake resumed"
+	}
+}
+
+func orderedResumes(resumes map[statsCycleKey]AssistStatsAudit) []AssistStatsAudit {
+	out := slices.Collect(maps.Values(resumes))
+	slices.SortFunc(out, func(a, b AssistStatsAudit) int {
+		return cmp.Or(a.At.Compare(b.At), cmp.Compare(a.ID, b.ID),
+			cmp.Compare(a.NodeID, b.NodeID), cmp.Compare(a.PodUID, b.PodUID),
+			cmp.Compare(a.Cycle.NativeUID, b.Cycle.NativeUID), cmp.Compare(a.Cycle.Generation, b.Cycle.Generation))
+	})
+	return out
+}
+
+func (v AssistStatsAudit) key() statsCycleKey {
+	return statsCycleKey{v.NodeID, v.PodUID, v.Cycle.NativeUID, v.Cycle.Generation}
+}
+
+func (a *assistAccumulator) observedResume(status stepmodel.RunStatus, c model.AssistCycle, v AssistStatsAudit) {
+	if c.Outcome == "passed" {
+		a.counts.HoldsPassed++
+		if count := a.auditAgent(v); count != nil {
+			count.Passed++
+		}
+	}
+	if observedContinuation(status, c) {
+		a.counts.StepsContinued++
+		if c.Outcome != "failed" {
+			a.counts.SuccessfulContinuations++
+		}
+	}
+}
+
+func (a *assistAccumulator) recordRunElapsed(elapsed *float64) {
+	if elapsed != nil {
+		a.counts.MinutesNotRepeated = elapsed
+		a.counts.MinutesNotRepeatedSamples++
+	} else if a.counts.HoldsPassed > 0 {
+		a.counts.MinutesNotRepeatedUnknown++
+	}
 }
 
 // A controller node can start even when its authored container never does.
@@ -229,22 +302,21 @@ func observedContinuation(status stepmodel.RunStatus, c model.AssistCycle) bool 
 	}
 }
 
-func (a *assistAccumulator) resumedCycle(c model.AssistCycle, v AssistStatsAudit) {
-	if !c.StartedAt.IsZero() && !v.At.Before(c.StartedAt) {
-		a.waits = append(a.waits, v.At.Sub(c.StartedAt).Seconds())
+func (a *assistAccumulator) resumedCycle(held, resumed time.Time) {
+	if !held.IsZero() && !resumed.Before(held) {
+		a.waits = append(a.waits, resumed.Sub(held).Seconds())
 	} else {
 		a.counts.HoldToResumeUnknown++
 	}
 }
 
-func (a *assistAccumulator) resumedRun(status stepmodel.RunStatus, failedAgain bool) {
-	if status == stepmodel.RunPassed {
+func (a *assistAccumulator) resumedRun(status stepmodel.RunStatus) {
+	switch status {
+	case stepmodel.RunPassed:
 		a.counts.ResumedPassedRuns++
-	}
-	if failedAgain || status == stepmodel.RunFailed {
+	case stepmodel.RunFailed:
 		a.counts.ResumedFailedRuns++
-	}
-	if status != stepmodel.RunPassed && status != stepmodel.RunFailed {
+	default:
 		a.counts.ResumedUnknownRuns++
 	}
 }
@@ -257,6 +329,7 @@ func (a *assistAccumulator) result() model.AssistStatsCounts {
 	c.AbandonReasons = reasonCounts(a.abandonReasons)
 	c.NotPickedUpReasons = reasonCounts(a.notPickedUp)
 	c.ExpiredHoldReasons = reasonCounts(a.expiredReasons)
+	c.OutcomeCauses = reasonCounts(a.outcomeCauses)
 	if len(a.fromSteps) > 0 {
 		c.ResumesByFromStep = maps.Clone(a.fromSteps)
 	}

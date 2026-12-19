@@ -52,13 +52,14 @@ type RunCancelArgs struct {
 }
 
 type RunHoldReleaseArgs struct {
-	Category string `json:"category,omitempty" desc:"outside-container logs refused deadline guidance infra other" required:"true" sensitive:"false" position:"0"`
+	Category string `json:"category,omitempty" desc:"outside-container needs-design logs refused deadline guidance infra other" required:"true" sensitive:"false" position:"0"`
 	ID       string `json:"id,omitempty" desc:"ID or 8+ hex prefix" required:"true" sensitive:"false" position:"1"`
 	Step     string `json:"step,omitempty" desc:"Step name or unambiguous native ID." sensitive:"false" position:"0"`
 	Reason   string `json:"reason,omitempty" desc:"Max 40 chars; other needs it" sensitive:"false" position:"0"`
 }
 
 type RunHoldClaimArgs struct {
+	Planted        bool   `json:"planted,omitempty" desc:"Mark this generation as a deliberate test failure." sensitive:"false" position:"0"`
 	Agent          string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
 	ID             string `json:"id,omitempty" required:"true" desc:"Run ID or 8+ hex prefix." sensitive:"false" position:"1"`
 	Step           string `json:"step,omitempty" required:"true" desc:"Use exact listed held step." sensitive:"false" position:"2"`
@@ -122,6 +123,7 @@ type PublicationListArgs struct {
 }
 
 type RunResumeArgs struct {
+	Flake          bool   `json:"flake,omitempty" desc:"Record that this unchanged live resume retries a known flake." sensitive:"false" position:"0"`
 	Agent          string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
 	FromStep       string `json:"from_step,omitempty" desc:"An armed upstream plan path." sensitive:"false" position:"0"`
 	Patch          string `json:"patch,omitempty" desc:"Diff; omit to rerun. Max 1 MiB JSON-RPC request, with escaping." sensitive:"true" position:"0"`

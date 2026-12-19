@@ -97,6 +97,7 @@ func testStatsAggregationDeadline(t *testing.T, callerBudget time.Duration) {
 	requireOK(t, read.add(t.Context(), facts))
 	want := read.out
 	want.Totals, want.Repositories = read.aggregate.Result()
+	read.aggregate.AddHistory(&want)
 	var wantErr error
 	if callerBudget < statsTimeout {
 		wantErr = context.DeadlineExceeded
@@ -125,6 +126,7 @@ func testStatsAggregationDeadline(t *testing.T, callerBudget time.Duration) {
 		}
 		got := read.out
 		got.Totals, got.Repositories = read.aggregate.Result()
+		read.aggregate.AddHistory(&got)
 		if !reflect.DeepEqual(got, want) {
 			t.Fatal("interrupted run changed complete prefix", got, want)
 		}

@@ -32,7 +32,7 @@ func TestAssistStatsEveryRowAndDurableRead(t *testing.T) {
 	}{
 		{"failed runs", c.AssistedFailedRuns, 1}, {"offered", c.HoldsOffered, 5}, {"not offered", c.HoldsNotOffered, 1},
 		{"exec", c.ExecSessions, 2}, {"resumes", c.Resumes, 3}, {"passed", c.ResumedPassedRuns, 1},
-		{"failed again", c.ResumedFailedRuns, 1}, {"captured", c.PatchesCaptured, 2}, {"released", c.ReleasedHolds, 1}, {"expired", c.ExpiredHolds, 1},
+		{"failed runs after resume", c.ResumedFailedRuns, 0}, {"new patch pass", c.PassesWithNewPatch, 1}, {"earlier patch pass", c.PassesWithUnchangedPatch, 1}, {"captured", c.PatchesCaptured, 2}, {"released", c.ReleasedHolds, 1}, {"expired", c.ExpiredHolds, 1},
 	} {
 		if row.got != row.want {
 			t.Fatalf("%s: %d want %d", row.name, row.got, row.want)
@@ -59,19 +59,8 @@ func TestAssistStatsEveryRowAndDurableRead(t *testing.T) {
 
 func assertStatsFixtureDurations(t *testing.T, c model.AssistStatsCounts) {
 	t.Helper()
-	if c.HoldToResumeSamples != 3 || c.StepsContinued != 3 || c.SuccessfulContinuations != 2 {
+	if c.HoldToResumeSamples != 0 || c.HoldToResumeUnknown != 3 || c.HoldToResumeSeconds != nil || c.StepsContinued != 3 || c.SuccessfulContinuations != 2 {
 		t.Fatal("duration sample counts", c)
-	}
-	for _, row := range []struct {
-		name string
-		got  *float64
-		want float64
-	}{
-		{"hold median", c.HoldToResumeSeconds, 300},
-	} {
-		if row.got == nil || *row.got != row.want {
-			t.Fatalf("%s: %v want %v", row.name, row.got, row.want)
-		}
 	}
 }
 

@@ -37,13 +37,13 @@ func TestAssistStatsCountsEachResumedHoldAndAgent(t *testing.T) {
 		f.Audits = append(f.Audits, AssistStatsAudit{At: start.Add(11 * time.Minute), HoldAudit: HoldAudit{Kind: "cycle", NodeID: "shard-0", PodUID: "shard-0-pod", Participant: p, Cycle: &AssistCycleChange{Operation: "exec", NativeUID: "native", Generation: 1}}})
 	}
 	c, _ := aggregateStats(t, []AssistStatsRun{f})
-	if c.HoldsResumed != 2 || c.HoldsPassed != 2 || c.MinutesNotRepeatedSamples != 2 || c.MinutesNotRepeated == nil || *c.MinutesNotRepeated != 38 {
-		t.Fatalf("resumed %d passed %d minutes %v over %d samples; want 2 holds and 38 minutes over 2", c.HoldsResumed, c.HoldsPassed, c.MinutesNotRepeated, c.MinutesNotRepeatedSamples)
+	if c.HoldsResumed != 2 || c.HoldsPassed != 2 || c.MinutesNotRepeatedSamples != 1 || c.MinutesNotRepeated == nil || *c.MinutesNotRepeated != 28 {
+		t.Fatalf("resumed %d passed %d minutes %v over %d samples; want 2 holds and 28 minutes over 1 run", c.HoldsResumed, c.HoldsPassed, c.MinutesNotRepeated, c.MinutesNotRepeatedSamples)
 	}
 	if c.ResumedPassedRuns != 1 {
 		t.Fatal("whole runs are still counted once", c.ResumedPassedRuns)
 	}
-	want := []model.AssistAgentCount{{Agent: "coordinator", Actor: "coordinator", Opened: 1}, {Agent: "coordinator", Actor: "other", Opened: 1}, {Agent: "repair-a", Actor: "coordinator", Opened: 1, Resumed: 1, Passed: 1}, {Agent: "repair-a", Actor: "other", Opened: 1}, {Agent: "repair-b", Actor: "coordinator", Opened: 1, Resumed: 1, Passed: 1}}
+	want := []model.AssistAgentCount{{Agent: "coordinator", Actor: "coordinator", Opened: 1, RepairTried: 1}, {Agent: "coordinator", Actor: "other", Opened: 1, RepairTried: 1}, {Agent: "repair-a", Actor: "coordinator", Opened: 1, RepairTried: 1, PatchOrResumeTried: 1, Resumed: 1, Passed: 1}, {Agent: "repair-a", Actor: "other", Opened: 1, RepairTried: 1}, {Agent: "repair-b", Actor: "coordinator", Opened: 1, RepairTried: 1, PatchOrResumeTried: 1, Resumed: 1, Passed: 1}}
 	if !reflect.DeepEqual(c.Agents, want) {
 		t.Fatalf("agents %+v; want %+v", c.Agents, want)
 	}

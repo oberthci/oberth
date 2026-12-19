@@ -78,11 +78,16 @@ func (b *bridge) watchChannel() error {
 		return err
 	}
 	for {
-		args := apicontract.EventsWaitArgs{Own: true, Kinds: model.CIFactKinds(), TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
+		args := apicontract.EventsWaitArgs{Own: true, ChannelHoldReceipts: disk.receipts, Kinds: model.CIFactKinds(), TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
 		var page apicontract.EventResult
 		err := b.channelRead(func() error { var err error; page, err = b.client.ReadEvents(b.backgroundCtx, args); return err })
 		if err != nil {
 			return err
+		}
+		if len(disk.receipts) > 0 {
+			if err := disk.saveJournal(disk.cursor, nil); err != nil {
+				return err
+			}
 		}
 		if err := b.pushEvents(page); err != nil {
 			return err
@@ -101,7 +106,7 @@ func (b *bridge) pushEvents(page apicontract.EventResult) error {
 		if b.channelSnapshotHoldSeen(e) {
 			continue
 		}
-		if err := b.pushChannelFact(e); err != nil {
+		if err := b.pushChannelFact(e, true); err != nil {
 			return err
 		}
 	}
@@ -113,7 +118,7 @@ func (b *bridge) pushEvents(page apicontract.EventResult) error {
 	return nil
 }
 
-func (b *bridge) pushChannelFact(e model.AgentEvent) error {
+func (b *bridge) pushChannelFact(e model.AgentEvent, journal bool) error {
 	fact := channelFact(e)
 	if fact.Content == "" {
 		return nil
@@ -126,7 +131,14 @@ func (b *bridge) pushChannelFact(e model.AgentEvent) error {
 		return err
 	}
 	data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": fact})
-	return b.emit(b.backgroundCtx, data)
+	if err := b.emit(b.backgroundCtx, data); err != nil {
+		return err
+	}
+	if journal && e.Kind == string(model.EventRunHeld) && e.ID > 0 {
+		receipt := apicontract.ChannelHoldReceipt{ID: e.ID, RunID: e.RunID}
+		return b.channelDisk.saveJournal(next, append(b.channelDisk.receipts, receipt))
+	}
+	return nil
 }
 
 type channelNotice struct {

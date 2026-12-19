@@ -38,7 +38,7 @@ func (b *bridge) startChannelAtEnd() error {
 		_, _ = fmt.Fprintf(b.config.Diagnostic, "Channel history through event %d skipped\n", end)
 	}
 	for _, e := range page.OpenHolds {
-		if err := b.pushChannelFact(e); err != nil {
+		if err := b.pushChannelFact(e, false); err != nil {
 			return err
 		}
 		b.rememberChannelSnapshotHold(e, end)
