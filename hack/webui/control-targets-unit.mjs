@@ -57,6 +57,8 @@ test('a control fails only on its own deciding test result',()=>{
  const passing=['TAP version 13','# Subtest: '+name,'ok 1 - '+name,'# Subtest: other','not ok 2 - other','# fail 1'].join('\n');
  assert.ok(passing.includes(name),'the old output match passes a control whose deciding test passed');
  assert.equal(testFailed(passing,name),false);
+ assert.equal(testFailed(passing.replace('not ok 2 - other','not ok 2 - '+name+' after reload'),name),false);
+ assert.equal(testFailed('not ok 1 - another '+name,name),false);
  assert.equal(testFailed(passing.replace('ok 1 - '+name,'not ok 1 - '+name),name),true);
  assert.equal(testFailed('    not ok 1 - '+name,name),true,'subtest results count');
 });

@@ -16,7 +16,7 @@ const browserControls=[
 }`,failure:'Agent must be whole or its column hidden'},
  ]),
 ];
-const compact={name:'compact-activity-age',file:'issues.js',from:'return time(issue.updated_at, {class: "touched", "data-compact": "true"}, now);',to:'return h("span", {class:"touched"}, "Updated ", time(issue.updated_at, {"data-compact":"true"}, now));',failure:'last activity is neutral, compact and local'};
+const compact={name:'compact-activity-age',file:'issues.js',from:'return time(issue.updated_at, {class: "touched", "data-compact": "true"}, now);',to:'return h("span", {class:"touched"}, "Updated ", time(issue.updated_at, {"data-compact":"true"}, now));',failure:'last activity is neutral, compact and local with an offset for every issue'};
 export const controls=[...browserControls,compact];
 
 if(runsDirectly(import.meta.url)){

@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {applyTarget,nodeTest,runsDirectly,testFailed,uiRoot} from './removal-controls.mjs';
 
-const failure='missing attempt logs explain the wait';
+const failure='missing attempt logs explain the wait, wake on changes, and stop only without a Pod after completion';
 export const controls=[
  {name:'ended-run-log-copy',file:'log.js',from:'ended ? copy.unstoredAttemptLog : copy.waitingAttemptLog',to:'copy.waitingAttemptLog',failure},
  {name:'missing-explanation',file:'log.js',from:'regions.status.replaceChildren(empty(message)); regions.update?.({meta: {reason: message[0]}});',to:'',failure},

@@ -51,7 +51,7 @@ export function nodeTest(file,{pattern,env=process.env,cwd}={}) {
 export function testFailed(output,name) {
  return output.split('\n').some(line=>{
   const result=/^\s*not ok \d+ - (.*)$/.exec(line);
-  return Boolean(result)&&result[1].includes(name);
+  return Boolean(result)&&result[1]===name;
  });
 }
 
