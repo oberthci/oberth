@@ -115,3 +115,16 @@ func statsForRun(t *testing.T, f AssistStatsRun) model.AssistStats {
 	agg.AddHistory(&out)
 	return out
 }
+
+func TestPendingReleaseWithoutOfferDoesNotCreateHold(t *testing.T) {
+	f := savedStatsEvidence()
+	f.Cycles = nil
+	a := &f.Audits[0]
+	a.Cycle.Operation = "abandon"
+	out := statsForRun(t, f)
+	counts, err := RunHoldCounts(t.Context(), f)
+	if err != nil || counts != (model.HoldCounts{}) || out.Totals.ReleasedHolds != 0 ||
+		out.Totals.HoldsOffered != 0 || len(out.Holds) != 0 {
+		t.Fatal("pending release created a hold", counts, out.Holds, err)
+	}
+}

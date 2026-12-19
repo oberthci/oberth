@@ -92,10 +92,12 @@ func assistContribution(ctx context.Context, r AssistStatsRun, excludePlanted, s
 	if err = delta.failures(ctx, r, holds); err != nil {
 		return nil, history, nil, err
 	}
-	if err = delta.cycles(ctx, r, holds, original); err != nil {
+	resumes, err := delta.cycles(ctx, r, holds, original)
+	if err != nil {
 		return nil, history, nil, err
 	}
-	history.observeHolds(r, holds, delta.counts, planted)
+	history.observeHolds(r, holds, planted, delta.counts.FailedSteps)
+	history.observeRepairs(r.Cycles, resumes)
 	delta.activity(r.Run)
 	releases, err := r.statsReleases(ctx)
 	if err != nil {

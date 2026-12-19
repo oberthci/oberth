@@ -59,14 +59,17 @@ func TestFakeFoldedRefusalsKeepBoundSubmissions(t *testing.T) {
 		Details: jsonValue(stateport.HoldAudit{Kind: "offer", Step: "build", NodeID: "node", PodUID: "pod", Cycle: c})})
 	q := stateport.HoldRefusal{RunID: r.ID, Step: "build", Reason: "hold changed", NodeID: "node", PodUID: "pod", NativeUID: "native", Generation: 1,
 		Participant: &model.HoldParticipant{Actor: a.Actor, Label: "first", At: at}}
-	for i, label := range []string{"first", "first", "second", "second"} {
+	for i, label := range []string{"first", "first", "second", "second", "second", "second"} {
 		q.Resume, q.Participant.Label = i != 0, label
+		if i >= 4 {
+			q.Participant.ClientName = "other-client"
+		}
 		if err := f.RefuseHold(t.Context(), a, q); err != nil {
 			t.Fatal(err)
 		}
 	}
 	out, err := f.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt, Until: at.Add(time.Minute), RunID: r.ID})
-	if err != nil || len(out.Totals.Agents) != 2 || out.Totals.HoldsWithPatchOrResume != 1 || out.Totals.RefusalCount != 1 || len(f.Audits()) != 4 {
+	if err != nil || len(out.Totals.Agents) != 2 || out.Totals.HoldsWithPatchOrResume != 1 || out.Totals.RefusalCount != 1 || len(f.Audits()) != 5 {
 		t.Fatal("folded reasons lost or duplicated submissions", out.Totals, err)
 	}
 }

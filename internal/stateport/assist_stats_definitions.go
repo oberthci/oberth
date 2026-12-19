@@ -9,7 +9,7 @@ func assistStatDefinitions() []model.AssistStatDefinition {
 		{Metric: "Failed steps", Unit: "step", Meaning: "Recorded failed steps on assisted runs. Offer reasons classify failed steps without a retained hold."},
 		{Metric: "Runs with failed steps", Unit: "run", Meaning: "Assisted runs with a recorded step failure."},
 		{Metric: "Exec sessions, hold claims and action refusals", Unit: "action", Meaning: "Recorded executions, accepted claims and refusals. Repeated refusal reasons are folded."},
-		{Metric: "Holds offered", Unit: "hold", Meaning: "Failed steps with a recorded hold generation, deduplicated against cycle records."},
+		{Metric: "Holds offered", Unit: "hold", Meaning: "Hold generations supported by an offer, a cycle or an acknowledged release."},
 		{Metric: "Holds opened", Unit: "hold", Meaning: "Recorded claim, look, exec or resume on a held generation."},
 		{Metric: "Repair tried", Unit: "hold", Meaning: "An exec, patch or resume was recorded. An exec may only inspect."},
 		{Metric: "Patch or resume sent", Unit: "hold", Meaning: "A patch or resume was submitted, including bound refusals."},
@@ -27,7 +27,7 @@ func assistStatDefinitions() []model.AssistStatDefinition {
 		{Metric: "Red to green episode counts", Unit: "episode", Meaning: "Closed episodes with or without a passing resume and episodes still open."},
 		{Metric: "Hold to resume", Unit: "seconds", Meaning: "Elapsed time from recorded hold start to accepted resume."},
 		{Metric: "Minutes not repeated", Unit: "run minutes", Meaning: "Largest recorded elapsed time before a passing resume per run. A clean run is still required."},
-		{Metric: "Rebuilds avoided", Unit: "run", Meaning: "Unknown. Records can show the outcome of the next clean run on the same line."},
-		{Metric: "Red to green", Unit: "minutes per episode", Meaning: "First failed or held run to the end of the next clean pass on its line. Trial and landing share a line by number."},
+		{Metric: "Rebuilds avoided", Unit: "run", Meaning: "Unknown. Records can show the first clean result on the same line after a passing repair."},
+		{Metric: "Red to green", Unit: "minutes per episode", Meaning: "First failure to the next clean pass on its line. A passing resume must occur within that interval. Trial and landing share a line by number."},
 	}
 }

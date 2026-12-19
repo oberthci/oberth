@@ -106,17 +106,17 @@ func selectStatsResume(resumes map[statsCycleKey]AssistStatsAudit, v AssistStats
 	}
 }
 
-func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle, original *AssistStatsRun) error {
+func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle, original *AssistStatsRun) (map[statsCycleKey]AssistStatsAudit, error) {
 	a.holdClaims(f)
 	resumes, err := a.cycleAudits(ctx, f)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err = a.agentHolds(ctx, f, resumes); err != nil {
-		return err
+	if err := a.agentHolds(ctx, f, resumes); err != nil {
+		return nil, err
 	}
 	if err := a.offers(ctx, f, holds); err != nil {
-		return err
+		return nil, err
 	}
 	resumed := len(resumes) > 0 || f.Run.Origin.Resumed()
 	if f.Run.Origin.Resumed() {
@@ -129,12 +129,12 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 		}
 	}
 	if err := a.resumedCycles(ctx, f, resumes, original); err != nil {
-		return err
+		return nil, err
 	}
 	if resumed {
 		a.resumedRun(f.Run.Status)
 	}
-	return nil
+	return resumes, nil
 }
 
 func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit, original *AssistStatsRun) error {

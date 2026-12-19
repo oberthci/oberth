@@ -25,9 +25,11 @@ func (f *HoldRefusalFold) Observe(q HoldRefusal, a HoldAudit, age time.Duration)
 		refusalParticipant(a.Participant) == refusalParticipant(q.Participant)
 }
 
-func refusalParticipant(p *model.HoldParticipant) string {
+type refusalSender struct{ label, client string }
+
+func refusalParticipant(p *model.HoldParticipant) refusalSender {
 	if p == nil {
-		return ""
+		return refusalSender{}
 	}
-	return p.Label
+	return refusalSender{p.Label, p.ClientName}
 }

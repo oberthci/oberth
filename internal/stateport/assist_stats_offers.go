@@ -2,6 +2,7 @@ package stateport
 
 import (
 	"context"
+
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -14,12 +15,12 @@ func (f AssistStatsRun) recordedHolds(ctx context.Context) ([]model.AssistCycle,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if a.Kind != "offer" || a.Cycle == nil {
+		c, ok := a.offeredHold()
+		if !ok {
 			continue
 		}
-		c := model.AssistCycle{Step: a.Step, NodeID: a.NodeID, PodUID: a.PodUID, NativeUID: a.Cycle.NativeUID, Generation: a.Cycle.Generation, Outcome: a.Cycle.Outcome, Cause: a.Cycle.Cause}
 		key := statsKey(c)
-		if old, ok := holds[key]; !ok || !HoldOfferRecorded(old.Outcome, c.Outcome) {
+		if old, exists := holds[key]; !exists || !HoldOfferRecorded(old.Outcome, c.Outcome) {
 			holds[key] = c
 		}
 	}
@@ -38,6 +39,19 @@ func (f AssistStatsRun) recordedHolds(ctx context.Context) ([]model.AssistCycle,
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+func (a AssistStatsAudit) offeredHold() (model.AssistCycle, bool) {
+	if a.Cycle == nil {
+		return model.AssistCycle{}, false
+	}
+	c := model.AssistCycle{Step: a.Step, NodeID: a.NodeID, PodUID: a.PodUID, NativeUID: a.Cycle.NativeUID, Generation: a.Cycle.Generation}
+	if a.Kind == "offer" {
+		c.Outcome, c.Cause = a.Cycle.Outcome, a.Cycle.Cause
+		return c, true
+	}
+	// A completed release proves a live hold even if observation is late.
+	return c, a.Cycle.Operation == "abandon_ack" && a.RefusalReason == ""
 }
 
 func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle) error {

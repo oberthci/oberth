@@ -1,12 +1,15 @@
 package service_test
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
 )
@@ -259,5 +262,130 @@ func TestHoldStatsRunWindowDefaultsToCreation(t *testing.T) {
 	got = read(r.CreatedAt.Add(time.Minute), r.StartedAt.Add(time.Minute))
 	if got.Totals.WindowRunCount != 0 {
 		t.Fatal("fake stats included a run created before the window", got.Totals.WindowRunCount)
+	}
+}
+
+func TestHoldStatsReleaseBeforeOffer(t *testing.T) {
+	f, _, h := observationHoldFixture(t)
+	heldAt := f.c.Now()
+	h.HeldSince, h.RemainingMS = time.Time{}, 1200000
+	f.holds.setLive(runID, []model.LiveHold{h})
+	c := holdWorker()
+	c.Agent, c.ClientName = "releaser", "release-client"
+	call, err := f.s.PrepareRunHoldRelease(t.Context(), c, apicontract.RunHoldReleaseArgs{ID: runID, Step: h.Step, Category: "needs-design"})
+	if _, err = execute(t.Context(), call, err); err != nil {
+		t.Fatal(err)
+	}
+	var wantOffered time.Time
+	for _, observed := range []bool{false, true} {
+		if observed {
+			h.HeldSince, wantOffered = heldAt, heldAt
+			if err := f.s.ObserveHold(t.Context(), h); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got := selectedHoldStats(t, f)
+		requireReleaseEvidence(t, got, c, false)
+		run, err := f.s.PrepareRunGet(t.Context(), c, apicontract.RunGetArgs{ID: runID, View: "full"})
+		result, err := execute(t.Context(), run, err)
+		if err != nil || result.HoldCounts == nil || *result.HoldCounts != (model.HoldCounts{Offered: 1}) ||
+			got.Totals.HoldsOffered != 1 || got.Totals.HoldsPickedUp != 0 || !got.Holds[0].OfferedAt.Equal(wantOffered) {
+			t.Fatalf("observed=%t counts=%+v totals=%+v hold=%+v err=%v", observed, result.HoldCounts, got.Totals, got.Holds[0], err)
+		}
+	}
+}
+
+func TestHoldStatsReleaseRetryUsesAcknowledgmentIdentityAndTime(t *testing.T) {
+	f, _, h := observationHoldFixture(t)
+	h.RemainingMS = 1200000
+	f.holds.setLive(runID, []model.LiveHold{h})
+	if err := f.s.ObserveHold(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	failed := errors.New("helper unavailable")
+	f.holds.Stop = func(context.Context, stateport.Run, model.LiveHold) error { return failed }
+	c := holdWorker()
+	c.Agent, c.ClientName = "first", "client-one"
+	q := apicontract.RunHoldReleaseArgs{ID: runID, Step: h.Step, Category: "needs-design"}
+	call, err := f.s.PrepareRunHoldRelease(t.Context(), c, q)
+	if _, err = execute(t.Context(), call, err); !errors.Is(err, failed) {
+		t.Fatal(err)
+	}
+	pending := selectedHoldStats(t, f)
+	if pending.Totals.ReleasedHolds != 0 || pending.Holds[0].Outcome == "abandoned" {
+		t.Fatal("pending intent counted as a release", pending.Holds)
+	}
+
+	f.holds.Stop = func(context.Context, stateport.Run, model.LiveHold) error { return nil }
+	retryAt := f.c.Now()
+	c.Agent, c.ClientName = "second", "client-two"
+	q.Category = "outside-container"
+	call, err = f.s.PrepareRunHoldRelease(t.Context(), c, q)
+	if _, err = execute(t.Context(), call, err); err != nil {
+		t.Fatal(err)
+	}
+	got := selectedHoldStats(t, f)
+	requireReleaseEvidence(t, got, c, false)
+	for _, action := range got.Holds[0].Actions {
+		if action.Action == "abandon" && !action.At.Equal(retryAt) {
+			t.Errorf("release by %s/%s at %s, want %s", action.Agent, action.ClientName, action.At, retryAt)
+		}
+	}
+}
+
+func TestRefusedResumeKeepsClientsUnderSameAgentLabel(t *testing.T) {
+	f, db, h := observationHoldFixture(t)
+	if err := f.s.ObserveHold(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	before, err := db.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := holdWorker()
+	for _, name := range []string{"client-one", "client-two", "client-two"} {
+		c.ClientName = name
+		resume, err := f.s.PrepareRunResume(t.Context(), c, apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation, Agent: "same-agent", Commit: "1111111111111111111111111111111111111111"})
+		if _, err = execute(t.Context(), resume, err); err == nil {
+			t.Fatal("expected refused live commit")
+		}
+	}
+	got := selectedHoldStats(t, f)
+	var clients []string
+	for _, action := range got.Holds[0].Actions {
+		if action.Refused && action.Action == "resume_refused" {
+			clients = append(clients, action.ClientName)
+		}
+	}
+	slices.Sort(clients)
+	after, err := db.Run(t.Context(), runID)
+	counts := [2]int{got.Totals.RefusalCount, got.Totals.HoldsWithPatchOrResume}
+	if err != nil || before.Revision != after.Revision ||
+		!slices.Equal(clients, []string{"client-one", "client-two"}) || counts != [2]int{1, 1} {
+		t.Fatalf("clients=%v public refusals=%d submitted holds=%d revision=%d to %d err=%v", clients, got.Totals.RefusalCount, got.Totals.HoldsWithPatchOrResume, before.Revision, after.Revision, err)
+	}
+}
+
+func TestHoldStatsDeclaredFlakeFromAcceptedResume(t *testing.T) {
+	f, _, h := observationHoldFixture(t)
+	h.RemainingMS = 1200000
+	f.holds.setLive(runID, []model.LiveHold{h})
+	if err := f.s.ObserveHold(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		_, err := acceptHeldDispatch(ctx, q)
+		return err
+	}
+	f.offset.Store(int64(time.Minute))
+	call, err := f.s.PrepareRunResume(t.Context(), holdWorker(), apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation, Flake: true})
+	if _, err = execute(t.Context(), call, err); err != nil {
+		t.Fatal(err)
+	}
+	finishFixResumeCycle(t, f, h, "passed")
+	got := selectedHoldStats(t, f)
+	if got.Holds[0].Cause != "flake resumed" ||
+		!slices.Equal(got.Totals.OutcomeCauses, []model.AssistReasonCount{{Reason: "flake resumed", Count: 1}}) {
+		t.Fatalf("declared flake cause=%q totals=%v", got.Holds[0].Cause, got.Totals.OutcomeCauses)
 	}
 }

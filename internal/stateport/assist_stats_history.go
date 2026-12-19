@@ -3,6 +3,7 @@ package stateport
 import (
 	"cmp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -14,11 +15,16 @@ import (
 type statsLine struct{ repo, ref string }
 
 type statsRunHistory struct {
-	created, ended, red                 time.Time
-	id                                  string
-	line                                statsLine
-	sequence                            int64
-	passed, passingResume, clean, isRed bool
+	created, ended, red  time.Time
+	id                   string
+	line                 statsLine
+	sequence             int64
+	passed, clean, isRed bool
+	repairs              []statsRepair
+}
+
+type statsRepair struct {
+	accepted, completed time.Time
 }
 
 // Trial and landing share a line when they name the same landing number.
@@ -47,17 +53,28 @@ func newStatsRunHistory(r Run) statsRunHistory {
 	return h
 }
 
-func (h *statsRunHistory) observeHolds(f AssistStatsRun, holds []model.AssistCycle, counts model.AssistStatsCounts, planted int) {
-	h.passingResume = counts.HoldsPassed > 0
+func (h *statsRunHistory) observeHolds(f AssistStatsRun, holds []model.AssistCycle, planted, failedSteps int) {
 	h.clean = h.clean && len(holds) == 0 && planted == 0
 	if len(holds) == 0 {
-		if planted > 0 && counts.FailedSteps == 0 {
+		if planted > 0 && failedSteps == 0 {
 			h.isRed = false
 		}
 		return
 	}
 	h.isRed = true
 	h.red = cmp.Or(firstStatsHoldFailure(f, holds), h.ended)
+}
+
+func (h *statsRunHistory) observeRepairs(cycles []model.AssistCycle, resumes map[statsCycleKey]AssistStatsAudit) {
+	for _, c := range cycles {
+		if resume, ok := resumes[statsKey(c)]; ok && c.Outcome == "passed" {
+			completed := resume.At
+			if c.FinishedAt != nil && c.FinishedAt.After(completed) {
+				completed = *c.FinishedAt
+			}
+			h.repairs = append(h.repairs, statsRepair{accepted: resume.At, completed: completed})
+		}
+	}
 }
 
 func firstStatsHoldFailure(f AssistStatsRun, holds []model.AssistCycle) time.Time {
@@ -93,51 +110,93 @@ type statsHistoryResult struct {
 	with, without []float64
 }
 
+type statsHistoryKind int
+
+const (
+	statsRed statsHistoryKind = iota
+	statsResume
+	statsFinish
+)
+
+type statsHistoryEvent struct {
+	at, accepted time.Time
+	run          *statsRunHistory
+	kind         statsHistoryKind
+}
+
+// Failure, passing repair, and green at the same clock tick belong to one episode.
+func statsHistoryEvents(runs []statsRunHistory, until time.Time) []statsHistoryEvent {
+	var events []statsHistoryEvent
+	for i := range runs {
+		r := &runs[i]
+		if r.isRed && (r.red.IsZero() || !r.red.After(until)) {
+			events = append(events, statsHistoryEvent{at: cmp.Or(r.red, r.created), run: r, kind: statsRed})
+		}
+		for _, repair := range r.repairs {
+			if !repair.accepted.IsZero() && !repair.completed.After(until) {
+				events = append(events, statsHistoryEvent{at: repair.completed, accepted: repair.accepted, run: r, kind: statsResume})
+			}
+		}
+		if !r.ended.IsZero() && !r.ended.After(until) {
+			events = append(events, statsHistoryEvent{at: r.ended, run: r, kind: statsFinish})
+		}
+	}
+	slices.SortStableFunc(events, func(a, b statsHistoryEvent) int {
+		return cmp.Or(a.at.Compare(b.at), cmp.Compare(a.kind, b.kind))
+	})
+	return events
+}
+
 func summarizeStatsHistory(runs []statsRunHistory, id string, until time.Time) (model.RedToGreenStats, []model.RepairedRunStats) {
 	slices.SortFunc(runs, func(a, b statsRunHistory) int {
 		return cmp.Or(a.created.Compare(b.created), cmp.Compare(a.sequence, b.sequence))
 	})
 	result := statsHistoryResult{}
 	episodes := map[statsLine]statsEpisode{}
-	for _, r := range runs {
-		result.observe(episodes, r, id, until)
+	clean := map[statsLine][]*statsRunHistory{}
+	for _, event := range statsHistoryEvents(runs, until) {
+		result.observe(episodes, event, id)
+		if event.kind == statsFinish && event.run.clean {
+			line := event.run.line
+			clean[line] = append(clean[line], event.run)
+		}
 	}
 	for _, episode := range episodes {
 		if episode.selected {
 			result.open++
 		}
 	}
-	repaired := statsRepairedRuns(runs, id, until)
 	return model.RedToGreenStats{
 		Open:          result.open,
 		WithResume:    redToGreenGroup(result.with),
 		WithoutResume: redToGreenGroup(result.without),
 		All:           redToGreenGroup(append(slices.Clone(result.with), result.without...)),
-	}, repaired
+	}, statsRepairedRuns(runs, clean, id)
 }
 
-func (a *statsHistoryResult) observe(lines map[statsLine]statsEpisode, r statsRunHistory, id string, until time.Time) {
+func (a *statsHistoryResult) observe(lines map[statsLine]statsEpisode, event statsHistoryEvent, id string) {
+	r := event.run
 	episode, red := lines[r.line]
-	if !red && r.isRed {
-		episode.start, red = r.red, true
-	}
 	if !red {
-		return
+		if event.kind != statsRed {
+			return
+		}
+		episode.start = r.red
 	}
 	episode.selected = episode.selected || id == "" || id == r.id
-	episode.passingResume = episode.passingResume || r.passingResume
-	if episode.canClose(r, until) {
-		delete(lines, r.line)
-		if episode.selected {
-			a.closeEpisode(episode, r.ended)
+	switch event.kind {
+	case statsResume:
+		episode.passingResume = episode.passingResume || !event.accepted.Before(episode.start)
+	case statsFinish:
+		if r.clean && r.passed && !episode.start.IsZero() {
+			delete(lines, r.line)
+			if episode.selected {
+				a.closeEpisode(episode, event.at)
+			}
+			return
 		}
-		return
 	}
 	lines[r.line] = episode
-}
-
-func (e statsEpisode) canClose(r statsRunHistory, until time.Time) bool {
-	return r.clean && r.passed && !r.ended.After(until) && !e.start.IsZero() && !r.ended.Before(e.start)
 }
 
 func (a *statsHistoryResult) closeEpisode(episode statsEpisode, end time.Time) {
@@ -153,21 +212,34 @@ func redToGreenGroup(minutes []float64) model.RedToGreenGroup {
 	return model.RedToGreenGroup{Episodes: len(minutes), MedianMinutes: statsMedian(minutes)}
 }
 
-func statsRepairedRuns(runs []statsRunHistory, id string, until time.Time) []model.RepairedRunStats {
+func statsRepairedRuns(runs []statsRunHistory, clean map[statsLine][]*statsRunHistory, id string) []model.RepairedRunStats {
 	repaired := []model.RepairedRunStats{}
-	following := map[statsLine]statsRunHistory{}
 	for _, r := range slices.Backward(runs) {
-		if r.passingResume && (id == "" || id == r.id) {
-			next, ok := following[r.line]
-			row := model.RepairedRunStats{RunID: r.id}
-			if ok {
-				row.NextCleanRunID, row.NextCleanRunPassed = next.id, new(next.passed)
-			}
-			repaired = append(repaired, row)
+		if len(r.repairs) == 0 || id != "" && id != r.id {
+			continue
 		}
-		if r.clean && !r.ended.After(until) {
-			following[r.line] = r
+		row := model.RepairedRunStats{RunID: r.id}
+		if next := nextCleanAfterRepair(r.repairs, clean[r.line]); next != nil {
+			row.NextCleanRunID, row.NextCleanRunPassed = next.id, new(next.passed)
 		}
+		repaired = append(repaired, row)
 	}
 	return repaired
+}
+
+func nextCleanAfterRepair(repairs []statsRepair, clean []*statsRunHistory) *statsRunHistory {
+	var completed time.Time
+	for _, repair := range repairs {
+		if repair.completed.IsZero() {
+			return nil
+		}
+		if repair.completed.After(completed) {
+			completed = repair.completed
+		}
+	}
+	i := sort.Search(len(clean), func(i int) bool { return clean[i].ended.After(completed) })
+	if i < len(clean) {
+		return clean[i]
+	}
+	return nil
 }

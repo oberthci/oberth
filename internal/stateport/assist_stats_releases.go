@@ -14,22 +14,17 @@ type statsRelease struct {
 }
 
 func (r statsRelease) action() AssistStatsAudit {
-	a := r.intent
-	if a.Cycle == nil {
-		a = r.acknowledgment
+	if r.acknowledgment.Cycle != nil {
+		return r.acknowledgment
 	}
-	if r.acknowledgment.Participant != nil {
-		a.Participant = r.acknowledgment.Participant
-	}
-	return a
+	return r.intent
 }
 
 func (r statsRelease) reason() (category, reason string) {
-	a := r.action()
-	if a.Cycle != nil {
-		return a.Category, a.Reason
+	if r.intent.Cycle != nil {
+		return r.intent.Category, r.intent.Reason
 	}
-	return r.endCategory, r.endReason
+	return cmp.Or(r.endCategory, r.acknowledgment.Category), cmp.Or(r.endReason, r.acknowledgment.Reason)
 }
 
 func (f AssistStatsRun) statsReleases(ctx context.Context) (map[statsCycleKey]statsRelease, error) {
