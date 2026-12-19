@@ -18,3 +18,12 @@ test('Status durations share the run formatter for totals and repositories, pres
   assert.match(text(panel),/10 \(83\.3%\)/);
  }
 });
+test('Status statistics read the run or time range the page address names, else the last 24h',async()=>{
+ const box={window:{},h,time:String,URLSearchParams};vm.createContext(box);
+ vm.runInContext(await source('status.js'),box);
+ for(const [search,args,label] of [['',{since:'24h'},'last 24h'],['?since=7d',{since:'7d'},'7d'],
+  ['?since=2026-12-18T00:00:00Z/2026-12-18T06:00:00Z',{since:'2026-12-18T00:00:00Z/2026-12-18T06:00:00Z'},'2026-12-18T00:00:00Z/2026-12-18T06:00:00Z'],
+  ['?run=f17148a7c0de0000&since=7d',{run:'f17148a7c0de0000'},'run f17148a7c0de']]){
+  assert.deepEqual(JSON.parse(JSON.stringify(box.holdStatsSelection(search))),{args,label},search);
+ }
+});

@@ -85,6 +85,10 @@ func statsRunQueries(f stateport.AssistStatsFilter, cursor statsCursor) []statsP
  WHERE ` + assistStatsTime + `>=julianday(?) AND ` + assistStatsTime + `<julianday(?) AND ` + scope
 	// Widen SQLite's millisecond precision bounds and filter exact timestamps below.
 	args = append([]any{f.Since.Add(-time.Second).Format(timestampFormat), f.Until.Add(time.Second).Format(timestampFormat)}, args...)
+	if f.RunID != "" {
+		query += " AND runs.id=?"
+		args = append(args, f.RunID)
+	}
 	order := " ORDER BY 1 DESC,2 DESC"
 	if cursor.sequence == 0 {
 		return []statsPageQuery{{query + order, args}}

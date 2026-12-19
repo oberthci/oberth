@@ -74,7 +74,7 @@ func (f *Runs) statsFacts(q stateport.AssistStatsFilter) []stateport.AssistStats
 		if r.StartedAt != nil {
 			at = *r.StartedAt
 		}
-		if !visibleRun(q.Repositories, r.Repo) || at.Before(q.Since) || !at.Before(q.Until) {
+		if !visibleRun(q.Repositories, r.Repo) || at.Before(q.Since) || !at.Before(q.Until) || q.RunID != "" && r.ID != q.RunID {
 			continue
 		}
 		facts = append(facts, stateport.AssistStatsRun{Run: r.Clone(), Cycles: r.Assistance.Clone().Cycles, Nodes: statsCycleNodes(f.data.native[r.ID].Stored, r.Assistance.Cycles)})
