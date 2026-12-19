@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -32,7 +33,7 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 		}
 		switch {
 		case endedHoldContainer(err), ended:
-			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName)
+			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName, "cause", cmp.Or(errors.Unwrap(err), err))
 		case kind == holdProbeDeadline && errors.Is(context.Cause(probe), timeout) && withinHoldProbeGrace(previous, e.config.Now()):
 			e.config.Logger.DebugContext(ctx, "hold probe budget expired", "run_id", h.RunID, "pod", h.PodName)
 		case unconfirmedProbeEnd(previous, kind, e.config.Now()):
@@ -74,44 +75,39 @@ func (e *Executor) probeCandidateState(ctx, probe context.Context, attempt holdP
 	if e.config.Cache == nil {
 		return false
 	}
-	if kind == holdProbeDeadline && ctx.Err() != context.Canceled {
-		w, ok := e.config.Cache.Workflow(candidate.workflow)
-		if !ok || w.Spec.Shutdown == "" {
-			return false
-		}
-	}
 	for _, p := range e.config.Cache.Pods(candidate.workflow) {
 		state, ok := probeMainState(p, key)
 		if !ok {
 			continue
 		}
-		if kind != holdProbeDeadline {
-			return e.freshProbeMainState(probe, candidate, key, state)
+		if kind == holdProbeDeadline {
+			// Outside a confirmed hold, only cancellation explains a deadline at exit.
+			w, found := e.config.Cache.Workflow(candidate.workflow)
+			if candidate.hold.Generation < 1 || !found || !controlledBy(w, p) {
+				return state.Terminated != nil && (ctx.Err() == context.Canceled || found && w.Spec.Shutdown != "")
+			}
 		}
-		return state.Terminated != nil
+		return e.freshProbeMainState(probe, attempt, p, state)
 	}
 	return false
 }
 
 // A resume can finish before the informer receives the terminated main state.
 // This read shares the exec deadline.
-func (e *Executor) freshProbeMainState(ctx context.Context, candidate holdObservation, key holdPodKey, cached core.ContainerState) bool {
-	if cached.Running == nil {
-		return cached.Terminated != nil || e.recordedProbeEnd(ctx, candidate)
-	}
-	pod, err := e.config.Pods.Get(ctx, candidate.hold.PodName, meta.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		return true
-	}
-	if err == nil {
-		if state, ok := probeMainState(pod, key); ok {
-			if state.Terminated == nil && e.recordedProbeEnd(ctx, candidate) {
-				return true
-			}
-			return state.Terminated != nil
+func (e *Executor) freshProbeMainState(ctx context.Context, attempt holdProbe, pod *core.Pod, state core.ContainerState) bool {
+	if state.Running != nil && ctx.Err() == nil {
+		fresh, err := e.config.Pods.Get(ctx, attempt.observation.hold.PodName, meta.GetOptions{})
+		if err != nil {
+			return apierrors.IsNotFound(err)
 		}
+		var ok bool
+		state, ok = probeMainState(fresh, attempt.key)
+		if !ok {
+			return false
+		}
+		pod = fresh
 	}
-	return cached.Terminated != nil
+	return state.Terminated != nil || e.recordedProbeEnd(ctx, attempt.observation, pod)
 }
 
 func probeMainState(p *core.Pod, key holdPodKey) (core.ContainerState, bool) {

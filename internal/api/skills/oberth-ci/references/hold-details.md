@@ -4,16 +4,16 @@ Source patches stale earlier main-source passes; not predictive.
 Empty/non-source edits add none; unresolved scopes stay conservative. Later checkouts get patches.
 Facts survive restarts; RF stays unproven.
 
-assist_count: attempted interventions, including no-exec resume and unknown dispatch; Execs share a
-generation cycle, not successful fixes. Competing resume adds zero. A refusal after acceptance
-counts zero when no rerun was dispatched: refused after accept, no dispatch. Unknown dispatch
-counts; read receipt. Show steps, actors, outcomes, causes. Assist opt-in with all
-steps passing and no interventions stays ordinary evidence. Never rely on zero assist_count alone.
-Read run_get assistance_exclusion's frozen reason and step; promotion refusals identify both.
-Upgrades freeze known causes; missing facts show hold state unknown and (unknown) step. Native
-receipts decide outcomes; absent is unknown. Only recorded expiry proves hold expired, never
-finalization/reader time. Receipt errors add a hold-report warning in run_get detail; evidence
-settling and patch cleanup continue.
+assist_count tracks attempted interventions, including no-exec resume and unknown dispatch.
+Execs share a cycle per generation. Competing resume adds zero. A refusal after acceptance counts
+zero when no rerun was dispatched (refused after accept, no dispatch). Show steps, actors, outcomes
+and causes. Assist opt-in with all steps passing and no interventions stays ordinary evidence.
+Never rely on zero assist_count alone. See run_get assistance_exclusion for frozen reason and step.
+Promotion refusals give both. Upgrades retain known causes or show hold state unknown and (unknown)
+step. Missing receipts leave outcomes unknown. Only recorded expiry proves hold expired.
+A probe racing resume, release or expiry logs at DEBUG. Check run_get and step logs for the cause.
+Receipt errors add a hold-report warning in run_get detail while evidence settling and patch
+cleanup continue.
 
 Pending/running siblings allow resume once native receipts settle. Sibling activity pauses idle TTL,
 capped at four hours from first failure. Native deadlines keep counting and allow arming. Resume

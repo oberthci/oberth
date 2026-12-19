@@ -15,10 +15,10 @@ audit details share digests; unreferenced blobs keep consuming disk without refe
 repeating. Use that remote; refs do not prove CI. Native SSH/HTTPS use Git's errors, with no wait.
 After loss, "Everything up-to-date" proves nothing. Retry refused connections/fetch when ready.
 ## Read a failure
-Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use push/list IDs:
-unique hex prefixes (8+ characters), or full scheduled IDs. Runs list trigger, schedule, rerun
-source, actor and assist use. Detail: Pod, message, exit code. Show full text: status reasons fit 40
-characters; refusals 80, remedies 120. Page incomplete logs. [Pending
+Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use unique hex
+prefixes (8+ chars) or full scheduled IDs. See trigger, schedule, rerun source, actor and assist.
+Probe races at resume, release or expiry log at DEBUG. Check the Pod, message and exit code.
+Show full reasons (40 chars), refusals (80) and remedies (120). Page incomplete logs. [Pending
 steps](pipelines.md#plans-and-budgets) follow dependency levels; web rails and CLI/agent `┌│└` marks
 enclose parallel groups with visible ends. Missing duration is unknown. `secret` means credential
 intent. Failed/held tails add `Earlier failure lines:` to log detail; whole markers stay ordered
