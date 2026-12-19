@@ -148,13 +148,13 @@ async function runsScreen(view) {
 function runFacts(run) {
  const live = run.status === "running", failed = live && run.failed > 0 ? ", " + run.failed + " failed" : "";
  return h("div", {class: "run-facts" + (live ? " live-progress" : "")},
-  h("span", {class: "run-commit"}, "commit ", h("b", {title: run.commit_sha}, run.commit_sha?.slice(0, 12) || "unknown")),
+  h("span", {class: "run-commit"}, h("span", {class: "run-fact-label"}, "commit "), h("b", {title: run.commit_sha}, run.commit_sha?.slice(0, 12) || "unknown")),
   h("span", {class: "run-number", title: run.id}, "run ", run.id.slice(0, 8)),
   h("span", {class: "run-duration"}, clock(run)),
   h("span", {class: "run-started"}, "started ", run.started_at ? time(run.started_at) : "not started"),
   h("span", {class: "run-trigger"}, runOrigin(run)),
   run.selected_file ? h("span", {class: "run-workflow", title: run.selected_file}, "Workflow: " + run.selected_file) : null,
-  h("span", {class: "run-progress"}, run.passed || 0, "/", run.steps_planned_exact ? run.step_count : ">=" + run.step_count, " steps passed", failed),
+  h("span", {class: "run-progress"}, run.passed || 0, "/", run.steps_planned_exact ? run.step_count : ">=" + run.step_count, h("span", {class: "run-fact-label"}, " steps"), " passed", failed),
   run.issues?.length ? runIssueLinks(run.issues) : null);
 }
 function runIssueLinks(issues) {

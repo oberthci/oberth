@@ -22,7 +22,7 @@ async function longRunHeader(client) {
    const response=await fetchExampleRun(path,options);
    if(new URL(path,location.href).pathname!=='/api/runs/22222222'||!response.ok)return response;
    const run=await response.json();
-   if(window.runHeaderLive)Object.assign(run,{status:'running',passed:10,failed:1,step_count:42,steps_planned_exact:true});
+   if(window.runHeaderLive)Object.assign(run,{status:'running',started_at:new Date(Date.now()-625000).toISOString(),finished_at:null,passed:10,failed:1,step_count:42,steps_planned_exact:true});
    run.ref='refs/heads/'+${JSON.stringify(ref)};
    run.issues=Array.from({length:18},(_,index)=>({id:2401+index,title:'Full inventory report '+(index+1),short_title:index?'Report '+(index+1):${JSON.stringify(firstTitle)}}));
    return new Response(JSON.stringify(run),{headers:{'Content-Type':'application/json'}});
@@ -96,17 +96,22 @@ async function longRunHeader(client) {
    finally { delete navigator.clipboard; }
   })()`);
   check(copied===ref,'copy must use the full branch name');
-  await client.cdp('Emulation.setDeviceMetricsOverride',{width:360,height:600,deviceScaleFactor:1,mobile:false});
-  const live=await client.evaluate(`(async()=>{
-   window.runHeaderLive=true;
-   await screen.read();
-   const facts=document.querySelector('.run-facts'),progress=facts.querySelector('.run-progress'),more=facts.querySelector('.run-issues-more');
-   const box=facts.getBoundingClientRect();
-   return {progress:progress.textContent,visible:progress.checkVisibility(),height:box.height,
-    more:more.textContent,fits:more.getBoundingClientRect().right<=box.right+.5};
-  })()`);
-  check(live.progress==='10/42 steps passed, 1 failed'&&live.visible&&live.height===20&&live.fits&&/^\+\d+ more$/.test(live.more),
-   'running header must fit its failed count and issue menu '+JSON.stringify(live));
+  for(const width of [380,360,320]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:600,deviceScaleFactor:1,mobile:false});
+   const live=await client.evaluate(`(async()=>{
+    window.runHeaderLive=true;
+    await screen.read();
+    const facts=document.querySelector('.run-facts'),progress=facts.querySelector('.run-progress'),more=facts.querySelector('.run-issues-more');
+    const box=facts.getBoundingClientRect(),commit=facts.querySelector('.run-commit b');
+    const prefix=document.createRange();prefix.setStart(commit.firstChild,0);prefix.setEnd(commit.firstChild,7);
+    return {progress:progress.textContent,visible:progress.checkVisibility(),height:box.height,
+     more:more.textContent,fits:more.getBoundingClientRect().right<=box.right+.5,
+     commitFits:prefix.getBoundingClientRect().right<=commit.parentNode.getBoundingClientRect().right+.5,
+     overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};
+   })()`);
+   check(live.progress==='10/42 steps passed, 1 failed'&&live.visible&&live.height===20&&live.fits&&!live.overflow&&(width<360||live.commitFits)&&/^\+\d+ more$/.test(live.more),
+    'running header must fit its failed count and issue menu '+JSON.stringify({width,live}));
+  }
   return widths;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',injection);

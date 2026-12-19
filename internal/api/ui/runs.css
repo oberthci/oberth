@@ -86,8 +86,13 @@
 .run-issue-list { position: fixed; inset: auto; margin: 0; width: max-content; max-width: calc(100% - 16px); max-height: 60vh; overflow: auto; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); box-shadow: var(--shadow-float); white-space: nowrap; }
 .run-issue-list a { display: block; padding-block: 4px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 379px) {
- .run-facts:is(.live-progress, :has(.run-issues)) { gap: 4px; }
+ .run-facts:has(.run-issues) { gap: 4px; }
  .run-facts:has(.run-issues) .run-duration { display: none; }
+}
+@media (max-width: 479px) {
+ .run-facts.live-progress { gap: 4px; }
+ .run-facts.live-progress .run-fact-label,
+ .run-facts.live-progress:has(.run-issues) .run-duration { display: none; }
 }
 .run-workspace { display: grid; grid-template-columns: minmax(max-content, 240px) minmax(0, 1fr); align-items: start; gap: var(--space-4); }
 .run-workspace .steps { order: 0; flex-basis: auto; display: block; min-width: 0; padding: 0; border: 1px solid var(--window-edge); box-shadow: var(--shadow-panel); border-radius: var(--radius-panel); background: var(--panel); position: sticky; top: calc(60px + env(safe-area-inset-top, 0px)); overflow: hidden; }
