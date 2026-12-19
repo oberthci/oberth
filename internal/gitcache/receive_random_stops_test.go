@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -249,6 +248,7 @@ func rsPushes(s rsScenario, a, next, racing string) [][]gitcache.RefUpdate {
 
 type rsRun struct {
 	f       *gittest.Fixture
+	packs   rsPacks
 	sc      rsScenario
 	control string
 	cfg     gitcache.Config
@@ -294,7 +294,7 @@ func rsSetup(t *testing.T, fixture rsFixture, sc rsScenario) *rsRun {
 	t.Helper()
 	f := fixture.copy(t)
 	control := rsControl(t, f, sc.Stops[0].Needle != "" || sc.Stops[1].Needle != "")
-	run := &rsRun{f: f, sc: sc, control: control, cfg: rsConfig(f, control)}
+	run := &rsRun{f: f, packs: fixture.packs, sc: sc, control: control, cfg: rsConfig(f, control)}
 	run.cfg.Log = func(reason, detail string) { t.Logf("%s: %s", reason, detail) }
 	if sc.Packed {
 		f.Git(t, f.Store(), "pack-refs", "--all")
@@ -303,12 +303,8 @@ func rsSetup(t *testing.T, fixture rsFixture, sc rsScenario) *rsRun {
 	run.follow = fixture.commits[2]
 	run.pushes = rsPushes(sc, f.Commit, fixture.commits[0], fixture.commits[1])
 	for i, push := range run.pushes {
-		data, err := io.ReadAll(receiveBatchInput(t, f, push, nil))
-		if err != nil {
-			t.Fatal(err)
-		}
 		path := filepath.Join(control, "input-"+strconv.Itoa(i))
-		if err = os.WriteFile(path, data, 0600); err != nil {
+		if err := os.WriteFile(path, run.packs.input(t, push), 0600); err != nil {
 			t.Fatal(err)
 		}
 		run.inputs = append(run.inputs, path)

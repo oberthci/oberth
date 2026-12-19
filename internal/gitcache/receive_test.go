@@ -87,6 +87,13 @@ func receiveRefInput(t *testing.T, f *gittest.Fixture, change gitcache.RefUpdate
 }
 func receiveBatchInput(t *testing.T, f *gittest.Fixture, updates []gitcache.RefUpdate, options []string) io.ReadCloser {
 	t.Helper()
+	packet := receivePacket(updates, options, func(roots []string) []byte {
+		return receivePack(t, f, roots)
+	})
+	return io.NopCloser(bytes.NewReader(packet))
+}
+
+func receivePacket(updates []gitcache.RefUpdate, options []string, pack func([]string) []byte) []byte {
 	var body bytes.Buffer
 	var roots []string
 	for i, u := range updates {
@@ -117,17 +124,21 @@ func receiveBatchInput(t *testing.T, f *gittest.Fixture, updates []gitcache.RefU
 		_, _ = body.WriteString("0000")
 	}
 	if len(roots) > 0 {
-		cmd := exec.Command(f.Binary, "pack-objects", "--stdout", "--revs")
-		cmd.Dir = f.Work
-		cmd.Stdin = strings.NewReader(strings.Join(roots, "\n") + "\n")
-		pack, err := cmd.Output()
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = body.Write(pack)
+		_, _ = body.Write(pack(roots))
 	}
+	return body.Bytes()
+}
 
-	return io.NopCloser(bytes.NewReader(body.Bytes()))
+func receivePack(t *testing.T, f *gittest.Fixture, roots []string) []byte {
+	t.Helper()
+	cmd := exec.Command(f.Binary, "pack-objects", "--stdout", "--revs")
+	cmd.Dir = f.Work
+	cmd.Stdin = strings.NewReader(strings.Join(roots, "\n") + "\n")
+	pack, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pack
 }
 
 func TestReceiveReservationAndReplayPreserveAttribution(t *testing.T) {

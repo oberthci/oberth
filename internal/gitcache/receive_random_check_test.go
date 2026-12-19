@@ -361,7 +361,7 @@ func (r *rsRun) followUp(t *testing.T, c *gitcache.Cache, obs rsObservation) []s
 	err := c.Receive(t.Context(), gitcache.ReceiveRequest{
 		Repository: gittest.Repository, Actor: "agent", Fingerprint: "key", AlwaysRun: true,
 		Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: r.f.Commit},
-		Input:     receiveBatchInput(t, r.f, []gitcache.RefUpdate{update}, nil), Output: io.Discard,
+		Input:     io.NopCloser(bytes.NewReader(r.packs.input(t, []gitcache.RefUpdate{update}))), Output: io.Discard,
 		Diagnostics: &diagnostics, Deliver: rsConsumer(r.control, "follow", func(string) {}),
 	})
 	var problems []string
