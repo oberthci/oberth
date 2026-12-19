@@ -121,6 +121,7 @@ func TestCLIDefaultSourceFreeHoldBesideRunningSibling(t *testing.T) {
 func checkCLISiblingResumeWindow(t *testing.T, state string) {
 	t.Helper()
 	f, pods, w := newSiblingStatusFixture(t)
+	f.patchUsesObservation = true
 	switch state {
 	case "pending":
 		other := w.Status.Nodes["other"]

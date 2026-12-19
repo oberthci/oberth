@@ -32,8 +32,8 @@ func (n heldStatusNative) LiveHolds(ctx context.Context, r stateport.Run) ([]mod
 }
 
 func (n heldStatusNative) RunPatch(ctx context.Context, b nativebinding.RunBinding, q assistpatch.ReadRequest) (assistpatch.PageResult, error) {
-	if observed := n.fixture.published(); observed != nil {
-		return observed.RunPatch(ctx, b, q)
+	if n.fixture.patchUsesObservation {
+		return n.fixture.published().RunPatch(ctx, b, q)
 	}
 	return n.holdNative.RunPatch(ctx, b, q)
 }

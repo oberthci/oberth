@@ -111,6 +111,7 @@ func TestCLIHoldExecNextWithSiblingContributions(t *testing.T) {
 	config := seed.config
 	config.Pods = unchangedCLIHoldHelper{pods}
 	f := heldStatusFor(t, seed.owner, config, seed.run.ID)
+	f.patchUsesObservation = true
 	observeSecondSibling(t, f, pods)
 
 	raw, diag, code := runAgreementCLI(t, f, []string{"run", "hold", "list", f.run.ID, "--json"})
