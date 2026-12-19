@@ -7,9 +7,14 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func (s *Store) RunCounts(ctx context.Context, scope []string) (map[stepmodel.RunStatus]int, error) {
+func runCountsQuery(scope []string) (string, []any) {
 	predicate, args := scopePredicate("repositories.canonical", scope)
-	rows, err := s.readers.QueryContext(ctx, `SELECT runs.status,count(*) FROM runs JOIN repositories ON repositories.id=runs.repo_id WHERE `+predicate+` GROUP BY runs.status`, args...)
+	return `SELECT runs.status,count(*) FROM runs JOIN repositories ON repositories.id=runs.repo_id WHERE ` + predicate + ` GROUP BY runs.status`, args
+}
+
+func (s *Store) RunCounts(ctx context.Context, scope []string) (map[stepmodel.RunStatus]int, error) {
+	query, args := runCountsQuery(scope)
+	rows, err := s.readers.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, databaseError(err)
 	}

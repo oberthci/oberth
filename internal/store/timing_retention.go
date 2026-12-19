@@ -15,8 +15,9 @@ const expiredNativeTimingSQL = `status IN ('passed','failed','cancelled')
 AND json_extract(summary,'$.finished_at') NOT IN ('','0001-01-01T00:00:00Z')
 AND rtrim(json_extract(summary,'$.finished_at'),'Z') < $before`
 
+// The timing key leads; CROSS JOIN keeps that order whatever the statistics.
 const nextNativeTimingRunSQL = `SELECT t.run_id,coalesce((` + expiredNativeTimingSQL + `),0)
-FROM native_timing t JOIN runs r ON r.id=t.run_id
+FROM native_timing t CROSS JOIN runs r ON r.id=t.run_id
 WHERE t.run_id>$after ORDER BY t.run_id LIMIT 1`
 
 func (s *Store) nativeTimingCutoff() string {

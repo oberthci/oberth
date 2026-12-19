@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -45,6 +46,23 @@ func (s *Store) statsClaims(ctx context.Context, tx *sql.Tx, f stateport.AssistS
 	return &out, nil
 }
 
+// The claim window bounds the read: run_hold_candidates yields the runs with
+// no completion time and those finished since the window start, which lead
+// the joins so statistics cannot turn the read into a history walk.
+const statsClaimRunEndsQuery = `SELECT r.id,p.canonical,r.ref,json_extract(r.origin,'$.actor'),json_extract(r.origin,'$.trigger'),json_extract(r.summary,'$.created_at'),json_extract(r.summary,'$.finished_at')
+FROM (SELECT sequence FROM runs INDEXED BY run_hold_candidates WHERE ` + holdCandidateFinish + ` IS NULL
+UNION ALL SELECT sequence FROM runs INDEXED BY run_hold_candidates WHERE ` + holdCandidateFinish + `>=?) AS candidates
+CROSS JOIN runs r ON r.sequence=candidates.sequence CROSS JOIN repositories p ON p.id=r.repo_id
+WHERE r.status IN ('passed','failed','cancelled') AND p.canonical IN (SELECT value FROM json_each(?))
+AND (json_extract(r.summary,'$.finished_at') IS NULL OR julianday(json_extract(r.summary,'$.finished_at'))>=julianday(?))`
+
+// statsClaimWindow returns the query arguments for completions since start.
+// The index bound starts a second early; julianday keeps the exact window.
+func statsClaimWindow(members []model.Issue, start time.Time) []any {
+	bound := strings.TrimSuffix(start.Add(-time.Second).UTC().Format(time.RFC3339Nano), "Z")
+	return []any{bound, encode(leaseRunRepositories(members)), start.Format(time.RFC3339Nano)}
+}
+
 // Read retained completions on the same snapshot, including session siblings
 // outside the display scope. Only an aggregate count is returned to the caller.
 func statsClaimRunEnds(ctx context.Context, tx *sql.Tx, members []model.Issue, now time.Time) (map[model.IssueSession]time.Time, error) {
@@ -52,7 +70,7 @@ func statsClaimRunEnds(ctx context.Context, tx *sql.Tx, members []model.Issue, n
 	if len(members) == 0 {
 		return ends, nil
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT r.id,p.canonical,r.ref,json_extract(r.origin,'$.actor'),json_extract(r.origin,'$.trigger'),json_extract(r.summary,'$.created_at'),json_extract(r.summary,'$.finished_at') FROM runs r JOIN repositories p ON p.id=r.repo_id WHERE r.status IN ('passed','failed','cancelled') AND p.canonical IN (SELECT value FROM json_each(?)) AND (json_extract(r.summary,'$.finished_at') IS NULL OR julianday(json_extract(r.summary,'$.finished_at'))>=julianday(?))`, encode(leaseRunRepositories(members)), now.Add(-24*time.Hour).Format(time.RFC3339Nano))
+	rows, err := tx.QueryContext(ctx, statsClaimRunEndsQuery, statsClaimWindow(members, now.Add(-24*time.Hour))...)
 	if err != nil {
 		return nil, databaseError(err)
 	}
