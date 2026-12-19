@@ -60,24 +60,52 @@ func checkHeldOOMReason(t *testing.T, out argojob.Observation, want string) {
 	}
 }
 
-// A later Pod update can arrive with a node snapshot that omits its outputs.
-// The earlier receipt still belongs to this attempt and this Pod.
+// A saved receipt only belongs to the same container. Argo can reuse the
+// node ID and a container restart can even reuse the Pod UID.
 func TestHoldEndOOMUsesSavedReceipt(t *testing.T) {
-	in := heldOOMInput(t, 1)
-	terminated := in.Pods[0].Status.ContainerStatuses
-	in.Pods[0].Status.ContainerStatuses = nil
-	in.Workflow.Status.Phase = wf.WorkflowRunning
-	before := project(t, in)
-	if got := before.Steps[0].DisplayReason; got != "exited with code 1" {
-		t.Fatal("missing initial receipt", got)
+	for _, tc := range []struct {
+		change string
+		want   string
+	}{
+		{"same container", "exited with code 1"},
+		{"container restart", "out of memory"},
+		{"node restart", "out of memory"},
+		{"replacement pod", "out of memory"},
+	} {
+		t.Run(tc.change, func(t *testing.T) {
+			in := heldOOMInput(t, 1)
+			pod := in.Pods[0]
+			terminated := pod.Status.ContainerStatuses
+			pod.Status.ContainerStatuses = nil
+			in.Workflow.Status.Phase = wf.WorkflowRunning
+			before := project(t, in)
+			if got := before.Steps[0].DisplayReason; got != "exited with code 1" {
+				t.Fatal("missing initial receipt", got)
+			}
+			in.Previous, in.PreviousNodes = before.Steps, before.Nodes
+			pod.Status.ContainerStatuses = terminated
+			terminated[0].State.Terminated.Message = ""
+			n := in.Workflow.Status.Nodes["held"]
+			n.Outputs = nil
+			switch tc.change {
+			case "container restart":
+				terminated[0].RestartCount = 1
+			case "node restart":
+				n.FailedPodRestarts = 1
+			case "replacement pod":
+				pod.UID = "replacement"
+			}
+			in.Workflow.Status.Phase = wf.WorkflowFailed
+			in.Workflow.Status.Nodes[n.ID] = n
+			after := project(t, in)
+			checkHeldOOMReason(t, after, tc.want)
+			assertSecondaryOOM(t, after.Steps[0].Diagnostic)
+			in.Previous, in.PreviousNodes, in.Pods = after.Steps, after.Nodes, nil
+			n.Outputs = &wf.Outputs{ExitCode: new("137")}
+			in.Workflow.Status.Nodes[n.ID] = n
+			collected := project(t, in)
+			checkHeldOOMReason(t, collected, tc.want)
+			assertSecondaryOOM(t, collected.Steps[0].Diagnostic)
+		})
 	}
-	in.Previous, in.PreviousNodes = before.Steps, before.Nodes
-	in.Pods[0].Status.ContainerStatuses = terminated
-	n := in.Workflow.Status.Nodes["held"]
-	n.Outputs = nil
-	in.Workflow.Status.Phase = wf.WorkflowFailed
-	in.Workflow.Status.Nodes[n.ID] = n
-	after := project(t, in)
-	checkHeldOOMReason(t, after, "exited with code 1")
-	assertSecondaryOOM(t, after.Steps[0].Diagnostic)
 }
