@@ -29,7 +29,7 @@ func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller,
 				return apicontract.RunHoldStats{}, err
 			}
 			stats, err := s.c.HoldStore.AssistStats(ctx, filter)
-			if filter.RunID == "" && !filter.Until.Equal(now) {
+			if !filter.Until.Equal(now) {
 				// Current leases cannot describe claims at a past or future endpoint.
 				stats.Claims = nil
 			}

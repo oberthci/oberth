@@ -119,8 +119,7 @@ func holdStats(t *testing.T, f *fixture, q apicontract.RunHoldStatsArgs) apicont
 	return got
 }
 
-// Reading a cohort takes time. Only an explicit range that ends away from
-// the read time lacks current lease information.
+// A rolling window keeps current leases even if reading the cohort takes time.
 func TestHoldStatsClaimsAtReadTime(t *testing.T) {
 	f := holdStatsScopeFixture(t)
 	f.c.Now = func() time.Time { return at().Add(time.Duration(f.offset.Add(1))) }
@@ -138,5 +137,29 @@ func TestHoldStatsClaimsAtReadTime(t *testing.T) {
 		if got := holdStats(t, f, q); got.Claims != nil {
 			t.Errorf("range %s reported live claims at a different instant", q.Since)
 		}
+	}
+}
+
+// A native step may start ahead of the service clock. The exclusive end must
+// include the run without presenting a future lease expiry as a current fact.
+func TestHoldStatsRunAheadOfReadTime(t *testing.T) {
+	f := holdStatsScopeFixture(t)
+	r, err := f.store.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.StartedAt = new(at().Add(2 * time.Second))
+	f.store.native.SeedRun(r)
+	f.store.native.SeedIssue(model.Issue{
+		ID: 1, Repo: repository, Upstream: "origin", State: model.IssueOpen,
+		Lock: &model.IssueLock{Owner: "operator", Agent: "worker", AcquiredAt: at().Add(-time.Hour + time.Second), ExpiresAt: at().Add(time.Second)},
+	})
+	current := holdStats(t, f, apicontract.RunHoldStatsArgs{Repo: repository})
+	if current.Claims == nil || current.Claims.LiveBySource["explicit"] != 1 {
+		t.Fatal("missing live claim", current.Claims)
+	}
+	got := holdStats(t, f, apicontract.RunHoldStatsArgs{Run: runID})
+	if got.Totals.RunCount != 1 || got.Totals.HoldsOffered != 1 || got.Claims != nil {
+		t.Fatalf("run count %d offers %d future claims %+v", got.Totals.RunCount, got.Totals.HoldsOffered, got.Claims)
 	}
 }
