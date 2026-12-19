@@ -376,7 +376,7 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 		}
 		q.ID, q.Step = lease.run.ID, lease.hold.Step
 		committed := false
-		out, err := s.c.Holds.Exec(op, lease.run, lease.hold, HoldInspection{Args: q, BeforeExec: func(ctx context.Context) error {
+		out, err := s.c.Holds.Exec(op, lease.run, lease.hold, HoldInspection{Args: q, SecretPush: s.secretStepPush(r.actor, lease.run), BeforeExec: func(ctx context.Context) error {
 			err := s.auditHoldAction(ctx, r, lease)
 			committed = err == nil
 			return err

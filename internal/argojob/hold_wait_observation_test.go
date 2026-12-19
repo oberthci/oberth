@@ -77,8 +77,8 @@ func checkHoldWaitObservation(t *testing.T, mode string) {
 	}
 	want := 0
 	switch mode {
-	case "default", "explicit", "pending sibling":
-		want = 1
+	case "default", "explicit", "pending sibling", "secret step":
+		want = 1 // A later secret step is offered; each repair checks its caller.
 	}
 	if *pauses != want || f.writes != 0 || f.dispatches != 0 {
 		t.Fatal("observer changed the wrong hold or resumed on its own", pauses, f.writes, f.dispatches, logs.String())

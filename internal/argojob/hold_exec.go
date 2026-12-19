@@ -36,6 +36,7 @@ type HoldExecRequest struct {
 	Timeout    time.Duration
 	MaxOutput  int
 	BeforeExec func(context.Context) error
+	SecretPush func(context.Context) error
 }
 type ExecResult struct {
 	Stdout, Stderr string
@@ -232,7 +233,7 @@ func (e *Executor) checkHoldExec(ctx context.Context, r HoldExecRequest) error {
 	if err := e.currentHold(ctx, r.Binding, &r.Hold); err != nil {
 		return holdActionError(err)
 	}
-	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: r.Binding, hold: &r.Hold, inspection: true})
+	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: r.Binding, hold: &r.Hold, inspection: true, secretPush: r.SecretPush})
 	if err != nil {
 		return holdActionError(err)
 	}

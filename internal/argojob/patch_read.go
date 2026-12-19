@@ -140,7 +140,7 @@ func (e *Executor) checkedPatchHold(ctx context.Context, p patchRead, h model.Li
 	if err := e.currentHold(ctx, p.binding, &h); err != nil {
 		return model.LiveHold{}, err
 	}
-	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: p.binding, hold: &h, observed: true})
+	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: p.binding, hold: &h, observed: true, secretPush: offerSecretStep})
 	if holdReadiness(err) != nil {
 		return model.LiveHold{}, err
 	}

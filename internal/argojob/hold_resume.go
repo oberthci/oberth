@@ -26,6 +26,9 @@ type HoldResumeRequest struct {
 	Hold           model.LiveHold
 	BeforeResume   func(context.Context) (string, error)
 	BeforeDispatch func(context.Context) error
+	// SecretPush refuses unless the caller may push to the run's ref; it is
+	// asked only when a secret step would run after the repair.
+	SecretPush func(context.Context) error
 }
 
 func holdOperation(h model.LiveHold, op, id string) []string {
@@ -41,7 +44,7 @@ func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) error {
 	if q.Hold.Generation < 1 {
 		return holdActionError(notHeld(nil))
 	}
-	w, err := e.actionableHold(ctx, q.Binding, &q.Hold)
+	w, err := e.actionableHold(ctx, q.Binding, &q.Hold, q.SecretPush)
 	if err != nil {
 		return holdActionError(err)
 	}
@@ -95,7 +98,7 @@ func (e *Executor) holdDispatchReady(ctx context.Context, q HoldResumeRequest) e
 	return stateport.CheckAssistCycleOpen(cycle)
 }
 func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id string) error {
-	if _, err := e.actionableHold(ctx, q.Binding, &q.Hold); err != nil {
+	if _, err := e.actionableHold(ctx, q.Binding, &q.Hold, q.SecretPush); err != nil {
 		return holdActionError(err)
 	}
 	if err := q.BeforeDispatch(ctx); err != nil {
@@ -246,11 +249,11 @@ func (e *Executor) holdOperationStatus(ctx context.Context, h model.LiveHold, id
 
 // actionableHold checks live authority for inspection and resume. Discovery
 // retains verified held rows even when eligibility refuses the action.
-func (e *Executor) actionableHold(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold) (*wf.Workflow, error) {
+func (e *Executor) actionableHold(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold, pushRight func(context.Context) error) (*wf.Workflow, error) {
 	if err := e.currentHold(ctx, b, h); err != nil {
 		return nil, err
 	}
-	return e.holdEligibility(ctx, b, h)
+	return e.holdEligibility(ctx, b, h, pushRight)
 }
 
 type holdEligibilityRequest struct {
@@ -259,10 +262,14 @@ type holdEligibilityRequest struct {
 	observed   bool
 	inspection bool
 	offers     *rerunOffers // Only the observer publishes offers; actions plan their own step.
+	// secretPush decides whether this caller's repair may reach a later secret
+	// step; observation offers the hold (offerSecretStep) and leaves that to
+	// each action. Without it the repair is refused.
+	secretPush func(context.Context) error
 }
 
-func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold) (*wf.Workflow, error) {
-	w, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: b, hold: h})
+func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold, pushRight func(context.Context) error) (*wf.Workflow, error) {
+	w, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: b, hold: h, secretPush: pushRight})
 	return w, holdReadiness(err)
 }
 
@@ -297,7 +304,7 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 		}
 		h.RemainingMS = min(h.RemainingMS, left)
 	}
-	if err = heldResumeEligibility(ctx, in, *h); err != nil {
+	if err = heldResumeEligibility(ctx, in, *h, q.secretPush); err != nil {
 		return nil, err
 	}
 	return w, e.holdReceiptEligibility(ctx, q, in, r)
@@ -363,7 +370,7 @@ func holdReplyMatches(frame holdFrame, h model.LiveHold, id string) bool {
 	return frame.Generation == h.Generation && frame.OperationID == id && (frame.Type == "rerunning" || frame.Type == "result")
 }
 
-func heldResumeEligibility(ctx context.Context, in ResumeInput, h model.LiveHold) error {
+func heldResumeEligibility(ctx context.Context, in ResumeInput, h model.LiveHold, pushRight func(context.Context) error) error {
 	if err := inPodWindow(in.Workflow, in.Pods, h); err != nil {
 		return err
 	}
@@ -374,7 +381,8 @@ func heldResumeEligibility(ctx context.Context, in ResumeInput, h model.LiveHold
 	if err != nil {
 		return err
 	}
-	if _, _, err = inPodSteps(in.Sealed.Plan, projected.Steps, h); err != nil {
+	_, _, secret, err := inPodSteps(in.Sealed.Plan, projected.Steps, h)
+	if err != nil {
 		return err
 	}
 	// Read native deadlines for the same attempt; no write extends either one.
@@ -384,6 +392,9 @@ func heldResumeEligibility(ctx context.Context, in ResumeInput, h model.LiveHold
 	}
 	if tooShort {
 		return nativeDeadlineRefusal(left)
+	}
+	if secret {
+		return secretStepRepair(ctx, pushRight)
 	}
 	return nil
 }

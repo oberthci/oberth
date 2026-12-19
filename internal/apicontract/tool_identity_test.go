@@ -183,8 +183,8 @@ const pushRepairTable = `For :push, each repair action has the following answer 
 | Wait until held | yes | Own visible run; terminal also returns. |
 | Hold list | yes | Passive read of own run's live holds. |
 | Claim | yes | Opens own hold; attribution grants nothing. |
-| Exec | yes | Own eligible hold; no secret step may follow. |
-| Resume | yes | Own eligible hold; no secret step may follow. |
+| Exec | yes | Own eligible hold; a later secret step needs push to the run's ref. |
+| Resume | yes | Own eligible hold; a later secret step needs push to the run's ref. |
 | Release | yes | Own branch run; release without rerun. |
 | Cancel own run | yes | Own branch run; audit reason required. |
 | Own events | yes | Own visible events only. |

@@ -214,7 +214,7 @@ func (e *Executor) dispatchFromStep(ctx context.Context, q HoldResumeRequest, id
 		return err
 	}
 	// Recheck the exact native attempt after capture and immediately before intent.
-	w, err := e.actionableHold(ctx, q.Binding, &q.Hold)
+	w, err := e.actionableHold(ctx, q.Binding, &q.Hold, q.SecretPush)
 	if err != nil {
 		return holdActionError(err)
 	}

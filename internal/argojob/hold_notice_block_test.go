@@ -9,9 +9,10 @@ import (
 )
 
 // The observer's held notice carries the listing's block, so an agent woken by
-// it can release the hold without opening it first.
+// it can release the hold without opening it first. A later secret step is no
+// block: whether a repair may reach it depends on who repairs, so it is offered.
 func TestObservedHeldNoticeCarriesBlock(t *testing.T) {
-	for _, reason := range []string{model.HoldSecretStepReason, model.HoldDeadlineReason} {
+	for reason, block := range map[string]string{model.HoldSecretStepReason: "", model.HoldDeadlineReason: model.HoldDeadlineReason} {
 		t.Run(reason, func(t *testing.T) {
 			f := blockedHoldFixture(t, reason)
 			var notices []model.HeldNotice
@@ -20,8 +21,8 @@ func TestObservedHeldNoticeCarriesBlock(t *testing.T) {
 				return nil
 			}
 			compositionOK(t, newTestExecutor(t, f.config).ObserveHoldsForTest(t.Context(), f.request.Binding))
-			if len(notices) != 1 || notices[0].Actionable || notices[0].Reason != reason || !notices[0].Blocked() {
-				t.Fatal("held notice hid the block", reason, notices)
+			if len(notices) != 1 || notices[0].Actionable == (block != "") || notices[0].Reason != block || notices[0].Blocked() != (block != "") {
+				t.Fatal("held notice changed the block", reason, notices)
 			}
 		})
 	}

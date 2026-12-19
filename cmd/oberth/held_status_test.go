@@ -70,6 +70,8 @@ type heldStatusFixture struct {
 	viewMu   sync.Mutex // Guards observed while a server call reads it.
 	runs     *countedHoldRuns
 	errors   bytes.Buffer
+	// pushRefusal is the key policy's answer when this key may not push.
+	pushRefusal error
 }
 
 func newHeldStatusFixture(t *testing.T) *heldStatusFixture {
@@ -98,7 +100,7 @@ func heldStatusForStore(t *testing.T, f *heldStatusFixture, id string, holds ser
 	}
 	var err error
 	f.svc, err = service.New(t.Context(), service.Config{Publications: db, Promotions: db, MovingGit: o.cache,
-		HoldStore: holds, Holds: heldRuns{heldStatusNative{holdNative: o.native, fixture: f}}, Runs: db, Authority: heldStatusAuthority{}, Catalog: db, Events: db,
+		HoldStore: holds, Holds: heldRuns{heldStatusNative{holdNative: o.native, fixture: f}}, Runs: db, Authority: heldStatusAuthority{refusal: f.pushRefusal}, Catalog: db, Events: db,
 		Git: o, Source: serviceSource{o.wiring, "refs/heads/main"}, Exec: o, Starter: o.wiring, Logs: serverLogs{o},
 		Now: now, NewID: rand.Text, AfterFunc: func(d time.Duration, fn func()) service.Timer { return time.AfterFunc(d, fn) }, OnError: func(err error) { fmt.Fprintln(&f.errors, err) }})
 	if err != nil {
@@ -115,10 +117,13 @@ func heldStatusForStore(t *testing.T, f *heldStatusFixture, id string, holds ser
 	return f
 }
 
-type heldStatusAuthority struct{ patchChannelAuthority }
+type heldStatusAuthority struct {
+	patchChannelAuthority
+	refusal error
+}
 
-func (heldStatusAuthority) KeyPolicy(context.Context, actor.Actor) (service.KeyPolicy, error) {
-	return service.KeyPolicy{Agent: true}, nil
+func (a heldStatusAuthority) KeyPolicy(context.Context, actor.Actor) (service.KeyPolicy, error) {
+	return service.KeyPolicy{Agent: true}, a.refusal
 }
 
 func TestRealStoreNativeHeldStatus(t *testing.T) {

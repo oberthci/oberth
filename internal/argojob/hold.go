@@ -159,7 +159,7 @@ func (e *Executor) Holds(ctx context.Context, b nativebinding.RunBinding) ([]mod
 		err := e.currentHold(probe, b, &h)
 		cancel()
 		if err == nil {
-			_, err = e.holdEligibility(ctx, b, &h)
+			_, err = e.holdEligibility(ctx, b, &h, offerSecretStep)
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
