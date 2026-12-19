@@ -39,7 +39,7 @@ func TestNativeCollectionWaitsForDurableFinishAndKeepsRunAndLogs(t *testing.T) {
 	compositionOK(t, err)
 	logs.BindArchiveOwner(s)
 	defer func() { compositionOK(t, logs.Close()) }()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	patches := 0
 	native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {

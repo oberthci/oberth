@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"golang.org/x/time/rate"
@@ -54,7 +53,7 @@ func TestCollectionWorkerRetainsEightAttemptsPerWindow(t *testing.T) {
 		collector.track(b, live.plan, trackingSeed{completed: true, archiveOnly: true})
 	}
 	collector.queue.Add("barrier")
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := CollectionContext(t)
 	done := make(chan struct{})
 	go func() { defer close(done); collector.runCollection(ctx) }()
 	t.Cleanup(func() { cancel(); collector.queue.ShutDown(); <-done })

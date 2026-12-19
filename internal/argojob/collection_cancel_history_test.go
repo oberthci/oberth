@@ -1,10 +1,8 @@
 package argojob_test
 
 import (
-	"context"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"testing"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
@@ -45,7 +43,7 @@ func checkCancelledCollectionHistory(t *testing.T, queued bool) {
 	compositionOK(t, err)
 	logs.BindArchiveOwner(db)
 	defer func() { compositionOK(t, logs.Close()) }()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	before := f.Object.DeepCopy()
 	native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {

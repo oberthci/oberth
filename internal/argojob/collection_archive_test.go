@@ -52,7 +52,7 @@ func TestCollectionKeepsSourcesPastEvidenceDeadlineUntilArchivesCommit(t *testin
 		default:
 		}
 	}}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	reports := 1
 	var premature atomic.Bool
@@ -98,7 +98,7 @@ func TestFinishedStepArchivesWhileWorkflowStillRuns(t *testing.T) {
 	compositionOK(t, err)
 	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	config := argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: f, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}, Now: compositionClock}
 	done := make(chan struct{})

@@ -3,7 +3,6 @@ package argojob_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
@@ -33,7 +32,7 @@ func TestArchiveFinalizerReplaysCommittedHandoffWithoutRecapture(t *testing.T) {
 	defer func() { _ = logs.Close() }()
 	logs.BindArchiveOwner(db)
 	compositionOK(t, logs.CompleteArchive(t.Context(), r.ID, b.Workflow.UID, true))
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}

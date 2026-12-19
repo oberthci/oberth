@@ -49,7 +49,7 @@ func TestArchivedFailedWorkflowTTLCollectsPodsAndReleasesProtectedPVC(t *testing
 	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
 	reports := 1
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {
@@ -71,8 +71,9 @@ func TestArchivedFailedWorkflowTTLCollectsPodsAndReleasesProtectedPVC(t *testing
 
 func exerciseNativeTTL(t *testing.T, w *wf.Workflow, pod *core.Pod) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(logging.TestContext(t.Context()), 5*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
+	ctx = logging.TestContext(ctx)
 	w = w.DeepCopy()
 	w.DeletionTimestamp = nil
 	w.Labels["workflows.argoproj.io/completed"] = "true"

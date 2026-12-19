@@ -34,7 +34,7 @@ func TestCollectionDelayKeepsCompleteLiveEvidence(t *testing.T) {
 	defer func() { _ = logs.Close() }()
 	var offset atomic.Int64
 	archives := delayedCompleteArchive{Store: logs, offset: &offset}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	reports, collected := 1, false
 	native := collectionNative{Workflows: f, collected: func(*wf.Workflow) {

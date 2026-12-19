@@ -1,13 +1,11 @@
 package argojob_test
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
@@ -37,7 +35,7 @@ func TestCancelledBeforePodStartCanBeCollected(t *testing.T) {
 		logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
 		compositionOK(t, err)
 		logs.BindArchiveOwner(db)
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		ctx, cancel := argojob.CollectionContext(t)
 		collected := false
 		native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
 		cache := &fake.Cache{WorkflowObject: f.Object}
@@ -86,7 +84,7 @@ func TestHistoricalCollectionLeavesFinishedRunBytesUnchanged(t *testing.T) {
 	compositionOK(t, reservation.Capture(t.Context(), runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("recorded main output\n"))}))
 	oldReceipts, err := logs.Containers(t.Context(), b.RunID)
 	compositionOK(t, err)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {

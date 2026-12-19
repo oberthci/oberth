@@ -34,7 +34,7 @@ func TestCommittedHandoffSurvivesExpiredRestart(t *testing.T) {
 	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
 	cache := &fake.Cache{WorkflowObject: native.Object, PodObjects: []*core.Pod{pod}}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	reports := 1
 	config := argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: stopBeforeArchiveRelease{native, cancel}, Pods: &fake.Pods{Object: pod}, Cache: cache, Now: compositionClock, Reporter: collectionReporter(t, db, native, &reports)}
 	_ = newTestExecutor(t, config).Run(ctx)
@@ -44,7 +44,7 @@ func TestCommittedHandoffSurvivesExpiredRestart(t *testing.T) {
 		t.Fatal("bad crash fixture: finalizer already released")
 	}
 
-	ctx, cancel = context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel = argojob.CollectionContext(t)
 	defer cancel()
 	released := false
 	config.Now = func() time.Time { return compositionClock().Add(25 * time.Hour) }

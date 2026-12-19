@@ -1,7 +1,6 @@
 package argojob_test
 
 import (
-	"context"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
@@ -11,7 +10,6 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"reflect"
 	"testing"
-	"time"
 )
 
 func TestAuthoredPodGCUsesWorkflowTTLWithoutRestoration(t *testing.T) {
@@ -32,7 +30,7 @@ func TestAuthoredPodGCUsesWorkflowTTLWithoutRestoration(t *testing.T) {
 	compositionOK(t, err)
 	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	restored := false
 	native := collectionNative{Workflows: f, collected: func(after *wf.Workflow) {
@@ -62,7 +60,7 @@ func TestChartDefaultsRetainArchiveBeforeTTL(t *testing.T) {
 	compositionOK(t, err)
 	logs.BindArchiveOwner(db)
 	defer func() { compositionOK(t, logs.Close()) }()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(after *wf.Workflow) {

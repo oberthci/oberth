@@ -8,7 +8,6 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"slices"
 	"testing"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -34,7 +33,7 @@ func TestResumeRestartBeforeApplyAndAfterRelabel(t *testing.T) {
 	// A second process starts after the labels moved. It must observe R2,
 	// finish its record, and release the finalizer through R2's native UID.
 	native.Object.Status = wf.WorkflowStatus{Phase: wf.WorkflowSucceeded}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
 	finished := ""
 	collected := false

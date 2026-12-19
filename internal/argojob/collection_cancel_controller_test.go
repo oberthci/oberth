@@ -1,9 +1,7 @@
 package argojob_test
 
 import (
-	"context"
 	"testing"
-	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/argoproj/argo-workflows/v4/util/logging"
@@ -11,6 +9,7 @@ import (
 	"github.com/argoproj/argo-workflows/v4/workflow/gccontroller"
 	"github.com/argoproj/argo-workflows/v4/workflow/metrics"
 	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
+	"github.com/oberthci/oberth/internal/argojob"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -23,8 +22,9 @@ func exerciseCancelledTTLUpdate(t *testing.T, before, after *wf.Workflow, pod *c
 	t.Helper()
 	// The pinned controller uses real time; bound actual informer/HTTP I/O, not
 	// a logical-time assertion. Initial completed state retains its full day.
-	ctx, cancel := context.WithTimeout(logging.TestContext(t.Context()), 15*time.Second)
+	ctx, cancel := argojob.CollectionContext(t)
 	defer cancel()
+	ctx = logging.TestContext(ctx)
 	before = before.DeepCopy()
 	after = after.DeepCopy()
 	before.Labels["workflows.argoproj.io/completed"] = "true"
