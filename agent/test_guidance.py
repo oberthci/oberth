@@ -255,7 +255,7 @@ class GuidanceContract(unittest.TestCase):
                        "lost cursor range once", "keeps watching retained and new facts",
                        "pruned facts need current-state inspection", "connection outages resume reads from the saved cursor",
                        "Every start begins at the current end", "one summary of older facts",
-                       "Channel stopped; read run state"):
+                       "Channel stopped. Restart it, then use channel_catch_up with the last received event_id."):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide)
         self.assertNotIn("step attribute carries the stable node ID", guide)

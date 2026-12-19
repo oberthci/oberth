@@ -193,7 +193,7 @@ func TestChannelRevocationEndsWithOneCauseLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	var notice struct{ Params struct{ Content string } }
-	if err := decoder.Decode(&notice); err != nil || notice.Params.Content != "Channel stopped; read run state" {
+	if err := decoder.Decode(&notice); err != nil || notice.Params.Content != "Channel stopped. Restart it, then use channel_catch_up with the last received event_id." {
 		t.Fatal("revocation missing fixed notice", notice, err)
 	}
 	if code := <-done; code != 1 || diagnostic.String() != "Identity revoked.\n" {

@@ -95,7 +95,10 @@ func TestChannelStopNoticeOnce(t *testing.T) {
 	b.stopChannel(context.Canceled)
 	b.stopChannel(context.DeadlineExceeded)
 	notices := channelNotices(t, b)
-	if len(notices) != 1 || notices[0].Content != "Channel stopped; read run state" {
+	if len(notices) != 1 || notices[0].Meta["kind"] != "channel_stopped" ||
+		!strings.Contains(notices[0].Content, "Channel stopped") ||
+		!strings.Contains(notices[0].Content, "channel_catch_up") ||
+		!strings.Contains(notices[0].Content, "event_id") {
 		t.Fatal("missing or repeated stop notice", notices)
 	}
 }
@@ -185,7 +188,7 @@ func checkChannelIdentityResend(t *testing.T, file string) {
 	}
 	b.stopChannel(err)
 	notices := channelNotices(t, b)
-	if len(notices) != 1 || notices[0].Content != "Channel stopped; read run state" {
+	if len(notices) != 1 || notices[0].Content != "Channel stopped. Restart it, then use channel_catch_up with the last received event_id." {
 		t.Fatal("missing stop notice", notices)
 	}
 }

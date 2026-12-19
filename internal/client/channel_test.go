@@ -169,7 +169,7 @@ func TestChannelStopsOnRefusal(t *testing.T) {
 	p.frame()
 	p.send(nil, "notifications/initialized", nil)
 	var frame struct{ Params channelNotice }
-	if err := json.Unmarshal(p.frame(), &frame); err != nil || frame.Params.Content != "Channel stopped; read run state" {
+	if err := json.Unmarshal(p.frame(), &frame); err != nil || frame.Params.Content != "Channel stopped. Restart it, then use channel_catch_up with the last received event_id." {
 		t.Fatal("missing stop notice", frame, err)
 	}
 	err := <-p.done
