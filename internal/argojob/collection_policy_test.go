@@ -5,6 +5,7 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/runlog"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -30,7 +31,7 @@ func TestAuthoredPodGCUsesWorkflowTTLWithoutRestoration(t *testing.T) {
 	compositionOK(t, err)
 	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	restored := false
 	native := collectionNative{Workflows: f, collected: func(after *wf.Workflow) {
@@ -60,7 +61,7 @@ func TestChartDefaultsRetainArchiveBeforeTTL(t *testing.T) {
 	compositionOK(t, err)
 	logs.BindArchiveOwner(db)
 	defer func() { compositionOK(t, logs.Close()) }()
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(after *wf.Workflow) {

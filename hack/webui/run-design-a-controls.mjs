@@ -1,5 +1,6 @@
-import {runControls} from './removal-controls.mjs';
-await runControls('run-design-a',[
+import {inLane,runSelectedControls,runsDirectly} from './removal-controls.mjs';
+export const controls=[
+ ...inLane('run-design-a',[
  {name:'step-action-gap',file:'runs.css',from:'.step-actions { display: flex; flex-wrap: wrap; column-gap: 1ch; }',to:'.step-actions { display: flex; flex-wrap: wrap; }',failure:'step reason actions must stay separated in stable order'},
  {name:'step-action-order',file:'run.js',from:'header.querySelector(".step-actions").prepend(release);',to:'header.querySelector(".step-actions").append(release);',failure:'step reason actions must stay separated in stable order'},
  {name:'step-retry-availability',file:'app.js',from:'node.disabled = Boolean(node.unavailable);',to:'node.disabled = false;',failure:'action refresh enabled an unavailable step retry'},
@@ -11,8 +12,9 @@ await runControls('run-design-a',[
  {name:'wrapped-gutter',file:'log.js',from:'"\\n".repeat(lines - 1)',to:'""',failure:'design A log facts, tinting or wrapped numbers wrong'},
  {name:'live-hold-selector',file:'run.js',from:'pod_uid: source.pod_uid, hold_generation: source.hold_generation',to:'pod_uid: "stale", hold_generation: 1',failure:'resume lost its live hold identity'},
  {name:'copy-log-text',file:'run.js',from:'navigator.clipboard.writeText(view.logRegions?.output.textContent || "")',to:'navigator.clipboard.writeText("")',failure:'Raw/Copy lost failure source or raw text'},
-]);
-
-await runControls('hold-release',[
+ ]),
+ ...inLane('hold-release',[
  {name:'released-header-status',file:'run.js',from:'return run.held && (run.display_reason === "held for a fix" || run.steps?.some(step => step.status === "held"));',to:'return run.held;',failure:'held header/plan rail disagree'},
-]);
+ ]),
+];
+if(runsDirectly(import.meta.url))await runSelectedControls(controls);

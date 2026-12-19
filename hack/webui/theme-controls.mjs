@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import {cp,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {spawnSync} from 'node:child_process';
-import {pathToFileURL} from 'node:url';
+import {applyTarget,nodeTest,runsDirectly,testFailed,uiRoot} from './removal-controls.mjs';
 
 export const controls=[
  {name:'light-first-visit',file:'theme.js',from:'themeChoice || "light"',to:'themeChoice || "dark"',test:'theme',failure:'first visit stays light'},
@@ -31,27 +30,27 @@ export const controls=[
  {name:'neutral-badge-border',file:'app.css',from:'--badge-border: light-dark(color-mix(in srgb, currentColor 12%, transparent)',to:'--badge-border: light-dark(color-mix(in srgb, currentColor 100%, transparent)',test:'contrast',failure:'shared restyle palette matches the selected design'},
  {name:'neutral-label-background',file:'app.css',from:'--issue-label-fill: light-dark(color-mix(in srgb, currentColor 5%, var(--panel))',to:'--issue-label-fill: light-dark(color-mix(in srgb, currentColor 90%, var(--panel))',test:'contrast',failure:'shared restyle palette matches the selected design'},
 ];
-if(import.meta.url===pathToFileURL(process.argv[1]).href){
+if(runsDirectly(import.meta.url)){
 const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','theme-controls');
 const sources=new Map();
-for(const control of controls)sources.set(control.file,await readFile(new URL('../../internal/api/ui/'+control.file,import.meta.url),'utf8'));
+for(const control of controls)sources.set(control.file,await readFile(new URL(control.file,uiRoot),'utf8'));
 const results=[];
 for(const control of controls){
  const path=resolve(root,control.name);
  await mkdir(path+'/hack/webui',{recursive:true});await mkdir(path+'/internal/api',{recursive:true});
- await cp(new URL('../../internal/api/ui/',import.meta.url),path+'/internal/api/ui',{recursive:true});
+ await cp(uiRoot,path+'/internal/api/ui',{recursive:true});
  const unit=control.test+'-unit.mjs';await cp(new URL('./'+unit,import.meta.url),path+'/hack/webui/'+unit);
- const source=sources.get(control.file);assert.equal(source.split(control.from).length,2,'missing/ambiguous control: '+control.name);
- await writeFile(path+'/internal/api/ui/'+control.file,source.replace(control.from,control.to));
- const run=spawnSync(process.execPath,['--test',path+'/hack/webui/'+unit],{encoding:'utf8'}),output=run.stdout+run.stderr;
- await writeFile(path+'/failure.log',output);
- assert.equal(run.status,1,control.name+' must fail');assert.ok(output.includes(control.failure),control.name+' missed its deciding assertion');
+ const source=sources.get(control.file);
+ await writeFile(path+'/internal/api/ui/'+control.file,applyTarget(source,control,control.name));
+ const run=nodeTest(path+'/hack/webui/'+unit);
+ await writeFile(path+'/failure.log',run.output);
+ assert.equal(run.status,1,control.name+' must fail');assert.ok(testFailed(run.output,control.failure),control.name+' missed its deciding test');
  await writeFile(path+'/internal/api/ui/'+control.file,source);
- const restored=spawnSync(process.execPath,['--test',path+'/hack/webui/'+unit],{encoding:'utf8'});
- await writeFile(path+'/restored.log',restored.stdout+restored.stderr);assert.equal(restored.status,0,control.name+' must pass after restoring');
+ const restored=nodeTest(path+'/hack/webui/'+unit);
+ await writeFile(path+'/restored.log',restored.output);assert.equal(restored.status,0,control.name+' must pass after restoring');
  results.push({name:control.name,removed:'FAIL',restored:'PASS',assertion:control.failure});
  console.log('Removal control passed: '+control.name);
 }
-for(const [file,source] of sources)assert.equal(await readFile(new URL('../../internal/api/ui/'+file,import.meta.url),'utf8'),source,'source changed: '+file);
+for(const [file,source] of sources)assert.equal(await readFile(new URL(file,uiRoot),'utf8'),source,'source changed: '+file);
 await writeFile(root+'/results.json',JSON.stringify(results,null,2)+'\n');
 }

@@ -9,8 +9,10 @@ import {ruleFixtures} from './rule-fixtures.mjs';
 import {destinationCount} from './rule-counts.mjs';
 import {headerLabel} from './header-labels.mjs';
 import {measureRuleLayout} from './rule-layout.mjs';
+import {runsDirectly} from './removal-controls.mjs';
 
-await test('matrix measures the long release after a real status poll resets it',async()=>{
+// The control injects a clipped Sign out button at run time; it has no source target.
+export const controls=[{name:'matrix measures the long release after a real status poll resets it',inject:'clipped Sign out button',run:async()=>{
  const source=await readFile(new URL('./rule-checks.mjs',import.meta.url),'utf8');
  const client=await launch(),evaluate=client.evaluate;let polled,written;
  client.evaluate=async expression=>{
@@ -38,4 +40,5 @@ await test('matrix measures the long release after a real status poll resets it'
   assert.equal(written.results[0].release,'v0.30.100-rc.12');
   assert.ok(!(await measureRuleLayout(client)).failures.some(f=>f.rule==='G10'&&f.text==='Sign out'),'restoring the served page clears the injected clipping');
  } finally {await client.close();}
-});
+}}];
+if(runsDirectly(import.meta.url))for(const control of controls)await test(control.name,control.run);

@@ -3,6 +3,62 @@ import {readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {check} from './cdp.mjs';
+import {pathToFileURL} from 'node:url';
+
+// The rules every control list and runner shares. A control changes a target
+// that must occur exactly as often as the control says (once unless
+// `occurrences`); otherwise the change does nothing and the control protects
+// nothing. A control passes only when its own deciding test fails, read from
+// the test result line: test output also prints the names of passing tests.
+
+export const uiRoot=new URL('../../internal/api/ui/',import.meta.url);
+
+export function changesOf(control) {
+ return control.changes||[control];
+}
+
+export function targetProblem(text,change) {
+ const found=text.split(change.from).length-1,expected=change.occurrences??1;
+ return found===expected?'':(found?'ambiguous':'missing')+' ('+found+' of '+expected+')';
+}
+
+export function checkTarget(text,change,label) {
+ const problem=targetProblem(text,change);
+ if(problem)throw new Error('control target '+problem+': '+label);
+}
+
+export function applyTarget(text,change,label) {
+ checkTarget(text,change,label);
+ return text.replaceAll(change.from,change.to);
+}
+
+export function runsDirectly(url) {
+ return Boolean(process.argv[1])&&url===pathToFileURL(process.argv[1]).href;
+}
+
+// Runs node --test with the TAP reporter, whose result lines testFailed reads.
+export function nodeTest(file,{pattern,env=process.env,cwd}={}) {
+ const childEnv={...env};delete childEnv.NODE_TEST_CONTEXT;
+ const args=['--test','--test-reporter=tap',...(pattern?['--test-name-pattern='+pattern]:[]),file];
+ const result=spawnSync(process.execPath,args,{env:childEnv,cwd,encoding:'utf8'});
+ return {status:result.status,output:result.stdout+result.stderr};
+}
+
+export function testFailed(output,name) {
+ return output.split('\n').some(line=>{
+  const result=/^\s*not ok \d+ - (.*)$/.exec(line);
+  return Boolean(result)&&result[1].includes(name);
+ });
+}
+
+// A browser lane reports each failure once on its own result line.
+export function laneFailed(output,failure) {
+ return output.split('\n').some(line=>line.startsWith('ui-browser: FAIL (')&&line.includes(failure));
+}
+
+export function goTestFailed(output,name) {
+ return output.split('\n').some(line=>line.trimStart().startsWith('--- FAIL: '+name+' ('));
+}
 
 export async function runControls(only,controls) {
  const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui',only+'-controls');
@@ -14,17 +70,16 @@ export async function runControls(only,controls) {
   const artifacts=resolve(root,control.name),copy=resolve(artifacts,'ui');
   await mkdir(artifacts,{recursive:true});
   await writableCopy(source,copy);
-  for(const change of control.changes||[control]) {
-   const file=resolve(copy,change.file),text=await readFile(file,'utf8');
-   check(text.split(change.from).length===2,'control target missing or ambiguous: '+control.name);
-   await writeFile(file,text.replace(change.from,change.to));
+  for(const change of changesOf(control)) {
+   const file=resolve(copy,change.file);
+   await writeFile(file,applyTarget(await readFile(file,'utf8'),change,control.name));
   }
   const overlay=resolve(artifacts,'overlay.json');
   await writeFile(overlay,JSON.stringify({Replace:Object.fromEntries(files.map(file=>[resolve(source,file),resolve(copy,file)]))},null,2)+'\n');
   const result=spawnSync('bash',['hack/ui-check.sh','--only='+only],{env:{...process.env,GOFLAGS:(process.env.GOFLAGS||'')+' -overlay='+overlay,OBERTH_UI_ARTIFACTS:artifacts},encoding:'utf8'});
   const output=result.stdout+result.stderr;
   await writeFile(resolve(artifacts,'check.log'),output);
-  check(result.status===1&&output.includes(control.failure),'removal did not reach its deciding assertion: '+control.name+'\n'+output);
+  check(result.status===1&&laneFailed(output,control.failure),'removal did not reach its deciding assertion: '+control.name+'\n'+output);
   for(const [index,file] of files.entries())check(await readFile(resolve(source,file),'utf8')===originals[index],'removal control changed source: '+file);
   results.push({name:control.name,exit:result.status,assertion:control.failure,copy,sourceUnchanged:true});
   console.log('Removal control passed: '+control.name);
@@ -32,14 +87,22 @@ export async function runControls(only,controls) {
  await writeFile(resolve(root,'results.json'),JSON.stringify(results,null,2)+'\n');
 }
 
+// Names the browser lane that decides each control of a list, and the
+// environment (env) that lane runs with.
+export function inLane(only,controls,settings={}) {
+ return controls.map(control=>({only,...settings,...control}));
+}
+
 export async function runSelectedControls(controls) {
- for(const {only,case:fixture,...control} of controls.filter(c=>!process.argv[2]||process.argv.slice(2).includes(c.name))) {
-  const previous=process.env.UIDETAIL_CASE;
+ for(const {only,case:fixture,env={},...control} of controls.filter(c=>!process.argv[2]||process.argv.slice(2).includes(c.name))) {
+  const settings={...env,UIDETAIL_CASE:fixture||undefined};
+  const previous=Object.fromEntries(Object.keys(settings).map(key=>[key,process.env[key]]));
+  const apply=values=>{for(const [key,value] of Object.entries(values))if(value===undefined)delete process.env[key];else process.env[key]=value;};
   try {
-   if(fixture)process.env.UIDETAIL_CASE=fixture;else delete process.env.UIDETAIL_CASE;
+   apply(settings);
    await runControls(only,[control]);
   } finally {
-   if(previous===undefined)delete process.env.UIDETAIL_CASE;else process.env.UIDETAIL_CASE=previous;
+   apply(previous);
   }
  }
 }

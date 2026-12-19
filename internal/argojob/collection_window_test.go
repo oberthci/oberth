@@ -1,58 +1,17 @@
 package argojob
 
 import (
-	"context"
-	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
-// CollectionContext bounds a collection test by the test deadline, never by a
-// fixed window: the real read limiter paces collection, so load stretches it.
-// A window that reaches the deadline fails the test, so no test passes
-// without the stop signal it waits for.
-func CollectionContext(t *testing.T) (context.Context, context.CancelFunc) {
-	t.Helper()
-	deadline, ok := t.Deadline()
-	if !ok {
-		t.Fatal("collection requires an outer test deadline")
-	}
-	// Reserve time for assertions and cleanup after the deadline.
-	ctx, cancel := context.WithDeadline(t.Context(), deadline.Add(-5*time.Second))
-	t.Cleanup(func() {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			t.Error("collection window expired before its stop signal")
-		}
-	})
-	return ctx, cancel
-}
-
-func TestCollectionContextExpiryFailsTheTest(t *testing.T) {
-	if os.Getenv("OBERTH_COLLECTION_WINDOW_EXPIRES") == "1" {
-		// The 5 s test deadline leaves no window: it has expired on creation.
-		ctx, cancel := CollectionContext(t)
-		defer cancel()
-		<-ctx.Done()
-		return
-	}
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCollectionContextExpiryFailsTheTest$", "-test.count=1", "-test.timeout=5s")
-	cmd.Env = append(os.Environ(), "OBERTH_COLLECTION_WINDOW_EXPIRES=1")
-	out, err := cmd.CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "collection window expired before its stop signal") {
-		t.Fatal("an expired collection window passed", err, string(out))
-	}
-}
-
-// Collection test files: named collection*, or built on the collection fixture.
+// Collection test files: named for collection, or built on the collection fixture.
 func collectionTestFile(name string, file *ast.File) bool {
-	if strings.HasPrefix(filepath.Base(name), "collection") {
+	if strings.Contains(filepath.Base(name), "collection") {
 		return true
 	}
 	found := false
@@ -66,16 +25,13 @@ func collectionTestFile(name string, file *ast.File) bool {
 }
 
 // fixedCollectionWindows lists each context window that a collection test
-// file opens outside CollectionContext.
+// file opens outside testwait.Collection.
 func fixedCollectionWindows(fset *token.FileSet, name string, file *ast.File) []string {
 	if !collectionTestFile(name, file) {
 		return nil
 	}
 	var found []string
 	for _, decl := range file.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "CollectionContext" {
-			continue
-		}
 		ast.Inspect(decl, func(node ast.Node) bool {
 			call, ok := node.(*ast.CallExpr)
 			if !ok {
@@ -109,13 +65,19 @@ func TestCollectionTestsUseTheTestDeadline(t *testing.T) {
 	if err != nil || len(names) == 0 {
 		t.Fatal("no test files", err)
 	}
+	// The command's collection tests drive the same paced executor.
+	commands, err := filepath.Glob("../../cmd/oberth/*collection*_test.go")
+	if err != nil || len(commands) == 0 {
+		t.Fatal("no command collection test files", err)
+	}
+	names = append(names, commands...)
 	for _, name := range names {
 		parsed, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, window := range fixedCollectionWindows(fset, name, parsed) {
-			t.Error(window, "is a fixed window over rate-limited collection reads; use CollectionContext(t)")
+			t.Error(window, "is a fixed window over rate-limited collection reads; use testwait.Collection(t)")
 		}
 	}
 }

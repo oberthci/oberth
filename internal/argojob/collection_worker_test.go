@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/testwait"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/clock"
 )
@@ -63,7 +64,7 @@ func occupiedCollector(t *testing.T, logs LogStore, phase wf.WorkflowPhase) (*Ex
 	if logs != nil {
 		e.collector.offerCapture(e.collector.tracked[archive.Workflow.Name], captureJob{binding: archive, entries: []runlog.ContainerLog{{Step: "build", PodUID: "old-pod", Container: "main"}}})
 	}
-	ctx, cancel := CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	done := make(chan error, 1)
 	go func() { done <- e.Run(ctx) }()
 	t.Cleanup(func() {

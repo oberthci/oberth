@@ -1,6 +1,6 @@
-import {runSelectedControls} from './removal-controls.mjs';
-await runSelectedControls([
- {only:'log-pane',name:'step-specific-refusal',file:'run.js',from:'view.run.unarmed_steps?.find(item => item.step === step.plan_path)?.reason || ""',to:'""',failure:'reason source lost or clipped'},
+import {runSelectedControls,runsDirectly} from './removal-controls.mjs';
+export const controls=[
+ {only:'log-pane',name:'step-specific-refusal',file:'run.js',from:'view.run.unarmed_steps?.find(item => item.step === stepSelector(step))?.reason || ""',to:'""',failure:'reason source lost or clipped'},
  {only:'log-pane',name:'one-unknown-hold-home',file:'run.js',from:'if (!hold) stepRefusal =',to:'if (true) stepRefusal =',failure:'reason source lost or clipped'},
  {
   "only": "log-pane",
@@ -14,7 +14,7 @@ await runSelectedControls([
   "only": "log-pane",
   "name": "header-readable-font",
   "file": "runs.css",
-  "from": " .log-line .log-tools button { padding-inline: 0; border-inline: 0; font-size: 11px; }",
+  "from": " .log-line .log-tools button { padding-inline: 0; border-inline: 0; font-size: var(--text-xs); }",
   "to": " .log-line .log-tools button { padding-inline: 0; border-inline: 0; font-size: 10px; }",
   "failure": "log header text falls below the 11px floor"
  },
@@ -50,4 +50,5 @@ await runSelectedControls([
   "to": "",
   "failure": "notice block must contain only exit reason and next action"
  }
-].filter(control=>!process.argv[2]||process.argv.slice(2).includes(control.name)));
+];
+if(runsDirectly(import.meta.url))await runSelectedControls(controls);

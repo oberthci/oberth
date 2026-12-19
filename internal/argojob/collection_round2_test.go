@@ -15,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 )
 
@@ -35,7 +36,7 @@ func TestCancelledBeforePodStartCanBeCollected(t *testing.T) {
 		logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
 		compositionOK(t, err)
 		logs.BindArchiveOwner(db)
-		ctx, cancel := argojob.CollectionContext(t)
+		ctx, cancel := testwait.Collection(t)
 		collected := false
 		native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
 		cache := &fake.Cache{WorkflowObject: f.Object}
@@ -84,7 +85,7 @@ func TestHistoricalCollectionLeavesFinishedRunBytesUnchanged(t *testing.T) {
 	compositionOK(t, reservation.Capture(t.Context(), runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("recorded main output\n"))}))
 	oldReceipts, err := logs.Containers(t.Context(), b.RunID)
 	compositionOK(t, err)
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {

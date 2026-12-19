@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 )
 
@@ -55,7 +56,7 @@ func TestCollectionRecordsTerminalEvidenceBeforeReleaseAcrossRestart(t *testing.
 			config := argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: f, Pods: &fake.Pods{Object: pod}, Cache: cache, Now: compositionClock}
 			// Crash after Finish, then interrupt recovery at the first evidence
 			// write. The Workflow is already pending TTL deletion throughout.
-			ctx, cancel := argojob.CollectionContext(t)
+			ctx, cancel := testwait.Collection(t)
 			config.Progress = collectionEvidenceRefusal{db, cancel}
 			e := newTestExecutor(t, config)
 			cache.Changed(b.Workflow.Name)
@@ -65,7 +66,7 @@ func TestCollectionRecordsTerminalEvidenceBeforeReleaseAcrossRestart(t *testing.
 			if f.Patches != 1 || !slices.Contains(f.Object.Finalizers, nativebinding.RecordFinalizer) {
 				t.Fatal("failed evidence write released the source")
 			}
-			ctx, cancel = argojob.CollectionContext(t)
+			ctx, cancel = testwait.Collection(t)
 			defer cancel()
 			collected := false
 			config.Progress = db

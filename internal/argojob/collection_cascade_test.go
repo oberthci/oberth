@@ -22,6 +22,7 @@ import (
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -49,7 +50,7 @@ func TestArchivedFailedWorkflowTTLCollectsPodsAndReleasesProtectedPVC(t *testing
 	logs.BindArchiveOwner(db)
 	defer func() { _ = logs.Close() }()
 	reports := 1
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {
@@ -71,7 +72,7 @@ func TestArchivedFailedWorkflowTTLCollectsPodsAndReleasesProtectedPVC(t *testing
 
 func exerciseNativeTTL(t *testing.T, w *wf.Workflow, pod *core.Pod) {
 	t.Helper()
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	ctx = logging.TestContext(ctx)
 	w = w.DeepCopy()

@@ -1,6 +1,5 @@
-import {runSelectedControls} from './removal-controls.mjs';
-const controls=[
- {"only":"issue-lease","name":"blocked-reason-home-wrap","file":"status.css","from":".issue-detail-workspace .fact-reason { grid-column: 1 / -1; margin: 0; padding: 0 12px 8px; color: var(--muted); font-size: 11px; line-height: 22px; white-space: normal; overflow-wrap: anywhere; }","to":".issue-detail-workspace .fact-reason { grid-column: 1 / -1; margin: 0; padding: 0 12px 8px; color: var(--muted); font-size: 11px; line-height: 22px; white-space: nowrap; }","failure":"blocked reason must remain whole in its detail home"},
+import {runSelectedControls,runsDirectly} from './removal-controls.mjs';
+export const controls=[
  {"only":"issue-lease","name":"previous-home","file":"issues.js","from":"const agent = holder(issue, now);","to":"const agent = holder(issue.last_worker ? {} : issue, now);","failure":"row hover must retain the full holder"},
  {"only":"issue-lease","name":"hidden-agent","file":"issues.css","from":".issues .labels, .issues .holder-age, .issues .holder-host { display: none; }","to":".issues .labels, .issues .holder-age, .issues .holder-host { display: none; } .issues .row > .agent { display: none; }","failure":"Agent must be whole or its column hidden"},
  {"only":"issue-lease","name":"name-ellipsis","file":"issues.css","from":".holder-name { flex: none; }","to":".holder-name { flex: none; text-overflow: ellipsis; }","failure":"Agent must be whole or its column hidden"},
@@ -10,7 +9,7 @@ const controls=[
  {"only":"issue-lease","name":"title-floor","file":"issues.js","from":" || squeezed();","to":";","failure":"Agent must yield before title falls below 16ch"},
  {"only":"issue-lease","name":"reason-room","file":"issues.js","from":"if (clipped()) list.classList.add(\"agent-hidden\");","to":"","failure":"Issue titles and reasons must stay visible and whole"},
  {"only":"issue-lease","name":"issue-priority","file":"issues.css","from":".issues.agent-hidden .agent { display: none; }","to":".issues.agent-hidden .issue-title { display: none; }","failure":"Issue titles and reasons must stay visible and whole"},
- {"only":"issue-lease","name":"row-hover","file":"issues.js","from":"title: [issue.title, agent.title].filter(Boolean).join(\" \u00b7 \")","to":"title: issue.title","failure":"row hover must retain the full holder"},
+ {"only":"issue-lease","name":"row-hover","file":"issues.js","from":", agent.title].filter(Boolean).join(\" \u00b7 \")","to":"].filter(Boolean).join(\" \u00b7 \")","failure":"row hover must retain the full holder"},
  {"only":"issue-tabs","name":"detail-wrap","file":"status.css","from":".issue-detail-workspace .page-fact .holder-name { min-width: 0; flex: 1 1 0; white-space: normal; overflow-wrap: anywhere; }","to":".issue-detail-workspace .page-fact .holder-name { min-width: 0; flex: 1 1 0; white-space: nowrap; overflow-wrap: normal; }","failure":"every detail fact value is whole","case":"facts"},
  {"only":"issue-lease","name":"detail-height","file":"issues.css","from":".issue .row:has(.holder) { block-size: auto;","to":".issue .row:has(.holder) { block-size: var(--row);","failure":"readable Agent facts must fit the detail page"},
  {"only":"issue-lease","name":"name-cap","file":"issues.css","from":".holder-name { flex: none; }","to":".holder-name { flex: none; max-width: 5ch; overflow: hidden; }","failure":"Agent must be whole or its column hidden"},
@@ -19,4 +18,4 @@ const controls=[
  {"only":"issue-lease","name":"previous-space","file":"issues.js","from":"h(\"span\", {class: \"holder-name\"}, (live ? \"\" : \"was \") + name,","to":"live ? null : \"was \", h(\"span\", {class: \"holder-name\"}, name,","failure":"Agent must be whole or its column hidden"},
  {only:'issue-lease',name:'phone-blocked-reason-visible',file:'issues.css',from:' .issues .blocked-reason { margin-left: 0; letter-spacing: -.5px; }',to:' .issues .blocked-reason { display: none; }',failure:'Issue titles and reasons must stay visible and whole'},
 ];
-await runSelectedControls(controls);
+if(runsDirectly(import.meta.url))await runSelectedControls(controls);

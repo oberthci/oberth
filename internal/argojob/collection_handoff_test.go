@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/runlog"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 )
 
@@ -34,7 +35,7 @@ func TestCollectionDelayKeepsCompleteLiveEvidence(t *testing.T) {
 	defer func() { _ = logs.Close() }()
 	var offset atomic.Int64
 	archives := delayedCompleteArchive{Store: logs, offset: &offset}
-	ctx, cancel := argojob.CollectionContext(t)
+	ctx, cancel := testwait.Collection(t)
 	defer cancel()
 	reports, collected := 1, false
 	native := collectionNative{Workflows: f, collected: func(*wf.Workflow) {
