@@ -17,6 +17,19 @@ func holdCallerContext(ctx context.Context, c apicontract.Caller) context.Contex
 	return stateport.WithHoldParticipant(ctx, p)
 }
 
+// holdAgentCaller records the agent label a call names, else the session's:
+// one identity and one bridge can serve several agents.
+func holdAgentCaller(c apicontract.Caller, agent string) (apicontract.Caller, error) {
+	if agent == "" {
+		return c, nil
+	}
+	if err := issueSessionError(agent, ""); err != nil {
+		return c, err
+	}
+	c.Agent = agent
+	return c, nil
+}
+
 func (s *Service) holdParticipant(ctx context.Context, identity string) *model.HoldParticipant {
 	p := stateport.HoldParticipant(ctx)
 	p.Actor, p.At = identity, s.c.Now().UTC()

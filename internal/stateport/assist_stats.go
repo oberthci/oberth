@@ -42,10 +42,11 @@ type assistAccumulator struct {
 	abandonReasons                   map[string]int
 	notPickedUp, fromSteps           map[string]int
 	expiredReasons                   map[string]int
+	agents                           map[string]*model.AssistAgentCount
 }
 
 func newAssistAccumulator() *assistAccumulator {
-	return &assistAccumulator{expiredReasons: map[string]int{}, fromSteps: map[string]int{}, notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, abandonReasons: map[string]int{}}
+	return &assistAccumulator{agents: map[string]*model.AssistAgentCount{}, expiredReasons: map[string]int{}, fromSteps: map[string]int{}, notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, abandonReasons: map[string]int{}}
 }
 
 type statsCycleKey struct {
@@ -130,6 +131,9 @@ func (a *assistAccumulator) abandonedHolds(ctx context.Context, cycles []model.A
 
 func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle) error {
 	a.holdClaims(f)
+	if err := a.agentHolds(ctx, f); err != nil {
+		return err
+	}
 	resumes, err := a.cycleAudits(ctx, f)
 	if err != nil {
 		return err
@@ -256,6 +260,7 @@ func (a *assistAccumulator) result() model.AssistStatsCounts {
 	c.HoldToResumeSamples = len(a.waits)
 	c.HoldToResumeSeconds = statsMedian(a.waits)
 	c.MedianRunMinutes = statsMedian(a.runMinutes)
+	c.Agents = a.agentResult()
 	return c
 }
 

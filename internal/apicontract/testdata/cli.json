@@ -146,6 +146,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "agent",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "id",
         "Sensitive": false,
         "Position": 1
@@ -179,6 +184,11 @@
     "Command": "run hold exec",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "agent",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "stdin",
         "Sensitive": false,
@@ -497,6 +507,11 @@
     "Command": "run resume",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "agent",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "from_step",
         "Sensitive": false,

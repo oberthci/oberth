@@ -102,6 +102,19 @@ type AssistStatsCounts struct {
 	FailedSteps             int `json:"failed_steps"`
 	// MedianRunMinutes uses completed unassisted runs in the selected window.
 	MedianRunMinutes *float64 `json:"median_run_minutes"`
+	// Agents counts holds per agent label, else identity; see AssistAgentCount.
+	Agents []AssistAgentCount `json:"agents"`
+}
+
+// AssistAgentCount attributes holds to the label a caller gave on its claim,
+// exec or resume, else to its identity. Opened counts holds the agent claimed,
+// exec'd or resumed; Resumed and Passed credit each hold's first accepted resume.
+// Audits without participant receipts are not attributed.
+type AssistAgentCount struct {
+	Agent   string `json:"agent"`
+	Opened  int    `json:"opened"`
+	Resumed int    `json:"resumed"`
+	Passed  int    `json:"passed"`
 }
 
 // ClaimStats counts issue claims, not transport sessions or agent heartbeats.

@@ -79,6 +79,9 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	s += fmt.Sprintf("Notice returned to an agent: %d\nNotice returned to nobody: %d\n", c.HoldsNotPickedUpTold, c.HoldsNotPickedUpUntold)
 	s += fmt.Sprintf("Holds with an exec, patch or resume: %d\nHolds only opened: %d\n", c.HoldsWithExecPatchOrResume, c.HoldsOnlyOpened)
 	s += fmt.Sprintf("Holds resumed: %d\nHolds passed: %d\n", c.HoldsResumed, c.HoldsPassed)
+	for _, a := range c.Agents {
+		s += fmt.Sprintf("  Agent %s: opened %d, resumed %d, passed %d\n", safeDisplay(a.Agent), a.Opened, a.Resumed, a.Passed)
+	}
 	s += fmt.Sprintf("Minutes not repeated: %s (upper bound; each resumed run needs a clean run; %d passed steps; %d unknown)\n", statsMinutes(c.MinutesNotRepeated), c.MinutesNotRepeatedSamples, c.MinutesNotRepeatedUnknown)
 	s += fmt.Sprintf("Hold claims: %d\nHolds ended past estimate: %d\n", c.HoldClaims, c.HoldsEndedOverExpected)
 	s += statsReasonRows("  Not picked up, %s: %d\n", c.NotPickedUpReasons)
