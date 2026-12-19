@@ -10,7 +10,9 @@ import (
 
 	"github.com/oberthci/oberth/internal/argojob"
 	argofake "github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	core "k8s.io/api/core/v1"
 )
@@ -27,6 +29,13 @@ func (n heldStatusNative) LiveHolds(ctx context.Context, r stateport.Run) ([]mod
 		return observed.LiveHolds(ctx, r)
 	}
 	return n.holdNative.LiveHolds(ctx, r)
+}
+
+func (n heldStatusNative) RunPatch(ctx context.Context, b nativebinding.RunBinding, q assistpatch.ReadRequest) (assistpatch.PageResult, error) {
+	if observed := n.fixture.published(); observed != nil {
+		return observed.RunPatch(ctx, b, q)
+	}
+	return n.holdNative.RunPatch(ctx, b, q)
 }
 
 func (f *heldStatusFixture) published() *argojob.Executor {
