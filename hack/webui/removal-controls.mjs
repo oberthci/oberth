@@ -14,11 +14,15 @@ import {pathToFileURL} from 'node:url';
 export const uiRoot=new URL('../../internal/api/ui/',import.meta.url);
 
 export function changesOf(control) {
- return control.changes||[control];
+ if(control.changes)return control.changes;
+ return control.inject&&control.from===undefined?[]:[control];
 }
 
 export function targetProblem(text,change) {
- const found=text.split(change.from).length-1,expected=change.occurrences??1;
+ if(typeof change.from!=='string'||!change.from)return 'missing source text';
+ const expected=change.occurrences??1;
+ if(!Number.isInteger(expected)||expected<1)return 'invalid occurrence count';
+ const found=text.split(change.from).length-1;
  return found===expected?'':(found?'ambiguous':'missing')+' ('+found+' of '+expected+')';
 }
 

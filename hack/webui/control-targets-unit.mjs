@@ -19,9 +19,9 @@ test('every control list exports named controls with a target or a run-time inje
   for(const control of controls){
    if(!control.name||seen.has(control.name))problems.push(name+': missing or repeated name '+control.name);
    seen.add(control.name);
-   const targets=changesOf(control).filter(change=>change.from!==undefined);
+   const targets=changesOf(control);
    if(Boolean(control.inject)===Boolean(targets.length))problems.push(name+' '+control.name+': needs either source targets or an injection');
-   for(const change of targets)if(!change.file||typeof change.from!=='string'||typeof change.to!=='string')problems.push(name+' '+control.name+': incomplete target');
+   for(const change of targets)if(!change.file||typeof change.to!=='string')problems.push(name+' '+control.name+': incomplete target');
   }
  }
  assert.deepEqual(problems,[]);
@@ -30,7 +30,7 @@ test('every control list exports named controls with a target or a run-time inje
 test('each control target exists exactly as often as its control says',async()=>{
  const stale=[];
  for(const {name,controls,controlRoot=uiRoot} of lists)for(const control of controls){
-  for(const change of changesOf(control).filter(change=>change.from!==undefined)){
+  for(const change of changesOf(control)){
    const problem=targetProblem(await readFile(new URL(change.file,controlRoot),'utf8'),change);
    if(problem)stale.push(name+' '+control.name+' '+change.file+' '+problem);
   }
@@ -42,6 +42,14 @@ test('a control target counts every occurrence',()=>{
  assert.equal(targetProblem('a b a',{from:'a'}),'ambiguous (2 of 1)');
  assert.equal(targetProblem('a b a',{from:'a',occurrences:2}),'');
  assert.equal(targetProblem('a b',{from:'c'}),'missing (0 of 1)');
+});
+
+test('each part of a multi-file control needs its own source text',()=>{
+ const changes=[{file:'a',from:'x',to:''},{file:'b',to:''}];
+ const targets=changesOf({changes});
+ assert.deepEqual(targets.map(change=>targetProblem('x',change)),['','missing source text']);
+ assert.deepEqual(changesOf({inject:'dom'}),[]);
+ assert.ok(targetProblem('x',{from:'missing',occurrences:0}));
 });
 
 test('a control fails only on its own deciding test result',()=>{
