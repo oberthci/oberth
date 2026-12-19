@@ -64,6 +64,11 @@ func TestWaitToolDescriptionsAndSkillContinuation(t *testing.T) {
 		"commit_wait":    "timed_out:true: call again.",
 		"promote_status": "timed_out:true: call again.",
 	}
+	// Blocking waits pass cursors back; Tasks continue with after_task.
+	phrases := map[string][]string{
+		"run_wait":    {"Pass back after_holds and hold_end_cursor.", "Tasks use after_task;"},
+		"commit_wait": {"never reports holds"},
+	}
 	seen := 0
 	for _, m := range wire.Result.Tools {
 		want, ok := rules[m.Name]
@@ -74,11 +79,10 @@ func TestWaitToolDescriptionsAndSkillContinuation(t *testing.T) {
 		if strings.Count(m.Description, "timed_out:") != 1 || !strings.HasSuffix(m.Description, want) {
 			t.Errorf("%s needs one applicable timeout rule: %s", m.Name, m.Description)
 		}
-		if m.Name == "run_wait" && !strings.Contains(m.Description, "Pass back after_holds and hold_end_cursor.") {
-			t.Error("run continuation must be passed back")
-		}
-		if m.Name == "commit_wait" && !strings.Contains(m.Description, "never reports holds") {
-			t.Error("commit hold contract missing")
+		for _, phrase := range phrases[m.Name] {
+			if !strings.Contains(m.Description, phrase) {
+				t.Errorf("%s description lacks %q", m.Name, phrase)
+			}
 		}
 	}
 	if seen != 4 {
@@ -89,7 +93,7 @@ func TestWaitToolDescriptionsAndSkillContinuation(t *testing.T) {
 func TestBlockingWaitSkillContinuation(t *testing.T) {
 	f := setup(t, nil)
 	text := servedSkillText(t, f)
-	for _, phrase := range []string{"Blocking waits", "240", "600", "after_holds", "hold_end_cursor", "follow the tool answer"} {
+	for _, phrase := range []string{"Blocking waits", "240", "600", "after_holds", "hold_end_cursor", "Tasks pass after_task instead.", "follow the tool answer"} {
 		if !strings.Contains(text, phrase) {
 			t.Errorf("skill lacks %q", phrase)
 		}

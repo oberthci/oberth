@@ -125,14 +125,15 @@ func observationRunQuery(name string, raw json.RawMessage) (runQuery, string, st
 		if !validWaitUntil(q.Until) {
 			err = bad("until")
 		}
+		if q.AfterTask != "" && q.Until != "" && q.Until != "held" {
+			err = bad("after_task")
+		}
+		// A cursor names a held continuation, so its Task recovery wins.
 		if q.HoldEndCursor != 0 {
 			err = taskWaitCursorError(q, "hold_end_cursor")
 		}
 		if len(q.AfterHolds) > 0 {
 			err = taskWaitCursorError(q, "after_holds")
-		}
-		if q.AfterTask != "" && q.Until != "" && q.Until != "held" {
-			err = bad("after_task")
 		}
 		return runQuery{ID: q.ID}, q.Until, q.AfterTask, q.TimeoutS, err
 	}

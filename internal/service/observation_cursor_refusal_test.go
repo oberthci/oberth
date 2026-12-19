@@ -21,17 +21,19 @@ func TestTaskWaitCLICursorsGiveTaskRecovery(t *testing.T) {
 	server := serviceHTTPServer(t, f, apifake.NewAuth(who))
 	for _, field := range []string{"after_holds", "hold_end_cursor", "both"} {
 		for _, after := range []string{"", strings.Repeat("A", 26)} {
-			t.Run(field+after, func(t *testing.T) {
-				args := apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: after}
-				if field != "hold_end_cursor" {
-					args.AfterHolds = []string{"node:pod:1"}
-				}
-				if field != "after_holds" {
-					args.HoldEndCursor = 7
-				}
-				checkTaskCursorRecovery(t, taskCursorRefusalText(t, server.Handler(), args), args)
-
-			})
+			// A cursor with after_task and another until still gets the held Task call.
+			for _, until := range []string{"held", "finished", "any"} {
+				t.Run(field+after+until, func(t *testing.T) {
+					args := apicontract.RunWaitArgs{ID: runID, Until: until, AfterTask: after}
+					if field != "hold_end_cursor" {
+						args.AfterHolds = []string{"node:pod:1"}
+					}
+					if field != "after_holds" {
+						args.HoldEndCursor = 7
+					}
+					checkTaskCursorRecovery(t, taskCursorRefusalText(t, server.Handler(), args), args)
+				})
+			}
 		}
 	}
 }
