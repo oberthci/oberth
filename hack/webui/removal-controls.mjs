@@ -64,12 +64,11 @@ export function goTestFailed(output,name) {
  return output.split('\n').some(line=>line.trimStart().startsWith('--- FAIL: '+name+' ('));
 }
 
-export async function runControls(only,controls) {
+export async function runControls(only,controls,results=[]) {
  const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui',only+'-controls');
  await mkdir(root,{recursive:true});
  const source=resolve('internal/api/ui'),files=await readdir(source);
  const originals=await Promise.all(files.map(file=>readFile(resolve(source,file),'utf8')));
- const results=[];
  for(const control of controls) {
   const artifacts=resolve(root,control.name),copy=resolve(artifacts,'ui');
   await mkdir(artifacts,{recursive:true});
@@ -98,13 +97,15 @@ export function inLane(only,controls,settings={}) {
 }
 
 export async function runSelectedControls(controls) {
+ const resultsByLane=new Map();
  for(const {only,case:fixture,env={},...control} of controls.filter(c=>!process.argv[2]||process.argv.slice(2).includes(c.name))) {
   const settings={...env,UIDETAIL_CASE:fixture||undefined};
   const previous=Object.fromEntries(Object.keys(settings).map(key=>[key,process.env[key]]));
   const apply=values=>{for(const [key,value] of Object.entries(values))if(value===undefined)delete process.env[key];else process.env[key]=value;};
   try {
    apply(settings);
-   await runControls(only,[control]);
+   if(!resultsByLane.has(only))resultsByLane.set(only,[]);
+   await runControls(only,[control],resultsByLane.get(only));
   } finally {
    apply(previous);
   }
