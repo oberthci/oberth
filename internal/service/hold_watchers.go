@@ -37,6 +37,16 @@ func (s *Service) watchHolds(ctx context.Context, a actor.Actor, q eventQuery, t
 	return func() { s.mu.Lock(); delete(s.holdWatches, id); s.mu.Unlock() }
 }
 
+// HoldListened tells the native observer, when it first sees a hold, whether an
+// agent waits for this run's holds. Only then does a held run pause (#2618).
+func (s *Service) HoldListened(ctx context.Context, id string) (bool, error) {
+	r, err := s.c.Runs.Run(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	return s.holdWatcher(ctx, r)
+}
+
 func (s *Service) holdWatcher(ctx context.Context, r stateport.Run) (bool, error) {
 	for _, w := range s.liveHoldWatches() {
 		if s.matchesHoldWatch(ctx, w, r) {

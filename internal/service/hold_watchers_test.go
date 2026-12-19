@@ -88,3 +88,42 @@ func TestHoldEndTaskContinuationIsOneEntry(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 }
+
+// The native observer asks at hold time whether an agent waits; the answer
+// follows the same watchers as the hold reason (#2618).
+func TestHoldListenedFollowsWaitingAgents(t *testing.T) {
+	f, _, h := observationHoldFixture(t)
+	f.holds.setLive(runID, []model.LiveHold{h})
+	listened := func() bool {
+		t.Helper()
+		ok, err := f.s.HoldListened(t.Context(), runID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if listened() {
+		t.Fatal("an agent was found waiting before any wait")
+	}
+	raw, _ := json.Marshal(apicontract.RunWaitArgs{ID: runID, Until: "held"})
+	session := stateport.WithHoldParticipant(t.Context(), model.HoldParticipant{Session: "lane-session"})
+	task, err := f.s.CreateTask(session, holdWorker(), "run_wait", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !listened() {
+		t.Fatal("a waiting agent was not found")
+	}
+	// The observer passes the server's session ends: a wait left by a session
+	// that ended does not pause the run.
+	ended := stateport.WithSessionEnds(t.Context(), holdSessionEnd(f.c.Now()))
+	if ok, err := f.s.HoldListened(ended, runID); err != nil || ok {
+		t.Fatal("a wait of an ended session counts as listening", ok, err)
+	}
+	if _, err = f.s.ReadTask(t.Context(), holdWorker(), task.TaskID, true); err != nil {
+		t.Fatal(err)
+	}
+	if listened() {
+		t.Fatal("an ended wait still counts as listening")
+	}
+}

@@ -85,7 +85,11 @@ func (p *resumeRecoveryPods) Delete(ctx context.Context, name string, o meta.Del
 
 func resumeRecoveryFixture(t *testing.T) (*store.Store, argojob.ResumeInput, *fake.Workflows, *resumeRecoveryPods) {
 	t.Helper()
-	in := resumeFixture(t, resumeDAG)
+	return resumeRecoveryFixtureOf(t, resumeFixture(t, resumeDAG))
+}
+
+func resumeRecoveryFixtureOf(t *testing.T, in argojob.ResumeInput) (*store.Store, argojob.ResumeInput, *fake.Workflows, *resumeRecoveryPods) {
+	t.Helper()
 	plan, err := argojob.PlanResume(t.Context(), in)
 	compositionOK(t, err)
 	s := compositionStore(t)

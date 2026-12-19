@@ -52,18 +52,18 @@ Held logs finish; `oberth log <run> <step> --follow` waits. Hold notice: 300s
 bytes/60s max; older helpers refuse before recording inspection. Exec accepts ready steps while
 siblings settle. Read-only sources: write a sibling file; mv. Release: `oberth run hold release
 <run> --step <step> --category outside-container`. Idle holds use Pod/run capacity for TTL; pauses
-cap at 4h. H=min(notice+assist, 4h): Pod budget N+H; command budget N. Init/source delivery may last
-N+H but cannot start the user command late. Timeout holds: patch-only (no exec); explicit resume
-resets N. Workflow deadlines/cancellation win. Fix live in the held step; resume to learn whether
-the fix works; then commit the fix and push unassisted. At the last hold before final resume, save
-the complete combined patch with run_patch. Check sha256 against the final run_get patch_digest;
-apply and verify at base_commit C. Show the complete patch to the person for review before
-committing. Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no
-interventions stays ordinary evidence. An assisted run is never promotion evidence. assist_count
-counts attempted interventions, including no-exec resume and unknown dispatch; refusals without
-rerun dispatch count zero. Binary files use the same path and size checks. Never print secrets,
-credential files or the environment during assistance. Passed before patch is stale. Changed
-artifact inputs refuse resume.
+cap at 4h. A held run pauses while an agent waits; release, expiry or a failed resume ends it.
+H=min(notice+assist, 4h): Pod budget N+H; command budget N. Init/source delivery may last N+H but
+cannot start the user command late. Timeout holds: patch-only (no exec); explicit resume resets N.
+Workflow deadlines/cancellation win. Fix live in the held step; resume to learn whether the fix
+works; then commit the fix and push unassisted. At the last hold before final resume, save the
+complete combined patch with run_patch. Check sha256 against the final run_get patch_digest; apply
+and verify at base_commit C. Show the complete patch to the person for review before committing.
+Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no interventions
+stays ordinary evidence. An assisted run is never promotion evidence. assist_count counts attempted
+interventions, including no-exec resume and unknown dispatch; refusals without rerun dispatch count
+zero. Binary files use the same path and size checks. Never print secrets, credential files or the
+environment during assistance. Passed before patch is stale. Changed artifact inputs refuse resume.
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Cancel:
 `oberth run cancel <run>`; purge: `oberth run purge --id <run> --what logs --reason <reason>`. Saved
 patches use at most 2,200 MiB, with the old file during atomic replacement; saves keep 8 MiB and an

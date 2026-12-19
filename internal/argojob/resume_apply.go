@@ -123,14 +123,20 @@ func (e *Executor) applyResumeWrite(ctx context.Context, r stateport.Run, plan R
 	if err := e.resumeDispatchReady(ctx, r.ID); err != nil {
 		return err
 	}
-	body, err := json.Marshal([]map[string]any{
+	changes := []map[string]any{
 		{"op": "test", "path": "/metadata/uid", "value": plan.UID},
 		{"op": "test", "path": "/metadata/resourceVersion", "value": plan.ResourceVersion},
 		{"op": "add", "path": "/status", "value": plan.Workflow.Status},
 		{"op": "add", "path": "/metadata/labels", "value": plan.Workflow.Labels},
 		{"op": "add", "path": "/metadata/annotations", "value": plan.Workflow.Annotations},
 		{"op": "add", "path": "/metadata/finalizers", "value": plan.Workflow.Finalizers},
-	})
+	}
+	// Argo's retry cleared the stop only in its own copy: the stop that ended
+	// a held run (#2618) must leave the live spec too, or the successor stops.
+	if heldRunEnd(w) != "" {
+		changes = append(changes, map[string]any{"op": "remove", "path": "/spec/shutdown"})
+	}
+	body, err := json.Marshal(changes)
 	if err != nil {
 		return err
 	}

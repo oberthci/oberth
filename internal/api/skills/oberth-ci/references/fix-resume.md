@@ -40,7 +40,8 @@ hold_generation; no retry starts on its own. Do not abandon before
 resuming. Patch-only: no exec; submit a reviewed /work/src diff in run_resume.patch;
 omit to rerun. Abandon only when the fix needs a change outside the container; release with
 run_hold_release: `run_hold_release {"id":"11111111","step":"test","category":"outside-container"}`.
-Release never reruns.
+Release never reruns. If an agent waits, a hold pauses the run: no step starts;
+a pass goes on, release or expiry ends it.
 Capture/resume stop held-container processes (including exec), restore
 the delivered git index, remove stale .git/index.lock; other .git edits refuse resume.
 

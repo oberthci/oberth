@@ -259,7 +259,9 @@ func finishProjection(out *Observation, w *wf.Workflow, rows []projected, cancel
 	if out.Status == stepmodel.RunPassed || out.Status == stepmodel.RunCancelled {
 		out.Failure = nil
 	}
-	finishFailureReason(out, rows)
+	if end := heldRunEnd(w); end == "" || out.Reason != end {
+		finishFailureReason(out, rows)
+	}
 }
 func groupNativeNodes(ctx context.Context, w *wf.Workflow) (map[string][]wf.NodeStatus, nativePaths, error) {
 	paths := indexPaths(w)

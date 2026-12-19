@@ -1,0 +1,97 @@
+package argojob_test
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/model"
+)
+
+type pauseListener struct {
+	listened bool
+	asks     int
+}
+
+func (l *pauseListener) HoldListened(context.Context, string) (bool, error) {
+	l.asks++
+	return l.listened, nil
+}
+
+type observerPauseCase struct {
+	name            string
+	listened, block bool
+	want            bool
+}
+
+// The native observer's hold pass is what pauses a held run: only for an
+// actionable hold of a run an agent listens to (#2618).
+func TestObserverPausesAHeldRunOnlyWhenAnAgentListens(t *testing.T) {
+	for _, c := range []observerPauseCase{
+		{"agent listens", true, false, true},
+		{"nobody listens", false, false, false},
+		{"server refuses the resume", true, true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, listener := observerPauseFixture(t, c)
+			// The held notice wakes a waiting agent and ends its wait: ask first.
+			askedFirst := false
+			f.config.Reporter.(*reportSpy).HeldFunc = func(context.Context, model.HeldNotice) error {
+				askedFirst = listener.asks > 0
+				return nil
+			}
+			compositionOK(t, newTestExecutor(t, f.config).ObserveHoldsForTest(t.Context(), f.request.Binding))
+			if !c.block && !askedFirst {
+				t.Fatal("listener asked after the held notice woke it")
+			}
+			w := f.config.Workflows.(*fake.Workflows).Object
+			paused := w.Spec.Suspend != nil && *w.Spec.Suspend && w.Annotations["oberth.ci/hold-pause"] != ""
+			if paused != c.want {
+				t.Fatal("hold pause", c.name, paused, w.Spec.Suspend, w.Annotations)
+			}
+			if c.block && listener.asks != 0 {
+				t.Fatal("a hold the server refuses asked for a listener", listener.asks)
+			}
+			if c.want {
+				requireOnePause(t, f, listener)
+			}
+		})
+	}
+}
+
+func observerPauseFixture(t *testing.T, c observerPauseCase) (*liveResumeFixture, *pauseListener) {
+	t.Helper()
+	var f *liveResumeFixture
+	if c.block {
+		f = blockedHoldFixture(t, model.HoldSecretStepReason)
+	} else {
+		f = liveResume(t)
+		nativeHeldSiblings(t, f)
+		f.pods.ExecFunc = actionableTransport(f, 1)
+	}
+	listener := &pauseListener{listened: c.listened}
+	f.config.HoldListeners = listener
+	return f, listener
+}
+
+// requireOnePause: paused, the hold stays open to a resume in place, and the
+// run is not paused twice.
+func requireOnePause(t *testing.T, f *liveResumeFixture, listener *pauseListener) {
+	t.Helper()
+	w := f.config.Workflows.(*fake.Workflows).Object
+	var seen []model.LiveHold
+	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
+		seen = append(seen, h)
+		return nil
+	}
+	patches := f.config.Workflows.(*fake.Workflows).Patches
+	if cache, ok := f.config.Cache.(*fake.Cache); ok && cache.WorkflowObject != nil {
+		cache.WorkflowObject = w.DeepCopy() // the informer sees the pause
+	}
+	compositionOK(t, newTestExecutor(t, f.config).ObserveHoldsForTest(t.Context(), f.request.Binding))
+	held := seen[slices.IndexFunc(seen, func(h model.LiveHold) bool { return h.NodeID == f.request.Hold.NodeID })]
+	if !held.Actionable || f.config.Workflows.(*fake.Workflows).Patches != patches {
+		t.Fatal("the pause closed the hold or paused again", held.Reason, held.Detail, listener.asks)
+	}
+}

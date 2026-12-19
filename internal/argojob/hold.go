@@ -272,9 +272,15 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 	return ready && !pending, err
 }
 
+// holdGraphNeeded says an offloaded node graph must be read: a hold is live,
+// terminal evidence is unchecked, or a hold pause waits for its nodes to end.
+func holdGraphNeeded(t *tracking, w *wf.Workflow, pods []*core.Pod) bool {
+	return w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending || w.Annotations[holdPauseAnnotation] != "")
+}
+
 func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (bool, error) {
 	// Hold discovery must not make terminal evidence depend on a node reader.
-	if w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending) {
+	if holdGraphNeeded(t, w, pods) {
 		if err := e.hydrateHoldNodes(ctx, w); err != nil {
 			if e.config.Now().Before(t.holdReportRetryAt) {
 				return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
@@ -300,6 +306,12 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 	liveErr := e.reportLiveHolds(ctx, t, holds)
 	pending, endedErr := e.reportEndedHolds(ctx, t, w, pods)
 	t.terminalHoldsPending = pending
+	// A pause write that lost a race is tried again on the next pass; it must
+	// not delay hold receipts.
+	if pauseErr := e.steerHoldPause(ctx, t, w, heldPass{holds, pods}); pauseErr != nil {
+		e.config.Logger.Warn("hold pause not changed", "run", t.binding.RunID, "workflow", w.Name, "error", pauseErr)
+		e.queue.AddAfter(w.Name, time.Second)
+	}
 	err = errors.Join(liveErr, endedErr)
 	if err != nil {
 		e.logError(ctx, t.binding.RunID, err)
@@ -308,12 +320,17 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 }
 func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) error {
 	var result error
-	for _, h := range holds {
+	for i, h := range holds {
 		if h.AvailabilityUnknown {
 			continue
 		}
 		h = e.observeLiveHold(ctx, t, h)
 		h.HoldDeadline = e.config.Now().UTC().Add(time.Duration(max(0, h.RemainingMS)) * time.Millisecond)
+		holds[i] = h // the hold pause reads the observed availability
+		// Ask before the receipts: they wake a waiting agent, whose wait then ends.
+		if _, err := e.holdListened(ctx, t, h); err != nil {
+			result = errors.Join(result, err)
+		}
 		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
 			result = errors.Join(result, err)
 			continue

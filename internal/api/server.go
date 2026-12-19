@@ -129,6 +129,10 @@ func (s *Server) BeginDrain() {
 	s.drainOnce.Do(func() { close(s.drain); s.cancelObservers() })
 }
 
+// SessionEnds lets work outside a request, such as the native observer asking
+// whether an agent waits for a hold, skip waits of sessions that ended.
+func (s *Server) SessionEnds() stateport.SessionEnds { return &s.presence }
+
 type endpoint func(http.ResponseWriter, *http.Request, apicontract.Caller)
 
 func (s *Server) private(fn endpoint) http.HandlerFunc {
