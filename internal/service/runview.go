@@ -357,8 +357,7 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 			out[i].SSHIdentity = &apicontract.RepositoryIdentity{Source: identity.Source, Fingerprint: identity.Fingerprint}
 		}
 	}
-	setRepositoryReasons(out, s.c.Now(), options.RecentRuns)
-	return out, nil
+	return s.withRepositoryReasons(ctx, out, options.RecentRuns)
 }
 
 // runFacts gives each repository its latest default-branch run and its newest
