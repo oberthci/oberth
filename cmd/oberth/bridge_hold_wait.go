@@ -39,12 +39,13 @@ func displayBridge(_ context.Context, _ *client.Client, view client.ToolDisplay)
 	return display + safeDisplay(out.String()), true
 }
 
+// The server names a Task's own next wait; a Task heading shows it as the tool call.
 func taskWaitHeading(display string, result apicontract.WaitResult, taskID string) string {
-	if taskID == "" || result.Run == nil || result.Run.Next == nil || result.Run.Next.Name != "run_wait" {
+	if taskID == "" || result.Run == nil || result.Run.Next == nil || result.Run.Next.Name != "run_wait" && result.Run.Next.Name != "commit_wait" {
 		return display
 	}
 	var before, after bytes.Buffer
 	_ = renderNext(agentDisplayWriter{&before}, nextStepText(result.Run.Next))
-	_ = renderNext(agentDisplayWriter{&after}, taskHoldContinuationText(result.Run.ID, taskID))
+	_ = renderNext(agentDisplayWriter{&after}, eventNextText(result.Run.Next))
 	return strings.Replace(display, before.String(), after.String(), 1)
 }

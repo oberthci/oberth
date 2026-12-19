@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
@@ -24,7 +25,38 @@ func TestTaskWaitHeadingUsesTaskContinuation(t *testing.T) {
 			if !ok || !strings.Contains(foreground, "next: oberth run wait deadbeef\n") || strings.Contains(foreground, "after_task") {
 				t.Fatal("foreground wait heading changed", foreground)
 			}
-			requireTaskWaitDisplay(t, result, "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+			// The server names a held Task's continuation as the run's next step.
+			taskID := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+			result.Run.Next = stepmodel.NextCall("run_wait", map[string]any{"id": result.Run.ID, "until": "held", "after_task": taskID})
+			requireTaskWaitDisplay(t, result, taskID)
+		})
+	}
+}
+
+// Each Task keeps its own tool and until; only a held Task continues by after_task.
+func TestTaskWaitHeadingKeepsToolAndUntil(t *testing.T) {
+	seed, _ := nativeRefusalStatus(t)
+	for _, until := range []string{"finished", "any", "commit_wait"} {
+		t.Run(until, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := frozenRefusalStatus(t, seed)
+				requests := 0
+				call := refusalTaskClient(t, f, &requests)
+				tool, args := "run_wait", any(apicontract.RunWaitArgs{ID: f.run.ID, Until: until, TimeoutS: 3})
+				want := `next: run_wait {"id":"` + f.run.ID + `","until":"` + until + `"}` + "\n"
+				if until == "commit_wait" {
+					tool, args = until, apicontract.WaitArgs{ID: f.run.ID, TimeoutS: 3}
+					want = `next: commit_wait {"id":"` + f.run.ID + `"}` + "\n"
+				}
+				first := call("tools/call", map[string]any{"name": tool, "arguments": args})
+				payload := refusalTaskPayload(t, call("tasks/get", map[string]any{"taskId": first.TaskID}))
+				raw, _ := json.Marshal(payload)
+				params, _ := json.Marshal(map[string]string{"taskId": first.TaskID})
+				display, ok := displayBridge(t.Context(), nil, client.ToolDisplay{Name: "run_wait", Params: params, Result: raw})
+				if !ok || strings.Count(display, want) != 1 || strings.Contains(display, "after_task") || strings.Contains(display, "Next hold:") {
+					t.Fatal("Task heading lost its tool or until", want, display)
+				}
+			})
 		})
 	}
 }
@@ -36,6 +68,9 @@ func requireTaskWaitDisplay(t *testing.T, result apicontract.WaitResult, taskID 
 	display, ok := displayBridge(t.Context(), nil, client.ToolDisplay{Name: "run_wait", Params: params, Result: raw})
 	if !ok || strings.Contains(display, "oberth run wait ") {
 		t.Fatal("Task display still offers a CLI wait", display)
+	}
+	if strings.Count(display, `"after_task"`) != 1 || strings.Contains(display, "Next hold:") {
+		t.Fatal("Task wait call is not printed once", display)
 	}
 	_, recipe, found := strings.Cut(display, "next: run_wait ")
 	if !found {

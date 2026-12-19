@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 type observationState struct {
@@ -125,14 +126,15 @@ func observationRunQuery(name string, raw json.RawMessage) (runQuery, string, st
 		if !validWaitUntil(q.Until) {
 			err = bad("until")
 		}
+		if q.AfterTask != "" && q.Until != "" && q.Until != "held" {
+			err = bad("after_task")
+		}
+		// A cursor names a held continuation, so its Task recovery wins.
 		if q.HoldEndCursor != 0 {
 			err = taskWaitCursorError(q, "hold_end_cursor")
 		}
 		if len(q.AfterHolds) > 0 {
 			err = taskWaitCursorError(q, "after_holds")
-		}
-		if q.AfterTask != "" && q.Until != "" && q.Until != "held" {
-			err = bad("after_task")
 		}
 		return runQuery{ID: q.ID}, q.Until, q.AfterTask, q.TimeoutS, err
 	}
@@ -227,6 +229,7 @@ func (s *Service) deliverObservation(ctx context.Context, c apicontract.Caller, 
 			return apicontract.Task{}, err
 		}
 		out := *state.RunResult
+		view.Next = taskWaitNext(v, state.Until, view.Next)
 		out.Run = &view
 		v.Result, _, err = encodeObservationResult(out)
 		if err != nil {
@@ -234,6 +237,24 @@ func (s *Service) deliverObservation(ctx context.Context, c apicontract.Caller, 
 		}
 		return observationTask(v), nil
 	})
+}
+
+// A Task's next wait keeps its own tool and until; only held continues by after_task.
+func taskWaitNext(v stateport.ObservationRecord, until string, next *stepmodel.NextStep) *stepmodel.NextStep {
+	if next == nil || next.Name != "run_wait" {
+		return next
+	}
+	if v.Tool == "commit_wait" {
+		return stepmodel.NextCall("commit_wait", map[string]any{"id": v.Target})
+	}
+	args := map[string]any{"id": v.Target}
+	if until != "" {
+		args["until"] = until
+	}
+	if until == "held" {
+		args["after_task"] = v.ID
+	}
+	return stepmodel.NextCall("run_wait", args)
 }
 
 func observationDiagnostic(id string, err error) error {
