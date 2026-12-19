@@ -3,61 +3,74 @@ package service
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
-	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func (s *Service) failedRunAdvice(ctx context.Context, a actor.Actor, r stateport.Run, record *apicontract.RunRecord) string {
-	next := record.Next
-	// Defer to an existing saved patch or a newer run on this branch.
+// Detail and terminal waits use timing only for an available push-resume.
+func (s *Service) failurePushPermissions(ctx context.Context, a actor.Actor, r stateport.Run, p *nextPermissions) {
+	p.failurePush = p.push && r.Failed > 0
+	if !p.failurePush || p.savedPatch || p.newer != "" || !pushResumable(a, r, s.c.Now()) {
+		return
+	}
+	if len(r.Steps) == 0 {
+		// A wait carries a summary. Missing optional timing evidence defaults to a full run.
+		steps, err := s.c.Runs.Steps(ctx, r.ID)
+		if err != nil {
+			return
+		}
+		r.Steps = steps
+	}
+	p.resumePush = lateFailure(r) && checkResumeBranch(r, func() (string, error) {
+		return s.adviceDefaultBranch(ctx, r.Repo)
+	}) == nil && s.adviceLatestRun(ctx, r.Repo, r.Ref) == r.ID
+}
+
+func failedRunAdvice(r stateport.Run, counts *model.HoldCounts, next *stepmodel.NextStep) string {
 	if next.Name == "run_patch" || next.Message == "newer run" {
 		return ""
 	}
-	if failureCanPush(r) && s.pushAllowed(ctx, a, r) {
-		return s.failedPushAdvice(ctx, a, r, record)
-	}
-	if next.Before == "push_fix" || next.Before == "push_resume" {
-		record.Next = nextReadCommand(r)
-	}
-	return failedRerunAdvice(a, r.Origin)
-}
-
-func failedRerunAdvice(a actor.Actor, origin model.RunOrigin) string {
-	prefix := failedRunAdvicePrefix(origin)
-	if a.PushOnly() {
-		return prefix + "Ask an operator to rerun."
-	}
-	return prefix + "Rerun for a full unassisted run."
-}
-
-func failureCanPush(r stateport.Run) bool {
-	return strings.HasPrefix(r.Ref, "refs/heads/") && r.Failed > 0 &&
-		(r.Failure == nil || r.Failure.Class == stepmodel.FailureAuthor)
-}
-
-func (s *Service) failedPushAdvice(ctx context.Context, a actor.Actor, r stateport.Run, record *apicontract.RunRecord) string {
-	prefix := failedRunAdvicePrefix(r.Origin)
-	before := record.Next.Before
-	if before != "push_full_run" && lateFailure(r) && s.pushResumeAdvice(ctx, a, r) {
-		record.Next = nextReadCommand(r)
-		record.Next.Before = "push_resume"
+	prefix := failedRunAdvicePrefix(r.Origin, counts)
+	switch next.Before {
+	case "fix_commit_push":
+		return prefix + "Fix and push with -o oberth.run=1."
+	case "push_full_run":
+		if next.Message != "" {
+			return prefix + next.Message
+		}
+		return prefix + "Fix and push with -o oberth.run=1."
+	case "push_resume":
 		return fmt.Sprintf("%sFix and push with -o oberth.resume=1 to retry about %d of %d steps.", prefix, r.Total-r.Passed, r.Total)
+	case "ask_operator":
+		return prefix + next.Message
 	}
-	if before != "fix_commit_push" {
-		record.Next = nextReadCommand(r)
-		record.Next.Before = "push_full_run"
+	switch next.Name {
+	case "run_rerun":
+		return prefix + "Rerun for a full unassisted run."
+	case "run_logs":
+		return prefix + "Read the run logs."
+	default:
+		return prefix + "Review the run details."
 	}
-	return prefix + "Fix and push with -o oberth.run=1."
 }
 
-func failedRunAdvicePrefix(origin model.RunOrigin) string {
+func failedRunAdvicePrefix(origin model.RunOrigin, counts *model.HoldCounts) string {
+	if origin.Resumed() {
+		return "Assisted run failed. "
+	}
+	if counts != nil {
+		if counts.ExecPatchOrResume > 0 || counts.Resumed > 0 {
+			return "Assisted run failed. "
+		}
+		if counts.Offered > 0 || counts.Opened > 0 {
+			return "Hold ended without a resume. "
+		}
+	}
 	switch {
-	case origin.Assisted || origin.Resumed():
+	case origin.Assisted:
 		return "Assisted run failed. "
 	case origin.AssistanceExclusion.Reason == model.AssistanceHeld, origin.AssistanceExclusion.Reason == model.AssistanceHoldExpired:
 		return "Hold ended without a resume. "
@@ -66,15 +79,6 @@ func failedRunAdvicePrefix(origin model.RunOrigin) string {
 	default:
 		return "No hold recorded. "
 	}
-}
-
-func (s *Service) pushResumeAdvice(ctx context.Context, a actor.Actor, r stateport.Run) bool {
-	if !pushResumable(a, r, s.c.Now()) || checkResumeBranch(r, func() (string, error) {
-		return s.adviceDefaultBranch(ctx, r.Repo)
-	}) != nil {
-		return false
-	}
-	return s.adviceLatestRun(ctx, r.Repo, r.Ref) == r.ID
 }
 
 // A retry is worthwhile only when the first failed step started in the

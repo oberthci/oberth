@@ -50,7 +50,7 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 		{"no binding", stepmodel.RunFailed, func(r *stateport.Run) {
 			r.Origin.WorkflowUID = ""
 			r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
-		}, "git push oberth HEAD -o oberth.run=1 # fix and commit first"},
+		}, "git push oberth HEAD -o oberth.run=1"},
 		{"unknown default", stepmodel.RunPassed, func(r *stateport.Run) { r.Admission.SourceBindings = nil }, "oberth log " + runID},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -63,9 +63,9 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 			f.store.native.SeedRun(r)
 			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepPassed}, {Path: "test", Name: "test", Status: stepmodel.StepFailed}})
 			before := f.store.Calls()
-			for i, v := range readNextViews(t, f, r) {
+			for _, v := range readNextViews(t, f, r) {
 				want := tc.want
-				if i < 2 && (tc.name == "author" || tc.name == "unknown") {
+				if tc.name == "author" || tc.name == "unknown" {
 					want = "git push oberth HEAD -o oberth.run=1"
 				}
 				requireNextAdvice(t, v, want)
@@ -248,9 +248,7 @@ func TestRunNextResumeUsesFlagIndependentManualRoute(t *testing.T) {
 	if err != nil || got.Run == nil {
 		t.Fatal("terminal wait", err)
 	}
-	if !strings.HasPrefix(nextTestText(got.Run.Next), "git push oberth HEAD # run_resume "+r.ID) || strings.Contains(nextTestText(got.Run.Next), "oberth.resume") {
-		t.Fatalf("unsupported push-option dependency: %q", nextTestText(got.Run.Next))
-	}
+	requireNextAdvice(t, *got.Run, "oberth log "+r.ID)
 	if spy.calls != 0 {
 		t.Fatal("advice started a retry")
 	}

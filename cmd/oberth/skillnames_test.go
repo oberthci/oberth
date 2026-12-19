@@ -56,6 +56,15 @@ func TestTerminalRetryNextReachesSkillAndDisplay(t *testing.T) {
 	if nextStepText(view.Next) != "git push oberth HEAD -o oberth.run=1" || !strings.HasSuffix(view.Advisory, "Fix and push with -o oberth.run=1.") {
 		t.Fatalf("real failed run needs full-run advice: %q, %q", nextStepText(view.Next), view.Advisory)
 	}
+	requireFailedRunDisplay(t, view)
+	requireFullRunAfterWait(t, f)
+	if !strings.Contains(string(skill), "Follow the server's next line") {
+		t.Fatalf("skill does not follow the displayed advice %q", view.Advisory)
+	}
+}
+
+func requireFailedRunDisplay(t *testing.T, view apicontract.RunRecord) {
+	t.Helper()
 	data, err := json.Marshal(view)
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +73,28 @@ func TestTerminalRetryNextReachesSkillAndDisplay(t *testing.T) {
 	if !ok || strings.Count(strings.Join(strings.Fields(display), " "), "next: "+view.Advisory) != 1 {
 		t.Fatal(display)
 	}
-	if !strings.Contains(string(skill), "Follow the server's next line") {
-		t.Fatalf("skill does not follow the displayed advice %q", view.Advisory)
+}
+
+func requireFullRunAfterWait(t *testing.T, f *heldStatusFixture) {
+	t.Helper()
+	wait, err := f.svc.PrepareWait(t.Context(), f.caller(), apicontract.WaitArgs{ID: f.run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := wait(t.Context())
+	if err != nil || result.Run == nil {
+		t.Fatal(result, err)
+	}
+	const command = "git push oberth HEAD -o oberth.run=1"
+	if got := nextStepText(result.Run.Next); got != command {
+		t.Fatalf("wait next=%q want %q", got, command)
+	}
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, ok := Display("run_wait", data)
+	if !ok || strings.Count(text, "next: "+command) != 1 {
+		t.Fatal(text)
 	}
 }

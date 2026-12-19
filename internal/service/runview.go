@@ -73,6 +73,9 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if err = s.cyclePage(ctx, r, q, &record); err != nil {
 		return apicontract.RunRecord{}, err
 	}
+	if r.Status == stepmodel.RunFailed {
+		record.Advisory = failedRunAdvice(r, record.HoldCounts, record.Next)
+	}
 	record.PageSteps(q.StepView, q.Offset, pageLimit(q.Limit, 100))
 	r.Steps = record.Steps
 	value, err := s.readTiming(ctx, &r)
@@ -86,20 +89,30 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if err != nil {
 		return record, err
 	}
-	if s.c.People.Issues != nil && strings.HasPrefix(r.Ref, "refs/heads/") {
-		if reader, err := s.peopleAllow(ctx, a, "issue_list"); err == nil {
-			issues, err := s.c.People.Issues.RunIssues(ctx, issueReadScope(reader), stateport.IssueBranch{Repo: r.Repo, Ref: r.Ref})
-			if err != nil {
-				return record, err
-			}
-			for _, issue := range issues {
-				record.Issues = append(record.Issues, apicontract.RunIssue{ID: issue.ID, Title: issue.Title, ShortTitle: issue.ShortTitle})
-			}
-		}
+	if err = s.runRecordIssues(ctx, a, r, &record); err != nil {
+		return record, err
 	}
 	record.UnarmedSteps = unarmedSteps(r)
 	record.LogUsage = &usage
 	return record, nil
+}
+
+func (s *Service) runRecordIssues(ctx context.Context, a actor.Actor, r stateport.Run, record *apicontract.RunRecord) error {
+	if s.c.People.Issues == nil || !strings.HasPrefix(r.Ref, "refs/heads/") {
+		return nil
+	}
+	reader, err := s.peopleAllow(ctx, a, "issue_list")
+	if err != nil {
+		return nil
+	}
+	issues, err := s.c.People.Issues.RunIssues(ctx, issueReadScope(reader), stateport.IssueBranch{Repo: r.Repo, Ref: r.Ref})
+	if err != nil {
+		return err
+	}
+	for _, issue := range issues {
+		record.Issues = append(record.Issues, apicontract.RunIssue{ID: issue.ID, Title: issue.Title, ShortTitle: issue.ShortTitle})
+	}
+	return nil
 }
 
 func runStepDetails(steps []stepmodel.RunStep, helpers bool) {
@@ -145,13 +158,6 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 	record := apicontract.RunRecord{Held: live.present(), Holds: slices.DeleteFunc(live.holds, func(h model.LiveHold) bool {
 		return omittedReleasedHold(h) || !holdSummaryBinding(r.ID, r.Steps, h)
 	}), RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: advisoryFindings(r.Findings)}
-	if r.Status == stepmodel.RunFailed {
-		if options.detail {
-			record.Advisory = s.failedRunAdvice(ctx, a, r, &record)
-		} else {
-			record.Advisory = failedRerunAdvice(a, r.Origin)
-		}
-	}
 	if options.detail && r.Origin.HasAssistance() {
 		record.AssistanceExclusion = r.Origin.AssistanceExclusion
 	}

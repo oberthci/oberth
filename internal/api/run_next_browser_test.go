@@ -83,13 +83,17 @@ func TestFailedRunAdviceWebHeaderKeepsWholeServerLine(t *testing.T) {
  ` + source + `
  runFacts=()=>null;
  const run={id:'12345678',repo:'org/app',ref:'topic',status:'failed',display_reason:'test failed'};
- for(const advisory of [
-  'No hold recorded. Fix and push with -o oberth.run=1.',
-  'Hold ended without a resume. Fix and push with -o oberth.run=1.',
-  'Assisted run failed. Fix and push with -o oberth.run=1.',
-  'No hold recorded. Fix and push with -o oberth.resume=1 to retry about 2 of 3 steps.'
- ]) {
-  const advice=runHeader({...run,advisory},false).filter(node=>node.attrs?.['data-key']==='run-next');
+ const log={name:'run_logs',arguments:{id:run.id}};
+ const cases=[
+  [{...log,before:'push_full_run'},'No hold recorded. Fix and push with -o oberth.run=1.'],
+  [{...log,before:'push_full_run'},'Hold ended without a resume. Fix and push with -o oberth.run=1.'],
+  [{...log,before:'push_full_run'},'Assisted run failed. Fix and push with -o oberth.run=1.'],
+  [{...log,before:'push_resume'},'No hold recorded. Fix and push with -o oberth.resume=1 to retry about 2 of 3 steps.'],
+  [{name:'run_get',before:'fix_commit_push'},'No hold recorded. Fix and push with -o oberth.run=1.'],
+  [log,'No hold recorded. Read the run logs.']
+ ];
+ for(const [next,advisory] of cases) {
+  const advice=runHeader({...run,next,advisory},false).filter(node=>node.attrs?.['data-key']==='run-next');
   if(advice.length!==1||advice[0].children.join('')!==advisory||runMessage({...run,advisory})!=='test failed')throw Error(advisory);
   if(runHeader({...run,status:'running',advisory},false).some(node=>node.attrs?.['data-key']==='run-next'))throw Error('running advice');
  }`

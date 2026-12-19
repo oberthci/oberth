@@ -324,7 +324,7 @@ func TestNextSnapshotDoesNotAuthorizeDefaultPushOrResume(t *testing.T) {
 		return original(ctx, repo)
 	}
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
-	if err != nil || got.Advisory != plainRerunAdvice || captured == nil {
+	if err != nil || got.Advisory != readLogsAdvice || captured == nil {
 		t.Fatal(got.Advisory, err)
 	}
 	f.source.Default = func(context.Context, string) (string, error) { return r.Ref, nil }

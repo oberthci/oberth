@@ -66,10 +66,8 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	if err := renderRunFacts(out, run, detail); err != nil {
 		return err
 	}
-	if advisory := publicText(run["advisory"]); advisory != "" && run["status"] != "failed" {
-		if err := writeWrapped(out, advisory); err != nil {
-			return err
-		}
+	if err := renderRunAdvisory(out, run); err != nil {
+		return err
 	}
 	if detail {
 		if err := renderFacts(out, "detail", run["detail"], true); err != nil {
@@ -88,6 +86,13 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	}
 
 	return writeWrapped(out, "Logs: oberth log "+publicText(run["id"]))
+}
+
+func renderRunAdvisory(out io.Writer, run map[string]any) error {
+	if advisory := publicText(run["advisory"]); advisory != "" && run["status"] != "failed" {
+		return writeWrapped(out, advisory)
+	}
+	return nil
 }
 
 func renderRunHeading(out io.Writer, run map[string]any) error {

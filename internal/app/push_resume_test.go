@@ -216,9 +216,13 @@ func TestPushResumeMultiRefAcceptsTogether(t *testing.T) {
 	if err != nil || len(out.Outcomes) != 2 || n.applies != 1 || f.creates.Load() != 2 || out.Outcomes[1].Reason != "latest run still running; full run" {
 		t.Fatal(out, err, n.applies, f.creates.Load())
 	}
-	fallbackLines := strings.Split(out.Lines()[1], "\n")
-	if !slices.Contains(fallbackLines, "  latest run still running; full run") {
-		t.Fatal(fallbackLines)
+	requirePushFallbackLine(t, out.Lines()[1], "  latest run still running; full run")
+}
+
+func requirePushFallbackLine(t *testing.T, receipt, want string) {
+	t.Helper()
+	if !slices.Contains(strings.Split(receipt, "\n"), want) {
+		t.Fatal(receipt)
 	}
 }
 

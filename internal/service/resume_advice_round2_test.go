@@ -75,7 +75,7 @@ func TestResumeAdvicePushPermission(t *testing.T) {
 			if scenario == "unknown policy" {
 				f.store.PolicyError = fixtureProblem()
 			}
-			want := plainRerunAdvice
+			want := readLogsAdvice
 			switch scenario {
 			case "allowed":
 				want = pushResumeAdvice
@@ -106,12 +106,11 @@ func TestResumeAdviceLatestLookupOnce(t *testing.T) {
 		t.Fatal(len(page.Runs), err)
 	}
 	for i, row := range page.Runs {
-		want := plainRerunAdvice
 		wantID := fmt.Sprintf("%032x", 200-i)
 		if i == 199 {
 			wantID = runID
 		}
-		if row.ID != wantID || row.Advisory != want {
+		if row.ID != wantID || row.Advisory != "" {
 			t.Fatal(i, row.ID, row.Advisory)
 		}
 	}

@@ -42,12 +42,12 @@ No commit_status/run_get per notice.
 Follow the server's next line; advice never starts a retry.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence.
 Otherwise read failure.retry_hint.action:
-rerun: run_rerun once per code change, with consent.
+rerun: run_rerun once per code change, with consent, if next names it.
 Recurs: show reason; then stop and tell the person.
 none: read run_logs: failed_step and retry_hint.detail:
-if the logs show a code fault, fix locally, get
-commit/push consent and follow terminal retry. Else show the reason, detail and log lines
-to the person and stop.
+if the logs show a code fault, fix locally, then
+get commit/push consent and follow the server's next line.
+Else show the reason, detail and log lines to the person and stop.
 wait (with after), retry_publication, or an unknown hint: show reason/hint; stop;
 do not take an automatic action.
 With exact-SHA/destination consent:

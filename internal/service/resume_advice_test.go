@@ -13,6 +13,7 @@ import (
 )
 
 const plainRerunAdvice = "No hold recorded. Rerun for a full unassisted run."
+const readLogsAdvice = "No hold recorded. Read the run logs."
 const fullPushAdvice = "No hold recorded. Fix and push with -o oberth.run=1."
 const pushResumeAdvice = "No hold recorded. Fix and push with -o oberth.resume=1 to retry about 1 of 2 steps."
 
@@ -41,12 +42,17 @@ func (f *fixture) requireResumeAdvice(t *testing.T, a actor.Actor, r stateport.R
 	if err != nil || len(page.Runs) != 1 || page.Runs[0].ID != r.ID {
 		t.Fatal(page, err)
 	}
-	if page.Runs[0].Advisory != failedListRerunAdvice(r) || page.Runs[0].Status != r.Status {
+	if page.Runs[0].Advisory != "" || page.Runs[0].Status != r.Status {
 		t.Fatalf("list advice=%q status=%s", page.Runs[0].Advisory, page.Runs[0].Status)
 	}
 	if f.store.Calls()["Steps"] != before["Steps"] {
 		t.Fatal("list loaded steps for advice")
 	}
+	f.requireDetailResumeAdvice(t, a, r, want)
+}
+
+func (f *fixture) requireDetailResumeAdvice(t *testing.T, a actor.Actor, r stateport.Run, want string) {
+	t.Helper()
 	// The failed step is outside this page; advice uses the complete counts.
 	got, err := f.s.RunGet(t.Context(), a, viewQuery{ID: r.ID, Limit: 1})
 	if err != nil {
@@ -58,13 +64,6 @@ func (f *fixture) requireResumeAdvice(t *testing.T, a actor.Actor, r stateport.R
 	if f.store.Calls()["AcceptBatch"] != 0 || len(f.store.native.Audits()) != 0 {
 		t.Fatal("advice started work")
 	}
-}
-
-func failedListRerunAdvice(r stateport.Run) string {
-	if r.Origin.HoldExcluded {
-		return "Hold ended without a resume. Rerun for a full unassisted run."
-	}
-	return plainRerunAdvice
 }
 
 func TestFailedRunResumeAdviceDefaultBranch(t *testing.T) {
@@ -81,7 +80,7 @@ func TestFailedRunResumeAdviceDefaultBranch(t *testing.T) {
 					f.store.native.SeedRun(r)
 					f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}})
 				}
-				want := plainRerunAdvice
+				want := readLogsAdvice
 				if a.Admin {
 					want = fullPushAdvice
 				}
@@ -111,11 +110,11 @@ func TestFailedRunResumeAdviceLatestBranchRun(t *testing.T) {
 			// Select the old run through a history cursor, so list filtering cannot
 			// make it appear latest. Assisted successors count too.
 			page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: r.Repo, Ref: r.Ref, Before: latest.ID})
-			if err != nil || len(page.Runs) != 1 || page.Runs[0].ID != r.ID || page.Runs[0].Advisory != plainRerunAdvice {
+			if err != nil || len(page.Runs) != 1 || page.Runs[0].ID != r.ID || page.Runs[0].Advisory != "" {
 				t.Fatal("history retained stale resume advice", page, err)
 			}
 			got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
-			if err != nil || got.Advisory != fullPushAdvice {
+			if err != nil || got.Advisory != "" || got.Next == nil || got.Next.Message != "newer run" {
 				t.Fatal("superseded run retained resume advice", got.Advisory, err)
 			}
 		})
@@ -130,7 +129,7 @@ func TestFailedRunResumeAdviceNeedsFailedStep(t *testing.T) {
 			r := seedResumeAdvice(f)
 			f.requireResumeAdvice(t, caller(), r, pushResumeAdvice)
 			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Status: status}})
-			f.requireResumeAdvice(t, caller(), r, plainRerunAdvice)
+			f.requireResumeAdvice(t, caller(), r, readLogsAdvice)
 		})
 	}
 	for _, change := range []string{"no admission", "no workflow", "schedule", "release", "no commit", "tag", "default unavailable"} {
@@ -157,7 +156,7 @@ func TestFailedRunResumeAdviceNeedsFailedStep(t *testing.T) {
 			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}})
 			want := fullPushAdvice
 			if change == "tag" || change == "default unavailable" {
-				want = plainRerunAdvice
+				want = readLogsAdvice
 			}
 			f.requireResumeAdvice(t, caller(), r, want)
 		})
