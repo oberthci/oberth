@@ -108,7 +108,7 @@ func promotionReceiptRows(rows *sql.Rows, err error) (map[string]deliveryReceipt
 		}
 		v.at, err = time.Parse(time.RFC3339Nano, stamp)
 		if err != nil {
-			return err
+			return undecodable(publicationRecord, err)
 		}
 		if v.promotion = promotion.String; known {
 			out[id] = v
@@ -132,7 +132,7 @@ func releaseReceiptRows(rows *sql.Rows, err error, out map[string]deliveryReceip
 		v.repo, v.release = repo, release.String
 		v.at, err = time.Parse(time.RFC3339Nano, stamp)
 		if err != nil {
-			return err
+			return undecodable(publicationRecord, err)
 		}
 		v.actor, v.tag = actor, tag
 		out[id] = v

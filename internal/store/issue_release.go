@@ -110,10 +110,14 @@ func (s *Store) closeReleasedIssue(ctx context.Context, tx *sql.Tx, issue model.
 	return s.writeEvents(ctx, tx, events)
 }
 
+// Issues lead: no index reads issues by repository, so a repository-first
+// plan would walk the issues once per repository.
+const releasedIssueReposQuery = `SELECT DISTINCT i.repo FROM issues i CROSS JOIN repositories r ON r.canonical=i.repo WHERE i.state='open' AND CASE WHEN json_valid(i.value) THEN json_extract(i.value,'$.kind') END='manual' AND coalesce(CASE WHEN json_valid(i.value) THEN json_extract(i.value,'$.branch') END,'')!='' AND EXISTS (SELECT 1 FROM publications p WHERE p.repo_id=r.id AND p.status='delivered' AND json_extract(p.value,'$.release') IS NOT NULL)`
+
 // Existing release evidence receives the same transactional closure on open.
 // A repository without newly covered open issues writes nothing.
 func (s *Store) reconcileReleasedIssues(ctx context.Context) error {
-	rows, err := s.readers.QueryContext(ctx, `SELECT DISTINCT i.repo FROM issues i JOIN repositories r ON r.canonical=i.repo WHERE i.state='open' AND CASE WHEN json_valid(i.value) THEN json_extract(i.value,'$.kind') END='manual' AND coalesce(CASE WHEN json_valid(i.value) THEN json_extract(i.value,'$.branch') END,'')!='' AND EXISTS (SELECT 1 FROM publications p WHERE p.repo_id=r.id AND p.status='delivered' AND json_extract(p.value,'$.release') IS NOT NULL)`)
+	rows, err := s.readers.QueryContext(ctx, releasedIssueReposQuery)
 	if err != nil {
 		return databaseError(err)
 	}

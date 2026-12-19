@@ -39,8 +39,11 @@ func loadArchivePurgeRecord(ctx context.Context, tx *sql.Tx, id, receipt string)
 	if err := tx.QueryRowContext(ctx, `SELECT receipt,snapshot,completed FROM purge WHERE run_id=?`, id).Scan(&previous, &saved, &completed); err != nil {
 		return record, completed, databaseError(err)
 	}
-	if previous != receipt || json.Unmarshal([]byte(saved), &record) != nil || !validArchiveSnapshot(record.ArchiveSnapshot) {
+	if previous != receipt {
 		return record, completed, refuse(purgeReceiptChanged, nil)
+	}
+	if err := json.Unmarshal([]byte(saved), &record); err != nil || !validArchiveSnapshot(record.ArchiveSnapshot) {
+		return record, completed, undecodable(archiveRecord, err)
 	}
 	return record, completed, nil
 }

@@ -63,7 +63,7 @@ func readLeaseMembers(ctx context.Context, tx *sql.Tx, scope issueScope) ([]mode
 	return queryLeaseMembers(ctx, tx, leaseMembersFrom+`(`+scope.sql+`)`, scope.args)
 }
 
-const relatedLeaseQuery = `json_each(?) k CROSS JOIN issue_leases l INDEXED BY issue_lease_session ON l.agent=json_extract(k.value,'$.agent') AND l.host=json_extract(k.value,'$.host') AND l.released=0 AND l.observed=1 JOIN issues ON issues.id=l.issue_id WHERE issues.state='open' AND json_extract(l.value,'$.owner')=json_extract(k.value,'$.owner')`
+const relatedLeaseQuery = `json_each(?) k CROSS JOIN issue_leases l INDEXED BY issue_lease_session ON l.agent=json_extract(k.value,'$.agent') AND l.host=json_extract(k.value,'$.host') AND l.released=0 AND l.observed=1 CROSS JOIN issues ON issues.id=l.issue_id WHERE issues.state='open' AND json_extract(l.value,'$.owner')=json_extract(k.value,'$.owner')`
 
 func relatedLeaseMembers(ctx context.Context, tx *sql.Tx, visible []model.Issue) ([]model.Issue, error) {
 	keys := []map[string]string{}
@@ -115,7 +115,7 @@ func queryLeaseMembers(ctx context.Context, tx *sql.Tx, from string, args []any)
 	return out, err
 }
 
-const leaseRunsQuery = `SELECT r.id,p.canonical,r.ref,json_extract(r.origin,'$.actor'),json_extract(r.origin,'$.trigger'),json_extract(r.summary,'$.created_at'),r.status,coalesce(n.value,'[]'),coalesce(json_extract(r.summary,'$.display_reason'),'') FROM runs r JOIN repositories p ON p.id=r.repo_id LEFT JOIN native_steps n ON n.run_id=r.id WHERE r.status IN ('queued','running') AND p.canonical IN (SELECT value FROM json_each(?)) ORDER BY r.sequence DESC`
+const leaseRunsQuery = `SELECT r.id,p.canonical,r.ref,json_extract(r.origin,'$.actor'),json_extract(r.origin,'$.trigger'),json_extract(r.summary,'$.created_at'),r.status,coalesce(n.value,'[]'),coalesce(json_extract(r.summary,'$.display_reason'),'') FROM runs r CROSS JOIN repositories p ON p.id=r.repo_id LEFT JOIN native_steps n ON n.run_id=r.id WHERE r.status IN ('queued','running') AND p.canonical IN (SELECT value FROM json_each(?)) ORDER BY r.sequence DESC`
 
 func readLeaseRuns(ctx context.Context, tx *sql.Tx, members []model.Issue) ([]model.IssueLeaseRun, error) {
 	repos := leaseRunRepositories(members)
@@ -143,11 +143,11 @@ func scanLeaseRun(rows *sql.Rows) (model.IssueLeaseRun, error) {
 	var err error
 	r.CreatedAt, err = time.Parse(time.RFC3339Nano, stamp)
 	if err != nil {
-		return r, err
+		return r, undecodable(runRecord, err)
 	}
 	var projection []stepmodel.RunStep
 	if err = json.Unmarshal([]byte(steps), &projection); err != nil {
-		return r, err
+		return r, undecodable(stepsRecord, err)
 	}
 	r.State = stateport.IssueLeaseRunState(status, projection, reason)
 	r.Step, r.ActivityAt = stateport.IssueLeaseRunActivity(projection, r.CreatedAt, r.State)

@@ -24,7 +24,7 @@ func (s *Store) ActiveHoldObservations(ctx context.Context, now time.Time) ([]st
 			return nil, databaseError(err)
 		}
 		if err = json.Unmarshal([]byte(raw), &v); err != nil {
-			return nil, databaseError(err)
+			return nil, undecodable(observationRecord, err)
 		}
 		out = append(out, v)
 	}

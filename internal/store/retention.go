@@ -71,8 +71,8 @@ func checkPurgeFinish(ctx context.Context, tx *sql.Tx, runID, snapshot string) e
 		return purgeable(ctx, tx, runID)
 	}
 	var record archivePurgeRecord
-	if json.Unmarshal([]byte(snapshot), &record) != nil || !validArchiveSnapshot(record.ArchiveSnapshot) {
-		return refuse(purgeReceiptChanged, nil)
+	if err := json.Unmarshal([]byte(snapshot), &record); err != nil || !validArchiveSnapshot(record.ArchiveSnapshot) {
+		return undecodable(archiveRecord, err)
 	}
 	if !durableArchiveRemoval(record.Removal) {
 		return refuse(purgeReconciliation, nil)

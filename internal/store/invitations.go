@@ -50,7 +50,13 @@ func (s *Store) reservationAvailable(invitation model.Invitation, input statepor
 	if !s.options.Clock().Before(invitation.ExpiresAt) || input.Until.After(invitation.ExpiresAt) {
 		return time.Time{}, refuse(invitationExpired, nil)
 	}
-	deadline, _ := time.Parse(timestampFormat, until)
+	var deadline time.Time
+	if until != "" {
+		var err error
+		if deadline, err = time.Parse(timestampFormat, until); err != nil {
+			return deadline, undecodable(invitationRecord, err)
+		}
+	}
 	if token != "" && token != input.Token && deadline.After(s.options.Clock()) {
 		return deadline, refuse(invitationHeld, nil)
 	}

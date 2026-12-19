@@ -24,7 +24,7 @@ func (s *Store) LoadIssueSessions(ctx context.Context) (map[string]stateport.Iss
 			return nil, databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(raw), &v); err != nil {
-			return nil, databaseError(err)
+			return nil, undecodable(sessionRecord, err)
 		}
 		out[key] = v
 	}
@@ -74,7 +74,7 @@ func (s *Store) recoverIssueSessionActivity(ctx context.Context, sessions map[st
 		}
 		expires, err := time.Parse(time.RFC3339Nano, raw)
 		if err != nil {
-			return databaseError(err)
+			return undecodable(leaseRecord, err)
 		}
 		for _, key := range refs[ref] {
 			v := sessions[key]
@@ -132,7 +132,7 @@ func retainSessionEnds(ctx context.Context, tx *sql.Tx, keys []string, current s
 			return databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(raw), &old); err != nil {
-			return databaseError(err)
+			return undecodable(sessionRecord, err)
 		}
 		lock := model.IssueLock{SessionRef: old.Ref, EndedAt: old.Ended}
 		stateport.ObserveIssueSession(ctx, &lock)

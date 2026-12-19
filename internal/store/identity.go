@@ -122,8 +122,14 @@ AND k.revoked=0 AND k.scope IN ('null','[]') AND (k.expires_at IS NULL OR k.expi
 		if pinned {
 			return true, nil
 		}
+		if !expiry.Valid {
+			continue
+		}
 		expires, err := time.Parse(time.RFC3339Nano, expiry.String)
-		if err == nil && s.options.Clock().Before(expires) {
+		if err != nil {
+			return false, undecodable(credentialRecord, err)
+		}
+		if s.options.Clock().Before(expires) {
 			return true, nil
 		}
 	}
@@ -219,8 +225,14 @@ c JOIN keys k ON k.fingerprint=c.fingerprint WHERE c.digest=? AND c.revoked=0 AN
 
 func (s *Store) validAuthentication(k *stateport.Key, scope, expiry string) error {
 	expires, err := time.Parse(time.RFC3339Nano, expiry)
-	if err != nil || !s.options.Clock().Before(expires) || json.Unmarshal([]byte(scope), &k.Scope) != nil || !validKey(*k) {
-		return refuse(forbidden, err)
+	if err != nil {
+		return undecodable(credentialRecord, err)
+	}
+	if err := json.Unmarshal([]byte(scope), &k.Scope); err != nil {
+		return undecodable(keyRecord, err)
+	}
+	if !s.options.Clock().Before(expires) || !validKey(*k) {
+		return refuse(forbidden, nil)
 	}
 	return nil
 }

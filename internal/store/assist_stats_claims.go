@@ -83,13 +83,13 @@ func statsClaimRunEnds(ctx context.Context, tx *sql.Tx, members []model.Issue, n
 		}
 		run.CreatedAt, err = time.Parse(time.RFC3339Nano, created)
 		if err != nil {
-			return err
+			return undecodable(runRecord, err)
 		}
 		var end *time.Time
 		if finished.Valid {
 			at, err := time.Parse(time.RFC3339Nano, finished.String)
 			if err != nil {
-				return err
+				return undecodable(runRecord, err)
 			}
 			if at.After(now) {
 				return nil

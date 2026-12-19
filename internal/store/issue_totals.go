@@ -84,7 +84,7 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(memberships), &f.milestones); err != nil {
-			return nil, err
+			return nil, undecodable(issueRecord, err)
 		}
 		if len(f.milestones) == 0 {
 			f.milestones = nil

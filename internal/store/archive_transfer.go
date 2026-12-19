@@ -72,7 +72,10 @@ func transferredArchive(ctx context.Context, tx *sql.Tx, in ArchiveTransfer) err
 	}
 	if snapshot != "" {
 		var saved logcontract.ArchiveSnapshot
-		if json.Unmarshal([]byte(snapshot), &saved) != nil || !reflect.DeepEqual(saved, in.Snapshot) {
+		if err := json.Unmarshal([]byte(snapshot), &saved); err != nil {
+			return undecodable(archiveRecord, err)
+		}
+		if !reflect.DeepEqual(saved, in.Snapshot) {
 			return refuse(purgeReceiptChanged, nil)
 		}
 		return unchanged{}

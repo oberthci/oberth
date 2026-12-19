@@ -6,10 +6,14 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 )
 
+// Claims lead: each names one issue, so the read never walks the issues
+// table, also after ANALYZE.
+const leaseHistoryFrom = `issue_leases l CROSS JOIN issues ON issues.id=l.issue_id WHERE issues.state='open' AND `
+
 // Read claim history as well as observed live claims: handoffs can retain a
 // last worker without joining a live lease session. Migrated locks remain historical.
 func (l *issueList) readViews(ctx context.Context, scope issueScope, facts []issueFact) error {
-	members, err := queryLeaseMembers(ctx, l.tx, `issue_leases l JOIN issues ON issues.id=l.issue_id WHERE (`+scope.sql+`) AND issues.state='open'`, scope.args)
+	members, err := queryLeaseMembers(ctx, l.tx, leaseHistoryFrom+`(`+scope.sql+`)`, scope.args)
 	if err != nil {
 		return err
 	}

@@ -75,10 +75,11 @@ type planQuery struct {
 	args   []any
 	stable bool     // the join order must not move with statistics
 	want   []string // plan lines that must appear, in this order
+	scans  []string // whole-table reads the query needs, as plan lines
 }
 
-// storeQueryPlans returns the queries named in #2587 for two of the
-// repositories.
+// storeQueryPlans returns the queries named in #2587 and #2611 for two of
+// the repositories.
 func storeQueryPlans(repos []string) []planQuery {
 	chosen := repos[:2]
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -89,20 +90,43 @@ func storeQueryPlans(repos []string) []planQuery {
 			"SEARCH runs USING COVERING INDEX run_hold_candidates (<expr>=?)",
 			"SEARCH runs USING COVERING INDEX run_hold_candidates (<expr>>?)",
 			"SEARCH r USING INTEGER PRIMARY KEY (rowid=?)",
-			"SEARCH p USING INTEGER PRIMARY KEY (rowid=?)"}},
+			"SEARCH p USING INTEGER PRIMARY KEY (rowid=?)"}, nil},
 		{"readLeaseRuns", leaseRunsQuery, []any{encode(chosen)}, true, []string{
 			"SEARCH r USING INDEX run_status (status=?)",
 			"SEARCH p USING INTEGER PRIMARY KEY (rowid=?)",
-			"SEARCH n USING INDEX sqlite_autoindex_native_steps_1 (run_id=?) LEFT-JOIN"}},
+			"SEARCH n USING INDEX sqlite_autoindex_native_steps_1 (run_id=?) LEFT-JOIN"}, nil},
 		{"RunCounts", counts, countArgs, true, []string{
 			"SEARCH repositories USING COVERING INDEX sqlite_autoindex_repositories_1 (canonical=?)",
-			"SEARCH runs USING COVERING INDEX run_repo_status (repo_id=?)"}},
+			"SEARCH runs USING COVERING INDEX run_repo_status (repo_id=?)"}, nil},
 		{"leaseMembersFrom", `SELECT issues.id,repo,upstream,state,l.value FROM ` + leaseMembersFrom + `(` + scope.sql + `)`, scope.args, true, []string{
 			"SCAN l USING INDEX issue_lease_observation",
-			"SEARCH issues USING INTEGER PRIMARY KEY (rowid=?)"}},
+			"SEARCH issues USING INTEGER PRIMARY KEY (rowid=?)"}, nil},
+		{"relatedLeaseQuery", `SELECT issues.id,repo,upstream,state,l.value FROM ` + relatedLeaseQuery, []any{`[{"agent":"agent-1","host":"node","owner":""}]`}, true, []string{
+			"SEARCH l USING INDEX issue_lease_session (agent=? AND host=?)",
+			"SEARCH issues USING INTEGER PRIMARY KEY (rowid=?)"}, nil},
 		{"nextNativeTimingRunSQL", nextNativeTimingRunSQL, []any{sql.Named("after", "plan-5"), sql.Named("before", "2026-01-01")}, true, []string{
 			"SEARCH t USING PRIMARY KEY (run_id>?)",
-			"SEARCH r USING INDEX sqlite_autoindex_runs_1 (id=?)"}},
+			"SEARCH r USING INDEX sqlite_autoindex_runs_1 (id=?)"}, nil},
+		// The issue list reads every claim of its scope's open issues. The claim
+		// table holds at most one row per issue, so it leads.
+		{"leaseHistoryFrom", `SELECT issues.id,repo,upstream,state,l.value FROM ` + leaseHistoryFrom + `(` + scope.sql + `)`, scope.args, true, []string{
+			"SCAN l",
+			"SEARCH issues USING INTEGER PRIMARY KEY (rowid=?)"}, []string{"SCAN l"}},
+		{"branchClaimsQuery", branchClaimsQuery, []any{chosen[0], "refs/heads/main"}, true, []string{
+			"SCAN l",
+			"SEARCH i USING INTEGER PRIMARY KEY (rowid=?)"}, []string{"SCAN l"}},
+		// The open-time reconcile reads every open issue once; no index reads
+		// issues by repository.
+		{"releasedIssueReposQuery", releasedIssueReposQuery, nil, true, []string{
+			"SCAN i",
+			"SEARCH r USING COVERING INDEX sqlite_autoindex_repositories_1 (canonical=?)"}, []string{"SCAN i"}},
+		// The recent runs are a co-routine; the scans below read co-routines.
+		{"typicalCPUQuery", typicalCPUQuery, []any{int64(1), cpuHistoryWindow, encode([]string{"build"}), cpuHistorySamples}, true, []string{
+			"SEARCH runs USING INDEX run_history (repo_id=?)",
+			"SCAN r",
+			"SEARCH n USING INDEX sqlite_autoindex_native_steps_1 (run_id=?)",
+			"SEARCH t USING PRIMARY KEY (run_id=? AND kind=? AND path=?)"},
+			[]string{"SCAN r", "SCAN (subquery-7)", "SCAN measured", "SCAN (subquery-6)", "SCAN recent"}},
 	}
 	// runReadSource serves both run lists and their status groups. The
 	// window, active and hold forms keep one join order; the other filters
@@ -135,8 +159,8 @@ func storeQueryPlans(repos []string) []planQuery {
 		groups, groupArgs := runCountGroupsQuery(f)
 		list, listArgs := runListSelection(f, 0)
 		queries = append(queries,
-			planQuery{"runReadSource/groups/" + form.name, groups, groupArgs, form.stable, form.want},
-			planQuery{"runReadSource/list/" + form.name, list, listArgs, form.stable, form.want})
+			planQuery{"runReadSource/groups/" + form.name, groups, groupArgs, form.stable, form.want, nil},
+			planQuery{"runReadSource/list/" + form.name, list, listArgs, form.stable, form.want, nil})
 	}
 	return queries
 }
@@ -150,11 +174,12 @@ func planLines(plan string) []string {
 }
 
 // fullScans returns the plan lines that walk a table or an index without a
-// key. The lease observation index holds only observed claims.
-func fullScans(plan string) []string {
+// key, except the ones a query needs. JSON arguments are virtual tables. The
+// lease observation index holds only observed claims.
+func fullScans(plan string, needed []string) []string {
 	scans := []string{}
 	for _, line := range planLines(plan) {
-		if !strings.HasPrefix(line, "SCAN ") || strings.Contains(line, "json_each") ||
+		if !strings.HasPrefix(line, "SCAN ") || strings.Contains(line, "json_each") || strings.Contains(line, " VIRTUAL TABLE ") || slices.Contains(needed, line) ||
 			line == "SCAN l USING INDEX issue_lease_observation" || line == "SCAN candidates" || line == "SCAN hold_candidates" {
 			continue
 		}
@@ -204,7 +229,7 @@ func TestStoreQueryPlansWithAndWithoutStatistics(t *testing.T) {
 		after := boundQueryPlan(t, s, q.query, q.args)
 		t.Logf("%s without statistics:\n%swith statistics:\n%s", q.name, before[q.name], after)
 		for _, plan := range []string{before[q.name], after} {
-			if scans := fullScans(plan); len(scans) > 0 {
+			if scans := fullScans(plan, q.scans); len(scans) > 0 {
 				t.Fatalf("%s scans %q:\n%s", q.name, scans, plan)
 			}
 			requirePlanLines(t, q.name, plan, q.want)
@@ -213,23 +238,31 @@ func TestStoreQueryPlansWithAndWithoutStatistics(t *testing.T) {
 			t.Fatalf("%s plan moved with statistics:\n%s\nto\n%s", q.name, before[q.name], after)
 		}
 	}
-	// Statistics from another store can favour the other join order: few
-	// runs and issues, many repositories, leases and timing receipts. The
+	// Statistics from another store can favour the other join order. The
+	// first set has few runs and issues and many repositories, leases and
+	// timing receipts. The other two have many runs and issues and few of
+	// the rest, with one row and with many rows per run or issue key. The
 	// index choice may follow such numbers; the stable joins keep their order.
-	_, err := s.writer.ExecContext(t.Context(), `UPDATE sqlite_stat1 SET stat=CASE
+	for i, skew := range []string{`UPDATE sqlite_stat1 SET stat=CASE
  WHEN tbl IN ('runs','issues','native_steps') THEN CASE WHEN idx IS NULL THEN '10' ELSE '10 1 1 1 1' END
- ELSE CASE WHEN idx IS NULL THEN '1000000' ELSE '1000000 100000 100000 100000' END END`)
-	requireOK(t, err)
-	requireOK(t, s.readers.Close())
-	s.readers = pool(s.path, "ro", s.options, 8)
-	for _, q := range storeQueryPlans(repos) {
-		if !q.stable {
-			continue
-		}
-		skewed := boundQueryPlan(t, s, q.query, q.args)
-		t.Logf("%s with skewed statistics:\n%s", q.name, skewed)
-		if !slices.Equal(joinOrder(skewed), joinOrder(before[q.name])) {
-			t.Fatalf("%s plan moved with skewed statistics:\n%s\nto\n%s", q.name, before[q.name], skewed)
+ ELSE CASE WHEN idx IS NULL THEN '1000000' ELSE '1000000 100000 100000 100000' END END`, `UPDATE sqlite_stat1 SET stat=CASE
+ WHEN tbl IN ('runs','issues') THEN CASE WHEN idx IS NULL THEN '1000000' ELSE '1000000 1 1 1' END
+ ELSE CASE WHEN idx IS NULL THEN '10' ELSE '10 100 100 100' END END`, `UPDATE sqlite_stat1 SET stat=CASE
+ WHEN tbl IN ('runs','issues') THEN CASE WHEN idx IS NULL THEN '1000000' ELSE '1000000 100 100 100' END
+ ELSE CASE WHEN idx IS NULL THEN '10' ELSE '10 100 100 100' END END`} {
+		_, err := s.writer.ExecContext(t.Context(), skew)
+		requireOK(t, err)
+		requireOK(t, s.readers.Close())
+		s.readers = pool(s.path, "ro", s.options, 8)
+		for _, q := range storeQueryPlans(repos) {
+			if !q.stable {
+				continue
+			}
+			skewed := boundQueryPlan(t, s, q.query, q.args)
+			t.Logf("%s with skewed statistics %d:\n%s", q.name, i+1, skewed)
+			if !slices.Equal(joinOrder(skewed), joinOrder(before[q.name])) {
+				t.Fatalf("%s plan moved with skewed statistics %d:\n%s\nto\n%s", q.name, i+1, before[q.name], skewed)
+			}
 		}
 	}
 }
@@ -243,7 +276,9 @@ func TestStatsClaimRunEndsReadsOnlyTheClaimWindow(t *testing.T) {
 	s, repos := planStatisticsFixture(t, runs)
 	now := s.options.Clock().UTC()
 	start := now.Add(-24 * time.Hour)
-	chosen := repos[:2]
+	// A third of the repositories: a read that follows their history costs
+	// several times the bound with and without statistics.
+	chosen := repos[:16]
 	members := claimMembers(chosen...)
 	// Completions half a second before the window and exactly at its start
 	// sit next to the index bound; only the second belongs to the window.
@@ -251,9 +286,10 @@ func TestStatsClaimRunEndsReadsOnlyTheClaimWindow(t *testing.T) {
 		start.Add(-500*time.Millisecond).Format(time.RFC3339Nano), start.Format(time.RFC3339Nano))
 	requireOK(t, err)
 	want := claimRunIDs(t, s, statsClaimReference, encode(chosen), start.Format(time.RFC3339Nano))
-	if !slices.Contains(want, "plan-50") || slices.Contains(want, "plan-49") || len(want) < 20 || len(want) > 40 {
+	if !slices.Contains(want, "plan-50") || slices.Contains(want, "plan-49") || len(want) < 200 || len(want) > 260 {
 		t.Fatal("fixture window", len(want), want)
 	}
+	const bound = 80000
 	for _, analyzed := range []bool{false, true} {
 		if analyzed {
 			analyzeStore(t, s)
@@ -265,9 +301,13 @@ func TestStatsClaimRunEndsReadsOnlyTheClaimWindow(t *testing.T) {
 		// The window holds 720 completions across all 49 repositories; the
 		// read must not grow with the 100k-run history.
 		returned, examined, steps := holdSQLWork(t, s, statsClaimRunEndsQuery, args)
-		t.Logf("analyzed=%t returned=%d full-scan steps=%d VM steps=%d", analyzed, returned, examined, steps)
-		if returned != len(want) || examined != 0 || steps > 40000 {
+		_, _, history := holdSQLWork(t, s, statsClaimReference, []any{encode(chosen), start.Format(time.RFC3339Nano)})
+		t.Logf("analyzed=%t returned=%d full-scan steps=%d VM steps=%d bound=%d history read=%d", analyzed, returned, examined, steps, bound, history)
+		if returned != len(want) || examined != 0 || steps > bound {
 			t.Fatalf("analyzed=%t claim read returned=%d full-scan steps=%d VM steps=%d", analyzed, returned, examined, steps)
+		}
+		if history < 3*bound {
+			t.Fatalf("analyzed=%t the history read costs %d VM steps, under 3x the %d bound", analyzed, history, bound)
 		}
 		requireClaimReadTime(t, func() {
 			tx, err := s.readers.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})

@@ -136,8 +136,14 @@ func (s *Store) AuthenticateCertificate(ctx context.Context, protocol int, spki 
 	var scope string
 	err := s.authReaders.QueryRowContext(ctx, `SELECT k.fingerprint,k.identity,k.admin,k.scope,k.kind,k.park_on_push FROM pins p JOIN keys k ON
 k.fingerprint=p.fingerprint WHERE p.spki=? AND k.revoked=0 AND (k.expires_at IS NULL OR k.expires_at>?)`, spki, s.options.Clock().UTC().Format(timestampFormat)).Scan(&k.Fingerprint, &k.Identity, &k.Admin, &scope, &k.Kind, &k.ParkOnPush)
-	if err != nil || json.Unmarshal([]byte(scope), &k.Scope) != nil || !validKey(k) {
+	if err != nil {
 		return actor.Actor{}, refuse(forbidden, err)
+	}
+	if err := json.Unmarshal([]byte(scope), &k.Scope); err != nil {
+		return actor.Actor{}, undecodable(keyRecord, err)
+	}
+	if !validKey(k) {
+		return actor.Actor{}, refuse(forbidden, nil)
 	}
 	return actor.Actor{
 		Kind:        k.Kind,

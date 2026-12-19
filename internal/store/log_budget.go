@@ -55,7 +55,7 @@ func (s *Store) BeginArchiveTrim(ctx context.Context, id string) (*logcontract.A
 			return err
 		}
 		if err := json.Unmarshal([]byte(handoff), &proof); err != nil || proof == nil || !validArchiveProof(*proof) {
-			return refuse(invalid, err)
+			return undecodable(archiveRecord, err)
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE runs SET archive_trimmed=1 WHERE id=?`, id); err != nil {
 			return databaseError(err)

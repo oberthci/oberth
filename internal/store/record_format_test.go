@@ -43,7 +43,7 @@ func TestOldFormatRecordsNameTheirKind(t *testing.T) {
 			_, err := s.AssistCycle(t.Context(), q)
 			return err
 		}},
-		{auditRecord, []string{`DROP TRIGGER audit_immutable`, `UPDATE audit SET created_at='16 Nov 2026' WHERE id=1`}, func(t *testing.T, s *Store) error {
+		{auditRecord, []string{`DROP TRIGGER audit_immutable`, `UPDATE audit SET details='{"sources":[{"export":{}}]}' WHERE id=1`}, func(t *testing.T, s *Store) error {
 			_, _, err := s.Audit(t.Context(), 0, 100)
 			return err
 		}},

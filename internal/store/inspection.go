@@ -33,18 +33,8 @@ func verifyOpenDatabase(ctx context.Context, db *sql.DB, options stateport.Optio
 	if _, err := databaseSize(ctx, tx, limit); err != nil {
 		return report, err
 	}
-	var integrity string
-	if err := tx.QueryRowContext(ctx, `PRAGMA integrity_check`).Scan(&integrity); err != nil || integrity != "ok" {
-		return report, refuse(corrupt, err)
-	}
-	rows, err := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
-	if err != nil {
-		return report, refuse(corrupt, err)
-	}
-	found := rows.Next()
-	err = errors.Join(rows.Err(), rows.Close())
-	if err != nil || found {
-		return report, refuse(corrupt, err)
+	if err := checkIntegrity(ctx, tx); err != nil {
+		return report, err
 	}
 	head, err := verifySnapshotAudit(ctx, tx, options)
 	if err != nil {
@@ -55,6 +45,31 @@ func verifyOpenDatabase(ctx context.Context, db *sql.DB, options stateport.Optio
 		return report, err
 	}
 	return stateport.BackupReport{Essential: essential, Schema: options.Schema, AuditHead: head, Integrity: true, ForeignKeys: true}, ctx.Err()
+}
+
+// checkIntegrity runs SQLite's integrity and foreign-key checks. A check that
+// cannot run keeps its database answer; damage SQLite reports while reading
+// is still an integrity answer.
+func checkIntegrity(ctx context.Context, tx *sql.Tx) error {
+	var integrity string
+	if err := tx.QueryRowContext(ctx, `PRAGMA integrity_check`).Scan(&integrity); err != nil {
+		return databaseError(err)
+	}
+	if integrity != "ok" {
+		return refuse(corrupt, nil)
+	}
+	rows, err := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		return databaseError(err)
+	}
+	found := rows.Next()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return databaseError(err)
+	}
+	if found {
+		return refuse(corrupt, nil)
+	}
+	return nil
 }
 
 func checkSchema(ctx context.Context, db *sql.DB, number int) error {

@@ -200,8 +200,11 @@ func (s *Store) ReceiveClaims(ctx context.Context, id string) ([]string, error) 
 	return binding.ClaimLines, nil
 }
 
+// Claims lead, as in leaseHistoryFrom.
+const branchClaimsQuery = `SELECT i.id FROM issue_leases l CROSS JOIN issues i ON i.id=l.issue_id WHERE l.released=0 AND i.repo=? AND json_extract(i.value,'$.branch')=?`
+
 func (s *Store) releaseBranchClaims(ctx context.Context, tx *sql.Tx, r model.CIRequest) error {
-	rows, err := tx.QueryContext(ctx, `SELECT i.id FROM issues i JOIN issue_leases l ON l.issue_id=i.id WHERE i.repo=? AND json_extract(i.value,'$.branch')=? AND l.released=0`, r.Repo, r.Ref)
+	rows, err := tx.QueryContext(ctx, branchClaimsQuery, r.Repo, r.Ref)
 	if err != nil {
 		return databaseError(err)
 	}
