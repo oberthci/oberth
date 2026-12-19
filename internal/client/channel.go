@@ -186,8 +186,10 @@ func channelFact(e model.AgentEvent) channelNotice {
 	return channelNotice{Content: content, Meta: meta}
 }
 
-// Only fixed words and bounded identifier characters enter a push. In particular,
-// Authored summaries, commands and step names never enter notification text.
+// Only fixed words, numbers, RFC 3339 times and bounded identifier characters
+// enter a push: run and promotion IDs pass channelID, and step, repo and ref pass
+// model.CIFactIdentifier or stay empty. Authored summaries, commands and free
+// text never enter a push.
 func channelContent(e model.AgentEvent) string {
 	if e.ID < 0 || e.ID == 0 && e.Kind != "run.held" {
 		return ""
