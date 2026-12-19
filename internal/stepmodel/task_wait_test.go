@@ -35,8 +35,11 @@ func TestHeldTaskContinuationHasOneBuilder(t *testing.T) {
 	build := regexp.MustCompile(`"after_task"\s*:|\["after_task"\]\s*=[^=]|AfterTask:\s`)
 	var copies []string
 	err := filepath.WalkDir("../..", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || !productionSource(path, d) {
+		if err != nil {
 			return err
+		}
+		if skip := skippedFolder(path, d); skip != nil || !productionSource(path, d) {
+			return skip
 		}
 		data, err := os.ReadFile(path)
 		if err == nil && build.Match(data) {
@@ -49,8 +52,17 @@ func TestHeldTaskContinuationHasOneBuilder(t *testing.T) {
 	}
 }
 
+// skippedFolder leaves out dot folders (nested worktrees, caches) and testdata,
+// as the repository's other source walks do.
+func skippedFolder(path string, d fs.DirEntry) error {
+	if d.IsDir() && path != "../.." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata") {
+		return filepath.SkipDir
+	}
+	return nil
+}
+
 // productionSource selects non-test Go files other than the builder itself.
 func productionSource(path string, d fs.DirEntry) bool {
 	return !d.IsDir() && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") &&
-		!strings.Contains(filepath.ToSlash(path), "/testdata/") && filepath.ToSlash(path) != "../../internal/stepmodel/next.go"
+		filepath.ToSlash(path) != "../../internal/stepmodel/next.go"
 }
