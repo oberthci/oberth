@@ -3,10 +3,12 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const app=await readFile(new URL('../../internal/api/ui/app.js',import.meta.url),'utf8');
+const pageRead=await readFile(new URL('../../internal/api/ui/page-read.js',import.meta.url),'utf8');
 function context() {
- const box={AbortController,document:{hidden:false,addEventListener(){},querySelectorAll(){return [];}},performance:{now:()=>40000},server:{dataset:{}},connection:{failures:0,since:0},unreachableAfter:30000,topbar:{hidden:false},paintServer(){},reconnecting(){},readStatus(){box.statusReads++;box.reached(true);},statusReads:0,trouble:()=>true};
+ const box={AbortController,AbortSignal,location:{search:""},document:{hidden:false,addEventListener(){},querySelectorAll(){return [];}},performance:{now:()=>40000},server:{dataset:{}},connection:{failures:0,since:0},unreachableAfter:30000,topbar:{hidden:false},paintServer(){},reconnecting(){},readStatus(){box.statusReads++;box.reached(true);},statusReads:0,trouble:()=>true};
  vm.createContext(box);
- vm.runInContext(app.slice(app.indexOf('function refresh('),app.indexOf('function chooseStep(')),box);
+ vm.runInContext(pageRead,box);
+ vm.runInContext(app.slice(app.indexOf('function updateReloadLinks('),app.indexOf('function waitRetry(')),box);
  vm.runInContext(app.slice(app.indexOf('function reached('),app.indexOf('// One Reconnecting notice')),box);
  box.fitTabs=()=>{};box.main={};return box;
 }

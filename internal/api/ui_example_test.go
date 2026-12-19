@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -52,6 +53,9 @@ func TestUIExampleServer(t *testing.T) {
 	if os.Getenv("OBERTH_UI_LOG_PANE_LIVE") != "" {
 		handler = liveLogPaneExample(t)
 	}
+	if os.Getenv("OBERTH_UI_INITIAL_READ") != "" {
+		handler = delayInitialRead(handler)
+	}
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -60,6 +64,25 @@ func TestUIExampleServer(t *testing.T) {
 	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		t.Fatal(err)
 	}
+}
+
+// A fixture can deliver the headers and leave the first response body pending
+// until the browser cancels it. Requests after a reload use the real handler.
+func delayInitialRead(next http.Handler) http.Handler {
+	var reads sync.Map
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := r.Header.Get("X-Example-Initial-Read")
+		if name != "" {
+			if _, seen := reads.LoadOrStore(name, true); !seen {
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("X-Example-Delayed", "true")
+				_ = http.NewResponseController(w).Flush()
+				<-r.Context().Done()
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func uiExample(t *testing.T) *fixture {
