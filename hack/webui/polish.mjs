@@ -22,10 +22,17 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
  fixture.milestones.find(m=>m.id===105).title='A very long milestone title that must give the progress columns their fixed space';
  fixture.milestones=fixture.milestones.filter(m=>m.state==='open');
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`
-  // Mixed one- to four-digit totals keep the count column's room and alignment under test.
+  // Vary the view totals so short and long fractions must align their bars.
   const wideFetch=fetch;window.fetch=async(path,options)=>{
    const response=await wideFetch(path,options);if(new URL(path,location.href).pathname!=='/api/issues')return response;
-   const page=await response.json();page.workspace.milestones.forEach((m,i)=>Object.assign(m.counts,{open:[27,5,4,29,29][i],closed:i===4?2017:0}));
+   const page=await response.json();
+   page.workspace.milestones.forEach(({counts},i)=>{
+    const open=[27,5,4,29,29][i];
+    counts.backlog+=open-counts.open;
+    counts.views.backlog=counts.backlog;
+    counts.open=open;
+    if(i===4)counts.closed=counts.views.closed=2017;
+   });
    return new Response(JSON.stringify(page));
   };`}),results=[];
  try {
