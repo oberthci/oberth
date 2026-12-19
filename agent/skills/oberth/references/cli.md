@@ -33,8 +33,8 @@ Never print secrets, credential files or the environment during assistance; acce
 Resume saved command:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
 Repeat: read a fresh hold list for pod_uid/hold_generation.
-Failure reholds the same run and Pod.
-Git writes are refused. Status, diff, log and show are allowed.
+Failure reholds the run and Pod.
+Holds deny or undo Git writes. Status, diff, log and show are allowed.
 Never commit or push between live fixes.
 Capture/resume stop held-container processes, including exec, restore the delivered
 git index and remove stale .git/index.lock. Other .git changes refuse resume.

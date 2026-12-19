@@ -5,46 +5,110 @@ import (
 	"strings"
 )
 
-// Inspect Git argv directly. The patch inventory still checks metadata changes
-// made by programs whose behavior cannot be determined from their argv.
+// Recognize explicit Git writes early. The hold owner protects the metadata
+// independently of how the inspection is invoked.
 func allowsHoldGit(argv []string) bool {
-	if filepath.Base(argv[0]) != "git" {
+	for len(argv) > 0 && filepath.Base(argv[0]) == "env" {
+		argv = holdEnvCommand(argv[1:])
+	}
+	if len(argv) == 0 {
 		return true
 	}
-	for args := argv[1:]; len(args) > 0; args = args[1:] {
+	name := filepath.Base(argv[0])
+	if name == "git" {
+		return allowsHoldGitCommand(holdGitCommand(argv[1:]))
+	}
+	if command, ok := strings.CutPrefix(name, "git-"); ok {
+		return allowsHoldGitCommand(append([]string{command}, argv[1:]...))
+	}
+	return true
+}
+
+func holdEnvCommand(args []string) []string {
+	for len(args) > 0 {
 		option, _, joined := strings.Cut(args[0], "=")
 		switch option {
-		case "--version", "-v", "--help", "-h":
-			return true
-		case "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env":
+		case "--":
+			// Options end here, followed by any assignments and the command.
+			args = args[1:]
+			for len(args) > 0 && strings.Contains(args[0], "=") {
+				args = args[1:]
+			}
+			return args
+		case "-", "-i", "--ignore-environment":
+		case "-u", "--unset", "-C", "--chdir":
+			if !joined && len(args) > 1 {
+				args = args[1:]
+			}
+		default:
+			if strings.HasPrefix(option, "-") {
+				return nil
+			}
+			if !joined {
+				return args
+			}
+		}
+		args = args[1:]
+	}
+	return nil
+}
+
+func holdGitCommand(args []string) []string {
+	for len(args) > 0 {
+		option, _, joined := strings.Cut(args[0], "=")
+		switch option {
+		case "--version", "-v", "--help", "-h", "--html-path", "--man-path", "--info-path":
+			return nil
+		case "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source":
 			if !joined && len(args) > 1 {
 				args = args[1:]
 			}
 		case "--exec-path":
 			if !joined {
-				return true
+				return nil
 			}
-		case "--html-path", "--man-path", "--info-path":
-			return true
 		case "--no-pager", "-P", "--paginate", "-p", "--no-optional-locks", "--no-replace-objects",
 			"--no-lazy-fetch", "--no-advice", "--bare", "--literal-pathspecs", "--glob-pathspecs",
 			"--noglob-pathspecs", "--icase-pathspecs":
 		default:
-			return allowsHoldGitCommand(args)
+			return args
 		}
+		args = args[1:]
 	}
-	return true
+	return nil
 }
 
 func allowsHoldGitCommand(args []string) bool {
+	if len(args) == 0 {
+		return true
+	}
 	switch args[0] {
-	case "status", "diff", "log", "show", "grep", "blame", "describe", "cat-file",
+	case "diff", "log", "show", "diff-files", "diff-index", "diff-tree":
+		return !holdGitOption(args[1:], "--output")
+	case "status", "grep", "blame", "describe", "cat-file",
 		"rev-parse", "rev-list", "ls-files", "ls-tree", "show-ref", "for-each-ref",
-		"merge-base", "diff-files", "diff-index", "diff-tree", "name-rev", "shortlog",
+		"merge-base", "name-rev", "shortlog",
 		"check-ignore", "check-attr", "help", "version":
 		return true
+	case "hash-object":
+		return !holdGitOption(args[1:], "-w")
+	case "branch":
+		return len(args) == 1 || len(args) == 2 && args[1] == "--show-current"
 	case "apply":
 		return allowsHoldGitApply(args[1:])
+	}
+	return false
+}
+
+func holdGitOption(args []string, name string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		option, _, _ := strings.Cut(arg, "=")
+		if option == name || len(option) > 2 && strings.HasPrefix(option, "--") && strings.HasPrefix(name, option) {
+			return true
+		}
 	}
 	return false
 }

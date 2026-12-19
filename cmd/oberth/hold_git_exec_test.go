@@ -18,21 +18,30 @@ import (
 
 func TestProductionHoldGitExec(t *testing.T) {
 	for _, tc := range []struct {
-		name, argv string
-		refused    bool
+		name, argv, output string
+		refused            bool
 	}{
-		{"commit", `["git","commit","-am","repair"]`, true},
-		{"update-ref", `["git","update-ref","refs/heads/repair","HEAD"]`, true},
-		{"hash-object", `["git","hash-object","-w","file.txt"]`, true},
-		{"diff", `["git","diff","--","file.txt"]`, false},
+		{"commit", `["git","commit","-am","repair"]`, "", true},
+		{"update-ref", `["git","update-ref","refs/heads/repair","HEAD"]`, "", true},
+		{"hash-object", `["git","hash-object","-w","file.txt"]`, "", true},
+		{"git-ref-helper", `["git-update-ref","refs/heads/repair","HEAD"]`, "", true},
+		{"env-hash", `["env","GIT_OPTIONAL_LOCKS=0","git","hash-object","-w","file.txt"]`, "", true},
+		{"log-output", `["git","log","--output=report.txt"]`, "", true},
+		{"diff", `["git","diff","--","file.txt"]`, "+reviewed repair", false},
+		{"attr-status", `["git","--attr-source=HEAD","status","--short"]`, "file.txt", false},
+		{"attr-diff", `["git","--attr-source=HEAD","diff"]`, "+reviewed repair", false},
+		{"attr-log", `["git","--attr-source=HEAD","log","-1","--format=%s"]`, "initial", false},
+		{"attr-show", `["git","--attr-source=HEAD","show","--stat"]`, "file.txt", false},
+		{"hash-read", `["git","hash-object","file.txt"]`, "86e38632db46407b8ff54358d2fb44c114527871", false},
+		{"branch-query", `["git","branch","--show-current"]`, "main", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			checkProductionHoldGitExec(t, tc.argv, tc.refused)
+			checkProductionHoldGitExec(t, tc.argv, tc.output, tc.refused)
 		})
 	}
 }
 
-func checkProductionHoldGitExec(t *testing.T, argv string, refused bool) {
+func checkProductionHoldGitExec(t *testing.T, argv, output string, refused bool) {
 	t.Helper()
 	f, helper := productionHoldChain(t, false, "inline")
 	installHoldGitRepository(t, helper)
@@ -53,8 +62,8 @@ func checkProductionHoldGitExec(t *testing.T, argv string, refused bool) {
 		}
 	} else {
 		var result apicontract.ExecResult
-		if err := json.Unmarshal(raw, &result); err != nil || result.ExitCode != 0 || !strings.Contains(result.Stdout, "+reviewed repair") {
-			t.Fatal("Git diff lost its exec result", string(raw), err)
+		if err := json.Unmarshal(raw, &result); err != nil || result.ExitCode != 0 || !strings.Contains(result.Stdout, output) {
+			t.Fatal("Git read lost its exec result", string(raw), err)
 		}
 	}
 	if helper.execs != wantExecs || f.readPatch(t, h.Step) != before {

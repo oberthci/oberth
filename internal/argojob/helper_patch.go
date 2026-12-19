@@ -132,6 +132,10 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 		_ = stream.send(frame)
 		return
 	}
+	if o.gitInspectionActive() {
+		_ = stream.send(inspectionGitRefusal(r, gitInspectionBusy))
+		return
+	}
 	if r.Op == "unseal" || r.Op == "revert" {
 		_ = stream.send(o.unsealRequest(ctx, r))
 		return

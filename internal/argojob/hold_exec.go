@@ -106,7 +106,7 @@ func (e *Executor) HoldExec(ctx context.Context, r HoldExecRequest) (ExecResult,
 		return ExecResult{}, err
 	}
 	if !allowsHoldGit(r.Command) {
-		return ExecResult{}, publicerr.New(publicerr.InvalidTransition, "Git writes are disabled in holds", "Edit files here and commit outside the hold.", nil)
+		return ExecResult{}, publicerr.New(publicerr.InvalidTransition, gitWriteReason, gitWriteRemedy, nil)
 	}
 	if err := e.checkHoldExecInput(ctx, r); err != nil {
 		return ExecResult{}, err
@@ -161,9 +161,13 @@ func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, request Exec
 	if !ok || !completeHoldReply(f, h, command, err) {
 		return result, execUnknown(err)
 	}
-	if f.Type == "exit" && command[1] == "exec" || f.Type == "closed" && command[1] == "release" {
+	return holdExecResult(result, f, command[1], err)
+}
+
+func holdExecResult(result ExecResult, f holdFrame, op string, err error) (ExecResult, error) {
+	if f.Type == "exit" && op == "exec" || f.Type == "closed" && op == "release" {
 		result.ExitCode = holdFrameCode(f)
-		if command[1] == "exec" {
+		if op == "exec" {
 			result.Remedy = execOutputRemedy(result)
 		}
 		return result, nil
@@ -175,6 +179,11 @@ func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, request Exec
 	if f.Type == "start_failed" {
 		result.ExitCode = holdFrameCode(f)
 		return result, execFailure(result, publicerr.InvalidInput, err)
+	}
+	if f.Type == "refused" && op == "exec" {
+		if refusal := inspectionGitError(f.Refusal); refusal != nil {
+			return result, refusal
+		}
 	}
 	return result, notHeld(err)
 }

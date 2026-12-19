@@ -22,10 +22,10 @@ Exec may fix eligible held branch runs under current authority and secret-route 
 Reuse the assisted push consent for exec and resume in this run:
 Read step/argv/timeout; mv a sibling temporary file over read-only source.
 Never change mount permissions. Generators: cat f > f.tmp && mv f.tmp f.
-Git status, diff, log and show are allowed. Git writes are refused.
+Git status, diff, log and show are allowed. Holds deny or undo Git writes.
 Commit outside the hold.
 `oberth run hold exec 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
-MCP string input: 65536 bytes/60s.
+MCP stdin: 65536 bytes/60s.
 Step identity/mounts; not secret-free. Read inspection exit_code:
 zero never resumes original command or proves a fix. Lost replies/exits unknown.
 Never replay an exec if uncertain. Resolve uncertain resume by exact generation/operation receipt.

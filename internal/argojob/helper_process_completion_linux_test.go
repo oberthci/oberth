@@ -24,15 +24,29 @@ func TestHoldExecCompletionProcess(t *testing.T) {
 	}
 	for _, detached := range []bool{false, true} {
 		t.Run(strconv.FormatBool(detached), func(t *testing.T) {
-			checkHoldExecCompletion(t, detached)
+			checkHoldExecCompletion(t, detached, false)
 		})
 	}
+	t.Run("source inspection", func(t *testing.T) {
+		checkHoldExecCompletion(t, true, true)
+	})
 }
 
-func checkHoldExecCompletion(t *testing.T, detached bool) {
+func checkHoldExecCompletion(t *testing.T, detached, source bool) {
 	t.Helper()
-	o, path, _ := testHoldOwner(t)
-	o.runtime.quiesce = quiesceHoldProcesses
+	r, _ := testHoldRuntime(t)
+	r.quiesce = quiesceHoldProcesses
+	if source {
+		r.quiesceInspect, r.sourceRoot = quiesceHoldInspection, t.TempDir()
+		env := r.env
+		r.env = func(key string) string {
+			if key == "OBERTH_HOLD_SOURCE" {
+				return "1"
+			}
+			return env(key)
+		}
+	}
+	_, path := startTestHoldOwner(t, r)
 	command := "exit 0"
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	if detached {
@@ -44,9 +58,11 @@ func checkHoldExecCompletion(t *testing.T, detached bool) {
 	if frame := finalHold(t, next); frame.Type != "exit" || frame.Code != 0 {
 		t.Fatal("exec did not finish", frame)
 	}
-	_, next = sendHold(t, path, fixRequest(1, "resume"))
-	if frame := finalHold(t, next); frame.Type != "rerunning" {
-		t.Fatal("completed exec blocked resume", frame)
+	if !source {
+		_, next = sendHold(t, path, fixRequest(1, "resume"))
+		if frame := finalHold(t, next); frame.Type != "rerunning" {
+			t.Fatal("completed exec blocked resume", frame)
+		}
 	}
 	if detached {
 		body, err := os.ReadFile(pidFile)

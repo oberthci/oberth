@@ -11,6 +11,35 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 )
 
+func (o *holdOwner) admitRerun(ctx context.Context, r holdRequest) holdFrame {
+	if o.sourceUnsealed() {
+		return holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Refusal: "hold_source_unsealed", Reason: "source capture required"}
+	}
+	o.rerunRefusal = nil
+	o.pendingRerun = &r
+	defer func() { o.pendingRerun = nil }()
+	o.publishStatusLocked(true)
+	wasClosing := o.closing
+	o.stopLocked()
+	if refusal := o.checkRerun(ctx); refusal != nil {
+		if wasClosing {
+			refusal.Remedy = model.HoldAbandonRemedy
+		} else {
+			o.closing = false
+			o.stopped = make(chan struct{})
+		}
+		refusal.Generation, refusal.OperationID = r.Generation, r.OperationID
+		o.rerunRefusal = refusal
+		return *refusal
+	}
+	o.rerunRefusal = nil
+	o.waitLocked(false)
+	o.acceptCapture()
+	o.rerun = &r
+	o.dispatch <- r
+	return holdFrame{Type: "rerunning", Generation: r.Generation, OperationID: r.OperationID}
+}
+
 func (o *holdOwner) replyLocked(r holdRequest) holdFrame {
 	f := holdFrame{Generation: o.generation, OperationID: r.OperationID}
 	switch {
@@ -175,6 +204,7 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 		return true
 	}
 	o.generation++
+	o.gitRestoreFailed = false
 	saveTerminalResult(o.runtime.root, o.terminalResultLocked())
 	o.publishStatusLocked(true)
 	o.captureEntry(ctx)

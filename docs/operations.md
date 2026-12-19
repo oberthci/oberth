@@ -36,7 +36,7 @@ Passing and publication are separate; check publication if a tag has not reached
 Local fixes: push `-o oberth.resume=1`; receipts explain full-run fallback. [Retry](agents.md).
 Rerun: `oberth run rerun <run>`. `--timeout-s` spans 600s waits plus 30s for summary; MCP calls
 again. Timeout leaves work running (exit 0); failure/refusal/unavailability: 1. Caller interruption
-wins. Review and save the patch before the printed resume. Held exec refuses direct Git writes.
+wins. Save and review the patch before resuming. Held exec refuses or undoes Git metadata writes.
 Repeat using the hold list. Never commit or push between live fixes. Commit outside the hold.
 ```sh
 oberth run wait <run> --until held
