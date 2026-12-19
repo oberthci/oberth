@@ -90,6 +90,22 @@ func TestQueryErrorsAnswerUnavailableAndDamageStaysIntegrity(t *testing.T) {
 	})
 }
 
+func TestForeignKeyCheckQueryFailureIsUnavailable(t *testing.T) {
+	s := testStore(t)
+	// A non-unique parent key lets integrity_check pass but prevents
+	// foreign_key_check from running, even on an empty child table.
+	execute(t, s.writer, `CREATE TABLE bad_reference(id INTEGER REFERENCES issues(upstream))`)
+	tx, err := s.readers.BeginTx(t.Context(), nil)
+	requireOK(t, err)
+	defer func() { requireOK(t, tx.Rollback()) }()
+	var result string
+	requireOK(t, tx.QueryRowContext(t.Context(), `PRAGMA integrity_check`).Scan(&result))
+	if result != "ok" {
+		t.Fatal(result)
+	}
+	requireUnavailableAnswer(t, "foreign key query", checkIntegrity(t.Context(), tx))
+}
+
 func TestMissingAuditHeadIsDamage(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)

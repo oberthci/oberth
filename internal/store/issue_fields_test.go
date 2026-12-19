@@ -11,9 +11,12 @@ func TestRequiredIssueFieldsNameTheirRecord(t *testing.T) {
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
 	t.Run("run issues", func(t *testing.T) {
 		s := testStore(t)
-		seedViewFixture(t, s, viewClaimFixture{claim: "never"}, s.options.Clock().UTC())
-		execute(t, s.writer, `UPDATE issues SET value=json_set(value,'$.title',null,'$.branch','fix/1')`)
-		_, err := s.RunIssues(t.Context(), scope, stateport.IssueBranch{Ref: "fix/1"})
+		var run stateport.Run
+		run.Repo = atomicRepository(t, s).Canonical
+		run.Ref = "refs/heads/fix/1"
+		mutateRunListLink(t, s, run, 1)
+		execute(t, s.writer, `UPDATE issues SET value=json_remove(value,'$.title') WHERE id=100001`)
+		_, err := s.RunIssues(t.Context(), scope, stateport.IssueBranch{Repo: run.Repo, Ref: run.Ref})
 		requireRecordFormat(t, err, issueRecord)
 	})
 	for _, path := range []string{"$.title", "$.state"} {

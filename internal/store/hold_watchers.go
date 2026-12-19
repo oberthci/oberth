@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -23,8 +22,8 @@ func (s *Store) ActiveHoldObservations(ctx context.Context, now time.Time) ([]st
 		if err = rows.Scan(&raw); err != nil {
 			return nil, databaseError(err)
 		}
-		if err = json.Unmarshal([]byte(raw), &v); err != nil {
-			return nil, undecodable(observationRecord, err)
+		if err = decodeObservation(raw, &v); err != nil {
+			return nil, err
 		}
 		out = append(out, v)
 	}
