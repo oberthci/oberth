@@ -23,7 +23,18 @@ func ObserveHoldRecord(record *model.HoldRecord, a HoldAudit, at time.Time, acto
 	if a.Cycle == nil {
 		return
 	}
+	observeHoldAction(record, a, at, actor)
+}
+
+func observeHoldAction(record *model.HoldRecord, a HoldAudit, at time.Time, actor string) {
 	switch a.Cycle.Operation {
+	case "claim":
+		if record.ClaimedBy == "" {
+			record.ClaimedBy = actor
+			if a.Participant != nil && a.Participant.Label != "" {
+				record.ClaimedBy = a.Participant.Label
+			}
+		}
 	case "exec":
 		record.ExecCount++
 	case "resume":

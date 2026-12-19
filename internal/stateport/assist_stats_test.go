@@ -54,3 +54,44 @@ func aggregateStats(t *testing.T, runs []AssistStatsRun) (model.AssistStatsCount
 	}
 	return a.Result()
 }
+
+func TestAssistStatsExcludeRecoveredStepsFromFailures(t *testing.T) {
+	f := AssistStatsRun{
+		Run: Run{
+			RunSummary: stepmodel.RunSummary{ID: "repair", Repo: "origin/team/widget", Status: stepmodel.RunRunning,
+				Failure: &stepmodel.FailureRecord{Step: "recovered"},
+				Steps: []stepmodel.RunStep{
+					{Path: "recovered", Status: stepmodel.StepPassed},
+					{Path: "recurred", Status: stepmodel.StepFailed},
+					{Path: "released", Status: stepmodel.StepFailed},
+					{Path: "sibling", Status: stepmodel.StepRunning},
+				}},
+			Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}},
+		},
+		Nodes: []Node{{Path: "recovered", Status: stepmodel.StepFailed}},
+		Cycles: []model.AssistCycle{
+			{Step: "recovered", Sequence: 1, Outcome: "failed"},
+			{Step: "recovered", Sequence: 2, Outcome: "passed"},
+			{Step: "recurred", Sequence: 3, Outcome: "passed"},
+			{Step: "recurred", Sequence: 4, Outcome: "failed"},
+			{Step: "released", Sequence: 5, Outcome: "abandoned"},
+		},
+	}
+	for i := range f.Cycles {
+		c := &f.Cycles[i]
+		c.NodeID, c.PodUID, c.NativeUID, c.Generation = c.Step, "pod-"+c.Step, "native", c.Sequence
+	}
+	c, repos := aggregateStats(t, []AssistStatsRun{f})
+	if c.FailedSteps != 2 || c.AssistedFailedRuns != 1 || c.FailedStepsWithoutRecordedHold != 0 || c.ReleasedHolds != 1 {
+		t.Fatalf("recovered step leaked into current failures or hold history was lost: %+v", c)
+	}
+	if len(repos) != 1 || !reflect.DeepEqual(repos[0].AssistStatsCounts, c) {
+		t.Fatalf("repository failure totals differ: %+v", repos)
+	}
+	f.Run.Steps = f.Run.Steps[:1]
+	f.Cycles = f.Cycles[:2]
+	c, _ = aggregateStats(t, []AssistStatsRun{f})
+	if c.FailedSteps != 0 || c.AssistedFailedRuns != 0 {
+		t.Fatalf("run with only a green resumed step still has failures: %+v", c)
+	}
+}

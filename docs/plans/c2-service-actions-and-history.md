@@ -311,7 +311,7 @@ restricts exec; undeclared flows grant no new audience and are not certified sec
 
 Run views read cycle metadata from C7: exact count, steps in first-cycle order,
 current digest-chain metadata and bounded sequence pages with actors and fixed
-causes. Each returned step has assist_count and assist_state from complete per-step facts,
+causes. Each returned step has assist_count, assist_state and assist_detail from complete facts,
 independent of the cycle-page cursor. Hold listings only read. The first successful held-step log read by an exec-authorized SSH-bound agent
 records pickup once, after the final authorization check. Pickup is best-effort: failures
 are logged without failing the read; attributed or closed cycles bypass the write gate. Exec and resume

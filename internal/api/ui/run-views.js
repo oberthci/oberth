@@ -107,7 +107,7 @@ async function runsScreen(view) {
   view.listItems = page?.runs || [];
   const labels = shortNames(repos.repositories.map(repo => repo.repo));
   replace(rows, !page ? [] : page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["Status", "Repository", "Branch", "Started", "Message"].map((word, index) => h("span", {class: index === 3 ? "when" : index === 4 ? "message" : null}, word))),
-   ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id, "aria-label": [run.status, run.repo, refName(run.ref), duration(run.started_at, run.finished_at), runMessage(run)].filter(Boolean).join(" · ")}, state(run.status, run.display_reason),
+   ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id, title: run.assist_detail || null, "aria-label": [run.status, run.repo, refName(run.ref), duration(run.started_at, run.finished_at), runMessage(run)].filter(Boolean).join(" · ")}, state(run.status, run.display_reason),
     h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo), h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), runMessageCell(run)))] : [empty([copy.filteredRuns[0]])]);
   replace(pages, page ? [pager(pagePosition(page, page.runs.length), page.next_after ? runViewURL(query, {view: current, after: page.next_after}) : null, page.next_cursor ? runViewURL(query, {view: current, before: page.next_cursor}) : null)] : []);
   const groups = current === "held" ? held.repositories : current === "failed" ? failures.repositories : current === "passed" ? today.repositories : all.repositories;
@@ -146,13 +146,14 @@ async function runsScreen(view) {
  };
 }
 function runFacts(run) {
- return h("div", {class: "run-facts"},
+ const live = run.status === "running", failed = live && run.failed > 0 ? ", " + run.failed + " failed" : "";
+ return h("div", {class: "run-facts" + (live ? " live-progress" : "")},
   h("span", {class: "run-commit"}, "commit ", h("b", {title: run.commit_sha}, run.commit_sha?.slice(0, 12) || "unknown")),
   h("span", {class: "run-duration"}, clock(run)),
   h("span", {class: "run-started"}, "started ", run.started_at ? time(run.started_at) : "not started"),
   h("span", {class: "run-trigger"}, runOrigin(run)),
   run.selected_file ? h("span", {class: "run-workflow", title: run.selected_file}, "Workflow: " + run.selected_file) : null,
-  h("span", {class: "run-progress"}, run.passed || 0, "/", run.steps_planned_exact ? run.step_count : ">=" + run.step_count, " steps passed"),
+  h("span", {class: "run-progress"}, run.passed || 0, "/", run.steps_planned_exact ? run.step_count : ">=" + run.step_count, " steps passed", failed),
   ...(run.issues || []).map(issue => h("a", {href: "/issues/" + issue.id, title: issue.title}, "#" + issue.id + " " + issueListTitle(issue))));
 }
 function runScreen(view, id) {

@@ -287,7 +287,7 @@ func (s *Service) boundViewWithHolds(ctx context.Context, a actor.Actor, r state
 	if err := s.publicCancellation(ctx, r, &v); err != nil {
 		return stepmodel.RunSummary{}, err
 	}
-	if err := s.assistSummary(ctx, r, &v); err != nil {
+	if err := s.assistSummary(ctx, r, &v, options.detail); err != nil {
 		return stepmodel.RunSummary{}, err
 	}
 	evidenceReason(&v, r.Origin)

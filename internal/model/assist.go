@@ -35,6 +35,7 @@ type AssistHistory struct {
 	Steps        []string
 	StepCounts   map[string]int64
 	StepOutcomes map[string]string
+	LatestCycles map[string]AssistCycle `json:"-"`
 	Cycles       []AssistCycle
 	Patch        AssistPatch
 }
@@ -43,6 +44,7 @@ func (v AssistHistory) Clone() AssistHistory {
 	v.Steps = slices.Clone(v.Steps)
 	v.StepCounts = maps.Clone(v.StepCounts)
 	v.StepOutcomes = maps.Clone(v.StepOutcomes)
+	v.LatestCycles = maps.Clone(v.LatestCycles)
 	v.Cycles = slices.Clone(v.Cycles)
 	for i := range v.Cycles {
 		v.Cycles[i].FinishedAt = copyPointer(v.Cycles[i].FinishedAt)

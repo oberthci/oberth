@@ -15,8 +15,8 @@
 .run-side .pages > :not(.position) { padding-inline: 4px; }
 .ltab.fail b { color: var(--failed); }
 @media (max-width: 899px) {
- /* The status and the 40-character reason keep their room whatever the font draws; the assist count stays in the title, the row name and the Run page. */
- .runs-workspace .message-assist { display: none; }
+ /* List rows reserve room for the reason and retain full assistance in the title. */
+ .runs-workspace .message-assist:not(.assist-detail) { display: none; }
 }
 @media (max-width: 679px) {
  .runs-workspace .runs, .runs-workspace .runs .row { font-size: var(--text-xs); }
@@ -50,6 +50,7 @@
 }
 
 .runs-workspace .held-message { contain: inline-size; }
+.runs-workspace .message:not(.held-message) > .assist-detail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .runs-workspace .held-message > * { flex: none; width: auto; min-width: 0; white-space: pre; overflow: visible; text-overflow: clip; }
 .runs-workspace .held-prefix-only > :not(.held-label) { display: none; }
 
@@ -72,6 +73,7 @@
 .run-actions button { height: 30px; font-size: var(--text-sm); padding: 0 11px; }
 .run-facts { display: flex; align-items: baseline; gap: 18px; margin-top: 8px; min-width: 0; color: var(--muted); font: 12px/20px var(--mono); white-space: nowrap; }
 .run-facts > * { flex: none; }
+.run-facts.live-progress :is(.run-commit, .run-workflow) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .run-facts b { font-weight: var(--weight-medium); color: var(--fg); }
 .run-facts .duration { font: inherit; color: var(--fg); }
 .run-facts > a { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
@@ -104,6 +106,7 @@
 .log-line .log-tools button:disabled, .step-more button:disabled { cursor: not-allowed; opacity: 1; }
 .step-reason { margin: 0 0 10px; padding: 7px 10px; border-left: 3px solid var(--failed); background: color-mix(in srgb, var(--failed) var(--reason-tint), transparent); overflow-wrap: anywhere; font: 12.5px/1.65 var(--mono); white-space: pre-wrap; }
 .step-reason.held { border-left-color: var(--running); background: color-mix(in srgb, var(--running) var(--reason-tint), transparent); }
+.step-reason.assist-outcome { border-left-color: var(--line); background: var(--panel2); }
 .step-reason .step-next { margin-top: 2px; color: var(--muted); }
 .run-workspace .terminal { display: grid; grid-template-columns: max-content minmax(0, 1fr); min-height: 0; max-height: 70vh; margin: 0; padding: 10px 0 14px; border: 0; border-radius: 0; box-shadow: none; overflow: auto; background: var(--tbg); color: var(--tfg); font: 12.5px/1.6 var(--mono); }
 .run-workspace .terminal[hidden] { display: none; }
@@ -117,7 +120,7 @@
 .raw-log { max-width: min(1000px, calc(100vw - 24px)); max-height: 85vh; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius-panel); }
 .raw-log pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1199px) {
- .run-facts .run-progress { display: none; }
+ .run-facts:not(.live-progress) .run-progress { display: none; }
  .run-workspace { grid-template-columns: minmax(max-content, 200px) minmax(0, 1fr); }
  .log-line { gap: var(--space-2); }
 }
@@ -136,7 +139,7 @@
  .run-workspace { grid-template-columns: minmax(0, 1fr); }
  .run-workspace .steps { position: static; }
  .run-facts { gap: 14px; }
- .run-facts .run-started, .run-facts .run-trigger, .run-facts .run-progress, .run-facts > a { display: none; }
+ .run-facts .run-started, .run-facts .run-trigger, .run-facts > a { display: none; }
  .run-identity { gap: var(--space-2); }
  .run-identity h1 { font-size: var(--text-base); }
  .run-identity .run-repo { max-width: 120px; }

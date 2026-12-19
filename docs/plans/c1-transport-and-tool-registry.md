@@ -334,12 +334,12 @@ Exact matching is defence in depth, not proof of secret absence.
 
 Run summaries expose exact assist_count, ordered assist_steps and digest/size/state
 metadata. Run get additionally pages attributed assist_cycles at 50 by default,
-maximum 200, using next_assist_after. The browser reuses its reason and detail
-areas for `assisted ×N · steps · actors` and per-cycle outcomes. Zero-cycle taint
-retains `assisted; not evidence`, never `×0`; no new status or run-row label.
-Run steps carry optional assist_count and assist_state from complete C7 cycle facts.
-The fixed-width wrench column between status and name shows grey `picked-up`, yellow `fixed`,
-or red `gave-up`; no assistance leaves it empty. The words also label the icon accessibly.
+maximum 200, using next_assist_after. Optional assist_detail describes the latest attributed
+release or completed resume. Zero-cycle taint retains `assisted; not evidence`, never `×0`.
+Run steps carry optional assist_count, assist_state and assist_detail from complete C7 cycle facts.
+The fixed-width wrench keeps the existing colors and exposes the outcome on hover and by name.
+The wrench stays empty without an assistance mark.
+The browser uses the existing message and step header and shows current failures beside passes.
 `TestUIStepAssistanceMarks` and the assisted-steps browser check guard all states and alignment.
 `TestAssistPatchTransportSurface`, `TestAssistDisplayCountStepsActors` and
 `TestAssistMessageBounds` guard the surface and complete bounded messages.

@@ -10,17 +10,16 @@ function shortNames(repos) {
   return [repo, cut(repo, depth)];
  }));
 }
-// The assist count is its own part so narrow screens can drop it (runs.css); the cell title, the row name
-// and the Run page keep it. Hiding it leaves the separators right: "prefix · reason" or "reason".
+// The assistance text has its own span. The cell title and row name keep the full message.
 function runMessageCell(run) {
  const prefix = runMessagePrefix(run), assist = runMessageAssist(run), reason = runMessageCause(run);
  if (run.held) return h("span", {class: "message held-message", title: runMessage(run)},
   h("span", {class: "held-label"}, "held for a fix"),
   h("span", {class: "message-reason"}, reason === "held for a fix" ? "" : reason.slice("held for a fix".length)),
-  prefix ? h("span", {class: "message-prefix", title: prefix}, " · " + prefix) : null, assist ? h("span", {class: "message-assist"}, " · " + assist) : null);
+  prefix ? h("span", {class: "message-prefix", title: prefix}, " · " + prefix) : null, assist ? h("span", {class: "message-assist" + (run.assist_detail ? " assist-detail" : "")}, " · " + assist) : null);
  return h("span", {class: "message", title: runMessage(run) || null},
   prefix ? h("span", {class: "message-prefix", title: prefix}, prefix) : null,
-  assist ? h("span", {class: "message-assist"}, prefix ? " · " + assist : assist + (reason ? " · " : "")) : null,
+  assist ? h("span", {class: "message-assist" + (run.assist_detail ? " assist-detail" : "")}, prefix ? " · " + assist : assist + (reason ? " · " : "")) : null,
   h("span", {class: "message-reason"}, (prefix && reason ? " · " : "") + reason));
 }
 // Keep row type uniform. Only a held message that exceeds its measured cell gives way.

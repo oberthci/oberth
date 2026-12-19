@@ -4,16 +4,17 @@ Source patches stale earlier main-source passes; not predictive.
 Empty/non-source edits add none; unresolved scopes stay conservative. Later checkouts get patches.
 Facts survive restarts; RF stays unproven.
 
-assist_count: attempted interventions, including no-exec resume and unknown dispatch; Execs share a
-generation cycle, not successful fixes. Competing resume adds zero. A refusal after acceptance
-counts zero when no rerun was dispatched: refused after accept, no dispatch. Unknown dispatch
-counts; read receipt. Show steps, actors, outcomes, causes. Assist opt-in with all
+assist_count: attempted interventions, including no-exec resume and unknown dispatch. Execs share a
+generation cycle. Competing resume adds zero. A refusal after acceptance counts zero when no
+rerun was dispatched: refused after accept, no dispatch.
+Read unknown dispatch receipts. Show steps, actors, outcomes, causes. Assist opt-in with all
 steps passing and no interventions stays ordinary evidence. Never rely on zero assist_count alone.
+Web messages distinguish release and resume outcomes. A recovered step drops from failed totals.
 Read run_get assistance_exclusion's frozen reason and step; promotion refusals identify both.
-Upgrades freeze known causes; missing facts show hold state unknown and (unknown) step. Native
-receipts decide outcomes; absent is unknown. Only recorded expiry proves hold expired, never
-finalization/reader time. Receipt errors add a hold-report warning in run_get detail; evidence
-settling and patch cleanup continue.
+Upgrades freeze causes; missing facts show hold state unknown and (unknown) step. Native receipts
+decide outcomes; only recorded expiry proves hold expired. Receipt errors add a hold-report
+warning in run_get detail;
+evidence settling and patch cleanup continue.
 
 Pending/running siblings allow resume once native receipts settle. Sibling activity pauses idle TTL,
 capped at four hours from first failure. Native deadlines keep counting and allow arming. Resume
