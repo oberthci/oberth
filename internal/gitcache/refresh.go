@@ -236,7 +236,8 @@ func (c *Cache) LookForMissing(ctx context.Context, repo string) ([]RefUpdate, e
 func (c *Cache) lookDue(ctx context.Context, p string) (bool, error) {
 	slot := c.repositoryGate(p + "/look")
 	if err := acquireContext(ctx, slot); err != nil {
-		return false, unavailable("forge", err)
+		// A local gate wait, like every lock wait: no forge work was started.
+		return false, err
 	}
 	defer func() { <-slot }()
 	last := readRefreshTime(filepath.Join(p, lookFile))

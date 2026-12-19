@@ -118,6 +118,8 @@ func (e *UnavailableError) Error() string {
 	if e.Op != "" {
 		text += fmt.Sprintf(" Operation: %q.", e.Op)
 	}
+	// Local Git text stays for the operator: no local Git command is given a
+	// remote URL (gitcache TestEveryURLArgumentIsAForgeCommand).
 	if e.Cause != nil {
 		return fmt.Sprintf("%s: %v", text, e.Cause)
 	}
