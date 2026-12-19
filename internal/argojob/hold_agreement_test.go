@@ -44,8 +44,10 @@ func checkHoldReadActionAgreement(t *testing.T, state, action string) {
 		f.request.Hold = h
 	}
 	accepted := false
+	// Reads offer a hold before a secret step; this caller may push to the ref.
+	f.request.SecretPush = func(context.Context) error { return nil }
 	if action == "exec" {
-		_, err = e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"true"}, BeforeExec: func(context.Context) error { accepted = true; return nil }})
+		_, err = e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"true"}, BeforeExec: func(context.Context) error { accepted = true; return nil }, SecretPush: f.request.SecretPush})
 	} else {
 		err = e.HoldResume(t.Context(), f.request)
 		accepted = f.writes > 0

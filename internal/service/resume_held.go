@@ -18,6 +18,29 @@ func holdCycleIntent(r stateport.Run, h model.LiveHold, op string) stateport.Hol
 func heldResumeRefusal(reason, remedy string) error {
 	return publicerr.New(publicerr.InvalidTransition, reason, remedy, nil)
 }
+
+// secretStepPush lets a hold repair reach a secret step only for an
+// identity that may push to the run's ref: a patch must not reach a secret
+// step its author could not reach by pushing a commit.
+func (s *Service) secretStepPush(a actor.Actor, r stateport.Run) func(context.Context) error {
+	return func(ctx context.Context) error {
+		_, _, _, err := s.refPush(ctx, a, r.Repo, r.Ref)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		switch publicerr.Classify(err).Code() {
+		case publicerr.Forbidden, publicerr.NotFound, publicerr.InvalidTransition:
+		default:
+			return err // An unavailable check is no refusal and keeps its own words.
+		}
+		problem := publicerr.New(publicerr.InvalidTransition, model.HoldSecretStepReason, remedySecretStepPush, err)
+		problem.Detail = "A secret step runs after this one, and this identity may not push to " + r.Ref + "."
+		return problem
+	}
+}
+
+const remedySecretStepPush = "Ask an identity that may push to this ref to repair the hold, or release it."
+
 func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run, q apicontract.RunResumeArgs) (out apicontract.ResumeResult, resultErr error) {
 	refusal := stateport.HoldRefusal{RunID: r.ID}
 	defer func() {
@@ -56,7 +79,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	}
 	attempt := heldResumeAttempt{service: s, actor: a.Identity, caller: a, intent: heldResumeIntent(r, h, q.Note)}
 	attempt.intent.FromStep = q.FromStep
-	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{ExportNote: func(note string) { out.Detail = note }, Patch: q.Patch, FromStep: q.FromStep, BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch})
+	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{ExportNote: func(note string) { out.Detail = note }, Patch: q.Patch, FromStep: q.FromStep, BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch, SecretPush: s.secretStepPush(a, r)})
 	out.Cycle = attempt.sequence
 	return out, attempt.result(ctx, holdLease{run: r, hold: h}, err)
 }

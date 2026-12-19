@@ -21,21 +21,22 @@ import (
 )
 
 // A CI lifecycle walk cell: real admission, store, service, MCP and native hold
-// adapter, with simulated Kubernetes/helper I/O. The secret guard must refuse
-// the repair; the control plan proves the same push identity can exec/resume.
+// adapter, with simulated Kubernetes/helper I/O. A repair before a secret step
+// runs as usual when the caller may push to the run's ref. When the push check
+// refuses the caller's key, the repair is refused before anything runs. The
+// plan without a secret step needs no push check.
 func TestPushIdentityRepairLifecycle(t *testing.T) {
-	for _, secret := range []bool{false, true} {
-		name := "parallel-repair"
-		if secret {
-			name = "parallel-before-secret"
-		}
-		t.Run(name, func(t *testing.T) { walkPushRepair(t, secret) })
+	for _, c := range []struct {
+		name              string
+		secret, pushRight bool
+	}{{"parallel-repair", false, false}, {"parallel-before-secret", true, true}, {"parallel-before-secret-without-push", true, false}} {
+		t.Run(c.name, func(t *testing.T) { walkPushRepair(t, c.secret, c.pushRight) })
 	}
 }
 
-func walkPushRepair(t *testing.T, secret bool) {
+func walkPushRepair(t *testing.T, secret, pushRight bool) {
 	t.Helper()
-	f, pods := pushRepairFixture(t, secret)
+	f, pods := pushRepairFixture(t, secret, pushRight)
 	lane := apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "cert", Scope: []string{":push", f.run.Repo}}, CredentialID: "pusher"}
 	server := pushLifecycleServer(t, f.svc.Bindings(), lane)
 	var page apicontract.HoldPage
@@ -43,22 +44,23 @@ func walkPushRepair(t *testing.T, secret bool) {
 		t.Fatal(page, err)
 	}
 	pinPushNotices(t, server, f, page.Holds)
-	walkPushHoldActions(t, server, page.Holds, secret)
+	refused := secret && !pushRight
+	walkPushHoldActions(t, server, page.Holds, refused)
 	want := 2
-	if secret {
+	if refused {
 		want = 0
 	}
 	if pods.execs != want || pods.reruns != want {
 		t.Fatal("unexpected native repair dispatch", pods.execs, pods.reruns)
 	}
-	if !secret {
+	if !refused {
 		completePushRepair(t, server, f)
 	}
 
 	pinPushFinalCalls(t, server, f, page.Holds[0].Step)
 }
 
-func pushRepairFixture(t *testing.T, secret bool) (*heldStatusFixture, *holdListReleasePods) {
+func pushRepairFixture(t *testing.T, secret, pushRight bool) (*heldStatusFixture, *holdListReleasePods) {
 	t.Helper()
 	input := holdWorkflowFixture{document: sourceFreeSiblingWorkflow, defaultHold: true}
 	if secret {
@@ -75,7 +77,12 @@ func pushRepairFixture(t *testing.T, secret bool) (*heldStatusFixture, *holdList
 	pods := &holdListReleasePods{siblingStatusPods: siblings}
 	pods.other.Status.ContainerStatuses[0].Ready = true
 	f.config.Pods = pods
-	f = heldStatusFor(t, f.owner, f.config, f.run.ID)
+	fixture := &heldStatusFixture{owner: f.owner, config: f.config}
+	if !pushRight {
+		// The key policy every push meets refuses this key.
+		fixture.pushRefusal = publicerr.New(publicerr.Forbidden, "This key may not push.", "Use a key that may push.", nil)
+	}
+	f = heldStatusForStore(t, fixture, f.run.ID, f.owner.c.store)
 	steps, err := f.owner.c.store.Steps(t.Context(), f.run.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +120,9 @@ func completePushRepair(t *testing.T, server *api.Server, f *heldStatusFixture) 
 			t.Fatal("unexpected repair outcome", end)
 		}
 	}
+	if r, err := f.owner.c.store.Run(t.Context(), f.run.ID); err != nil || !r.Origin.Assisted {
+		t.Fatal("repaired run was not marked assisted", r.Origin, err)
+	}
 }
 
 func walkPushHoldActions(t *testing.T, server *api.Server, holds []model.LiveHold, secret bool) {
@@ -131,8 +141,8 @@ func walkPushHoldActions(t *testing.T, server *api.Server, holds []model.LiveHol
 				t.Fatal("repair did not honor secret boundary", call.name, h, string(raw))
 			}
 			if secret {
-				var problem struct{ Code, Reason string }
-				if json.Unmarshal(raw, &problem) != nil || problem.Code != "invalid_transition" || problem.Reason != "secret step follows" {
+				var problem struct{ Code, Reason, Detail string }
+				if json.Unmarshal(raw, &problem) != nil || problem.Code != "invalid_transition" || problem.Reason != "secret step follows" || problem.Detail != "A secret step runs after this one, and this identity may not push to refs/heads/topic." {
 					t.Fatal("unexpected secret refusal", call.name, string(raw))
 				}
 			}
@@ -143,7 +153,7 @@ func walkPushHoldActions(t *testing.T, server *api.Server, holds []model.LiveHol
 func pinPushFinalCalls(t *testing.T, server *api.Server, f *heldStatusFixture, step string) {
 	t.Helper()
 	id := f.run.ID
-	secret := len(f.run.Admission.Plan.Entries) == 3
+	active := pushRunActive(t, f)
 	// The owner can release/cancel an active run; repaired runs have closed cycles.
 	for _, call := range []struct {
 		name         string
@@ -158,7 +168,7 @@ func pinPushFinalCalls(t *testing.T, server *api.Server, f *heldStatusFixture, s
 	} {
 		raw, refused := heldStatusToolReply(t, server, call.name, call.args)
 		pinPushActionAuthority(t, call.name, raw, refused)
-		if secret && call.state != "" {
+		if active && call.state != "" {
 			var receipt apicontract.Receipt
 			if refused || json.Unmarshal(raw, &receipt) != nil || receipt.ID != id || receipt.State != call.state {
 				t.Fatal("unexpected push receipt", call.name, string(raw))
@@ -170,6 +180,16 @@ func pinPushFinalCalls(t *testing.T, server *api.Server, f *heldStatusFixture, s
 			t.Fatal("unexpected push refusal", call.name, string(raw))
 		}
 	}
+}
+
+// pushRunActive reports a run whose repair was refused, so it still runs.
+func pushRunActive(t *testing.T, f *heldStatusFixture) bool {
+	t.Helper()
+	current, err := f.owner.c.store.Run(t.Context(), f.run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return current.Status == stepmodel.RunRunning
 }
 
 func pinPushActionAuthority(t *testing.T, name string, raw []byte, refused bool) {
@@ -187,38 +207,28 @@ func pinPushActionAuthority(t *testing.T, name string, raw []byte, refused bool)
 
 func pinPushNotices(t *testing.T, server *api.Server, f *heldStatusFixture, holds []model.LiveHold) {
 	t.Helper()
-	secret := len(f.run.Admission.Plan.Entries) == 3
 	var wait apicontract.WaitResult
 	if err := json.Unmarshal(heldStatusTool(t, server, "run_wait", apicontract.RunWaitArgs{ID: f.run.ID, Until: "held"}), &wait); err != nil || len(wait.HeldNotices) != 2 {
 		t.Fatal("parallel notices missing", wait, err)
 	}
-	reason := ""
-	if secret {
-		reason = model.HoldSecretStepReason
-	}
+	// Notices offer a hold before a secret step: each repair checks its caller.
 	want := []model.HeldNotice{
-		{Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: nextFixture("oberth log " + f.run.ID + " build"), Actionable: !secret, Reason: reason},
-		{Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: nextFixture("oberth log " + f.run.ID + " other"), Actionable: !secret, Reason: reason},
-	}
-	for i := range want {
-		want[i].Actionable = !secret
-		if secret {
-			want[i].Reason = "secret step follows"
-		}
+		{Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: nextFixture("oberth log " + f.run.ID + " build"), Actionable: true},
+		{Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: nextFixture("oberth log " + f.run.ID + " other"), Actionable: true},
 	}
 	if !reflect.DeepEqual(wait.HeldNotices, want) {
 		t.Fatalf("notices differ: %+v; want %+v", wait.HeldNotices, want)
 	}
-	pinPushHoldAvailability(t, holds, secret)
+	pinPushHoldAvailability(t, holds)
 
 	t.Logf("push notices: %+v", wait.HeldNotices)
 }
 
-func pinPushHoldAvailability(t *testing.T, holds []model.LiveHold, secret bool) {
+func pinPushHoldAvailability(t *testing.T, holds []model.LiveHold) {
 	t.Helper()
 	for _, h := range holds {
-		if secret && (h.Actionable || h.Reason != "secret step follows") || !secret && !h.Actionable {
-			t.Fatal("secret availability lost", h)
+		if !h.Actionable {
+			t.Fatal("hold availability lost", h)
 		}
 	}
 }

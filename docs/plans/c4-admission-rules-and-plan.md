@@ -250,9 +250,10 @@ injection → authored input artifacts; phase groups → logical steps.
 `SameExecution` compares the full prepared native spec, plans by path excluding display order and parallel borders, current grants, accounts, defaults, templates and pinned sources. Only the main source binding and source locator may differ; F retains fresh checkout inventory. Changed definitions, grant inputs or revoked grants refuse with `pipeline changed; push for a full run`. Each entry freezes `SecretRoute` and `OutputParameters` before native injections for retry safety. Each resolved leaf also seals `source_scope`: `main` for any whole-tree main-checkout input, otherwise `none`. Missing historical or dynamic scopes are conservative during patch invalidation; names and commands prove no narrower scope or replay safety. Only enabled assist scans and freezes `ResultConsumed`; a graph consuming outputs.result conservatively marks every producer, including effective inline and external templates. Secret routes include declared secrets, identities and resource accounts; an uninspected retry may reach them exactly when a fresh admission of F would.
 
 Live held-step fixes retain admitted C and frozen eligibility; C6's memory overlay changes
-only eligible later main-source consumers, never pins. Remaining secret routes, hooks and
-onExit stay non-assistable. A reviewed patch commit F gets fresh full admission and no held
-workspace or overlay. Changed pipeline or grant inputs require that full pushed run. Exact
+only eligible later main-source consumers, never pins. A repair may reach a secret step,
+including the held step, hooks and onExit, only if the caller may push to the run's ref.
+A reviewed patch commit F gets fresh full admission and no held workspace or overlay.
+Changed pipeline or grant inputs require that full pushed run. Exact
 run-secret matching on patch reads is defence in depth under C2's existing exec authority,
 not a second admission layer or a guarantee about encoded/undeclared secrets. The single release gate enables assistance for eligible branch runs by default.
 

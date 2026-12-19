@@ -16,8 +16,10 @@ import (
 	core "k8s.io/api/core/v1"
 )
 
-func inPodSteps(plan admissioncontract.Plan, steps []stepmodel.RunStep, held model.LiveHold) ([]string, []string, error) {
-	carried, remaining := []string{}, []string{}
+// inPodSteps also reports whether a secret step would run in or after the repair;
+// the caller decides who may let it run.
+func inPodSteps(plan admissioncontract.Plan, steps []stepmodel.RunStep, held model.LiveHold) ([]string, []string, bool, error) {
+	carried, remaining, secret := []string{}, []string{}, false
 	for _, s := range steps {
 		if s.Status == stepmodel.StepPassed && !resumeWorkflowHook(s.Path) {
 			carried = append(carried, s.Path)
@@ -26,24 +28,28 @@ func inPodSteps(plan admissioncontract.Plan, steps []stepmodel.RunStep, held mod
 		remaining = append(remaining, s.Path)
 		i := slices.IndexFunc(plan.Entries, func(e admissioncontract.PlanEntry) bool { return e.Path == s.Path })
 		if i < 0 {
-			return nil, nil, resumeRefusal(ReasonResumeUnsafe, "eligibility unresolved")
+			return nil, nil, false, resumeRefusal(ReasonResumeUnsafe, "eligibility unresolved")
 		}
 		if err := inPodRemainingEntry(plan.Entries[i], held); err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
+		secret = secret || laterSecretStep(plan.Entries[i])
 	}
 	if !slices.Contains(remaining, held.Step) {
-		return nil, nil, resumeRefusal(ReasonResumeStart, "held step not in remaining set")
+		return nil, nil, false, resumeRefusal(ReasonResumeStart, "held step not in remaining set")
 	}
-	return carried, remaining, nil
+	return carried, remaining, secret, nil
+}
+
+// laterSecretStep is a secret or credential step that runs after a repair; the
+// held step reruns with the patch, so a patch-only secret step counts too.
+func laterSecretStep(e admissioncontract.PlanEntry) bool {
+	return e.SecretRoute || e.CredentialIntent
 }
 
 func inPodRemainingEntry(e admissioncontract.PlanEntry, held model.LiveHold) error {
 	if e.Dynamic {
 		return resumeRefusal(ReasonResumeUnsafe, "eligibility unresolved")
-	}
-	if e.SecretRoute && (e.Path != held.Step || e.HoldPatchOnly == "") {
-		return inPodSecretRefusal()
 	}
 	if e.Path == held.Step && e.ResultConsumed {
 		return resumeRefusal("result consumed", "outputs.result would mix failed and fixed output")
@@ -59,6 +65,23 @@ func inPodSecretRefusal() error {
 	e.Detail = "A secret step runs after this one; push the fix in a commit for a full run."
 	return e
 }
+
+// secretStepRepair lets a repair run a secret step only when the caller
+// may push to the run's ref. A request without that check is refused.
+func secretStepRepair(ctx context.Context, pushRight func(context.Context) error) error {
+	if pushRight == nil {
+		return inPodSecretRefusal()
+	}
+	if err := pushRight(ctx); err != nil {
+		// The push check names its own remedy; others may still repair the hold.
+		return &holdRecoveryError{err, holdRelease}
+	}
+	return nil
+}
+
+// offerSecretStep offers a hold before a secret step in notices and lists;
+// each exec and resume then checks its own caller.
+func offerSecretStep(context.Context) error { return nil }
 
 func inPodWindow(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) error {
 	switch {

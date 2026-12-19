@@ -232,8 +232,10 @@ func TestSecretHoldRemainsListedAndCanBeAbandoned(t *testing.T) {
 	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
-	if len(rows) != 1 || rows[0].Actionable || rows[0].Reason != "secret step follows" || rows[0].Generation != 1 {
-		t.Fatal("secret hold was hidden or offered as actionable", rows)
+	// The hold is offered; each action asks whether its caller may reach the
+	// secret step, and an action without that check is refused.
+	if len(rows) != 1 || !rows[0].Actionable || rows[0].Reason != "" || rows[0].Generation != 1 {
+		t.Fatal("hold before a secret step was hidden or blocked for every caller", rows)
 	}
 	f.request.Hold = rows[0]
 	assertHoldActionsRefuse(t, f, e, model.HoldAbandonRemedy)
@@ -315,7 +317,7 @@ func checkChangedHoldListing(t *testing.T, f *liveResumeFixture, e *argojob.Exec
 			t.Fatal("new generation was not offered", h)
 		}
 	default:
-		reasons := map[string]string{"expired hold": "hold expired", "unarmed step": "held step cannot resume", "missing receipt": "run is still finishing", "changed spec": "pipeline changed", "secret step": "secret step follows", "result consumed": "result consumed", "terminal run": "run cannot resume"}
+		reasons := map[string]string{"expired hold": "hold expired", "unarmed step": "held step cannot resume", "missing receipt": "run is still finishing", "changed spec": "pipeline changed", "secret step": "", "result consumed": "result consumed", "terminal run": "run cannot resume"}
 		checkListedHold(t, rows, reasons[change])
 	}
 }

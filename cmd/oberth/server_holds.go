@@ -52,7 +52,7 @@ func (h heldRuns) Exec(ctx context.Context, r stateport.Run, hold model.LiveHold
 	if err != nil {
 		return apicontract.ExecResult{}, err
 	}
-	out, err := h.native.HoldExec(ctx, argojob.HoldExecRequest{Binding: b, Hold: hold, Command: q.Args.Argv, Stdin: q.Args.Stdin, Timeout: time.Duration(q.Args.TimeoutS) * time.Second, BeforeExec: q.BeforeExec})
+	out, err := h.native.HoldExec(ctx, argojob.HoldExecRequest{Binding: b, Hold: hold, Command: q.Args.Argv, Stdin: q.Args.Stdin, Timeout: time.Duration(q.Args.TimeoutS) * time.Second, BeforeExec: q.BeforeExec, SecretPush: q.SecretPush})
 	return apicontract.ExecResult{Stdout: out.Stdout, Stderr: out.Stderr, Remedy: out.Remedy, ExitCode: out.ExitCode, Truncated: out.Truncated}, err
 }
 
@@ -61,7 +61,7 @@ func (h heldRuns) Resume(ctx context.Context, r stateport.Run, hold model.LiveHo
 	if err != nil {
 		return err
 	}
-	return h.native.HoldResume(ctx, argojob.HoldResumeRequest{Binding: b, Hold: hold, Patch: q.Patch, FromStep: q.FromStep, ExportNote: q.ExportNote, BeforeResume: q.BeforeResume, BeforeDispatch: q.BeforeDispatch})
+	return h.native.HoldResume(ctx, argojob.HoldResumeRequest{Binding: b, Hold: hold, Patch: q.Patch, FromStep: q.FromStep, ExportNote: q.ExportNote, BeforeResume: q.BeforeResume, BeforeDispatch: q.BeforeDispatch, SecretPush: q.SecretPush})
 }
 
 // ContinueResume finishes only the native retry already staged by this exact request.

@@ -20,19 +20,7 @@ const NonReleaseTagReason = "not a release version; ran CI"
 // Decide applies receive policy before wiring prepares in the quarantine-bound gate.
 // The update supplies exact object/peeled commit identities from source delivery.
 func (s *Service) Decide(ctx context.Context, e RefUpdate) (Decision, error) {
-	action := "push"
-	if strings.HasPrefix(e.Ref, "refs/tags/") {
-		action = "push_tag"
-	}
-	a, err := s.allow(ctx, e.Actor, action)
-	if err != nil {
-		return Decision{}, err
-	}
-	repo, err := s.resolveRepo(ctx, a, e.Repo)
-	if err != nil {
-		return Decision{}, err
-	}
-	policy, err := s.pushPolicy(ctx, a, repo, pushRef{e.Ref, func() (string, error) { return s.c.Source.DefaultBranch(ctx, repo.Canonical) }})
+	a, repo, policy, err := s.refPush(ctx, e.Actor, e.Repo, e.Ref)
 	if err != nil {
 		return Decision{}, err
 	}
@@ -128,6 +116,26 @@ func (s *Service) acceptance(a stateport.Acceptance) stateport.Acceptance {
 	r := stateport.Run{RunSummary: stepmodel.RunSummary{ID: id, Repo: a.Request.Repo, Ref: a.Request.Ref, ObjectSHA: a.Request.ObjectSHA, CommitSHA: a.Request.CommitSHA}}
 	a.Events = append(slices.Clone(a.Events), s.event(r, kind, message, "accept"))
 	return a
+}
+
+// refPush is the check every push to a ref meets: the push action's authority,
+// the repository scope and the key policy. Receive and hold repairs that reach
+// a secret step share it.
+func (s *Service) refPush(ctx context.Context, caller actor.Actor, selector, ref string) (actor.Actor, stateport.Repository, KeyPolicy, error) {
+	action := "push"
+	if strings.HasPrefix(ref, "refs/tags/") {
+		action = "push_tag"
+	}
+	a, err := s.allow(ctx, caller, action)
+	if err != nil {
+		return actor.Actor{}, stateport.Repository{}, KeyPolicy{}, err
+	}
+	repo, err := s.resolveRepo(ctx, a, selector)
+	if err != nil {
+		return actor.Actor{}, stateport.Repository{}, KeyPolicy{}, err
+	}
+	policy, err := s.pushPolicy(ctx, a, repo, pushRef{ref, func() (string, error) { return s.c.Source.DefaultBranch(ctx, repo.Canonical) }})
+	return a, repo, policy, err
 }
 
 // pushPolicy is the common side-effect-free permission check for receive and advice.

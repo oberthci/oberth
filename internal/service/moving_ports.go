@@ -60,11 +60,15 @@ type HoldResumption struct {
 	Patch          string
 	BeforeResume   func(context.Context) (string, error)
 	BeforeDispatch func(context.Context) error
+	// SecretPush refuses unless the caller may push to the run's ref; the
+	// executor asks it only when a secret step would run after the repair.
+	SecretPush func(context.Context) error
 }
 
 type HoldInspection struct {
 	Args       apicontract.RunHoldExecArgs
 	BeforeExec func(context.Context) error
+	SecretPush func(context.Context) error
 }
 
 // HoldExec is implemented by native execution and logs; service owns authority/audit.

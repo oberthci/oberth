@@ -42,8 +42,8 @@ ordinary readers get metadata, never file lists or patch bytes. Whole-buffer exa
 matching before any page cannot detect every encoded, transformed or undeclared secret.
 Bytes stay in server memory/workspaces, never SQL, backups, logs, events or notices.
 Collection/restart ends terminal reads. Restart reconstructs only from a verified live held Pod;
-missing bytes refuse. Declared/resolved secret routes, remaining steps, hooks and onExit stay
-ineligible. Follow the [assistance procedure](operations.md#wait-retry-and-assist).
+missing bytes refuse. Repairs reaching secret routes, held patch-only steps too, need push right on
+the run's ref. Follow the [assistance procedure](operations.md#wait-retry-and-assist).
 ## Keys, recovery and trust
 When a release enables assist, the server ServiceAccount can create `pods/exec` only in its pipeline
 namespace. RBAC permits exec into any Pod there; held-step identity, eligibility and caller checks

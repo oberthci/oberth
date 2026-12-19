@@ -35,7 +35,7 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 		offers = nil // resumeFromStep refuses every step without a checkpoint store.
 	}
 	h.RerunFrom = nil
-	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: t.binding, hold: h, observed: true, offers: offers})
+	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: t.binding, hold: h, observed: true, offers: offers, secretPush: offerSecretStep})
 	holdAvailability(h, err)
 	key := h.NodeID + "/" + h.PodUID + "/" + strconv.FormatInt(h.Generation, 10)
 	if t.holdReasons == nil {
