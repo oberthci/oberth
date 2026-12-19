@@ -62,7 +62,7 @@ export async function launch(options = {}) {
   env:{...process.env,...options.env,OBERTH_UI_EXAMPLE:'127.0.0.1:0',OBERTH_UI_TOKEN:token},stdio:['ignore','pipe','pipe'],
  });
  const serverExit = once(server,'exit');
- let closing = false, browser, ws;
+ let closing = false, browser, pipe;
  try {
   let serverErrors='', serverOutput='';
   server.stderr.on('data',chunk=>{serverErrors=(serverErrors+String(chunk)).slice(-65536);});
@@ -70,33 +70,39 @@ export async function launch(options = {}) {
    server.stdout.on('data', chunk => {serverOutput=(serverOutput+String(chunk)).slice(-65536);const match=serverOutput.match(/Fixed examples at (http:\/\/127\.0\.0\.1:\d+)\//);if(match)resolve(match[1]);});
    server.once('close', (code,signal) => reject(new Error('example server exited before listening: '+(signal||code)+' '+serverErrors.trim())));
   });
-  browser = spawn(process.env.CHROMIUM_BIN, ['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--metrics-recording-only','--window-size=1280,900','--remote-debugging-port=0','--user-data-dir='+artifacts+'/profile','about:blank'],{stdio:['ignore','ignore','pipe']});
+  browser = spawn(process.env.CHROMIUM_BIN, ['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--metrics-recording-only','--window-size=1280,900','--remote-debugging-pipe','--user-data-dir='+artifacts+'/profile','about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe']});
   const browserExit=once(browser,'exit');
-  const address = await new Promise((resolve,reject) => {
-   let errors='';
-   browser.stderr.on('data', chunk => {errors=(errors+String(chunk)).slice(-65536);const match=errors.match(/DevTools listening on (ws:\/\/\S+)\r?\n/);if(match)resolve(match[1]);});
-   browser.once('close', (code,signal) => reject(new Error('browser exited before listening: '+(signal||code)+' '+errors.trim())));
-  });
-  ws = new WebSocket(address);await once(ws,'open');
+  let browserErrors='',answered=false;
+  browser.stderr.on('data',chunk=>{browserErrors=(browserErrors+String(chunk)).slice(-65536);});
+  // DevTools over the browser's own pipe (fd 3 in, fd 4 out), as NUL-terminated JSON. Its
+  // WebSocket negotiated permessage-deflate, and Node inflates every message on the shared
+  // thread pool: a busy pool (file writes) held each reply after the page had loaded (#2601).
+  const [input,output]=[browser.stdio[3],browser.stdio[4]];
+  pipe={open:true,close(){pipe.open=false;input.destroy();output.destroy();}};
   let serial=0, fatalError;
   const pending=new Map(), events=[], waiters=[], requests=[];
   let fail;
   const fatal = new Promise((_,reject)=>{fail=error=>{fatalError=error;reject(error);};});
   fatal.catch(()=>{});
   // A crashed browser answers nothing: fail its lane now instead of waiting for the suite limit.
-  ws.addEventListener('close',()=>{
+  const closed=error=>{
+   pipe.open=false;
    if(closing)return;
-   fail(new Error('browser connection closed'));
+   fail(error instanceof Error?error:new Error(answered?'browser connection closed':'browser exited before listening: '+browserErrors.trim()));
    for(const item of pending.values())item.reject(fatalError);
    pending.clear();
-  });
-  ws.addEventListener('message',event=>{
-   const value=JSON.parse(event.data);
+  };
+  output.on('close',closed);input.on('error',closed);output.on('error',closed);
+  let partial='';output.setEncoding('utf8');
+  output.on('data',chunk=>{const messages=(partial+chunk).split('\0');partial=messages.pop();for(const message of messages)receive(JSON.parse(message));});
+  const write=message=>input.write(JSON.stringify(message)+'\0');
+  function receive(value){
+   answered=true;
    if(value.id){const item=pending.get(value.id);pending.delete(value.id);if(item)value.error?item.reject(value.error):item.resolve(value.result);return;}
    events.push(value);
    if(value.method==='Page.javascriptDialogOpening'){
     // An unanswered dialog blocks the page and later hangs Browser.close; fail now and name it.
-    ws.send(JSON.stringify({id:++serial,method:'Page.handleJavaScriptDialog',params:{accept:false},...(value.sessionId?{sessionId:value.sessionId}:{})}));
+    write({id:++serial,method:'Page.handleJavaScriptDialog',params:{accept:false},...(value.sessionId?{sessionId:value.sessionId}:{})});
     fail(new assert.AssertionError({message:'unexpected '+value.params.type+' dialog: '+value.params.message}));
    }
    if(value.method==='Network.requestWillBeSent'){
@@ -106,8 +112,8 @@ export async function launch(options = {}) {
     requests.push({method:request.method,path:url.pathname,url:leaked?'[redacted]':url.href,at:performance.now(),body:request.postData});
    }
    for(const waiter of [...waiters])if(waiter.method===value.method&&waiter.sessionId===value.sessionId){waiters.splice(waiters.indexOf(waiter),1);waiter.resolve(value.params);}
-  });
-  const send=(method,params={},sessionId)=>new Promise((resolve,reject)=>{if(ws.readyState!==1){reject(fatalError||new Error('browser connection closed'));return;}const id=++serial;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});
+  }
+  const send=(method,params={},sessionId)=>new Promise((resolve,reject)=>{if(!pipe.open){reject(fatalError||new Error('browser connection closed'));return;}const id=++serial;pending.set(id,{resolve,reject});write({id,method,params,...(sessionId?{sessionId}:{})});});
   const {targetId}=await send('Target.createTarget',{url:'about:blank'});
   const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
   const cdp=(method,params={})=>send(method,params,sessionId);
@@ -134,10 +140,10 @@ export async function launch(options = {}) {
    if(closing)return;closing=true;
    step('close browser and example server');
    try{await closeBrowser(browser,browserExit);}
-   finally{ws.close();if(browser.exitCode===null&&browser.signalCode===null)browser.kill('SIGKILL');server.kill('SIGTERM');await deadline('close example server',()=>serverExit);}
+   finally{pipe.close();if(browser.exitCode===null&&browser.signalCode===null)browser.kill('SIGKILL');server.kill('SIGTERM');await deadline('close example server',()=>serverExit);}
   }
   const client={artifacts,origin,token,cdp,evaluate,nextEvent,loaded,events,requests,injection,pauseServer:paused=>server.kill(paused?'SIGSTOP':'SIGCONT'),checkFatal:()=>{if(fatalError)throw fatalError;},close};
   stepScopes.getStore()?.clients?.push(client);
   return client;
- }catch(error){closing=true;ws?.close();browser?.kill('SIGTERM');server.kill('SIGTERM');await serverExit;throw error;}
+ }catch(error){closing=true;pipe?.close();browser?.kill('SIGTERM');server.kill('SIGTERM');await serverExit;throw error;}
 }
