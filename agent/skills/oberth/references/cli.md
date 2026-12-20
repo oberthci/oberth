@@ -13,20 +13,19 @@ Live repair:
 Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep claims.
 OBERTH_AGENT sets oberth.agent; review/waiting/close, release, deletion or merge ends claims.
 Assistance is on for eligible branch runs by default; -o oberth.assist=0 opts out.
-Without oberth.run/oberth.resume, pushes park. Use the receipt's exact run ID.
-Follow `next:`. Wait again after resume.
+Without oberth.run/oberth.resume, pushes park. Follow `next:` with the receipt's exact run ID.
 Next: `oberth run wait <run> --until held --after-holds '[]'`; copy its printed keys.
 `oberth run hold list <run>` shows actionable, detail and remedy, including blocked holds.
 Held waits need resume readiness. Use step names exactly as listed.
 Failure: `oberth log <run> <step> --tail --pattern <pattern>`.
-Held logs offer exec or patch. `oberth log <run> <step> --follow` waits. Tails suggest a search.
+Held logs offer exec or patch. `oberth log <run> <step> --follow` waits.
 Default: pusher/administrator.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
-Reuse assisted push consent; review the current step, argv and timeout:
+Reuse push consent; review step, argv and timeout:
 `oberth run hold exec <run> --step <step> --argv '["pwd"]'`.
 `oberth run hold exec <run> --stdin`: 65536 bytes/60s max; MCP string; older helpers refuse.
-Mv a sibling temporary file over source. Keep step mounts/identity; outputs can change.
-Never print secrets, credential files or the environment during assistance; accept all refusals.
+Mv a sibling temporary file over source. Keep mounts/identity; outputs can change.
+Never print secrets, credential files or the environment during assistance.
 Resume:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
 Repeat: fresh hold list for pod_uid/hold_generation.
@@ -43,9 +42,10 @@ A zero inspection exit never resumes the original command or proves a fix.
 Do not abandon before resuming.
 Release never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
-Holds use Pod/run capacity until TTL expiry. -o oberth.assist=1 uses assist.ttl_seconds;
-default offers use assist.default_ttl_seconds. Both ship at 1800 seconds.
-Read remaining_seconds and seconds_after_open.
+Holds use Pod/run capacity until expiry.
+-o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds).
+Default offers use assist.default_ttl_seconds (shipped as 1800 seconds).
+Read expiry; remaining_seconds is time left; seconds_after_open is set.
 Running/pending siblings permit resume; old checkouts do not validate the final patch.
 Only server waits pause idle time, capped at 4h from first failure.
 Under 60s left skips the offer. Resume needs command duration plus 1s.
@@ -65,8 +65,8 @@ apply and verify at base_commit.
 Never mix digests/partial patches. Show the complete patch to the person for
 review before committing. Make ONE fix commit; RF: -o oberth.run=1.
 An assisted run is never promotion evidence.
-Fix live in the held step; resume to learn whether the fix works; then
-commit the fix and push unassisted.
+Fix live in the held step for workspace repairs, resume to verify, then commit the fix
+and push unassisted.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
 Refusals without rerun dispatch count zero. Binary files use the same path and size checks.
 Use a passed unassisted run for the exact commit.

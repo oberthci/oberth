@@ -33,8 +33,8 @@ protected ones stay. Timing expires 30 days after finish during daily maintenanc
 check publication if a tag has not reached the forge. [Retention](install.md#review-and-install).
 ## Wait, retry and assist
 [Run advice](dev/LANES.md#failed-run-advice). `oberth run rerun <run>`. Follow push `next:` (≤24h).
-`--timeout-s`: 600s + 30s summary. MCP calls again. Timeout leaves work running (exit 0); failure,
-refusal or unavailable exit 1. Interrupt wins. Repeat from hold list; save/review each patch page.
+`--timeout-s`: 600s + 30s. MCP repeats. Work stays on timeout (exit 0); failure/refusal exit 1.
+Interrupt wins. Repeat from hold list; save/review each patch page.
 ```sh
 oberth run wait <run>
 oberth log <run> '<step>'
@@ -44,32 +44,32 @@ oberth run hold list <run>
 oberth run resume <run> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
 oberth run wait <run>
 ```
-Commit in your checkout on the original branch. Push without a run using a park-on-push key
-(`git push oberth HEAD:refs/heads/<run-branch>`), then resume with the full descendant SHA.
+Commit in your checkout on the original branch, then push without a run using a park-on-push key
+(`git push oberth HEAD:refs/heads/<run-branch>`). Resume with the full descendant SHA.
 `oberth run resume <run> <commit> --step <step> --pod-uid <pod> --hold-generation <generation>`.
 The held step sees the fix at HEAD. Omit patch and from_step.
-`Next hold:` skips known generations. Usable holds print resume. Logs end without `--follow`.
-Notice: 300s (assist.notice_ttl_seconds); claim/exec/patch/resume/pusher log opens for 1800s.
+`Next hold:` skips seen generations. Use `--follow`. Notice: 300s (assist.notice_ttl_seconds);
+claim/exec/patch/resume/pusher log opens for 1800s. Usable holds print resume.
 Exec skips sibling waits; stdin: 65536 bytes/60s. Old helpers refuse before recording inspection.
-Operators fix `pods/exec` refusals. Write a sibling file and mv over read-only source.
-`oberth run hold release <run> --step <step> --category outside-container`. Holds use Pod/run slots.
-Fixable hold + listener pauses starts; running steps finish. Pass/`go-on` continues. Other release,
-expiry or final failure ends run. H=min(notice+assist, 4h). Pod/init: N+H; command N, no late start.
-Timeout holds: patch-only (no exec); explicit resume resets N. Workflow deadlines/cancellation win.
+For read-only source, mv a sibling temporary file. Operators fix `pods/exec` refusals.
+`oberth run hold release <run> --step <step> --category outside-container`. Uses Pod/run slots.
+Fixable hold + listener pauses starts. Active steps finish. Pass/`go-on` continues; other ends stop.
+H=min(notice+assist, 4h). Pod/init: N+H; command N, no late start. Deadlines/cancellation win.
+Timeout holds: patch-only (no exec); explicit resume resets N.
 Capture/resume stop held processes including exec, restore the delivered Git index and clear stale
-.git/index.lock. Other .git edits refuse resume. Fix live in the held step and resume to verify.
-At the last hold before final resume, save the complete combined patch with run_patch. Check sha256
-against the final run_get patch_digest; apply and verify at base_commit. Show the complete patch to
-the person for review before committing. Make ONE fix commit and push unassisted (-o oberth.run=1).
-Assist opt-in with all steps passing and no interventions stays ordinary evidence. An assisted run
-is never promotion evidence. assist_count counts attempted interventions, including no-exec resume
-and unknown dispatch. Refusals without rerun dispatch count zero. Binary files use the same path
-and size checks. Never print secrets, credential files or the environment during assistance. Passed
-before patch is stale; changed artifact inputs refuse resume. [Stats](dev/fix-resume-stats.md).
-`oberth run cancel <run>`. `oberth run purge --id <run> --what logs --reason <reason>`.
-Patch cap: 2,200 MiB incl. prior file on atomic replacement. Saves reserve 8 MiB + one inode.
-Pressure evicts only oldest ended patches without unfinished operations. Before rollback to
-v0.30.51, export patches and copy state. Its startup drops patches >16 MiB; >64 MiB blocks repairs.
+.git/index.lock. Other .git edits refuse resume. Fix live in the held step for workspace repairs,
+resume to verify, then commit the fix and push unassisted. At the last hold before final resume,
+use run_patch for the complete combined patch. Check sha256 against the final run_get patch_digest.
+Show the complete patch to the person for review before committing. Verify at base_commit.
+Make ONE fix commit; fresh CI: -o oberth.run=1. An assisted run is never promotion evidence.
+Assist opt-in with all steps passing and no interventions stays ordinary evidence. assist_count
+counts attempted interventions, including no-exec resume and unknown dispatch. Refusals without
+rerun dispatch count zero. Binary files use the same path and size checks. Never print secrets,
+credential files or the environment during assistance. Passed before patch is stale; changed
+artifact inputs refuse resume. [Stats](dev/fix-resume-stats.md).
+`oberth run cancel <run>`; `oberth run purge --id <run> --what logs --reason <reason>`.
+Patches: 2,200 MiB incl. prior file; reserve 8 MiB + one inode. Evict oldest ended patches with no
+pending work. For v0.30.51 rollback, export patches and copy state. Drops >16 MiB; blocks >64 MiB.
 ## Browser access
 Light Dracula by day is default. Theme saves light/dark. Keep `public.url` directly reachable with
 end-to-end mTLS for CLI, MCP, uplinks. Browser proxies: set `public.web_urls` via `--web-url` at

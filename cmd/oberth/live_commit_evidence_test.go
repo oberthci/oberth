@@ -26,6 +26,7 @@ func (liveFixSource) DefaultFile(_ context.Context, _ string, path string) (gitp
 func TestLiveCommitPassIsNotPromotionOrReleaseEvidence(t *testing.T) {
 	t.Run("clean build", func(t *testing.T) {
 		f := newLiveFixFixture(t, false)
+		f.recordCleanBuildEvidence(t)
 		f.finishBuild(t)
 		assertLiveFixEvidence(t, f, *f.run.CommitSHA, "", "")
 	})
@@ -39,6 +40,17 @@ func TestLiveCommitPassIsNotPromotionOrReleaseEvidence(t *testing.T) {
 		assertLiveFixEvidence(t, f, *f.run.CommitSHA, publicerr.Forbidden, "An unassisted pass is required.")
 		assertLiveFixEvidence(t, f, liveFixSHA, publicerr.NotFound, "")
 	})
+}
+
+func (f *liveFixFixture) recordCleanBuildEvidence(t *testing.T) {
+	t.Helper()
+	db := f.o.c.store
+	action := stateport.Action{Actor: "native"}
+	sequence, err := db.BeginEvidence(t.Context(), action, stateport.EvidenceStart{RunID: f.run.ID, Nodes: 1})
+	requireLiveFix(t, err)
+	node := stateport.Node{NodeID: f.hold.NodeID, Path: f.hold.Step, Attempt: 1, Status: stepmodel.StepPassed,
+		PodUID: f.hold.PodUID, PodName: f.hold.PodName, PodContinuity: true}
+	requireLiveFix(t, db.PutNodes(t.Context(), action, stateport.NodeBatch{RunID: f.run.ID, Sequence: sequence, Nodes: []stateport.Node{node}}))
 }
 
 func (f *liveFixFixture) finishBuild(t *testing.T) {
@@ -65,7 +77,7 @@ func assertLiveFixEvidence(t *testing.T, f *liveFixFixture, sha string, promotio
 		return
 	}
 	if problem := publicerr.Classify(promotionErr); promotionErr == nil || problem.Code() != promotionCode || promotionReason != "" && problem.Reason() != promotionReason {
-		t.Fatal("wrong promotion decision for", sha, promotionErr)
+		t.Error("wrong promotion decision for", sha, promotionErr)
 	}
 	var refusal *app.Refusal
 	if !errors.As(releaseErr, &refusal) || refusal.Code != "release_build" || facts.BuildStatus != "" {
