@@ -113,9 +113,19 @@ def inventory(paths):
 
 
 def race_flags(base):
-    flag = "-gcflags=modernc.org/...=-race=false"
+    # Keep shared stdlib generic code instrumented: sqlite instantiates sync.Map's hash trie,
+    # and libc and sqlite/vtab instantiate sync/atomic.Pointer methods.
+    policy = ["-gcflags=modernc.org/...=-race=false", "-gcflags=modernc.org/sqlite=",
+              "-gcflags=modernc.org/libc=", "-gcflags=modernc.org/sqlite/vtab="]
     flags = base.get("GOFLAGS", "")
-    return flags if flag in flags.split() else flags + " " + flag
+    # Go accepts quotes around whole fields. The last matching -gcflags option wins.
+    fields = re.findall(r'''"([^"]*)"|'([^']*)'|([^ \t\r\n]+)''', flags)
+    compiler = [value for double, single, bare in fields
+                if (value := double or single or bare).startswith(("-gcflags=", "--gcflags="))]
+    for size in range(len(policy), 0, -1):
+        if compiler[-size:] == policy[:size]:
+            return (flags + " " + " ".join(policy[size:])) if size < len(policy) else flags
+    return flags + " " + " ".join(policy)
 
 
 def lane_environment(base, name):
