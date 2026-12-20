@@ -6,7 +6,7 @@ const listQueries = {
  runs: {label: "Filter runs", start: "is:all", keys: ["repo", "branch"], views: [
   ["all", "All runs", "Every run"], ["running", "Running", "On a node right now"], ["held", "Held for a fix", "Paused, waiting for an agent patch"],
   ["failed-today", "Failed today", "Failed since midnight", "fail"], ["passed-today", "Passed today", "Passed since midnight"]]},
- repos: {label: "Filter repositories", start: "is:all", keys: ["archived"], views: [
+ repos: {label: "Filter repositories", start: "is:all", keys: ["archived", "repo"], views: [
   ["all", "All", "Every repository"], ["attention", "Needs attention", "Main has no passing run, or it is failing", "run"],
   ["healthy", "Healthy", "Latest run on main passed"]]}
 };
@@ -20,10 +20,11 @@ function openQuote(token) {
  return (token.match(/\\[\s\S]|"/g) || []).filter(symbol => symbol === '"').length % 2 === 1;
 }
 function queryToken(token) {
- const match = /^([a-z]+):(.+)$/i.exec(token);
+ const match = /^([a-z]+):(.*)$/i.exec(token);
  if (!match) return ["", token];
  const key = match[1].toLowerCase();
  let value = match[2];
+ if (!value && key !== "repo") return ["", token];
  if (value.startsWith('"')) {
   try { value = JSON.parse(value); } catch { return ["", token]; }
  }
@@ -43,7 +44,7 @@ function readListQuery(kind, query) {
    if (!fields.has(key)) fields.set(key, []);
    fields.get(key).push(key === "milestone" ? value.replace(/^#/, "").toLowerCase() :
     key === "branch" || key === "repo" ? value : value.toLowerCase());
-  } else text.push(kind === "runs" && key === "agent" ? value : token);
+  } else text.push(kind === "runs" && key === "agent" ? value.toLowerCase() : token);
  }
  return {view, fields, text, values: key => fields.get(key) || []};
 }
@@ -99,6 +100,32 @@ function listScope(query, selected) {
  return selected === null ? (narrowed.length ? [...new Set(narrowed)].join(",") : null) :
   selected.filter(name => !narrowed.length || narrowed.includes(name)).join(",");
 }
+// Share the upstream discovery read with the filters that need canonical paths.
+let listRepositoryNames;
+function listCatalog(signal) {
+ let pending;
+ return () => listRepositoryNames ?? (pending ??= get("/api/repos?names_only=true&archived=include", signal)
+  .then(page => {
+   signal.throwIfAborted();
+   return listRepositoryNames = page.repositories.map(item => item.repo);
+  }).finally(() => { pending = null; }));
+}
+function matchesRepository(word, full) {
+ const name = word.includes("/") ? full : shortIssueRepo(full);
+ return word.toLowerCase() === name.toLowerCase();
+}
+async function repositorySelection(words, catalog, upstreams) {
+ if (!words.length) return {names: []};
+ const scope = upstreams?.split(","), repos = (await catalog()).filter(name => !scope || scope.includes(upstreamOf(name)));
+ const names = new Set();
+ for (const word of words) {
+  const matches = repos.filter(name => matchesRepository(word, name));
+  if (!matches.length) return {names: [], unknown: word};
+  for (const name of matches) names.add(name);
+ }
+ return {names: [...names]};
+}
+function emptyRepositoryList(noun, word) { return "No " + noun + " match " + qualifier("repo", word) + "."; }
 async function readList(path, fields, signal) {
  if (fields.upstreams && fields.upstreams.split(",").length > upstreamListLimit) {
   throw Object.assign(new Error(), {reason: "Select up to 32 upstreams.", remedy: "Choose All to include every upstream."});
@@ -126,25 +153,31 @@ const activeRunCount = counts => (counts?.queued || 0) + (counts?.running || 0);
 function readTodayRuns(signal, args = {}, since = localMidnight()) {
  return readList("/api/runs/counts", {...args, since}, signal);
 }
-async function readRunsList(query, cursor, upstreams, signal) {
+async function readRunsList(query, cursor, upstreams, signal, catalog) {
  const views = {all: 0, running: 0, held: 0, "failed-today": 0, "passed-today": 0};
  const repositories = Object.create(null);
- if (upstreams === "") return {runs: [], offset: 0, total: 0, counts: {views, repositories}};
+ const empty = {runs: [], offset: 0, total: 0, counts: {views, repositories}};
+ if (upstreams === "") return empty;
+ const {names: repos, unknown} = await repositorySelection(query.values("repo"), catalog, upstreams);
+ if (unknown !== undefined) return {...empty, emptyText: emptyRepositoryList("runs", unknown)};
  const text = query.text.join(" ");
  const base = {upstreams, query: text || null};
- const repos = [...new Set(query.values("repo"))];
  const branch = branchPattern(query.values("branch").at(-1));
  const dateView = query.view.endsWith("-today"), status = dateView ? query.view.slice(0, -6) : null;
  const midnight = localMidnight();
  const rowArgs = {...base, repos, ref_glob: branch, status, since: dateView ? midnight : null,
   limit: 50, view: dateView ? "all" : query.view, before: cursor.before, after: cursor.after};
  const [page, all, today] = await Promise.all([
-  readList("/api/runs", rowArgs, signal),
+  readList("/api/runs", rowArgs, signal).catch(error => {
+   if (repos.length && error.status === 404) return null;
+   throw error;
+  }),
   readList("/api/runs/counts", {...base, by_repo: true}, signal),
   readTodayRuns(signal, {...base, by_repo: true}, midnight)
  ]);
+ if (!page) return {...empty, emptyText: emptyRepositoryList("runs", query.values("repo").at(-1))};
  const held = runCountMap(all.views?.held), recent = runCountMap(today.repositories), grouped = runCountMap(all.repositories);
- const selected = name => !repos.length || repos.some(repo => repo === name || (!repo.includes("/") && repo === shortIssueRepo(name)));
+ const selected = name => !repos.length || repos.includes(name);
  for (const [name, counts] of grouped) {
   const holding = held.get(name), current = recent.get(name);
   const stats = {all: sumRunCounts(counts), running: Math.max(0, activeRunCount(counts) - activeRunCount(holding)),
@@ -164,9 +197,9 @@ function listRun(run) {
  return {...run, patched, resumed};
 }
 const runCountMap = groups => new Map((groups || []).map(group => [group.repo, group.counts]));
-function listReader(kind) {
- if (kind === "issues") return issueListReader();
- if (kind === "runs") return {read: (query, cursor, selected, signal) => readRunsList(query, cursor, listScope(query, selected), signal)};
+function listReader(kind, catalog) {
+ if (kind === "issues") return issueListReader(catalog);
+ if (kind === "runs") return {read: (query, cursor, selected, signal) => readRunsList(query, cursor, listScope(query, selected), signal, catalog)};
  return {read: async (query, _cursor, _selected, signal) => {
   const page = await readList("/api/repos", {recent_runs: true, archived: query.values("archived").includes("yes") ? "include" : null}, signal);
   return {...page, repositories: page.repositories.map(repo => repo.latest_run ? {...repo, latest_run: listRun(repo.latest_run)} : repo)};

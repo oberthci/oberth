@@ -249,13 +249,13 @@ async function route(inPlace = false) {
   else if (parts[0] === "issues" && parts[1]) issueScreen(view, parts[1]);
   else if (parts[0] === "status") statusScreen(view);
   if (view.listInput && upstreamNames === null && upstreamSelection?.length > upstreamListLimit) {
-   await get("/api/repos?names_only=true", view.controller.signal);
+   await (view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal));
   }
   if (view.controller.signal.aborted) return;
   await refresh(view);
   if (view.controller.signal.aborted) return;
   if (view.filter) live(view);
-  if (!view.controller.signal.aborted && upstreamNames === null) await (await view.discovery || get("/api/repos?names_only=true", view.controller.signal));
+  if (!view.controller.signal.aborted && upstreamNames === null) await (view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal));
  } catch (error) {
   if (view.controller.signal.aborted) return;
   if (loadTimedOut(error)) { if (!view.readSucceeded) showInitialTimeout(view); return; }

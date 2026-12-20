@@ -33,6 +33,38 @@ test('one query parses the prototype aliases, free words and literal punctuation
  assert.deepEqual(Array.from(run.values('branch')),['Feature/X']);
 });
 
+test('issue qualifier values match regardless of case', () => {
+ const issues = [{id:1, view:'in-progress', priority:'high', repo:'origin/Team/Widget', labels:['ready'], agent:'Builder', host:'Node', milestones:[]}];
+ const read = raw => box.issueBrowserPage({issues}, parsed('issues',raw), {}, new Map(), {});
+ const lower = read('repo:widget milestone:none label:ready agent:builder@node');
+ const upper = read('REPO:WIDGET MILESTONE:NONE LABEL:READY AGENT:BUILDER@NODE');
+ assert.equal(lower.total,1);
+ assert.equal(upper.total,1);
+ assert.equal(read('repo:ORIGIN/team/WIDGET').total,1);
+});
+
+test('Runs uses canonical repository names and folds agent words as text', async () => {
+ const requests = [];
+ box.get = async path => {
+  requests.push(new URL(path,'http://example.test'));
+  return path.startsWith('/api/runs?') ? {runs:[],total:0} : {};
+ };
+ const catalog = async () => ['origin/Team/Widget','mirror/team/Widget','origin/team/Gadget'];
+ const read = raw => box.readRunsList(parsed('runs',raw),{},null,new AbortController().signal,catalog);
+ await read('repo:WIDGET agent:Builder');
+ assert.equal(requests.length,3);
+ assert.deepEqual(requests.find(url => url.pathname === '/api/runs').searchParams.getAll('repos'),['origin/Team/Widget','mirror/team/Widget']);
+ assert.ok(requests.every(url => url.searchParams.get('query') === 'builder'));
+});
+
+test('Repositories name words, repo qualifiers and upstreams match regardless of case', () => {
+ const catalog = {repositories:[{repo:'origin/Team/Widget',display_reason:'Missing default'},{repo:'mirror/team/Gadget'}]};
+ const read = raw => box.repositoryView(catalog,parsed('repos',raw));
+ for (const raw of ['WIDGET MISSING','REPO:WIDGET UPSTREAM:ORIGIN','repo:ORIGIN/team/WIDGET']) {
+  assert.deepEqual(Array.from(read(raw).repositories,item=>item.repo),['origin/Team/Widget']);
+ }
+});
+
 test('controls edit one qualifier and keep unrelated query text', () => {
  const q = 'is:idle priority:low milestone:#7 fix label:stable ';
  assert.equal(box.changeQualifier(q,'pri',['high,medium']),'is:idle pri:high,medium milestone:#7 fix label:stable ');
@@ -57,15 +89,15 @@ test('an unfinished quote is preserved when a control changes the query', () => 
 test('closed issue reads use current priority, label, repo, milestone and cursor fields', async () => {
  let request;
  box.get = async path => { request = params(path); return {issues:[], counts:{}}; };
- const query = parsed('issues','is:closed pri:medium milestone:#7 ms:8 milestone:none label:one label:two agent:Builder repo:api #21 fix');
+ const query = parsed('issues','is:closed pri:medium milestone:#7 ms:8 milestone:none label:one LABEL:TWO agent:Builder repo:api #21 fix');
  const filters = box.closedIssueFilters({upstreams:'origin',query:query.text.join(' ')},query);
- const page = await box.readClosedIssues(filters,{workspace:true,milestone_after:19},query,{before:123},new AbortController().signal);
+ const page = await box.readClosedIssues(filters,{workspace:true,milestone_after:19},query,{before:123},new AbortController().signal,['origin/Team/Api']);
  assert.deepEqual(request.getAll('milestones'),['7','8','0']);
  assert.equal(request.get('label'),'two');
  assert.equal(request.get('view'),'closed');
  assert.equal(request.get('state'),'closed');
  assert.equal(request.get('priority'),'medium');
- assert.equal(request.get('repo'),'api');
+ assert.equal(request.get('repo'),'origin/Team/Api');
  assert.equal(request.has('agent'),false);
  assert.equal(request.get('query'),'#21 fix');
  assert.equal(request.get('before'),'123');
@@ -109,14 +141,14 @@ test('run reads apply the current status, literal ref pattern, repository select
  const requests=[];
  box.get = async path => { requests.push(new URL(path,'http://example.test')); return {runs:[], repositories:[]}; };
  const query = parsed('runs','is:failed repo:api repo:origin/Team/Web branch:Fix/[star]*?] agent:Builder quick');
- await box.readRunsList(query,{after:'cursor'},'origin',new AbortController().signal);
+ await box.readRunsList(query,{after:'cursor'},'origin',new AbortController().signal,async () => ['origin/team/api', 'origin/Team/Web']);
  const q = requests.find(url=>url.pathname==='/api/runs').searchParams;
- assert.deepEqual(q.getAll('repos'),['api','origin/Team/Web']);
+ assert.deepEqual(q.getAll('repos'),['origin/team/api','origin/Team/Web']);
  assert.equal(q.get('view'),'all');
  assert.equal(q.get('status'),'failed');
  assert.equal(q.get('ref_glob'),'*Fix/[[]star][*][?]]*');
  assert.equal(q.has('agent'),false);
- assert.equal(q.get('query'),'Builder quick');
+ assert.equal(q.get('query'),'builder quick');
  assert.equal(q.get('after'),'cursor');
  assert.equal(q.get('since'),box.localMidnight());
  assert.equal(new Date(q.get('since')).getHours(),0);

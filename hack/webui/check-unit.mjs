@@ -67,6 +67,7 @@ const full=[
  'runDesignA',
  'narrowViewport',
  'noticeHold',
+ 'issueHolder',
  'issueTabs',
  'relativeTimes',
  'issueFollowup',
@@ -317,8 +318,7 @@ test('unknown browser checks are refused without dispatch or artifacts',async()=
 });
 test('browser check module inventory',async()=>{
  const root=new URL('.',import.meta.url),reached=new Set();
- // issue-upstreams.mjs is a standalone entry point of TestIssueUpstreamViewerBrowser.
- const pending=['check.mjs','issue-upstreams.mjs','workspace-fixture-unit.mjs'].map(name=>new URL(name,root));
+ const pending=['check.mjs','workspace-fixture-unit.mjs'].map(name=>new URL(name,root));
  while(pending.length){
   const file=pending.pop();if(reached.has(file.href))continue;reached.add(file.href);
   const text=await readFile(file,'utf8');
@@ -332,6 +332,16 @@ test('browser check module inventory',async()=>{
  for(const match of source.matchAll(/^import \{([^}]+)\} from '(\.\/[^']+)';$/gm)){
   if(['./cdp.mjs','./suite-lanes.mjs','./lane-queue.mjs','./browser-workers.mjs'].includes(match[2]))continue;
   for(const name of match[1].split(',').map(name=>name.trim()))if(name!=='assertWorkspaceReads')assert.ok(dispatched.has(name),'undispatched browser check: '+name);
+ }
+});
+test('browser removal controls target lanes in the shard inventory',async()=>{
+ const root=new URL('.',import.meta.url);
+ const fullLanes=new Set(browserLanePlan().flat());
+ for (const file of (await readdir(root)).filter(name=>name.endsWith('-controls.mjs'))) {
+  const text=await readFile(new URL(file,root),'utf8');
+  for (const [,lane] of text.matchAll(/(?:["']?only["']?\s*:\s*|inLane\(\s*)["']([a-z-]+)["']/g)) {
+   assert.ok(selections[lane]?.every(name=>fullLanes.has(name)),file+' targets an unsharded browser check: '+lane);
+  }
  }
 });
 test('inventory guard refuses unregistered and imported but undispatched modules',async()=>{

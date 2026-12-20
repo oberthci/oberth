@@ -192,6 +192,7 @@ try {
  if(!only||only==='run-design-a')result.runDesignA=await checked('runDesignA',client=>runDesignA(client));
  if(!only||only==='narrow-viewport')result.narrowViewport=await checked('narrowViewport',client=>narrowViewport(client));
  if(!only||only==='notice-hold')result.noticeHold=await checked('noticeHold',()=>noticeHold());
+ if(!only||only==='issue-holder')result.issueHolder=await checked('issueHolder',client=>issueHolder(client));
  if(!only||only==='issue-tabs')result.issueTabs=await checked('issueTabs',client=>issueTabs(client));
  if(!only||only==='relative-times')result.relativeTimes=await checked("relativeTimes", client=>relativeTimes(client));
  if(!only||only==='issue-followup')result.issueFollowup=await checked("issueFollowup", client=>issueFollowup(client));
@@ -224,7 +225,6 @@ try {
  if(!only||only==='liveness')result.liveness=await checked("liveness", client=>liveness(client));
  if(only==='run-header')result.runHeader=await checked("runHeader", client=>runHeader(client));
  if(only==='captures')result.captures=await checked("captures", client=>captures(client));
- if(only==='issue-holder')result.issueHolder=await checked("issueHolder", client=>issueHolder(client));
  if(!only)result.behavior=await checked("behavior", client=>behavior(client));
  if(!only){step('selected workflow views');result.selectedWorkflow=await checked("selectedWorkflow", client=>selectedWorkflow(client));}
  if(!process.argv.includes('--behavior-only')&&!only){step('effective settings');result.settings=await checked("statusSettings", client=>statusSettings(client));step('compact run header');result.runHeader=await checked("runHeader", client=>runHeader(client));step('parallel plan groups');result.parallel=await checked("parallel", client=>parallel(client));step('browser captures and assertions');result.captures=await checked("captures", client=>captures(client));}
