@@ -50,8 +50,13 @@ func (s *Store) closeRepoReleasedIssues(ctx context.Context, tx *sql.Tx, repo, a
 	return len(ids), nil
 }
 
+// Guard both extractions with one validation of the saved issue.
+const releasedIssueCandidate = `CASE WHEN json_valid(i.value) THEN json_extract(i.value,'$.kind')='manual' AND coalesce(json_extract(i.value,'$.branch'),'')!='' END`
+
+const releasedIssueIDsQuery = `SELECT i.id FROM issues i WHERE i.repo=? AND i.state='open' AND ` + releasedIssueCandidate
+
 func releasedIssueIDs(ctx context.Context, tx *sql.Tx, repo string) ([]int64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM issues WHERE repo=? AND state='open' AND CASE WHEN json_valid(value) THEN json_extract(value,'$.kind') END='manual' AND coalesce(CASE WHEN json_valid(value) THEN json_extract(value,'$.branch') END,'')!=''`, repo)
+	rows, err := tx.QueryContext(ctx, releasedIssueIDsQuery, repo)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -112,7 +117,7 @@ func (s *Store) closeReleasedIssue(ctx context.Context, tx *sql.Tx, issue model.
 
 // Issues lead: no index reads issues by repository, so a repository-first
 // plan would walk the issues once per repository.
-const releasedIssueReposQuery = `SELECT DISTINCT i.repo FROM issues i CROSS JOIN repositories r ON r.canonical=i.repo WHERE i.state='open' AND CASE WHEN json_valid(i.value) THEN json_extract(i.value,'$.kind') END='manual' AND coalesce(CASE WHEN json_valid(i.value) THEN json_extract(i.value,'$.branch') END,'')!='' AND EXISTS (SELECT 1 FROM publications p WHERE p.repo_id=r.id AND p.status='delivered' AND json_extract(p.value,'$.release') IS NOT NULL)`
+const releasedIssueReposQuery = `SELECT DISTINCT i.repo FROM issues i CROSS JOIN repositories r ON r.canonical=i.repo WHERE i.state='open' AND ` + releasedIssueCandidate + ` AND EXISTS (SELECT 1 FROM publications p WHERE p.repo_id=r.id AND p.status='delivered' AND json_extract(p.value,'$.release') IS NOT NULL)`
 
 // Existing release evidence receives the same transactional closure on open.
 // A repository without newly covered open issues writes nothing.
