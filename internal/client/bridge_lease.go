@@ -49,6 +49,15 @@ func (l *bridgeLeases) set(label string, lease bridgeLease) {
 	}
 }
 
+// drop forgets an ended root lease, unless a call already replaced it.
+func (l *bridgeLeases) drop(root bridgeLease) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.root.token == root.token {
+		l.root, l.children = bridgeLease{}, nil
+	}
+}
+
 // Request metadata selects a child first. A tool call can supply its agent argument.
 func bridgeLeaseLabel(req rpcRequest) (string, error) {
 	raw := req.Metadata().Meta[apicontract.ClientAgentMeta]
@@ -78,7 +87,7 @@ func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http
 		return nil, err
 	}
 	if ctx.Value(footerPollKey{}) == true {
-		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: c.bridgeLeases.get("")})
+		return c.sendFooterRPC(ctx, req, headers)
 	}
 	if req.Observer() {
 		// Background observations can use a lease, but cannot create one.
@@ -96,6 +105,16 @@ func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http
 		c.bridgeLeases.booking.Unlock()
 	}
 	return c.sendLeasedRPC(ctx, req, headers, label)
+}
+
+// The footer reads with the agent's lease, but never books or renews one.
+func (c *Client) sendFooterRPC(ctx context.Context, req rpcRequest, headers http.Header) (*http.Response, error) {
+	lease := c.bridgeLeases.get("")
+	resp, err := c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: lease})
+	if err == nil && resp.StatusCode == http.StatusUnauthorized {
+		c.bridgeLeases.drop(lease)
+	}
+	return resp, err
 }
 
 func (c *Client) sendChannelRPC(ctx context.Context, req rpcRequest, headers http.Header) (*http.Response, error) {

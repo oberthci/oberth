@@ -36,8 +36,8 @@ func TestFooterDoesNotRebookAnExpiredAgentLease(t *testing.T) {
 	p.f.offset.Add(int64(16 * time.Minute))
 
 	footer := readFooter(t, peer, done)
-	if bytes.Contains(footer, []byte("Oberth: no runs")) {
-		t.Fatalf("expired agent received run state: %s", footer)
+	if !bytes.Contains(footer, []byte("Oberth: idle, runs show after the next call")) {
+		t.Fatalf("footer of an idle agent: %s", footer)
 	}
 	live, err := p.state.LiveAgentLeases(t.Context(), p.f.c.Now())
 	if err != nil || len(live) != 0 {
