@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"testing"
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -46,4 +47,35 @@ func withBridgeFixtureLease(rt http.RoundTripper) http.RoundTripper {
 		}
 		return resp, err
 	})
+}
+
+func TestBridgeRefusedToolDoesNotBookChildLease(t *testing.T) {
+	var bookings int
+	remote, err := New(Config{Options: Options{URL: "https://fixture.example"}, Transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+		resp := &http.Response{StatusCode: http.StatusBadRequest, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}
+		if req.Header.Get("Mcp-Method") == "server/discover" {
+			bookings++
+			resp.StatusCode = http.StatusOK
+			fake.BridgeLeaseHeaders(resp.Header)
+		}
+		return resp, nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(remote.Close)
+	remote.bookAgent = true
+	remote.bridgeLeases.set("", bridgeLease{token: fake.BridgeLeaseToken, label: "root"})
+	params, err := apicontract.WithClientMetadata(json.RawMessage(`{"name":"invented_missing_tool","arguments":{"agent":"child"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := remote.sendBridgeRPC(t.Context(), rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: "tools/call", Params: params}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest || bookings != 0 {
+		t.Fatalf("refusal HTTP %d made %d bookings", resp.StatusCode, bookings)
+	}
 }

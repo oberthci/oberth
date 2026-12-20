@@ -9,6 +9,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/strictjson"
 )
 
 type bridgeLease struct {
@@ -66,9 +67,8 @@ func bridgeLeaseLabel(req rpcRequest) (string, error) {
 }
 
 func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http.Header) (*http.Response, error) {
-	if req.Version() != apicontract.ProtocolVersion || !req.ValidMetadata() {
-		// Leave protocol refusals to the server before attempting a booking.
-		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: c.bridgeLeases.get("")})
+	if req.Version() != apicontract.ProtocolVersion || !req.ValidMetadata() || !bridgeLeaseMethod(req) {
+		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers})
 	}
 	label, err := bridgeLeaseLabel(req)
 	if err != nil {
@@ -95,6 +95,42 @@ func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http
 		c.bridgeLeases.booking.Unlock()
 	}
 	return c.sendLeasedRPC(ctx, req, headers, label)
+}
+
+func bridgeLeaseMethod(req rpcRequest) bool {
+	if req.Method == apicontract.SessionEndMethod {
+		return len(req.ID) == 0
+	}
+	if len(req.ID) == 0 {
+		return false
+	}
+	switch req.Method {
+	case "tools/call":
+		return bookableTool(req)
+	case "server/discover", "ping", "tools/list", "tasks/get", "tasks/update", "tasks/cancel",
+		"skills/list", "skills/get", "resources/list", "resources/read":
+		return true
+	default:
+		return false
+	}
+}
+
+func bookableTool(req rpcRequest) bool {
+	var params struct {
+		Name      string
+		Arguments json.RawMessage
+	}
+	if json.Unmarshal(req.Params, &params) != nil {
+		return false
+	}
+	d, known := toolDefinition(params.Name)
+	if !known {
+		return false
+	}
+	if len(params.Arguments) == 0 || string(params.Arguments) == "null" {
+		return true
+	}
+	return strictjson.DecodeStrictObject(params.Arguments, d.NewInput(), d.InputBytes) == nil
 }
 
 func (c *Client) sendLeasedRPC(ctx context.Context, req rpcRequest, headers http.Header, label string) (*http.Response, error) {

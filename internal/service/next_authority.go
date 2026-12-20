@@ -12,11 +12,11 @@ import (
 // Advice consumes permission facts; the action owners still enforce them at
 // execution. Unknown authority yields a scoped read, never an authorization probe.
 type nextPermissions struct {
-	push, resume, rerun, promote, patch, pushOnly bool
-	newer                                         string
-	savedPatch                                    bool
-	savedPatchReason                              string
-	failureTiming, failurePush, resumePush        bool
+	push, rerun, promote, patch, pushOnly bool
+	newer                                 string
+	savedPatch                            bool
+	savedPatchReason                      string
+	failurePush, resumePush               bool
 }
 
 func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run, v stepmodel.RunSummary) nextPermissions {
@@ -26,7 +26,7 @@ func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.
 	}
 	frame := ctx.Value(nextReadKey{}).(*nextRead)
 	var latest string
-	if r.Status == stepmodel.RunFailed && authorFailureForAdvice(r, frame.failureTiming) && resumableBranch(r) && r.HasAdmission {
+	if r.Status == stepmodel.RunFailed && authorFailureForAdvice(r, frame.single) && resumableBranch(r) && r.HasAdmission {
 		latest = s.adviceLatestRun(ctx, r.Repo, r.Ref)
 	}
 	p := nextPermissions{newer: newerRun(r.ID, latest)}
@@ -35,13 +35,8 @@ func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.
 	}
 	advice := s.actionAdvice(ctx, a, r, v)
 	advice.newer = p.newer
-	advice.failureTiming = frame.failureTiming
 	if r.Status == stepmodel.RunFailed {
-		if frame.failureTiming {
-			s.failurePushPermissions(ctx, a, r, &advice)
-		} else {
-			advice.resume = latest == r.ID && s.manualResumeAdvice(ctx, a, r, advice.push)
-		}
+		s.failurePushPermissions(ctx, a, r, &advice)
 	}
 	return advice
 }
@@ -62,24 +57,16 @@ func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.R
 	p.rerun = s.adviceRerun(ctx, a, r)
 	if r.Status == stepmodel.RunPassed && !r.Origin.HasAssistance() && nextPromotion(r) {
 		head, _, err := s.advicePromotionPolicy(ctx, a, r.Repo, *r.CommitSHA)
-		p.promote = err == nil && head.CommitSHA != *r.CommitSHA
+		p.promote = err == nil && head.CommitSHA != *r.CommitSHA && head.Name != r.Ref
 	}
 	return p
-}
-
-func (s *Service) manualResumeAdvice(ctx context.Context, a actor.Actor, r stateport.Run, push bool) bool {
-	return push && nextResume(r) && resumePolicy(a, r) == nil &&
-		(!a.PushOnly() || pushResumable(a, r, s.c.Now())) &&
-		checkResumeBranch(r, func() (string, error) {
-			return s.adviceDefaultBranch(ctx, r.Repo)
-		}) == nil
 }
 
 func (s *Service) advicePush(ctx context.Context, a actor.Actor, r stateport.Run) bool {
 	if !strings.HasPrefix(r.Ref, "refs/heads/") {
 		return false
 	}
-	failure := r.Status == stepmodel.RunFailed && authorFailureForAdvice(r, ctx.Value(nextReadKey{}).(*nextRead).failureTiming)
+	failure := r.Status == stepmodel.RunFailed && authorFailureForAdvice(r, true)
 	patch := r.Status == stepmodel.RunPassed && r.Origin.HasAssistance() && !r.Origin.Resumed()
 	if !failure && !patch {
 		return false

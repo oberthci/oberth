@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -95,12 +96,15 @@ func readNextViewsAs(t *testing.T, f *fixture, r stateport.Run, a actor.Actor) [
 	if err != nil || len(page.Runs) != 1 {
 		t.Fatal(page, err)
 	}
-	status, err := f.s.Status(t.Context(), a, viewQuery{ID: r.ID})
-	if err != nil {
-		t.Fatal(err)
+	if !r.Origin.Resumed() {
+		call, err := f.s.PrepareStatus(t.Context(), apicontract.Caller{Actor: a}, apicontract.StatusArgs{Repo: r.Repo, Ref: *r.CommitSHA})
+		status, err := execute(t.Context(), call, err)
+		if err != nil || status.ID != got.ID || !reflect.DeepEqual(status.Next, got.Next) {
+			t.Fatalf("commit status next=%+v, run get next=%+v: %v", status.Next, got.Next, err)
+		}
 	}
 	requireNextListAdvice(t, r, page.Runs[0].RunSummary, got.RunSummary)
-	values := []stepmodel.RunSummary{got.RunSummary, status}
+	values := []stepmodel.RunSummary{got.RunSummary}
 	if r.Status != stepmodel.RunRunning && r.Status != stepmodel.RunQueued {
 		call, err := f.s.Service.PrepareWait(t.Context(), apicontract.Caller{Actor: a}, apicontract.WaitArgs{ID: r.ID})
 		out, err := execute(t.Context(), call, err)

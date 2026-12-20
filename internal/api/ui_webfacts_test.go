@@ -20,7 +20,7 @@ for(const next of [undefined,null,{name:'run_get',arguments:{id:run.id},message:
  }
 }
 for(const extra of [{status:'failed'},{assist_count:1},{assistance_exclusion:{reason:'resumed'}},{commit_sha:''},{ref:'refs/heads/main'}]){
- const buttons=runActions(reset(),{...passed,next:{name:'promote',arguments:{repo:run.repo,sha}},...extra},repos).children.map(node=>node.label);
+ const buttons=runActions(reset(),{...passed,next:{name:'run_logs',arguments:{id:run.id}},...extra},repos).children.map(node=>node.label);
  assert(!buttons.includes('Promote'),'promotion eligibility changed');
 }
 `)

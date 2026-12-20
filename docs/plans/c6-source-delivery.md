@@ -378,3 +378,7 @@ forge-side invocation retains its existing bound. Pins precede dial; DNS, handsh
 identity and Git-session failures never restart this loop. Startup/drain refuses before
 Git or receive auditing; a lost push reply says unknown and names `git ls-remote oberth`
 to compare current refs before deciding to repeat. Native Git transports are not wrapped.
+
+A push can supersede an in-flight default-head policy read. Repeat the read
+within the original refresh wait while the same registration, forge identity
+and default branch still apply.

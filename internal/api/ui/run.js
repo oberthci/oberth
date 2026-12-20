@@ -21,12 +21,10 @@ function summaryLine(text, kind) {
 }
 function runHeld(run) { return run.held && (run.display_reason === "held for a fix" || run.steps?.some(step => step.status === "held")); }
 function runNextLine(run) {
- const next = run.next;
- if (next?.name === "run_patch") return "oberth run patch " + next.arguments.id + (next.message ? " #commit; push -o oberth.run=1" : "");
- if (next?.message?.startsWith("Saved patch ")) return next.message;
- if (run.status !== "failed") return "";
- if (next?.name === "run_get" && next.message === "newer run") return h("a", {href: "/runs/" + encodeURIComponent(next.arguments.id)}, "Open the newer run.");
- return run.advisory;
+ const next = run.next, command = run.next_display;
+ if (next?.name === "run_get" && next.message === "newer run" && command) return h("a", {href: "/runs/" + encodeURIComponent(next.arguments.id)}, command);
+ const advice = run.status === "failed" ? run.advisory : "";
+ return [advice, command].filter(Boolean).join(" · ");
 }
 function runBranch(run) {
  const name = refName(run.ref), characters = Array.from(name);
@@ -79,7 +77,7 @@ function stepRetry(view, step, hold) {
 // The cause and remedy in a step's detail; the timing record after them stays in Raw and in oberth log --detail.
 // A live hold carries its own diagnosis and remedy.
 function stepDiagnosis(step, view, hold) {
- let text = (step.detail || "").split("Native timing (observation coverage may be incomplete):")[0].trimEnd();
+ let text = (step.detail || "").split(/(?:^|\n)Native timing(?: \(observation coverage may be incomplete\))?:/)[0].trimEnd();
  if (step.status === "passed" && step.assist_detail === "patched and resumed, passed") {
   text = text.replace(/(?:^|\n)Passed before patch\. This check did not validate the patched source\.$/, "").trimEnd();
  }
@@ -207,12 +205,11 @@ function stepRow(view, step, path, pane) {
  }}, stepIcon(step), h("span", {class: "step-label"}, h("span", {class: "step-name", title: step.name}, step.name), stepAssistMark(step), step.credential_intent ? h("span", {class: "secret"}, "secret") : null), step.started_at ? clock(step) : h("span", {class: "duration"}, "-"));
 }
 function runAssistanceExcluded(run) { return !!run.assistance_exclusion?.reason || run.assist_count > 0; }
-function runActions(view, run, repositories) {
+function runActions(view, run) {
  view.actionButtons = [];
  const region = h("div", {class: "run-actions"}), signal = view.controller.signal, args = {id: run.id, reason: "web UI"};
  if (["queued", "running"].includes(run.status)) region.append(action("Cancel", () => call("run_cancel", args, signal), view, {question: copy.cancel[0]}));
  if (["passed", "failed", "cancelled"].includes(run.status)) region.append(action("Rerun", () => call("run_rerun", args, signal), view, {rerun: true}));
- const repository = repositories.find(repo => repo.repo === run.repo);
- if (run.status === "passed" && !runAssistanceExcluded(run) && run.commit_sha && run.next?.name === "promote" && repository?.default_branch && refName(run.ref) !== refName(repository.default_branch)) region.append(action("Promote", () => call("promote", {repo: run.repo, sha: run.commit_sha, reason: "web UI"}, signal), view));
+ if (run.next?.name === "promote") region.append(action("Promote", () => call("promote", {...run.next.arguments, reason: "web UI"}, signal), view));
  return region;
 }

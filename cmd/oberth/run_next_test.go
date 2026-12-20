@@ -41,9 +41,9 @@ func requireCLINext(t *testing.T, run map[string]any, next string) {
 }
 func requireMCPNext(t *testing.T, run map[string]any, next string) {
 	t.Helper()
-	for _, tool := range []string{"run_get", "run_wait", "commit_wait"} {
+	for _, tool := range []string{"run_get", "run_wait", "commit_wait", "commit_status"} {
 		value := any(run)
-		if tool != "run_get" {
+		if tool == "run_wait" || tool == "commit_wait" {
 			value = map[string]any{"run": run, "timed_out": false}
 		}
 		data, _ := json.Marshal(value)

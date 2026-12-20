@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	core "k8s.io/api/core/v1"
+	"slices"
 	"sync"
 	"time"
 
@@ -45,6 +46,7 @@ type timingOwner struct {
 	pendingPods                   map[string]pendingPodTiming
 	dirty                         map[string]bool
 	changed, loaded, sealed       bool
+	finished                      bool
 	receiptOnly                   bool
 	until                         time.Time
 	lastFlush                     time.Time
@@ -115,13 +117,31 @@ func (e *Executor) flushTiming(ctx context.Context, t *tracking, fence bool) err
 
 func (t *timingOwner) batch() stateport.NativeTimingBatch {
 	b := stateport.NativeTimingBatch{RunID: t.binding.RunID, Workflow: t.workflow.Clone(), Steps: map[string]stepmodel.NativeTiming{}}
-	for key := range t.dirty {
-		b.Steps[key] = t.steps[key].Clone()
+	b.Workflow.Incomplete = !t.finished || len(t.pendingPods) > 0 || !timingObserved(b.Workflow)
+	for key, step := range t.steps {
+		incomplete := !timingObserved(step) || slices.ContainsFunc(step.Attempts, unfinishedTimingAttempt)
+		b.Workflow.Incomplete = b.Workflow.Incomplete || incomplete
+		if t.dirty[key] {
+			step.Incomplete = incomplete
+			b.Steps[key] = step.Clone()
+		}
 	}
 	for digest := range t.dirtyDetails {
 		b.Details = append(b.Details, t.details[digest])
 	}
 	return b
+}
+
+func timingObserved(value stepmodel.NativeTiming) bool {
+	return value.Cutoff != nil && len(value.Sources) > 0 &&
+		len(value.Gaps) == 0 && value.Omitted == (stepmodel.NativeOmissions{}) &&
+		!slices.ContainsFunc(value.Sources, func(c stepmodel.NativeCoverage) bool { return c.Unknown })
+}
+
+func unfinishedTimingAttempt(a stepmodel.NativeAttemptTiming) bool {
+	return a.ControllerFinished == nil || slices.ContainsFunc(a.Containers, func(c stepmodel.NativeContainerTiming) bool {
+		return c.Started == nil || c.Finished == nil
+	})
 }
 
 func (e *Executor) timingDeadline(t *tracking) {

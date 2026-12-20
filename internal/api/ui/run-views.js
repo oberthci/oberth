@@ -201,13 +201,12 @@ function runScreen(view, id) {
   const run = await get(path + "?" + params({view: "dashboard", step_limit: 100, step_offset: view.offset}), signal);
   if (signal.aborted) return;
   if (!visibleRepo(run.repo)) { issueFit.disconnect(); view.logs?.abort(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
-  view.repositories ||= get("/api/repos?" + params({repo: run.repo}), signal).catch(error => {view.repositories = null; throw error;});
-  const [repositories, holds] = await Promise.all([view.repositories, call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}))]);
+  const holds = await call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}));
   if (signal.aborted) return;
   view.run = run; view.holds = holds.holds; view.holdsUnknown = holds.unknown;
   const openList = header.querySelector(".run-issue-list:popover-open");
   const scrollTop = openList?.scrollTop, focused = openList?.contains(document.activeElement) && document.activeElement.href;
-  replace(header, runHeader(run, runActions(view, run, repositories.repositories)));
+  replace(header, runHeader(run, runActions(view, run)));
   issueFit.disconnect();
   const issues = header.querySelector(".run-issues");
   if (issues) {

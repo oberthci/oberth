@@ -55,12 +55,14 @@ func (t *timingOwner) workflowObject(event argowatch.NativeObservation, w *wf.Wo
 		}
 		t.workflowNode(event, w, node, path)
 	}
+	finished := !t.finished && terminalWorkflow(w) && event.Healthy && event.Synced
+	t.finished = t.finished || finished
 	before := t.workflow.Clone()
 	if w.Status.Phase == wf.WorkflowPending && len(t.workflow.Attempts) == 0 {
 		t.workflow.Attempts = []stepmodel.NativeAttemptTiming{{QueuedObserved: new(event.At), QueuedSource: "native_pending_observed"}}
 	}
 	t.cause(&t.workflow, event, timingCause{cause: nativeCause(waitingFor(w, waitingLocks(w, paths), "")), message: w.Status.Message})
-	if !reflect.DeepEqual(before, t.workflow) || event.Deleted || needsTimingReobservation(t.workflow, event) {
+	if finished || !reflect.DeepEqual(before, t.workflow) || event.Deleted || needsTimingReobservation(t.workflow, event) {
 		t.touchWorkflow(event)
 	}
 }

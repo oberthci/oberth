@@ -7,8 +7,8 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestCommitStatusNextAdviceMatchesRelease(t *testing.T) {
-	for _, advice := range []string{"promote", "rerun", "resume"} {
+func TestCommitStatusNextAdviceByRefAndSHA(t *testing.T) {
+	for _, advice := range []string{"promote", "rerun", "early failure"} {
 		t.Run(advice, func(t *testing.T) {
 			checkCommitStatusNextAdvice(t, advice)
 		})
@@ -26,10 +26,11 @@ func checkCommitStatusNextAdvice(t *testing.T, advice string) {
 		r.Status = stepmodel.RunFailed
 		r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureInfrastructure}
 		want = "oberth run rerun " + runID
-	case "resume":
+	case "early failure":
 		r.Status = stepmodel.RunFailed
 		r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
-		want = "git push oberth HEAD # run_resume " + runID + "; ~1/2 steps"
+		r.Passed, r.Failed = 1, 1
+		want = "git push oberth HEAD -o oberth.run=1"
 	}
 	f.store.native.SeedRun(r)
 	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepPassed}, {Path: "test", Name: "test", Status: stepmodel.StepFailed}})

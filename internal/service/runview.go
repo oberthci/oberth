@@ -285,9 +285,25 @@ func (s *Service) prepareStatus(ctx context.Context, a actor.Actor, q runQuery) 
 			if err != nil {
 				return stepmodel.RunSummary{}, err
 			}
-			return s.view(ctx, a, r)
+			return s.statusView(ctx, a, r)
 		})
 	}), nil
+}
+
+func (s *Service) statusView(ctx context.Context, a actor.Actor, r stateport.Run) (stepmodel.RunSummary, error) {
+	live, err := s.viewHolds(ctx, a, r)
+	if err != nil {
+		return stepmodel.RunSummary{}, err
+	}
+	named, err := s.holdNameSteps(ctx, r, live)
+	if err != nil {
+		return stepmodel.RunSummary{}, err
+	}
+	view, err := s.viewWithHolds(ctx, a, named, live)
+	if r.Steps == nil {
+		view.Steps = nil
+	}
+	return view, err
 }
 
 func (s *Service) repos(ctx context.Context, a actor.Actor, scope []string, options apicontract.RepoListArgs) ([]apicontract.Repository, error) {
