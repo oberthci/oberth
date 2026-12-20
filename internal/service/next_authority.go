@@ -53,7 +53,7 @@ func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.R
 	if err != nil || repo.Archived {
 		return p
 	}
-	p.push = s.advicePush(ctx, a, r)
+	p.push = s.advicePush(ctx, a, repo, r)
 	p.rerun = s.adviceRerun(ctx, a, r)
 	if r.Status == stepmodel.RunPassed && !r.Origin.HasAssistance() && nextPromotion(r) {
 		head, _, err := s.advicePromotionPolicy(ctx, a, r.Repo, *r.CommitSHA)
@@ -62,7 +62,7 @@ func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.R
 	return p
 }
 
-func (s *Service) advicePush(ctx context.Context, a actor.Actor, r stateport.Run) bool {
+func (s *Service) advicePush(ctx context.Context, a actor.Actor, repo stateport.Repository, r stateport.Run) bool {
 	if !strings.HasPrefix(r.Ref, "refs/heads/") {
 		return false
 	}
@@ -71,7 +71,8 @@ func (s *Service) advicePush(ctx context.Context, a actor.Actor, r stateport.Run
 	if !failure && !patch {
 		return false
 	}
-	return s.pushAllowed(ctx, a, r)
+	_, err := s.pushPolicy(ctx, a, repo, pushRef{r.Ref, func() (string, error) { return s.adviceDefaultBranch(ctx, r.Repo) }})
+	return err == nil
 }
 
 func authorFailureForAdvice(r stateport.Run, failureTiming bool) bool {

@@ -95,7 +95,7 @@ func TestChannelBusyLockStopsWithOneNotice(t *testing.T) {
 	stopped.stopChannel(err)
 	stopped.stopChannel(err)
 	notices := channelNotices(t, stopped)
-	if len(notices) != 1 || notices[0].Content != "Channel stopped. Restart it, then use channel_catch_up with the last received event_id." {
+	if len(notices) != 1 || notices[0].Content != "Another channel is using this uplink profile. Stop that channel before starting another." {
 		t.Fatal("busy stop notice changed", notices)
 	}
 }

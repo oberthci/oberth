@@ -11,6 +11,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -154,6 +155,72 @@ func TestOwnedEventsPassAdvice(t *testing.T) {
 				t.Fatalf("finished event next=%+v run get next=%+v", last.NextCommand, detail.Next)
 			}
 		})
+	}
+}
+
+func TestOwnedFinishedPageReadBudget(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	r.Origin.AssistRequested, r.Origin.Assisted = true, true
+	r.FinishedAt = new(at())
+	r.Origin.PassedBeforePatch = []string{"build"}
+	r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Step: "test"}
+	for i := range model.MaxEventPage {
+		r.ID = fmt.Sprintf("%032x", i)
+		r.Ref = fmt.Sprintf("refs/heads/topic-%d", i)
+		f.store.native.SeedRun(r)
+		f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{
+			{Path: "build", Status: stepmodel.StepPassed},
+			{Path: "test", Status: stepmodel.StepFailed},
+		})
+		f.store.native.SeedEvent(model.AgentEvent{Kind: string(model.EventRunFinished), Repo: r.Repo, RunID: r.ID, Ref: r.Ref})
+	}
+	before := f.store.Calls()
+	page, err := f.s.EventsSince(t.Context(), caller(), eventsInput{Own: true, Limit: model.MaxEventPage})
+	if err != nil || len(page.Events) != model.MaxEventPage {
+		t.Fatalf("owned page size %d: %v", len(page.Events), err)
+	}
+	checkOwnedFailedPage(t, page.Events)
+	reads := f.store.Calls()
+	var total int
+	for name := range reads {
+		reads[name] -= before[name]
+		total += reads[name]
+	}
+	t.Logf("%d calls for %d finished events: %v", total, len(page.Events), reads)
+	if total > 6*model.MaxEventPage+3 || reads["Events"] != 1 || reads["Steps"] != 0 || reads["AssistHistory"] != 0 {
+		t.Fatal("finished lines exceeded their read budget", reads)
+	}
+}
+
+func checkOwnedFailedPage(t *testing.T, events []model.AgentEvent) {
+	t.Helper()
+	for _, event := range events {
+		if event.Summary != "Run "+event.RunID+" failed" || string(event.Data) != `{"result":"failed"}` || event.NextCommand == nil {
+			t.Fatal("finished line lost projected facts", event)
+		}
+	}
+}
+
+func TestOwnedFinishedAdviceReadsOnlyFailedStepTimes(t *testing.T) {
+	f := setup(t)
+	r := seedResumeAdvice(f)
+	r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Step: "test"}
+	f.store.native.SeedRun(r)
+	failureStart := r.StartedAt.Add(8 * time.Minute)
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{
+		{Path: "build", Status: stepmodel.StepPassed, StartedAt: r.StartedAt, FinishedAt: &failureStart},
+		{Path: "test", Status: stepmodel.StepFailed, StartedAt: &failureStart, FinishedAt: r.FinishedAt},
+	})
+	f.store.native.SeedEvent(model.AgentEvent{Kind: string(model.EventRunFinished), Repo: r.Repo, RunID: r.ID, Ref: r.Ref})
+	before := f.store.Calls()
+	page, err := f.s.EventsSince(t.Context(), caller(), eventsInput{Own: true})
+	if err != nil || len(page.Events) != 1 || page.Events[0].NextCommand == nil || page.Events[0].NextCommand.Before != "push_resume" {
+		t.Fatalf("finished event lost late-failure advice: %+v (%v)", page, err)
+	}
+	after := f.store.Calls()
+	if after["Steps"] != before["Steps"] || after["FailedStepStarts"]-before["FailedStepStarts"] != 1 {
+		t.Fatalf("finished event read more than the failed steps' start times: %v -> %v", before, after)
 	}
 }
 
@@ -364,6 +431,32 @@ func TestOwnedEventsPassAdviceTrigger(t *testing.T) {
 			}
 			if strings.HasPrefix(eventTestText(page.Events[0].NextCommand), "promote ") != (trigger == model.TriggerBranch) {
 				t.Fatal("wrong trigger advice", page.Events[0])
+			}
+		})
+	}
+}
+
+func TestOwnedEventsNameSavedPatch(t *testing.T) {
+	patch := model.AssistPatch{State: "sealed", Digest: head, Size: 9, Version: 1}
+	for before, scope := range map[string][]string{"": {"origin"}, "review_commit_push": {"origin", reponame.PushOnlyScope}} {
+		t.Run(strings.Join(scope, " "), func(t *testing.T) {
+			a := caller()
+			a.Scope = scope
+			f := setup(t)
+			f.store.Actors[a.Fingerprint] = a
+			r := f.seed(stepmodel.RunPassed)
+			nextSnapshot(&r)
+			r.Origin.AssistRequested, r.Origin.Assisted = true, true
+			r.FinishedAt = new(f.c.Now())
+			r.Assistance = model.AssistHistory{Count: 1, Patch: patch, Cycles: []model.AssistCycle{{Sequence: 1, Actor: a.Identity, BeforeDigest: "before", AfterDigest: head, Patch: patch}}}
+			f.store.native.SeedRun(r)
+			f.store.native.SeedEvent(model.AgentEvent{Kind: string(model.EventRunFinished), Repo: r.Repo, RunID: r.ID})
+			page, err := f.s.EventsSince(t.Context(), a, eventsInput{Own: true})
+			if err != nil || len(page.Events) != 1 {
+				t.Fatal(page, err)
+			}
+			if next := page.Events[0].NextCommand; next == nil || next.Name != "run_patch" || next.Before != before {
+				t.Fatalf("next command = %+v", next)
 			}
 		})
 	}

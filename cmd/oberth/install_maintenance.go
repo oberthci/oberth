@@ -277,14 +277,14 @@ func liveInstallationState(ctx context.Context, remote *client.Client) (statepor
 }
 
 func (s installationSession) reviewRollback(out io.Writer) error {
-	lines, err := (installer.Maintenance{Engine: s.engine}).RollbackReview()
-	if err != nil {
-		return err
-	}
+	lines, refusal := (installer.Maintenance{Engine: s.engine}).RollbackReview()
 	for _, line := range lines {
-		if _, err = fmt.Fprintln(out, safeDisplay(line)); err != nil {
+		if _, err := fmt.Fprintln(out, safeDisplay(line)); err != nil {
 			return err
 		}
+	}
+	if refusal != nil {
+		return refusal
 	}
 	if s.request.enabled("dry-run") {
 		return nil

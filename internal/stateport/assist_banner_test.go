@@ -22,7 +22,7 @@ func TestAssistBannerUsesAuditIDsWithoutArgvDigests(t *testing.T) {
 		receipt.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: c.NativeUID, Generation: 1, ExecSHA256: a.ArgvSHA256, Exit: new(6 + i)}
 		audits = append(audits, receipt.Audit(""))
 	}
-	banner := stateport.AssistBanner(c, audits)
+	banner := stateport.AssistBanner(c, audits, "")
 	for i, argc := range []int{3, 1} {
 		expected := fmt.Sprintf("[redacted; argc %d; audit %d] -> exit %d", argc, 41+i, 6+i)
 		if !strings.Contains(banner, expected) {
@@ -53,7 +53,7 @@ func TestAssistBannerExplainsMissingExit(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			a := stateport.HoldAudit{NodeID: c.NodeID, PodUID: c.PodUID, FailedExit: test.exit, Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: c.NativeUID, Generation: c.Generation}}
-			banner := stateport.AssistBanner(c, []stateport.HoldAudit{a})
+			banner := stateport.AssistBanner(c, []stateport.HoldAudit{a}, "")
 			if !strings.Contains(banner, "\n- failed: exit "+test.want+"\n") {
 				t.Fatal("incorrect failure summary", banner)
 			}
@@ -81,7 +81,7 @@ func TestTruncatedBannerDoesNotGuessLegacyExecReceipt(t *testing.T) {
 		receipt := visible
 		receipt.Cycle = &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: c.NativeUID, Generation: 1, ExecID: q.Cycle.ExecID, ExecSHA256: first.ArgvSHA256, Exit: new(7)}
 		audits = append(audits, receipt)
-		banner := stateport.AssistBanner(c, audits)
+		banner := stateport.AssistBanner(c, audits, "")
 		want := "unknown"
 		if identified {
 			want = "7"
@@ -98,11 +98,11 @@ func TestAssistBannerIgnoresOfferRowsBeforeLimiting(t *testing.T) {
 	for range stateport.MaxAssistLogAudits {
 		audits = append(audits, stateport.HoldAudit{NodeID: c.NodeID, PodUID: c.PodUID, Cycle: &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: c.NativeUID, Generation: c.Generation}})
 	}
-	before := stateport.AssistBanner(c, audits)
+	before := stateport.AssistBanner(c, audits, "")
 	for _, outcome := range []string{"", "expired"} {
 		audits = append(audits, stateport.HoldAudit{Kind: "offer", NodeID: c.NodeID, PodUID: c.PodUID, Cycle: &stateport.AssistCycleChange{Operation: "offer", NativeUID: c.NativeUID, Generation: c.Generation, Outcome: outcome}})
 	}
-	if got := stateport.AssistBanner(c, audits); got != before {
+	if got := stateport.AssistBanner(c, audits, ""); got != before {
 		t.Fatal("offer receipts changed the displayed audit window", got, before)
 	}
 }

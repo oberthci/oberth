@@ -30,7 +30,7 @@ const typicalCPUQuery = `WITH measured AS (
  ) SELECT name,cpu,wall FROM recent WHERE history_rank<=?`
 
 // Bound JSON reads to the most recent finished runs, keeping one
-// original-command sample per run/name (first path, latest native attempt).
+// authored-command sample per run/name (first path, latest native attempt).
 func (s *Store) TypicalCPU(ctx context.Context, repo int64, names []string) (map[string]float64, error) {
 	out := map[string]float64{}
 	if len(names) == 0 {

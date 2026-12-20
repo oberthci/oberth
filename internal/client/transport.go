@@ -116,6 +116,8 @@ func (c *Client) sendWire(ctx context.Context, wire bridgeWire) (*http.Response,
 	for name, values := range wire.headers {
 		wireHeaders[name] = values
 	}
+	// Discovery books the lease. Observers and unknown calls without a lease
+	// reach the server with their normal RPC semantics.
 	if lease.token != "" {
 		wireHeaders.Set(apicontract.AgentLeaseHeader, lease.token)
 	}
