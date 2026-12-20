@@ -14,24 +14,38 @@ func TestHoldGapsMergeCLIAndBridge(t *testing.T) {
 	for _, reverse := range []bool{false, true} {
 		bridge := model.HoldParticipant{Actor: "worker", Label: "lane", Host: "box", Session: "bridge", At: at}
 		cli := model.HoldParticipant{Actor: "worker", Host: "box", At: at.Add(time.Minute)}
+		other := bridge
+		other.Label, other.Session = "helper", "other"
 		var people []model.HoldParticipant
 		if reverse {
 			people = MergeHoldParticipant(people, cli, "exec")
-			people = MergeHoldParticipant(people, bridge, "told")
-		} else {
-			people = MergeHoldParticipant(people, bridge, "told")
+		}
+		people = MergeHoldParticipant(people, bridge, "told")
+		people = MergeHoldParticipant(people, other, "told")
+		if !reverse {
 			people = MergeHoldParticipant(people, cli, "exec")
 		}
-		if len(people) != 1 || people[0].Label != "lane" || !people[0].Working || people[0].ToldAt == nil || !people[0].Actions["exec"].Equal(cli.At) {
-			t.Fatalf("reverse=%v people=%+v", reverse, people)
+		cli.At = cli.At.Add(time.Minute)
+		people = MergeHoldParticipant(people, cli, "checkpoint")
+		checkUnlabelledHoldActions(t, people, cli)
+	}
+}
+
+func checkUnlabelledHoldActions(t *testing.T, people []model.HoldParticipant, cli model.HoldParticipant) {
+	t.Helper()
+	byLabel := map[string]model.HoldParticipant{}
+	for _, person := range people {
+		byLabel[person.Label] = person
+	}
+	for _, label := range []string{"lane", "helper"} {
+		p := byLabel[label]
+		if p.ToldAt == nil || p.Working || len(p.Actions) != 0 {
+			t.Fatalf("labelled participant gained action: %+v", p)
 		}
-		another := bridge
-		another.Label = "helper"
-		another.Session = "other"
-		people = MergeHoldParticipant(people, another, "claim")
-		if len(people) != 2 {
-			t.Fatal("different agents merged", people)
-		}
+	}
+	p := byLabel[""]
+	if len(people) != 3 || !SameHoldParticipantReceipt(p, cli) || !p.Working || p.ToldAt != nil || !p.Actions["exec"].Equal(cli.At.Add(-time.Minute)) || !p.Actions["patched"].Equal(cli.At) {
+		t.Fatalf("unlabelled actions lost: %+v", people)
 	}
 }
 

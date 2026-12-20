@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"net"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -20,6 +22,9 @@ func (b *bridge) channelRead(read func() error) error {
 			return err
 		}
 		err := read()
+		if stopped := b.backgroundCtx.Err(); stopped != nil {
+			return stopped
+		}
 		if !channelOutage(err) {
 			return err
 		}
@@ -90,6 +95,16 @@ func channelRestartFailure(data []byte, refused bool) error {
 }
 
 func channelOutage(err error) bool {
+	if errors.Is(err, context.Canceled) {
+		return false
+	}
 	var restarting *channelRestart
-	return errors.As(err, &restarting) || restartretry.Transient(err) || errors.Is(err, context.DeadlineExceeded)
+	var timeout net.Error
+	return errors.As(err, &restarting) || restartretry.Transient(err) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.As(err, &timeout) && timeout.Timeout() || networkAway(err)
+}
+
+// A host without a route, such as a laptop between networks, waits for one.
+func networkAway(err error) bool {
+	return errors.Is(err, syscall.ENETUNREACH) || errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETDOWN)
 }
