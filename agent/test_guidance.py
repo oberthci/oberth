@@ -179,7 +179,7 @@ def check_guidance(skill, instructions, commands=None):
 EVIDENCE_RULES = (
     "Use a passed unassisted run for the exact commit.",
     "An assisted run is never promotion evidence.",
-    "For workspace fixes, fix live in the held step, resume to verify, then commit the fix and push unassisted.",
+    "Fix live in the held step for workspace repairs, resume to verify, then commit the fix and push unassisted.",
     "Exec may fix eligible held branch runs under current authority and secret-route guards.",
     "Assist opt-in with all steps passing and no interventions stays ordinary evidence.",
 )
@@ -336,7 +336,7 @@ class GuidanceContract(unittest.TestCase):
                 self.assertRegex(text, r"assist\.default_ttl_seconds \((?:shipped as 1800 seconds|default 1800s)\)")
                 self.assertIn("assist.ttl_seconds (default 1800 seconds)", text)
                 self.assertIn("-o oberth.assist=1", text)
-                self.assertIn("remaining time", text)
+                self.assertRegex(text, r"remaining_seconds is (?:remaining time|time left)")
                 self.assertIn("expiry", text)
                 self.assertNotIn("TTL (default 1800 seconds)", text)
         values = (ROOT / "charts/oberth/values.yaml").read_text()

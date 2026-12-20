@@ -64,7 +64,7 @@ apply and verify at base_commit.
 Never mix digests/partial patches. Show the complete patch to the person for
 review before committing. Make ONE fix commit; RF: -o oberth.run=1.
 An assisted run is never promotion evidence.
-For workspace fixes, fix live in the held step, resume to verify, then
+Fix live in the held step for workspace repairs, resume to verify, then
 commit the fix and push unassisted.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
 Refusals without rerun dispatch count zero. Binary files use the same path and size checks.

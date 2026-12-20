@@ -14,10 +14,10 @@ Holds carry current availability: actionable/detail/remedy, even if blocked.
 Page hold_ends by hold_end_cursor; hold_ends_unavailable means unknown.
 Failed lookup: unknown. Use names exactly as listed.
 CLI `next:`: push, wait, log, exec/patch, hold list, resume, wait.
-Held logs end unless `--follow`. Operators handle Pod/exec refusals.
+Held logs end. Follow with `oberth log <run> <step> --follow`.
 Consent does not bind a previously displayed Pod UID. Pod-only consent:
 do not dispatch against a replacement; obtain a current-step decision first.
-Exec may fix eligible held branch runs with current authority.
+Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run:
 Review step/argv/timeout. Use a sibling temporary file and mv.
 Git status, diff, log and show are allowed. Holds deny/undo Git writes.
@@ -45,7 +45,7 @@ Capture/resume stop held processes and execs, restore the delivered git index an
 .git/index.lock. Other .git edits refuse resume.
 
 An assisted run is never promotion evidence.
-For workspace fixes, fix live in the held step, resume to verify, then
+Fix live in the held step for workspace repairs, resume to verify, then
 commit the fix and push unassisted. Open [patch review](patch.md).
 Never replace input artifacts.
 `run_hold_stats {"since":"7d"}`: sealed captures; missing unknown; row-cap partial
