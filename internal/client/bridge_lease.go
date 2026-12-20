@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"sync"
 
@@ -18,9 +19,42 @@ type bridgeLease struct {
 
 type bridgeLeases struct {
 	mu       sync.Mutex
-	booking  sync.Mutex
+	bookings map[string]*bookingCall
 	root     bridgeLease
 	children map[string]bridgeLease
+}
+
+// bookingCall is one running booking. Calls that need the same lease wait for it.
+type bookingCall struct {
+	done chan struct{}
+	err  error
+}
+
+// join returns the running booking of a label, or a new one that the caller runs.
+func (l *bridgeLeases) join(label string) (call *bookingCall, first bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if call := l.bookings[label]; call != nil {
+		return call, false
+	}
+	if l.bookings == nil {
+		l.bookings = make(map[string]*bookingCall)
+	}
+	call = &bookingCall{done: make(chan struct{})}
+	l.bookings[label] = call
+	return call, true
+}
+
+// finish shares a refusal. A caller that gave up decides nothing for the others:
+// one of them books next, within its own window.
+func (l *bridgeLeases) finish(ctx context.Context, label string, call *bookingCall, err error) {
+	l.mu.Lock()
+	delete(l.bookings, label)
+	l.mu.Unlock()
+	if ctx.Err() == nil {
+		call.err = err
+	}
+	close(call.done)
 }
 
 func (l *bridgeLeases) get(label string) bridgeLease {
@@ -95,15 +129,22 @@ func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http
 	}
 
 	if req.Method == "server/discover" && label == "" && c.bridgeLeases.get("").token == "" {
-		c.bridgeLeases.booking.Lock()
-		if c.bridgeLeases.get("").token == "" {
-			resp, _, err := c.bookBridgeRequest(ctx, req, headers, bridgeLease{token: apicontract.AgentLeaseRegister})
-			c.bridgeLeases.booking.Unlock()
-			return resp, err
+		if call, first := c.bridgeLeases.join(""); first {
+			return c.sendDiscovery(ctx, req, headers, call)
 		}
-		c.bridgeLeases.booking.Unlock()
 	}
 	return c.sendLeasedRPC(ctx, req, headers, label)
+}
+
+// The host's own discovery books the root lease, so a start needs one request.
+func (c *Client) sendDiscovery(ctx context.Context, req rpcRequest, headers http.Header, call *bookingCall) (*http.Response, error) {
+	if c.bridgeLeases.get("").token != "" { // Another booking ended just before.
+		c.bridgeLeases.finish(ctx, "", call, nil)
+		return c.sendLeasedRPC(ctx, req, headers, "")
+	}
+	resp, _, err := c.bookBridgeRequest(ctx, req, headers, bridgeLease{token: apicontract.AgentLeaseRegister})
+	c.bridgeLeases.finish(ctx, "", call, err)
+	return resp, err
 }
 
 // The footer reads with the agent's lease, but never books or renews one.
@@ -198,36 +239,57 @@ func (c *Client) sendLeasedRPC(ctx context.Context, req rpcRequest, headers http
 	return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: lease})
 }
 
+// ensureBridgeLease books once for all calls that wait for the same lease.
+// Each call waits for at most one window and can leave at any time.
 func (c *Client) ensureBridgeLease(ctx context.Context, req rpcRequest, label, rejected string) (bridgeLease, error) {
-	if lease := c.bridgeLeases.get(label); lease.token != "" && lease.token != rejected {
-		return lease, nil
+	ctx, cancel := context.WithTimeout(ctx, reconnectWindow)
+	defer cancel()
+	for {
+		if lease := c.bridgeLeases.get(label); lease.token != "" && lease.token != rejected {
+			return lease, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return bridgeLease{}, &net.OpError{Op: "dial", Err: err} // Nothing was sent.
+		}
+		call, first := c.bridgeLeases.join(label)
+		if first {
+			lease, err := c.replaceBridgeLease(ctx, req, label, rejected)
+			c.bridgeLeases.finish(ctx, label, call, err)
+			return lease, err
+		}
+		select {
+		case <-call.done:
+			if call.err != nil {
+				return bridgeLease{}, call.err
+			}
+		case <-ctx.Done():
+		}
 	}
-	c.bridgeLeases.booking.Lock()
-	defer c.bridgeLeases.booking.Unlock()
-	if lease := c.bridgeLeases.get(label); lease.token != "" && lease.token != rejected {
-		return lease, nil
-	}
-	return c.replaceBridgeLease(ctx, req, label, rejected)
 }
 
 func (c *Client) replaceBridgeLease(ctx context.Context, req rpcRequest, label, rejected string) (bridgeLease, error) {
-	root := c.bridgeLeases.get("")
-	if root.token == rejected {
-		c.bridgeLeases.set("", bridgeLease{})
-		root = bridgeLease{}
+	// Another booking may have ended just before this one began.
+	if lease := c.bridgeLeases.get(label); lease.token != "" && lease.token != rejected {
+		return lease, nil
+	}
+	if root := c.bridgeLeases.get(""); root.token == rejected {
+		c.bridgeLeases.drop(root)
 	} else if rejected != "" {
 		c.bridgeLeases.set(label, bridgeLease{})
+	}
+	if label == "" {
+		root, _, err := c.bookBridgeLease(ctx, req, "", apicontract.AgentLeaseRegister)
+		return root, err
 	}
 	var child bridgeLease
 	var err error
 	for range 2 {
-		if root.token == "" {
-			root, _, err = c.bookBridgeLease(ctx, req, "", apicontract.AgentLeaseRegister)
-			if err != nil {
-				return bridgeLease{}, err
-			}
+		var root bridgeLease
+		root, err = c.ensureBridgeLease(ctx, req, "", "")
+		if err != nil {
+			return bridgeLease{}, err
 		}
-		if label == "" || label == root.label {
+		if label == root.label {
 			return root, nil
 		}
 		var status int
@@ -235,16 +297,12 @@ func (c *Client) replaceBridgeLease(ctx context.Context, req rpcRequest, label, 
 		if status != http.StatusUnauthorized {
 			break
 		}
-		c.bridgeLeases.set("", bridgeLease{})
-		root = bridgeLease{}
+		c.bridgeLeases.drop(root)
 	}
 	return child, err
 }
 
 func (c *Client) bookBridgeLease(ctx context.Context, source rpcRequest, label, parent string) (bridgeLease, int, error) {
-	// One booking at a time: a long wait must not hold up the other agents.
-	ctx, cancel := context.WithTimeout(ctx, reconnectWindow)
-	defer cancel()
 	meta := apicontract.ClientMetadata()
 	if info := source.Metadata().Meta[apicontract.ClientInfoMeta]; info != nil {
 		meta[apicontract.ClientInfoMeta] = info
