@@ -23,7 +23,7 @@ func TestRecentRunsWalksTheHistoryIndex(t *testing.T) {
 		t.Fatal("the strip sorts the selected history:\n" + plan)
 	}
 	for _, wanted := range []string{"SEARCH repositories USING COVERING INDEX", "SEARCH recent USING COVERING INDEX run_history",
-		"SEARCH runs USING INTEGER PRIMARY KEY", "SCAN entry VIRTUAL TABLE INDEX"} {
+		"SEARCH runs USING INTEGER PRIMARY KEY", "SCAN jsonb_each VIRTUAL TABLE INDEX"} {
 		if !strings.Contains(plan, wanted) {
 			t.Fatalf("the strip plan lacks %q:\n%s", wanted, plan)
 		}
