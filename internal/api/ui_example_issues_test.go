@@ -70,24 +70,29 @@ func exampleIssueView(store *storefake.Runs) apicontract.HandlerFunc[apicontract
 			for i := range page.Issues {
 				page.Issues[i].Body = ""
 			}
-			if n := len(page.Issues); n > 0 {
-				if page.Offset > 0 {
-					page.NextAfter = page.Issues[0].ID
-				}
-				if page.Offset+n < page.Total {
-					page.NextBefore = page.Issues[n-1].ID
-				}
-			}
+			addExampleCursors(&page)
 			if result.Workspace != nil {
-				workspace := result.Workspace
-				milestones := []apicontract.IssueMilestoneRow{}
-				page.Milestones, page.MilestonesOffset, page.MilestonesTotal = &milestones, &workspace.Offset, &workspace.Total
-				page.MilestoneNextBefore, page.MilestoneNextAfter = workspace.Before, workspace.After
+				addExampleMilestones(&page, result.Workspace)
 				page.UnassignedCount = new(result.MilestoneCounts[0].Count)
 			}
 			return page, nil
 		}, nil
 	}
+}
+
+func addExampleCursors(page *apicontract.IssuePage) {
+	n := len(page.Issues)
+	if n > 0 && page.Offset > 0 {
+		page.NextAfter = page.Issues[0].ID
+	}
+	if n > 0 && page.Offset+n < page.Total {
+		page.NextBefore = page.Issues[n-1].ID
+	}
+}
+
+func addExampleMilestones(page *apicontract.IssuePage, workspace *model.IssueWorkspace) {
+	page.Milestones, page.MilestonesOffset, page.MilestonesTotal = &[]apicontract.IssueMilestoneRow{}, &workspace.Offset, &workspace.Total
+	page.MilestoneNextBefore, page.MilestoneNextAfter = workspace.Before, workspace.After
 }
 
 func exampleIssueStore() *storefake.Runs {
