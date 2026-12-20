@@ -80,7 +80,7 @@ func TestSkillFollowsNextActionAndRunConsent(t *testing.T) {
 		}
 	}
 	requireGuidance(t, repair, "Reuse the assisted push consent for exec and resume in this run",
-		"Git status, diff, log and show are allowed.", "Commit outside the hold.")
+		"Git reads: status, diff, log, show, reflog HEAD, remote show, tag -l, `git branch --list`.", "Commit outside the hold.")
 	if strings.Contains(repair, "With consent:") {
 		t.Error("live repair still asks per operation")
 	}

@@ -12,15 +12,16 @@ open_by: unopened end; seconds_after_open: pickup budget. Read first_command.
 Holds carry current availability: actionable/detail/remedy; blocked holds may show.
 Page hold_ends by hold_end_cursor; hold_ends_unavailable: unknown.
 Failed lookup is not empty. Use names exactly as listed. Held waits defer brief resume blocks.
-CLI logs end; `oberth log <run> <step> --follow` waits.
+Logs end; `oberth log <run> <step> --follow` waits.
 Consent does not bind a previously displayed Pod UID. Pod-only consent:
 do not dispatch against a replacement; obtain a current-step decision first.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run:
-Read step/argv/timeout; mv sibling temporary file over read-only source.
-Never change mount permissions. Generators: cat f > f.tmp && mv f.tmp f.
-Git status, diff, log and show are allowed. Holds deny or undo Git writes.
-Source holds: one exec at a time; patch reads refuse during exec. Exec stops its own process group;
+Check step/argv/timeout. mv sibling temporary file over read-only source.
+Keep mount modes. cat f > f.tmp && mv f.tmp f.
+Git reads: status, diff, log, show, reflog HEAD, remote show, tag -l, `git branch --list`.
+Holds deny or undo Git writes.
+Source holds: one exec at a time; patch reads refuse during exec. Exec stops command and group.
 Git rollback also stops processes started by that exec and returns a refusal.
 Commit outside the hold.
 `oberth run hold exec 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
@@ -29,7 +30,7 @@ Step identity/mounts; not secret-free. Read inspection exit_code:
 zero never resumes original command or proves a fix. Lost replies unknown.
 Never replay an exec if uncertain. Resolve uncertain resume by exact generation/operation receipt.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
-Pass agent, also on step-only resume offers.
+Pass agent on step-only offers.
 After reruns, fresh hold list; match pod_uid/hold_generation. Rehold: inspect/fix/resume.
 Never commit or push between live fixes. `"from_step":"gen"`: armed upstream plan path.
 Rerun it/dependants in fresh Pods with combined patch;

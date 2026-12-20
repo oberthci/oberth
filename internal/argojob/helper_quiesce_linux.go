@@ -222,7 +222,10 @@ func (s holdProcessSweep) alive(ctx context.Context, pid int) (string, error) {
 		return "", err
 	}
 	if s.prior != nil {
-		target, err := s.inspectionTarget(ctx, pid, record)
+		var target bool
+		record, target, err = s.inspectionTarget(ctx, pid, record, func(pid int) (holdProcStat, error) {
+			return holdProcessStat(s.proc, pid)
+		})
 		if err != nil || !target {
 			return "", err
 		}
@@ -242,7 +245,25 @@ func (s holdProcessSweep) alive(ctx context.Context, pid int) (string, error) {
 // and keep runtime-injected clients (parent zero) and their children alive.
 // Orphans are reparented to the container's first process, an ancestor of the
 // helper. Their origin is lost, so every new one is stopped before the undo.
-func (s holdProcessSweep) inspectionTarget(ctx context.Context, pid int, record holdProcStat) (bool, error) {
+func (s holdProcessSweep) inspectionTarget(ctx context.Context, pid int, record holdProcStat, read func(int) (holdProcStat, error)) (holdProcStat, bool, error) {
+	target, err := s.inspectionLineage(ctx, pid, record, read)
+	if !holdProcessGone(err) {
+		return record, target, err
+	}
+	// A parent that disappeared may have reparented this process. Refresh its
+	// identity and lineage in this sweep before spending the sweep-wide delay.
+	record, err = read(pid)
+	if holdProcessGone(err) {
+		return holdProcStat{}, false, nil
+	}
+	if err != nil {
+		return holdProcStat{}, false, err
+	}
+	target, err = s.inspectionLineage(ctx, pid, record, read)
+	return record, target, err
+}
+
+func (s holdProcessSweep) inspectionLineage(ctx context.Context, pid int, record holdProcStat, read func(int) (holdProcStat, error)) (bool, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return false, err
@@ -255,7 +276,7 @@ func (s holdProcessSweep) inspectionTarget(ctx context.Context, pid int, record 
 		}
 		pid = record.parent
 		var err error
-		record, err = holdProcessStat(s.proc, pid)
+		record, err = read(pid)
 		if err != nil {
 			return false, err
 		}

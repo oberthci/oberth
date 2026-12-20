@@ -22,18 +22,11 @@ func holdRefusalReason(err error) string {
 }
 
 func inspectionRefused(err error) bool {
-	if err == nil {
-		return false
-	}
-	switch publicerr.Classify(err).ID {
-	case "hold_git_inspection_active", "hold_git_checkpoint_failed", "hold_git_changes_undone", "hold_git_restoration_failed":
-		return true
-	}
-	return false
+	return err != nil && model.HoldGitInspectionError(publicerr.Classify(err).ID) != nil
 }
 
 func (s *Service) recordHoldRefusal(ctx context.Context, a stateport.Action, q stateport.HoldRefusal, cause error) error {
-	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
+	if cause == nil || errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
 		return cause
 	}
 	q.Reason = holdRefusalReason(cause)

@@ -38,9 +38,10 @@ func (s *Store) recentHoldRefusal(ctx context.Context, tx *sql.Tx, actor string,
  AND coalesce(json_extract(details,'$.NodeID'),'')=? AND coalesce(json_extract(details,'$.PodUID'),'')=?
  AND coalesce(json_extract(details,'$.Cycle.Generation'),0)=?
  AND coalesce(json_extract(details,'$.Cycle.NativeUID'),'')=?
+ AND coalesce(json_extract(details,'$.Cycle.ExecID'),'')=?
  AND coalesce(json_extract(details,'$.Reported'),0)=?
  ORDER BY id DESC LIMIT 1`, q.RunID, q.Reported, now.Add(-61*time.Second).Format(timestampFormat), q.Reported, actor,
-		q.Reason, q.Step, q.NodeID, q.PodUID, q.Generation, q.NativeUID, q.Reported).Scan(&raw)
+		q.Reason, q.Step, q.NodeID, q.PodUID, q.Generation, q.NativeUID, q.ExecID, q.Reported).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

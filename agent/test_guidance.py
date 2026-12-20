@@ -73,7 +73,8 @@ def check_commands(text, commands):
     reference = r"(?<![\w/-])oberth[ \t]+([a-z][a-z-]*(?:[ \t]+[a-z][a-z-]*)?)"
     for code in re.findall(r"`([^`]+)`", text):
         if code.startswith("git "):
-            check_git_push(code)
+            check_git_example(code)
+            text = text.replace(f"`{code}`", "")
         match = re.search(reference, code)
         if match:
             check_command(code[match.start() + len("oberth "):], commands)
@@ -97,28 +98,32 @@ def check_commands(text, commands):
 
 
 @functools.lru_cache(maxsize=16)
-def check_git_push(command):
+def check_git_example(command):
     words = shlex.split(command.replace("<new-branch>", "skill-check"))
-    if words[:3] != ["git", "push", "oberth"]:
+    push = words[:3] == ["git", "push", "oberth"]
+    if not push and words != ["git", "branch", "--list"]:
         raise ValueError("unknown Git command: " + command)
-    with tempfile.TemporaryDirectory(prefix="oberth-skill-push-") as directory:
+    with tempfile.TemporaryDirectory(prefix="oberth-skill-git-") as directory:
         source, remote = Path(directory) / "source", Path(directory) / "remote"
-        # Inherited GIT_DIR or GIT_CONFIG_* must not redirect this real push.
+        # Keep the examples in the temporary repository, including actual pushes.
         env = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
                "GIT_TERMINAL_PROMPT": "0"}
-        setup = (["init", "--quiet", "--initial-branch=main", str(source)],
-                 ["init", "--quiet", "--bare", str(remote)],
-                 ["-C", str(remote), "config", "receive.advertisePushOptions", "true"],
-                 ["-C", str(source), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                  "commit", "--quiet", "--allow-empty", "-m", "Skill push fixture"],
-                 ["-C", str(source), "remote", "add", "oberth", str(remote)])
+        setup = [["init", "--quiet", "--initial-branch=main", str(source)]]
+        if push:
+            setup.extend([
+                ["init", "--quiet", "--bare", str(remote)],
+                ["-C", str(remote), "config", "receive.advertisePushOptions", "true"],
+                ["-C", str(source), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--quiet", "--allow-empty", "-m", "Skill push fixture"],
+                ["-C", str(source), "remote", "add", "oberth", str(remote)],
+            ])
         for args in setup:
             docs_guard.run(["git", *args], env=env, timeout=10)
         # A dry run with push options can die of SIGPIPE inside Git; the remote is ours.
         result = subprocess.run(["git", "-C", str(source), *words[1:]],
                                 env=env, capture_output=True, text=True, timeout=10)
         if result.returncode:
-            raise ValueError("invalid Git push:\nstdout:\n" + result.stdout + "\nstderr:\n" + result.stderr)
+            raise ValueError("invalid Git example:\nstdout:\n" + result.stdout + "\nstderr:\n" + result.stderr)
 
 
 REGISTRATION_RULES = (

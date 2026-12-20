@@ -53,7 +53,7 @@ func checkInspectionBusy(t *testing.T, err error) {
 }
 
 func TestInspectionBusyReaders(t *testing.T) {
-	f := holdFrame{Type: "refused", Refusal: gitInspectionBusy, Generation: 1, OperationID: "resume"}
+	f := holdFrame{Type: "refused", Refusal: model.HoldGitInspectionActive, Generation: 1, OperationID: "resume"}
 	checkInspectionBusy(t, patchRPCFailure(f, true))
 	checkInspectionBusy(t, appliedPatchRefusal(f))
 	checkInspectionBusy(t, holdInputRefusal(f, model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1}}, "resume"))
@@ -132,7 +132,7 @@ func TestCaptureRestoresRunningInspectionGit(t *testing.T) {
 	if frame := finalHold(t, capture); frame.Type != "exit" {
 		t.Fatal(frame)
 	}
-	if frame := finalHold(t, next); frame.Refusal != gitChangesUndone {
+	if frame := finalHold(t, next); frame.Refusal != model.HoldGitChangesUndone {
 		t.Fatal(frame)
 	}
 	after, err := os.ReadFile(path)

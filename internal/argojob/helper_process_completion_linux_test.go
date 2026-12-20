@@ -2,7 +2,6 @@ package argojob
 
 import (
 	"errors"
-	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +9,9 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // Run the production sweep only in a private PID namespace. A detached child
@@ -116,7 +118,7 @@ func checkInspectionCompletionFrame(t *testing.T, frame holdFrame, root string, 
 		}
 		return
 	}
-	if frame.Refusal != gitChangesUndone {
+	if frame.Refusal != model.HoldGitChangesUndone {
 		t.Fatal("Git change was not undone", frame)
 	}
 	if _, err := os.Stat(filepath.Join(root, ".git")); !os.IsNotExist(err) {

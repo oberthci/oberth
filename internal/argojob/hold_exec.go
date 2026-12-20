@@ -107,7 +107,7 @@ func (e *Executor) HoldExec(ctx context.Context, r HoldExecRequest) (ExecResult,
 		return ExecResult{}, err
 	}
 	if !allowsHoldGit(r.Command) {
-		return ExecResult{}, publicerr.New(publicerr.InvalidTransition, gitWriteReason, gitWriteRemedy, nil)
+		return ExecResult{}, publicerr.New(publicerr.InvalidTransition, gitWriteReason, model.HoldGitWriteRemedy, nil)
 	}
 	if err := e.checkHoldExecInput(ctx, r); err != nil {
 		return ExecResult{}, err
@@ -182,7 +182,7 @@ func holdExecResult(result ExecResult, f holdFrame, op string, err error) (ExecR
 		return result, execFailure(result, publicerr.InvalidInput, err)
 	}
 	if f.Type == "refused" && op == "exec" {
-		if refusal := inspectionGitError(f.Refusal); refusal != nil {
+		if refusal := model.HoldGitInspectionError(f.Refusal); refusal != nil {
 			return result, refusal
 		}
 	}

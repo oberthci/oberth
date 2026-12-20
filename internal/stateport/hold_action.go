@@ -17,6 +17,7 @@ import (
 type HoldRefusal struct {
 	RunID, Step, Reason, NodeID, PodUID, NativeUID string
 	Generation                                     int64
+	ExecID                                         string
 	Reported                                       bool
 	Participant                                    *model.HoldParticipant
 }
@@ -33,7 +34,7 @@ func (e *HoldRefusalError) Unwrap() error { return e.Err }
 func (q HoldRefusal) Audit() HoldAudit {
 	a := HoldAudit{Kind: "refusal", Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, RefusalReason: q.Reason, Reason: q.Reason, Participant: q.Participant, Reported: q.Reported}
 	if q.Generation > 0 {
-		a.Cycle = &AssistCycleChange{Operation: "refusal", NativeUID: q.NativeUID, Generation: q.Generation}
+		a.Cycle = &AssistCycleChange{Operation: "refusal", NativeUID: q.NativeUID, Generation: q.Generation, ExecID: q.ExecID}
 	}
 	return a
 }
@@ -41,7 +42,11 @@ func (q HoldRefusal) Audit() HoldAudit {
 func (q HoldRefusal) Valid() bool {
 	// Native reports retain admitted paths, including nested paths longer than
 	// the step length limit for request refusals.
-	return q.validBinding() && q.RunID != "" && ValidHoldRefusalReason(q.Reason) && utf8.ValidString(q.Step) && (q.Reported || utf8.RuneCountInString(q.Step) <= 200) && strings.IndexFunc(q.Step, unicode.IsControl) < 0
+	return q.validExecID() && q.validBinding() && q.RunID != "" && ValidHoldRefusalReason(q.Reason) && utf8.ValidString(q.Step) && (q.Reported || utf8.RuneCountInString(q.Step) <= 200) && strings.IndexFunc(q.Step, unicode.IsControl) < 0
+}
+
+func (q HoldRefusal) validExecID() bool {
+	return q.ExecID == "" || !q.Reported && q.Generation > 0 && len(q.ExecID) <= 128
 }
 
 func (q HoldRefusal) validBinding() bool {

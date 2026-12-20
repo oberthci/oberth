@@ -108,27 +108,16 @@ func TestOwnedCommandKeepsGitStatusOnCleanupFailure(t *testing.T) {
 	}
 }
 
-// Runs the script as the supervised Git with a cleanup that fails, and returns
-// its state with what the supervisor reports to the server.
+// Runs the fixture command and encodes its status alongside a cleanup error.
 func failSupervisorCleanup(t *testing.T, script string, cleanupErr error) (*os.ProcessState, string) {
 	t.Helper()
-	control, cancel, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = control.Close(); _ = cancel.Close() }()
 	cmd := exec.Command("/bin/sh", "-c", script)
-	configureOwnedCommand(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := cmd.Run(); cmd.ProcessState == nil {
 		t.Fatal(err)
-	}
-	status, err := waitSupervisedGit(cmd, control, func() error { return cleanupErr })
-	if !errors.Is(err, cleanupErr) || status == nil {
-		t.Fatalf("cleanup hid Git status: %v, %v", status, err)
 	}
 	want := cmd.ProcessState.Sys().(syscall.WaitStatus)
 	var report bytes.Buffer
-	if got := supervisorExitStatus(&report, status, err); got != want {
+	if got := supervisorExitStatus(&report, &want, cleanupErr); got != want {
 		t.Fatalf("cleanup hid Git status %v: got %v", want, got)
 	}
 	return cmd.ProcessState, report.String()

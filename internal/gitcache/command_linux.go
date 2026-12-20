@@ -24,15 +24,16 @@ func runDirectGit(ctx context.Context, cmd *exec.Cmd) error {
 		return err
 	}
 	exited := gitExited(cmd)
-	var waitErr error
+	var cause error
 	select {
-	case waitErr = <-exited:
+	case cause = <-exited:
 	case <-ctx.Done():
+		cause = context.Cause(ctx)
 		_ = unix.Kill(-cmd.Process.Pid, unix.SIGKILL)
-		waitErr = <-exited
+		cause = errors.Join(cause, <-exited)
 	}
 	_ = unix.Kill(-cmd.Process.Pid, unix.SIGKILL)
-	return errors.Join(waitErr, cmd.Wait(), reapGroup(cmd.Process.Pid), context.Cause(ctx))
+	return errors.Join(cause, cmd.Wait(), reapGroup(cmd.Process.Pid))
 }
 
 // When the server is PID 1 it can inherit a killed command's children even

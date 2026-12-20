@@ -382,10 +382,11 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 			return err
 		}})
 		if !committed || inspectionRefused(err) {
-			if err != nil {
-				err = s.recordHoldRefusal(ctx, stateport.Action{Actor: r.actor.Identity}, holdRefusal(lease.run, lease.hold), err)
+			refusal := holdRefusal(lease.run, lease.hold)
+			if committed {
+				refusal.ExecID = r.execID
 			}
-			return out, err
+			return out, s.recordHoldRefusal(ctx, stateport.Action{Actor: r.actor.Identity}, refusal, err)
 		}
 		cause := ""
 		exit := new(out.ExitCode)

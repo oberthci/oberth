@@ -211,7 +211,7 @@ func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
 	if frame.Type != "refused" || frame.Generation != h.Generation || frame.OperationID != id {
 		return nil
 	}
-	if refusal := inspectionGitError(frame.Refusal); refusal != nil {
+	if refusal := model.HoldGitInspectionError(frame.Refusal); refusal != nil {
 		return refusal
 	}
 	reason := ""
