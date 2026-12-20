@@ -204,7 +204,7 @@ Status reasons are complete phrases of at most 40 characters, most important
 word first. Refusal/error reasons are one sentence of at most 80 characters;
 remedies are one sentence of at most 120. Native `detail` is rebuilt from typed
 `native_diagnostic` facts for every actor; opaque text is restricted. Optional
-`native_timing` keeps provenance and gaps, including optional original-command CPU/wall seconds; container lifetime never proves command execution. Views never truncate or add ellipses. Each component tests the entire
+`native_timing` keeps provenance and gaps, including optional authored-command CPU/wall seconds; container lifetime never proves command execution. Views never truncate or add ellipses. Each component tests the entire
 catalog, using `internal/stepmodel/steptest` for status reasons and publicerr
 construction tests for errors. C2 owns run/step projection, C5 native mapping,
 C1 UI/tool output and C12 agent presentation. Raw native evidence remains internal.
