@@ -35,14 +35,12 @@ func (e *Executor) boundProbeEnd(ctx context.Context, attempt holdProbe, w *wf.W
 	if main.terminated && h.Generation > 0 || probeTerminalEnd(attempt, w, main.pod, main.terminated) {
 		return probeEndConfirmed
 	}
-	// A cold deadline with a Running or missing Pod needs a terminal receipt.
-	if main.kind == holdProbeDeadline && !main.terminated && h.Generation == 0 {
-		return probeEndUnknown
-	}
-	if e.recordedProbeAction(ctx, attempt, string(w.UID), main.terminated) {
+	// An action cannot explain a cold deadline with a Running or missing Pod.
+	coldDeadline := main.kind == holdProbeDeadline && !main.terminated && h.Generation == 0
+	if !coldDeadline && e.recordedProbeAction(ctx, attempt, string(w.UID), main.terminated) {
 		return probeEndConfirmed
 	}
-	if main.kind == holdProbeDeadline && attempt.observation.logRerunning && attempt.graph.storage.changedIn(w) {
+	if main.kind == holdProbeDeadline && attempt.graph.storage.changedIn(w) {
 		return probeEndGraphChanged
 	}
 	return probeEndUnknown

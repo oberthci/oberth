@@ -40,7 +40,7 @@ func (e *Executor) DiscoverHoldForTest(ctx, batch context.Context, b nativebindi
 		if h.PodUID == uid {
 			p := boundPod(w, w.Status.Nodes[h.NodeID], pods)
 			key, ready := holdPodIdentity(p)
-			e.discoverHold(ctx, batch, holdProbe{key: key, graph: holdDiscoveryGraph{workflow: w}, observation: holdObservation{workflow: w.Name, hold: h, ready: ready}})
+			e.discoverHold(ctx, batch, holdProbe{key: key, pod: p, graph: holdDiscoveryGraph{workflow: w}, observation: holdObservation{workflow: w.Name, hold: h, ready: ready}})
 			return nil
 		}
 	}

@@ -100,18 +100,31 @@ func (e *Executor) probeCandidateState(ctx, probe context.Context, attempt holdP
 
 // Read fresh informer facts after exec. The API read shares the exec deadline.
 func (e *Executor) freshProbeMainState(ctx context.Context, attempt holdProbe) (*core.Pod, core.ContainerState, error) {
-	if e.config.Cache != nil {
-		for _, pod := range e.config.Cache.Pods(attempt.observation.workflow) {
-			if state, ok := probeMainState(pod, attempt.key); ok {
-				return e.refreshProbeMain(ctx, attempt, pod, state)
-			}
+	if e.config.Cache == nil {
+		return nil, core.ContainerState{}, nil
+	}
+	h, w := attempt.observation.hold, attempt.graph.workflow
+	var pod *core.Pod
+	var state core.ContainerState
+	for _, current := range e.config.Cache.Pods(attempt.observation.workflow) {
+		if main, ok := probeMainState(current, attempt.key); ok {
+			pod, state = current, main
+			continue
+		}
+		if current != nil && (current.Name == h.PodName || w != nil && podOwned(w, w.Status.Nodes[h.NodeID], current)) {
+			return nil, core.ContainerState{}, nil
 		}
 	}
-	return nil, core.ContainerState{}, nil
+	if pod != nil && state.Running == nil {
+		return pod, state, nil
+	}
+	// The snapshot still binds receipts after cache deletion. Its main state
+	// cannot substitute for a fresh read.
+	return e.refreshProbeMain(ctx, attempt, cmp.Or(pod, attempt.pod), state)
 }
 
 func (e *Executor) refreshProbeMain(ctx context.Context, attempt holdProbe, pod *core.Pod, state core.ContainerState) (*core.Pod, core.ContainerState, error) {
-	if state.Running == nil || ctx.Err() != nil {
+	if pod == nil || ctx.Err() != nil {
 		return pod, state, nil
 	}
 	fresh, err := e.config.Pods.Get(ctx, attempt.observation.hold.PodName, meta.GetOptions{})

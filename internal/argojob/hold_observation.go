@@ -45,6 +45,7 @@ type holdObservation struct {
 type holdProbe struct {
 	index       int
 	key         holdPodKey
+	pod         *core.Pod
 	observation holdObservation
 	graph       holdDiscoveryGraph
 	next        time.Time
@@ -158,7 +159,7 @@ func (e *Executor) discoverHolds(ctx context.Context, t *tracking, graph holdDis
 		p := boundPod(w, w.Status.Nodes[h.NodeID], pods)
 		key, ready := holdPodIdentity(p)
 		active[key] = true
-		probes = append(probes, holdProbe{index: i, key: key, graph: graph, observation: holdObservation{workflow: w.Name, hold: h, ready: ready}})
+		probes = append(probes, holdProbe{index: i, key: key, pod: p, graph: graph, observation: holdObservation{workflow: w.Name, hold: h, ready: ready}})
 	}
 	for key, memo := range e.holdObservations {
 		if memo.workflow == w.Name && !active[key] {
