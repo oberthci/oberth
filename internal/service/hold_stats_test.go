@@ -154,7 +154,10 @@ func TestHoldStatsSevenDayByteBudget(t *testing.T) {
 	if len(fullRaw) <= 12000 || len(full.Repositories) != 9 || full.Totals.WindowRunCount != 9 {
 		t.Fatalf("fixture must exercise the budget with all nine repositories, got %d bytes and %d repository rows", len(fullRaw), len(full.Repositories))
 	}
-	full.Repositories, full.RepairedRuns = nil, nil
+	if len(full.Definitions) == 0 {
+		t.Fatal("full statistics lost the metric definitions")
+	}
+	full.Repositories, full.RepairedRuns, full.Definitions = nil, nil, nil
 	if !reflect.DeepEqual(got, full) {
 		t.Error("summary changed data outside the optional rows")
 	}
@@ -179,9 +182,6 @@ func assertHoldStatsBudget(t *testing.T, got apicontract.RunHoldStats, fullBytes
 		if _, ok := fields[field]; ok {
 			t.Errorf("unexpected default statistics field %q", field)
 		}
-	}
-	if len(fields["definitions_url"]) == 0 || got.DefinitionsURL == "" {
-		t.Error("metric definitions address missing")
 	}
 }
 

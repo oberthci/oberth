@@ -37,9 +37,8 @@ func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller,
 				stats.Claims = nil
 			}
 			if q.View != "full" {
-				stats.Repositories, stats.RepairedRuns = nil, nil
+				stats.Repositories, stats.RepairedRuns, stats.Definitions = nil, nil, nil
 			}
-			stats.DefinitionsURL = "https://github.com/oberthci/oberth/blob/main/docs/fix-resume-metrics.md"
 			return apicontract.RunHoldStats{AssistStats: stats}, err
 		})
 	}), nil

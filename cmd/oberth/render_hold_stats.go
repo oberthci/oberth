@@ -68,7 +68,10 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 }
 
 func holdStatsMethod(stats model.AssistStats) string {
-	text := fmt.Sprintf("Metric definitions: %s\n", stats.DefinitionsURL)
+	var text string
+	for _, d := range stats.Definitions {
+		text += fmt.Sprintf("%s (%s). %s\n", d.Metric, d.Unit, d.Meaning)
+	}
 	text += fmt.Sprintf("Per-run evidence cap: %d rows per kind.\n", stats.RowCap)
 	text += "Execs and live resumes count audited dispatch intents; terminal resumes count accepted continuations.\n"
 	text += "Holds offered count recorded openings and cycles, including holds never opened.\n"

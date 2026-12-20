@@ -1,9 +1,9 @@
 # Fix-resume statistics
 
 Read fix-resume totals with `run_hold_stats` or `GET /api/runs/hold-stats`.
-Set `view` to `full` for `repositories` and `repaired_runs`. The Status page
-and `oberth run hold stats` request both sections. `definitions_url` points
-to the [metric definitions](../fix-resume-metrics.md). The default window is 24 hours. Use `since` with `7d`, `30d`, an RFC3339 time or `from/to`,
+Set `view` to `full` for `repositories`, `repaired_runs` and the metric
+`definitions`; the Status page and `oberth run hold stats` request it.
+The default window is 24 hours. Use `since` with `7d`, `30d`, an RFC3339 time or `from/to`,
 and `until` for an exclusive RFC3339 end with a non-slash `since`.
 Every window counts runs by start, falling back to creation for runs that
 never started. The answer gives both the number of runs in the window and

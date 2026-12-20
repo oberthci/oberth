@@ -67,8 +67,10 @@ func TestHoldStatsAllWindowsUseRunStart(t *testing.T) {
 		{}, {Since: "24h"}, {Since: "7d"}, {Since: "30d"}, {Since: from},
 		{Since: from, Until: to}, {Since: from + "/" + to}, {ID: r.ID, Since: from + "/" + to}, {ID: r.ID, Since: from, Until: to}, {ID: r.ID}, {Run: r.ID},
 	} {
-		got := holdStats(t, f, q)
-		assertStartWindow(t, q, got, *r.StartedAt)
+		for _, view := range []string{"", "full"} {
+			q.View = view
+			assertStartWindow(t, q, holdStats(t, f, q), *r.StartedAt)
+		}
 	}
 }
 
@@ -76,6 +78,9 @@ func assertStartWindow(t *testing.T, q apicontract.RunHoldStatsArgs, got apicont
 	t.Helper()
 	if got.Totals.HoldsOffered != 1 || got.Totals.WindowRunCount != 1 || got.CoveredThrough == nil || !got.CoveredThrough.Equal(start) {
 		t.Errorf("window %+v: offered=%d runs=%d coverage=%v", q, got.Totals.HoldsOffered, got.Totals.WindowRunCount, got.CoveredThrough)
+	}
+	if q.View == "full" && (len(got.Definitions) == 0 || got.Definitions[0].Meaning != "Runs started in [since, until), using creation time for runs that never started.") {
+		t.Error("incorrect server window definition", got.Definitions)
 	}
 }
 
