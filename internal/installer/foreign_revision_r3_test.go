@@ -165,7 +165,7 @@ func TestInterruptedUpgradeOvertakenByFailedOutsideUpgrade(t *testing.T) {
 	f, m := maintenanceFixture(t)
 	target := f.release
 	f.release = loadFixture(t, releaseFor(t, "v0.30.24", 1))
-	store, kc := delta2Native(t, f, false, false)
+	store, kc := delta2Memory(t, f, false, false)
 	allowForeignDeletion(kc)
 	f.release = target
 	makeForeignUpgradeRecord(t, f, m, true)
@@ -210,7 +210,7 @@ func failedOutsideUpgrade(t *testing.T, store *storage.Storage, version string) 
 func TestOutsideRollbackRemedyWorksWithFailedVersionMismatch(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)
-	store, kc := delta2Native(t, f, false, false)
+	store, kc := delta2Memory(t, f, false, false)
 	allowForeignDeletion(kc)
 	f.release = loadFixture(t, releaseFor(t, "v0.30.27", 1))
 	makeForeignUpgradeRecord(t, f, m, false)

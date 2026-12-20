@@ -10,7 +10,6 @@ import (
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/stateport"
-	"helm.sh/helm/v3/pkg/chart/loader"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -204,11 +203,7 @@ func TestAdoptedServerSchemaRefusesOtherForms(t *testing.T) {
 		{"logs": map[string]any{"limit_bytes": 1024}}, {"schedules": map[string]any{"enabled": true}}, {"assist": map[string]any{"hold_ttl": "20m"}},
 		{"pipeline": map[string]any{"namespace": "oberth"}}, {"secretStore": map[string]any{"writer_role": nil}},
 	} {
-		chart, err := loader.Load(chartPath())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = installer.Render(chart, values, "oberth"); err == nil {
+		if _, err := installer.Render(chartForRender(t), values, "oberth"); err == nil {
 			t.Fatal("non-contract configuration accepted", values)
 		}
 	}
@@ -283,11 +278,7 @@ func TestAdoptedServerSectionBounds(t *testing.T) {
 		value          int
 		ok             bool
 	}{{"logs", "run_limit_bytes", 1, true}, {"logs", "run_limit_bytes", 0, false}, {"schedules", "max_entries", 0, true}, {"schedules", "max_entries", -1, false}, {"schedules", "max_entries", 256, true}, {"schedules", "max_entries", 257, false}, {"assist", "ttl_seconds", 1800, true}, {"assist", "ttl_seconds", 1, false}, {"assist", "ttl_seconds", 0, false}} {
-		chart, err := loader.Load(chartPath())
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = installer.Render(chart, map[string]any{tc.section: map[string]any{tc.field: tc.value}}, "oberth")
+		_, err := installer.Render(chartForRender(t), map[string]any{tc.section: map[string]any{tc.field: tc.value}}, "oberth")
 		if (err == nil) != tc.ok {
 			t.Fatal(tc, err)
 		}

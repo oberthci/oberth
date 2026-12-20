@@ -25,7 +25,7 @@ func foreignInstallFixture(t *testing.T, obsolete bool) (fixture, *storage.Stora
 	f.choices.Values = map[string]any{"runs": map[string]any{"parallel": 3}}
 	apply(t, f, prepare(t, f))
 	f.choices.Values = nil
-	store, kc := delta2Native(t, f, false, obsolete)
+	store, kc := delta2Memory(t, f, false, obsolete)
 	allowForeignDeletion(kc)
 	return f, store, kc
 }
@@ -234,7 +234,7 @@ func TestForeignRollbackRemedyCreatesUsableNextTransition(t *testing.T) {
 func foreignRemedyCase(t *testing.T, pending bool) {
 	t.Helper()
 	f, m := maintenanceFixture(t)
-	store, kc := delta2Native(t, f, false, false)
+	store, kc := delta2Memory(t, f, false, false)
 	allowForeignDeletion(kc)
 	makeForeignUpgradeRecord(t, f, m, pending)
 	var err error

@@ -14,17 +14,12 @@ import (
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"golang.org/x/crypto/ssh"
-	"helm.sh/helm/v3/pkg/chart/loader"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func compositionRenderError(t *testing.T, values map[string]any) error {
 	t.Helper()
-	chart, err := loader.Load(chartPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = installer.Render(chart, values, "oberth")
+	_, err := installer.Render(chartForRender(t), values, "oberth")
 	return err
 }
 

@@ -15,7 +15,6 @@ import (
 	kubefake "helm.sh/helm/v3/pkg/kube/fake"
 	"helm.sh/helm/v3/pkg/release"
 	"helm.sh/helm/v3/pkg/storage"
-	"helm.sh/helm/v3/pkg/storage/driver"
 )
 
 func TestPendingReleaseRepair(t *testing.T) {
@@ -84,6 +83,7 @@ func TestNativePendingRepairActions(t *testing.T) {
 func nativeRepairCase(t *testing.T, deployed bool) {
 	t.Helper()
 	port, store, request := pendingFixture(t, deployed)
+	assertPendingHistoryIsDetached(t, store)
 	if err := port.Preview(t.Context(), request); err != nil {
 		t.Fatal(err)
 	}
@@ -103,9 +103,36 @@ func nativeRepairCase(t *testing.T, deployed bool) {
 	}
 }
 
+func assertPendingHistoryIsDetached(t *testing.T, store *storage.Storage) {
+	t.Helper()
+	pending, err := store.Last("oberth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, status := pending.Version, pending.Info.Status
+	if err := store.Update(pending); err != nil {
+		t.Fatal(err)
+	}
+	pending.Info.Status = release.StatusFailed
+	read, err := store.Get("oberth", version)
+	if err != nil || read.Info.Status != status {
+		t.Fatal("changing the release passed to Update changed stored history", err)
+	}
+	read.Info.Status = release.StatusFailed
+	history, err := store.Last("oberth")
+	if err != nil || history.Info.Status != status {
+		t.Fatal("changing a release returned by Get changed stored history", err)
+	}
+	history.Info.Status = release.StatusFailed
+	again, err := store.Last("oberth")
+	if err != nil || again.Info.Status != status {
+		t.Fatal("changing a release returned by History changed stored history", err)
+	}
+}
+
 func pendingFixture(t *testing.T, deployed bool) (installer.ChartLibrary, *storage.Storage, installer.ChartRequest) {
 	t.Helper()
-	store := storage.Init(driver.NewMemory())
+	store := installer.ReleaseMemoryForTest()
 	caps := chartutil.DefaultCapabilities.Copy()
 	caps.KubeVersion = chartutil.KubeVersion{Version: "v1.30.0", Major: "1", Minor: "30"}
 	config := &action.Configuration{Releases: store, KubeClient: &kubefake.PrintingKubeClient{Out: io.Discard}, Capabilities: caps, Log: func(string, ...any) {}}
