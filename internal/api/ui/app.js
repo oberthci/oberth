@@ -241,7 +241,7 @@ async function route(inPlace = false) {
  updateReloadLinks();
  const parts = location.pathname.split("/").filter(Boolean);
  const title = {issues: "issues", runs: "runs", repos: "repositories", status: "status"}[parts[0]];
- document.title = parts.length === 1 && title ? "oberth · " + title : "Oberth";
+ document.title = parts.length === 1 && title ? ["oberth", title].join(" · ") : "Oberth";
  document.querySelectorAll("nav a").forEach(link => { if (link.pathname === "/" + parts[0]) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
  try {
   if (parts.length === 1 && Object.hasOwn(listQueries, parts[0])) listScreen(view, parts[0]);
