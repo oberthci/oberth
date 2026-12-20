@@ -121,7 +121,13 @@ func (s *Store) EndAgentLease(ctx context.Context, lease stateport.AgentLease) e
 }
 
 func (s *Store) RecordLeaseRunRead(ctx context.Context, owner, action, run string) error {
-	return s.RecordAction(ctx, model.AuditAction{Actor: owner, Action: action, ResourceType: "run", ResourceID: run})
+	m, err := actionMutation(model.AuditAction{Actor: owner, Action: action, ResourceType: "run", ResourceID: run})
+	if err != nil {
+		return err
+	}
+	return s.observe(ctx, func(tx *sql.Tx) error {
+		return s.writeAudit(ctx, tx, m, false)
+	})
 }
 
 func (s *Store) LiveAgentLeases(ctx context.Context, now time.Time) ([]stateport.AgentLeaseObservation, error) {

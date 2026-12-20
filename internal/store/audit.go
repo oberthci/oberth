@@ -52,11 +52,17 @@ func (s *Store) change(ctx context.Context, m mutation, apply func(*sql.Tx) erro
 func genesis() string { return stateport.AuditGenesis() }
 
 func (s *Store) appendAudit(ctx context.Context, tx *sql.Tx, m mutation) error {
+	return s.writeAudit(ctx, tx, m, true)
+}
+
+func (s *Store) writeAudit(ctx context.Context, tx *sql.Tx, m mutation, changed bool) error {
 	if m.action == restoreSeamAction {
 		return refuse(invalid, nil)
 	}
-	if err := s.mutationChange(ctx, tx, m); err != nil {
-		return err
+	if changed {
+		if err := s.mutationChange(ctx, tx, m); err != nil {
+			return err
+		}
 	}
 	var head stateport.AuditHead
 	if err := tx.QueryRowContext(ctx, `SELECT id,hash FROM audit_head WHERE singleton=1`).Scan(&head.ID, &head.SHA256); err != nil {

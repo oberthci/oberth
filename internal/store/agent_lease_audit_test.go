@@ -43,3 +43,20 @@ func TestAgentLeaseAuditOnAttributedReceive(t *testing.T) {
 		t.Fatal("replay changed history")
 	}
 }
+
+func TestAgentLeaseReadAuditKeepsRunFactsQuiet(t *testing.T) {
+	s, run := assistFixture(t)
+	sub := s.Subscribe(stateport.ChangeScope{Runs: []string{run.ID}})
+	t.Cleanup(sub.Close)
+	ctx := stateport.WithAgentLease(t.Context(), "operator", model.AgentLeaseAttribution{ID: "test-lease", Agent: "worker-a"})
+	for _, action := range []string{"run.logs", "run.patch"} {
+		before := independentHead(t, s.readers)
+		requireOK(t, s.RecordLeaseRunRead(ctx, "operator", action, run.ID))
+		if independentHead(t, s.readers).ID != before.ID+1 {
+			t.Fatalf("%s left no audit record", action)
+		}
+		if sub.Generation() != 0 {
+			t.Fatalf("%s woke a run observer without a run change", action)
+		}
+	}
+}
