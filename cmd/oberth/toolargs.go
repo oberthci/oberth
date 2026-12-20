@@ -26,7 +26,6 @@ type commonOptions struct {
 	resultName         string
 	input              json.RawMessage
 	detail, json, help bool
-	eventFollow        bool
 }
 
 type transportFlag struct {

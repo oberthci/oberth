@@ -70,6 +70,7 @@ func TestBuildMigrationFixture(t *testing.T) {
 		{ID: "migration-working", Owner: "migration-owner", Tool: "run_get", Repo: run.Repo, Target: run.ID, Status: "working", Revision: 3, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(24 * time.Hour), State: json.RawMessage(`{"cursor":7}`)},
 		{ID: "migration-completed", Owner: "migration-owner", Tool: "run_wait", Repo: run.Repo, Target: run.ID, Status: "completed", Revision: 5, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(24 * time.Hour), State: json.RawMessage(`{"cursor":9}`), Result: json.RawMessage(`{"status":"passed"}`)},
 		{ID: "migration-failed", Owner: "other-owner", Tool: "run_get", Repo: run.Repo, Target: run.ID, Status: "failed", Revision: 11, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(24 * time.Hour), Error: json.RawMessage(`{"reason":"fixture refusal"}`)},
+		{ID: "migration-watch", Owner: "migration-owner", Tool: "events_wait", Session: "fixture-watch-session", Status: "completed", Revision: 2, Created: now, Updated: now, Deadline: now.Add(time.Hour), Expires: now.Add(24 * time.Hour), State: json.RawMessage(`{"cursor":4}`), Result: json.RawMessage(`{"events":[],"next_after_id":4}`)},
 	}
 	for _, v := range observations {
 		requireOK(t, s.InsertObservation(t.Context(), v))

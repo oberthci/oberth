@@ -25,6 +25,7 @@ func TestAssistStatsPreviousReleaseHoldEnd(t *testing.T) {
 	// run-list projection, which the upgrade will rebuild from these payloads.
 	_, err = tx.ExecContext(t.Context(), `DROP TRIGGER payload_list_ref_insert; DROP TABLE payload_list_refs;`)
 	requireOK(t, err)
+	requireOK(t, migrateObservationAccounting(t.Context(), tx))
 	requireOK(t, checkLayout(t.Context(), tx, baseline28))
 	requireOK(t, advanceSchema(t.Context(), tx, 28))
 	requireOK(t, tx.Commit())

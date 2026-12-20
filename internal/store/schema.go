@@ -371,5 +371,5 @@ var (
 	baseline27 = baseline26 + certificateRecordSchema
 	baseline28 = baseline27 + milestoneMembershipSchema
 	baseline29 = baseline28
-	baseline   = baseline29 + payloadListRefsSchema
+	baseline   = baseline29 + payloadListRefsSchema + observationAccountingRemoval
 )

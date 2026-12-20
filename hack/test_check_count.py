@@ -109,11 +109,11 @@ class WorkCount(unittest.TestCase):
         self.assertEqual((1, [f"test limit: {check_go.CLI} {name} 121s > 120s"]),
                          self.run_events([event(name, "pass", 121, check_go.CLI)]))
 
-    def test_service_retention_exception_is_exact_and_bounded(self):
-        package = check_go.CLI.removesuffix("cmd/oberth") + "internal/service"
-        name = "TestStandingWatchEightSessionsRetention"
+    def test_store_fleet_exception_is_exact_and_bounded(self):
+        package = check_go.STORE
+        name = "TestObservationFleetBudgets"
         for owner, test, seconds, limit in (
-                (package, name, 124.17, 240), (package, name, 240, 240),
+                (package, name, 124.96, 240), (package, name, 240, 240),
                 (package, name, 241, 240), ("other", name, 121, 120),
                 (package, name + "Other", 121, 120)):
             with self.subTest(package=owner, test=test, seconds=seconds):

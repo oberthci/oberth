@@ -22,11 +22,11 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 )
 
-func TestChannelHandshakeAndSingleStandingWatch(t *testing.T) {
-	synctest.Test(t, testChannelHandshakeAndSingleStandingWatch)
+func TestChannelHandshakeAndSingleReader(t *testing.T) {
+	synctest.Test(t, testChannelHandshakeAndSingleReader)
 }
 
-func testChannelHandshakeAndSingleStandingWatch(t *testing.T) {
+func testChannelHandshakeAndSingleReader(t *testing.T) {
 	b := fake.Bindings()
 	h, reads, entered := channelHandshakeHandler(t)
 	b.EventsWait.Handler = h

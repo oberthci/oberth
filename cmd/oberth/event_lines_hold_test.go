@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -15,15 +16,15 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func TestStandingWatchFollowsNativeHoldEnds(t *testing.T) {
+func TestEventsWaitShowsNativeHoldEnds(t *testing.T) {
 	for _, outcome := range []string{"released", "resumed", "expired"} {
 		for _, explicit := range []bool{false, true} {
-			t.Run(fmt.Sprint(outcome, "/explicit=", explicit), func(t *testing.T) { checkFollowNativeHoldEnd(t, outcome, explicit) })
+			t.Run(fmt.Sprint(outcome, "/explicit=", explicit), func(t *testing.T) { checkNativeHoldEndLine(t, outcome, explicit) })
 		}
 	}
 }
 
-func checkFollowNativeHoldEnd(t *testing.T, outcome string, explicit bool) {
+func checkNativeHoldEndLine(t *testing.T, outcome string, explicit bool) {
 	t.Helper()
 	f := newHeldStatusFixture(t)
 	f.observe(t)
@@ -32,7 +33,7 @@ func checkFollowNativeHoldEnd(t *testing.T, outcome string, explicit bool) {
 		t.Fatal(rows, err)
 	}
 	h := rows[0]
-	useWatchHoldRows(t, f, rows)
+	useNativeHoldRows(t, f, rows)
 	for i, label := range []string{"lane", "helper"} {
 		c := f.caller()
 		c.Agent = label
@@ -50,29 +51,27 @@ func checkFollowNativeHoldEnd(t *testing.T, outcome string, explicit bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	endFollowNativeHold(t, f, h, outcome)
+	endNativeHold(t, f, h, outcome)
 	c := f.caller()
 	c.CredentialID = "credential"
 	app, out, diagnostic := fixtureCaller(t, f.svc.Bindings(), c)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	app.out = &watchStopWriter{out: out, cancel: cancel, lines: 2}
-	args := []string{"events", "wait", "--follow", "--after-id", fmt.Sprint(before.LatestID)}
+	kinds, _ := json.Marshal(model.CIFactKinds())
 	if explicit {
-		args = append(args, "--kinds", `["run.hold_ended"]`)
+		kinds = []byte(`["run.hold_ended"]`)
 	}
-	if code := app.run(ctx, args); code != 130 {
+	args := []string{"events", "wait", "--own", "--kinds", string(kinds), "--after-id", fmt.Sprint(before.LatestID)}
+	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
 	for _, word := range []string{f.run.ID, "build", "lane@box", "helper@box", outcome, "next: run_get"} {
 		if !strings.Contains(out.String(), word) {
-			t.Fatalf("follow missing %q: %s (%s)", word, out.String(), diagnostic.String())
+			t.Fatalf("events wait missing %q: %s (%s)", word, out.String(), diagnostic.String())
 		}
 	}
-	checkWatchResumeCursor(t, out.String(), before.LatestID)
+	checkEventResumeCursor(t, out.String(), before.LatestID)
 }
 
-func checkWatchResumeCursor(t *testing.T, output string, after int64) {
+func checkEventResumeCursor(t *testing.T, output string, after int64) {
 	t.Helper()
 	lines := strings.Split(strings.TrimSpace(output), "\n")
 	if len(lines) != 2 || !strings.HasPrefix(lines[1], "next_after_id: ") {
@@ -84,7 +83,7 @@ func checkWatchResumeCursor(t *testing.T, output string, after int64) {
 	}
 }
 
-func endFollowNativeHold(t *testing.T, f *heldStatusFixture, h model.LiveHold, outcome string) {
+func endNativeHold(t *testing.T, f *heldStatusFixture, h model.LiveHold, outcome string) {
 	t.Helper()
 	switch outcome {
 	case "expired":
@@ -113,8 +112,8 @@ func endFollowNativeHold(t *testing.T, f *heldStatusFixture, h model.LiveHold, o
 }
 
 // Native confirmations are supplied at the existing port; service actions,
-// SQLite facts, own-watch projection, MCP and --follow all run unchanged.
-func useWatchHoldRows(t *testing.T, f *heldStatusFixture, rows []model.LiveHold) {
+// SQLite facts, owned-event projection, MCP and the CLI all run unchanged.
+func useNativeHoldRows(t *testing.T, f *heldStatusFixture, rows []model.LiveHold) {
 	t.Helper()
 	db := f.owner.c.store
 	holds := contracttest.HoldExecFuncs{ListFunc: func(context.Context, stateport.Run) ([]model.LiveHold, error) { return rows, nil }, AbandonFunc: func(context.Context, stateport.Run, model.LiveHold) error { return nil }, ResumeFunc: func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {

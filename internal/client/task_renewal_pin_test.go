@@ -13,20 +13,18 @@ import (
 )
 
 func TestTaskRecoveryKeepsRenewedCertificate(t *testing.T) {
-	for _, path := range []string{"lost reply", "drain"} {
-		for _, file := range []string{"certificate", "token", "key", "removed certificate"} {
-			t.Run(path+"/"+file, func(t *testing.T) {
-				synctest.Test(t, func(t *testing.T) { checkTaskRecoveryIdentity(t, path, file) })
-			})
-		}
+	for _, file := range []string{"certificate", "token", "key", "removed certificate"} {
+		t.Run("lost reply/"+file, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { checkTaskRecoveryIdentity(t, file) })
+		})
 	}
 }
 
-func checkTaskRecoveryIdentity(t *testing.T, path, file string) {
+func checkTaskRecoveryIdentity(t *testing.T, file string) {
 	t.Helper()
 	cfg, peers, _, _, _ := tlsBridgeConfig(t)
 	var calls atomic.Int32
-	c := taskRecoveryIdentityClient(t, path, &calls)
+	c := taskRecoveryIdentityClient(t, &calls)
 	clockBase, certBase := c.now(), cfg.Config.Now()
 	c.now = func() time.Time { return certBase.Add((Config{}).Time().Sub(clockBase)) }
 	dir := filepath.Join(cfg.Base, cfg.Profile)
@@ -44,12 +42,7 @@ func checkTaskRecoveryIdentity(t *testing.T, path, file string) {
 		}
 		return wait(ctx, d)
 	}
-	var err error
-	if path == "drain" {
-		_, err = c.readEventTask(t.Context(), "observer")
-	} else {
-		_, err = (&bridge{client: c}).direct(t.Context(), taskFixtureRequest())
-	}
+	_, err := (&bridge{client: c}).direct(t.Context(), taskFixtureRequest())
 	if file == "certificate" {
 		if err != nil || calls.Load() != 2 {
 			t.Fatalf("renewal stopped recovery: calls=%d err=%v", calls.Load(), err)
@@ -59,7 +52,7 @@ func checkTaskRecoveryIdentity(t *testing.T, path, file string) {
 	}
 }
 
-func taskRecoveryIdentityClient(t *testing.T, path string, calls *atomic.Int32) *Client {
+func taskRecoveryIdentityClient(t *testing.T, calls *atomic.Int32) *Client {
 	t.Helper()
 	c, _ := lostTaskClient(t, io.EOF, func(w http.ResponseWriter, _ *http.Request) {
 		if calls.Add(1) == 1 {
@@ -67,16 +60,6 @@ func taskRecoveryIdentityClient(t *testing.T, path string, calls *atomic.Int32) 
 		}
 		taskReply(w)
 	}, nil)
-	if path == "drain" {
-		c.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
-			req := readBridgeRequest(r)
-			if calls.Add(1) == 1 {
-				return protocolResponse(r, http.StatusServiceUnavailable, map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32001, "message": "Server is restarting.", "data": map[string]string{"code": "unavailable", "reason": "Server is restarting.", "remedy": "Read state after reconnecting."}}}), nil
-			}
-			return protocolResponse(r, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{"taskId": "observer", "status": "working"}}), nil
-		})
-	}
-
 	return c
 }
 

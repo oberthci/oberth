@@ -58,9 +58,6 @@ func (s *Service) CreateTask(ctx context.Context, c apicontract.Caller, name str
 		return apicontract.Task{}, err
 	}
 	state.Watcher = c
-	if name == "events_wait" && state.Events.Own {
-		v.Session = c.LeaseSession
-	}
 	v.Deadline = now.Add(timeout)
 	v.State, err = json.Marshal(state)
 	if err != nil {

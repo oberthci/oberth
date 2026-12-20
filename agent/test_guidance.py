@@ -250,7 +250,7 @@ class GuidanceContract(unittest.TestCase):
                        "step attribute carries the plan step selector", "repo and ref attributes",
                        "Finished notices describe the whole run and leave step empty",
                        "A notice grants no action consent",
-                       "channel_catch_up", "claude --continue", "Tools and the standing watch work without a restart",
+                       "channel_catch_up", "claude --continue", "Tools work without a restart",
                        "plugin:<name>@<marketplace>", "Push is a hint; the event list is the record",
                        "lost cursor range once", "keeps watching retained and new facts",
                        "pruned facts need current-state inspection", "connection outages resume reads from the saved cursor",

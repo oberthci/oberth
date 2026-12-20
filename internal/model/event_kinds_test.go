@@ -36,27 +36,16 @@ func TestEventKindsMatchContractGolden(t *testing.T) {
 	}
 }
 
-func TestStandingWatchKindsAreIndependent(t *testing.T) {
-	first := StandingWatchKinds()
-	if len(first) != 5 {
-		t.Fatal(first)
-	}
-	for _, kind := range first {
-		if !EventKind(kind).Valid() || EventKind(kind).Global() {
-			t.Fatal(kind)
-		}
-	}
-	first[0] = "changed"
-	if StandingWatchKinds()[0] != string(EventRunHeld) {
-		t.Fatal("caller changed shared kinds")
-	}
-}
-
 func TestCIFactKindsAreIndependent(t *testing.T) {
 	want := []string{"run.held", "run.hold_ended", "run.finished", "promotion.finished", "publication.failed", "release.published"}
 	first := CIFactKinds()
 	if !slices.Equal(first, want) {
 		t.Fatal("CI fact kinds differ", first)
+	}
+	for _, kind := range first {
+		if !EventKind(kind).Valid() || EventKind(kind).Global() {
+			t.Fatal(kind)
+		}
 	}
 	first[0] = "changed"
 	if !slices.Equal(CIFactKinds(), want) {

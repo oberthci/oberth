@@ -30,7 +30,6 @@ TEST_LIMIT_SECONDS = 120
 TEST_LIMIT_EXCEPTIONS = {
     (STORE, "TestObservationFleetBudgets"): (240, "124.96s with race in loaded run 869b1bbd; retain until measured below 120s under load"),
     (CLI.removesuffix("cmd/oberth") + "internal/service", "TestBusyIdentityPollsAndPromotesWithoutRetainedTasks"): (240, "174.16s with race in loaded shards; retain until measured below 120s under load"),
-    (CLI.removesuffix("cmd/oberth") + "internal/service", "TestStandingWatchEightSessionsRetention"): (240, "124.17s with race; retired eight-session retention test"),
     (CLI, "TestComposedUpgradeRecordsCompletionWithoutReplayingOnAuditFailure"): (240, "real composed upgrade"),
     (CLI, "TestAuditReadsCompleteByteLimitedHistory"): (240, "reads 10 MB of audit records under race across the reply limit"),
 }

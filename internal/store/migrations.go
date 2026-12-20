@@ -30,7 +30,12 @@ func currentSchema() schemaDefinition {
 		26: {baseline: baseline26, apply: migrateCertificateRecords},
 		27: {baseline: baseline27, apply: migrateMilestoneMembership},
 		28: {baseline: baseline28, apply: migrateEventAdvice},
-		29: {baseline: baseline29, apply: migratePayloadListRefs},
+		29: {baseline: baseline29, apply: func(ctx context.Context, tx *sql.Tx) error {
+			if err := migratePayloadListRefs(ctx, tx); err != nil {
+				return err
+			}
+			return migrateObservationAccountingRemoval(ctx, tx)
+		}},
 	}}
 }
 
