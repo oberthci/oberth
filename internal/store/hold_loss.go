@@ -114,7 +114,7 @@ func (s *Store) writeHoldLoss(ctx context.Context, tx *sql.Tx, r stateport.Run, 
 	if at.IsZero() {
 		at = s.options.Clock().UTC()
 	}
-	event, err := stateport.HoldEndEvent(r, model.HoldEnd{Outcome: "lost", Reason: w.audit.Cycle.Cause}, record, people, at)
+	event, err := stateport.HoldEndEvent(r, model.HoldEnd{Outcome: "lost", Reason: w.audit.Cycle.Cause, Participants: people, At: at}, record)
 	if err != nil {
 		return err
 	}

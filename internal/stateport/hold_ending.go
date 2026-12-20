@@ -93,10 +93,11 @@ func MarshalHoldEnd(end model.HoldEnd, record model.HoldRecord, people []model.H
 	}
 }
 
-func HoldEndEvent(r Run, end model.HoldEnd, record model.HoldRecord, people []model.HoldParticipant, at time.Time) (EventWrite, error) {
-	body, err := MarshalHoldEnd(end, record, people, at)
+// HoldEndEvent journals an end whose time and participants the caller has set.
+func HoldEndEvent(r Run, end model.HoldEnd, record model.HoldRecord) (EventWrite, error) {
+	body, err := MarshalHoldEnd(end, record, end.Participants, end.At)
 	if err != nil {
 		return EventWrite{}, err
 	}
-	return EventWrite{Dedupe: record.EndEventKey(), Event: model.AgentEvent{Kind: string(model.EventRunHoldEnded), At: at, Repo: r.Repo, RunID: r.ID, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Summary: "hold " + HoldReceiptOutcome(end), Data: body}}, nil
+	return EventWrite{Dedupe: record.EndEventKey(), Event: model.AgentEvent{Kind: string(model.EventRunHoldEnded), At: end.At, Repo: r.Repo, RunID: r.ID, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Summary: "hold " + HoldReceiptOutcome(end), Data: body}}, nil
 }

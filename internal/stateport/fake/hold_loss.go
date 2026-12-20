@@ -33,16 +33,8 @@ func memoryHoldLossCandidate(rows []model.AuditAction, h model.LiveHold) statepo
 	var best stateport.HoldAudit
 	for i := len(rows) - 1; i >= 0; i-- {
 		a, ok := readReleaseAudit(rows[i], h.RunID)
-		if !ok || a.NodeID != h.NodeID || a.Cycle.NativeUID != h.NativeUID {
+		if !ok || !opensLostHold(a, h) {
 			continue
-		}
-		if h.PodUID != "" && (a.PodUID != h.PodUID || a.Cycle.RestartCount != h.RestartCount) {
-			continue
-		}
-		if a.Kind != "offer" || a.Cycle.Outcome != "" {
-			if !a.Cycle.OpensCycle() {
-				continue
-			}
 		}
 		if h.PodUID == "" {
 			return a
@@ -52,6 +44,16 @@ func memoryHoldLossCandidate(rows []model.AuditAction, h model.LiveHold) statepo
 		}
 	}
 	return best
+}
+
+func opensLostHold(a stateport.HoldAudit, h model.LiveHold) bool {
+	if a.NodeID != h.NodeID || a.Cycle.NativeUID != h.NativeUID {
+		return false
+	}
+	if h.PodUID != "" && (a.PodUID != h.PodUID || a.Cycle.RestartCount != h.RestartCount) {
+		return false
+	}
+	return a.Kind == "offer" && a.Cycle.Outcome == "" || a.Cycle.OpensCycle()
 }
 
 func (m *runMemory) recordHoldLoss(r stateport.Run, a stateport.HoldAudit, h model.LiveHold) error {
@@ -67,7 +69,7 @@ func (m *runMemory) recordHoldLoss(r stateport.Run, a stateport.HoldAudit, h mod
 	if at.IsZero() {
 		at = m.now
 	}
-	event, err := stateport.HoldEndEvent(r, model.HoldEnd{Outcome: "lost", Reason: h.LossCause}, record, memoryHoldParticipants(m.audits, q), at)
+	event, err := stateport.HoldEndEvent(r, model.HoldEnd{Outcome: "lost", Reason: h.LossCause, Participants: memoryHoldParticipants(m.audits, q), At: at}, record)
 	if err != nil {
 		return err
 	}

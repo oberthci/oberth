@@ -89,5 +89,5 @@ func CancelHoldAction(runID string, h HoldAudit) HoldAction {
 
 // CancelledHoldEvent journals the end alongside its generation-bound cancellation audit.
 func CancelledHoldEvent(r Run, record model.HoldRecord, people []model.HoldParticipant, at time.Time) (EventWrite, error) {
-	return HoldEndEvent(r, model.HoldEnd{Outcome: stepmodel.HoldCancelled}, record, people, at)
+	return HoldEndEvent(r, model.HoldEnd{Outcome: stepmodel.HoldCancelled, Participants: people, At: at}, record)
 }
