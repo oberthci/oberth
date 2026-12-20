@@ -60,10 +60,7 @@ func TestRunCountsSinceGroupsIntersectScopeBeforePaging(t *testing.T) {
 	code, body = read("/api/runs/counts?by_repo=true&since=" + since + "&upstreams=origin,private")
 	assertWindowCounts(t, code, body)
 	code, body = read("/api/runs?view=failed-today&since=" + since + "&limit=1")
-	var page apicontract.RunPage
-	if code != 200 || json.Unmarshal([]byte(body), &page) != nil || page.Total != 121 || len(page.Runs) != 1 || strings.Contains(body, "private/team/hidden") {
-		t.Fatal(code, body)
-	}
+	assertFailedTodayPage(t, code, body, 121)
 	code, body = read("/api/runs/counts?since=invalid")
 	if code != 400 {
 		t.Fatal(code, body)
@@ -96,6 +93,14 @@ func TestHeldCountsUseCurrentCycleMembershipWithinScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertHeldCounts(t, counts, 0)
+}
+
+func assertFailedTodayPage(t *testing.T, code int, body string, want int) {
+	t.Helper()
+	var page apicontract.RunPage
+	if code != 200 || json.Unmarshal([]byte(body), &page) != nil || page.Total != want || len(page.Runs) != 1 || strings.Contains(body, "private/team/hidden") {
+		t.Fatal(code, body)
+	}
 }
 
 func assertWindowCounts(t *testing.T, code int, body string) {
