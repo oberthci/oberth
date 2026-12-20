@@ -159,16 +159,7 @@ func (s *Store) claimPushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatc
 	if observed.CheckHolder(q.Session(), now) != nil {
 		return "locked by another agent", nil
 	}
-	before := v
-	renewed := v.Lock != nil && observed.Live(now) && v.Lock.HeldBy(q.Session())
-	if renewed {
-		v.Lock = v.Lock.Clone()
-		v.Lock.ExpiresAt = now.Add(model.IssueLeaseDuration)
-	} else {
-		before.Lock = nil
-		v.Lock = q.Lock(nil, now)
-	}
-	v.LastWorker = nil
+	before, renewed := takePushedClaim(&v, observed, q, now)
 	linking := v.Branch == ""
 	if linking {
 		v.Repo, v.Branch = b.Repository, branch
@@ -191,6 +182,22 @@ func (s *Store) claimPushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatc
 		}
 	}
 	return "claimed for 60m", nil
+}
+
+// takePushedClaim gives v to the pusher and returns the issue as readers saw
+// it before; renewed means the pusher already held a live claim.
+func takePushedClaim(v *model.Issue, observed model.IssueLock, q stateport.IssueLockRequest, now time.Time) (model.Issue, bool) {
+	before := *v
+	renewed := v.Lock != nil && observed.Live(now) && v.Lock.HeldBy(q.Session())
+	if renewed {
+		v.Lock = v.Lock.Clone()
+		v.Lock.ExpiresAt = now.Add(model.IssueLeaseDuration)
+	} else {
+		before.Lock = nil
+		v.Lock = q.Lock(nil, now)
+	}
+	v.LastWorker = nil
+	return before, renewed
 }
 
 type pushedIssueEvent struct {
