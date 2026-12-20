@@ -8,7 +8,7 @@ An assisted push is consent for exec and resume in that run.
 Consent does not bind a previously displayed Pod UID.
 Ask again before commit, push or promote; release needs exact consent.
 Reuse that action's consent.
-Stdio books a 15m lease. OBERTH_ISSUE links an issue at launch.
+Stdio books a 15m lease. OBERTH_ISSUE links an issue.
 Calls renew it. After expiry the next call books again.
 Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
@@ -24,7 +24,7 @@ Read:
 arming/input refusals, lost receipts.
 [recovery](references/observe.md) only for gaps, claims/renewal, deadlines, cancellation, lost
 replies, restarts/upgrades, host/protocol trouble, notices or event/issue reads and priority.
-Reuse evidence and references.
+Reuse evidence; no reference needs rereading.
 With consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
 No oberth.run/oberth.resume: parked and creates no run.
@@ -62,7 +62,7 @@ a passed test alone is not delivery. object_sha accepted; commit_sha tested.
 ## Fix-resume
 Open in time with run_hold_claim; diagnose, patch, test there, then resume.
 Operators fix pods/exec refusals. Exec skips sibling waits.
-Bound helper waits; native decides. MCP Tasks: after_task.
+Bound waits; native decides. MCP Tasks: after_task.
 Pass your label as agent on run_hold_claim, run_hold_exec and run_resume.
 Files from earlier steps can be fixed here.
 Capture/resume stops held processes, exec too, restores the Git index and clears
