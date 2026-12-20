@@ -284,9 +284,25 @@ func privateField(f argumentField) bool {
 	return f.sensitive
 }
 
+func (f argumentField) repeatRepository() bool {
+	return f.name == "repo" && f.field.Tag.Get("format") == "repos"
+}
+
+func appendRepositoryArgument(values map[string]json.RawMessage, field, repo string, problems []string) []string {
+	var repos []string
+	if raw := values[field]; len(raw) != 0 && json.Unmarshal(raw, &repos) != nil {
+		return append(problems, "invalid repository selection")
+	}
+	values[field], _ = json.Marshal(append(repos, repo))
+	return problems
+}
+
 func setArgument(values map[string]json.RawMessage, f argumentField, text string, problems []string) []string {
 	if privateField(f) {
 		return append(problems, "private fields require tool input on stdin")
+	}
+	if f.repeatRepository() {
+		return appendRepositoryArgument(values, f.name, text, problems)
 	}
 	for name := range values {
 		if strings.EqualFold(name, f.name) {

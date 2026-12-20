@@ -89,8 +89,7 @@ func admitRestoredRun(t *testing.T, db *store.Store, original stateport.Run) {
 
 func assertRestoredIssueHTTP(t *testing.T, f *serverFixture, issue model.Issue) {
 	t.Helper()
-	issue.View = "backlog"
-	issue.Delivery = "none" // A batch can deliver an issue without a branch.
+	issue.View = model.IssueViewTodo
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, f.config.Public.URL+"/api/issues", nil)
 	if err != nil {
 		t.Fatal(err)
