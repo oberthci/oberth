@@ -1464,6 +1464,7 @@
     "pkg/argoworkflow/defaults": [],
     "pkg/argoworkflow/specsize": [],
     "internal/gitssh": [
+      "internal/gitport",
       "internal/publicerr",
       "internal/restartretry"
     ],

@@ -3,6 +3,7 @@ package gitssh
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"golang.org/x/crypto/ssh/knownhosts"
 	"io"
@@ -62,12 +63,27 @@ func Run(ctx context.Context, c Config, streams IO) (result error) {
 	if err != nil {
 		return handshakeError(ctx, c.Command, err)
 	}
+	if c.Lease != nil {
+		native = leaseConn{Conn: native, booking: *c.Lease}
+	}
 	client := ssh.NewClient(native, channels, requests)
 	defer func() { _ = client.Close() }()
 	if err = conn.SetDeadline(time.Time{}); err != nil {
 		return transportError(ctx)
 	}
 	return stream(ctx, client, c.Command, streams)
+}
+
+type leaseConn struct {
+	ssh.Conn
+	booking gitport.AgentLeaseRequest
+}
+
+func (c leaseConn) OpenChannel(kind string, data []byte) (ssh.Channel, <-chan *ssh.Request, error) {
+	if kind == "session" {
+		kind, data = gitport.AgentLeaseChannel, ssh.Marshal(c.booking)
+	}
+	return c.Conn.OpenChannel(kind, data)
 }
 func stream(ctx context.Context, client *ssh.Client, command string, streams IO) (result error) {
 	submitted := false

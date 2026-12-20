@@ -13,7 +13,9 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/gitcache"
+	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/gitssh"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/secretstore"
@@ -135,26 +137,27 @@ func packSSHArguments(args []string) ([]string, error) {
 
 func (a application) streamGitSSH(ctx context.Context, cfg gitssh.Config) error {
 	cfg.WaitForServer = a.env(gitssh.ConfigEnvironment) == ""
-	if a.env(gitssh.ConfigEnvironment) == "" {
+	if cfg.WaitForServer {
 		if err := client.CheckUplinkExpiry(cfg.Identity, a.config.Time()); err != nil {
 			return err
 		}
+		label, err := client.LocalIssueSession(a.env("OBERTH_AGENT"))
+		if err != nil {
+			return err
+		}
+		cfg.Lease = &gitport.AgentLeaseRequest{Agent: label.Agent, Host: label.Host, Vendor: model.LeaseVendor(a.env("OBERTH_AGENT_VENDOR"))}
 	}
 
 	input, ok := a.in.(io.ReadCloser)
 	if !ok {
 		input = io.NopCloser(a.in)
 	}
-	if a.env(gitssh.ConfigEnvironment) == "" && strings.HasPrefix(cfg.Command, "git-receive-pack ") {
-		session, err := client.LocalIssueSession(a.env("OBERTH_AGENT"))
+	if cfg.Lease != nil && strings.HasPrefix(cfg.Command, "git-receive-pack ") {
+		pollable, err := gitssh.PollableInput(input)
 		if err != nil {
 			return err
 		}
-		input, err = gitssh.PollableInput(input)
-		if err != nil {
-			return err
-		}
-		input = &agentPushInput{ReadCloser: input, agent: session.Agent, host: session.Host}
+		input = &agentPushInput{ReadCloser: pollable, agent: cfg.Lease.Agent, host: cfg.Lease.Host}
 	}
 	return a.gitSSHProblem(gitssh.Run(ctx, cfg, gitssh.IO{Input: input, Output: a.out, Diagnostics: a.diagnostic}))
 }

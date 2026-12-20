@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oberthci/oberth/internal/gitport"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -22,12 +23,19 @@ type Session struct {
 	Output, Diagnostics io.Writer
 	Begin, End          func()
 }
+
+type AgentLease struct {
+	Admit func(context.Context, Command) (context.Context, error)
+	End   func()
+}
+
 type Config struct {
 	Signer ssh.Signer
 	// Logger receives bounded public-key refusal diagnostics; nil uses slog.Default.
-	Logger *slog.Logger
-	Lookup func(context.Context, ssh.PublicKey) (Identity, error)
-	Run    func(context.Context, Session) error
+	Logger    *slog.Logger
+	Lookup    func(context.Context, ssh.PublicKey) (Identity, error)
+	Run       func(context.Context, Session) error
+	BookLease func(context.Context, Identity, gitport.AgentLeaseRequest) (AgentLease, error)
 	// Refused records authenticated scope denials before Run can own the request.
 	Refused                func(context.Context, Session, error) error
 	Now                    func() time.Time
@@ -138,7 +146,7 @@ func (s *Server) handle(ctx context.Context, conn net.Conn, release func()) erro
 	go func() { ssh.DiscardRequests(requests); close(done) }()
 	defer func() { _ = session.Close(); <-done }()
 	for channel := range channels {
-		if channel.ChannelType() != "session" {
+		if channel.ChannelType() != "session" && (channel.ChannelType() != gitport.AgentLeaseChannel || s.config.BookLease == nil) {
 			_ = channel.Reject(ssh.UnknownChannelType, reasonCommand)
 			continue
 		}
@@ -147,11 +155,29 @@ func (s *Server) handle(ctx context.Context, conn net.Conn, release func()) erro
 		if err != nil {
 			return err
 		}
-		s.session(ctx, caller, stream, reqs)
+		lease, err := s.bookLease(ctx, caller.identity, channel)
+		s.session(ctx, caller, stream, reqs, lease, err)
 		waiting.Reset(s.config.Idle)
 	}
 	return nil
 }
+
+func (s *Server) bookLease(ctx context.Context, identity Identity, channel ssh.NewChannel) (AgentLease, error) {
+	if s.config.BookLease == nil {
+		return AgentLease{}, nil
+	}
+	data := channel.ExtraData()
+	var booking gitport.AgentLeaseRequest
+	if channel.ChannelType() != gitport.AgentLeaseChannel || len(data) > 160 || ssh.Unmarshal(data, &booking) != nil {
+		return AgentLease{}, leaseRequired{}
+	}
+	return s.config.BookLease(ctx, identity, booking)
+}
+
+type leaseRequired struct{}
+
+func (leaseRequired) Error() string       { return gitport.AgentLeaseRequired }
+func (leaseRequired) GitFeedback() string { return gitport.AgentLeaseRequired }
 
 type peer struct {
 	key      ssh.PublicKey
@@ -160,8 +186,11 @@ type peer struct {
 	abort    func()
 }
 
-func (s *Server) session(ctx context.Context, caller peer, ch ssh.Channel, requests <-chan *ssh.Request) {
+func (s *Server) session(ctx context.Context, caller peer, ch ssh.Channel, requests <-chan *ssh.Request, lease AgentLease, bookingErr error) {
 	defer func() { _ = ch.Close() }()
+	if lease.End != nil {
+		defer lease.End()
+	}
 	waiting := time.AfterFunc(s.config.Idle, caller.abort)
 	defer waiting.Stop()
 	for {
@@ -195,6 +224,13 @@ func (s *Server) session(ctx context.Context, caller peer, ch ssh.Channel, reque
 			}
 			_ = request.Reply(true, nil)
 			waiting.Stop()
+			if bookingErr == nil && lease.Admit != nil {
+				ctx, bookingErr = lease.Admit(ctx, cmd)
+			}
+			if bookingErr != nil {
+				writeGitExit(ch, bookingErr)
+				return
+			}
 			s.execute(ctx, caller, cmd, ch)
 			return
 		}
@@ -206,6 +242,10 @@ func (s *Server) execute(ctx context.Context, caller peer, cmd Command, ch ssh.C
 	idle := newIdle(ch, s.config.Idle, func() { cancel(); caller.abort() }, s.config.Now)
 	defer idle.close()
 	err := s.config.Run(ctx, Session{Identity: caller.identity, Command: cmd, Input: idle, Output: idle, Diagnostics: idle.stderr(), Begin: idle.begin, End: idle.end})
+	writeGitExit(ch, err)
+}
+
+func writeGitExit(ch ssh.Channel, err error) {
 	code := uint32(0)
 	if err != nil {
 		code = 1
