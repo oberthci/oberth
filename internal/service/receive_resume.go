@@ -1,7 +1,9 @@
 package service
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -43,8 +45,16 @@ func (s *Service) pushResume(ctx context.Context, q model.CIRequest) (*stateport
 	if err != nil {
 		return nil, "resume unavailable; full run"
 	}
-	if !pushResumable(q.Actor, r, s.c.Now()) {
+	return s.resumePushAtHead(ctx, q, r)
+}
+
+func (s *Service) resumePushAtHead(ctx context.Context, q model.CIRequest, r stateport.Run) (*stateport.Run, string) {
+	if !pushResumeCandidate(q.Actor, r) {
 		return nil, "run cannot resume; full run"
+	}
+	available, finishing := s.resumeAvailability(ctx, r)
+	if !available {
+		return nil, cmp.Or(finishing, "run cannot resume; full run")
 	}
 	if s.resumeHead(ctx, r, *q.CommitSHA) != nil {
 		return nil, "fix cannot resume; full run"
@@ -54,6 +64,19 @@ func (s *Service) pushResume(ctx context.Context, q model.CIRequest) (*stateport
 
 // Push selection and terminal run_resume require the latest branch run.
 // Advice uses the same durable eligibility without starting work.
-func pushResumable(a actor.Actor, r stateport.Run, now time.Time) bool {
-	return resumableBranch(r) && r.HasAdmission && r.Failed > 0 && resumePolicy(a, r) == nil && r.Origin.ResumeAvailability.Allows(r.Origin.NativeUID(), now)
+func pushResumeCandidate(a actor.Actor, r stateport.Run) bool {
+	return resumableBranch(r) && r.HasAdmission && r.Failed > 0 && resumePolicy(a, r) == nil
+}
+
+func (s *Service) resumeAvailability(ctx context.Context, r stateport.Run) (bool, string) {
+	fact := r.Origin.ResumeAvailability
+	if fact.UID != "" {
+		return fact.Allows(r.Origin.NativeUID(), s.c.Now()), ""
+	}
+	if r.Origin.NativeUID() != "" && s.c.ResumeCollectionDelay != nil {
+		if delay, ok := s.c.ResumeCollectionDelay(ctx, r); ok {
+			return false, fmt.Sprintf("run is still finishing; resume possible in about %d s", (delay+time.Second-1)/time.Second)
+		}
+	}
+	return false, ""
 }

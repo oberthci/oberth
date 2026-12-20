@@ -344,7 +344,7 @@ func podCoverage(w *wf.Workflow, pods []*core.Pod) bool {
 			continue
 		}
 		p := boundPod(w, n, pods)
-		if p == nil || !capturedStatuses(p) {
+		if p == nil || !archivePodFinished(p) {
 			return false
 		}
 	}

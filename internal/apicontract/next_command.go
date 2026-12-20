@@ -73,7 +73,7 @@ func preparationCommand(next *stepmodel.NextStep) (string, bool) {
 			command = boundedCommand(command+"; ~"+estimate, command)
 		}
 		return command, true
-	case "ask_operator":
+	case "ask_operator", stepmodel.BeforeResumeFinishing:
 		return next.Message, true
 	}
 	return "", false

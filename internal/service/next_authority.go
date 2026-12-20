@@ -17,6 +17,7 @@ type nextPermissions struct {
 	savedPatch                            bool
 	savedPatchReason                      string
 	failurePush, resumePush               bool
+	resumeFinishing                       string
 }
 
 func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run, v stepmodel.RunSummary) nextPermissions {

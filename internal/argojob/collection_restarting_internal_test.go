@@ -43,6 +43,20 @@ func TestFailedPodCollectionRequiresLastTerminationArchive(t *testing.T) {
 	}
 }
 
+func TestEarlyCollectionDefersWhenLivePodStillRuns(t *testing.T) {
+	s, _, kube := pendingCollectionScan(t, "running")
+	p := s.pods[0]
+	p.Status.Phase = core.PodFailed
+	p.Spec.Containers = append(p.Spec.Containers, core.Container{Name: "unstarted"})
+	p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 1}}}}
+	if err := s.node(t.Context(), s.workflow.Status.Nodes["n"]); !errors.Is(err, errCollectionPending) {
+		t.Fatal("terminal cache bypassed the unfinished live Pod", err)
+	}
+	if collectionPodDeleteCount(kube) != 0 {
+		t.Fatal("unfinished live Pod deleted during early handoff")
+	}
+}
+
 func TestRestartingLogsWaitForFinalCollection(t *testing.T) {
 	s, _, _ := pendingCollectionScan(t, "pending")
 	logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)

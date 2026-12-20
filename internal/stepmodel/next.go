@@ -2,6 +2,8 @@ package stepmodel
 
 import "encoding/json"
 
+const BeforeResumeFinishing = "resume_finishing"
+
 // NextStep is advice, never authority to execute. Before describes local work
 // in a CLI flow; Message carries context rather than a second command form.
 type NextStep struct {
