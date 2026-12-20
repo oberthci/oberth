@@ -117,7 +117,7 @@ func (e *Executor) flushTiming(ctx context.Context, t *tracking, fence bool) err
 
 func (t *timingOwner) batch() stateport.NativeTimingBatch {
 	b := stateport.NativeTimingBatch{RunID: t.binding.RunID, Workflow: t.workflow.Clone(), Steps: map[string]stepmodel.NativeTiming{}}
-	b.Workflow.Incomplete = !t.finished || len(t.pendingPods) > 0 || !timingObserved(b.Workflow)
+	b.Workflow.Incomplete = !t.finished || len(t.steps) == 0 || len(t.pendingPods) > 0 || !timingObserved(b.Workflow)
 	for key, step := range t.steps {
 		incomplete := !timingObserved(step) || slices.ContainsFunc(step.Attempts, unfinishedTimingAttempt)
 		b.Workflow.Incomplete = b.Workflow.Incomplete || incomplete
@@ -131,6 +131,10 @@ func (t *timingOwner) batch() stateport.NativeTimingBatch {
 	}
 	return b
 }
+
+// observed says that the end of every attempt and of the run is known. Later
+// deletions and watch breaks, such as Pod collection, take nothing from it.
+func (t *timingOwner) observed() bool { return !t.batch().Workflow.Incomplete }
 
 func timingObserved(value stepmodel.NativeTiming) bool {
 	return value.Cutoff != nil && len(value.Sources) > 0 &&
@@ -188,7 +192,7 @@ func (e *Executor) loadTiming(ctx context.Context, t *tracking) error {
 
 func (r *timingRegistry) receiveHealth(event argowatch.NativeObservation) {
 	for _, t := range r.owners {
-		if !t.accepts() || event.Source == "node" && !t.hasNodeTiming() {
+		if !t.accepts() || event.Source == "node" && !t.hasNodeTiming() || t.observed() {
 			continue
 		}
 		sequence := t.workflow.Sequence
