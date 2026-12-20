@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/api"
+	apifake "github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -24,6 +26,35 @@ func TestMilestoneFamiliesAcrossUpstreamPages(t *testing.T) {
 			registerIssueUpstream(t, p, "third")
 			want := seedMilestoneFamilies(t, p)
 			checkMilestoneFamilyPages(t, issueCursorServer(t, p), want)
+		})
+	}
+}
+
+func TestMilestoneOrderWithUnseenParent(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			registerIssueUpstream(t, p, "hidden")
+			seed := func(upstream, due string, parents ...int64) int64 {
+				return createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Fixture milestone", Kind: "milestone", Due: &due, Upstream: upstream, Milestones: parents}).ID
+			}
+			unseen := seed("global", "2027-01-01")
+			late := seed("origin", "2027-03-01", unseen)
+			seed("hidden", "2027-01-05", unseen)
+			early := seed("origin", "2027-02-01", unseen)
+			root := seed("origin", "2027-02-15")
+			child := seed("origin", "2027-01-01", root)
+			who := workerCaller()
+			who.CredentialID = "test-credential"
+			var page apicontract.IssuePage
+			readListWire(t, serviceHTTPServer(t, p.f, apifake.NewAuth(who)), "/api/issues?workspace=true", &page)
+			ids := []int64{}
+			for _, row := range *page.Milestones {
+				ids = append(ids, row.ID)
+			}
+			if want := []int64{early, root, child, late}; *page.MilestonesTotal != len(want) || !slices.Equal(ids, want) {
+				t.Fatalf("milestones %v of %d, want %v", ids, *page.MilestonesTotal, want)
+			}
 		})
 	}
 }
@@ -255,12 +286,22 @@ func assertIssueWorkTime(t *testing.T, server *api.Server, want []issueWorkRecei
 		}
 		var detail model.Issue
 		readListWire(t, server, fmt.Sprintf("/api/issues/%d", expected.id), &detail)
-		for _, row := range []model.Issue{page.Issues[i], detail} {
+		for _, row := range []model.Issue{page.Issues[i], detail, mcpIssueFromMany(t, server, expected.id)} {
 			if row.View != expected.view || !sameIssueIdleTime(row.IdleSince, expected.idleSince) || row.WorkedSeconds != int64(expected.worked/time.Second) {
 				t.Errorf("issue %d in %q: idle since %v, worked %ds; want %q, idle since %v, worked %s", row.ID, row.View, row.IdleSince, row.WorkedSeconds, expected.view, expected.idleSince, expected.worked)
 			}
 		}
 	}
+}
+
+func mcpIssueFromMany(t *testing.T, server *api.Server, id int64) model.Issue {
+	t.Helper()
+	raw := scopeMCPBody(t, scopedMCPRequest(server, "issue_get_many", fmt.Sprintf(`{"ids":[%d]}`, id)))
+	var many apicontract.IssueManyResult
+	if err := json.Unmarshal([]byte(raw), &many); err != nil || len(many.Issues) != 1 || many.Issues[0].Issue == nil {
+		t.Fatal(err, raw)
+	}
+	return *many.Issues[0].Issue
 }
 
 func sameIssueIdleTime(a, b *time.Time) bool {
@@ -304,6 +345,42 @@ func TestMergedClaimIsNotUnrenewed(t *testing.T) {
 			requireTimingStep(t, err)
 			if got.Claims == nil || got.Claims.EndedUnrenewed24h != 0 || got.Claims.LiveBySource["explicit"] != 0 {
 				t.Fatalf("merged claim counts in the claim totals: %+v", got.Claims)
+			}
+		})
+	}
+}
+
+func TestLandingKeepsEarlierSessionEnd(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Fix after a lost connection", Repo: repository})
+			a := stateport.Action{Actor: "fixture-worker"}
+			requireTimingStep(t, p.f.c.People.Issues.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor, Agent: "lane", SessionRef: "lease-session"}))
+			p.f.offset.Add(int64(10 * time.Minute))
+			sessionEnd := p.f.c.Now()
+			landIssueForTiming(t, p, real, issue)
+			ctx := stateport.WithSessionEnds(t.Context(), fixedLeaseEnd{sessionEnd})
+			got, err := p.f.c.People.Issues.ScopedIssue(ctx, stateport.IssueScope{Upstreams: []string{"origin"}}, issue.ID)
+			requireTimingStep(t, err)
+			if got.Lock == nil || got.Lock.EndedAt == nil || !got.Lock.EndedAt.Equal(sessionEnd) {
+				t.Fatalf("claim %+v, want end %s", got.Lock, sessionEnd)
+			}
+		})
+	}
+}
+
+func TestBacklogPriorityFacetsCountOpenIssues(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			for _, priority := range []string{"high", "low", "backlog"} {
+				createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Priority fixture", Upstream: "origin", Priority: &priority})
+			}
+			var page apicontract.IssuePage
+			readListWire(t, issueCursorServer(t, p), "/api/issues?view=backlog", &page)
+			if page.Total != 1 || page.Counts.Priorities["high"] != 1 || page.Counts.Priorities["low"] != 1 {
+				t.Fatalf("backlog of %d rows has priority counts %v", page.Total, page.Counts.Priorities)
 			}
 		})
 	}
