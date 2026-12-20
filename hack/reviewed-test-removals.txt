@@ -399,6 +399,7 @@ go:internal/apicontract:TestIssuePresenceGuidanceCountsClaimants # #2621 renamed
 go:internal/service:TestFromStepQueuedAssistStaysPickedUp # #2625 renamed TestFromStepQueuedAssistShowsResume; the queued step shows the resume in the new words.
 go:internal/store:TestSchema29MigratesTo32 # Extended the same fixture and assertions through schema 33 in TestSchema29MigratesTo33.
 go:internal/service:TestIssueBrowserNodeCapabilities # BUILD2499R2 review P3-1: the upstream viewer browser test exercises the actual Node DevTools pipes.
+go:internal/service:TestCommitStatusNextAdviceMatchesRelease # #2639 renamed to TestCommitStatusNextAdviceByRefAndSHA; TestRunNextAdviceAcrossReads compares the advice of every reader.
 
 # #2641 Layout A list, header and status rules supersede the following checks.
 go:internal/api:TestFailedTodayRequestsCurrentCountsAndList # #2641 ui_current_failures_test.go. Layout A replaces the old overview or list fact copy. The status card and current wire counts supply the relevant facts.
