@@ -40,13 +40,14 @@ export async function narrowViewport(client) {
  const results=[];
  for(const width of [320,390,700,1000,1480])for(const palette of palettes){
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-  for(const [path,selector] of [['/issues/42','.issue-head'],['/runs/22222222','.run-head h1']]) {
+  for(const [path,selector] of [['/issues/42','.issue-head'],['/issues/42?tab=activity','.issue-event'],['/runs/22222222','.run-head h1']]) {
    await client.loaded(path,selector);
    await classicScrollbar(client,17);
    await client.evaluate(`theme("${palette}")`);
    const page=await client.evaluate(`({usable:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,
     header:document.querySelector(".hd").getBoundingClientRect().right})`);
    check(page.scroll<=page.usable && page.header<=page.usable,'detail viewport overflow '+JSON.stringify({width,palette,path,page}));
+   await ruleLayout(client,{path,width,palette});
    results.push({width,palette,path,page});
   }
  }

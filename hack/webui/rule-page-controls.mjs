@@ -12,7 +12,7 @@ const read=()=>client.evaluate('('+ruleGeometry.toString()+')(undefined,'+header
 // Each control injects its change into the page at run time; none has a source target.
 export const controls=[
  {name:'G4 reads opened production stats reason rows',inject:'dom',run:async()=>{
-  await client.loaded('/status','.server-facts');await client.evaluate('screen.reading');
+  await client.loaded('/status?since=24h','.stats-details');await client.evaluate('screen.reading');
   await client.evaluate(`document.querySelector('.stats-details').open=true`);await client.evaluate('screen.reading');
   assert.ok((await read()).messages.some(m=>m.text==='before hold: failed before starting'));
   await client.evaluate(`document.querySelector('.stats-reason > span').style.cssText='max-width:20px;overflow:hidden;text-overflow:clip'`);
@@ -31,13 +31,13 @@ export const controls=[
   assert.ok(ruleFailures(await read()).some(f=>f.rule==='G5'&&f.canonical==='Agent'));
  }},
  ...[
-  ['/status',`document.querySelector('.stats-details').open=false`,'opened stats'],
+  ['/status?since=24h',`document.querySelector('.stats-details').open=false`,'opened stats'],
   ['/runs/22222222?view=all',`for(const step of screen.run.steps)step.logs=[]`,'multiple log containers'],
   ['/runs/22222222?view=all',`for(const step of screen.run.steps)for(const attempt of step.attempts||[])attempt.pod_name='pod'`,'real pod names'],
   ['/runs/23420001?view=all',`document.querySelector('.run-head .held').classList.remove('held')`,'held run pill'],
  ].map(([path,change,measurement])=>({name:'production-state removal: '+measurement,inject:change,run:async()=>{
   await client.loaded(path,'#main');await client.evaluate('screen.reading');
-  if(path==='/status'){await client.evaluate(`document.querySelector('.stats-details').open=true`);await client.evaluate('screen.reading');}
+  if(path.startsWith('/status')){await client.evaluate(`document.querySelector('.stats-details').open=true`);await client.evaluate('screen.reading');}
   assert.deepEqual(ruleCoverage(await read(),path,{production:true}),[]);
   await client.evaluate('(()=>{'+change+'})()');
   assert.ok(ruleCoverage(await read(),path,{production:true}).some(f=>f.measurement===measurement));
