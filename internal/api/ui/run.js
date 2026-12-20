@@ -210,6 +210,6 @@ function runActions(view, run) {
  const region = h("div", {class: "run-actions"}), signal = view.controller.signal, args = {id: run.id, reason: "web UI"};
  if (["queued", "running"].includes(run.status)) region.append(action("Cancel", () => call("run_cancel", args, signal), view, {question: copy.cancel[0]}));
  if (["passed", "failed", "cancelled"].includes(run.status)) region.append(action("Rerun", () => call("run_rerun", args, signal), view, {rerun: true}));
- if (run.next?.name === "promote") region.append(action("Promote", () => call("promote", {...run.next.arguments, reason: "web UI"}, signal), view));
+ if (run.status === "passed" && !runAssistanceExcluded(run) && run.commit_sha && run.next?.name === "promote") region.append(action("Promote", () => call("promote", {...run.next.arguments, reason: "web UI"}, signal), view));
  return region;
 }

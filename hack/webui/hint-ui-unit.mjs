@@ -10,7 +10,7 @@ const base={id:'invented',repo:'origin/team/sample',ref:'refs/heads/topic',commi
 function buttons(run){return box.runActions({controller:new AbortController()},run).children.map(text);}
 test('passed repair cannot offer Promote and explains the required unassisted pass',()=>{
  for(const assistance_exclusion of [undefined,{},...['held','hold expired','pod replaced','hold state unknown','resumed'].map(reason=>({reason,step:'build'}))])for(const assist_count of [0,1,3]){
-  const run={...base,next:{name:'run_logs',arguments:{id:base.id}},assistance_exclusion,assist_count};
+  const run={...base,assistance_exclusion,assist_count};
   if(!assistance_exclusion?.reason&&!assist_count)continue;
   assert.deepEqual(buttons(run),['Rerun']);
   const notice=box.runNotice(run);assert.equal(text(notice),'Cannot promote: needs an unassisted pass');
@@ -23,7 +23,7 @@ test('ordinary passed run and all existing action scopes remain unchanged',()=>{
  }
  assert.deepEqual(buttons({...base,next:{name:'run_logs',arguments:{id:base.id}}}),['Rerun']);
  for(const [status,want] of [['queued',['Cancel']],['running',['Cancel']],['failed',['Rerun']],['cancelled',['Rerun']]]){
-  assert.deepEqual(buttons({...base,status,assist_count:2,next:{name:'run_logs',arguments:{id:base.id}}}),want);
+  assert.deepEqual(buttons({...base,status,assist_count:2}),want);
  }
 });
 

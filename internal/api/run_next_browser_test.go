@@ -94,8 +94,9 @@ func TestFailedRunAdviceWebHeaderKeepsWholeServerLine(t *testing.T) {
   [log,'No hold recorded. Read the run logs.']
  ];
  for(const [next,advisory] of cases) {
-  const advice=runHeader({...run,next,advisory},false).filter(node=>node.attrs?.['data-key']==='run-next');
-  if(advice.length!==1||advice[0].children.join('')!==advisory||runMessage({...run,advisory})!=='test failed')throw Error(advisory);
+  const command=next.before==='push_resume'?'git push oberth HEAD -o oberth.resume=1':next.before?'git push oberth HEAD -o oberth.run=1':'oberth log 12345678';
+  const advice=runHeader({...run,next,advisory,next_display:command},false).filter(node=>node.attrs?.['data-key']==='run-next');
+  if(advice.length!==1||advice[0].children.join('')!==advisory+' · '+command||runMessage({...run,advisory})!=='test failed')throw Error(advisory);
   if(runHeader({...run,status:'running',advisory},false).some(node=>node.attrs?.['data-key']==='run-next'))throw Error('running advice');
  }`
 	if data, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
