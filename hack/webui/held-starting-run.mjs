@@ -20,16 +20,15 @@ export async function heldStartingRun(client) {
  try {
   for(const width of [360,390,430,1280,1440])for(const palette of ['light','dark']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/runs?view=all','.runs a.row');
+   await client.loaded('/runs?q=is:all','.runs-table a.row');
    await client.evaluate(`(async()=>{theme(${JSON.stringify(palette)});await document.fonts.ready;})()`);
    const rows=await client.evaluate(`(()=>{
     const whole=node=>{const box=node.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(node);return [...range.getClientRects()].filter(r=>r.width).every(r=>r.top>=box.top-.5&&r.bottom<=box.bottom+.5);};
-    return {overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.runs a.row')].map(row=>({id:row.dataset.key,when:row.querySelector('.when').textContent,visibleWhen:row.querySelector('.when').checkVisibility()?row.querySelector('.when').innerText:null,age:row.querySelector('time').textContent,message:row.querySelector('.message').textContent,title:row.querySelector('.message').title,whole:whole(row),height:row.getBoundingClientRect().height}))};
+    return {overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.runs-table a.row')].map(row=>({id:row.dataset.key,when:row.querySelector('.cell:nth-child(4)').textContent,age:row.querySelector('time').textContent,message:row.querySelector('.cell:last-child .ell').textContent,title:row.querySelector('.cell:last-child .ell').title,whole:whole(row),height:row.getBoundingClientRect().height}))};
    })()`);
    const context=JSON.stringify({width,palette,rows}),held=rows.rows.find(row=>row.id==='33333333'),queued=rows.rows.find(row=>row.id==='queued-example');
    check(held?.when===held?.age,'running row without start says queued '+context);
-   check(queued?.when==='queued '+queued?.age,'queued row lost queued wording '+context);
-   check(width===1280?held.visibleWhen===null&&queued.visibleWhen===null:held.visibleWhen===held.age&&queued.visibleWhen===(width>=1400?'queued ':'')+queued.age,'visible run ages changed released responsive wording '+context);
+   check(queued?.when===queued?.age,'queued row uses the same Started column as other runs '+context);
    check(held.message==='held for a fix'&&held.title===held.message,'held row repeats reason or starting detail '+context);
    check(!rows.overflow&&rows.rows.length===2&&rows.rows.every(row=>row.whole&&row.height===37),'held/queued rows wrap or overflow '+context);
    let shot=await client.cdp('Page.captureScreenshot',{format:'png'});

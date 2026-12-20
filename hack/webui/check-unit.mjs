@@ -14,59 +14,41 @@ import {test} from 'node:test';
 
 const source=await readFile(new URL('./check.mjs',import.meta.url),'utf8');
 const selections={
+ 'design-web':['designWeb'],
  'design-pass':['designPass'],
  captures:['captures'],
  'issue-holder':['issueHolder'],
  'vendor-glyphs':['vendorGlyphs'],
- 'agents-list':['agentsList'],
- 'agents-list-status':['agentsListStatus'],
  'assisted-steps':['assistedSteps'],
  'event-reads':['eventReads'],
  'held-log':['heldLog'],
  'hold-release':['holdRelease'],
  'hold-stats':['holdStats'],
  'initial-timeout':['initialTimeout'],
- 'issue-all':['issueAll'],
- 'issue-priority':['issuePriority'],
  'issue-followup':['issueFollowup'],
- 'issue-lease':['issueLease'],
- 'issue-progress':['issueProgress'],
- 'issue-refresh':['issueRefresh'],
  'issue-tabs':['issueTabs'],
- 'issue-views':['issueR2','issueViews'],
  'issues-followup':['issuesFollowup'],
  'list-rows':['listRows'],
  'live-events':['liveEvents'],
  'liveness':['liveness'],
  'log-handoff':['logHandoff'],
  'log-pane':['logPane'],
- 'milestone-picker':['milestonePicker'],
  'milestone-segments':['milestoneSegments'],
- 'milestone-view':['milestoneView'],
  'notice-hold':['noticeHold'],
- 'one-line-rows':['oneLineRows'],
- 'pages':['pagesDesign'],
  'panel-state':['panelState'],
  'parallel':['parallel'],
- 'polish':['polish'],
  'progress':['progress'],
  'relative-times':['relativeTimes'],
- 'repo-pick':['repoPick'],
- 'repositories':['repositories'],
  'rule-checks':['ruleChecks'],
  'run-design-a':['runDesignA'],
  'run-header':['runHeader'],
  'run-messages':['runMessages'],
  'run-reasons':['runReasons'],
  'run-review':['runReview'],
- 'run-rows':['runRows'],
- 'run-views':['runViews'],
- 'shared-tabs':['sharedTabs'],
  'narrow-viewport':['narrowViewport'],
  'stable-header':['stableHeader'],
  'busy-thread-pool':['busyThreadPool'],
  'starting-run':['startingRun','startingRun'],
- 'status-pills':['statusPills'],
  'ui-nits':['uiNits','holdStats'],
  'upgrade':['upgrade'],
  'upstreams':['upstreams'],
@@ -74,45 +56,28 @@ const selections={
  'waiting-pace':['waitingPace'],
 };
 const full=[
- 'repoPick',
+ 'designWeb',
  'ruleChecks',
  'vendorGlyphs',
- 'agentsListStatus',
- 'agentsList',
  'runReview',
  'runReasons',
  'runDesignA',
  'narrowViewport',
- 'sharedTabs',
- 'polish',
  'noticeHold',
  'issueTabs',
- 'issueLease',
  'relativeTimes',
- 'issuePriority',
- 'issueAll',
  'issueFollowup',
- 'pagesDesign',
  'milestoneSegments',
- 'issueRefresh',
- 'issueProgress',
  'uiNits',
  'runMessages',
- 'runViews',
  'issuesFollowup',
- 'issueR2',
- 'issueViews',
- 'milestonePicker',
- 'milestoneView',
  'holdStats',
  'holdRelease',
- 'oneLineRows',
  'listRows',
  'heldLog',
  'logPane',
  'logHandoff',
  'assistedSteps',
- 'statusPills',
  'designPass',
  'stableHeader',
  'busyThreadPool',
@@ -127,14 +92,12 @@ const full=[
  'waitingPace',
  'initialTimeout',
  'liveness',
- 'runRows',
  'behavior',
  'selectedWorkflow',
  'statusSettings',
  'runHeader',
  'parallel',
  'captures',
- 'repositories',
  'upstreams',
  'busy',
 ];
@@ -178,12 +141,12 @@ test('full, behavior-only and empty selection retain all checks and artifacts',a
  }
 });
 // Frozen v0.30.49 scheduling contract, independent of the queue implementation.
-const releasedAuxiliary=new Set(['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease','heldLog','logPane','progress','panelState','waitingLog','waitingPace','initialTimeout']);
+const releasedAuxiliary=new Set(['narrowViewport','noticeHold','issueTabs','holdRelease','heldLog','logPane','progress','panelState','waitingLog','waitingPace','initialTimeout']);
 test('quota shards retain the released shared main client and auxiliary order',async()=>{
  for(const part of [0,1]) {
   const seen=new Map(),finished=new Set();
   const result=await run(['--shard='+part],source,{workers:1,beforeTask:async(name,browser)=>{
-   if(name==='oneLineRows')for(const prior of ['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease'])if(seen.has(prior))assert.ok(finished.has(prior),'released auxiliary checkpoint: '+prior);
+   if(name==='listRows')for(const prior of ['narrowViewport','noticeHold','issueTabs','holdRelease'])if(seen.has(prior))assert.ok(finished.has(prior),'released auxiliary checkpoint: '+prior);
    const clients=seen.get(name)||[];clients.push(browser);seen.set(name,clients);finished.add(name);
   }});
   assert.equal(result.exitCode,undefined);closedOnce(result);assert.ok(result.maximum<=2);
@@ -196,31 +159,38 @@ test('quota shards retain the released shared main client and auxiliary order',a
  }
 });
 test('quota shards overlap the released main and auxiliary chains',{timeout:5000},async()=>{
- let tabs,lease,release;const both=[new Promise(resolve=>{tabs=resolve;}),new Promise(resolve=>{lease=resolve;})],blocked=new Promise(resolve=>{release=resolve;});
- const pending=run(['--shard=1'],source,{workers:1,beforeTask:async name=>{if(name==='issueTabs'){tabs();await blocked;}if(name==='issueLease'){lease();await blocked;}}});
+ const partition=browserLanePlan(),part=partition.findIndex(names=>names.includes('issueTabs'));
+ const main=full.find(name=>partition[part].includes(name)&&!releasedAuxiliary.has(name)&&full.indexOf(name)>full.indexOf('issueTabs'));
+ let tabs,entered,release;
+ const both=[new Promise(resolve=>{tabs=resolve;}),new Promise(resolve=>{entered=resolve;})],blocked=new Promise(resolve=>{release=resolve;});
+ const pending=run(['--shard='+part],source,{workers:1,beforeTask:async name=>{
+  if(name==='issueTabs'){tabs();await blocked;}
+  if(name===main){entered();await blocked;}
+ }});
  await Promise.all(both);release();const result=await pending;assert.equal(result.exitCode,undefined);closedOnce(result);
 });
 test('quota shards wait for auxiliary lanes at the checkpoint and run busy alone',async()=>{
  for(const part of [0,1]) {
-  const active=new Set(),late=part?'oneLineRows':'listRows';let alone=false;
+  const active=new Set(),late='listRows';let alone=false;
   const result=await run(['--shard='+part],source,{workers:1,beforeTask:async name=>{
    if(name===late)assert.deepEqual([...active],[],'released auxiliary checkpoint');
    if(name==='busy'){alone=true;assert.deepEqual([...active],[],'busy runs alone');}
    active.add(name);if(releasedAuxiliary.has(name))await new Promise(resolve=>setTimeout(resolve,5));active.delete(name);
   }});
-  assert.deepEqual(result.errors,[]);assert.equal(alone,part===0);
-  if(part===0){
+  assert.deepEqual(result.errors,[]);assert.equal(alone,browserLanePlan()[part].includes('busy'));
+  if(alone){
    const at=(kind,artifacts)=>result.events.findIndex(event=>event[0]===kind&&event[1]===artifacts);
    assert.ok(at('isolated-close','/artifacts/main-0')<at('isolated-launch','/artifacts/busy'),'busy starts after the main client closes');
   }
  }
 });
 test('a failed main lane gives the next lane a fresh client',async()=>{
- const seen=new Map(),result=await run(['--shard=1'],source,{workers:1,fail:'issueLease',beforeTask:async(name,browser)=>{seen.set(name,browser.artifacts);}});
+ const partition=browserLanePlan(),part=partition.findIndex(names=>names.includes('designWeb'));
+ const seen=new Map(),result=await run(['--shard='+part],source,{workers:1,fail:'designWeb',beforeTask:async(name,browser)=>{seen.set(name,browser.artifacts);}});
  assert.equal(result.exitCode,1);closedOnce(result);
- assert.equal(seen.get('issueLease'),'/artifacts/main-0');
- const next=full.slice(full.indexOf('issueLease')+1).find(name=>browserLanePlan()[1].includes(name)&&!releasedAuxiliary.has(name));
- assert.equal(seen.get(next),'/artifacts/main-1');assert.equal(seen.get('upstreams'),'/artifacts/main-1');
+ assert.equal(seen.get('designWeb'),'/artifacts/main-0');
+ const next=full.slice(full.indexOf('designWeb')+1).find(name=>partition[part].includes(name)&&!releasedAuxiliary.has(name)&&name!=='busy');
+ assert.equal(seen.get(next),'/artifacts/main-1');
 });
 test('a failed main launch is reported once and later lanes still run',async()=>{
  const result=await run(['--shard=1'],source,{workers:1,failLaunch:'main-0'});
@@ -230,32 +200,33 @@ test('a failed main launch is reported once and later lanes still run',async()=>
  assert.equal(result.errors.filter(message=>message.includes('injected launch failure')).length,1);
 });
 test('only quota shards use the released scheduling',async()=>{
- for(const [args,options,released] of [[['--shard=1'],{workers:1},true],[['--shard=1'],{workers:2},false],[[],{workers:1},false],[['--only=polish'],{workers:1},false]]) {
+ for(const [args,options,released] of [[['--shard=1'],{workers:1},true],[['--shard=1'],{workers:2},false],[[],{workers:1},false],[['--only=design-web'],{workers:1},false]]) {
   const result=await run(args,source,options);assert.deepEqual(result.errors,[]);closedOnce(result);
   assert.equal(result.events.some(event=>event[1]==='/artifacts/main-0'),released,JSON.stringify([args,options]));
  }
 });
 test('released scheduling keeps later lanes and the final audit after a main failure',async()=>{
- const result=await run(['--shard=1'],source,{workers:1,fail:'issueLease',beforeTask:async(name,browser)=>{
-  if(name==='issueLease'){const close=browser.close;browser.close=async()=>{await close();browser.requests.push({path:'/mcp',body:'issue_update'});};}
+ const part=browserLanePlan().findIndex(names=>names.includes('designWeb'));
+ const result=await run(['--shard='+part],source,{workers:1,fail:'designWeb',beforeTask:async(name,browser)=>{
+  if(name==='designWeb'){const close=browser.close;browser.close=async()=>{await close();browser.requests.push({path:'/mcp',body:'issue_update'});};}
  }});
  assert.equal(result.exitCode,1);assert.equal(success(result),undefined);closedOnce(result);
- assert.deepEqual([...result.calls].sort(),full.filter(name=>browserLanePlan()[1].includes(name)).sort());
- assert.ok(result.errors.some(message=>message.includes('issueLease: injected failure')));
+ assert.deepEqual([...result.calls].sort(),full.filter(name=>browserLanePlan()[part].includes(name)).sort());
+ assert.ok(result.errors.some(message=>message.includes('designWeb: injected failure')));
  assert.equal(result.errors.filter(message=>message.includes('workspaceAudit: workspace made a mutation')).length,1);
 });
 test('whole lanes overlap within two workers and busy runs after all other lanes',{timeout:5000},async()=>{
  let release,entered;const blocked=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{entered=resolve;});let other=false;
  const result=await run([],source,{beforeTask:async name=>{
   if(name==='listRows'){entered();await blocked;}
-  if(name==='issueTabs'){await started;other=true;release();}
+  if(name==='ruleChecks'){await started;other=true;release();}
   if(name==='busy')assert.ok(other);
  }});
  assert.deepEqual(result.errors,[]);assert.equal(result.maximum,2);assert.equal(result.calls.at(-1),'busy');
  const serial=await run([],source,{workers:1});assert.equal(serial.maximum,1);assert.deepEqual(serial.errors,[]);
 });
 test('main and auxiliary failures refuse success artifacts and close every owned client',async()=>{
- for(const fail of ['narrowViewport','sharedTabs','issueTabs','logPane','heldLog','issueLease']){
+ for(const fail of ['narrowViewport','issueTabs','logPane','heldLog','designWeb']){
   const result=await run([],source,{fail});
   assert.equal(result.exitCode,1,fail);assert.equal(success(result),undefined,fail);
   assert.ok(result.errors.some(message=>message.includes(fail+': injected failure')),fail);
@@ -263,7 +234,7 @@ test('main and auxiliary failures refuse success artifacts and close every owned
  }
 });
 test('launch failures report every attempted invocation and leave later lanes running',async()=>{
- for(const failLaunch of ['issueLease','startingRun']){
+ for(const failLaunch of ['designWeb','startingRun']){
   const result=await run([],source,{failLaunch});
   assert.equal(result.exitCode,1);assert.equal(success(result),undefined);closedOnce(result);
   assert.equal(result.errors.length,1);assert.match(result.errors[0],new RegExp(failLaunch+': injected launch failure'));
@@ -274,7 +245,7 @@ test('launch failures report every attempted invocation and leave later lanes ru
 });
 
 test('all failed lanes are printed once even when the main lane fails',async()=>{
- for(const fail of [['narrowViewport','sharedTabs','issueLease'],['heldLog','waitingPace']]){
+ for(const fail of [['narrowViewport','designWeb'],['heldLog','waitingPace']]){
   const result=await run([],source,{fail});
   assert.equal(result.exitCode,1,'a failing lane must keep the exit nonzero');assert.equal(success(result),undefined);assert.equal(result.errors.length,fail.length);
   assert.deepEqual([...result.calls].sort(),[...full].sort());
@@ -282,8 +253,8 @@ test('all failed lanes are printed once even when the main lane fails',async()=>
  }
 });
 test('a lane failure is written before later lanes finish',async()=>{
- let seen;const result=await run([],source,{fail:'issueLease',beforeTask:async(name,browser,errors)=>{if(name==='busy')seen=[...errors];}});
- assert.equal(result.exitCode,1);assert.equal(seen.length,1,'a later hang must not hide an earlier failure');assert.match(seen[0],/issueLease: injected failure/);
+ let seen;const result=await run([],source,{fail:'designWeb',beforeTask:async(name,browser,errors)=>{if(name==='busy')seen=[...errors];}});
+ assert.equal(result.exitCode,1);assert.equal(seen.length,1,'a later hang must not hide an earlier failure');assert.match(seen[0],/designWeb: injected failure/);
 });
 test('a green run removes the previous failure artifact in the same directory',async()=>{
  const files=new Map();
@@ -294,11 +265,11 @@ test('a green run removes the previous failure artifact in the same directory',a
  assert.equal(files.has('/artifacts/failures.json'),false,'a green run must not retain old failures');
 });
 test('artifact write failures preserve the complete lane failure list',async()=>{
- const result=await run([],source,{fail:['issueLease','narrowViewport'],failWrite:'failures.json'});
+ const result=await run([],source,{fail:['designWeb','narrowViewport'],failWrite:'failures.json'});
  assert.equal(result.exitCode,1);assert.equal(success(result),undefined);closedOnce(result);
  assert.deepEqual([...result.calls].sort(),[...full].sort());
  assert.equal(result.errors.length,3);
- for(const name of ['issueLease','narrowViewport'])assert.equal(result.errors.filter(line=>line.includes(name+': injected failure')).length,1);
+ for(const name of ['designWeb','narrowViewport'])assert.equal(result.errors.filter(line=>line.includes(name+': injected failure')).length,1);
  assert.ok(result.errors.some(line=>line.includes('artifacts: injected failures.json write failure')));
  const timing=await run([],source,{failWrite:'lane-timings.json'});
  assert.equal(timing.exitCode,1);assert.equal(success(timing),undefined);
@@ -331,7 +302,7 @@ test('every existing --only name keeps its checks, including compound selections
   assert.deepEqual(result.errors,[],name);assert.deepEqual(result.calls,expected,name);
   assert.deepEqual(Object.values(success(result)[1]).flat(),expected,name);closedOnce(result);assert.equal(result.maximum,1);
  }
- assert.deepEqual((await run(['--only=pages','--only=invalid'])).calls,['pagesDesign']);
+ assert.deepEqual((await run(['--only=design-web','--only=invalid'])).calls,['designWeb']);
 });
 test('unknown browser checks are refused without dispatch or artifacts',async()=>{
  for(const name of ['invalid','behavior','busy','Pages']){
@@ -343,7 +314,7 @@ test('unknown browser checks are refused without dispatch or artifacts',async()=
 test('browser check module inventory',async()=>{
  const root=new URL('.',import.meta.url),reached=new Set();
  // issue-upstreams.mjs is a standalone entry point of TestIssueUpstreamViewerBrowser.
- const pending=['check.mjs','issue-upstreams.mjs'].map(name=>new URL(name,root));
+ const pending=['check.mjs','issue-upstreams.mjs','workspace-fixture-unit.mjs'].map(name=>new URL(name,root));
  while(pending.length){
   const file=pending.pop();if(reached.has(file.href))continue;reached.add(file.href);
   const text=await readFile(file,'utf8');
@@ -445,13 +416,13 @@ test('UI partition rejects missing, duplicate and unregistered lanes, including 
  assert.throws(()=>assertBrowserPartition([halves[0],[...halves[1],halves[0][0]]]),/both halves/);
  assert.throws(()=>assertBrowserPartition(halves,[...browserLanes,{name:'futureLane',seconds:1,calls:1}]),/cover every registered lane/);
  const extra=source.replace(" const result={};"," const result={}; await checked('futureLane',()=>Promise.resolve());");
- const omitted=source.replace("result.issueLease=await checked(\"issueLease\", client=>issueLease(client));","result.issueLease=undefined;");
+ const omitted=source.replace("result.designWeb=await checked('designWeb',client=>designWeb(client));","result.designWeb=undefined;");
  for(const [text,message] of [[extra,'unregistered browser lane futureLane'],[omitted,'complete inventory']]) {
   const results=await Promise.all([run(['--shard=0'],text),run(['--shard=1'],text)]);
   assert.ok(results.some(result=>result.exitCode===1&&result.errors.some(error=>error.includes(message))));
   assert.ok(results.filter(result=>result.exitCode===1).every(result=>!success(result)));
  }
- for(const args of [['--shard=2'],['--shard=0','--only=polish'],['--shard=0','--behavior-only'],['--shard=0','--shard=1']]) {
+ for(const args of [['--shard=2'],['--shard=0','--only=design-web'],['--shard=0','--behavior-only'],['--shard=0','--shard=1']]) {
   const result=await run(args);assert.equal(result.exitCode,1);assert.deepEqual(result.calls,[]);assert.deepEqual(result.writes,[]);
  }
 });

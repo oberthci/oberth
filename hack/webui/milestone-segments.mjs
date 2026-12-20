@@ -1,34 +1,19 @@
-import {writeFile} from 'node:fs/promises';
-import {check,step} from './cdp.mjs';
-import {workspaceFixture,workspaceInjection,fixtureIssueCounts} from './workspace-fixture.mjs';
+import {check} from './cdp.mjs';
+import {designWebData,designWebFixture} from './design-web.mjs';
 
 export async function milestoneSegments(client) {
- step('minimum milestone segment visibility in detail and sidebar');
- const results=[];
- for(const [name,distribution] of [['detail-regression',{merged:99,working:1}],['small-final',{closed:1,released:1,merged:996,review:1,working:1}],['small-leading',{closed:1,released:1,merged:1,review:1,working:996}]]) {
-  const fixture=workspaceFixture(),base=fixture.issues[0];
-  fixture.issues=Object.entries(distribution).flatMap(([kind,count])=>Array.from({length:count},()=>({...base,state:kind==='closed'?'closed':'open',work_status:kind==='review'?'review':'',delivery:['merged','released'].includes(kind)?kind:'none',milestone:102,lock:kind==='working'?base.lock:null}))).map((issue,i)=>({...issue,id:2000-i,title:'Milestone work '+i}));
-  const counts=fixtureIssueCounts(fixture.issues);
-  fixture.counts=counts;fixture.unassigned={};fixture.milestones=[{id:102,title:'G1',state:'open',kind:'milestone',counts}];
-  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
-  try {
-   for(const width of [1440,1100,400])for(const palette of ['dark','light'])for(const detail of [true,false]) {
-    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
-    await client.loaded(detail?'/issues/2000?tab=description':'/issues?view=all&milestone=102',detail?'.detail-milestone':'.issues .head');await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);
-    const state=await client.evaluate(`(()=>{const bars=[...document.querySelectorAll('.milestone-bar,.done-bar')].filter(n=>n.checkVisibility()&&n.children.length).map(bar=>{const b=bar.getBoundingClientRect();return {context:bar.closest('.milestones')?'sidebar':'group',width:b.width,segments:[...bar.children].map(n=>{const r=n.getBoundingClientRect();return {name:n.className,color:getComputedStyle(n).backgroundColor,width:r.width,visible:Math.max(0,Math.min(r.right,b.right)-Math.max(r.left,b.left))};})};});const tone=v=>{const n=document.createElement('span');n.style.background='var(--'+v+')';document.body.append(n);const c=getComputedStyle(n).backgroundColor;n.remove();return c;};return {bars,tones:{'segment-done':tone('passed'),'segment-progress':tone('running')},overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
-    results.push({name,width,palette,detail,...state});
-    check(state.bars.length===(detail?0:1),'milestone segment caller coverage '+JSON.stringify(results.at(-1)));
-    for(const bar of state.bars) {
-     check(bar.segments.map(s=>s.name).join()===['done','progress'].filter(k=>k==='done'?distribution.closed:Object.keys(distribution).some(v=>v!=='closed')).map(k=>'segment-'+k).join(),'nonzero milestone segment missing '+JSON.stringify(results.at(-1)));
-     check(bar.segments.every(s=>s.color===state.tones[s.name]),'milestone segment must use the runs passed and running colours '+JSON.stringify({palette,segments:bar.segments,tones:state.tones}));
-     check(bar.segments.every(s=>s.width>=2-1/64&&s.visible>=s.width-1/64),'nonzero milestone segment clipped or below minimum '+JSON.stringify(results.at(-1)));
-    }
-    check(!state.overflow&&state.rows.every(h=>detail?h>=37:h===37),'minimum milestone segments wrap rows '+JSON.stringify(results.at(-1)));
-    if(name==='detail-regression'&&detail){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/detail-segments-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));}
-   }
-  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ const fixture=designWebData();
+ fixture.lists.issues.milestones[0].counts={closed:91,open:17};
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:'('+designWebFixture+')('+JSON.stringify(fixture)+')'});
+ try {
+  await client.loaded('/issues','.issues-rail .pbar');
+  const facts=await client.evaluate(`(()=>{
+   const row=document.querySelector('.issues-rail .msr'), bar=row.querySelector('.pbar');
+   return {fill:bar.firstChild.style.width,segments:bar.children.length,progress:row.querySelector('.small').textContent,rows:row.getBoundingClientRect().height};
+  })()`);
+  check(JSON.stringify(facts)===JSON.stringify({fill:'84%',segments:1,progress:'91/108',rows:37}),'milestone progress and count have one 37px row and one colour');
+  return facts;
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
  }
- await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
- await writeFile(client.artifacts+'/milestone-segments.json',JSON.stringify(results,null,2)+'\n');
- return results;
 }

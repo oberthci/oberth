@@ -1,12 +1,9 @@
 "use strict";
 const copy = {
- emptyRuns: ["No runs yet.", "Push a branch to start one."],
  filteredRuns: ["No runs match this filter.", "Choose all to see every run."],
- emptyRepos: ["No repositories yet.", "An operator adds one with oberth repo add."],
  filteredIssues: ["No issues match this filter."],
  accepted: ["Request accepted."], cancel: ["Cancel this run?"], abandon: ["Choose go-on to continue a paused run without a fix.", "End it with outside-container, logs, refused, deadline, guidance, infra or other."], abandonReason: ["Reason (max 40 chars)?"],
  emptySteps: ["This run has no planned steps."], noFailedSteps: ["No step failed."], noRunningSteps: ["No step is running."], emptyLog: ["This step wrote no output."], notStartedLog: ["This step has not started."], waitingAttemptLog: ["Waiting for this attempt's log."], absentAttemptLog: ["No log was created for this attempt."], unstoredAttemptLog: ["Stored log is not available yet."],
- clearRepo: ["Select it again to show all repositories."],
  protocol: ["Server protocol request was refused.", "Reload this page and try again."],
  network: ["Oberth is not reachable.", "Check that the server is running, then reload this page."],
  initialTimeout: ["Page load timed out."],
@@ -25,11 +22,12 @@ function h(tag, attrs = {}, ...children) {
  const node = document.createElement(tag);
  for (const [key, value] of Object.entries(attrs)) {
   if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-  else if (value !== null && value !== undefined) node.setAttribute(key, key === "href" && value.startsWith("/") ? upstreamURL(value) : value);
+  else if (value !== null && value !== undefined) node.setAttribute(key, value);
  }
- node.append(...children.flat().filter(v => v !== null && v !== undefined));
+ node.append(...children.flat().filter(v => v !== null && v !== undefined && v !== false));
  return node;
 }
+function shape(name) { return document.getElementById("shape-" + name).content.firstElementChild.cloneNode(true); }
 function button(text, onclick) { return h("button", {type: "button", onclick}, text); }
 function detail(text, open = false) { return text ? h("details", {open: open ? "" : null}, h("summary", {}, "Detail"), h("pre", {}, text)) : null; }
 function empty(words) { return h("div", {class: "empty"}, words.map(word => h("p", {}, word))); }
@@ -60,12 +58,12 @@ async function exchange(path, options = {}) {
   if (response.status === 401) {
    value.signin = !stored("oberth.token");
    delete document.documentElement.dataset.uiAuthPending;
-   topbar.hidden = true; signin.hidden = false; main.hidden = true; showError(value); screen?.controller.abort(); screen?.logs?.abort();
+   topbar.hidden = false; topbar.dataset.signedOut = ""; signin.hidden = false; main.hidden = true; showError(value); screen?.controller.abort(); screen?.logs?.abort();
   }
   throw Object.assign(new Error(), value, {refused: true, status: response.status, retry: retryAfter(response.headers.get("Retry-After"))});
  }
  delete document.documentElement.dataset.uiAuthPending;
- topbar.hidden = false; signin.hidden = true; main.hidden = false;
+ topbar.hidden = false; delete topbar.dataset.signedOut; signin.hidden = true; main.hidden = false;
  return response;
 }
 const unavailable = status => [502, 503, 504].includes(status);
@@ -75,7 +73,7 @@ async function get(path, signal) {
  const page = await (await exchange(path, {signal})).json();
  if (!signal?.aborted && path.startsWith("/api/repos?")) {
   const query = new URLSearchParams(path.split("?")[1]);
-  if (!query.has("repo")) discoverUpstreams(page);
+  if (query.has("names_only") && !query.has("repo")) discoverUpstreams(page);
  }
  return page;
 }
@@ -109,10 +107,10 @@ function pager(position, newerHref, olderHref, label = "Pages", words = ["Newer"
 function countText(count, noun) { return count + " " + noun + (count === 1 ? "" : "s"); }
 function pagePosition(page, length, exact = true) { return (length ? number((page.offset || 0) + 1) + "-" + number((page.offset || 0) + length) : "0") + " of " + (exact ? "" : ">=") + number(page.total); }
 
-function placePopover(popup, trigger) {
+function placePopover(popup, trigger, right = false, gap = right ? 6 : 4) {
  const box = trigger.getBoundingClientRect(), size = popup.getBoundingClientRect();
- popup.style.left = Math.max(8, Math.min(box.left, document.documentElement.clientWidth - size.width - 8)) + "px";
- popup.style.top = Math.max(8, Math.min(box.bottom + 4, innerHeight - size.height - 8)) + "px";
+ popup.style.left = Math.max(8, Math.min(right ? box.right - size.width : box.left, document.documentElement.clientWidth - size.width - 8)) + "px";
+ popup.style.top = Math.max(8, Math.min(box.bottom + gap, innerHeight - size.height - 8)) + "px";
 }
 function params(values) { return new URLSearchParams(Object.entries(values).filter(([,v]) => v !== undefined && v !== null && v !== "")).toString(); }
 function time(value, attrs = {}, now = Date.now()) {
@@ -128,7 +126,6 @@ function relativeAge(value, now = Date.now(), compact = false) {
  return new Date(value).toLocaleDateString("en-CA");
 }
 function fullTime(value) { return new Date(value).toString(); }
-function lastRun(ref, at, now = Date.now()) { return "last run on " + ref + ", " + relativeAge(at, now); }
 function fullTimes(value) {
  return [["Created", value.created_at], ["Started", value.started_at], ["Finished", value.finished_at]]
   .filter(([, at]) => at).map(([label, at]) => label + ": " + fullTime(at)).join("\n");
@@ -141,20 +138,10 @@ function duration(start, end, now = Date.now()) {
  return Math.floor(seconds / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m";
 }
 function clock(value) { return h("span", {class: "duration", "data-start": value.started_at, "data-end": value.finished_at}, duration(value.started_at, value.finished_at)); }
-function when(run) {
- const at = run.started_at || run.created_at;
- return h("span", {class: "when", title: fullTimes(run)}, time(at), run.started_at ? " · " : "", clock(run));
-}
-// Start or creation time shares one line with elapsed time; running never says queued.
-function runWhen(run) {
- const at = run.started_at || run.created_at, word = run.started_at || run.status === "running" ? null : "queued ";
- return h("span", {class: "when", title: fullTimes(run)}, word && h("span", {class: "at-word"}, word), time(at), run.started_at ? h("span", {class: "run-elapsed"}, h("span", {"aria-hidden": "true"}, " · "), clock(run)) : null);
-}
 function refreshTimes() {
  const now = Date.now();
  document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
  document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
- document.querySelectorAll(".recent[data-at]").forEach(node => { node.title = lastRun(node.dataset.ref, node.dataset.at, now); });
  fitStepClocks();
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }
@@ -177,21 +164,23 @@ const qualifiedPassMeanings = {
 const notEvidenceReasons = Object.keys(qualifiedPassMeanings);
 function notEvidence(reason) { return notEvidenceReasons.includes(reason); }
 setInterval(refreshTimes, 30000);
-function replace(region, nodes) {
- const key = region.contains(document.activeElement) ? document.activeElement.dataset.key : null;
- region.replaceChildren(...nodes);
+function replace(region, nodes, fallback) {
+ const active = region.contains(document.activeElement) ? document.activeElement : null;
+ const key = active?.dataset.key;
+ region.replaceChildren(...nodes.filter(node => node != null && node !== false));
+ if (!active) return;
  const focused = [...region.querySelectorAll("[data-key]")].find(node => node.dataset.key === key);
- focused?.focus({preventScroll: true});
+ (focused || fallback)?.focus({preventScroll: true});
 }
 
-function navigate(path) { history.pushState(null, "", upstreamURL(path)); route(true); }
+function navigate(path) { history.pushState(null, "", path); route(true); }
 document.addEventListener("click", event => {
  const link = event.target.closest("a");
  if (event.defaultPrevented || !link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.origin !== location.origin || link.hash) return;
  event.preventDefault(); navigate(link.pathname + link.search);
 });
 window.addEventListener("popstate", () => route(true));
-window.addEventListener("resize", () => { fitTabs(main); placeStepRelease(); });
+window.addEventListener("resize", placeStepRelease);
 function updateReloadLinks() {
  document.querySelectorAll("#server .reload, #upgrade a").forEach(link => { link.href = location.pathname + location.search + location.hash; });
 }
@@ -214,8 +203,9 @@ async function live(view) {
    try {
     const page = await call("events_wait", {...view.filter, after_id: view.cursor, timeout_s: 25, limit: 200}, signal);
     view.cursor = page.next_after_id; view.liveError?.remove();
-    if (page.events.length || page.gap || view.runStatus === "running") {
-     if (!signal.aborted) refresh(view, !page.gap && !page.events.some(event => event.kind === "run.finished"));
+    const changed = view.listEvents?.(page.events, page.gap) ?? (page.events.length || page.gap);
+    if (changed || view.runStatus === "running") {
+     if (!signal.aborted) refresh(view, !page.gap && !page.events.some(event => event.kind === "run.finished"), true);
     }
     if (!page.events.length) await waitRetry(readSpacing, signal);
    } catch (error) {
@@ -240,44 +230,30 @@ document.addEventListener("visibilitychange", async () => {
  if (document.hidden) screen.waiting?.abort();
  else { const view = screen; await refresh(view); if (view.filter) live(view); }
 });
-function listScope(search) {
- const query = new URLSearchParams(search);
- for (const key of ["repo", "repos", "before", "after", "query"]) query.delete(key);
- query.sort();
- return query.toString();
-}
-function repositoryChoice(search) { const query = new URLSearchParams(search); return (query.get("repo") || "") + "&" + (query.get("repos") || ""); }
 async function route(inPlace = false) {
  releasePointer();
- if (inPlace && screen?.requery && !screen.controller.signal.aborted && screen.pathname === location.pathname && listScope(screen.search) === listScope(location.search)) {
-  // Another page of the same choice starts at its top; a repository choice keeps the scroll position.
-  if (repositoryChoice(screen.search) === repositoryChoice(location.search)) scrollTo(0, 0);
-  screen.revision = (screen.revision || 0) + 1;
-  screen.readController?.abort(); screen.reading = null;
-  screen.filterInput.value = new URLSearchParams(location.search).get("query") || "";
-  screen.requery(); updateReloadLinks();
-  return refresh(screen);
- }
- const controls = [".ms-row", ".milestone-picker", ".priority-toggle", ".milestone-search", ".milestone-archive"];
- const active = inPlace ? document.activeElement.closest(controls.join(",")) : null;
- const focus = active ? `${controls.find(selector => active.matches(selector))}[data-key="${active.dataset.key}"]` : null;
+ if (inPlace && screen?.requery && !screen.controller.signal.aborted && screen.pathname === location.pathname) return screen.requery();
+ closeUpstreams();
  screen?.controller.abort(); screen?.logs?.abort();
  const view = {controller: new AbortController(), filter: {}, pathname: location.pathname}; screen = view;
  main.replaceChildren(); notice.replaceChildren();
  readUpstreamURL();
  updateReloadLinks();
  const parts = location.pathname.split("/").filter(Boolean);
+ const title = {issues: "issues", runs: "runs", repos: "repositories", status: "status"}[parts[0]];
+ document.title = parts.length === 1 && title ? "oberth · " + title : "Oberth";
  document.querySelectorAll("nav a").forEach(link => { if (link.pathname === "/" + parts[0]) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
  try {
-  if (parts[0] === "runs" && parts[1]) runScreen(view, parts[1]);
-  else if (parts[0] === "runs") await runsScreen(view);
-  else if (parts[0] === "repos") reposScreen(view);
-  else if (parts[0] === "issues") issuesScreen(view, parts[1]);
+  if (parts.length === 1 && Object.hasOwn(listQueries, parts[0])) listScreen(view, parts[0]);
+  else if (parts[0] === "runs" && parts[1]) runScreen(view, parts[1]);
+  else if (parts[0] === "issues" && parts[1]) issueScreen(view, parts[1]);
   else if (parts[0] === "status") statusScreen(view);
+  if (view.listInput && upstreamNames === null && upstreamSelection?.length > upstreamListLimit) {
+   await get("/api/repos?names_only=true", view.controller.signal);
+  }
   if (view.controller.signal.aborted) return;
   await refresh(view);
   if (view.controller.signal.aborted) return;
-  if (document.activeElement === document.body && focus) main.querySelector(focus)?.focus({preventScroll: true});
   if (view.filter) live(view);
   if (!view.controller.signal.aborted && upstreamNames === null) await (await view.discovery || get("/api/repos?names_only=true", view.controller.signal));
  } catch (error) {
@@ -361,19 +337,8 @@ function action(label, task, view, options = {}) {
  return node;
 }
 const themeButton = document.querySelector("#theme");
-document.addEventListener("themechange", () => { fitTabs(main); });
 paintTheme();
 themeButton.addEventListener("click", () => theme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
-// Escape leaves an issue for the issue list it came from, and on a run list
-// filtered to one repository drops only that filter.
-function escapeTarget() {
- if (location.pathname.startsWith("/issues/")) return "/issues" + location.search;
- if (location.pathname.startsWith("/issues")) return "/issues";
- const query = new URLSearchParams(location.search);
- if (location.pathname !== "/runs" || !query.has("repos")) return "/runs";
- query.delete("repos"); query.delete("before");
- return "/runs" + (query.size ? "?" + query : "");
-}
 // Pointer feedback belongs to occasional actions; navigation and data stay instant.
 let pressedButton;
 function releasePointer() {
@@ -382,7 +347,7 @@ function releasePointer() {
 document.addEventListener("pointerdown", event => {
  releasePointer();
  const target = event.target.closest("button");
- if (event.button !== 0 || !event.isPrimary || !target || target.disabled || target.closest(".row, nav, [role=tablist], .pages, .list-filter-bar, .repo-side, .milestones, .upstream-actions") || target.matches(".repo-chip, .status-info, #theme, #upstream-toggle")) return;
+ if (event.button !== 0 || !event.isPrimary || !target || target.disabled || target.closest(".row, nav, [role=tablist], .pages, .results, .milestones, .hrow") || target.matches(".repo-chip, .status-info, #theme, #upstream-toggle")) return;
  pressedButton = target; target.setAttribute("data-pointer-pressed", "");
 });
 document.addEventListener("pointerup", releasePointer);
@@ -392,17 +357,22 @@ window.addEventListener("blur", releasePointer);
 document.addEventListener("keydown", event => {
  const raw = document.querySelector("dialog.raw-log[open]");
  if (raw) { if (event.key === "Escape") { event.preventDefault(); raw.close(); } return; }
- if (event.ctrlKey || event.metaKey || event.altKey || (event.shiftKey && event.key !== "/") || event.target.closest("input,textarea,select,[contenteditable]")) return;
+ if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || (event.shiftKey && event.key !== "/")) return;
+ if (event.key === "Escape" && screen?.dismissListMenu?.()) { event.preventDefault(); return; }
+ if (event.target.closest("input,textarea,select,[contenteditable]")) return;
  const paths = ["/runs", "/repos", "/issues", "/status"];
- if (event.key === "/") { event.preventDefault(); document.querySelector(".list-filter input")?.focus(); }
- else if (/^[1-4]$/.test(event.key)) { event.preventDefault(); navigate(paths[Number(event.key) - 1]); }
- else if (event.key === "Escape") {
-  if (main.querySelector(".run-issue-list:popover-open")) return;
-  event.preventDefault();
-  if (screen?.filterInput?.value) { screen.filterInput.value = ""; screen.filterInput.dispatchEvent(new Event("input")); }
-  else navigate(escapeTarget());
+ if (event.key === "/" && screen?.listInput) { event.preventDefault(); screen.listInput.focus(); }
+ else if (/^[1-4]$/.test(event.key)) { event.preventDefault(); navigate(rememberedListURL(paths[Number(event.key) - 1].slice(1))); }
+ else if (event.key === "Escape" && !screen?.listInput && !main.querySelector(".run-issue-list:popover-open")) {
+  const kind = location.pathname.split("/")[1];
+  if (kind === "issues") navigate(issueBackURL());
+  else if (kind === "runs") navigate("/runs");
  }
- else if (["ArrowLeft", "ArrowRight"].includes(event.key) && main.querySelector(`.pages a[aria-keyshortcuts="${event.key}"]`)) { event.preventDefault(); main.querySelector(`.pages a[aria-keyshortcuts="${event.key}"]`).click(); }
+ else if (["ArrowLeft", "ArrowRight"].includes(event.key)) {
+  if (event.target.closest(".scroll")) return;
+  const link = main.querySelector(`.pages a[aria-keyshortcuts="${event.key}"], .list-pages button[aria-keyshortcuts="${event.key}"]:not([aria-disabled])`);
+  if (link) { event.preventDefault(); link.click(); }
+ }
  else if (["j", "k", "ArrowDown", "ArrowUp"].includes(event.key)) {
   const rows = Array.from(main.querySelectorAll("a.row")), index = rows.indexOf(document.activeElement);
   const next = Math.max(0, Math.min(rows.length - 1, index + (["j", "ArrowDown"].includes(event.key) ? 1 : -1)));
@@ -453,4 +423,5 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) conne
 document.querySelectorAll("#server .reload, #upgrade a").forEach(link => link.addEventListener("click", event => { event.preventDefault(); location.reload(); }));
 if (stored("oberth.token")) readStatus();
 initUpstreams();
+paintListNavigation();
 route();

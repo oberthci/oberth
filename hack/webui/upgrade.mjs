@@ -10,7 +10,7 @@ export async function upgrade(client) {
    return new Response(response.body,{status:response.status,headers});
   };`});
  try {
-  await client.loaded('/repos','.repos a.row');
+  await client.loaded('/repos','.repos-table a.row');
   check(await client.evaluate(`document.querySelector('#upgrade').hidden`),'current UI requested a reload');
   await client.evaluate(`window.upgraded=true;readStatus()`);
   const result=await deadline('UI upgrade notice',()=>client.evaluate(`new Promise(resolve=>{

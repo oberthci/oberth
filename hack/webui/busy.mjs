@@ -8,7 +8,7 @@ export async function busy(){
  const client=await launch();
  const results=[];
  try{
-  for(const [path,selector] of [['/runs','.runs a.row'],['/runs/33333333','.steps a.row']]){
+  for(const [path,selector] of [['/runs','.runs-table a.row'],['/runs/33333333','.steps a.row']]){
    step('busy server '+path);
    await client.loaded(path,selector);
    await client.evaluate(`window.uiBusy=[];new MutationObserver(()=>{if(notice.textContent)uiBusy.push(notice.textContent);}).observe(notice,{subtree:true,childList:true,characterData:true});`);

@@ -4,58 +4,78 @@ function configurationRows(settings) {
  const rank = {set: 0, default: 1, observed: 2};
  return settings.map(setting => ({...setting, from: from(setting.source)})).sort((a, b) => rank[a.from] - rank[b.from]);
 }
-window.OberthStatus = {
- settings(h, status) {
-  return h("section", {class: "list-panel effective-settings", "aria-label": "Configuration in use"},
-   h("h2", {class: "section-heading"}, "Configuration in use"),
-   h("div", {class: "settings-scroll", tabindex: "0", role: "region", "aria-label": "Settings table"},
-    h("div", {class: "settings-table"}, h("div", {class: "setting-row head"}, ["Setting", "Value", "From"].map(word => h("span", {}, word))),
-     ...configurationRows(status.settings || []).map(setting => h("div", {class: "setting-row"}, h("span", {title: setting.name}, setting.name), h("span", {class: "mono", title: setting.value}, setting.value), h("span", {class: "muted", title: setting.from}, setting.from))))));
- }
-};
-// The server clock defines the rolling 24-hour creation-time window.
+function statusCard(id, title, content, summary) {
+ return h("section", {class: "card", "aria-labelledby": id}, h("div", {class: "thead flexhead status-heading"},
+  h("h2", {id}, title, summary && [" ", summary])), content);
+}
+function settingsTable() {
+ return h("div", {class: "cfg-table"}, h("div", {class: "thead cfg"}, h("span", {}, "Setting"), h("span", {}, "Value"), h("span", {class: "r"}, "From")));
+}
+function paintSettings(table, status) {
+ table.replaceChildren(table.firstElementChild, ...configurationRows(status.settings || []).map(setting => h("div", {class: "cfg cfgrow"},
+  cellText(setting.name), cellText(setting.value), h("span", {class: setting.from === "set" ? "r acc b" : "r muted"}, setting.from))));
+}
+function settingsCard(table) {
+ return statusCard("h-cfg", "Configuration in use", h("div", {class: "scroll", tabindex: "0", role: "region", "aria-label": "Settings table"}, table));
+}
+window.OberthStatus = {settings(_h, status) {
+ const table = settingsTable();
+ paintSettings(table, status);
+ return settingsCard(table);
+}};
 async function runsToday(signal) {
- if (signal.aborted) return;
- const clock = await get("/api/runs/counts?by_repo=true", signal);
- if (signal.aborted) return;
- const since = new Date(Date.parse(clock.server_time) - 86400000).toISOString();
- const path = "/api/runs/counts?since=" + encodeURIComponent(since) + "&until=" + encodeURIComponent(clock.server_time);
- const [counts, failures] = await Promise.all([get(path, signal), get(path + "&latest=true", signal)]);
- return {total: counts.queued + counts.running + counts.passed + counts.failed + counts.cancelled, failed: failures.failed};
+ const counts = await readTodayRuns(signal);
+ return {total: counts.total ?? sumRunCounts(counts), failed: counts.failed};
 }
 function statusScreen(view) {
- const signal = view.controller.signal, region = h("div", {class: "workspace pages-workspace server-workspace"}); main.append(region);
- // The fix-resume statistics load up to 1,000 assisted runs: read them when the
- // screen opens and again when the reader opens their disclosure, never on a
- // live refresh.
- const details = h("details", {class: "stats-details", ontoggle: () => { if (details.open) { view.stats = null; refresh(view); } }});
- const selection = holdStatsSelection(location.search);
- const filter = holdStatsFilter(query => {
-  view.statsQuery = query;
-  view.stats = null;
-  refresh(view);
- });
+ const signal = view.controller.signal;
+ const general = h("div", {class: "server-facts"}), settings = settingsTable(), parts = h("aside", {class: "status-parts"});
+ const query = new URLSearchParams(location.search);
+ const stack = h("div", {class: "stack"}, statusCard("h-srv", "This server", general), settingsCard(settings));
+ main.append(h("div", {class: "ws status-design"}, stack, parts));
+ const loading = () => h("div", {class: "list-feedback", role: "status", hidden: ""}, loadingText);
+ const generalLoading = loading(), settingsLoading = loading(), partsLoading = loading();
+ general.append(generalLoading); settings.append(settingsLoading);
+ parts.append(statusCard("h-parts", "Server parts", partsLoading));
+ const placeholders = [generalLoading, settingsLoading, partsLoading];
+ const stopLoading = loadingAfter(() => placeholders.forEach(item => { item.hidden = false; }), signal);
+ const finishLoading = () => { stopLoading(); placeholders.forEach(item => { item.hidden = true; }); };
+ signal.addEventListener("abort", finishLoading, {once: true});
+ view.readFailure = () => { finishLoading(); return false; };
+ if (query.has("run") || query.has("since")) {
+  const selection = holdStatsSelection(location.search), stats = h("div"), summary = h("summary", {}, "Fix-resume");
+  const filter = holdStatsFilter(args => { view.statsQuery = args; view.stats = null; refresh(view); });
+  const panel = h("details", {class: "stats-details", ontoggle: () => { if (panel.open) { view.stats = null; refresh(view); } }}, summary, filter, stats);
+  stack.append(panel);
+  view.renderStats = async () => {
+   view.stats ||= call("run_hold_stats", view.statsQuery || selection.args, signal).catch(error => {view.stats = null; throw error;});
+   const data = await view.stats;
+   if (signal.aborted) return;
+   const totals = data.totals;
+   const label = view.statsQuery ? "" : " · " + selection.label;
+   summary.textContent = "Fix-resume" + label + ": " + countText(totals.window_run_count, "run") + ", " + countText(totals.resumes, "resume");
+   stats.replaceChildren(...holdStatsRows(data));
+  };
+ }
  view.read = async () => {
-  view.stats ||= call("run_hold_stats", view.statsQuery || selection.args, signal).catch(error => { view.stats = null; throw error; });
-  const [status, repositories, presence, counts, stats] = await Promise.all([
-   get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal), view.stats]);
+  const [status, repositories, presence, counts] = await Promise.all([
+   get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal)]);
   if (signal.aborted) return;
-  const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
-  const velocity = number(totals.resumed_passed_runs) + " passed after resume, " + countText(totals.steps_continued, "step") + " continued";
-  const agents = milestoneAgents(workspaceAgents(presence.agents), true);
-  const general = [["Version", status.version],
-   ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],
-   ["Runs today", [number(counts.total), ", ", h("a", {href: "/runs?view=failed&upstreams=*"}, number(counts.failed) + " failed")]],
-   ["Agents", agents || "unknown"]];
-  const summary = countText(totals.window_run_count, "run") + ", " + countText(totals.resumes, "resume") + ", " + velocity + (stats.partial ? " (partial)" : "");
-  view.serverDetail = detail(status.detail, view.serverDetail?.open);
-  details.replaceChildren(h("summary", {}, "Fix-resume" + (view.statsQuery ? "" : " · " + selection.label) + ": " + summary), filter, ...holdStatsRows(stats));
-  region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
-   h("div", {class: "server-facts"}, general.map(([name, value]) => pageFact(name, value, typeof value === "string" ? value : value?.textContent))), view.serverDetail),
-    window.OberthStatus.settings(h, status), details),
-   pageSide("Server parts", parts.flatMap(part => [h("div", {class: "row ms-row" + (!part.ready && part.remedy ? " has-remedy" : "")}, h("span", {class: "ms-name", title: part.name}, part.name), h("span", {class: part.ready ? "passed" : "failed"}, part.ready ? "ready" : part.display_reason || "not ready")),
-    // What to do stays on screen under the part's one-line row, not in a hover title.
-    !part.ready && part.remedy ? h("p", {class: "part-remedy"}, part.remedy) : null]), bad.length ? number(bad.length) + " not ready" : "all ready"));
+  finishLoading();
+  const online = presence.agents?.count, services = status.parts || [], bad = services.filter(part => !part.ready);
+  const items = [["Version", status.version],
+   ["Repositories", [h("a", {class: "acc", href: listURL("repos", "is:all", "upstream:*"), "data-key": "repos"}, fmt(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],
+   ["Runs today", [fmt(counts.total), ", ", h("a", {class: "acc", href: listURL("runs", "is:failed-today", "upstream:*"), "data-key": "runs"}, fmt(counts.failed) + " failed")]],
+   ["Agents", h("a", {class: "acc", href: listURL("issues", "is:open", "pri:high,medium", "upstream:*"), "data-key": "issues"},
+    online == null ? "unknown" : countText(online, "agent") + " online")]];
+  replace(general, [...items.map(([name, value]) => h("div", {class: "kv page-fact"}, h("span", {class: "muted"}, name), h("span", {class: "fact-value"}, value))),
+   detail(status.detail, general.querySelector("details")?.open)]);
+  paintSettings(settings, status);
+  parts.replaceChildren(statusCard("h-parts", "Server parts", services.flatMap(part => [
+   h("div", {class: "kv"}, h("span", {}, part.name), h("span", {class: part.ready ? "r passc" : "r failed"}, part.ready ? "ready" : part.display_reason || "not ready")),
+   !part.ready && part.remedy ? h("p", {class: "part-remedy"}, part.remedy) : null]),
+   h("span", {class: "small " + (bad.length ? "failed" : "passc")}, bad.length ? fmt(bad.length) + " not ready" : "all ready")));
+  await view.renderStats?.();
  };
 }
 // The page address may select one run (?run=ID) or a window (?since=7d, or an

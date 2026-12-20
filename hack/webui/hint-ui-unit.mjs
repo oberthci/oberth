@@ -26,13 +26,3 @@ test('ordinary passed run and all existing action scopes remain unchanged',()=>{
   assert.deepEqual(buttons({...base,status,assist_count:2}),want);
  }
 });
-
-test('empty issue headings reserve readable repository, status and agent columns',async()=>{
- const css=await uiSource('issues.css');
- const rules=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
- const minimum=column=>rules.filter(([,selector])=>selector.includes('.issues:has(> .empty)')&&selector.trim().endsWith('> .'+column)).flatMap(([, ,body])=>[...body.matchAll(/min-inline-size:\s*([\d.]+)(ch|px)/g)]).map(([,value,unit])=>Number(value)*(unit==='ch'?6.6:1));
- for(const [column,pixels] of [['place',100],['state-heading',84],['agent',150]]){
-  assert.ok(minimum(column).some(width=>width>=pixels),column+' must reserve readable column space without issue rows');
- }
- assert.ok(!rules.some(([,selector])=>selector.includes('.issues:has(> .empty)')&&!selector.includes('.head')),'empty-only sizing must stay on headings');
-});

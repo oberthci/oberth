@@ -5,7 +5,7 @@ import {test} from 'node:test';
 const source=uiSource;
 const node=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null),style:{setProperty(k,v){this[k]=v;}},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;}});
 const textContent=n=>n&&typeof n==='object'?(n.children||[]).map(textContent).join(''):String(n??'');
-async function context(){const box={URLSearchParams,document:{createDocumentFragment:()=>node("fragment")},location:{search:'',pathname:'/issues'},h:node,main:node('main'),number:String,params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),vendorName:{other:'Other'},fullTime:String,time:String,empty:words=>node("p",{},...words),visibleIssue:()=>true};box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);for(const file of ['issue-data.js','issue-views.js','milestones.js','issues.js'])vm.runInContext(await source(file),box);return box;}
+async function context(){const box={URLSearchParams,document:{createDocumentFragment:()=>node("fragment")},location:{search:'',pathname:'/issues'},h:node,main:node('main'),number:String,params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),vendorName:{other:'Other'},fullTime:String,time:String,empty:words=>node("p",{},...words),visibleIssue:()=>true};box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);for(const file of ['list-filter.js','issue-data.js','issue-views.js','milestones.js','issues.js'])vm.runInContext(await source(file),box);return box;}
 test('detail uses milestone context from the issue without an aggregate read',async()=>{
  for(const milestone of [undefined,7]) {
   const box=await context();let calls=0;
@@ -14,22 +14,6 @@ test('detail uses milestone context from the issue without an aggregate read',as
   const view={controller:new AbortController()};box.issueScreen(view,1);await view.read();
   assert.equal(calls,0);assert.match(JSON.stringify(box.main),/Ready issue/);if(milestone){assert.match(JSON.stringify(box.main),/Plan/);assert.match(JSON.stringify(box.main),/0\/1/,'detail fraction reads the server views');}
  }
-});
-test('workspace lease counts select working independently of stale and active counts',async()=>{
- const box=await context();assert.equal(box.issueViewCount({views:{working:60},working:60,open:400,idle:340},'working'),60);
-});
-test('working rows use one server selection for arbitrary stale stretches and cursors',async()=>{
- const box=await context(),calls=[];box.readIssuePage=async q=>{calls.push(q);return {issues:[{id:1,view:'working'}],total:1,offset:50};};
- for(const choice of [{},{before:10},{after:1}]){calls.length=0;const page=await box.readIssueView(choice,'working');assert.equal(calls.length,1);assert.equal(calls[0].view,'working');assert.equal(Object.hasOwn(calls[0],'work_status'),false);assert.equal(Object.hasOwn(calls[0],'stale'),false);assert.equal(page.total,1);assert.equal(page.offset,50);}
-});
-test('text filter preserves the chosen view across explicit navigation',async()=>{
- const box=await context();
- const url=new URL(box.issueViewURL({view:'working',query:'test'},{view:'blocked'}),'http://test');
- assert.equal(url.searchParams.get('view'),'blocked');assert.equal(url.searchParams.get('query'),'test');
-});
-test('agent presence is singular',async()=>{
- const box=await context();
- assert.match(textContent(box.milestoneAgents({online:1,vendors:{other:1}})),/1 agent online/);assert.doesNotMatch(textContent(box.milestoneAgents({online:1,vendors:{}})),/1 agents/);
 });
 test('unused upstream helper functions have no surviving definitions',async()=>{
  const text=await source('upstreams.js');assert.doesNotMatch(text,/function (hasViewFilters|upstreamCounts)\(/);

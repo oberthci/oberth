@@ -1,124 +1,185 @@
 import {uiSource} from '../test-support/ui-source.mjs';
-import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-const source=await readFile(process.env.FINDBOX_SOURCE || new URL('../../internal/api/ui/list-filter.js',import.meta.url),'utf8');
-function context(kind='issues') {
- let timer,clock=0,due=0,refreshes=0,painted=0;
- const advance=ms=>{clock+=ms;if(timer&&clock>=due){const f=timer;timer=null;f();}};
- const inputNodes=[];
- const box={URL,URLSearchParams,Event,location:{href:'http://example.test/'+(kind==='repositories'?'repos':kind)+'?view=closed&before=8&repo=origin%2Fteam%2Fapi',search:'?view=closed&before=8&repo=origin%2Fteam%2Fapi'},
-  history:{replaceState(_s,_t,path){box.location.href=new URL(path,box.location.href).href;box.location.search=new URL(box.location.href).search;}},
-  h:(tag,attrs,...children)=>{const node={tag,...attrs,children,value:attrs.value||'',dispatchEvent(event){this['on'+event.type]?.(event);}};if(tag==='input')inputNodes.push(node);return node;},
-  main:{querySelectorAll:()=>[]},setTimeout:(f,ms)=>{timer=f;due=clock+ms;return 1;},clearTimeout:()=>{timer=null;},refresh:()=>refreshes++,fitTabs:()=>{}};
- vm.createContext(box);vm.runInContext(source,box);
- const view={controller:new AbortController(),paint:()=>painted++,requery:()=>{},readController:new AbortController()};
- box.listFilterBar(view,{},kind);
- return {box,view,advance,input:inputNodes[0],flush:()=>{const f=timer;timer=null;f?.();},refreshes:()=>refreshes,painted:()=>painted};
-}
-test('lists match all promised fields, literal punctuation, and case',()=>{
- const {box}=context(),issue={id:123,title:'Cache Fix',body:'Long Text',repo:'origin/team/api',labels:['Ready']},run={id:'abcdef12',commit_sha:'FEEDFACE',repo:'origin/team/web',ref:'refs/heads/topic'};
- for(const q of ['#123','123','CACHE','long text','TEAM/API','READY'])assert.ok(box.listMatches(issue,'issues',q),q);
- for(const q of ['ABCDEF','feedface','TEAM/WEB','TOPIC'])assert.ok(box.listMatches(run,'runs',q),q);
- assert.ok(box.listMatches({repo:'origin/team/web'},'repositories','WEB'));
- assert.equal(box.listMatches(run,'runs','abcdef12 FEEDFACE'),false);
- assert.equal(box.listMatches(issue,'issues','missing'),false);
- assert.equal(box.listMatches(issue,'issues','%'),false);
+
+const h = (tag, attrs = {}, ...children) => ({
+ tag, attrs, style: {}, children: children.flat(Infinity).filter(x => x != null && x !== false)
 });
-test('issue phrases retain the server field order and empty separators',()=>{
- const {box}=context(),issue={id:123,title:'Full invented task',short_title:'Compact name',body:'Description',repo:'origin/team/api',labels:['Ready','Later']};
- for(const query of ['task Description','Description origin/team/api','Ready Later Compact','Compact name'])assert.equal(box.listMatches(issue,'issues',query),true,query);
- assert.equal(box.listMatches(issue,'issues','task Compact'),false);
- assert.equal(box.listMatches({...issue,body:''},'issues','task  origin/team/api'),true);
- assert.equal(box.listMatches({...issue,short_title:''},'issues','task Description'),true);
+const render = value => value == null ? '' : typeof value === 'object' ? value.children.map(render).join('') : String(value);
+const within = (value, css) => value.attrs?.class === css ? value : value.children?.map(child => within(child, css)).find(Boolean);
+const box = vm.createContext({h, URL, URLSearchParams, Date, shortIssueRepo:name=>name.split('/').at(-1),
+ issueListTitle:issue=>issue.short_title || issue.title, time:value=>value, span:(ms)=>ms/60_000+'m',
+ upstreamOf:repo=>repo.split('/')[0], upstreamSelection:null, upstreamListLimit:32});
+vm.runInContext((await uiSource('app.js')).match(/^function refName.*$/m)[0],box);
+for (const name of ['list-filter.js','issue-data.js','issue-views.js','run-views.js','lists.js']) vm.runInContext(await uiSource(name),box);
+vm.runInContext('Object.assign(globalThis,{issueNumber,issueRunURL})',box);
+const parsed = (kind, raw) => box.readListQuery(kind, raw);
+const params = path => new URL(path, 'http://example.test').searchParams;
+
+test('one query parses the prototype aliases, free words and literal punctuation', () => {
+ for (const [alias,view] of [['progress','in-progress'],['inprogress','in-progress'],['working','in-progress'],['wip','in-progress']]) {
+  assert.equal(parsed('issues','is:'+alias).view,view);
+ }
+ const query = parsed('issues','IS:IDLE priority:HIGH,LOW ms:#7 label:"Ready & safe" agent:Builder repo:api #21 fix xyz:wat');
+ assert.deepEqual(Array.from(query.values('milestone')),['7']);
+ assert.deepEqual(Array.from(query.values('label')),['ready & safe']);
+ assert.deepEqual(Array.from(query.text),['#21','fix','xyz:wat']);
+ assert.equal(query.view,'idle');
+ assert.equal(parsed('runs','is:failed').view,'failed-today');
+ assert.equal(parsed('runs','is:passed').view,'passed-today');
+ const run = parsed('runs','repo:origin/Team/API branch:Feature/X');
+ assert.deepEqual(Array.from(run.values('repo')),['origin/Team/API']);
+ assert.deepEqual(Array.from(run.values('branch')),['Feature/X']);
 });
-test('ten inputs perform one trailing read, replace address, reset paging and invalidate old reads immediately',()=>{
- const c=context();for(let i=1;i<=10;i++){c.input.value='abcdefghij'.slice(0,i);c.input.oninput();}
- assert.equal(c.refreshes(),0);assert.equal(c.view.revision,10);assert.ok(c.view.readController.signal.aborted);
- let q=new URL(c.box.location.href).searchParams;assert.equal(q.get('query'),'abcdefghij');assert.equal(q.get('view'),'closed');assert.equal(q.get('repo'),'origin/team/api');assert.equal(q.has('before'),false);
- c.advance(179);assert.equal(c.refreshes(),0);c.advance(1);assert.equal(c.refreshes(),1);assert.equal(c.view.filterPending,false);
+
+test('controls edit one qualifier and keep unrelated query text', () => {
+ const q = 'is:idle priority:low milestone:#7 fix label:stable ';
+ assert.equal(box.changeQualifier(q,'pri',['high,medium']),'is:idle pri:high,medium milestone:#7 fix label:stable ');
+ assert.equal(box.changeQualifier(q,'milestone',[]),'is:idle priority:low fix label:stable ');
+ assert.equal(box.changeQualifier(q,'label',['ready & safe'],true),'is:idle priority:low milestone:#7 fix label:stable label:"ready & safe" ');
+ assert.equal(box.resetQuery('issues',q),'is:idle pri:high,medium ');
+ const branch = new URL(box.issueRunURL('origin/team/api','refs/tags/Spring 1'),'http://example.test');
+ assert.equal(branch.pathname,'/runs');
+ assert.deepEqual([...branch.searchParams],[['q','repo:origin/team/api branch:"refs/tags/Spring 1"']]);
+ assert.equal(box.refName('refs/tags/Spring 1'),'tag Spring 1');
+ assert.equal(box.branchPattern(parsed('runs',branch.searchParams.get('q')).values('branch')[0]),'refs/tags/Spring 1');
 });
-test('Escape clears without blurring; abort cancels the trailing read; repositories only repaint',()=>{
- for(const kind of ['issues','runs','repositories']){
-  const c=context(kind);c.input.value='text';c.input.oninput();
-  c.input.onkeydown({key:'Escape',preventDefault(){},stopPropagation(){}});assert.equal(c.input.value,'');assert.equal(new URL(c.box.location.href).searchParams.has('query'),false);
-  c.view.controller.abort();c.flush();assert.equal(c.refreshes(),0);
-  if(kind==='repositories'){
-   assert.equal(c.painted(),2);
-   assert.equal(c.view.revision,undefined,'local filtering must not invalidate the pending first read');
-  }
+
+test('an unfinished quote is preserved when a control changes the query', () => {
+ const query = 'is:open label:"ready \\"still typing';
+ assert.deepEqual(Array.from(parsed('issues',query).text),[]);
+ assert.equal(box.changeQualifier(query,'is',['idle']),'is:idle label:"ready \\"still typing');
+ assert.equal(box.changeQualifier(query,'milestone',['#7']),'is:open milestone:#7 label:"ready \\"still typing');
+ assert.equal(box.changeQualifier('is:open label:"rea  ','is',['idle']),'is:idle label:"rea  ');
+});
+
+test('closed issue reads use current priority, label, repo, milestone and cursor fields', async () => {
+ let request;
+ box.get = async path => { request = params(path); return {issues:[], counts:{}}; };
+ const query = parsed('issues','is:closed pri:medium milestone:#7 ms:8 milestone:none label:one label:two agent:Builder repo:api #21 fix');
+ const filters = box.closedIssueFilters({upstreams:'origin',query:query.text.join(' ')},query);
+ const page = await box.readClosedIssues(filters,{workspace:true,milestone_after:19},query,{before:123},new AbortController().signal);
+ assert.deepEqual(request.getAll('milestones'),['7','8','0']);
+ assert.equal(request.get('label'),'two');
+ assert.equal(request.get('view'),'closed');
+ assert.equal(request.get('state'),'closed');
+ assert.equal(request.get('priority'),'medium');
+ assert.equal(request.get('repo'),'api');
+ assert.equal(request.has('agent'),false);
+ assert.equal(request.get('query'),'#21 fix');
+ assert.equal(request.get('before'),'123');
+ assert.equal(request.get('milestone_after'),'19');
+ assert.equal(request.get('workspace'),'true');
+ assert.equal(box.listScope(parsed('issues','upstream:origin'),['mirror','origin']),'origin');
+ assert.equal(box.listScope(parsed('issues','upstream:missing'),['origin']),'');
+ assert.equal(page.listNote,'Unavailable for Closed: Agent filtering, multiple label filters.');
+});
+
+test('open lists at 50, 51, 200 and 201 issues cap at four cursor reads', async () => {
+ for (const [size,pages] of [[50,1],[51,2],[200,4],[201,4]]) {
+  const requests = [];
+  box.get = async path => {
+   const q = params(path);
+   requests.push(q);
+   if (q.get('view')==='closed') return {issues:[],total:q.has('label')?0:10};
+   const start = Number(q.get('before')) || 0, end = Math.min(start+50,size);
+   const issues = Array.from({length:end-start},(_,i)=>({id:start+i+1, priority:'high', view:'backlog', updated_at:'2026-11-16T20:00:00Z'}));
+   return {issues, total:size, next_before:end<size?end:undefined, counts:{closed:10}, workspace:{}};
+  };
+  const read = box.issueListReader(), signal = new AbortController().signal;
+  const first = await read.read(parsed('issues','is:open'),{},null,signal);
+  assert.equal(first.total,Math.min(size,200));
+  assert.equal(first.issues.length,50);
+  assert.equal(first.next_before, size === 50 ? null : 50);
+  assert.equal(first.listLimit?.total,size === 201 ? 201 : undefined);
+  assert.equal(requests.length,pages+1);
+  assert.equal(first.counts.views.closed,10);
+  assert.ok(requests.filter(q=>q.get('view')==='all').every(q=>q.get('limit')==='50' && !q.has('priority')));
+  assert.equal(requests.find(q=>q.get('view')==='closed').get('limit'),'1');
+  const empty = await read.read(parsed('issues','is:open label:unmatched'),{},null,signal);
+  assert.equal(empty.total,0);
+  assert.equal(empty.issues.length,0);
+  assert.equal(empty.counts.views.closed,0);
+  assert.equal(requests.length,pages+2);
  }
 });
-test('input applies local rows before a server read and names its list',()=>{
- for(const kind of ['issues','runs','repositories']){
-  const c=context(kind),calls=[];
-  assert.equal(c.input.placeholder,'Filter '+kind);assert.equal(c.input['aria-label'],'Filter '+kind);
-  c.box.filterLoadedRows=(view,name,text)=>calls.push({view,name,text});
-  c.input.value='ready';c.input.oninput();
-  if(kind!=='repositories'){assert.equal(calls.length,1);assert.equal(calls[0].view,c.view);assert.equal(calls[0].name,kind);assert.equal(calls[0].text,'ready');}
-  assert.equal(c.refreshes(),0);
- }
-});
-test('loaded rows and their headings toggle synchronously' ,()=>{
- const c=context(),rows=[{dataset:{key:'1'}},{dataset:{key:'2'}}],heading={nextElementSibling:null};
- rows.forEach((row,i)=>{row.nextElementSibling=rows[i+1];row.classList={contains:()=>false};row.matches=()=>true;});heading.nextElementSibling=rows[0];
- c.view.listItems=[{id:1,title:'Ready'},{id:2,body:'Later'}];
- c.box.main.querySelectorAll=selector=>selector.includes('a.row')?rows:[heading];
- c.box.filterLoadedRows(c.view,'issues','ready');assert.deepEqual(rows.map(r=>r.hidden),[false,true]);
- c.box.filterLoadedRows(c.view,'issues','absent');assert.equal(heading.hidden,true);
- c.box.filterLoadedRows(c.view,'issues','');assert.deepEqual(rows.map(r=>r.hidden),[false,false]);assert.equal(heading.hidden,false);
-});
 
-test('multiple selected milestone scopes use one server page and retain the cursor',async()=>{
- const calls=[],box={URLSearchParams,selectedMilestones:choice=>choice.milestones.split(','),upstreamIssues:async query=>{calls.push(query);return {issues:[],counts:{},total:0};}};
- vm.createContext(box);vm.runInContext(await uiSource('issue-data.js'),box);
- await box.readIssuePage({milestones:'7,8',query:'needle',before:'50'},undefined,true);
- assert.equal(calls.length,1);
- assert.deepEqual(Array.from(calls[0].milestones),['7','8']);
- assert.equal(calls[0].query,'needle');assert.equal(calls[0].before,'50');assert.equal(calls[0].workspace,true);
+test('run reads apply the current status, literal ref pattern, repository selection and local midnight', async () => {
+ const requests=[];
+ box.get = async path => { requests.push(new URL(path,'http://example.test')); return {runs:[], repositories:[]}; };
+ const query = parsed('runs','is:failed repo:api repo:origin/Team/Web branch:Fix/[star]*?] agent:Builder quick');
+ await box.readRunsList(query,{after:'cursor'},'origin',new AbortController().signal);
+ const q = requests.find(url=>url.pathname==='/api/runs').searchParams;
+ assert.deepEqual(q.getAll('repos'),['api','origin/Team/Web']);
+ assert.equal(q.get('view'),'all');
+ assert.equal(q.get('status'),'failed');
+ assert.equal(q.get('ref_glob'),'*Fix/[[]star][*][?]]*');
+ assert.equal(q.has('agent'),false);
+ assert.equal(q.get('query'),'Builder quick');
+ assert.equal(q.get('after'),'cursor');
+ assert.equal(q.get('since'),box.localMidnight());
+ assert.equal(new Date(q.get('since')).getHours(),0);
+ const counts = requests.filter(url=>url.pathname==='/api/runs/counts');
+ assert.equal(counts.length,1);
+ assert.ok(counts.every(url=>url.searchParams.get('by_repo')==='true' && !url.searchParams.has('ref_glob')));
+ assert.equal(counts[0].searchParams.get('query'),q.get('query'));
 });
 
-
-test('empty milestone addresses retain their single scope, text and cursor',async()=>{
- const calls=[],box={URLSearchParams,document:{querySelector:()=>({})},selectedMilestones:choice=>choice.milestones.split(',').filter(Boolean),params:values=>new URLSearchParams(Object.entries(values).filter(([,value])=>value!=null&&value!=='')).toString(),get:async path=>{calls.push(new URL(path,'http://fixture.invalid'));return {issues:[],counts:{},total:0};}};
- vm.createContext(box);
- for(const name of ['upstreams.js','issue-data.js'])vm.runInContext(await readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8'),box);
- for(const milestones of [undefined,null,'','7,8']) {
-  await box.readIssuePage({milestones,milestone:'7',query:'needle',before:'50'},undefined,true);
-  const query=calls.at(-1).searchParams;
-  assert.equal(query.get('query'),'needle');assert.equal(query.get('before'),'50');
-  assert.equal(query.get('milestones'),milestones==='7,8'?'7,8':null);
-  assert.equal(query.get('milestone'),milestones==='7,8'?null:'7');
- }
+test('repositories filter, order and count the full catalog, and the request never pages it', async () => {
+ const catalog = {repositories:[
+  {repo:'mirror/team/y',display_reason:'missing default'},
+  {repo:'origin/team/api'},
+  {repo:'mirror/team/a',display_reason:'missing default'},
+ ]};
+ const all = box.repositoryView(catalog,parsed('repos','is:all'));
+ assert.deepEqual(Array.from(all.repositories,item=>item.repo),['mirror/team/a','mirror/team/y','origin/team/api']);
+ const scoped = box.repositoryView(catalog,parsed('repos','is:attention upstream:mirror missing default'));
+ assert.equal(scoped.counts.views.all,2);
+ assert.equal(scoped.counts.views.healthy,0);
+ assert.equal(scoped.total,2);
+ box.upstreamSelection=['mirror'];
+ assert.equal(box.repositoryView(catalog,parsed('repos','is:all')).total,2);
+ assert.equal(box.repositoryView(catalog,parsed('repos','is:all upstream:*')).total,3);
+ box.upstreamSelection=null;
+ let request;
+ box.get = async path => { request = params(path); return catalog; };
+ await box.listReader('repos').read(parsed('repos','archived:yes is:healthy text'),{},null,new AbortController().signal);
+ assert.deepEqual([...request],[['recent_runs','true'],['archived','include']]);
 });
 
-test('milestone panel fields reach only the metadata API read',async()=>{
- const calls=[],box={URLSearchParams,upstreamIssues:async q=>{calls.push(q);return {issues:[],counts:{},total:0};}};
- vm.createContext(box);vm.runInContext(await uiSource('issue-data.js'),box);
- await box.readIssuePage({view:'review',priority:'low',milestone_state:'closed',milestone_query:'Example'},undefined,true);
- assert.equal(calls[0].view,'review');assert.equal(calls[0].priority,'low');
- assert.equal(calls[0].milestone_state,'closed');assert.equal(calls[0].milestone_query,'Example');assert.equal(calls[0].milestone_limit,20);
- await box.readIssuePage({view:'review',milestone_query:'Example',milestone_before:8});assert.equal(Object.hasOwn(calls[1],'milestone_query'),false);assert.equal(Object.hasOwn(calls[1],'milestone_before'),false);
+test('issue columns retain exact widths, name priority and disclose title text', () => {
+ const state = view => ({query:parsed('issues','is:'+view),page:{milestones:[{id:7,title:'Plan'}]}});
+ const widths = view => Array.from(box.issueColumns(state(view)),([label,width])=>[label,width]);
+ assert.deepEqual(widths('open'),[['#','78px'],['Issue','minmax(0,1fr)'],['Repo','64px'],['State','112px'],['Agent','190px'],['Updated','76px']]);
+ assert.equal(widths('in-progress')[4][1],'150px');
+ assert.deepEqual(widths('idle').slice(-2),[['Worked','64px'],['Idle for','72px']]);
+ assert.equal(widths('closed').at(-2)[0],'Last agent');
+ const issue = {id:21,title:'Full title',short_title:'<p>Widget & fix</p>',priority:'high',milestones:[7],labels:['checks']};
+ assert.equal(render(box.issueNumber(issue)),'#21');
+ assert.equal(within(box.issueNumber(issue),'pri').attrs['aria-label'],'High priority');
+ assert.equal(render(within(box.issueListCell(issue,state('open')),'ell ttl')),issue.short_title);
+ assert.equal(within(box.issueListCell(issue,state('open')),'chip ms').attrs.title,'Milestone: Plan');
 });
 
-test('shared link updates retain each filter scope and unrelated URL choices',()=>{
- const {box}=context();
- const links=[{tagName:'A',href:'/issues?view=review&priority=low'},{tagName:'A',href:'/issues/7?view=review'},{tagName:'OPTION',value:'/issues?milestone=7'},{tagName:'A',href:'/runs?view=failed'}];
- box.main.querySelectorAll=()=>links;
- box.updateListLinks('milestone_query','Example plan',path=>path==='/issues'||path.startsWith('/issues/'));
- assert.equal(new URL(links[0].href,'http://test').searchParams.get('priority'),'low');
- assert.equal(new URL(links[1].href,'http://test').searchParams.get('milestone_query'),'Example plan');
- assert.equal(new URL(links[2].value,'http://test').searchParams.get('milestone_query'),'Example plan');
- assert.equal(links[3].href,'/runs?view=failed');
- box.updateListLinks('query','issue text',path=>path==='/issues');
- assert.equal(new URL(links[0].href,'http://test').searchParams.get('query'),'issue text');
- assert.equal(new URL(links[1].href,'http://test').searchParams.has('query'),false);
- box.updateListLinks('milestone_query','',path=>path==='/issues'||path.startsWith('/issues/'));
- assert.equal(new URL(links[0].href,'http://test').searchParams.has('milestone_query'),false);
+test('lease bar is based on the wire expiry and full length', () => {
+ const now = new Date();
+ const issue = box.listIssue({view:'working',lock:{acquired_at:new Date(+now-60_000).toISOString(),expires_at:new Date(+now+60_000).toISOString()}});
+ const cell = box.leaseCell(issue);
+ assert.ok(render(cell).endsWith(' left'));
+ assert.equal(within(cell,'lbar').children[0].style.width,'50%');
 });
 
-test('changing issue text resets the panel cursor as well as the issue cursor',()=>{
- const c=context();c.box.location.href+='&milestone_before=77&milestone_query=phase';c.input.value='new';c.input.oninput();
- const q=new URL(c.box.location.href).searchParams;assert.equal(q.has('milestone_before'),false);assert.equal(q.get('milestone_query'),'phase');
+test('history and list badge preserve the neutral treatment of a qualified pass', () => {
+ box.notEvidence = reason => reason === 'credential withheld';
+ box.plainReason = String;
+ const patched = box.runListBadge(box.listRun({status:'passed',assist_detail:'patched and resumed, passed',display_reason:'resumed; not evidence'}));
+ assert.equal(patched.attrs.title,'Patched and resumed: passed, but not evidence');
+ assert.equal(patched.attrs.class,'badge t-muted');
+ const resumed = box.listRun({status:'passed',display_reason:'resumed; not evidence'});
+ assert.equal(box.runListBadge(resumed).attrs.title,'Resumed: passed, but not evidence');
+ assert.equal(box.runListMessage(resumed),'resumed, passed · not evidence');
+ const history = box.recentRuns([{status:'passed',display_reason:'credential withheld'},{status:'passed'}]);
+ assert.deepEqual(Array.from(history.children,bar=>bar.attrs.class),['hist-other','hist-pass']);
+ assert.equal(history.attrs['aria-label'],'Last 2 runs: 1 passed, 0 failed, 1 other');
 });

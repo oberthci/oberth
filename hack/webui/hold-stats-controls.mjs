@@ -22,7 +22,6 @@ export const controls=[
  {name:'full-stats-id-title',file:'status.js',from:', title: run.id}, run.id.slice(0, 12)',to:'}, run.id.slice(0, 12)',failure:'short stats IDs lack full hover or link targets'},
  {name:'short-stats-id',file:'status.js',from:'run.id.slice(0, 12)',to:'run.id',failure:'short stats IDs lack full hover or link targets'},
  {name:'stats-every-refresh',file:'status.js',from:'view.stats ||= call("run_hold_stats"',to:'view.stats = call("run_hold_stats"',failure:'fix-resume statistics read on a live refresh or not on disclosure'},
- {name:'stats-not-on-disclosure',file:'status.js',from:'if (details.open) { view.stats = null; refresh(view); }',to:'',failure:'fix-resume statistics read on a live refresh or not on disclosure'},
  ]),
 ];
 if(runsDirectly(import.meta.url))await runSelectedControls(controls);

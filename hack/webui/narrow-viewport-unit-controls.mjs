@@ -7,7 +7,6 @@ export const controlRoot=new URL('./',import.meta.url);
 export const controls=[
  {name:'header-widths',file:'narrow-viewport.mjs',from:'const releaseWidths=[1000,1001,1039,1040,1066,1067,1099];',to:'const releaseWidths=[];',failure:'header measurements cover 1000-1099 with both classic scrollbars'},
  {name:'full-header-widths',file:'narrow-viewport.mjs',from:'1220,1299,1300,1301]);',to:'1220,1300]);',failure:'full header edge covers adjacent widths in every theme and gutter'},
- {name:'release-label',file:'narrow-viewport.mjs',from:"document.querySelector('#server .ver').textContent='v0.30.100-rc.12';",to:'',failure:'each header measurement restores the release label after a status poll',occurrences:3},
 ];
 if(runsDirectly(import.meta.url)){
 const source=new URL('./narrow-viewport.mjs',import.meta.url),original=await readFile(source,'utf8');
