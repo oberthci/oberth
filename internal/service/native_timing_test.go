@@ -2,10 +2,12 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -106,7 +108,11 @@ func TestRunGetTimingSkipsCarriedSteps(t *testing.T) {
 	f := setup(t)
 	r := f.seed("passed")
 	r.Origin.ResumedFrom, r.Origin.ResumeUID = "earlier", "own"
-	r.Origin.ResumePlan = []byte(`{"Carried":["build"],"Remaining":["verify"]}`)
+	plan, err := json.Marshal(nativebinding.ResumePlan{Carried: []string{"build"}, Remaining: []string{"verify"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Origin.ResumePlan = plan
 	f.store.native.SeedRun(r)
 	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{
 		{Path: "build", Name: "build", Status: stepmodel.StepPassed},

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -16,7 +17,7 @@ func (s *Service) projectRunGetTiming(ctx context.Context, r stateport.Run, v *s
 	}
 	var paths, carried []string
 	if full {
-		var plan struct{ Carried []string }
+		var plan nativebinding.ResumePlan
 		if json.Unmarshal(r.Origin.ResumePlan, &plan) == nil {
 			carried = plan.Carried
 		}
