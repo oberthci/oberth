@@ -224,7 +224,7 @@ func waitHoldRecovery(ctx context.Context, interval time.Duration) bool {
 }
 
 func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
-	if frame.Type != "refused" || frame.Generation != h.Generation || frame.OperationID != id {
+	if frame.Type != "refused" || !holdOperationMatches(frame, h, id) {
 		return nil
 	}
 	if refusal := inspectionGitError(frame.Refusal); refusal != nil {
@@ -262,7 +262,7 @@ func (e *Executor) holdOperationStatus(ctx context.Context, h model.LiveHold, id
 		return holdFrame{}, err
 	}
 	frame, _, ok := holdReply(output.body.Bytes())
-	if !ok || err != nil && frame.Type != "refused" || frame.Generation != h.Generation || frame.OperationID != id {
+	if !ok || err != nil && frame.Type != "refused" || !holdOperationMatches(frame, h, id) {
 		return holdFrame{}, notHeld(err)
 	}
 	return frame, nil
@@ -387,8 +387,12 @@ func (e *Executor) currentHold(ctx context.Context, b nativebinding.RunBinding, 
 	return nil
 }
 
+func holdOperationMatches(frame holdFrame, h model.LiveHold, id string) bool {
+	return frame.Generation == h.Generation && frame.OperationID == id
+}
+
 func holdReplyMatches(frame holdFrame, h model.LiveHold, id string) bool {
-	return frame.Generation == h.Generation && frame.OperationID == id && (frame.Type == "rerunning" || frame.Type == "result")
+	return holdOperationMatches(frame, h, id) && (frame.Type == "rerunning" || frame.Type == "result")
 }
 
 func heldResumeEligibility(ctx context.Context, in ResumeInput, h model.LiveHold, pushRight func(context.Context) error) error {

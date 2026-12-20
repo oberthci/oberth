@@ -28,7 +28,7 @@ func TestLiveCommitPassIsNotPromotionOrReleaseEvidence(t *testing.T) {
 		f := newLiveFixFixture(t, false)
 		f.recordCleanBuildEvidence(t)
 		f.finishBuild(t)
-		assertLiveFixEvidence(t, f, *f.run.CommitSHA, "", "")
+		assertLiveFixEvidence(t, f, *f.run.CommitSHA, "")
 	})
 	t.Run("commit repair", func(t *testing.T) {
 		f := newLiveFixFixture(t, false)
@@ -37,8 +37,8 @@ func TestLiveCommitPassIsNotPromotionOrReleaseEvidence(t *testing.T) {
 			t.Fatal("the commit was not the sole repair", result, f.launches)
 		}
 		f.finishBuild(t)
-		assertLiveFixEvidence(t, f, *f.run.CommitSHA, publicerr.Forbidden, "An unassisted pass is required.")
-		assertLiveFixEvidence(t, f, liveFixSHA, publicerr.NotFound, "")
+		assertLiveFixEvidence(t, f, *f.run.CommitSHA, publicerr.Forbidden)
+		assertLiveFixEvidence(t, f, liveFixSHA, publicerr.NotFound)
 	})
 }
 
@@ -62,7 +62,7 @@ func (f *liveFixFixture) finishBuild(t *testing.T) {
 		stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
 }
 
-func assertLiveFixEvidence(t *testing.T, f *liveFixFixture, sha string, promotionCode publicerr.Code, promotionReason string) {
+func assertLiveFixEvidence(t *testing.T, f *liveFixFixture, sha string, promotionCode publicerr.Code) {
 	t.Helper()
 	_, promotionErr := f.svc.PreparePromote(t.Context(), f.caller, apicontract.PromoteArgs{Repo: f.run.Repo, SHA: sha})
 	request := app.Request{Repository: f.run.Repo, Release: true, Trigger: model.TriggerTag,
@@ -76,7 +76,7 @@ func assertLiveFixEvidence(t *testing.T, f *liveFixFixture, sha string, promotio
 		}
 		return
 	}
-	if problem := publicerr.Classify(promotionErr); promotionErr == nil || problem.Code() != promotionCode || promotionReason != "" && problem.Reason() != promotionReason {
+	if problem := publicerr.Classify(promotionErr); promotionErr == nil || problem.Code() != promotionCode || promotionCode == publicerr.Forbidden && problem.Reason() != "An unassisted pass is required." {
 		t.Error("wrong promotion decision for", sha, promotionErr)
 	}
 	var refusal *app.Refusal

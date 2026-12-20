@@ -73,12 +73,12 @@ func checkFixtureCommit(t *testing.T, f *fixture, refusal string) {
 	if err != nil || out.Run != runID || out.Cycle != 1 || launches != 1 {
 		t.Fatal(out, err, launches)
 	}
-	requireAssistedFix(t, f)
+	requireAssistedFix(t, t.Context(), f)
 }
 
-func requireAssistedFix(t *testing.T, f *fixture) {
+func requireAssistedFix(t *testing.T, ctx context.Context, f *fixture) {
 	t.Helper()
-	r, err := f.store.Run(t.Context(), runID)
+	r, err := f.store.Run(ctx, runID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,13 +184,13 @@ func TestLiveCommitInspectionRefusalRecordsNoDispatch(t *testing.T) {
 		if err := dispatchFixtureCommit(ctx, q); err != nil {
 			return err
 		}
-		requireAssistedFix(t, f)
+		requireAssistedFix(t, ctx, f)
 		return failure
 	}
 	if _, err := requestFixtureCommit(t, f); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
-	requireAssistedFix(t, f)
+	requireAssistedFix(t, t.Context(), f)
 	for _, row := range f.store.native.Audits() {
 		var audit stateport.HoldAudit
 		if json.Unmarshal([]byte(row.Details), &audit) == nil && audit.Reason == "refused after accept, no dispatch: "+failure.Reason() {
