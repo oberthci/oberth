@@ -28,6 +28,9 @@ type observationOutage struct {
 }
 
 func (o *observationOutage) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Path == apicontract.CommandLeaseEndPath {
+		return o.base.RoundTrip(r)
+	}
 	body, err := r.GetBody()
 	if err != nil {
 		return nil, err
