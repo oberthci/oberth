@@ -216,6 +216,7 @@ echo diff >> "$STATIC_LOG"
 [ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_SECRETS_DIR:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
 [ -z "${GIT_CONFIG_KEY_1:-}${GIT_CONFIG_VALUE_1:-}${GIT_CONFIG_KEY_2:-}${GIT_CONFIG_VALUE_2:-}" ] || exit 94
 case "$*" in
+ 'test -count=1 ./hack/guards -run ^Test(ShortFixtureClocks|TrackedFixturesKeepShortClocksAfterStartup)$') echo short-clocks >> "$STATIC_LOG";;
  'test -count=1 -timeout=120s ./pkg/argoworkflow -run '*) echo examples >> "$STATIC_LOG";;
  *) exit 98;; esac
 `)

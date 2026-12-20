@@ -45,7 +45,7 @@ esac
 		}
 	}
 	body, readErr := os.ReadFile(values["STATIC_LOG"])
-	if readErr != nil || string(body) != "diff\nlint\nguards\nexamples\nparity\ntest-names\n" {
+	if readErr != nil || string(body) != "diff\nlint\nshort-clocks\nguards\nexamples\nparity\ntest-names\n" {
 		t.Fatal("public static checks differ", readErr, string(body))
 	}
 }
@@ -59,6 +59,7 @@ func TestStaticEntrypointsRunTheSameChecks(t *testing.T) {
 			writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `case "$*" in
 'env GOCACHE') printf '%s\n' "$PWD/.cache/go";;
 'env GOVERSION') printf 'go1.26.10\n';;
+'test -count=1 ./hack/guards -run ^Test(ShortFixtureClocks|TrackedFixturesKeepShortClocksAfterStartup)$') echo short-clocks >> "$STATIC_LOG";;
 'test -count=1 -timeout=120s ./pkg/argoworkflow -run '*) echo examples >> "$STATIC_LOG";;
 *) exit 98;; esac
 `)
@@ -86,7 +87,7 @@ case "$*" in
 				t.Fatal("static entry point failed", err, string(output))
 			}
 			body, err := os.ReadFile(log)
-			if err != nil || string(body) != "diff\nlint\nguards\nexamples\nparity\ntest-names\n" {
+			if err != nil || string(body) != "diff\nlint\nshort-clocks\nguards\nexamples\nparity\ntest-names\n" {
 				t.Fatal("static entry point checks differ", err, string(body))
 			}
 		})

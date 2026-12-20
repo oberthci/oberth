@@ -144,7 +144,7 @@ func TestOrdinaryApplyClearsNativeRollbackLineage(t *testing.T) {
 func ordinaryApplyAfterRollbackCase(t *testing.T, interrupted bool) {
 	t.Helper()
 	f, m := maintenanceFixture(t)
-	store, kc := delta2Native(t, f, false, false)
+	store, kc := delta2Memory(t, f)
 	allowForeignDeletion(kc)
 	appendForeignRevisions(t, store)
 	makeForeignUpgradeRecord(t, f, m, interrupted)

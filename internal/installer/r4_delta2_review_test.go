@@ -14,15 +14,14 @@ import (
 	"helm.sh/helm/v3/pkg/chartutil"
 	"helm.sh/helm/v3/pkg/release"
 	"helm.sh/helm/v3/pkg/storage"
+	"helm.sh/helm/v3/pkg/storage/driver"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func delta2Native(t *testing.T, f fixture, pending, poison bool) (*storage.Storage, *deltaDeletionKube) {
 	t.Helper()
 	store := storage.Init(installer.ReleaseSecretsForTest(f.client.CoreV1().Secrets("oberth")))
-	rev := f.charts.History.Latest
-	ch := installer.ReleaseChartForTest(f.release)
-	record := &release.Release{Name: "oberth", Namespace: "oberth", Version: rev.Number, Chart: ch, Config: rev.Values, Info: &release.Info{Status: release.StatusDeployed}, Labels: installer.RevisionLabelsForTest(installer.ChartRequest{Chart: ch, Revision: rev.Number - 1})}
+	record := delta2Record(f)
 	if poison {
 		poisonHistoryTarget(record, "both")
 	}
@@ -32,16 +31,38 @@ func delta2Native(t *testing.T, f fixture, pending, poison bool) (*storage.Stora
 	if pending {
 		record.Version++
 		record.Info = &release.Info{Status: release.StatusPendingUpgrade}
-		record.Labels = installer.RevisionLabelsForTest(installer.ChartRequest{Chart: ch, Revision: record.Version - 1})
+		record.Labels = installer.RevisionLabelsForTest(installer.ChartRequest{Chart: record.Chart, Revision: record.Version - 1})
 		if err := store.Create(record); err != nil {
 			t.Fatal(err)
 		}
 	}
+	return store, delta2Charts(t, f, store)
+}
+
+// delta2Memory keeps the same native history without encoding each revision as a
+// Secret. Long transitions read that history dozens of times under race.
+func delta2Memory(t *testing.T, f fixture) (*storage.Storage, *deltaDeletionKube) {
+	t.Helper()
+	store := storage.Init(driver.NewMemory())
+	if err := store.Create(delta2Record(f)); err != nil {
+		t.Fatal(err)
+	}
+	return store, delta2Charts(t, f, store)
+}
+
+func delta2Record(f fixture) *release.Release {
+	rev := f.charts.History.Latest
+	ch := installer.ReleaseChartForTest(f.release)
+	return &release.Release{Name: "oberth", Namespace: "oberth", Version: rev.Number, Chart: ch, Config: rev.Values, Info: &release.Info{Status: release.StatusDeployed}, Labels: installer.RevisionLabelsForTest(installer.ChartRequest{Chart: ch, Revision: rev.Number - 1})}
+}
+
+func delta2Charts(t *testing.T, f fixture, store *storage.Storage) *deltaDeletionKube {
+	t.Helper()
 	kc := deltaDeleteClient(t)
 	caps := chartutil.DefaultCapabilities.Copy()
 	caps.KubeVersion = chartutil.KubeVersion{Version: "v1.30.0", Major: "1", Minor: "30"}
 	f.engine.Charts = installer.ChartForTest(&action.Configuration{Releases: store, KubeClient: kc, Capabilities: caps, Log: func(string, ...any) {}})
-	return store, kc
+	return kc
 }
 
 func TestDelta2EngineDeletionRefusesBeforeCredentialWrites(t *testing.T) {
