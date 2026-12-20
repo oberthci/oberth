@@ -1,7 +1,7 @@
 import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
-import {applyTarget,nodeTest,runsDirectly,testFailed,uiRoot} from './removal-controls.mjs';
+import {applyTarget,eachControl,nodeTest,runsDirectly,testFailed,uiRoot} from './removal-controls.mjs';
 
 const failure='missing attempt logs explain the wait, wake on changes, and stop only without a Pod after completion';
 export const controls=[
@@ -14,7 +14,7 @@ export const controls=[
 if(runsDirectly(import.meta.url)){
 const source=new URL('log.js',uiRoot),original=await readFile(source,'utf8');
 const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','log-pane-unit-controls');
-for(const control of controls) {
+await eachControl(controls,async control=>{
  const {name}=control,lane=resolve(root,name),tests=resolve(lane,'hack/webui'),ui=resolve(lane,'internal/api/ui');
  await mkdir(tests,{recursive:true});await mkdir(ui,{recursive:true});
  await copyFile(new URL('./log-pane-unit.mjs',import.meta.url),resolve(tests,'log-pane-unit.mjs'));
@@ -26,5 +26,5 @@ for(const control of controls) {
  assert.ok(testFailed(result.output,control.failure),'deciding test '+name);
  assert.equal(await readFile(source,'utf8'),original,'source unchanged');
  console.log('Removal control passed: '+name);
-}
+});
 }

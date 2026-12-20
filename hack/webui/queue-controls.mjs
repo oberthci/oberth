@@ -2,7 +2,7 @@ import {writableCopy} from './writable-copy-unit.mjs';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
-import {applyTarget,nodeTest,runsDirectly,testFailed} from './removal-controls.mjs';
+import {applyTarget,eachControl,nodeTest,runsDirectly,testFailed} from './removal-controls.mjs';
 
 export const controlRoot=new URL('./',import.meta.url);
 export const controls=[
@@ -12,7 +12,7 @@ export const controls=[
 if(runsDirectly(import.meta.url)){
 const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','queue-controls');
 const source=await readFile(new URL('./check.mjs',import.meta.url),'utf8');
-for(const control of controls){
+await eachControl(controls,async control=>{
  const directory=resolve(root,control.name);await mkdir(directory,{recursive:true});
  await writableCopy(new URL('.',import.meta.url),directory);
  await writeFile(directory+'/check.mjs',applyTarget(source,control,control.name));
@@ -22,5 +22,5 @@ for(const control of controls){
  assert.ok(testFailed(result.output,control.test)&&result.output.includes(control.failure),result.output);
  assert.equal(await readFile(new URL('./check.mjs',import.meta.url),'utf8'),source,'control changed source');
  console.log('Removal control passed: '+control.name);
-}
+});
 }

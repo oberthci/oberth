@@ -3,7 +3,7 @@ import {cp,mkdir,readFile,writeFile,mkdtemp} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {inLane,runSelectedControls,applyTarget,nodeTest,runsDirectly,testFailed} from './removal-controls.mjs';
+import {eachControl,inLane,runSelectedControls,applyTarget,nodeTest,runsDirectly,testFailed} from './removal-controls.mjs';
 function oneStepActions(source) {
  const node=(tag,attrs,...children)=>({tag,attrs,children:children.flat(Infinity),classList:{add(){}},append(...items){this.children.push(...items);}});
  const calls=[],box={h:node,clock:()=>'',plainReason:value=>value||'',notEvidence:()=>false,call:(tool,args)=>calls.push({tool,args})};
@@ -45,12 +45,12 @@ export const controls=[...unitControls,...browserControls];
 if(runsDirectly(import.meta.url)){
 const actionSource=await readFile('internal/api/ui/run.js','utf8');oneStepActions(actionSource);
 const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','run-actions-controls');await mkdir(root,{recursive:true});
-for(const c of unitControls.filter(control=>!process.argv[2]||process.argv.slice(2).includes(control.name))) {
+await eachControl(unitControls,async c=>{
  const dir=await mkdtemp(root+'/'+c.name+'-');await mkdir(dir+'/hack/webui',{recursive:true});await mkdir(dir+'/internal/api',{recursive:true});
  await writableCopy('internal/api/ui',dir+'/internal/api/ui');await cp('hack/webui/run-actions-unit.mjs',dir+'/hack/webui/run-actions-unit.mjs');
  const path=dir+'/internal/api/ui/'+c.file;await writeFile(path,applyTarget(await readFile(path,'utf8'),c,c.name));
  const result=nodeTest(dir+'/hack/webui/run-actions-unit.mjs');await writeFile(dir+'/test.log',result.output);
  assert.equal(result.status,1,c.name+' must fail');assert.ok(testFailed(result.output,c.test)&&result.output.includes(c.failure),c.name+' deciding assertion: '+result.output);console.log('Removal control passed: '+c.name);
-}
+});
 await runSelectedControls(browserControls);
 }
