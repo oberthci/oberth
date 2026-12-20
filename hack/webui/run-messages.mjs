@@ -1,7 +1,9 @@
 import {check} from './cdp.mjs';
 import {designWebData,designWebFixture} from './design-web.mjs';
+import {heldRunProtection} from './held-run-protection.mjs';
 
 export async function runMessages(client) {
+ await heldRunProtection(client);
  const fixture=designWebData();
  const message='An authored reason & branch: <build> '+ 'with more detail '.repeat(20);
  fixture.lists.runs.runs[1].message=message;
