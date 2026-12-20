@@ -115,7 +115,7 @@ func checkNextForgeTaskDelivery(t *testing.T, mode string) {
 		want = "oberth run rerun " + runID
 	}
 	requireNextAdvice(t, *out.Run, want)
-	if elapsed > gitport.CachedHeadWait+time.Second || *calls != 1 {
+	if elapsed > gitport.CachedHeadWait || *calls != 1 {
 		t.Fatalf("delivery=%s forge_calls=%d", elapsed, *calls)
 	}
 	t.Logf("virtual elapsed=%s forge_calls=%d next=%q", elapsed, *calls, out.Run.Next)
