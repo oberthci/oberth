@@ -19,36 +19,54 @@ writable_copytree = runpy.run_path(str(ROOT / "hack/tools/fixtures.py"))["writab
 
 
 class PlanMergeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temporary = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temporary.cleanup)
+        cls.seed = Path(temporary.name)
+        writable_copytree(ROOT / "docs/plans", cls.seed / "docs/plans")
+        (cls.seed / "hack/plans").mkdir(parents=True)
+        (cls.seed / "hack/tools").mkdir()
+        for name in ("merge.py", "parity.py", "portable.py", "policy.py"):
+            shutil.copyfile(ROOT / "hack/plans" / name, cls.seed / "hack/plans" / name)
+        shutil.copyfile(ROOT / "hack/tools/go_tool.py", cls.seed / "hack/tools/go_tool.py")
+        for name in ("Makefile", ".gitattributes"):
+            shutil.copyfile(ROOT / name, cls.seed / name)
+        for name in ("check.sh", "steps.sh", "check-group.sh", "gate-tools.sh", "gate-pins"):
+            shutil.copyfile(ROOT / "hack" / name, cls.seed / "hack" / name)
+        linter = cls.seed / "hack/linter"
+        linter.write_text('#!/bin/sh\n. hack/gate-pins\nprintf "%s\\n" "${LINT_VERSION#v}"\n')
+        linter.chmod(0o700)
+        for args in (
+            ("git", "init", "-q", "-b", "main"),
+            ("git", "config", "user.name", "Plan review fixture"),
+            ("git", "config", "user.email", "fixture@example.test"),
+            ("git", "config", "commit.gpgsign", "false"),
+            ("git", "config", "core.hooksPath", "/dev/null"),
+            ("make", "setup"),
+            ("git", "add", "."),
+            ("git", "commit", "-qm", "Base"),
+        ):
+            result = cls.command(cls.seed, args)
+            if result.returncode:
+                raise RuntimeError(result.stdout + result.stderr)
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        writable_copytree(ROOT / "docs/plans", self.root / "docs/plans")
-        (self.root / "hack/plans").mkdir(parents=True)
-        (self.root / "hack/tools").mkdir()
-        for name in ("merge.py", "parity.py", "portable.py", "policy.py"):
-            shutil.copyfile(ROOT / "hack/plans" / name, self.root / "hack/plans" / name)
-        shutil.copyfile(ROOT / "hack/tools/go_tool.py", self.root / "hack/tools/go_tool.py")
-        for name in ("Makefile", ".gitattributes"):
-            shutil.copyfile(ROOT / name, self.root / name)
-        for name in ("check.sh", "steps.sh", "check-group.sh", "gate-tools.sh", "gate-pins"):
-            shutil.copyfile(ROOT / "hack" / name, self.root / "hack" / name)
+        shutil.copytree(self.seed, self.root, dirs_exist_ok=True)
         self.linter = self.root / "hack/linter"
-        self.linter.write_text('#!/bin/sh\n. hack/gate-pins\nprintf "%s\\n" "${LINT_VERSION#v}"\n')
-        self.linter.chmod(0o700)
-        self.git("init", "-q", "-b", "main")
-        for field in ("user.name", "user.email"):
-            self.git("config", field, self.root.name)
-        self.git("config", "commit.gpgsign", "false")
-        self.git("config", "core.hooksPath", "/dev/null")
-        self.run_command("make", "setup")
-        self.commit("Base")
         self.api = runpy.run_path(str(self.root / "hack/plans/parity.py"))
         self.manifest = self.root / "docs/plans/dispositions.json"
 
+    @staticmethod
+    def command(root, args):
+        return subprocess.run(args, cwd=root, capture_output=True, text=True,
+                              env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"})
+
     def run_command(self, *args, check=True):
-        result = subprocess.run(args, cwd=self.root, capture_output=True, text=True,
-                                env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"})
+        result = self.command(self.root, args)
         if check:
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         return result

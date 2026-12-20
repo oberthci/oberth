@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import tempfile
 import threading
@@ -102,30 +103,37 @@ class CompiledChecks(unittest.TestCase):
 
     def test_overlapping_stages_do_not_blame_each_other_but_litter_stays_visible(self):
         """A stage spans the moment at which another one writes its file."""
-        wait = """import time
+        connect = """import socket
 from pathlib import Path
-def wait(path):
-    deadline = time.monotonic() + 60
-    while not Path(path).exists():
-        assert time.monotonic() < deadline, path + ' is missing'
-        time.sleep(0.01)
 """
         for litter in (False, True):
-            with self.subTest(litter=litter), tempfile.TemporaryDirectory() as directory:
-                started, written, ended = (str(Path(directory) / name) for name in ('started', 'written', 'ended'))
-                owner = wait + f"""wait({started!r})
+            with self.subTest(litter=litter), socket.create_server(('127.0.0.1', 0)) as ready:
+                address = ready.getsockname()
+                ready.settimeout(60)
+                connect_probe = connect + f"peer = socket.create_connection({address!r}, timeout=60)\n"
+                owner = connect_probe + f"""peer.sendall(b'o')
+assert peer.recv(1) == b'+'
 Path('transient.json').write_text('in use')
-Path({written!r}).touch()
-wait({ended!r})
+peer.sendall(b'+')
+assert peer.recv(1) == b'+'
 {'' if litter else "Path('transient.json').unlink()"}
 """
-                neighbour = wait + f"Path({started!r}).touch()\nwait({written!r})\n"
+                neighbour = connect_probe + "peer.sendall(b'n')\nassert peer.recv(1) == b'+'\n"
                 def stages():
-                    with ThreadPoolExecutor(max_workers=1) as pool:
+                    with ThreadPoolExecutor(max_workers=2) as pool, contextlib.ExitStack() as peers:
                         first = pool.submit(self.python, 'owner', owner)
-                        second = self.python('neighbour', neighbour)
-                        Path(ended).touch()
-                        return first.result() or second
+                        second = pool.submit(self.python, 'neighbour', neighbour)
+                        connections = {}
+                        for _ in range(2):
+                            peer = peers.enter_context(ready.accept()[0])
+                            peer.settimeout(60)
+                            connections[peer.recv(1)] = peer
+                        connections[b'o'].sendall(b'+')
+                        self.assertEqual(b'+', connections[b'o'].recv(1))
+                        connections[b'n'].sendall(b'+')
+                        status = second.result()
+                        connections[b'o'].sendall(b'+')
+                        return first.result() or status
                 status, output = self.check(stages)
                 self.assertEqual(int(litter), status, output)
                 self.assertEqual(litter, "untracked source files: ['transient.json']" in output, output)

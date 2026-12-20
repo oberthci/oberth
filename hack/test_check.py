@@ -196,7 +196,12 @@ func TestSQLRaceProbe(t *testing.T) {
 }
 ''')
             overlay = root / "overlay.json"
-            overlay.write_text(json.dumps({"Replace": {str(ROOT / "internal/store/sqlrace_probe_test.go"): str(source)}}))
+            store = ROOT / "internal/store"
+            # The probe needs the production package and SQLite. Other store
+            # test files never run in this command and add a separate link graph.
+            files = {str(path): "" for path in store.glob("*_test.go")}
+            files[str(store / "sqlrace_probe_test.go")] = str(source)
+            overlay.write_text(json.dumps({"Replace": files}))
             env = check_go.lane_environment(dict(os.environ, GOTMPDIR=directory, TMPDIR=directory), "probe")
             runner = check_go.Runner(root)
             status, _, _ = runner.run("race", ["go", "test", "-race", "-json", "-count=1",

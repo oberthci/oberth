@@ -144,16 +144,21 @@ class PreparedGit(unittest.TestCase):
                        GOPROXY='off', GOSUMDB='off')
             if changed:
                 env['GOFLAGS'] = env.get('GOFLAGS', '') + ' -trimpath'
-            command = ('source hack/ci-inputs.sh; ci_inputs || exit $?; '
+            # The offline floor test runs the complete battery against this
+            # bundle. Here both handoff paths must select usable private Git.
+            command = ('source hack/ci-inputs.sh; ci_inputs; '
+                       'test "${CI_PRODUCT:+product}" = "$1"; '
+                       'test "$OBERTH_TEST_GIT_FIXTURES" != "$2"; '
+                       'test "$OBERTH_TEST_GIT" = "$OBERTH_TEST_GIT_FIXTURES/2.56.0/bin/git"; '
                        '"$OBERTH_TEST_GIT" --version; '
-                       'test -n "$OBERTH_TEST_GIT_FIXTURES"; '
-                       'test "${CI_PRODUCT:+product}" = "' + ('' if changed else 'product') + '" || exit 1; make git-floor')
-            result = subprocess.run(['bash', '-c', command], cwd=ROOT, env=env,
-                                    capture_output=True, text=True, timeout=360)
-            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-            self.assertIn('git version 2.56.0', result.stdout)
-            self.assertIn('git version 2.51.0', result.stdout)
-            self.assertIn('all 12 required tests passed', result.stdout)
+                       '"$OBERTH_TEST_GIT_FIXTURES/2.51.0/bin/git" --version')
+            with self.subTest(changed=changed):
+                result = subprocess.run(['bash', '-ec', command, 'handoff',
+                                         '' if changed else 'product', str(self.prepared)],
+                                        cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn('git version 2.56.0', result.stdout)
+                self.assertIn('git version 2.51.0', result.stdout)
 
     def test_ci_handoff_refuses_missing_or_corrupt_native_git(self):
         output = self.handoff()

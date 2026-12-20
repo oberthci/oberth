@@ -180,18 +180,23 @@ func TestOwnCacheSeedCommands(t *testing.T) {
 }
 
 func TestCacheSeedPreservesToolExecutability(t *testing.T) {
-	realGo, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatal(err)
-	}
 	w := cacheSeedWorkflow(t, "walk-vm")
 	dir := cacheSeedFixture(t)
 	cache := filepath.Join(dir, "cache/build")
+	tool := filepath.Join(cache, "00", "tool-d", "crane")
+	if err := os.MkdirAll(filepath.Dir(tool), 0755); err != nil {
+		t.Fatal(err)
+	}
+	// Build the pinned tool using the ordinary Go cache. Only its executable
+	// enters this fixture, and direct execution proves warm did not need Go.
+	command := exec.CommandContext(t.Context(), "go", "build", "-modfile=hack/tools/crane.mod", "-o", tool, "tool")
+	command.Dir = "../.."
+	command.Env = append(os.Environ(), "GOPROXY=off", "GOTOOLCHAIN=local")
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("build pinned tool: %v\n%s", err, output)
+	}
 	runTool := func() []byte {
-		command := exec.CommandContext(t.Context(), realGo, "tool", "-modfile=hack/tools/crane.mod", "crane", "version")
-		command.Dir = "../.."
-		command.Env = append(os.Environ(), "GOCACHE="+cache, "GOPROXY=off", "GOTOOLCHAIN=local")
-		output, err := command.CombinedOutput()
+		output, err := exec.CommandContext(t.Context(), tool, "version").CombinedOutput()
 		if err != nil {
 			t.Fatalf("cached tool: %v\n%s", err, output)
 		}

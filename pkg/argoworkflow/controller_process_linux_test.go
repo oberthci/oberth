@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"os"
 	"os/exec"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"golang.org/x/sys/unix"
 )
 
@@ -43,10 +43,10 @@ func TestControllerCommandDeadlineKillsDescendants(t *testing.T) {
 	}
 	stop()
 	fds := pinControllerProcesses(t, []int{parent, child})
-	deadline, stopDeadline := context.WithTimeout(ctx, 5*time.Second)
+	// Both processes are running and their identities are pinned before the deadline.
+	deadline, stopDeadline := context.WithTimeout(ctx, 0)
 	defer stopDeadline()
-	stopOnDeadline := context.AfterFunc(deadline, func() { cancel(context.Cause(deadline)) })
-	defer stopOnDeadline()
+	cancel(context.Cause(deadline))
 	<-finished
 	if !errors.Is(context.Cause(ctx), context.DeadlineExceeded) || commandErr == nil {
 		t.Fatal("command did not stop at its deadline")
@@ -94,13 +94,13 @@ func pinControllerProcesses(t *testing.T, pids []int) []unix.PollFd {
 
 func controllerProcessesExited(t *testing.T, pending []unix.PollFd) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
+	deadline := time.Now().Add(30 * time.Second)
 	for len(pending) > 0 {
-		if ctx.Err() != nil {
+		wait := time.Until(deadline)
+		if wait <= 0 {
 			t.Fatal("command deadline left a running descendant")
 		}
-		_, err := unix.Poll(pending, 100)
+		_, err := unix.Poll(pending, int(wait.Milliseconds())+1)
 		if errors.Is(err, syscall.EINTR) {
 			continue
 		}

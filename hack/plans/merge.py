@@ -2,6 +2,7 @@
 """Merge reviewed decisions, then derive their hashes and source locations."""
 import copy
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -32,8 +33,30 @@ def revision(label):
     return name + ("^" if parent else "")
 
 
-def show(ref, path):
-    return subprocess.check_output(["git", "show", ref + ":" + path], text=True, env=GIT_ENV)
+def revision_files(refs, paths):
+    paths = sorted(paths)
+    if not paths:
+        return [{} for _ in refs]
+    keys = list(dict.fromkeys((ref, path) for ref in refs for path in paths))
+    names = [os.fsencode(ref + ":" + path) for ref, path in keys]
+    if any(b"\0" in name for name in names):
+        raise ValueError("invalid Git object name")
+    raw = subprocess.check_output(["git", "cat-file", "--batch", "-Z"],
+                                  input=b"\0".join(names) + b"\0", env=GIT_ENV)
+    files, offset = {}, 0
+    for key in keys:
+        end = raw.index(b"\0", offset)
+        header = raw[offset:end].split()
+        if len(header) != 3 or header[1] != b"blob":
+            raise ValueError(f"{key[0]}:{key[1]} is not an available blob")
+        offset = end + 1
+        end = offset + int(header[2])
+        if raw[end:end + 1] != b"\0":
+            raise ValueError("incomplete Git object")
+        with io.TextIOWrapper(io.BytesIO(raw[offset:end])) as text:
+            files[key] = text.read()
+        offset = end + 1
+    return [{path: files[ref, path] for path in paths} for ref in refs]
 
 
 def text_merge(texts):
@@ -86,9 +109,10 @@ def normalize(data, sources):
 
 
 def merge_manifest(refs, inputs=None):
-    manifests = [json.loads(text) for text in inputs] if inputs else [json.loads(show(ref, MANIFEST)) for ref in refs]
+    texts = inputs if inputs else [source[MANIFEST] for source in revision_files(refs, [MANIFEST])]
+    manifests = [json.loads(text) for text in texts]
     paths = set().union(*(data["spec_sha256"] for data in manifests))
-    sources = [{path: show(ref, path) for path in paths} for ref in refs]
+    sources = revision_files(refs, paths)
     normalized = [normalize(data, source) for data, source in zip(manifests, sources)]
     merged = json.loads(text_merge(normalized))
     current = {path: text_merge([source[path] for source in sources]) for path in paths}
