@@ -50,14 +50,14 @@ export function designWebFixture(data, countIssues, issuePage, paginate) {
    }
    return Promise.resolve(reply({...issuePage(data.lists.issues,q,paginate,countIssues), agents:{count:data.online}}));
   }
-  if ([...q.keys()].some(key=>!['view','since','repo','agent','branch','query','upstreams','before','after','limit'].includes(key))) throw Error('Invalid run selector');
+  if ([...q.keys()].some(key=>!['view','since','repo','agent','ref','branch','query','upstreams','before','after','limit'].includes(key))) throw Error('Invalid run selector');
   const view=q.get('view'), repos=q.getAll('repo'), branch=(q.get('branch')||'').toLowerCase(), agent=q.get('agent'),
    words=(q.get('query')||'').toLowerCase().split(/\s+/).filter(Boolean);
   const scope=data.lists.runs.runs.filter(run=>!q.has('upstreams') || q.get('upstreams').split(',').includes(run.repo.split('/')[0]));
   const recent = run => run.finished_at && Date.parse(run.finished_at)>=Date.parse(q.get('since'));
   const views={all:()=>true,running:run=>!run.held&&['queued','running'].includes(run.status),held:run=>run.held,
    'failed-today':run=>run.status==='failed'&&recent(run),'passed-today':run=>run.status==='passed'&&recent(run)};
-  const filtered=scope.filter(run=>(!agent||[run.actor,run.patcher].includes(agent))&&run.ref.toLowerCase().includes(branch)&&
+  const filtered=scope.filter(run=>(!agent||[run.actor,run.patcher].includes(agent))&&(!q.has('ref')||run.ref===q.get('ref'))&&run.ref.toLowerCase().includes(branch)&&
    words.every(word=>[run.id,run.repo,run.ref,run.message].join(' ').toLowerCase().includes(word)));
   const selected=filtered.filter(run=>!repos.length||repos.includes(run.repo));
   const counts={views:Object.fromEntries(Object.entries(views).map(([name, match])=>[name,selected.filter(match).length])),repositories:{}};

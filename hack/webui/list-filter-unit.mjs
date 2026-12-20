@@ -105,6 +105,14 @@ test('one run read forwards literal branch, agent, repeated repositories and loc
  for (const key of ['runs','counts','suggestions','total','offset','next_after']) assert.equal(page[key],response[key]);
 });
 
+test('a link with the whole ref lists that ref alone, a typed branch stays a substring', async () => {
+ const requests = [];
+ box.get = async path => { requests.push(params(path)); return {runs:[],total:0}; };
+ const link = new URL(box.issueRunURL('','refs/heads/fix/21'),'http://example.test').searchParams.get('q');
+ for (const raw of [link,'branch:fix/21']) await box.readRunsList(parsed('runs',raw),{},null,new AbortController().signal,async () => []);
+ assert.deepEqual(requests.map(q=>[q.get('ref'),q.get('branch')]),[['refs/heads/fix/21',null],[null,'fix/21']]);
+});
+
 test('an ambiguous short name is left for the server to resolve', async () => {
  const requests = [];
  box.get = async path => { requests.push(params(path)); return {runs:[],total:0}; };

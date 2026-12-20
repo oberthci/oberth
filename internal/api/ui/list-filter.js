@@ -143,11 +143,11 @@ async function readList(path, fields, signal) {
  return get(path + "?" + args, signal);
 }
 async function readRunsList(query, cursor, upstreams, signal, catalog) {
- const values = query.values;
+ const values = query.values, branch = values("branch").at(-1), exact = branch?.startsWith("refs/");
  const {names: repo, unknown} = upstreams === "" ? {names: []} : await repositorySelection(values("repo"), catalog, upstreams);
  const page = await readList("/api/runs", {
   upstreams: unknown === undefined ? upstreams : "", repo, view: query.view,
-  branch: values("branch").at(-1), agent: values("agent").at(-1),
+  ref: exact ? branch : null, branch: exact ? null : branch, agent: values("agent").at(-1),
   query: query.text.join(" ") || null, since: localMidnight(), limit: 50,
   before: cursor.before, after: cursor.after
  }, signal);
