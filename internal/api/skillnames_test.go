@@ -85,6 +85,8 @@ func TestSkillFollowsNextActionAndRunConsent(t *testing.T) {
 		t.Error("live repair still asks per operation")
 	}
 	requireGuidance(t, skill, "none: read run_logs", "only when the next line names run_resume")
+	requireGuidance(t, skill, "Capture/resume stops held processes, exec too, restores the Git index and clears .git/index.lock",
+		"other .git edits refuse resume")
 	for _, name := range []string{"run_hold_exec", "run_resume"} {
 		for _, d := range apicontract.Definitions(f.bindings) {
 			if d.Name == name && !strings.Contains(d.Description, "Reuse assisted push consent for this run") {
