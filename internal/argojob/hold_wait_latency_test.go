@@ -21,7 +21,7 @@ func TestReviewSuccessfulSlowObservationKeepsTTL(t *testing.T) {
 
 func checkSlowHoldObservation(t *testing.T, delay time.Duration) {
 	t.Helper()
-	f, _ := waitObservationFixture(t, "default")
+	f, _ := waitObservationFixture(t, "missing receipt")
 	transport, advance := argojob.ClockedHoldTransport(t, f.request.Hold.PodUID)
 	queries := 0
 	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
@@ -47,7 +47,7 @@ func checkSlowHoldObservation(t *testing.T, delay time.Duration) {
 		} else {
 			t.Logf("successful query latency=%s; first=%dms next=%dms paused=%v; blocker=%q", delay, first, h.RemainingMS, h.TTLPaused, h.Detail)
 			if h.RemainingMS != first {
-				t.Errorf("running sibling consumed TTL during successful observation: lost %dms", first-h.RemainingMS)
+				t.Errorf("server receipt wait consumed TTL during successful observation: lost %dms", first-h.RemainingMS)
 			}
 			cancel()
 		}
@@ -76,7 +76,7 @@ func TestReviewRunningSiblingBeforeDispatch(t *testing.T) {
 }
 
 func TestDefaultHoldSerialObservationKeepsTTL(t *testing.T) {
-	f, _ := waitObservationFixture(t, "default")
+	f, _ := waitObservationFixture(t, "missing receipt")
 	nativeHeldSibling(t, f, "ahead")
 	cache := f.config.Cache.(*fake.Cache)
 	cache.PodObjects = append(cache.PodObjects, f.config.Pods.(heldSiblings).additional[0])
@@ -123,7 +123,7 @@ func TestDefaultHoldPauseTracksChangedEligibility(t *testing.T) {
 
 func checkChangedHoldEligibility(t *testing.T, change string) {
 	t.Helper()
-	f, _ := waitObservationFixture(t, "default")
+	f, _ := waitObservationFixture(t, "missing receipt")
 	transport, advance := argojob.ClockedHoldTransport(t, f.request.Hold.PodUID)
 	f.pods.ExecFunc = transport
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -139,13 +139,14 @@ func checkChangedHoldEligibility(t *testing.T, change string) {
 				t.Error("fixture never paused", h)
 			}
 			advance(4 * time.Minute)
+			delete(f.config.Workflows.(*fake.Workflows).Object.Status.Nodes, "gone")
 			changePausedHold(reportCtx, t, f, change)
 		} else {
 			remaining := int64(180000)
 			if change == "native deadline" {
 				remaining = 0
 			}
-			if h.TTLPaused != (change == "pending sibling") || h.RemainingMS != remaining || h.Actionable != pausedHoldCanResume(change) {
+			if h.TTLPaused != (change == "missing receipt") || h.RemainingMS != remaining || h.Actionable != pausedHoldCanResume(change) {
 				t.Error("changed eligibility lost the pause policy or bypassed native safety", h)
 			}
 			cancel()

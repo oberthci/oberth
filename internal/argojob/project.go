@@ -177,6 +177,10 @@ func projectAttempt(row *projected, in projectionInput, n wf.NodeStatus) {
 	d = retainedPendingScheduling(d, in, n, p)
 	d = schedulingDeadlineDiagnosis(d, in, n, p)
 	d = heldCommandDiagnosis(d, in, n, p)
+	if p == nil && (stoppedLockWait(in, n) || retiredLockWait(n) && heldRunEnd(in.w) != "") {
+		n.Phase, n.Type = wf.NodeSkipped, wf.NodeTypeSkipped
+		d = diagnosis{reason: reasonNotReached}
+	}
 	row.step.Status, row.step.DisplayReason, row.step.Detail, row.step.FailureClass = nodeStatus(n.Phase), d.reason, d.detail, d.class
 	if lock := waitingLock(n); lock != "" {
 		row.step.DisplayReason = lockReason(lock)
@@ -261,7 +265,9 @@ func finishProjection(out *Observation, w *wf.Workflow, rows []projected, cancel
 	if out.Status == stepmodel.RunPassed || out.Status == stepmodel.RunCancelled {
 		out.Failure = nil
 	}
-	finishFailureReason(out, rows)
+	if end := heldRunEnd(w); end == "" || out.Reason != end {
+		finishFailureReason(out, rows)
+	}
 }
 func groupNativeNodes(ctx context.Context, w *wf.Workflow) (map[string][]wf.NodeStatus, nativePaths, error) {
 	paths := indexPaths(w)

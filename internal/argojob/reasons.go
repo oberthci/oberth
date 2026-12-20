@@ -53,6 +53,10 @@ const (
 	reasonRunning              = "running"
 	reasonExit                 = "exited with code %d"
 	reasonWaitFailed           = "wait container failed to report result"
+	reasonHoldReleased         = stepmodel.ReasonHoldReleased
+	reasonHoldExpired          = stepmodel.ReasonHoldExpired
+	reasonResumedFailed        = stepmodel.ReasonResumedFailed
+	reasonHoldUnfixed          = stepmodel.ReasonHoldUnfixed
 
 	// detailLockStatus closes the detail of a step waiting for a lock.
 	detailLockStatus = "Run oberth lock status to see who holds it."

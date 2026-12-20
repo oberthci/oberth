@@ -2,13 +2,16 @@ package service_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -87,4 +90,186 @@ func TestHoldEndTaskContinuationIsOneEntry(t *testing.T) {
 	if rows, err := f.c.Events.(stateport.ObservationStore).ActiveHoldObservations(t.Context(), f.c.Now()); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
+}
+
+// The native observer asks at hold time whether an agent waits; the answer
+// follows the same watchers as the hold reason (#2618).
+func TestHoldListenedFollowsWaitingAgents(t *testing.T) {
+	f, _, h := observationHoldFixture(t)
+	f.holds.setLive(runID, []model.LiveHold{h})
+	listened := func() bool {
+		t.Helper()
+		ok, err := f.s.HoldListened(t.Context(), runID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if listened() {
+		t.Fatal("an agent was found waiting before any wait")
+	}
+	raw, _ := json.Marshal(apicontract.RunWaitArgs{ID: runID, Until: "held"})
+	session := stateport.WithHoldParticipant(t.Context(), model.HoldParticipant{Session: "lane-session"})
+	task, err := f.s.CreateTask(session, holdWorker(), "run_wait", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !listened() {
+		t.Fatal("a waiting agent was not found")
+	}
+	// The observer passes the server's session ends: a wait left by a session
+	// that ended does not pause the run.
+	ended := stateport.WithSessionEnds(t.Context(), holdSessionEnd(f.c.Now()))
+	if ok, err := f.s.HoldListened(ended, runID); err != nil || ok {
+		t.Fatal("a wait of an ended session counts as listening", ok, err)
+	}
+	if _, err = f.s.ReadTask(t.Context(), holdWorker(), task.TaskID, true); err != nil {
+		t.Fatal(err)
+	}
+	if listened() {
+		t.Fatal("an ended wait still counts as listening")
+	}
+}
+
+func TestHoldListenerMatchesOpeningDelivery(t *testing.T) {
+	for _, tc := range []struct {
+		kind       model.EventKind
+		otherOwner bool
+		want       bool
+	}{
+		{model.EventRunHeld, false, true},
+		{model.EventRunHoldEnded, false, false},
+		{model.EventRunFinished, false, false},
+		{model.EventRunHeld, true, false},
+	} {
+		f, _, h := observationHoldFixture(t)
+		c := holdWorker()
+		if tc.otherOwner {
+			c.Actor = admin()
+		}
+		args := apicontract.EventsWaitArgs{Kinds: []string{string(tc.kind)}, Own: tc.otherOwner}
+		if !tc.otherOwner {
+			args.RunIDs = []string{runID}
+		}
+		raw, err := json.Marshal(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		task, err := f.s.CreateTask(t.Context(), c, "events_wait", raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := f.s.HoldListened(t.Context(), runID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = f.s.Held(t.Context(), h.Notice()); err != nil {
+			t.Fatal(err)
+		}
+		result, err := f.s.ReadTask(t.Context(), c, task.TaskID, false)
+		if err != nil || got != tc.want || (result.Status == "completed") != tc.want {
+			t.Errorf("wait %s, other owner %t: listener %t, task %s, want delivery %t: %v", tc.kind, tc.otherOwner, got, result.Status, tc.want, err)
+		}
+	}
+}
+
+type claimAuthorityCase struct {
+	name, owner                string
+	defaultAssist, admin, want bool
+}
+
+func TestHoldListenerRequiresClaimAuthority(t *testing.T) {
+	for _, tc := range []claimAuthorityCase{
+		{"default pusher", "worker", true, false, true},
+		{"default administrator", "other-pusher", true, true, true},
+		{"default observer", "other-pusher", true, false, false},
+		{"explicit opt-in observer", "other-pusher", false, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkHoldListenerClaimAuthority(t, tc) })
+	}
+}
+
+func checkHoldListenerClaimAuthority(t *testing.T, tc claimAuthorityCase) {
+	t.Helper()
+	f, db, h := observationHoldFixture(t)
+	f.c.Runs = watchOriginRuns{RunStore: db, owner: tc.owner, defaultAssist: tc.defaultAssist}
+	f.restart(t)
+	c := holdWorker()
+	if tc.admin {
+		c.Actor = admin()
+	}
+	raw, err := json.Marshal(apicontract.EventsWaitArgs{Kinds: []string{string(model.EventRunHeld)}, RunIDs: []string{runID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := f.s.CreateTask(t.Context(), c, "events_wait", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.s.HoldListened(t.Context(), runID)
+	if err != nil || got != tc.want {
+		t.Errorf("pause listener = %t, want %t: %v", got, tc.want, err)
+	}
+	if err = f.s.Held(t.Context(), h.Notice()); err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.s.ReadTask(t.Context(), c, task.TaskID, false)
+	if err != nil || result.Status != "completed" {
+		t.Fatal("authorized observation lost its event", result, err)
+	}
+	checkLiveHoldListenerAuthority(t, f, c, tc.want)
+}
+
+func checkLiveHoldListenerAuthority(t *testing.T, f *fixture, c apicontract.Caller, want bool) {
+	t.Helper()
+	db := f.c.Events
+	read, proceed := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	f.c.Events = eventHook{EventStore: db, read: func(ctx context.Context, q stateport.EventFilter) (model.EventPage, error) {
+		once.Do(func() { close(read) })
+		select {
+		case <-ctx.Done():
+			return model.EventPage{}, ctx.Err()
+		case <-proceed:
+			return db.Events(ctx, q)
+		}
+	}}
+	f.restart(t)
+	args := apicontract.EventsWaitArgs{AfterID: new(int64), Kinds: []string{string(model.EventRunHeld)}, RunIDs: []string{runID}}
+	call, err := f.s.PrepareEventsWait(t.Context(), c, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	finished := make(chan liveEventReply, 1)
+	go func() {
+		result, err := call(ctx)
+		finished <- liveEventReply{result, err}
+	}()
+	select {
+	case <-read:
+	case result := <-finished:
+		t.Fatal("live wait returned before registering", result)
+	}
+	got, err := f.s.HoldListened(t.Context(), runID)
+	if err != nil || got != want {
+		t.Errorf("live pause listener = %t, want %t: %v", got, want, err)
+	}
+	close(proceed)
+	if got := <-finished; got.err != nil || len(got.result.Events) != 1 {
+		t.Fatal("live observer lost its event", got)
+	}
+}
+
+type watchOriginRuns struct {
+	service.RunStore
+	owner         string
+	defaultAssist bool
+}
+
+func (s watchOriginRuns) Run(ctx context.Context, id string) (stateport.Run, error) {
+	r, err := s.RunStore.Run(ctx, id)
+	r.Origin.Actor, r.Origin.AssistDefault = s.owner, s.defaultAssist
+	return r, err
 }

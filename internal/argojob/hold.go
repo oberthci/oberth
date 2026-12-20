@@ -259,7 +259,11 @@ func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h mo
 	if err := e.verifyHold(ctx, b, h); err != nil {
 		return err
 	}
-	result, err := e.relayHold(ctx, h, ExecRequest{Command: holdOperation(h, "release", "abandon")}, DefaultExecOutput)
+	return e.releaseHold(ctx, h, "abandon")
+}
+
+func (e *Executor) releaseHold(ctx context.Context, h model.LiveHold, operation string) error {
+	result, err := e.relayHold(ctx, h, ExecRequest{Command: holdOperation(h, "release", operation)}, DefaultExecOutput)
 	if err != nil {
 		return err
 	}
@@ -286,10 +290,16 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, graph holdDisco
 	return ready && !pending, err
 }
 
+// holdGraphNeeded says an offloaded node graph must be read: a hold is live,
+// terminal evidence is unchecked, or a hold pause waits for its nodes to end.
+func holdGraphNeeded(t *tracking, w *wf.Workflow, pods []*core.Pod) bool {
+	return w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending || w.Annotations[holdPauseAnnotation] != "" || pendingHoldPause(t))
+}
+
 func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, graph holdDiscoveryGraph, pods []*core.Pod) (bool, error) {
 	w := graph.workflow
 	// Hold discovery must not make terminal evidence depend on a node reader.
-	if w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending) {
+	if holdGraphNeeded(t, w, pods) {
 		if err := e.hydrateHoldNodes(ctx, w); err != nil {
 			if e.config.Now().Before(t.holdReportRetryAt) {
 				return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
@@ -304,8 +314,16 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, graph ho
 	if err != nil {
 		return e.holdReportRetry(t, err), err
 	}
+	// Fence an attended hold before it becomes actionable in reads or wakes
+	// a waiter. Receipt backoff does not postpone the execution decision.
+	receiptPending := e.observeHoldBatch(ctx, t, holds)
+	if pauseErr := e.steerHoldPause(ctx, t, w, heldPass{holds: holds, pods: pods, receiptPending: receiptPending}); pauseErr != nil {
+		e.config.Logger.Warn("hold pause not changed", "run", t.binding.RunID, "workflow", w.Name, "error", pauseErr)
+		e.queue.AddAfter(w.Name, time.Second)
+		return false, nil
+	}
+	e.publishHolds(holds)
 	if e.config.Now().Before(t.holdReportRetryAt) {
-		e.rememberHolds(ctx, t, holds)
 		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
 	}
 	if err := e.reportUpstreamCycles(ctx, t, w, holds); err != nil {
@@ -321,20 +339,40 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, graph ho
 	}
 	return e.holdReportRetry(t, err), err
 }
+func (e *Executor) observeHoldBatch(ctx context.Context, t *tracking, holds []model.LiveHold) []string {
+	var receiptPending []string
+	for i, h := range holds {
+		if h.AvailabilityUnknown {
+			continue
+		}
+		if h.State == "held" && e.observeHoldAvailability(ctx, t, &h) {
+			receiptPending = append(receiptPending, h.NodeID)
+		}
+		// Freeze the journal deadline before listener and Workflow writes.
+		h.HoldDeadline = h.OpenBy
+		if h.HoldDeadline.IsZero() {
+			h.HoldDeadline = e.config.Now().UTC().Add(time.Duration(max(0, h.RemainingMS)) * time.Millisecond)
+		}
+		e.timingHold(ctx, t, h)
+		holds[i] = h
+	}
+	return receiptPending
+}
+
 func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) error {
 	var result error
 	for _, h := range holds {
 		if h.AvailabilityUnknown {
 			continue
 		}
-		h = e.observeLiveHold(ctx, t, h)
-		h.HoldDeadline = e.config.Now().UTC().Add(time.Duration(max(0, h.RemainingMS)) * time.Millisecond)
 		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
 			result = errors.Join(result, err)
 			continue
 		}
 		key := h.Step + "/" + h.NodeID + "/" + h.PodUID + "/" + strconv.FormatInt(h.Generation, 10)
-		if h.State != "held" || t.holds[key] {
+		// Opening the journal entry wakes a waiter. Wait for eligibility so
+		// the observer can fence the Workflow before offering the hold.
+		if h.State != "held" || h.ResumePending() || t.holds[key] {
 			continue
 		}
 		if err := e.config.Reporter.Held(ctx, h.Notice()); err == nil {

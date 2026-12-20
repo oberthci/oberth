@@ -78,7 +78,7 @@ func (r holdRuntime) podTime(name string) (time.Time, error) {
 	return time.Parse(time.RFC3339Nano, string(raw))
 }
 
-// Sibling waits preserve the idle budget, bounded by four hours from the
+// Server waits preserve the idle budget, bounded by four hours from the
 // original failure across all generations. Native deadlines still apply.
 func (o *holdOwner) waitLocked(paused bool) {
 	if paused == !o.pausedAt.IsZero() {
@@ -132,7 +132,7 @@ func (o *holdOwner) resumeExpiryTimer(timer <-chan time.Time) <-chan time.Time {
 
 // The first explicit pickup replaces notice time with the full assist budget.
 // A patch-only resume applies before it captures, so its apply counts too.
-// A paused sibling wait preserves that budget; the original absolute cap stays.
+// A server wait preserves that budget; the original absolute cap stays.
 func (o *holdOwner) pickupLocked(r holdRequest, f holdFrame) holdFrame {
 	switch r.Op {
 	case "pickup", "exec", "rerun", "preview", "capture", "apply":

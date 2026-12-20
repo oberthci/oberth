@@ -70,6 +70,8 @@ func PlanResume(ctx context.Context, in ResumeInput) (ResumePlan, error) {
 	if err := sameLiveSpec(in.Sealed.Workflow, w); err != nil {
 		return ResumePlan{}, err
 	}
+	restoreCleanupTarget(in.Sealed.Workflow, w)
+	resetRetiredLockWaiters(w)
 	retried, names, err := formulateRetry(ctx, w, "")
 	if err != nil {
 		return ResumePlan{}, err
@@ -106,8 +108,8 @@ func resumeFinishing(detail string) error {
 	return &holdRecoveryError{e, holdRetry}
 }
 
-// resumeWindow is P3 on the live objects: a failed, unstopped, unoffloaded
-// Workflow whose record finalizer was released, whose Pods all ended, and
+// resumeWindow is P3 on the live objects: a failed, unoffloaded Workflow,
+// unstopped or stopped only because its hold ended without a fix, whose record finalizer was released, whose Pods all ended, and
 // with at least ResumeMargin of native TTL left.
 func resumeWindow(w *wf.Workflow, pods []*core.Pod, now time.Time) error {
 	if err := resumableWorkflow(w); err != nil {
@@ -133,7 +135,7 @@ func resumableWorkflow(w *wf.Workflow) error {
 		return resumeRefusal(ReasonResumeStart, "Workflow is being deleted")
 	case w.Status.Phase != wf.WorkflowFailed && w.Status.Phase != wf.WorkflowError:
 		return resumeRefusal(ReasonResumeStart, "Workflow phase "+string(w.Status.Phase))
-	case w.Spec.Shutdown != "":
+	case w.Spec.Shutdown != "" && heldRunEnd(w) == "":
 		return resumeRefusal(ReasonResumeStart, "Workflow was stopped")
 	case w.Status.OffloadNodeStatusVersion != "":
 		return resumeRefusal(ReasonResumeStart, "Workflow nodes are offloaded")
@@ -288,6 +290,12 @@ func relabel(w *wf.Workflow, runID, commit string) {
 	// Attempts and assistance cycles belong to the predecessor run. Its durable
 	// receipts retain that history; the successor starts its own cycle namespace.
 	delete(w.Annotations, upstreamAttemptsAnnotation)
+	// So are the hold pause, its go-on marks and how it ended; the resume write
+	// removes the live stop.
+	delete(w.Annotations, holdPauseAnnotation)
+	delete(w.Annotations, holdEndAnnotation)
+	delete(w.Annotations, holdCleanupAnnotation)
+	delete(w.Annotations, holdGoOnAnnotation)
 	w.Labels[nativebinding.RunLabel] = runID
 	w.Labels[nativebinding.CommitLabel] = commit
 	w.Annotations[nativebinding.RunIDAnnotation] = runID

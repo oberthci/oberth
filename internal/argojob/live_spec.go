@@ -18,6 +18,7 @@ func sameLiveSpec(sealed, live *wf.Workflow) error {
 	if sealed == nil {
 		return resumeRefusal(ReasonResumeChanged, "sealed Workflow is missing")
 	}
+	live = withoutHoldPause(sealed, live)
 	expected := sealed.DeepCopy()
 	prepareCollection(expected)
 	want, err := json.Marshal(expected.Spec)

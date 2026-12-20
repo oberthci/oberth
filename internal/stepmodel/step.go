@@ -8,6 +8,14 @@ type StepStatus string
 // ReasonHeld names a verified live hold in every public run and step projection.
 const ReasonHeld = "held for a fix"
 
+// The reasons of a run its held step ended (#2618), in the hold end's words.
+const (
+	ReasonHoldReleased  = "hold released"
+	ReasonHoldExpired   = "hold expired"
+	ReasonResumedFailed = "resumed step failed"
+	ReasonHoldUnfixed   = "hold ended without a fix"
+)
+
 type StepAttempt struct {
 	NodeID  string     `json:"node_id"`
 	PodName string     `json:"pod_name"`

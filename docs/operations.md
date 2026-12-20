@@ -53,7 +53,9 @@ Held logs end without `--follow`. Notice: 300s (assist.notice_ttl_seconds). Clai
 resume or pusher log grants 1800s TTL. Exec stdin: 65536 bytes/60s max. Older helpers refuse before
 recording inspection. Exec needn't wait for siblings. Read-only source: write a sibling file and mv.
 `oberth run hold release <run> --step <step> --category outside-container`. Holds use Pod/run
-capacity for TTL. H=min(notice+assist, 4h). Pod budget N+H, command N. Init/source delivery may last
+capacity for TTL. With a listener, a fixable hold pauses new steps. Running steps finish. A pass or
+`go-on` release continues. Other releases, expiry or final failure end the paused run.
+H=min(notice+assist, 4h). Pod budget N+H, command N. Init/source delivery may last
 N+H but cannot start the user command late. Timeout holds: patch-only (no exec); explicit resume
 resets N. Workflow deadlines/cancellation win. Fix live in the held step; resume to learn whether
 the fix works; then commit the fix and push unassisted. At the last hold before final resume, save

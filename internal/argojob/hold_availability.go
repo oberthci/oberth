@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -21,7 +22,7 @@ func holdAvailability(h *model.LiveHold, err error) {
 	}
 }
 
-// Sibling activity pauses idle TTL without blocking an explicit held-cell action.
+// Running siblings do not prevent an explicit held-cell action.
 func holdReadiness(err error) error {
 	if holdWaiting(err) {
 		return nil
@@ -29,13 +30,15 @@ func holdReadiness(err error) error {
 	return err
 }
 
-func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *model.LiveHold) {
+func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *model.LiveHold) bool {
 	offers := &t.rerunOffers
 	if e.config.PatchStore == nil {
 		offers = nil // resumeFromStep refuses every step without a checkpoint store.
 	}
 	h.RerunFrom = nil
-	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: t.binding, hold: h, observed: true, offers: offers, secretPush: offerSecretStep})
+	w, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: t.binding, hold: h, observed: true, offers: offers, secretPush: offerSecretStep})
+	// An unavailable read neither confirms a refusal nor spends the opening.
+	h.AvailabilityUnknown = err != nil && !holdRefusal(err)
 	holdAvailability(h, err)
 	key := h.NodeID + "/" + h.PodUID + "/" + strconv.FormatInt(h.Generation, 10)
 	if t.holdReasons == nil {
@@ -45,16 +48,14 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 		e.config.Logger.Info("hold availability", "run", h.RunID, "workflow", t.binding.Workflow.Name, "node", h.NodeID, "pod", h.PodName, "generation", h.Generation, "step", h.Step, "reason", h.Reason, "detail", h.Detail, "remedy", h.Remedy)
 		t.holdReasons[key] = h.Reason
 	}
-	e.updateHoldClock(ctx, h, err)
-}
-
-// Listing is read-only. Only the native observer controls the helper clock.
-func (e *Executor) updateHoldClock(ctx context.Context, h *model.LiveHold, err error) {
-	paused := holdWaiting(err)
-	if paused == h.TTLPaused {
-		return
+	var recovery *holdRecoveryError
+	paused := errors.As(err, &recovery) && recovery.recovery == holdRetry
+	// Listing is read-only. An unavailable read leaves the helper clock alone.
+	if !h.AvailabilityUnknown && paused != h.TTLPaused {
+		e.setHoldWait(ctx, h, paused)
 	}
-	e.setHoldWait(ctx, h, paused)
+	// A Workflow is returned only after attempt, policy and deadline checks.
+	return w != nil && paused
 }
 
 func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bool) {
@@ -64,11 +65,11 @@ func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bo
 	if paused {
 		op = "pause"
 	}
-	command := holdOperation(*h, op, "siblings")
+	command := holdOperation(*h, op, "readiness")
 	output := &boundedOutput{limit: 4096}
 	waitErr := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: &boundedOutput{limit: 4096}, Err: output})
 	frame, _, ok := holdReply(output.body.Bytes())
-	if waitErr != nil || !ok || frame.Type != "held" || frame.Generation != h.Generation || frame.OperationID != "siblings" {
+	if waitErr != nil || !ok || frame.Type != "held" || frame.Generation != h.Generation || frame.OperationID != "readiness" {
 		e.config.Logger.Warn("hold clock update failed", "run", h.RunID, "node", h.NodeID, "pod", h.PodName, "error", waitErr, "valid_reply", ok)
 		return
 	}

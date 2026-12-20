@@ -18,6 +18,7 @@ const holdResultPath = holdState + "/result.json"
 // A native output preserves the final receipt after the helper socket closes,
 // without replacing the authored command's termination message or outputs.
 type holdTerminalResult struct {
+	GoOn         bool                `json:"go_on,omitempty"`
 	OriginalExit int                 `json:"original_exit,omitempty"`
 	CPU          *stepmodel.CPUUsage `json:"cpu,omitempty"`
 	PodUID       string              `json:"pod_uid"`
@@ -43,7 +44,7 @@ func (o *holdOwner) saveResult() {
 }
 
 func (o *holdOwner) terminalResultLocked() holdTerminalResult {
-	result := holdTerminalResult{OriginalExit: o.originalExit, PodUID: o.config.uid, Generation: o.generation, Outcome: o.outcome, Reason: o.endReason, CPU: o.runtime.cpu}
+	result := holdTerminalResult{GoOn: o.goOn, OriginalExit: o.originalExit, PodUID: o.config.uid, Generation: o.generation, Outcome: o.outcome, Reason: o.endReason, CPU: o.runtime.cpu}
 	if receipt, ok := o.results[o.generation]; ok {
 		result.Result = &receipt
 		if receipt.Outcome == "passed" {

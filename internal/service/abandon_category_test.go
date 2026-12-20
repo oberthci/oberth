@@ -46,7 +46,7 @@ func TestAbandonReasonBounded(t *testing.T) {
 }
 
 func TestAbandonCategoriesAuditedAndCounted(t *testing.T) {
-	for _, category := range []string{"outside-container", "logs", "refused", "deadline", "guidance", "infra", "other"} {
+	for _, category := range []string{"outside-container", "logs", "refused", "deadline", "guidance", "infra", "other", "go-on"} {
 		t.Run(category, func(t *testing.T) {
 			f := heldFixture(t)
 			r, err := f.store.Run(t.Context(), runID)

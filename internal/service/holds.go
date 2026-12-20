@@ -327,7 +327,7 @@ func (s *Service) PrepareRunHoldRelease(ctx context.Context, c apicontract.Calle
 		return nil, err
 	}
 	switch q.Category {
-	case "outside-container", "needs-design", "logs", "refused", "deadline", "guidance", "infra", "other":
+	case "outside-container", "needs-design", "logs", "refused", "deadline", "guidance", "infra", "other", "go-on":
 	default:
 		return nil, bad("category")
 	}
@@ -342,7 +342,11 @@ func (s *Service) PrepareRunHoldRelease(ctx context.Context, c apicontract.Calle
 		if err != nil {
 			return apicontract.Receipt{}, err
 		}
-		err = s.c.Holds.Abandon(ctx, lease.run, lease.hold)
+		if r.category == "go-on" {
+			err = s.c.Holds.GoOn(ctx, lease.run, lease.hold)
+		} else {
+			err = s.c.Holds.Abandon(ctx, lease.run, lease.hold)
+		}
 		if err == nil {
 			err = s.acknowledgeHoldRelease(ctx, r, lease)
 		}

@@ -52,9 +52,9 @@ type RunCancelArgs struct {
 }
 
 type RunHoldReleaseArgs struct {
-	Category string `json:"category,omitempty" desc:"outside-container needs-design logs refused deadline guidance infra other" required:"true" sensitive:"false" position:"0"`
+	Category string `json:"category,omitempty" desc:"outside-container needs-design logs refused deadline guidance infra other go-on" required:"true" sensitive:"false" position:"0"`
 	ID       string `json:"id,omitempty" desc:"ID or 8+ hex prefix" required:"true" sensitive:"false" position:"1"`
-	Step     string `json:"step,omitempty" desc:"Step name or unambiguous native ID." sensitive:"false" position:"0"`
+	Step     string `json:"step,omitempty" desc:"Step or unique native ID" sensitive:"false" position:"0"`
 	Reason   string `json:"reason,omitempty" desc:"Max 40 chars; other needs it" sensitive:"false" position:"0"`
 }
 

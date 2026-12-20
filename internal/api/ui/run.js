@@ -42,7 +42,7 @@ function runHeader(run, actions) {
   catch { showError({reason: "Copy was refused.", remedy: "Select and copy the branch name."}); }
  }}, "Copy");
  return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repos: run.repo})}, run.repo.split("/").at(-1))),
-  branch, copyBranch, (runHeld(run) ? h("span", {class: "state held", title: "held for a fix"}, "held for a fix") : state(run.status, run.display_reason)), actions),
+  branch, copyBranch, (runHeld(run) ? h("span", {class: "state held", title: "With a waiting agent, a fixable hold pauses new steps. Running steps finish. A passing fix continues the run. Expiry or a final failure ends it."}, "held for a fix") : state(run.status, run.display_reason)), actions),
   runFacts(run),
   runNotice(run),
   summaryLine(runNextLine(run), "run-next")].filter(Boolean);
@@ -52,6 +52,7 @@ function runNotice(run) {
  const detail = (run.detail || "").split("\n");
  // A cancellation names who stopped the run, also when it killed a step. The detail keeps a name too long for the reason.
  if (run.status === "cancelled") return summaryLine(run.display_reason !== "run cancelled" && run.display_reason || detail.find(line => line.startsWith("Cancelled by ")) || run.display_reason, "run-notice");
+ if (run.status === "failed" && ["hold released", "hold expired", "resumed step failed", "hold ended without a fix"].includes(run.display_reason)) return summaryLine(run.display_reason, "run-notice");
  const failedStep = run.failed > 0 || run.held || run.failure?.failed_step || run.failure?.failed_step_name || run.steps?.some(step => step.status === "failed" || step.status === "held");
  return run.status === "failed" && !failedStep ? summaryLine(run.display_reason || detail.find(line => line && line !== "Failure evidence:"), "run-notice") : null;
 }
@@ -100,9 +101,9 @@ function stepHeader(step, view = {}) {
   }
   if (hold) {
    release = action("Release", input => call("run_hold_release", {id: view.run.id, reason: "web UI", step: hold.step, ...input}, view.controller.signal), view, {input: () => {
-   const category = prompt(copy.abandon[0]);
+   const category = prompt(copy.abandon.join("\n"));
    if (!category) return null;
-   const reason = category === "other" ? prompt(copy.abandon[1]) : "web UI";
+   const reason = category === "other" ? prompt(copy.abandonReason[0]) : "web UI";
    return reason === null ? null : {category, reason};
   }});
    release.classList.add("hold-release"); tools.append(release);

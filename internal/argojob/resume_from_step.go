@@ -28,7 +28,7 @@ func planFromStep(ctx context.Context, w *wf.Workflow, in fromStepInput) (*wf.Wo
 	if err := checkFromPlan(in.plan, in.from); err != nil {
 		return nil, nil, err
 	}
-	if w.Spec.Suspend != nil && *w.Spec.Suspend {
+	if w.Spec.Suspend != nil && *w.Spec.Suspend && !pausedOnlyByHold(w) {
 		return nil, nil, resumeRefusal("upstream retry unavailable", "Workflow is suspended")
 	}
 	id, err := fromStepNode(w, in)

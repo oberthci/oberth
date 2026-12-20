@@ -391,3 +391,6 @@ go:internal/store:TestObservationInsertWorkAt1024RetainedTasks # #2552 schema 30
 go:internal/store:TestObservationSessionActiveBudgetShared # #2552 removes the Task session reference; active budgets stay per identity.
 go:internal/store:TestObservationSessionRetentionAdmissionRace # #2552 removes the Task session reference; retention admission races stay covered per identity.
 go:internal/store:TestObservationSessionRetentionSharedByIdentity # #2552 removes the Task session reference; retention stays per identity.
+go:internal/argojob:TestDefaultHoldObserverPausesOnlyForSiblingWait # #2618 replaces the sibling pause policy. Covered by TestDefaultHoldObserverPausesOnlyForServerWait.
+go:internal/argojob:TestDefaultHoldObserverEndsPauseAfterSiblingFinishes # #2618 replaces the sibling pause policy. Covered by TestDefaultHoldObserverEndsPauseAfterReceiptSettles.
+go:internal/argojob:TestDefaultHoldPausesForSiblingRerunBeforeReadinessUpdate # #2618 replaces the sibling pause policy. Covered by TestDefaultHoldClockRunsDuringSiblingRerun.
