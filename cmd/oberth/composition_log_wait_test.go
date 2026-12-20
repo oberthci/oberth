@@ -69,7 +69,7 @@ func watchLogReads(t *testing.T, app *application, open bool, finish func()) *in
 	reads := new(int)
 	app.config.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
 		response, err := original.RoundTrip(r)
-		if err != nil {
+		if err != nil || r.URL.Path == apicontract.CommandLeaseEndPath {
 			return response, err
 		}
 		data, err := io.ReadAll(response.Body)
