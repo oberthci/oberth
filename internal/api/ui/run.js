@@ -177,7 +177,7 @@ function holdTimelineEvents(start, hold, ends, now, finished) {
 function holdTimelineRow({at, text, kind = ""}) {
  const mark = kind === "now" ? "running" : ["held", "running"].includes(kind) ? kind : "";
  return h("li", {class: "hold-event " + kind, "aria-current": kind === "now" ? "time" : null},
-  h("span", {class: "hold-time"}, holdClockTime(at, kind.includes("planned"))),
+  h("span", {class: "hold-time", title: String(new Date(at))}, holdClockTime(at, kind.includes("planned"))),
   h("span", {class: "mark " + mark, "aria-hidden": "true"}),
   h("span", {class: "hold-event-text", title: text}, text));
 }
@@ -304,7 +304,7 @@ function stepHeader(step, view = {}) {
    timeline, [reason, assist, diagnosis, ...detail].filter(text => text &&
     !(timeline && ["hold released", "hold expired", "resumed step failed", "hold ended without a fix"].includes(text)))
     .map(text => h("p", {}, text)),
-   remedy ? h("p", {class: "step-next", title: timeline ? remedy : null}, remedy) : null,
+   remedy ? h("p", {class: "step-next"}, remedy) : null,
    stepRefusal ? h("p", {class: "step-next"}, stepRefusal) : null,
    h("div", {class: "step-actions"},
     release && globalThis.matchMedia?.("(max-width: 699px)")?.matches ? release : null,

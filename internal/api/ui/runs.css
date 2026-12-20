@@ -191,7 +191,7 @@ body:has(main > .run-workspace) { --page-width: 1240px; }
 .hold-event.now { font-weight: 700; }
 .hold-event.now .mark { color: var(--accent); }
 .hold-event.now .hold-time { color: var(--fg); }
-.hold-event-text, .with-hold-timeline .step-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hold-event-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hold-fold summary { position: relative; padding-inline-start: calc(8ch + 25px); min-height: 23px; cursor: pointer; color: var(--accent); white-space: nowrap; list-style: none; }
 .hold-fold summary::after { content: "\2026"; position: absolute; inset-inline-start: calc(8ch + 8px); background: var(--panel2); }
 .hold-fold summary::-webkit-details-marker { display: none; }

@@ -91,10 +91,13 @@ export async function noticeHold(firstShot = false) {
      timeFits:row.querySelector('.hold-time').scrollWidth<=row.querySelector('.hold-time').clientWidth,
      label:read(row.querySelector('.hold-event-text')),now:row.getAttribute('aria-current')==='time'})),
      remedy:document.querySelector('.with-hold-timeline .step-next')?.textContent,
+     remedyCut:[...document.querySelectorAll('.with-hold-timeline .step-next')].some(node=>node.scrollWidth>node.clientWidth),
+     days:rows.every(row=>row.querySelector('.hold-time').title.includes('2026')),
      status:document.querySelector('.hold-duration-facts')?.innerText,
      heldTimeVisible:document.querySelector('.hold-duration-facts')?.checkVisibility(),
      overflow:document.documentElement.scrollWidth>innerWidth};
    })()`);
+   check(!facts.remedyCut&&facts.days,'the go-on sentence must be whole and every time must tell its day '+JSON.stringify({scenario,width,facts}));
    const rows = facts.rows, nowIndex = rows.findIndex(row=>row.now), last = rows.at(-1);
    check(!facts.overflow&&rows.length<=8&&rows.every(row=>row.timeFits&&row.label.one&&row.label.ellipsis&&
     row.label.text===row.label.title),'timeline rows must fit '+JSON.stringify({scenario,palette,width,facts}));
