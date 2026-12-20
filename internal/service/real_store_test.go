@@ -9,7 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
-	"github.com/oberthci/oberth/internal/store/storetest"
+	"github.com/oberthci/oberth/internal/storetest"
 	"github.com/oberthci/oberth/internal/testdb"
 )
 
@@ -55,12 +55,12 @@ func landedStore(t *testing.T, f *fixture) *store.Store {
 
 func landedStoreWithPath(t *testing.T, f *fixture) (*store.Store, string) {
 	t.Helper()
-	path := landedBaseline.Path(t)
+	path := landedBaseline(t)
 	return openLandedStore(t, f, path), path
 }
 
 //nolint:gochecknoglobals // Only the closed database image is shared.
-var landedBaseline = storetest.New(func(t *testing.T, path string) {
+var landedBaseline = storetest.NewBaseline(func(t *testing.T, path string) {
 	state, err := store.Create(t.Context(), path, testdb.Options(at))
 	if err != nil {
 		t.Fatal(err)
@@ -75,9 +75,9 @@ var landedRepositoryBaseline = seedLandedBaseline(landedBaseline, func(t *testin
 	landedRepository(t, state)
 })
 
-func seedLandedBaseline(base *storetest.Baseline, seed func(*testing.T, *store.Store)) *storetest.Baseline {
-	return storetest.New(func(t *testing.T, path string) {
-		if err := os.Rename(base.Path(t), path); err != nil {
+func seedLandedBaseline(base func(*testing.T) string, seed func(*testing.T, *store.Store)) func(*testing.T) string {
+	return storetest.NewBaseline(func(t *testing.T, path string) {
+		if err := os.Rename(base(t), path); err != nil {
 			t.Fatal(err)
 		}
 		state, err := store.Open(t.Context(), path, testdb.Options(at))
