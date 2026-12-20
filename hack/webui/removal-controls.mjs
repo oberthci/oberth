@@ -81,6 +81,7 @@ export async function runUnitControls(lane,controls) {
   const path=resolve(root,control.name),file=path+'/internal/api/ui/'+control.file,unit=path+'/hack/webui/'+control.test+'-unit.mjs';
   await mkdir(path+'/hack/webui',{recursive:true});await mkdir(path+'/internal/api',{recursive:true});
   await cp(uiRoot,path+'/internal/api/ui',{recursive:true});await cp(new URL('./'+control.test+'-unit.mjs',import.meta.url),unit);
+  await cp(new URL('../test-support/',import.meta.url),path+'/hack/test-support',{recursive:true});
   const source=await readFile(new URL(control.file,uiRoot),'utf8');
   await writeFile(file,applyTarget(source,control,control.name));
   const run=nodeTest(unit);await writeFile(path+'/failure.log',run.output);
