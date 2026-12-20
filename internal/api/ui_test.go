@@ -139,7 +139,7 @@ func TestUICallsDeclaredOperations(t *testing.T) {
 	routes := map[string]bool{"/api/runs": true, "/api/repos": true, "/api/issues": true, "/api/status": true, "/api/events/wait": true}
 	for _, match := range regexp.MustCompile(`"(/api/[^"?]*)`).FindAllStringSubmatch(js, -1) {
 		path := strings.TrimSuffix(match[1], "/")
-		if !routes[path] && path != "/api/runs/counts" {
+		if !routes[path] && path != "/api/runs/counts" && path != "/api/issues/update" {
 			t.Fatal("undeclared HTTP route", path)
 		}
 	}
@@ -169,7 +169,7 @@ func jsonFields(typ reflect.Type, fields map[string]bool) {
 func TestUIFieldsAreContractFields(t *testing.T) {
 	_, js, _ := uiSources(t)
 	fields := map[string]bool{}
-	for _, value := range []any{apicontract.IssueListArgs{}, apicontract.RunHoldStats{}, stepmodel.RunSummary{}, apicontract.RunPage{}, apicontract.RepoPage{}, apicontract.LogResult{}, logcontract.Meta{}, apicontract.IssuePage{}, model.Issue{}, apicontract.SystemStatus{}, apicontract.RunCounts{}, apicontract.HoldPage{}, apicontract.EventResult{}, apicontract.Receipt{}, apicontract.RunLogsArgs{}, apicontract.EventsWaitArgs{}} {
+	for _, value := range []any{apicontract.IssueListArgs{}, apicontract.IssueUpdateArgs{}, apicontract.RunHoldStats{}, stepmodel.RunSummary{}, apicontract.RunPage{}, apicontract.RepoPage{}, apicontract.LogResult{}, logcontract.Meta{}, apicontract.IssuePage{}, model.Issue{}, apicontract.SystemStatus{}, apicontract.RunCounts{}, apicontract.HoldPage{}, apicontract.EventResult{}, apicontract.Receipt{}, apicontract.RunLogsArgs{}, apicontract.EventsWaitArgs{}} {
 		jsonFields(reflect.TypeOf(value), fields)
 	}
 	for _, match := range regexp.MustCompile(`\.([a-z]+_[a-z_]+)\b`).FindAllStringSubmatch(js, -1) {

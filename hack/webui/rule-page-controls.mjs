@@ -21,7 +21,7 @@ export const controls=[
   assert.ok(!ruleFailures(await read()).some(f=>f.rule==='G4'&&f.text==='before hold: failed before starting'));
  }},
  {name:'G5 counts hidden online Agent duplicates and reads holder Activity',inject:'dom',run:async()=>{
-  await client.loaded('/issues?view=all','.issues');await client.evaluate('screen.reading');
+  await client.loaded('/issues?q=is:open','.issues');await client.evaluate('screen.reading');
   assert.ok(!ruleFailures(await read()).some(f=>f.kind==='duplicate-agents'));
   await client.evaluate(`const duplicate=document.querySelector('a[href*="agents=online"]').cloneNode(true);duplicate.hidden=true;main.append(duplicate)`);
   assert.ok(ruleFailures(await read()).some(f=>f.rule==='G5'&&f.kind==='duplicate-agents'));

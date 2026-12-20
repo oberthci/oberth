@@ -73,7 +73,7 @@ async function get(path, signal) {
  const page = await (await exchange(path, {signal})).json();
  if (!signal?.aborted && path.startsWith("/api/repos?")) {
   const query = new URLSearchParams(path.split("?")[1]);
-  if (query.has("names_only") && !query.has("repo")) discoverUpstreams(page);
+  if (!query.has("repo") && (query.has("names_only") || query.has("recent_runs"))) discoverUpstreams(page);
  }
  return page;
 }

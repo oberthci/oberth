@@ -19,7 +19,7 @@ export async function upstreamMenuProtection(client) {
  const scope = mark => client.requests.slice(mark).filter(request => request.path === '/api/issues' &&
   new URL(request.url).searchParams.has('view')).map(request => new URL(request.url).searchParams.get('upstreams'));
 
- step('None keeps only global issues and Escape restores picker focus');
+ step('None hides every issue and Escape restores picker focus');
  await client.loaded(issuesURL, rows);
  await waitForWebPage(client, 'upstream picker loaded', `${choices}.length === 3 && !screen.reading`);
  assert.ok((await issueKeys()).some(id => id % 5 !== 4), 'unfiltered example must include upstream issues');
@@ -30,19 +30,18 @@ export async function upstreamMenuProtection(client) {
  await read(`${button}.click()`);
  let mark = client.requests.length;
  await select('None');
- const global = await issueKeys();
- assert.ok(global.length > 0 && global.every(id => id % 5 === 4), 'None must leave only example installation-wide issues');
- assert.ok(scope(mark).length > 0 && scope(mark).every(value => value === ''), 'None must send an empty upstream selection');
+ assert.deepEqual(await issueKeys(), [], 'None must hide installation-wide issues');
+ assert.deepEqual(scope(mark), [''], 'None must send one empty upstream selection');
  await select('All');
 
- step('Runs with no effective upstream do not request rows');
+ step('Runs with no effective upstream request the empty selection');
  await client.loaded('/runs', '.runs-table a.row');
  await waitForWebPage(client, 'run picker loaded', `${choices}.length === 3 && !screen.reading`);
  const runScope = async start => ({
   ...await read(`({rows: document.querySelectorAll('.runs-table a.row').length,
    empty: document.querySelector('.runs-table .empty')?.textContent,
    counts: Array.from(document.querySelectorAll('.tabs .cnt'), node => node.textContent)})`),
-  requests: client.requests.slice(start).filter(request => request.path === '/api/runs').length,
+  requests: client.requests.slice(start).filter(request => request.path === '/api/runs').map(request=>new URL(request.url).searchParams.get('upstreams')),
  });
  await read(`${button}.click()`);
  mark = client.requests.length;
@@ -56,7 +55,7 @@ export async function upstreamMenuProtection(client) {
  await waitForWebPage(client, 'disjoint upstream filter settled', '!screen.filterPending && !screen.reading');
  const disjoint = await runScope(mark);
  await select('All');
- const emptyRuns = {rows: 0, empty: 'No runs match these filters.', counts: ['0','0','0','0','0'], requests: 0};
+ const emptyRuns = {rows: 0, empty: 'No runs match these filters.', counts: ['0','0','0','0','0'], requests: ['']};
  assert.deepEqual({none, disjoint}, {none: emptyRuns, disjoint: emptyRuns});
 
  step('the upstream picker works when local storage is blocked');
@@ -77,7 +76,7 @@ export async function upstreamMenuProtection(client) {
   await waitForWebPage(client, 'picker works without storage', `${choices}.length === 3 && !screen.reading`);
   await read(`${button}.click()`);
   await select('None');
-  assert.deepEqual(await issueKeys(), global, 'blocked storage prevented an in-page selection');
+  assert.deepEqual(await issueKeys(), [], 'blocked storage prevented an in-page selection');
  } finally {
   await removeScript(blocked);
  }
@@ -89,7 +88,7 @@ export async function upstreamMenuProtection(client) {
   window.upstreamReads = [];
   const issues = Array.from({length: 60}, (_, index) => {
    const upstream = index < 3 ? 'mirror' : index < 5 ? '' : 'origin';
-   return {id: 300 - index, title: 'Queue fixture ' + index, kind: 'manual', state: 'open', view: 'backlog', priority: 'medium',
+   return {id: 300 - index, title: 'Queue fixture ' + index, kind: 'manual', state: 'open', view: 'todo', priority: 'medium',
     upstream, repo: upstream ? upstream + '/team/project' : '', created_at: '2026-11-16T14:00:00Z', updated_at: '2026-11-16T14:00:00Z'};
   });
   window.fetch = async (path, options) => {
@@ -106,10 +105,12 @@ export async function upstreamMenuProtection(client) {
    const before = Number(query.get('before')), limit = Number(query.get('limit'));
    const offset = before ? selected.findIndex(issue => issue.id < before) : 0;
    const page = selected.slice(offset, offset + limit);
-   const counts = {open: selected.length, backlog: selected.length, medium: selected.length, closed: 0};
+   const counts = {views:{open:selected.length,'in-progress':0,idle:0,todo:selected.length,backlog:0,closed:0},
+    priorities:{medium:selected.length,high:0,low:0}};
    return Response.json({issues: page, counts, total: selected.length, offset,
     next_before: offset + page.length < selected.length ? page.at(-1).id : 0, next_after: offset ? page[0].id : 0,
-    ...(query.has('workspace') ? {workspace: {milestones: [], counts, unassigned: counts, total: 0}} : {})});
+    suggestions:{labels:[],agents:[],repos:[]},
+    ...(query.has('workspace') ? {milestones:[],milestones_offset:0,milestones_total:0,unassigned_count:selected.length} : {})});
   };
  }`);
  const count = () => read(`document.querySelector('.tab[aria-current=page] .cnt').textContent`);
@@ -120,7 +121,7 @@ export async function upstreamMenuProtection(client) {
   assert.ok(await read('upstreamReads.length > 0 && upstreamReads.every(value => value === null)'), 'All must omit the upstream parameter');
   await read(`${button}.click()`);
   await select('None');
-  assert.deepEqual(await issueKeys(), [297, 296]);
+  assert.deepEqual(await issueKeys(), []);
   await select('origin');
   assert.equal(await count(), '57', 'Open count escaped the selection');
   const first = await issueKeys();

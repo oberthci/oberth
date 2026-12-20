@@ -89,7 +89,7 @@
 .badge-mark { width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; flex: none; }
 .badge-mark.solid { background: currentColor; }
 .badge-mark.live { background: radial-gradient(circle,currentColor 0 1.5px,transparent 2px); }
-.t-work { color: var(--accent); background: var(--fill-working); } .t-run { color: var(--running); background: var(--fill-running); }
+.t-work { color: var(--accent); background: var(--fill-in-progress); } .t-run { color: var(--running); background: var(--fill-running); }
 .t-pass { color: var(--passed); background: var(--fill-passed); } .t-fail { color: var(--failed); background: var(--fill-failed); }
 .t-muted { color: var(--muted); background: var(--state-fill); }
 .lease { display: flex; align-items: center; justify-content: flex-end; gap: 8px; white-space: nowrap; }
@@ -104,7 +104,6 @@
 .hist-run { background: var(--history-running); } .hist-other { background: var(--history-other); }
 .list-table .empty { padding: 48px 16px; border: 0; border-bottom: 1px solid var(--inner-line); border-radius: 0; box-shadow: none; }
 .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 37px; padding: 0 12px; background: var(--panel2); font-size: 11px; color: var(--muted); }
-.list-note { padding: 6px 12px; border-top: 1px solid var(--inner-line); color: var(--muted); font-size: 12px; }
 .list-feedback { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 12px; color: var(--fg2); }
 .list-feedback p { margin: 0; }
 .list-card[aria-busy=true] .scroll { opacity: .46; transition: opacity 0s .3s; }

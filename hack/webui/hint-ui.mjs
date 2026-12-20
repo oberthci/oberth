@@ -7,9 +7,9 @@ export async function emptyIssueHeaders(client) {
  const fixture=workspaceFixture();fixture.issues=[];fixture.milestones=[];
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
  try {
-  for(const width of [1440,375])for(const palette of ['light','dark'])for(const view of ['all','working','review','blocked','idle','merged','backlog','closed']) {
+  for(const width of [1440,375])for(const palette of ['light','dark'])for(const view of ['open','in-progress','idle','backlog','closed']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/issues?view='+view,'.issues .empty');await client.evaluate(`screen.reading`);
+   await client.loaded('/issues?q=is:'+view,'.issues .empty');await client.evaluate(`screen.reading`);
    await client.evaluate(`theme(${JSON.stringify(palette)});fitTabs(main)`);
    await client.evaluate('document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))');
    const metrics=await client.evaluate(`(()=>{
@@ -28,7 +28,7 @@ export async function emptyIssueHeaders(client) {
     }
    }else check(!metrics.columns.length,'phone must retain its existing hidden headings');
    results.push({width,palette,view,...metrics});
-   if(view==='all'){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/empty-issues-${palette}-${width}.png`,Buffer.from(shot.data,'base64'));}
+   if(view==='open'){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/empty-issues-${palette}-${width}.png`,Buffer.from(shot.data,'base64'));}
   }
   await writeFile(client.artifacts+'/empty-issues.json',JSON.stringify(results,null,2)+'\n');
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}

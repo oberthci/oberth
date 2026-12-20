@@ -4,7 +4,7 @@ const upstreamToggle = document.querySelector("#upstream-toggle"), upstreamOptio
 const upstreamOf = repo => repo.split("/")[0];
 const upstreamListLimit = 32;
 const visibleRepo = repo => upstreamSelection === null || upstreamSelection.includes(upstreamOf(repo));
-const visibleIssue = issue => issue.repo ? visibleRepo(issue.repo) : !issue.upstream || issue.upstream === "global" || upstreamSelection === null || upstreamSelection.includes(issue.upstream);
+const visibleIssue = issue => upstreamSelection?.length !== 0 && (issue.repo ? visibleRepo(issue.repo) : !issue.upstream || issue.upstream === "global" || upstreamSelection === null || upstreamSelection.includes(issue.upstream));
 function readUpstreamURL() {
  const status = location.pathname === "/status";
  document.querySelector("#upstream-picker").hidden = status || !signin.hidden;

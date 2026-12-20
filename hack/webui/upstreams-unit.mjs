@@ -14,7 +14,7 @@ test('browser upstream scope narrows repositories and can leave global issues vi
   vm.runInContext('upstreamSelection='+JSON.stringify(selection),browser);
   assert.equal(browser.visibleRepo(api),visible);
   assert.equal(browser.visibleIssue({repo:api}),visible);
-  assert.equal(browser.visibleIssue({upstream:'global'}),true);
+  assert.equal(browser.visibleIssue({upstream:'global'}),selection?.length !== 0);
  }
 });
 test('header stores its preference and refreshes the mounted list without editing q',()=>{

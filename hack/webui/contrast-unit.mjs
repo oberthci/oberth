@@ -60,7 +60,7 @@ test('shared restyle palette matches the selected design',()=>{
   strip:['#f7f8fb','#262b39'],'strip-line':['#e2e5ed','#373e50'],'strip-dim':['#475066','#b4bdd2'],
   'row-hover':['#f0edfa','#2c3043'],selected:['#eae3f8','#3d3456'],'selected-mark':['#6630c4','#c6a9ff'],
   'state-fill':['#f0f2f7','#303647'],'fill-passed':['#e7f4ed','#213a32'],'fill-failed':['#fcebef','#402b38'],
-  'fill-running':['#faf1d9','#3b3528'],'fill-working':['#eee8fa','#362f4b'],'fill-merged':['#e7f1f8','#243845'],'fill-review':['#f6eafa','#3d2c43'],
+  'fill-running':['#faf1d9','#3b3528'],'fill-in-progress':['#eee8fa','#362f4b'],'fill-merged':['#e7f1f8','#243845'],
   'header-bg':['#282a36','#191a21'],'header-line':['#191a21','#44475a'],'header-current':['#44475a','#3a3450'],
   'header-panel':['#343746','#282a36'],'header-panel2':['#383b4c','#282a36'],'header-muted':['#c3c9de','#c3c9de'],
   'header-shadow':['rgb(0 0 0 / .18)','rgb(0 0 0 / .18)'],
@@ -79,7 +79,7 @@ for(const palette of ['light','dark'])test(`${palette}: text, semantic badges, s
  for(const name of ['fg','fg2','muted','accent'])check(name,'selected');
  for(const name of headerInk)check(name,'header-bg');
  for(const name of headerInk.slice(0,3))check(name,'header-panel');
- for(const [kind,name] of [['passed','passed'],['failed','failed'],['running','running'],['working','accent'],['merged','merged'],['review','review']])check(name,'fill-'+kind);
+ for(const [kind,name] of [['passed','passed'],['failed','failed'],['running','running'],['in-progress','accent'],['merged','merged']])check(name,'fill-'+kind);
  check('muted','state-fill');
  for(const name of terminalInk)check(name,'tbg');
  check('field-fg','field-bg');
@@ -110,7 +110,7 @@ test('history bars meet 3:1 in both themes and failed has a darker lightness',()
  assert.match(css,/\.hist-fail \{ background: var\(--history-failed\)/);
 });
 test('semantic badge rules share fills and borders across themes and run identity',()=>{
- const expected=[['.state:is(.passed, .closed, .online)','fill-passed'],['.state.failed','fill-failed'],['.state:is(.running, .held, .idle)','fill-running'],['.state.working','fill-working'],['.state:is(.merged, .released)','fill-merged'],['.state.review','fill-review'],['.state.blocked','fill-failed']];
+ const expected=[['.state:is(.passed, .closed, .online)','fill-passed'],['.state.failed','fill-failed'],['.state:is(.running, .held, .idle)','fill-running'],['.state.in-progress','fill-in-progress'],['.state:is(.merged, .released)','fill-merged']];
  for(const [selector,fill] of expected)assert.ok(css.includes(selector+' { '+(selector==='.state.review'?'color: var(--review); ':selector==='.state.blocked'?'color: var(--failed); ':'')+'--state-fill: var(--'+fill+');'),selector);
  assert.match(css,/\.state \{[^}]*border: 1px solid var\(--badge-border\);[^}]*background: var\(--state-fill\);/);
  assert.doesNotMatch(css,/\[data-theme="(?:light|dark)"\] \.state/);

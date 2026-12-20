@@ -26,7 +26,6 @@
  --running: light-dark(#7a4d00, #f0ce7a);
  --assist: light-dark(#7a4d00, #f0ce7a);
  --merged: light-dark(#006a96, #88cee8);
- --review: light-dark(#a42188, #e9a1db);
  --other-status: light-dark(#475066, #b4bdd2);
  --state-fill: light-dark(#f0f2f7, #303647);
  --shadow: rgb(34 42 65 / .08);
@@ -40,9 +39,8 @@
  --fill-passed: light-dark(#e7f4ed, #213a32);
  --fill-failed: light-dark(#fcebef, #402b38);
  --fill-running: light-dark(#faf1d9, #3b3528);
- --fill-working: light-dark(#eee8fa, #362f4b);
+ --fill-in-progress: light-dark(#eee8fa, #362f4b);
  --fill-merged: light-dark(#e7f1f8, #243845);
- --fill-review: light-dark(#f6eafa, #3d2c43);
  --badge-border: light-dark(color-mix(in srgb, currentColor 12%, transparent), color-mix(in srgb, currentColor 24%, transparent));
  --semantic-badge-border: light-dark(color-mix(in srgb, currentColor 18%, transparent), color-mix(in srgb, currentColor 26%, transparent));
  --history-passed: light-dark(#28835c, #5fa585);
@@ -186,14 +184,12 @@ time { font-variant-numeric: tabular-nums; }
 
 
 /* Semantic fills share the status foreground and one border rule. */
-.state:is(.passed, .closed, .online, .failed, .running, .held, .working, .merged, .released, .review, .blocked, .idle) { --badge-border: var(--semantic-badge-border); }
+.state:is(.passed, .closed, .online, .failed, .running, .held, .in-progress, .merged, .released, .idle) { --badge-border: var(--semantic-badge-border); }
 .state:is(.passed, .closed, .online) { --state-fill: var(--fill-passed); }
 .state.failed { --state-fill: var(--fill-failed); }
 .state:is(.running, .held, .idle) { --state-fill: var(--fill-running); }
-.state.working { --state-fill: var(--fill-working); }
+.state.in-progress { --state-fill: var(--fill-in-progress); }
 .state:is(.merged, .released) { --state-fill: var(--fill-merged); }
-.state.review { color: var(--review); --state-fill: var(--fill-review); }
-.state.blocked { color: var(--failed); --state-fill: var(--fill-failed); }
 .state.idle { color: var(--running); }
 ::placeholder { color: var(--muted); opacity: 1; }
 

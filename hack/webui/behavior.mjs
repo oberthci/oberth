@@ -258,37 +258,6 @@ async function importedIssue(client){
  return {...result,open,unknown};
 }
 
-// The issue workspace: explicit view tabs, ID cursors, jump search and detail backlinks.
-const issueState=`({search:${listSearch},tabs:[...document.querySelectorAll('.ltab')].map(t=>[t.textContent,t.getAttribute('aria-current')]),position:document.querySelector('.pages .position').textContent,rows:[...document.querySelectorAll('.issues-table a.row')].map(r=>r.dataset.key)})`;
-const issueRead=(client,mark)=>client.requests.slice(mark).filter(request=>request.path==='/api/issues').map(request=>Object.fromEntries(new URL(request.url).searchParams));
-async function issueChipsAndPaging(client){
- await client.loaded('/issues?q=is:open','#q');
- const first=await client.evaluate(issueState);
- check(first.tabs.length===9&&first.tabs.find(t=>t[1])[0]==='Open64'&&first.position==='1-50 of 64'&&first.rows.length===50,'view tabs or first page wrong '+JSON.stringify(first));
- let mark=client.requests.length;
- await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
- await settle(client,`document.querySelector('.pages .position')?.textContent==='51-64 of 64'`,'older page');
- const older=await client.evaluate(issueState);check(older.rows.length===14&&!older.rows.some(id=>first.rows.includes(id)),'older page overlaps');
- check(issueRead(client,mark).some(q=>q.before===first.rows.at(-1)),'older cursor not sent');
- await client.evaluate(`document.querySelector('.pages a').click()`);
- await settle(client,`document.querySelector('.pages .position')?.textContent==='1-50 of 64'`,'newer page');
- const newer=await client.evaluate(issueState);check(JSON.stringify(newer.rows)===JSON.stringify(first.rows),'newer page differs');
- await client.evaluate(`document.querySelector('.ltab.working').click()`);await settle(client,`document.querySelector('.ltab.working[aria-current="page"]')&&document.querySelectorAll('.issues-table a.row').length===2`,'in progress');
- const active=await client.evaluate(issueState);check(active.position==='1-2 of 2'&&active.rows.join()==='71,42','live leases not selected');
- return {first,older,newer,active};
-}
-async function issueSearchAndStale(client){
- await client.loaded('/issues?view=idle','.issues-table a.row');
- const stale=await client.evaluate(`[...document.querySelectorAll('.issues-table a.row')].map(r=>({id:r.dataset.key,quiet:r.querySelector('.touched').textContent,color:getComputedStyle(r.querySelector('.touched')).color,place:r.querySelector('.place').title}))`);
- check(JSON.stringify(stale.map(r=>[r.id,r.quiet]))===JSON.stringify([['70','3h ago']]),'quiet times wrong '+JSON.stringify(stale));
- await client.loaded('/issues?view=working','.issues-table a.row');check(await client.evaluate(`document.querySelector('.issues-table a.row .holder').textContent==='agent-b@builder · 3m left'`),'lock holder not rendered');
- await client.loaded('/issues?q=is:open','#q');
- await client.evaluate(`const input=document.querySelector('.list-filter input');input.focus();input.value='flaky';input.dispatchEvent(new Event('input'));`);
- await settle(client,`new URLSearchParams(location.search).get('query')==='flaky'&&document.querySelectorAll('.issues-table a.row').length===9`,'full-text search');
- const searched=await client.evaluate(`({titles:[...document.querySelectorAll('.issues .title')].every(n=>/flaky/i.test(n.textContent)),tabs:[...document.querySelectorAll('.ltab')].map(t=>t.textContent),query:new URLSearchParams(location.search).get('query')})`);
- check(searched.titles&&searched.tabs.includes('Open9'),'search counts wrong');
- return {stale,searched,cleared:await issueSearchFocus(client)};
-}
 export async function issueSearchFocus(client){
  await client.loaded('/issues?q=is:open&query=flaky','.issues-table a.row');
  await client.evaluate(`const input=document.querySelector('.list-filter input');input.focus();input.select();`);
@@ -304,7 +273,7 @@ export async function issueSearchFocus(client){
 }
 
 async function issueBackLink(client){
- await client.loaded('/issues?view=idle','.issues-table a.row');await client.evaluate(`document.querySelector('.issues-table a.row[data-key="70"]').click()`);
+ await client.loaded('/issues?q=is:idle','.issues-table a.row');await client.evaluate(`document.querySelector('.issues-table a.row[data-key="70"]').click()`);
  await settle(client,`location.pathname==='/issues/70'&&!!document.querySelector('.issue h1')`,'issue detail');
  const detail=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),back:document.querySelector('main > a.back').getAttribute('href'),status:document.querySelector('[aria-label="This issue"]').textContent,activity:document.querySelector('.ltab[aria-current="page"]').textContent})`);
  check(detail.view==='idle'&&detail.back.includes('view=idle')&&detail.status.includes('Idle')&&detail.activity.startsWith('Description'),'issue detail changed '+JSON.stringify(detail));
@@ -315,50 +284,6 @@ async function issueBackLink(client){
 async function settle(client,test,label){
  for(let i=0;i<150;i++){if(await client.evaluate(test))return;await pause(20);}
  check(false,label+' did not settle');
-}
-
-const sideLinks=`[...document.querySelectorAll('.run-side .ms-row')].map(row=>[row.title,row.getAttribute('aria-pressed')])`;
-const clickRepo=name=>`document.querySelector('.run-side .repo-toggle[title=${JSON.stringify(name)}]').click()`;
-
-async function repositoryListAndChips(client){
- await client.loaded('/runs?q=is:all','.runs-table a.row');
- const mark=client.requests.length;
- await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`new URLSearchParams(location.search).get('repos')==='origin/team/api'&&Boolean(document.querySelector('.runs-table a.row'))`,'repository choice');
- await client.evaluate('screen.reading');
- const side=await client.evaluate(sideLinks);
- check(side.some(([repo,current])=>repo==='origin/team/api'&&current==='true'),'chosen repository not marked '+JSON.stringify(side));
- check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('repos')==='origin/team/api'),'repository did not filter the server read');
- await client.evaluate(`document.querySelector('.ltab.failed').click()`);
- await settle(client,`new URLSearchParams(location.search).get('view')==='failed'&&document.querySelectorAll('.runs-table a.row').length===1`,'failed view');
- const chips=await client.evaluate(`({repo:new URLSearchParams(location.search).get('repos'),view:new URLSearchParams(location.search).get('view'),count:document.querySelector('.ltab.failed b').textContent})`);
- check(chips.repo==='origin/team/api'&&chips.view==='failed'&&chips.count==='1','view lost scope '+JSON.stringify(chips));
- await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`!new URLSearchParams(location.search).has('repos')&&Boolean(document.querySelector('.runs-table a.row'))`,'clear repository');
- await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`new URLSearchParams(location.search).has('repos')&&Boolean(document.querySelector('.runs-table a.row'))`,'second repository');
- await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
- await settle(client,`!new URLSearchParams(location.search).has('repos')&&new URLSearchParams(location.search).get('view')==='failed'`,'Escape preserves view');
- return {side,chips};
-}
-
-async function sideGroups(client){
- await client.loaded('/runs?q=is:running','.runs-table a.row');
- const result=await client.evaluate(`({repos:[...document.querySelectorAll('.repo-toggle')].map(n=>({name:n.title,visible:n.checkVisibility()})),folds:document.querySelectorAll('.run-side details').length})`);
- check(result.repos.length===4&&result.repos.some(r=>r.name==='origin/team/archived')&&result.repos.every(r=>r.visible)&&result.folds===0,'repository lines must remain visible '+JSON.stringify(result));
- return result;
-}
-
-async function shortNameCollisions(client){
- await client.loaded('/runs?q=is:all','.runs-table a.row');
- const all=await client.evaluate(`(async()=>{
-  const original=fetch,repos=['origin/team/web','origin/team/api','mirror/tools/cli','mirror/tools/api','mirror/team/web'];
-  window.fetch=(path,options)=>path.startsWith('/api/repos?')?Promise.resolve(new Response(JSON.stringify({repositories:repos.map(repo=>({repo}))}))):original(path,options);
-  try{await route();return [...document.querySelectorAll('.run-side .ms-row')].map(row=>[row.title,row.querySelector('.ms-name').textContent]).sort((a,b)=>a[0].localeCompare(b[0]));}
-  finally{screen.controller.abort();window.fetch=original;}
- })()`);
- check(JSON.stringify(all)===JSON.stringify([['mirror/team/web','mirror/team/web'],['mirror/tools/api','tools/api'],['mirror/tools/cli','cli'],['origin/team/api','team/api'],['origin/team/web','origin/team/web']]),'colliding names are ambiguous '+JSON.stringify(all));
- return all;
 }
 
 // A long repository or ref name ends in an ellipsis with its whole value as the title;

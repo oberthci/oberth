@@ -922,3 +922,12 @@ go:internal/store:TestIssueListTimeRetainedReleasedRows # Delivery remains an is
 go:internal/store:TestIssueListTimeRetainedReleasedWorkspace # Delivery remains an issue detail fact. The final issue list has no delivery facet.
 go:internal/store:TestPushRelinkHandoffRequiresAuthoredClear # Final issue views contract replaces the retired work-status behavior.
 go:cmd/oberth:TestReviewCLIUnknownMergedCount # Final issue lists no longer report delivery counts.
+webui:function:issueChipsAndPaging # #2641 Stage 2 direct cursor and tab checks live in designWeb.
+webui:function:issueSearchAndStale # #2641 Stage 2 typed queries and Idle facets are checked in designWeb and listLoadingProtection.
+webui:design-web-controls.mjs:control:open-set-caps-at-four-reads # #2641 The server owns paging. designWeb checks one read for every page and event.
+webui:list-loading-controls.mjs:control:closed-short-repo-union # #2641 Removed Closed fan-out. designWeb checks server ambiguity and one canonical repository page in both directions.
+webui:issue-detail-review-controls.mjs:control:status-reason # #2641 The server removed authored issue work status. The remaining milestone summary reason has its own deciding check.
+webui:workspace-fixture-controls.mjs:control:released-subset # #2641 Release facts stay on Issue detail. Issue lists no longer count delivery.
+webui:function:repositoryListAndChips # #2641 The uncalled helper expected the old Runs repository selector. designWeb checks the Runs rail, repeated repo filter, navigation and held/failure facets.
+webui:function:sideGroups # #2641 The uncalled helper expected a retired grouped sidebar. designWeb checks the server repository facet on the current rail.
+webui:function:shortNameCollisions # #2641 The uncalled helper targeted the grouped.sidebar. list-filter-unit checks canonical filters for case-insensitive short names.

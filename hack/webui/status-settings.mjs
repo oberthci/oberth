@@ -1,12 +1,12 @@
 import {check} from './cdp.mjs';
-import {designWebData,designWebFixture} from './design-web.mjs';
+import {designWebData,designWebInjection} from './design-web.mjs';
 
 export async function statusSettings(client) {
  const fixture=designWebData();
  const long='fixture configuration value '.repeat(12);
  fixture.status.settings.push({name:'long setting',value:long,source:'default'});
  fixture.status.parts.push({name:'database',ready:false,display_reason:'Not ready',remedy:'Check the database log.'});
- const source='('+designWebFixture+')('+JSON.stringify(fixture)+')';
+ const source=designWebInjection(fixture);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source});
  try{
   for(const [width,height] of [[1480,900],[390,844]])for(const palette of ['light','dark']){

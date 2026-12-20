@@ -5,7 +5,7 @@ import {writableCopy} from './writable-copy-unit.mjs';
 import {applyTarget,nodeTest,runsDirectly,testFailed} from './removal-controls.mjs';
 const counters='Status upstream and fix-resume counters agree for zero, one, several and thousands';
 export const controls=[
- {name:'upstream',file:'status.js',from:'countText((repositories.upstreams || []).length, "upstream")',to:'number((repositories.upstreams || []).length) + " upstreams"',failure:counters},
+ {name:'upstream',file:'status.js',from:'countText(none ? 0 : (repositories.upstreams || []).length, "upstream")',to:'number((repositories.upstreams || []).length) + " upstreams"',failure:counters},
  {name:'total-runs',file:'status.js',from:'countText(c.window_run_count, "run")',to:'c.window_run_count + " runs"',failure:counters},
  {name:'repository-runs',file:'status.js',from:'countText(repo.window_run_count, "run")',to:'repo.window_run_count + " runs"',failure:counters},
  {name:'activity-calls',file:'issues.js',from:'countText(row.calls, "call")',to:'number(row.calls) + " calls"',failure:'activity call counts agree for zero, one, several, thousands and absent counts'},

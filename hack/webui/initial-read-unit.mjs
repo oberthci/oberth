@@ -92,7 +92,7 @@ test('issue Activity read failure keeps the previous issue paint and reports the
  for(const [make,errors,reconnects] of [[refused,1,0],[()=>Error('network'),0,1]]) {
   const box=await context(),v=view();box.location.search='?tab=activity';
   let fail=make;
-  box.readWorkspaceIssue=async()=>{if(fail)throw fail();return {id:42,title:'Task identity',repo:'origin/team/api',branch:'fix/42',state:'open',status:'backlog',kind:'manual',activityRows:[],occurrences:1};};
+  box.readWorkspaceIssue=async()=>{if(fail)throw fail();return {id:42,title:'Task identity',repo:'origin/team/api',branch:'fix/42',state:'open',view:'todo',kind:'manual',activityRows:[],occurrences:1};};
   box.issueScreen(v,42);await box.refresh(v);
   assert.equal(box.errors.length,errors);assert.equal(box.reconnects.length,reconnects);
   fail=null;await box.refresh(v);assert.match(box.main.textContent,/Task identity/);assert.match(box.main.textContent,/Description.*Activity/);assert.match(box.main.textContent,/No activity recorded yet/);
@@ -109,8 +109,7 @@ test('a successful live response cannot clear a failed page read notice',async()
 test('issue detail refresh uses one issue request including milestone summary',async()=>{
  const box=await context(),v=view(),calls=[];
  box.document.createDocumentFragment=()=>node('fragment');box.refName=String;box.milestoneBar=()=>null;
- box.get=async path=>{calls.push(path);return {id:42,title:'Task identity',body:'Only the body',repo:'origin/team/api',branch:'refs/heads/fix/42',state:'open',kind:'manual',milestone:7,milestone_summary:{id:7,title:'Release plan',counts:{open:3,closed:2,merged:1,released:0,views:{closed:2,merged:1,backlog:2}}},labels:['regression'],occurrences:1};};
- box.readIssuePage=async()=>{calls.push('/api/issues?workspace=true');return {milestones:[{id:7,title:'Release plan'}]};};
+ box.get=async path=>{calls.push(path);return {id:42,title:'Task identity',body:'Only the body',repo:'origin/team/api',branch:'refs/heads/fix/42',state:'open',kind:'manual',view:'todo',milestones:[7],milestone_summary:{id:7,title:'Release plan',counts:{open:3,closed:2,views:{open:3,closed:2,todo:3}}},labels:['regression'],occurrences:1};};
  vm.runInContext(await source('milestones.js'),box);
  box.issueScreen(v,42);
  for(let refresh=0;refresh<2;refresh++){

@@ -16,12 +16,8 @@ export async function runViews(client) {
    if (url.pathname === '/api/runs') {
     const view = url.searchParams.get('view');
     const runs = view === 'held' ? [held] : view === 'running' ? [active] : [held, active];
-    return Promise.resolve(Response.json({runs, total: runs.length}));
-   }
-   if (url.pathname === '/api/runs/counts' && url.searchParams.has('by_repo')) {
-    const page = {running: 2, total: 2, repositories: [{repo, counts: {running: 2}}]};
-    if (!url.searchParams.has('since')) page.views = {held: [{repo, counts: {running: 1}}]};
-    return Promise.resolve(Response.json(page));
+    const counts = {views:{all:2,running:1,held:1,'failed-today':0,'passed-today':0},repositories:{[repo]:runs.length}};
+    return Promise.resolve(Response.json({runs,total:runs.length,offset:0,counts,suggestions:{repos:[repo],agents:[]}}));
    }
    return native(path, options);
   };

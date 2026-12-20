@@ -23,9 +23,13 @@ window.OberthStatus = {settings(_h, status) {
  paintSettings(table, status);
  return settingsCard(table);
 }};
-async function runsToday(signal) {
- const counts = await readTodayRuns(signal);
- return {total: counts.total ?? sumRunCounts(counts), failed: counts.failed};
+async function runsToday(signal, upstreams) {
+ const since = localMidnight();
+ const [today, page] = await Promise.all([
+  readList("/api/runs/counts", {since, upstreams}, signal),
+  readList("/api/runs", {view: "failed-today", since, upstreams, limit: 1}, signal)
+ ]);
+ return {total: today.total, failed: page.counts.views["failed-today"]};
 }
 function statusScreen(view) {
  const signal = view.controller.signal;
@@ -58,13 +62,16 @@ function statusScreen(view) {
   };
  }
  view.read = async () => {
+  const none = upstreamSelection?.length === 0;
+  const upstreams = none ? "" : null;
   const [status, repositories, presence, counts] = await Promise.all([
-   get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal)]);
+   get("/api/status", signal), get("/api/repos?names_only=true", signal),
+   readList("/api/issues", {view: "open", limit: 1, upstreams}, signal), runsToday(signal, upstreams)]);
   if (signal.aborted) return;
   finishLoading();
-  const online = presence.agents?.count, services = status.parts || [], bad = services.filter(part => !part.ready);
+  const online = none ? 0 : presence.agents?.count, services = status.parts || [], bad = services.filter(part => !part.ready);
   const items = [["Version", status.version],
-   ["Repositories", [h("a", {class: "acc", href: listURL("repos", "is:all", "upstream:*"), "data-key": "repos"}, fmt(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],
+   ["Repositories", [h("a", {class: "acc", href: listURL("repos", "is:all", "upstream:*"), "data-key": "repos"}, fmt(none ? 0 : repositories.repositories.length)), ", " + countText(none ? 0 : (repositories.upstreams || []).length, "upstream")]],
    ["Runs today", [fmt(counts.total), ", ", h("a", {class: "acc", href: listURL("runs", "is:failed-today", "upstream:*"), "data-key": "runs"}, fmt(counts.failed) + " failed")]],
    ["Agents", h("a", {class: "acc", href: listURL("issues", "is:open", "pri:high,medium", "upstream:*"), "data-key": "issues"},
     online == null ? "unknown" : countText(online, "agent") + " online")]];

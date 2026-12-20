@@ -1,5 +1,5 @@
 import {check} from './cdp.mjs';
-import {designWebData,designWebFixture} from './design-web.mjs';
+import {designWebData,designWebInjection} from './design-web.mjs';
 import {runHoldResultProtection} from './run-detail-protection.mjs';
 
 export async function runMessages(client) {
@@ -7,7 +7,7 @@ export async function runMessages(client) {
  const fixture=designWebData();
  const message='An authored reason & branch: <build> '+ 'with more detail '.repeat(20);
  fixture.lists.runs.runs[1].message=message;
- const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:'('+designWebFixture+')('+JSON.stringify(fixture)+')'});
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:designWebInjection(fixture)});
  try {
   for(const width of [390,1480]){
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});

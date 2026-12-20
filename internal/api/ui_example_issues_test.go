@@ -2,22 +2,20 @@ package api_test
 
 import (
 	"context"
-	"reflect"
-	"slices"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+	storefake "github.com/oberthci/oberth/internal/stateport/fake"
 )
 
 // browserNow is the example browser's fixed clock.
 func browserNow() time.Time { return time.Date(2026, 11, 16, 20, 22, 0, 0, time.UTC) }
 
 // exampleIssues are the issue list's fixed records, newest last: 64 open
-// across the work statuses and 8 closed, in three repositories, one
+// across the issue views and 8 closed, in three repositories, one
 // upstream and the installation. #70 is an active issue three hours
 // untouched, #68 a todo 26 hours untouched (both stale under 24h and 2h),
 // an agent holds #71's lock for three more minutes, and #65's title is too
@@ -30,13 +28,14 @@ func exampleIssues() []model.Issue {
 		place := places[id%5]
 		v := model.Issue{Priority: model.IssueMedium, ID: id, Revision: 1, Kind: model.IssueManual, Title: titles[id%8], State: model.IssueOpen, Upstream: place.upstream, Repo: place.repo, Occurrences: 1, UpdatedAt: now.Add(-time.Duration(73-id) * 20 * time.Minute)}
 		if id%9 == 3 {
-			v.State, v.ClosedAt = model.IssueClosed, new(v.UpdatedAt)
+			v.State, v.ClosedAt, v.ClosedBy = model.IssueClosed, new(v.UpdatedAt), "closer"
 		}
 		if id%6 == 1 {
 			v.Kind, v.Branch, v.Occurrences = model.IssueCI, "main", 3
 		}
 		out = append(out, v)
 	}
+	out[68].Priority = model.IssueBacklog
 	out[69].UpdatedAt = now.Add(-3 * time.Hour)
 	out[69].LastWorker = &model.IssueLock{Agent: "previous-worker", Owner: "previous-worker", EndedAt: new(now.Add(-3 * time.Hour)), ExpiresAt: now.Add(-3 * time.Hour)}
 	out[67].UpdatedAt = now.Add(-26 * time.Hour)
@@ -50,159 +49,86 @@ func exampleIssues() []model.Issue {
 	return out
 }
 
-// exampleIssueList pages the fixed issues as issue_list does: counts over the
-// query's matches, the chosen filter newest first, and a cursor each way.
-func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.IssueListArgs, apicontract.IssuePage] {
-	return func(_ context.Context, _ apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
-		return func(context.Context) (apicontract.IssuePage, error) {
-			page, selected := apicontract.IssuePage{Issues: []model.Issue{}}, []model.Issue{}
-			for i := len(issues) - 1; i >= 0; i-- {
-				v := issues[i]
-				if q.View != "" {
-					v.View = v.WorkspaceView(browserNow())
+func exampleIssueView(store *storefake.Runs) apicontract.HandlerFunc[apicontract.IssueListArgs, apicontract.IssuePage] {
+	return func(_ context.Context, who apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
+		limit := q.Limit
+		if limit == 0 {
+			limit = 50
+		}
+		filter := model.IssueFilter{View: q.View, Priority: q.Priority, Labels: q.Labels, Agent: q.Agent, Repo: q.Repo, Query: q.Query,
+			Before: q.Before, After: q.After, Limit: limit, Milestones: q.Milestones, Unassigned: q.Unassigned, Workspace: q.Workspace,
+			MilestoneState: q.MilestoneState, MilestoneLimit: q.MilestoneLimit, MilestoneBefore: q.MilestoneBefore, MilestoneAfter: q.MilestoneAfter}
+		return func(ctx context.Context) (apicontract.IssuePage, error) {
+			scope := stateport.IssueScope{Upstreams: q.Upstreams, Global: true}
+			result, err := store.ScopedIssues(ctx, scope, filter)
+			page := apicontract.IssuePage{Issues: result.Issues, Offset: result.Offset, Total: result.Total, Counts: result.Counts, Suggestions: result.Suggestions}
+			if err != nil {
+				return page, err
+			}
+			online := model.OnlineAgents(result.LeaseAgents, q.Workspace && who.PassiveRead)
+			page.Agents = &online
+			for i := range page.Issues {
+				page.Issues[i].Body = ""
+			}
+			if n := len(page.Issues); n > 0 {
+				if page.Offset > 0 {
+					page.NextAfter = page.Issues[0].ID
 				}
-				if !exampleIssueMatches(v, q) {
-					continue
-				}
-				exampleCount(&page.Counts, v)
-				if exampleIssueSelected(v, q) {
-					selected = append(selected, v)
+				if page.Offset+n < page.Total {
+					page.NextBefore = page.Issues[n-1].ID
 				}
 			}
-			if q.Workspace {
-				// The fixed example has no milestones: every counted issue is unassigned.
-				page.Workspace = &model.IssueWorkspace{Milestones: []model.MilestoneProgress{}, Counts: page.Counts, Unassigned: page.Counts}
+			if result.Workspace != nil {
+				workspace := result.Workspace
+				milestones := []apicontract.IssueMilestoneRow{}
+				page.Milestones, page.MilestonesOffset, page.MilestonesTotal = &milestones, &workspace.Offset, &workspace.Total
+				page.MilestoneNextBefore, page.MilestoneNextAfter = workspace.Before, workspace.After
+				page.UnassignedCount = new(result.MilestoneCounts[0].Count)
 			}
-			examplePage(&page, selected, q)
 			return page, nil
 		}, nil
 	}
 }
 
-func exampleIssueMatches(v model.Issue, q apicontract.IssueListArgs) bool {
-	if !(model.IssueFilter{Priority: q.Priority}).IncludesPriority(v.Priority) {
-		return false
+func exampleIssueStore() *storefake.Runs {
+	store := storefake.NewRuns(browserNow)
+	for _, issue := range exampleIssues() {
+		store.SeedIssue(issue)
 	}
-	if q.Milestone > 0 || len(q.Milestones) > 0 && !slices.Contains(q.Milestones, int64(0)) {
-		return false
-	}
-	if q.Repo != "" && q.Repo != v.Repo || q.Label != "" && !slices.Contains(v.Labels, q.Label) {
-		return false
-	}
-	return strings.Contains(strings.ToLower("#"+strconv.FormatInt(v.ID, 10)+" "+v.Title+" "+v.Body+" "+v.Repo+" "+strings.Join(v.Labels, " ")), strings.ToLower(q.Query))
+	return store
 }
 
-func exampleIssueSelected(v model.Issue, q apicontract.IssueListArgs) bool {
-	if !(model.IssueFilter{View: q.View}).MatchesView(v.WorkspaceView(browserNow())) {
-		return false
-	}
-	return (q.State == "all" || (q.State == "closed") == (v.State == model.IssueClosed)) && exampleIssueWorkSelected(v, q)
-}
-
-// examplePage cuts the newest-first selection at the request's cursor.
-func examplePage(page *apicontract.IssuePage, selected []model.Issue, q apicontract.IssueListArgs) {
-	start, end := 0, len(selected)
-	if q.After > 0 {
-		end = 0
-	}
-	for i, v := range selected {
-		if q.Before > 0 && v.ID >= q.Before {
-			start = i + 1
-		}
-		if q.After > 0 && v.ID > q.After {
-			end = i + 1
-		}
-	}
-	if q.After > 0 {
-		start = max(0, end-q.Limit)
-	}
-	page.Issues = append(page.Issues, selected[start:min(end, start+q.Limit)]...)
-	page.Total, page.Offset = len(selected), start
-	if n := len(page.Issues); n > 0 && start > 0 {
-		page.NextAfter = page.Issues[0].ID
-	}
-	if n := len(page.Issues); n > 0 && start+n < len(selected) {
-		page.NextBefore = page.Issues[n-1].ID
-	}
-}
-
-func exampleCount(c *model.IssueCounts, v model.Issue) {
-	c.CountIssue(v.WorkspaceView(browserNow()), 1)
-	c.CountPriority(v.WorkspaceView(browserNow()), v.Priority, 1)
-	if v.Lock != nil && v.Lock.Live(browserNow()) {
-		c.AddAgent(v.Lock.Session().AgentKey())
-	}
-}
-
-func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.IssueListArgs, apicontract.IssuePage] {
-	return func(ctx context.Context, who apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
-		selected := issues
-		if q.Upstreams != nil {
-			selected = []model.Issue{}
-			for _, issue := range issues {
-				if issue.Upstream == "" || slices.Contains(q.Upstreams, issue.Upstream) {
-					selected = append(selected, issue)
-				}
+func exampleIssueUpdate(store *storefake.Runs) apicontract.HandlerFunc[apicontract.IssueUpdateArgs, apicontract.IssueResult] {
+	return func(_ context.Context, who apicontract.Caller, q apicontract.IssueUpdateArgs) (apicontract.Call[apicontract.IssueResult], error) {
+		return func(ctx context.Context) (apicontract.IssueResult, error) {
+			patch := model.IssuePatch{ID: q.ID, ExpectedRevision: q.ExpectedRevision}
+			if q.Priority != nil {
+				patch.Priority = new(model.IssuePriority(*q.Priority))
 			}
-		}
-		read, err := exampleIssueList(selected)(ctx, who, q)
-		if err != nil {
-			return nil, err
-		}
-		return func(ctx context.Context) (apicontract.IssuePage, error) {
-			page, err := read(ctx)
-			work := map[int64]model.IssueLock{}
-			for _, issue := range selected {
-				if issue.Lock != nil {
-					work[issue.ID] = *issue.Lock
-				}
-			}
-			online := model.OnlineAgents(model.IssueAgents(work, browserNow()), q.Workspace && who.PassiveRead)
-			page.Agents = &online
-			return page, err
+			issue, err := store.UpdateIssue(ctx, stateport.Action{Actor: who.Actor.Identity}, patch)
+			return apicontract.IssueResult{ID: issue.ID, Issue: &issue}, err
 		}, nil
 	}
-}
-
-func exampleIssueWorkSelected(v model.Issue, q apicontract.IssueListArgs) bool {
-	return (q.View != "in-progress" || v.Lock != nil && v.Lock.Live(browserNow()))
 }
 
 func TestUIExampleIssuesWorkspace(t *testing.T) {
 	for _, workspace := range []bool{false, true} {
 		for _, upstreams := range [][]string{nil, {"origin"}, {"mirror"}} {
-			q := apicontract.IssueListArgs{Workspace: workspace, State: "open", View: "open", Limit: 1, Upstreams: upstreams}
-			call, err := exampleIssueView(exampleIssues())(context.Background(), apicontract.Caller{}, q)
+			q := apicontract.IssueListArgs{Workspace: workspace, View: "open", Limit: 1, Upstreams: upstreams}
+			call, err := exampleIssueView(exampleIssueStore())(t.Context(), apicontract.Caller{}, q)
 			if err != nil {
 				t.Fatal(err)
 			}
-			page, err := call(context.Background())
+			page, err := call(t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}
-			assertExampleIssueWorkspace(t, page, workspace)
+			if workspace != (page.Milestones != nil) || workspace != (page.UnassignedCount != nil) {
+				t.Fatal("workspace fields differ from request")
+			}
+			if workspace && (len(*page.Milestones) != 0 || len(page.Issues) != 1 || *page.UnassignedCount != page.Total || page.Total <= 1) {
+				t.Fatal("unassigned count must cover every match before paging")
+			}
 		}
-	}
-}
-
-func assertExampleIssueWorkspace(t *testing.T, page apicontract.IssuePage, requested bool) {
-	t.Helper()
-	if !requested {
-		if page.Workspace != nil {
-			t.Fatal("unrequested workspace")
-		}
-		return
-	}
-	if page.Workspace == nil {
-		t.Fatal("example issues must include the requested workspace")
-	}
-	if page.Workspace.Milestones == nil || len(page.Workspace.Milestones) != 0 {
-		t.Fatal("example has no milestones")
-	}
-	if !reflect.DeepEqual(page.Workspace.Counts, page.Counts) || !reflect.DeepEqual(page.Workspace.Unassigned, page.Counts) {
-		t.Fatal("workspace must count every unassigned match before paging")
-	}
-	if len(page.Issues) != 1 || page.Workspace.Counts.Open <= 1 {
-		t.Fatal("workspace must not count just one page")
 	}
 }

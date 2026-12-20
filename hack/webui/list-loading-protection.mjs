@@ -49,10 +49,9 @@ async function typingReadBudget(client, kind) {
  })()`);
  await waitForWebPage(client, kind + ' typing settles', settled);
  const dataReads = start => client.requests.slice(start).filter(request => request.path === '/api/' + kind || kind === 'runs' && request.path === '/api/runs/counts');
- const reads = dataReads(mark), budget = kind === 'runs' ? 3 : 2;
+ const reads = dataReads(mark), budget = 1;
  const page = reads.find(request => request.path === '/api/' + kind);
- // One load of Runs is the rows, all counts and the counts since midnight.
- assert.ok(page && reads.length <= budget, kind + ' ten letters made ' + reads.length + ' reads');
+ assert.ok(page && reads.length === budget, kind + ' ten letters made ' + reads.length + ' reads');
  assert.equal(new URL(page.url).searchParams.get('query'), text);
  const afterTyping = client.requests.length;
  await deliverWebEvent(client, kind === 'runs' ? 'run.finished' : 'issue.updated');
@@ -67,6 +66,7 @@ export async function listLoadingProtection(client) {
   await typingReadBudget(client, 'runs');
   await obsoleteRunRead(client);
   await runReadInvalidatedByEvent(client);
+  await runFilterPaintsDuringEvents(client);
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: injection.identifier});
  }
@@ -124,6 +124,39 @@ async function runReadInvalidatedByEvent(client) {
  await client.evaluate('releaseEventRunRead(); screen.reading');
  await waitForWebPage(client, 'the new Runs snapshot paints', `${settled} && ${runRows}[0] === 'run-current'`);
  assert.ok(!(await client.evaluate('runPaints')).includes('run-stale'), 'a Runs snapshot made obsolete by a live event painted');
+}
+
+async function runFilterPaintsDuringEvents(client) {
+ step('a new Runs filter appears during continuous events');
+ await client.loaded('/runs', '.runs-table a.row');
+ await waitForWebPage(client, 'initial run rows and live subscription', `${settled} && !!webEvents.send`);
+ await client.evaluate(`{
+  const native = window.fetch;
+  window.eventRunReads = [];
+  window.fetch = (path, options) => {
+   const url = new URL(path,location.href);
+   if (url.pathname !== '/api/runs' || url.searchParams.get('query') !== 'new-filter') return native(path, options);
+   return new Promise(resolve => {
+    const id = 'filtered-' + eventRunReads.length;
+    eventRunReads.push(() => resolve(new Response(JSON.stringify({total:1,runs:[{
+     id, repo:'origin/team/api', ref:'refs/heads/main', status:'passed'
+    }],counts:{views:{all:1},repositories:{}},suggestions:{}}))));
+   });
+  };
+ }`);
+ await client.evaluate(change('"new-filter"'));
+ for (let index = 0; index < 2; index++) {
+  await waitForWebPage(client, 'filtered read in flight', `eventRunReads.length === ${index + 1} && !!webEvents.send`);
+  const cursor = await client.evaluate('webEvents.emit("run.finished")');
+  await waitForWebPage(client, 'event invalidates filtered read', `screen.cursor === ${cursor} && screen.dirty`);
+  await client.evaluate(`eventRunReads[${index}]()`);
+  if (index === 0) {
+   await waitForWebPage(client, 'first invalidated result was skipped', 'eventRunReads.length === 2');
+   assert.ok(!(await client.evaluate(runRows)).includes('filtered-0'));
+  }
+ }
+ await waitForWebPage(client, 'second invalidated result paints the new filter', `${runRows}[0] === 'filtered-1'`);
+ await client.evaluate('eventRunReads[2]?.()');
 }
 
 async function issueListState(client) {

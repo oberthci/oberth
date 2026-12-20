@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import {step} from './cdp.mjs';
-import {designWebData,designWebFixture} from './design-web.mjs';
+import {designWebData,designWebInjection} from './design-web.mjs';
 
 export async function issueHolder(client) {
  step('Layout A keeps Agent facts in their own column');
  const fixture=designWebData();
  const agent='agent-'.repeat(4), host='runner-'.repeat(5)+'node1';
  const active=fixture.lists.issues.issues[0], past=fixture.lists.issues.issues.find(issue=>issue.view==='closed');
- Object.assign(active.lock,{agent,host});
- Object.assign(past.last_worker,{agent,host});
- const source='('+designWebFixture+')('+JSON.stringify(fixture)+')';
+ Object.assign(active,{agent,host});
+ past.closed_by=agent+"@"+host;
+ const source=designWebInjection(fixture);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source});
  try {
   for (const width of [390,1480]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
-   for (const [view,label,issue] of [['open','Agent',active],['in-progress','Agent',active],['closed','Last agent',past]]) {
+   for (const [view,label,issue] of [['open','Agent',active],['in-progress','Agent',active],['closed','Closed by',past]]) {
     await client.loaded('/issues?q=is:'+view,'.issues-table a.row');
     const read=await client.evaluate(`(() => {
      const table=document.querySelector('.issues-table');

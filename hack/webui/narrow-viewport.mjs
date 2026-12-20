@@ -6,7 +6,7 @@ import {statusFacts} from './status-facts.mjs';
 import {headerLabel} from './header-labels.mjs';
 import {pageOverflow} from './page-overflow.mjs';
 
-const pages=[['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']];
+const pages=[['issues','/issues?q=is:open','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']];
 const palettes=['dark','light'];
 const edges=[320,359,360,399,400,599,600,759,760,999];
 const releaseWidths=[1000,1001,1039,1040,1066,1067,1099];

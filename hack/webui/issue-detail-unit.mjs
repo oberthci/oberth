@@ -10,17 +10,17 @@ test('removed detail helpers have no surviving definitions or styles',async()=>{
  for(const file of ['issues.js','milestones.js'])assert.doesNotMatch(await source(file),/function (lockLine|milestoneTitle|milestoneName)\(/);
  assert.doesNotMatch(await source('issues.css'),/\.milestone-parent/);
 });
-test('waiting and aggregate reasons stay beside their facts on both tabs',async()=>{
+test('milestone reasons stay beside their facts on both tabs',async()=>{
  for(const tab of ['description','activity']){
   const box=await context();box.location.search='?tab='+tab;
-  box.readWorkspaceIssue=async id=>box.workspaceIssue(id===7?{id:7,title:'Example plan',kind:'milestone'}:{id:42,title:'Task',body:'Body',kind:'manual',state:'open',work_status:'waiting',waiting_reason:'waiting for a review',waiting_detail:'Full waiting detail',milestones:[7],milestone_summary_reason:'Milestone progress unavailable'});
+  box.readWorkspaceIssue=async id=>box.workspaceIssue(id===7?{id:7,title:'Example plan',kind:'milestone'}:{id:42,title:'Task',body:'Body',kind:'manual',state:'open',view:'idle',milestones:[7],milestone_summary_reason:'Milestone progress unavailable'});
   const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
   const nodes=walk(box.main);
   const fact=nodes.find(n=>n.attrs.class==='row ms-row page-fact'&&n.children[0]?.textContent==='Status');
-  const side=nodes.find(n=>n.tag==='aside'),reason=side.children[side.children.indexOf(fact)+1];assert.equal(reason.attrs.class,'fact-reason');assert.equal(reason.textContent,'waiting for a review');
+  assert.equal(fact.children[1].textContent,'Idle');
   assert.equal(nodes.filter(n=>n.attrs.class==='fact-reason'&&n.textContent==='Milestone progress unavailable').length,1);
   const milestone=nodes.find(n=>n.attrs.class==='row ms-row page-fact'&&n.children[0]?.textContent==='Milestone');assert.match(milestone.textContent,/Example plan/);
-  const body=nodes.find(n=>n.attrs.class==='issue-tab-body');assert.doesNotMatch(body.textContent,/waiting for a review/);if(tab==='description')assert.match(body.textContent,/Full waiting detail/);
+  const body=nodes.find(n=>n.attrs.class==='issue-tab-body');if(tab==='description')assert.equal(body.textContent,'Body');
  }
 });
 test('Activity page 3 identifies the latest 50 window and offers branch history, not a false Older end',async()=>{
@@ -58,7 +58,7 @@ test('Delivery is a separate fact, with release-version only for released',async
  }
 });
 
-test('Activity names the working Agent while leaving authored summaries and actors intact',async()=>{
+test('Activity names the active Agent while leaving authored summaries and actors intact',async()=>{
  const box=await context();
  const issue=box.workspaceIssue({id:42,activity:[{kind:'holder',summary:'Holder: worker@build',actor:'editor'},{kind:'holder',summary:'Holder: none'},{kind:'note',summary:'Holder: authored example'}]});
  assert.deepEqual(Array.from(issue.activityRows,row=>row.what),['Agent: worker@build','Agent: none','Holder: authored example']);

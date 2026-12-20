@@ -24,6 +24,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	storefake "github.com/oberthci/oberth/internal/stateport/fake"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -165,9 +166,10 @@ func uiExample(t *testing.T) *fixture {
 			{Kind: "append", At: at, Author: "first source editor", Text: "First continued text <script>plain source</script>"},
 			{Kind: "comment", At: at.Add(-time.Hour), Author: "second source editor", Text: "Second source entry"},
 		}
-		issues := exampleIssues()
+		issues := exampleIssueStore()
 		b.IssueGet.Handler = exampleImportedIssue(issue, issues)
-		b.IssueList.Handler = exampleIssueList(issues)
+		b.IssueList.Handler = exampleIssueView(issues)
+		b.IssueUpdate.Handler = exampleIssueUpdate(issues)
 		c.Views.Issues.Handler = exampleIssueView(issues)
 		c.Views.Counts.Handler = exampleRunCounts(runs)
 		b.SystemStatus.Handler = &fake.Handler[apicontract.SystemStatusArgs, apicontract.SystemStatus]{Value: exampleSettingsStatus()}
@@ -236,26 +238,74 @@ func exampleHoldList(at time.Time) apicontract.HandlerFunc[apicontract.RunHoldLi
 	}
 }
 
-// exampleRunList narrows the fixed runs to the requested upstreams, as the
-// server does before paging, so the browser check sees server-side filtering.
+// exampleRunList uses the same facet selector as the durable store.
 func exampleRunList(runs []apicontract.RunRecord) apicontract.HandlerFunc[apicontract.RunListArgs, apicontract.RunPage] {
 	return func(_ context.Context, _ apicontract.Caller, q apicontract.RunListArgs) (apicontract.Call[apicontract.RunPage], error) {
-		return func(context.Context) (apicontract.RunPage, error) {
-			page := apicontract.RunPage{Runs: []apicontract.RunRecord{}}
-			selected := runs
-			if q.Latest {
-				selected = exampleLatestRuns(runs)
-			}
-			for _, run := range selected {
-				if exampleRunMatches(run, q) {
-					run.Held = exampleRunHeld(run)
-					page.Runs = append(page.Runs, run)
-				}
-			}
-			page.Total = len(page.Runs)
-			return page, nil
-		}, nil
+		return func(context.Context) (apicontract.RunPage, error) { return exampleRunPage(runs, q), nil }, nil
 	}
+}
+
+func exampleRunPage(runs []apicontract.RunRecord, q apicontract.RunListArgs) apicontract.RunPage {
+	if q.Latest {
+		runs = exampleLatestRuns(runs)
+	}
+	limit := q.Limit
+	if limit == 0 {
+		limit = 50
+	}
+	since, _ := time.Parse(time.RFC3339Nano, q.Since)
+	view := q.View
+	if q.Held {
+		view = "held"
+	}
+	filter := stateport.RunListFilter{RunFilter: stateport.RunFilter{Limit: limit, Newer: q.After != ""}, View: view,
+		Branch: q.Branch, Agent: q.Agent, Words: q.Query, TodaySince: since}
+	if len(q.Repo) > 0 {
+		filter.SelectedRepos = q.Repo
+	}
+	scope := q
+	scope.Repo = nil
+	candidates := []stateport.RunListCandidate{}
+	matches := map[int64]bool{}
+	var cursor int64
+	for i, run := range runs {
+		if !exampleRunScope(run, scope) {
+			continue
+		}
+		sequence := int64(len(runs) - i)
+		if run.ID == q.Before || run.ID == q.After {
+			cursor = sequence
+		}
+		commit := ""
+		if run.CommitSHA != nil {
+			commit = *run.CommitSHA
+		}
+		candidates = append(candidates, stateport.RunListCandidate{Sequence: sequence,
+			RunListMetadata: stateport.RunListMetadata{ID: run.ID, Repo: run.Repo, Ref: run.Ref, CommitSHA: commit, Status: run.Status, FinishedAt: run.FinishedAt},
+			RunListOrigin:   stateport.RunListOrigin{Actor: run.Actor}})
+		matches[sequence] = model.ListWordsMatch(q.Query, run.ID, commit, run.Repo, run.Ref, run.DisplayReason, run.Detail)
+	}
+	if cursor == 0 {
+		filter.Newer = false
+	}
+	ids, facet := filter.SelectRunList(candidates, cursor, matches, func(run stateport.Run) bool {
+		return exampleRunHeld(apicontract.RunRecord{RunSummary: run.RunSummary})
+	})
+	page := apicontract.RunPage{Runs: []apicontract.RunRecord{}, Counts: facet.Counts, Suggestions: facet.Suggestions, Total: facet.Total, Offset: facet.Offset}
+	for _, id := range ids {
+		run := runs[int64(len(runs))-id]
+		run.Held = exampleRunHeld(run)
+		page.Runs = append(page.Runs, run)
+	}
+	if n := len(page.Runs); n > 0 {
+		if page.Offset > 0 {
+			page.NextAfter = page.Runs[0].ID
+		}
+		if page.Offset+n < page.Total {
+			page.NextCursor = page.Runs[n-1].ID
+		}
+	}
+	return page
 }
 
 // exampleEventsEverySecond answers like a busy server: the running run emits
@@ -300,11 +350,15 @@ func exampleEventsEverySecond(runID string) apicontract.HandlerFunc[apicontract.
 
 // exampleImportedIssue serves #42-#46 as imported and native examples and the
 // other listed issues with a short body.
-func exampleImportedIssue(issue model.Issue, listed []model.Issue) apicontract.HandlerFunc[apicontract.IssueGetArgs, model.Issue] {
-	return func(_ context.Context, _ apicontract.Caller, q apicontract.IssueGetArgs) (apicontract.Call[model.Issue], error) {
+func exampleImportedIssue(issue model.Issue, listed *storefake.Runs) apicontract.HandlerFunc[apicontract.IssueGetArgs, model.Issue] {
+	return func(ctx context.Context, _ apicontract.Caller, q apicontract.IssueGetArgs) (apicontract.Call[model.Issue], error) {
 		v := issue.Clone()
-		if (q.ID < 42 || q.ID > 46) && q.ID >= 1 && q.ID <= int64(len(listed)) {
-			v = listed[q.ID-1].Clone()
+		if q.ID < 42 || q.ID > 46 {
+			var err error
+			v, err = listed.Issue(ctx, q.ID)
+			if err != nil {
+				return nil, err
+			}
 			v.Body = "Seen on the default branch.\nThe step log names the failing command."
 		}
 		if q.ID == 45 || q.ID == 46 {

@@ -1,5 +1,5 @@
 import {check} from './cdp.mjs';
-import {designWebData,designWebFixture} from './design-web.mjs';
+import {designWebData,designWebInjection} from './design-web.mjs';
 import {listLoadingProtection} from './list-loading-protection.mjs';
 
 export async function listRows(client) {
@@ -7,7 +7,7 @@ export async function listRows(client) {
  const fixture=designWebData(), title='A long & complete issue title '+ 'with a branch and labels '.repeat(9);
  fixture.lists.issues.issues[0].title=title;
  fixture.lists.issues.issues[0].short_title=title;
- const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:'('+designWebFixture+')('+JSON.stringify(fixture)+')'});
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:designWebInjection(fixture)});
  try {
   for(const [width,height] of [[1480,900],[1000,900],[390,844],[320,844]]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});

@@ -1,8 +1,6 @@
 "use strict";
 // One meaning for every pill; execution verdicts that already explain themselves stay plain.
 const statusGlossary = {
- review: "Ready for review. A reviewer needs to check the work.",
- blocked: "Work needs help. Resolve the reason shown to continue.",
  merged: "On main or released. Close it when done.",
  held: "Paused for a fix. An agent can repair it and resume the run.",
  "held for a fix": "Paused for a fix. An agent can repair it and resume the run.",

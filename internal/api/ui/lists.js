@@ -85,7 +85,7 @@ function listScreen(view, kind) {
    h("div", {class: "tab-extra"}, priority?.node || (archive && h("label", {class: "combo chk"}, archive, "Show archived")))), search), table, rail);
  if (rail) rail.hidden = true;
  main.append(workspace);
- let page, timer, suggestionsKey, shown, stopLoading, generation = 0;
+ let page, timer, suggestionsKey, shown, stopLoading, generation = 0, skippedRunResult = false;
  const selection = () => JSON.stringify([input.value, history.state?.listPage || {}, upstreamSelection]);
  function showLoading() {
   stopLoading?.();
@@ -117,14 +117,14 @@ function listScreen(view, kind) {
    if (tone) counter.classList.toggle("hot-" + tone, count > 0);
   }
   if (archive) archive.checked = query.values("archived").includes("yes");
-  priority?.paint(query, page?.counts?.priorities);
+  priority?.paint(query, query.view === "closed" ? null : page?.counts?.priorities);
  }
  function paintSuggestions() {
   const groups = [["is", spec.views.slice(1).map(([name]) => name)]];
   const wire = page?.suggestions || {};
   const supplied = {label: wire.labels, agent: wire.agents, repo: wire.repos, milestone: page?.milestones?.filter(item => item.parent).map(item => "#" + item.id)};
   const defaults = kind === "runs" ? {branch: ["land/", "fix/", "walk/", "tag"]} : kind === "repos" ? {upstream: upstreamNames || []} : {};
-  for (const key of (kind === "issues" ? ["label", "milestone", "agent", "repo"] : kind === "runs" ? ["repo", "branch"] : ["upstream"])) {
+  for (const key of (kind === "issues" ? ["label", "milestone", "agent", "repo"] : kind === "runs" ? ["repo", "branch", "agent"] : ["upstream"])) {
    const items = supplied[key] ?? defaults[key];
    if (items?.length) groups.push([key, items]);
   }
@@ -150,6 +150,7 @@ function listScreen(view, kind) {
  }
  function updateRead(typing = false) {
   clearTimeout(timer);
+  skippedRunResult = false;
   view.revision = (view.revision || 0) + 1;
   view.readController?.abort();
   view.reading = null;
@@ -186,14 +187,14 @@ function listScreen(view, kind) {
   return true;
  };
  view.requery = () => { input.value = addressQuery(kind); return updateRead(); };
- function invalidate(events) { generation++; reader.invalidate?.(events); }
+ function invalidate() { generation++; }
  view.invalidateList = invalidate;
  view.listEvents = (events, gap) => {
   const relevant = events.filter(event => event.kind?.startsWith("run.") ||
    (kind === "issues" && event.kind?.startsWith("issue.")) ||
    (kind !== "runs" && /^(release|promotion|publication)\./.test(event.kind)));
   if (!gap && !relevant.length) return false;
-  invalidate(gap ? undefined : relevant);
+  invalidate();
   return true;
  };
  view.read = async () => {
@@ -201,7 +202,12 @@ function listScreen(view, kind) {
   const state = {raw: input.value, query: parsed()}, started = generation, requested = selection();
   if (shown === undefined && !stopLoading) showLoading();
   state.page = await reader.read(state.query, history.state?.listPage || {}, upstreamSelection, request);
-  if (request.aborted || signal.aborted || started !== generation) return;
+  if (request.aborted || signal.aborted) return;
+  if (started !== generation && (kind !== "runs" || !skippedRunResult)) {
+   skippedRunResult = kind === "runs";
+   return;
+  }
+  skippedRunResult = false;
   if (kind === "repos") state.page = repositoryView(state.page, state.query);
   page = state.page;
   const items = page[kind === "repos" ? "repositories" : kind] || [];
@@ -213,12 +219,11 @@ function listScreen(view, kind) {
    columns.map(([, , cell, css]) => h("span", {class: "cell" + (css === "r" ? " r" : "")}, cell(item)))));
   const sort = layout.sort[state.query.view] || layout.sort.all || "priority, then recent";
   const paging = page.next_before || page.next_after;
-  const foot = h("div", {class: "foot"}, h("span", {}, "Sorted by " + sort,
-   page.listLimit ? h("span", {class: "list-limit"}, " · first " + fmt(page.listLimit.size) + " of " + fmt(page.listLimit.total)) : null), paging ? listPager(page, items.length, turn, "Pages") :
+  const foot = h("div", {class: "foot"}, h("span", {}, "Sorted by " + sort), paging ? listPager(page, items.length, turn, "Pages") :
    h("span", {class: "num"}, page.total == null ? "" : listPosition(page, items.length)));
   const scrollY = window.scrollY, scrollX = scroller.scrollLeft;
   replace(rows, [head, ...(display.length ? display : [h("div", {class: "empty"}, page.emptyText || layout.empty[state.query.view] || "No " + (kind === "repos" ? "repositories" : kind) + " match these filters.")]),
-   page.listNote && h("div", {class: "list-note", role: "status"}, page.listNote), foot], scroller);
+   foot], scroller);
   shown = requested;
   stopLoading?.(); stopLoading = null;
   table.removeAttribute("aria-busy");
@@ -286,9 +291,10 @@ function repoReason(repo) {
 function repositoryView(page, query) {
  const words = query.text.map(word => word.toLowerCase()), scope = listScope(query, upstreamSelection);
  const upstreams = scope?.split(",") || null;
+ const archived = query.values("archived").includes("yes");
  const scoped = page.repositories.filter(item => {
   const text = [item.repo, repoAttention(item)].join(" ").toLowerCase();
-  return (upstreams === null || upstreams.includes(upstreamOf(item.repo))) && words.every(word => text.includes(word)) &&
+  return (archived || !item.archived) && (upstreams === null || upstreams.includes(upstreamOf(item.repo))) && words.every(word => text.includes(word)) &&
    query.values("repo").every(word => matchesRepository(word, item.repo));
  });
  const order = (a, b) => Number(Boolean(repoAttention(b))) - Number(Boolean(repoAttention(a))) ||

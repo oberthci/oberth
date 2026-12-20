@@ -1,5 +1,5 @@
 import {check} from './cdp.mjs';
-import {designWebData,designWebFixture} from './design-web.mjs';
+import {designWebData,designWebInjection} from './design-web.mjs';
 export const ruleWidths=[320,375,700,1000,1440];
 export const ruleThemes=['dark','light'];
 export const ruleFonts=[['Nimbus Sans','Noto Mono'],['Liberation Sans','Liberation Mono']];
@@ -13,7 +13,7 @@ export const ruleViews=[
 
 export async function ruleChecks(client) {
  const fixture=designWebData();
- const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:'('+designWebFixture+')('+JSON.stringify(fixture)+')'});
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:designWebInjection(fixture)});
  try {
   for(const [path,selector] of ruleViews){
    await client.loaded(path,selector);

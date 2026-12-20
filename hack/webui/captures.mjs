@@ -1,6 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
-import {designWebData,designWebFixture} from './design-web.mjs';
+import {designWebData,designWebInjection} from './design-web.mjs';
 import {runActionProtection} from './run-action-protection.mjs';
 import {runKeyboardProtection} from './run-keyboard-protection.mjs';
 import {renderedStatusExplanation, renderedTextContrast} from './rendered-guards.mjs';
@@ -9,7 +9,7 @@ export async function captures(client) {
  await runActionProtection(client);
  await runKeyboardProtection(client);
  await renderedStatusExplanation(client);
- const source='('+designWebFixture+')('+JSON.stringify(designWebData())+')';
+ const source=designWebInjection(designWebData());
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source});
  const files=[];
  try {

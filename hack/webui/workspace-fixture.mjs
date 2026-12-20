@@ -1,25 +1,71 @@
 export function fixtureIssueView(issue) {
- const now=Date.parse('2026-11-16T20:22:00Z'),lock=issue.lock||issue.last_worker;
- if(issue.state==='closed')return 'closed';
- const status=['merged','released'].includes(issue.delivery)?issue.delivery:issue.work_status;
- if(status==='review')return 'review';if(status==='waiting')return 'blocked';
- if(['merged','released'].includes(status))return 'merged';
- if(issue.run_live||lock&&!lock.ended_at&&(lock.run_live||Date.parse(lock.expires_at)>now))return 'working';
- return lock?'idle':'backlog';
+ const now = Date.parse('2026-11-16T20:22:00Z'), lock = issue.lock;
+ if (issue.state === 'closed') return 'closed';
+ if (issue.run_live || lock && !lock.ended_at && (lock.run_live || Date.parse(lock.expires_at) > now)) return 'in-progress';
+ if (issue.priority === 'backlog') return 'backlog';
+ return lock || issue.last_worker ? 'idle' : 'todo';
 }
-// Keep fixture summaries on the same disjoint view rule as their fake API rows.
 export function fixtureIssueCounts(rows, classify = fixtureIssueView) {
- const counts={views:{},open:0,closed:0,working:0,review:0,blocked:0,idle:0,backlog:0,merged:0,released:0,agents:0},agents=new Set();
- for(const issue of rows){
-  const view=classify(issue);counts.views[view]=(counts.views[view]||0)+1;
-  if(view==='closed'){counts.closed++;continue;}
-  counts.open++;counts[view]++;
-  counts[issue.priority]=(counts[issue.priority]||0)+1;
-  if(view==='merged'&&issue.delivery==='released')counts.released++;
-  const lock=issue.lock||issue.last_worker;
-  if(lock&&view==='working'&&classify({lock})==='working')agents.add(JSON.stringify([lock.owner,lock.agent||lock.owner]));
+ const views = {open:0, 'in-progress':0, idle:0, todo:0, backlog:0, closed:0};
+ for (const issue of rows) {
+  const view = classify(issue);
+  views[view]++;
+  if (['in-progress','idle','todo'].includes(view)) views.open++;
  }
- counts.agents=agents.size;return counts;
+ return {views, open:views.open, closed:views.closed};
+}
+export function fixtureCursorPage(rows, q, size, prefix = '') {
+ const cursor = q.get(prefix+'before') || q.get(prefix+'after');
+ const anchor = rows.findIndex(row => String(row.id) === cursor), newer = q.has(prefix+'after') && anchor >= 0;
+ const offset = newer ? Math.max(0,anchor-size) : anchor+1;
+ const visible = rows.slice(offset,newer ? anchor : offset+size);
+ return {visible, offset, total:rows.length, before:offset+visible.length<rows.length ? visible.at(-1)?.id : undefined,
+  after:offset ? visible[0]?.id : undefined};
+}
+export function fixtureIssuePage(sample, q, paginate, countIssues) {
+ const inScope = row => !q.has('upstreams') || q.get('upstreams').split(',').includes(row.upstream || row.repo?.split('/')[0]);
+ const rows = sample.issues.filter(inScope);
+ const words = (q.get('query') || '').toLowerCase().split(/\s+/).filter(Boolean);
+ const base = rows.filter(row => {
+  const text = [row.id,row.title,row.body,row.repo,...(row.labels || [])].join(' ').toLowerCase();
+  const agent = [row.agent,row.host].filter(Boolean).join('@').toLowerCase();
+  return words.every(word => text.includes(word)) && (!q.has('repo') || row.repo?.toLowerCase() === q.get('repo').toLowerCase()) &&
+   q.getAll('label').every(part => row.labels?.some(label => label.toLowerCase().includes(part.toLowerCase()))) &&
+   (!q.has('agent') || agent.includes(q.get('agent').toLowerCase()));
+ });
+ const members = row => row.milestones || (row.milestone ? [row.milestone] : []);
+ const inMilestone = (row, id) => id === 0 ? !members(row).length : members(row).some(member =>
+  member === id || (sample.milestones.find(item => item.id === member)?.parent || sample.milestones.find(item => item.id === member)?.milestone) === id);
+ const ids = q.get('unassigned') === 'true' ? [0] : q.getAll('milestones').map(Number);
+ const view = q.get('view') || 'open';
+ const inView = (row, selected) => selected === 'open' ? ['in-progress','idle','todo'].includes(row.view) : row.view === selected;
+ const priority = row => !q.has('priority') || q.get('priority').split(',').includes(row.priority) || row.view === 'backlog';
+ const selection = base.filter(row=>!ids.length || ids.some(id=>inMilestone(row,id)));
+ const counts = countIssues(selection.filter(priority), row=>row.view);
+ const priorityRows = selection.filter(row=>inView(row,view === 'backlog' ? 'open' : view) && view !== 'closed');
+ counts.priorities = Object.fromEntries(['high','medium','low'].map(name=>[name,priorityRows.filter(row=>row.priority===name).length]));
+ const picked = base.filter(row=>inView(row,view) && priority(row));
+ const sorted = selection.filter(row=>inView(row,view) && priority(row)).sort((a,b) => view === 'closed' ?
+  Date.parse(b.closed_at)-Date.parse(a.closed_at) || b.id-a.id :
+  ['in-progress','idle','todo','backlog'].indexOf(a.view)-['in-progress','idle','todo','backlog'].indexOf(b.view) ||
+  ['high','medium','low','backlog'].indexOf(a.priority)-['high','medium','low','backlog'].indexOf(b.priority) ||
+  Date.parse(b.updated_at)-Date.parse(a.updated_at) || b.id-a.id);
+ const page = paginate(sorted,q,Number(q.get('limit')) || 50);
+ const suggestions = {labels:[...new Set(rows.filter(row=>row.view!=='closed').flatMap(row=>row.labels || []))].slice(0,8),
+  agents:[...new Set(rows.map(row=>[row.agent,row.host].filter(Boolean).join('@')).filter(Boolean))],
+  repos:[...new Set(rows.map(row=>row.repo).filter(Boolean))]};
+ const result = {issues:page.visible.map(row=>({...row,body:''})), counts, suggestions,
+  total:page.total, offset:page.offset, next_before:page.before, next_after:page.after};
+ if (q.get('workspace') !== 'true') return result;
+ const milestones = sample.milestones.filter(item=>inScope(item) && item.state===(q.get('milestone_state') || 'open')).map(item=>{
+  const members = rows.filter(row=>inMilestone(row,item.id));
+  return {id:item.id,title:item.title,short_title:item.short_title,parent:item.parent ?? item.milestone ?? null,
+   state:item.state,due:item.due,done:members.filter(row=>row.view==='closed').length,total:members.length,
+   count:picked.filter(row=>inMilestone(row,item.id)).length};
+ });
+ const panel = paginate(milestones,q,Number(q.get('milestone_limit')) || 20,'milestone_');
+ return {...result, milestones:panel.visible, milestones_total:panel.total, milestones_offset:panel.offset,
+  milestone_next_before:panel.before, milestone_next_after:panel.after, unassigned_count:picked.filter(row=>inMilestone(row,0)).length};
 }
 export function refreshFixtureCounts(data) {
  const inMilestone=(issue,id)=>(issue.milestones||[issue.milestone]).some(member=>member===id||(data.milestones.find(m=>m.id===member)?.milestones||[data.milestones.find(m=>m.id===member)?.milestone]).includes(id));
@@ -35,9 +81,9 @@ export function refreshFixtureCounts(data) {
 export function workspaceFixture(long = false) {
  const at='2026-11-16T20:20:00Z';
  const agents=[{vendor:'chatgpt',host:'builder',account:'dev*@ex*.com',owner:'worker-2'},{vendor:'claude',host:'runner',account:'al*@ex*.com',owner:'worker-2'},{vendor:'gemini',host:'tester',account:'te*@ex*.com',owner:'worker-3'},{vendor:'other',host:'local',account:'op*@ex*.com'}];
- const milestones=[{id:101,title:'Post-quantum encryption'},{id:102,title:'PQ key exchange',milestone:101},{id:103,title:'PQ rollout and packaging',milestone:101},{id:104,title:'GKE walk 2',milestone:101},{id:105,title:'Upgrade without downtime'},{id:106,title:'Previous release',state:'closed'}].map(item=>({priority:'medium',kind:'milestone',state:'open',upstream:'origin',due:'2026-12-19',work_status:'',created_at:at,updated_at:at,...item}));
+ const milestones=[{id:101,title:'Post-quantum encryption'},{id:102,title:'PQ key exchange',milestone:101},{id:103,title:'PQ rollout and packaging',milestone:101},{id:104,title:'GKE walk 2',milestone:101},{id:105,title:'Upgrade without downtime'},{id:106,title:'Previous release',state:'closed'}].map(item=>({priority:'medium',kind:'milestone',state:'open',upstream:'origin',due:'2026-12-19',created_at:at,updated_at:at,...item}));
  const names=['Beacon accepts ML-KEM key shares','Wrapper offers the hybrid key exchange','Hybrid connection passes e2e tests','Operator rolls out the PQ default','Chart exposes the PQ rollout switch','Walk: install a new cluster','Walk: rollback keeps live sessions','CLI warns when versions are skewed','Helm hook waits for the new leader','Operator drains before it restarts','Main: e2e upgrade job fails','Flaky DNS lookup in the wrapper tests'];
- const issues=names.map((title,i)=>({priority:'medium',id:12154-i,title:long?'W'.repeat(40):title,kind:i===10?'ci':'manual',state:i===2?'closed':'open',work_status:'',upstream:'origin',repo:'origin/team/'+['api','web','cli'][i%3],milestone:[102,102,102,103,103,104,104,105,105,105,null,null][i],labels:i%2?['verified in walk']:['security review'],updated_at:i===11?'2026-11-10T20:20:00Z':at,created_at:'2026-11-15T11:00:00Z',body:'Accept a hybrid key share alongside the classical exchange.\n\nDone when both connection modes pass the end-to-end checks.',occurrences:1,
+ const issues=names.map((title,i)=>({priority:'medium',id:12154-i,title:long?'W'.repeat(40):title,kind:i===10?'ci':'manual',state:i===2?'closed':'open',upstream:'origin',repo:'origin/team/'+['api','web','cli'][i%3],milestone:[102,102,102,103,103,104,104,105,105,105,null,null][i],labels:i%2?['verified in walk']:['security review'],updated_at:i===11?'2026-11-10T20:20:00Z':at,created_at:'2026-11-15T11:00:00Z',body:'Accept a hybrid key share alongside the classical exchange.\n\nDone when both connection modes pass the end-to-end checks.',occurrences:1,
   ...(i!==11?{lock:{...agents[i%4],owner:'worker-'+i,acquired_at:at,expires_at:'2026-11-16T20:25:00Z'},branch:'feat/hybrid-exchange'}:{}),
   delivery:i===1?'released':[4,9].includes(i)?'merged':'none'}));
  issues[11].last_worker={agent:'previous-worker',owner:'previous-worker',ended_at:'2026-11-10T20:20:00Z',expires_at:'2026-11-10T20:20:00Z'};
@@ -51,42 +97,24 @@ export function workspaceInjection(fixture) {
  window.fetch=async(path,options)=>{
   const url=new URL(path,location.href),q=url.searchParams;
   const fixtureIssueView=${fixtureIssueView.toString()},fixtureIssueCounts=${fixtureIssueCounts.toString()},refreshFixtureCounts=${refreshFixtureCounts.toString()};
-  const classify=fixtureIssueView;
-  const data=workspaceData,inMilestone=(issue,id)=>(issue.milestones||[issue.milestone]).some(member=>member===id||(data.milestones.find(m=>m.id===member)?.milestones||[data.milestones.find(m=>m.id===member)?.milestone]).includes(id));
-  if(url.pathname!=='/api/issues'&&!url.pathname.startsWith('/api/issues/'))return workspaceFetch(path,options);
+  const fixtureIssuePage=${fixtureIssuePage.toString()},paginate=${fixtureCursorPage.toString()};
+  const data=workspaceData;
+  if(url.pathname!=='/api/issues'&&!/^\\/api\\/issues\\/\\d+$/.test(url.pathname))return workspaceFetch(path,options);
   refreshFixtureCounts(data);
-  const wire=issue=>{if(!issue)return issue;const {milestone,...out}=issue;return {...out,milestones:issue.milestones|| (milestone?[milestone]:[])};};
-  if(url.pathname.startsWith('/api/issues/')){const issue=[...data.issues,...data.milestones].find(issue=>String(issue.id)===url.pathname.split('/').at(-1)),m=issue&&(issue.kind==='milestone'?issue:data.milestones.find(m=>m.id===(issue.milestones||[issue.milestone])[0])),summary=issue?.milestone_summary||m;return new Response(JSON.stringify(issue?{...wire(issue),milestone_summary:issue.milestone_summary_reason?null:summary,view:classify(issue)}:issue));}
-  for(const issue of data.issues)issue.view=classify(issue);
-  let rows=q.get('kind')==='milestone'?data.milestones:data.issues;
-  if(q.get('repo'))rows=rows.filter(issue=>issue.repo===q.get('repo'));
-  if(q.get('label'))rows=rows.filter(issue=>(issue.labels||[]).includes(q.get('label')));
-  if(q.get('query'))rows=rows.filter(issue=>(issue.title+' '+issue.body).toLowerCase().includes(q.get('query').toLowerCase()));
-  const candidateRows=rows;
-  if(q.get('priority'))rows=rows.filter(issue=>q.get('priority').split(',').includes(issue.priority));
-  const scopeRows=rows;let workspaceMilestones=data.milestones.map(m=>({...m,counts:fixtureIssueCounts(scopeRows.filter(issue=>inMilestone(issue,m.id)))}));
-  workspaceMilestones=workspaceMilestones.filter(m=>(!q.get('milestone_query')||(m.title+' '+(m.short_title||'')).toLowerCase().includes(q.get('milestone_query').toLowerCase()))&&(!q.get('milestone_state')||m.state===q.get('milestone_state')&&(q.get('milestone_state')==='closed'||(q.get('view')==='closed'?m.counts.closed:q.get('view')==='all'||!q.get('view')?m.counts.open:m.counts.views[q.get('view')])>0)));
-  workspaceMilestones.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||b.counts.open-a.counts.open||b.id-a.id);
-  const panelTotal=workspaceMilestones.length,cursor=Number(q.get('milestone_before')||q.get('milestone_after')),index=workspaceMilestones.findIndex(m=>m.id===cursor),limit=Number(q.get('milestone_limit')||20);
-  const panelStart=cursor?(q.has('milestone_after')?Math.max(0,index-limit):index+1):0,panelEnd=cursor&&q.has('milestone_after')?index:panelStart+limit;
-  workspaceMilestones=workspaceMilestones.slice(panelStart,panelEnd);
-  const panelBefore=panelStart+workspaceMilestones.length<panelTotal?workspaceMilestones.at(-1)?.id:0,panelAfter=panelStart?workspaceMilestones[0]?.id:0;
-  const workspaceCounts=fixtureIssueCounts(scopeRows),workspaceUnassigned=fixtureIssueCounts(scopeRows.filter(issue=>!issue.milestone));
-  if(q.has('milestones'))rows=rows.filter(issue=>q.get('milestones').split(',').some(id=>id==='0'?!issue.milestone:inMilestone(issue,Number(id))));
-  if(q.has('milestone'))rows=rows.filter(issue=>inMilestone(issue,Number(q.get('milestone'))));
-  if(q.get('unassigned')==='true')rows=rows.filter(issue=>!issue.milestone);
-  const counts=fixtureIssueCounts(rows);
-  if(q.get('workspace')==='true'){
-   const candidates=candidateRows.filter(issue=>(!q.has('milestones')||q.get('milestones').split(',').some(id=>id==='0'?!issue.milestone:inMilestone(issue,Number(id))))&&(!q.has('milestone')||inMilestone(issue,Number(q.get('milestone'))))&&(q.get('unassigned')!=='true'||!issue.milestone)&&(!q.get('view')||q.get('view')==='all'||classify(issue)===q.get('view'))&&(q.get('state')==='all'||issue.state===(q.get('state')||(q.get('view')==='closed'?'closed':'open')))&&(!q.get('work_status')||(['merged','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(q.get('working')!=='true'||classify(issue)==='working'));
-   for(const priority of ['high','medium','low'])counts[priority]=candidates.filter(issue=>issue.priority===priority).length;
+  const wire=issue=>{
+   const {milestone,...out}=issue, view=fixtureIssueView(issue),lock=issue.lock||issue.last_worker;
+   return {...out, view, milestones:issue.milestones|| (milestone?[milestone]:[]),
+    agent:lock?.agent||lock?.owner,host:lock?.host,idle_since:view==='idle'?lock?.ended_at||lock?.expires_at:undefined,
+    lease_expires_at:view==='in-progress'?lock?.expires_at:undefined, lease_seconds:lock?(Date.parse(lock.expires_at)-Date.parse(lock.acquired_at))/1000:undefined};
+  };
+  if(url.pathname!=='/api/issues'){
+   const issue=[...data.issues,...data.milestones].find(issue=>String(issue.id)===url.pathname.split('/').at(-1));
+   if(!issue)return new Response(JSON.stringify({reason:'No issue'}),{status:404});
+   const m=issue.kind==='milestone'?issue:data.milestones.find(m=>m.id===(issue.milestones||[issue.milestone])[0]);
+   const summary=issue.milestone_summary||m;
+   return new Response(JSON.stringify({...wire(issue),milestone_summary:issue.milestone_summary_reason||!summary?null:wire(summary)}));
   }
-  rows=rows.filter(issue=>(!q.get('view')||q.get('view')==='all'||classify(issue)===q.get('view'))&&(q.get('state')==='all'||issue.state===(q.get('state')||'open'))&&(!q.get('work_status')||(['merged','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(q.get('working')!=='true'||classify(issue)==='working'));
-  const total=rows.length,selected=rows;
-  if(q.has('before'))rows=rows.filter(issue=>issue.id<Number(q.get('before')));
-  if(q.has('after'))rows=rows.filter(issue=>issue.id>Number(q.get('after')));
-  rows.sort((a,b)=>b.id-a.id);rows=q.has('after')?rows.slice(-Number(q.get('limit')||50)):rows.slice(0,Number(q.get('limit')||50));
-  const boundary=rows[0]?.id||Number(q.get('after')||q.get('before')||0);
-  const offset=selected.filter(issue=>issue.id>boundary).length;
-  return new Response(JSON.stringify({issues:rows.map(wire),counts,agents:{...data.agents,rows:q.get('workspace')==='true'?data.agents.rows:undefined},total,offset,next_after:rows.length&&offset?rows[0].id:0,next_before:rows.length&&offset+rows.length<total?rows.at(-1).id:0,workspace:{total:panelTotal,offset:panelStart,before:panelBefore,after:panelAfter,milestones:workspaceMilestones.map(wire),counts:workspaceCounts,unassigned:workspaceUnassigned},finished:{count:3,oldest_at:'2026-11-16T18:00:00Z'}}));
+  const page=fixtureIssuePage({...data,issues:data.issues.map(wire)},q,paginate,fixtureIssueCounts);
+  return new Response(JSON.stringify({...page,agents:{...data.agents,rows:q.get('workspace')==='true'?data.agents.rows:undefined}}));
  };`;
 }

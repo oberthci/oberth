@@ -6,7 +6,7 @@ const facts=()=>({rows:[{}],regions:[{}],labels:Array.from({length:5},()=>({})),
  words:[{text:'failed',step:false},{text:'passed',step:true}],messages:[{kind:'run-reason'}]});
 test('every matrix view has explicit nonempty measurement floors',()=>{
  assert.equal(typeof rules.ruleCoverage,'function');
- for(const path of ['/runs/22222222?view=all','/runs/22222222?view=running','/status','/issues?view=merged','/issues/42'])assert.deepEqual(rules.ruleCoverage(facts(),path),[]);
+ for(const path of ['/runs/22222222?view=all','/runs/22222222?view=running','/status','/issues?q=is:closed','/issues/42'])assert.deepEqual(rules.ruleCoverage(facts(),path),[]);
  for(const path of ['/runs?view=all','/repos?view=all']){
   const sample=facts();sample.counts=[{}];assert.deepEqual(rules.ruleCoverage(sample,path),[]);
   for(const counts of [[],[{},{}]])assert.ok(rules.ruleCoverage({...sample,counts},path).some(f=>f.measurement==='counts'&&f.view===path));
@@ -41,7 +41,7 @@ test('repository rows without default-branch runs need no state words',()=>{
 });
 
 test('production matrix requires open reason rows, real log sources and the held pill',()=>{
- const paths=['/status','/runs/22222222?view=all','/runs/23420001?view=all','/issues?view=working','/issues/42?tab=activity'];
+ const paths=['/status','/runs/22222222?view=all','/runs/23420001?view=all','/issues?q=is:in-progress','/issues/42?tab=activity'];
  const full={...facts(),states:{statsOpen:true,statsReasons:3,multiContainerSteps:1,longPods:1,heldPills:1,onlineLinks:1,agentEvents:1}};
  for(const path of paths)assert.deepEqual(rules.ruleCoverage(full,path,{production:true}),[]);
  for(const [path,key] of paths.flatMap(path=>path==='/status'?[['/status','statsOpen'],['/status','statsReasons']]:[[path,path.includes('22222222')?'multiContainerSteps':path.includes('23420001')?'heldPills':path.includes('/42')?'agentEvents':'onlineLinks']])){

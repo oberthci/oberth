@@ -18,7 +18,7 @@ const parsed = (kind, raw) => box.readListQuery(kind, raw);
 const params = path => new URL(path, 'http://example.test').searchParams;
 
 test('one query parses the prototype aliases, free words and literal punctuation', () => {
- for (const [alias,view] of [['progress','in-progress'],['inprogress','in-progress'],['working','in-progress'],['wip','in-progress']]) {
+ for (const [alias,view] of [['progress','in-progress'],['inprogress','in-progress'],['wip','in-progress']]) {
   assert.equal(parsed('issues','is:'+alias).view,view);
  }
  const query = parsed('issues','IS:IDLE priority:HIGH,LOW ms:#7 label:"Ready & safe" agent:Builder repo:api #21 fix xyz:wat');
@@ -31,30 +31,6 @@ test('one query parses the prototype aliases, free words and literal punctuation
  const run = parsed('runs','repo:origin/Team/API branch:Feature/X');
  assert.deepEqual(Array.from(run.values('repo')),['origin/Team/API']);
  assert.deepEqual(Array.from(run.values('branch')),['Feature/X']);
-});
-
-test('issue qualifier values match regardless of case', () => {
- const issues = [{id:1, view:'in-progress', priority:'high', repo:'origin/Team/Widget', labels:['ready'], agent:'Builder', host:'Node', milestones:[]}];
- const read = raw => box.issueBrowserPage({issues}, parsed('issues',raw), {}, new Map(), {});
- const lower = read('repo:widget milestone:none label:ready agent:builder@node');
- const upper = read('REPO:WIDGET MILESTONE:NONE LABEL:READY AGENT:BUILDER@NODE');
- assert.equal(lower.total,1);
- assert.equal(upper.total,1);
- assert.equal(read('repo:ORIGIN/team/WIDGET').total,1);
-});
-
-test('Runs uses canonical repository names and folds agent words as text', async () => {
- const requests = [];
- box.get = async path => {
-  requests.push(new URL(path,'http://example.test'));
-  return path.startsWith('/api/runs?') ? {runs:[],total:0} : {};
- };
- const catalog = async () => ['origin/Team/Widget','mirror/team/Widget','origin/team/Gadget'];
- const read = raw => box.readRunsList(parsed('runs',raw),{},null,new AbortController().signal,catalog);
- await read('repo:WIDGET agent:Builder');
- assert.equal(requests.length,3);
- assert.deepEqual(requests.find(url => url.pathname === '/api/runs').searchParams.getAll('repos'),['origin/Team/Widget','mirror/team/Widget']);
- assert.ok(requests.every(url => url.searchParams.get('query') === 'builder'));
 });
 
 test('Repositories name words, repo qualifiers and upstreams match regardless of case', () => {
@@ -75,7 +51,7 @@ test('controls edit one qualifier and keep unrelated query text', () => {
  assert.equal(branch.pathname,'/runs');
  assert.deepEqual([...branch.searchParams],[['q','repo:origin/team/api branch:"refs/tags/Spring 1"']]);
  assert.equal(box.refName('refs/tags/Spring 1'),'tag Spring 1');
- assert.equal(box.branchPattern(parsed('runs',branch.searchParams.get('q')).values('branch')[0]),'refs/tags/Spring 1');
+ assert.equal(parsed('runs',branch.searchParams.get('q')).values('branch')[0],'refs/tags/Spring 1');
 });
 
 test('an unfinished quote is preserved when a control changes the query', () => {
@@ -86,88 +62,82 @@ test('an unfinished quote is preserved when a control changes the query', () => 
  assert.equal(box.changeQualifier('is:open label:"rea  ','is',['idle']),'is:idle label:"rea  ');
 });
 
-test('closed issue reads use current priority, label, repo, milestone and cursor fields', async () => {
- let request;
- box.get = async path => { request = params(path); return {issues:[], counts:{}}; };
+test('one issue read preserves rows, view and priority facets, labels, and opaque anchors', async () => {
+ const requests = [];
+ const result = {issues:[{id:80},{id:17}],offset:19,total:206,next_before:17,next_after:80,counts:{views:{closed:206}},milestone_next_after:3};
+ box.get = async path => { requests.push(params(path)); return result; };
  const query = parsed('issues','is:closed pri:medium milestone:#7 ms:8 milestone:none label:one LABEL:TWO agent:Builder repo:api #21 fix');
- const filters = box.closedIssueFilters({upstreams:'origin',query:query.text.join(' ')},query);
- const page = await box.readClosedIssues(filters,{workspace:true,milestone_after:19},query,{before:123},new AbortController().signal,['origin/Team/Api']);
+ const page = await box.readIssuesList(query,{before:123,milestone_after:19},'origin',new AbortController().signal,async()=>['origin/Team/Api']);
+ assert.equal(requests.length,1);
+ const [request] = requests;
  assert.deepEqual(request.getAll('milestones'),['7','8','0']);
- assert.equal(request.get('label'),'two');
+ assert.deepEqual(request.getAll('label'),['one','two']);
  assert.equal(request.get('view'),'closed');
- assert.equal(request.get('state'),'closed');
  assert.equal(request.get('priority'),'medium');
  assert.equal(request.get('repo'),'origin/Team/Api');
- assert.equal(request.has('agent'),false);
+ assert.equal(request.get('agent'),'builder');
  assert.equal(request.get('query'),'#21 fix');
  assert.equal(request.get('before'),'123');
  assert.equal(request.get('milestone_after'),'19');
  assert.equal(request.get('workspace'),'true');
- assert.equal(box.listScope(parsed('issues','upstream:origin'),['mirror','origin']),'origin');
- assert.equal(box.listScope(parsed('issues','upstream:missing'),['origin']),'');
- assert.equal(page.listNote,'Unavailable for Closed: Agent filtering, multiple label filters.');
+ assert.equal(page,result);
 });
 
-test('open lists at 50, 51, 200 and 201 issues cap at four cursor reads', async () => {
- for (const [size,pages] of [[50,1],[51,2],[200,4],[201,4]]) {
-  const requests = [];
-  box.get = async path => {
-   const q = params(path);
-   requests.push(q);
-   if (q.get('view')==='closed') return {issues:[],total:q.has('label')?0:10};
-   const start = Number(q.get('before')) || 0, end = Math.min(start+50,size);
-   const issues = Array.from({length:end-start},(_,i)=>({id:start+i+1, priority:'high', view:'backlog', updated_at:'2026-11-16T20:00:00Z'}));
-   return {issues, total:size, next_before:end<size?end:undefined, counts:{closed:10}, workspace:{}};
-  };
-  const read = box.issueListReader(), signal = new AbortController().signal;
-  const first = await read.read(parsed('issues','is:open'),{},null,signal);
-  assert.equal(first.total,Math.min(size,200));
-  assert.equal(first.issues.length,50);
-  assert.equal(first.next_before, size === 50 ? null : 50);
-  assert.equal(first.listLimit?.total,size === 201 ? 201 : undefined);
-  assert.equal(requests.length,pages+1);
-  assert.equal(first.counts.views.closed,10);
-  assert.ok(requests.filter(q=>q.get('view')==='all').every(q=>q.get('limit')==='50' && !q.has('priority')));
-  assert.equal(requests.find(q=>q.get('view')==='closed').get('limit'),'1');
-  const empty = await read.read(parsed('issues','is:open label:unmatched'),{},null,signal);
-  assert.equal(empty.total,0);
-  assert.equal(empty.issues.length,0);
-  assert.equal(empty.counts.views.closed,0);
-  assert.equal(requests.length,pages+2);
- }
-});
-
-test('run reads apply the current status, literal ref pattern, repository selection and local midnight', async () => {
- const requests=[];
- box.get = async path => { requests.push(new URL(path,'http://example.test')); return {runs:[], repositories:[]}; };
+test('one run read forwards literal branch, agent, repeated repositories and local midnight', async () => {
+ const requests = [];
+ const response = {runs:[{id:'a',patched:true},{id:'z'}],next_cursor:'opaque',next_after:'newer',total:120,offset:70,
+  counts:{views:{'failed-today':120,held:7},repositories:{'origin/team/api':8}},suggestions:{agents:['builder']}};
+ box.get = async path => { requests.push(new URL(path,'http://example.test')); return response; };
  const query = parsed('runs','is:failed repo:api repo:origin/Team/Web branch:Fix/[star]*?] agent:Builder quick');
- await box.readRunsList(query,{after:'cursor'},'origin',new AbortController().signal,async () => ['origin/team/api', 'origin/Team/Web']);
- const q = requests.find(url=>url.pathname==='/api/runs').searchParams;
- assert.deepEqual(q.getAll('repos'),['origin/team/api','origin/Team/Web']);
- assert.equal(q.get('view'),'all');
- assert.equal(q.get('status'),'failed');
- assert.equal(q.get('ref_glob'),'*Fix/[[]star][*][?]]*');
- assert.equal(q.has('agent'),false);
- assert.equal(q.get('query'),'builder quick');
+ const page = await box.readRunsList(query,{after:'cursor'},'origin',new AbortController().signal,async () => ['origin/team/api','origin/Team/Web']);
+ assert.equal(requests.length,1);
+ assert.equal(requests[0].pathname,'/api/runs');
+ const q = requests[0].searchParams;
+ assert.deepEqual(q.getAll('repo'),['origin/team/api','origin/Team/Web']);
+ assert.equal(q.get('view'),'failed-today');
+ assert.equal(q.get('branch'),'Fix/[star]*?]');
+ assert.equal(q.get('agent'),'builder');
+ assert.equal(q.get('query'),'quick');
  assert.equal(q.get('after'),'cursor');
  assert.equal(q.get('since'),box.localMidnight());
  assert.equal(new Date(q.get('since')).getHours(),0);
- const counts = requests.filter(url=>url.pathname==='/api/runs/counts');
- assert.equal(counts.length,2);
- assert.equal(counts[1].searchParams.get('since'),box.localMidnight(),'today counts start at local midnight with a text filter too');
- assert.ok(counts.every(url=>url.searchParams.get('by_repo')==='true' && !url.searchParams.has('ref_glob')));
- assert.equal(counts[0].searchParams.get('query'),q.get('query'));
+ assert.equal(page.next_before,'opaque');
+ for (const key of ['runs','counts','suggestions','total','offset','next_after']) assert.equal(page[key],response[key]);
 });
 
-test('a branch filter leaves only the open tab with a number, because the counts route has no ref filter', async () => {
- const counts = {repositories:[{repo:'origin/api',counts:{queued:0,running:2,failed:1,passed:4,cancelled:0}}]};
- box.get = async path => path.startsWith('/api/runs/counts') ? counts : {runs:[],total:3};
- const read = raw => box.readRunsList(parsed('runs',raw),{},null,new AbortController().signal);
- const filtered = (await read('is:all branch:fix/')).counts, open = (await read('is:all')).counts;
- assert.deepEqual({...filtered.views},{all:3,running:null,held:null,'failed-today':null,'passed-today':null});
- assert.deepEqual({...filtered.repositories},{'origin/api':null});
- assert.equal(open.views.running,2);
- assert.equal(open.repositories['origin/api'],7);
+test('a repository registered after discovery is resolved by one fresh catalogue read', async () => {
+ const requests = [];
+ const list = ['origin/team/known'];
+ box.get = async path => {
+  requests.push(new URL(path,'http://example.test'));
+  if (path.startsWith('/api/repos')) return {repositories:list.map(repo=>({repo}))};
+  return {runs:[],total:0};
+ };
+ const signal = new AbortController().signal, catalog = box.listCatalog(signal);
+ await catalog(true);
+ list.push('origin/team/new');
+ await box.readRunsList(parsed('runs','repo:New'),{},null,signal,catalog);
+ assert.deepEqual(requests.map(url=>url.pathname),['/api/repos','/api/repos','/api/runs']);
+ assert.equal(requests.at(-1).searchParams.get('repo'),'origin/team/new');
+ const mark = requests.length;
+ await box.readRunsList(parsed('runs','repo:new'),{},null,signal,catalog);
+ assert.deepEqual(requests.slice(mark).map(url=>url.pathname),['/api/runs']);
+});
+test('empty scope is sent to both list endpoints even for an all-upstreams copied link', async () => {
+ const signal = new AbortController().signal, requests = [];
+ box.get = async path => {
+  requests.push(new URL(path,'http://example.test'));
+  return path.startsWith('/api/issues?') ? {issues:[{id:2}],total:1} : {runs:[],total:0};
+ };
+ const catalog = async () => { throw Error('Empty scope must not resolve repository names'); };
+ for (const kind of ['issues','runs']) {
+  const page = await box.listReader(kind,catalog).read(parsed(kind,'upstream:* repo:api'),{},[],signal);
+  assert.equal(page[kind].length,0);
+  assert.equal(page.total,0);
+ }
+ assert.deepEqual(requests.map(url=>[url.pathname,url.searchParams.get('upstreams')]),[['/api/issues',''],['/api/runs','']]);
+ assert.equal(box.listScope(parsed('issues','upstream:origin'),['mirror','origin']),'origin');
+ assert.equal(box.listScope(parsed('issues','upstream:missing'),['origin']),'');
 });
 
 test('repositories filter, order and count the full catalog, and the request never pages it', async () => {
@@ -198,7 +168,7 @@ test('issue columns retain exact widths, name priority and disclose title text',
  assert.deepEqual(widths('open'),[['#','78px'],['Issue','minmax(0,1fr)'],['Repo','64px'],['State','112px'],['Agent','190px'],['Updated','76px']]);
  assert.equal(widths('in-progress')[4][1],'150px');
  assert.deepEqual(widths('idle').slice(-2),[['Worked','64px'],['Idle for','72px']]);
- assert.equal(widths('closed').at(-2)[0],'Last agent');
+ assert.equal(widths('closed').at(-2)[0],'Closed by');
  const issue = {id:21,title:'Full title',short_title:'<p>Widget & fix</p>',priority:'high',milestones:[7],labels:['checks']};
  assert.equal(render(box.issueNumber(issue)),'#21');
  assert.equal(within(box.issueNumber(issue),'pri').attrs['aria-label'],'High priority');
@@ -208,7 +178,7 @@ test('issue columns retain exact widths, name priority and disclose title text',
 
 test('lease bar is based on the wire expiry and full length', () => {
  const now = new Date();
- const issue = box.listIssue({view:'working',lock:{acquired_at:new Date(+now-60_000).toISOString(),expires_at:new Date(+now+60_000).toISOString()}});
+ const issue = {view:'in-progress',lease_seconds:120,lease_expires_at:new Date(+now+60_000).toISOString()};
  const cell = box.leaseCell(issue);
  assert.ok(render(cell).endsWith(' left'));
  assert.equal(within(cell,'lbar').children[0].style.width,'50%');
@@ -217,10 +187,10 @@ test('lease bar is based on the wire expiry and full length', () => {
 test('history and list badge preserve the neutral treatment of a qualified pass', () => {
  box.notEvidence = reason => reason === 'credential withheld';
  box.plainReason = String;
- const patched = box.runListBadge(box.listRun({status:'passed',assist_detail:'patched and resumed, passed',display_reason:'resumed; not evidence'}));
+ const patched = box.runListBadge({status:'passed',patched:true});
  assert.equal(patched.attrs.title,'Patched and resumed: passed, but not evidence');
  assert.equal(patched.attrs.class,'badge t-muted');
- const resumed = box.listRun({status:'passed',display_reason:'resumed; not evidence'});
+ const resumed = {status:'passed',display_reason:'resumed; not evidence'};
  assert.equal(box.runListBadge(resumed).attrs.title,'Resumed: passed, but not evidence');
  assert.equal(box.runListMessage(resumed),'resumed, passed · not evidence');
  const history = box.recentRuns([{status:'passed',display_reason:'credential withheld'},{status:'passed'}]);

@@ -5,8 +5,7 @@ import {writableCopy} from './writable-copy-unit.mjs';
 import {applyTarget,nodeTest,runsDirectly,testFailed} from './removal-controls.mjs';
 export const controlRoot=new URL('./',import.meta.url);
 export const controls=[
- {name:'disjoint-views',file:'workspace-fixture.mjs',from:'const view=classify(issue);',to:"const view='backlog';",failure:'workspace and title fixtures derive disjoint view counts from their evidence'},
- {name:'released-subset',file:'workspace-fixture.mjs',from:"if(view==='merged'&&issue.delivery==='released')counts.released++;",to:'',failure:'fixture counts retain every view, released subset and distinct live claimant'},
+ {name:'disjoint-views',file:'workspace-fixture.mjs',from:'const view = classify(issue);',to:"const view='backlog';",failure:'workspace and title fixtures derive disjoint view counts from their evidence'},
  {name:'summary-refresh',file:'workspace-fixture.mjs',from:'  refreshFixtureCounts(data);',to:'',failure:'fixture API recomputes page, parent, detail and unassigned counts after evidence changes'},
 ];
 if(runsDirectly(import.meta.url)){

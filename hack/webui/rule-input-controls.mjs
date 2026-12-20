@@ -14,13 +14,13 @@ let client;const results=[];
 export const controls=[
   {name:'M1 header breakpoint band',file:'narrow-viewport',fn:'narrowViewport',path:'/repos?view=all',widths:[1215,1219,1220,1221,1225],
    inject:'@media (min-width:1215px) and (max-width:1225px){header{min-width:1500px}}',select:f=>f.rule==='G2'&&f.selector==='document'},
-  {name:'M2 nested issue title mutation',file:'one-line-rows',fn:'oneLineRows',path:'/issues?view=all',widths:[500,519],effective:false,
+  {name:'M2 nested issue title mutation',file:'one-line-rows',fn:'oneLineRows',path:'/issues?q=is:open',widths:[500,519],effective:false,
    inject:'@media (min-width:500px) and (max-width:519px){.issues .title{white-space:normal}}',select:f=>f.rule==='G1'},
   {name:'M3 hidden run ref mutation',file:'list-rows',fn:'listRows',path:'/runs',widths:[760,899],effective:false,
    inject:'@media (min-width:760px) and (max-width:899px){.runs .ref{white-space:normal}}',select:f=>f.rule==='G1'},
   {name:'M4 long repository names',file:'list-rows',fn:'listRows',path:'/runs',widths:[1440],
    inject:'@media (min-width:1430px) and (max-width:1450px){.runs .row>.repo{white-space:normal}}',select:f=>f.rule==='G1'&&!f.oneLine},
-  {name:'M5 issue width mutation',file:'one-line-rows',fn:'oneLineRows',path:'/issues?view=all',widths:[500,519],effective:false,
+  {name:'M5 issue width mutation',file:'one-line-rows',fn:'oneLineRows',path:'/issues?q=is:open',widths:[500,519],effective:false,
    inject:'@media (min-width:500px) and (max-width:519px){.issues{min-width:700px}}',select:f=>f.rule==='G2'},
   {name:'M6 repository phone minimum',file:'narrow-viewport',fn:'narrowViewport',path:'/repos?view=all',widths:[359,360],
    inject:'@media (min-width:355px) and (max-width:365px){.repos{min-width:500px}}',select:f=>f.rule==='G2'},
@@ -47,7 +47,7 @@ try {
    workspaceFixture,workspaceInjection,checkIssueFacts,inlineFontDraw,issueColumns:async()=>[],statusFacts:async()=>[],
    noRowScrollbars:async()=>{},tallerDraw:async()=>{},widerDraw:async()=>({reasons:[{}]}),
    ruleLayout:async(browser,input)=>{
-    if(file==='one-line-rows'&&input.path==='/issues?view=all'&&input.width===680){
+    if(file==='one-line-rows'&&input.path==='/issues?q=is:open'&&input.width===680){
      assert.ok(!(await measureRuleLayout(browser,input)).failures.some(f=>f.rule==='G1'),'clipped auxiliary chips must retain the original one-line row contract');clippedChipsChecked=true;
      if(seen.size===widths.length)throw stop;
     }

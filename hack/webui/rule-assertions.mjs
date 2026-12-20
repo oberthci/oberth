@@ -41,7 +41,7 @@ export function vocabularyFailures(sources,{issues=false,rendered=false}={}) {
 export function legacyURLs(sources) {
  const failures=[];
  for(const [path,text] of Object.entries(sources)){
-  const legacyIssues=/\bissueFilterView\b|const\s+issueChoice\s*=[^;]*["'](?:state|work_status|stale)["']/;
+  const legacyIssues=/\bissueFilterView\b|const\s+issueChoice\s*=[^;]*["'](?:state|stale)["']/;
   const aliasRunLink=/["']\/runs\?["']\s*\+\s*params\(\{\s*repo\s*[:,}]|["']\/runs\?repo=/;
   const aliasRunRead=/(?:get|has|delete)\(["']repo["']\)/;
   const runReader=/app\.js$/.test(path)?text.match(/function escapeTarget\([\s\S]*?\n\}/)?.[0]||text:text;

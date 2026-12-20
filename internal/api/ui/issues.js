@@ -7,7 +7,7 @@ function span(milliseconds, up) {
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
 function workChip(word, explanation = null) {
- const view = currentIssueState(word);
+ const view = word;
  const label = Object.hasOwn(issueBadges, view) ? issueBadges[view][1] : view;
  return h("span", {class: "state work " + view, title: explanation || statusGlossary[word] || label},
   h("span", {class: "mark " + view, "aria-hidden": "true"}), h("span", {class: "status-word"}, label));
@@ -80,12 +80,11 @@ function issueScreen(view, id) {
   const tabs = viewTabs([["description", "Description"], ["activity", "Activity"]], tab,
    key => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: key}));
   const body = h("div", {class: "issue-tab-body"});
-  if (tab === "description") body.append(h("pre", {class: "issue-body"}, issue.body), ...(issue.work_status === "waiting" && issue.waiting_detail ? [h("pre", {class:"issue-body waiting-detail"}, issue.waiting_detail)] : []), importedSource(issue));
+  if (tab === "description") body.append(h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
   else body.append(issueActivity(issue, query));
   region.replaceChildren(h("div", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title)),
    h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
-    pageSide("This issue", [pageFact("Priority", issue.priority), pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status, statusGlossary[issue.view])),
-     issue.work_status === "waiting" ? h("p", {class:"fact-reason"}, issue.waiting_reason || "no reason given") : null,
+    pageSide("This issue", [pageFact("Priority", issuePriority(view, issue)), pageFact("Status", workChip(issue.view, statusGlossary[issue.view])),
      issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", h("span", {class: "short-title"}, issue.short_title)) : null,
      pageFact("Agent", issueAgentFact(issue, now)), ...issueBookingFacts(issue), ...milestoneFacts,
      issue.milestone_summary_reason ? h("p", {class:"fact-reason"}, issue.milestone_summary_reason) : null,
@@ -95,6 +94,27 @@ function issueScreen(view, id) {
      pageFact("Source", (issue.kind === "ci" ? "CI" : issue.kind) + ", " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
      pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])));
  };
+}
+
+function issuePriority(view, issue) {
+ if (issue.state === "closed" || !issue.revision) return issue.priority;
+ const signal = view.controller.signal;
+ return h("select", {"aria-label": "Priority", disabled: view.prioritySaving ? "" : null, onchange: async event => {
+  const select = event.target;
+  const args = {id: issue.id, priority: select.value, expected_revision: issue.revision};
+  view.prioritySaving = select.disabled = true;
+  try {
+   await exchange("/api/issues/update", {method: "POST", signal, headers: {"Content-Type": "application/json"}, body: JSON.stringify(args)});
+  } catch (error) {
+   if (!signal.aborted) showError(error);
+   return;
+  } finally {
+   view.prioritySaving = false;
+   select.value = issue.priority;
+   select.disabled = false;
+  }
+  if (!signal.aborted) await refresh(view);
+ }}, [...priorityNames, "backlog"].map(priority => h("option", {value: priority, selected: priority === issue.priority ? "" : null}, priority)));
 }
 
 function issueAgentFact(issue, now) {

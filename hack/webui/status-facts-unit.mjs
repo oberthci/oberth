@@ -21,7 +21,8 @@ async function context() {
   get:async path=>{
    reads.push(new URL(path,'http://example.test'));
    if(path==='/api/status') return {version:'v0.1.0',detail:'Store diagnostic',parts:[{name:'Store',ready:false,display_reason:'Error',remedy:'Open the store log.'}],settings:[{name:'second',value:'default',source:'default'},{name:'first',value:'chosen',source:'chosen'}]};
-   if(path.startsWith('/api/runs/counts')) return {queued:1,running:2,failed:3,passed:4,cancelled:5};
+   if(path.startsWith('/api/runs/counts')) return {total:15};
+   if(path.startsWith('/api/runs?')) return {counts:{views:{'failed-today':3}}};
    if(path.startsWith('/api/repos')) return {repositories:[{}],upstreams:[{},{}]};
    if(path.startsWith('/api/issues')) return {agents:{count:1}};
    throw Error(path);
@@ -38,6 +39,9 @@ test('Runs today counts and links to the same local-midnight failed view', async
  assert.equal(new URL(run.attrs.href,'http://example.test').searchParams.get('q'),'is:failed-today upstream:*');
  const request=reads.find(url=>url.pathname==='/api/runs/counts');
  assert.equal(request.searchParams.get('since'),box.localMidnight());
+ const list = reads.find(url=>url.pathname==='/api/runs');
+ assert.equal(list.searchParams.get('since'),request.searchParams.get('since'));
+ assert.equal(list.searchParams.get('view'),'failed-today');
  assert.equal(request.searchParams.has('upstreams'),false);
  assert.equal(walk(box.main).find(n=>n.children[0]?.textContent==='Runs today').children[1].textContent,'15, 3 failed');
 });

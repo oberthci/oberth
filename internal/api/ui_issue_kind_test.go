@@ -33,7 +33,7 @@ const box={h,empty:words=>h('p',{},...words),params:()=>'',number:String,workChi
 box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);vm.runInContext(%s,box);
 (async()=>{
  for(const [kind,label] of [['manual','manual'],['ci','CI'],['milestone','milestone']]){
-  const issue=box.workspaceIssue({id:1,kind,title:'Release',state:'open',work_status:'',view:'backlog',occurrences:1});
+  const issue=box.workspaceIssue({id:1,kind,title:'Release',state:'open',view:'backlog',occurrences:1});
   if(box.issueLabels(issue).length!==(kind==='ci'?1:0))throw Error('wrong source labels: '+kind);
   box.readWorkspaceIssue=async()=>issue;box.readIssuePage=async()=>({milestones:[]});
   const view={controller:{signal:{aborted:false}}};box.main.children=[];

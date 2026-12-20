@@ -1,16 +1,17 @@
 "use strict";
+const listRunResumed = run => run.status === "passed" && (run.patched || run.display_reason === "resumed; not evidence");
 function runListBadge(run) {
  if (run.held || run.status === "held") return badge("run", "held", "solid");
  if (run.status === "running") return badge("run", "running", "live");
  if (run.status === "failed") return badge("fail", "failed", "solid");
- if (run.status === "passed" && (run.resumed || notEvidence(run.display_reason))) {
+ if (run.status === "passed" && (listRunResumed(run) || notEvidence(run.display_reason))) {
   return badge("muted", "passed", null, run.patched ? "Patched and resumed: passed, but not evidence" :
-   run.resumed ? "Resumed: passed, but not evidence" : plainReason(run.display_reason));
+   listRunResumed(run) ? "Resumed: passed, but not evidence" : plainReason(run.display_reason));
  }
  return run.status === "passed" ? badge("pass", "passed", "solid") : badge("muted", run.status);
 }
 function runListMessage(run) {
- if (run.resumed) return (run.patched ? "patched and resumed" : "resumed") + ", passed · not evidence";
+ if (listRunResumed(run)) return (run.patched ? "patched and resumed" : "resumed") + ", passed · not evidence";
  return run.message || runMessage(run);
 }
 function runColumns(state) {
@@ -20,7 +21,7 @@ function runColumns(state) {
   ["Branch", "168px", run => cellText(refName(run.ref))],
   ["Started", "92px", run => time(run.started_at || run.created_at, {class: "sec num"}), "r"],
   ["Duration", "76px", run => clock(run), "r"],
-  ["Message", "minmax(0,1fr)", run => cellText(runListMessage(run), run.resumed || notEvidence(run.display_reason) ? "muted" : "")]
+  ["Message", "minmax(0,1fr)", run => cellText(runListMessage(run), listRunResumed(run) || notEvidence(run.display_reason) ? "muted" : "")]
  ];
 }
 function runRail(state, filter) {
