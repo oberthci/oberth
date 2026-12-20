@@ -124,6 +124,9 @@ func (o *holdOwner) dropCommitArchive() {
 func (o *holdOwner) activateHeldCommit(ctx context.Context, r holdRequest) *holdFrame {
 	staged := o.stagedCommit
 	if staged != nil && staged.request.Generation == r.Generation && staged.request.OperationID == r.OperationID && staged.request.FixSHA == r.FixSHA {
+		if err := o.settleInspections(ctx); err != nil {
+			return new(commitSourceRefusal(r))
+		}
 		if err := o.installHeldCommit(ctx, staged); err == nil {
 			o.resetCapture()
 			// Keep the manifest digest: later captures carry the one that the
@@ -139,4 +142,22 @@ func (o *holdOwner) activateHeldCommit(ctx context.Context, r holdRequest) *hold
 	}
 	frame := commitSourceRefusal(r)
 	return &frame
+}
+
+// An inspection that this rerun stopped restores its Git checkpoint when it
+// ends. Restore it before the switch, or it replaces the installed checkout.
+func (o *holdOwner) settleInspections(ctx context.Context) error {
+	for _, child := range o.children {
+		if child.git == nil {
+			continue
+		}
+		_, err := child.git.Restore(ctx, o.sourceRoot())
+		child.git.Close()
+		child.git = nil
+		if err != nil {
+			o.gitRestoreFailed, o.captureErr = true, err
+			return err
+		}
+	}
+	return nil
 }
