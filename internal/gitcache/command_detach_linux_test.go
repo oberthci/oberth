@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/testwait"
 	"golang.org/x/sys/unix"
 )
 
@@ -105,6 +106,45 @@ func TestOwnedCommandKeepsGitStatusOnCleanupFailure(t *testing.T) {
 				t.Fatal("receive ignored supervisor failure")
 			}
 		})
+	}
+}
+
+// The supervisor refuses a /proc of another PID namespace, so its cleanup fails
+// for real when the server runs in a private namespace with the old mount.
+func TestSupervisorReportsGitExitWithCleanupFailure(t *testing.T) {
+	const role = "OBERTH_TEST_FOREIGN_PROC"
+	if os.Getenv(role) == "1" {
+		checkForeignProcCleanup(t)
+		return
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$", "-test.timeout=30s")
+	cmd.Env = append(os.Environ(), role+"=1")
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		Cloneflags:  syscall.CLONE_NEWUSER | syscall.CLONE_NEWPID,
+		UidMappings: []syscall.SysProcIDMap{{HostID: os.Getuid(), Size: 1}},
+		GidMappings: []syscall.SysProcIDMap{{HostID: os.Getgid(), Size: 1}},
+	}
+	if output, err := cmd.CombinedOutput(); err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			testwait.NamespaceUnavailable(t, err)
+		}
+		t.Fatal(string(output), err)
+	}
+}
+
+func checkForeignProcCleanup(t *testing.T) {
+	t.Helper()
+	cmd := exec.Command("python3", "-c", detachedChild+"raise SystemExit(7)\n", "running")
+	configureOwnedCommand(cmd)
+	err := runOwned(t.Context(), cmd)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 7 {
+		t.Fatalf("cleanup failure hid the Git exit: %v", err)
+	}
+	var supervisor *gitSupervisorError
+	if !errors.As(err, &supervisor) || !strings.Contains(supervisor.Error(), "cleanup: git supervisor proc PID namespace mismatch") {
+		t.Fatalf("cleanup failure lost: %v", err)
 	}
 }
 
