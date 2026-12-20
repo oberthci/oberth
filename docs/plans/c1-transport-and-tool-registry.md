@@ -316,7 +316,7 @@ attempts; historical artifact reads → retained logs.
 
 Terminal `run_resume {id,commit}` keeps retry successor semantics. Live holds use
 `run_resume {id,step,pod_uid,hold_generation}` on the same run and return the cycle sequence;
-a live commit argument refuses. An optional note is labelled and bounded to 200 characters in its recorded audit and log banner. No checkout handoff remains. Assistance stays off.
+a live commit argument names a parked descendant at the branch head. An optional note is labelled and bounded to 200 characters in its recorded audit and log banner. No checkout handoff remains. Assistance stays off.
 
 ### Assistance patch reads
 

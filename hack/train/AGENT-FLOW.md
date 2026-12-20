@@ -27,7 +27,7 @@ oberth run hold exec "$RUN_ID" --step "$STEP" --argv '["pwd"]'
 oberth run hold exec "$RUN_ID" --step "$STEP" --argv '["sh","-eu","-c","<reviewed-fix-command>"]'
 oberth run resume "$RUN_ID" --step "$STEP" --hold-generation "$HOLD_GENERATION"
 ```
-Repeat with each current generation; never commit or push between live fixes.
+Repeat with each current generation. For a committed fix, push without a run, then add the full commit to the resume.
 Never print secrets or the environment. Replace source via a sibling file and mv.
 Before final resume, save and review every page of the combined patch:
 ```sh

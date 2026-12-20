@@ -9390,18 +9390,18 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "e626c7dbebd7b9f228386096db5fecb53f759ff13f119bb4a1ed49d3ada4fb9f",
+    "docs/plans/c1-transport-and-tool-registry.md": "2a4892a98b1afab923e7e32bf65104b013ee02697d9bbf550aa482a42661334e",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
     "docs/plans/c11-cli-and-server-composition.md": "6579d48f03bdaae41803f42699bb1855254b1d6542ca2ebfe1e35f2667203e4a",
-    "docs/plans/c12-agent-client.md": "02e70195606852f115e32041ba7d54a493d2cf91a380e0471fbef7dc14ff1b9b",
+    "docs/plans/c12-agent-client.md": "e139ffc32eef3d609a31c20b0dfb5c6d26ce9ce45dc5d447e6de08eae75036f3",
     "docs/plans/c13-own-pipelines.md": "3a0fd4ce5baa3ca2ef8a410be68752cf34c574cc0b592fc29862d359f0143c29",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "d0a524e3ee6ffd506d5a42f202a34ccc6ca135aaf952cd5dd9334939883e50fd",
-    "docs/plans/c3-wiring-and-submission.md": "2004eb1e84c8cc075a065cd9af936a326518f4c8b99f1fe3dec135fc899e1a8b",
+    "docs/plans/c2-service-actions-and-history.md": "36141d794ba3013d4f1eee719ad1c0f6895bf7925b39a277781eb640e248df53",
+    "docs/plans/c3-wiring-and-submission.md": "dc9a388b30883fd0cd5df3a767e918536f88ceb897f473b27d7fda3b55243d6f",
     "docs/plans/c4-admission-rules-and-plan.md": "80ae42266896cf445b5bf5f708e58d84dd67ce8125d07cf69223c1732434f240",
-    "docs/plans/c5-native-execution.md": "868750dacc7e372965469a6654bb6128a4914d8936439137b7fd94553f9b0790",
-    "docs/plans/c6-source-delivery.md": "c722291e1a355ed1f18de76cb400a2850c2f17bde265b588e9e645cddf97f64c",
-    "docs/plans/c7-durable-state.md": "a7663616f2cb2852f2552d3963b33c32c31f3396cc60d1ee324576f813a40b7c",
+    "docs/plans/c5-native-execution.md": "e4541b88a3ceb6310780bf5ab8ab6608e5b884418549ead0eeccf5b2e899d926",
+    "docs/plans/c6-source-delivery.md": "384ea9c4405f9c4541dd3a5eb1f56efafd23c3c58b728d49ec09454d02bc616d",
+    "docs/plans/c7-durable-state.md": "1f7f021a96008804cba38a36c8e0af24d24879295837451e1b2c411d7420f0f6",
     "docs/plans/c8-logs.md": "a30e1faf1b5159dd6dff1dff011cbcaf6715aefade39163d0c0d4627fdd4cab9",
     "docs/plans/c9-install-and-upgrade.md": "c719f59d370b4e05009219aaaee561c2167ff538e385203c89573636bef58020"
   },
@@ -13331,7 +13331,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:218",
+      "spec": "docs/plans/c6-source-delivery.md:223",
       "markers": [
         "**Delta:**"
       ],
@@ -13350,7 +13350,7 @@
       "predicates": []
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:234",
+      "spec": "docs/plans/c6-source-delivery.md:239",
       "markers": [
         "**Delta:**"
       ],
@@ -13368,7 +13368,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:256",
+      "spec": "docs/plans/c6-source-delivery.md:261",
       "markers": [
         "**Delta:**"
       ],
@@ -13386,7 +13386,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:261",
+      "spec": "docs/plans/c6-source-delivery.md:266",
       "markers": [
         "**Delta:**"
       ],
@@ -13404,7 +13404,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:274",
+      "spec": "docs/plans/c6-source-delivery.md:279",
       "markers": [
         "**Delta:**"
       ],
@@ -13618,7 +13618,7 @@
         "**Delta:**"
       ],
       "spec": "docs/plans/c7-durable-state.md:117",
-      "basis": "**Delta:** The current baseline is schema 16, with only current records, constraints and query indexes and no configured release-role records. The append-only, metadata-only `assist_cycles` table starts empty at migration. Sealed patch metadata is selected by the verified before/after digest-chain head, independently of cycle sequence; a disconnected chain, fork or loop is unavailable. Repeated and empty patches still advance a unique fold link. Blocked attempts do not hide an existing sealed head. `TestMovingStateContract/assist_cycles/patch_release_order` runs on real and fake stores, including the exact head reader. Only digest, size, file list and state reach history, with no patch bodies. Retention commits an archive-body trim fence with the same protection predicate as purge before unlinking; dependency admission checks that fence through the existing archive chain. Assist audits have a partial index on the exact native cycle identity and audit order. The pickup migration groups that indexed history once. Current-schema opens add no persistent schema objects. Existing receive receipt JSON retains all accepted old/new ref values and at most 16 replaced heads, including parked and no-pipeline pushes; inherit only when the old object equals the previous accepted new object. A disposable connection-local index rebuilds from those receipts for sync. Run publications copy their original receive's set into private durable evidence, separate from the live lease; schema 12 migrates transactionally to schema 13 for native timing. A layout pin for each schema number pins its lineage by layout; the matching pre-upgrade reader and archive or storage copy recover to a separate empty volume, losing post-backup history; timing receipts survive event pruning and log purge. A changed layout requires a new number. Open applies numbered forward steps in one transaction, preserving immutable IDs, receipts and grants; the full audit chain and head are verified before commit. A gap refuses read-only and names the source schema's upgrade release; newer schemas refuse. Supported older backups verify their frozen layout without migration; unsupported versions name their reader release. Each step has a previous-code fixture proving complete record reads and unknown-ID refusal; the release guard requires both. Its named coverage test must run and pass. Current-schema opens only verify; creation and maintenance stay distinct. A missing admin database is never created."
+      "basis": "**Delta:** The current baseline is schema 16, with only current records, constraints and query indexes and no configured release-role records. The append-only, metadata-only `assist_cycles` table starts empty at migration. Sealed patch metadata is selected by the verified before/after digest-chain head, independently of cycle sequence; a disconnected chain, fork or loop is unavailable. Repeated and empty patches still advance a unique fold link. Blocked attempts do not hide an existing sealed head. `TestMovingStateContract/assist_cycles/patch_release_order` runs on real and fake stores, including the exact head reader. Only digest, size, file list and state reach patch history, with no patch bodies. Schema 32 adds a nullable fix SHA to each cycle for commit-backed dispatch. Retention commits an archive-body trim fence with the same protection predicate as purge before unlinking; dependency admission checks that fence through the existing archive chain. Assist audits have a partial index on the exact native cycle identity and audit order. The pickup migration groups that indexed history once. Current-schema opens add no persistent schema objects. Existing receive receipt JSON retains all accepted old/new ref values and at most 16 replaced heads, including parked and no-pipeline pushes; inherit only when the old object equals the previous accepted new object. A disposable connection-local index rebuilds from those receipts for sync. Run publications copy their original receive's set into private durable evidence, separate from the live lease; schema 12 migrates transactionally to schema 13 for native timing. A layout pin for each schema number pins its lineage by layout; the matching pre-upgrade reader and archive or storage copy recover to a separate empty volume, losing post-backup history; timing receipts survive event pruning and log purge. A changed layout requires a new number. Open applies numbered forward steps in one transaction, preserving immutable IDs, receipts and grants; the full audit chain and head are verified before commit. A gap refuses read-only and names the source schema's upgrade release; newer schemas refuse. Supported older backups verify their frozen layout without migration; unsupported versions name their reader release. Each step has a previous-code fixture proving complete record reads and unknown-ID refusal; the release guard requires both. Its named coverage test must run and pass. Current-schema opens only verify; creation and maintenance stay distinct. A missing admin database is never created."
     },
     {
       "spec": "docs/plans/c7-durable-state.md:177",
