@@ -5,6 +5,7 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
@@ -30,6 +31,22 @@ func TestHeldGoneAttemptNeedsDurableReceipt(t *testing.T) {
 	w.Status.Nodes["gone"] = n
 	if err := inPodNativeReceipts(w, rows, holds); err == nil {
 		t.Fatal("another running native attempt was carried")
+	}
+}
+
+func TestMissingReceiptNamesOneSiblingEveryTime(t *testing.T) {
+	t.Parallel()
+	w := &wf.Workflow{Status: wf.WorkflowStatus{Nodes: wf.Nodes{}}}
+	w.Name = "flow"
+	for _, id := range []string{"a", "b", "c", "d"} {
+		w.Status.Nodes[id] = wf.NodeStatus{ID: id, Name: "flow.step-" + id, Type: wf.NodeTypePod, Phase: wf.NodeSucceeded}
+	}
+	holds := []model.LiveHold{{HeldNotice: model.HeldNotice{NodeID: "a"}}}
+	for range 50 {
+		p := publicerr.Classify(inPodNativeReceipts(w, nil, holds))
+		if p.Detail != "Sibling step step-b has no durable final receipt" {
+			t.Fatal("the named sibling changed between reads", p.Detail)
+		}
 	}
 }
 

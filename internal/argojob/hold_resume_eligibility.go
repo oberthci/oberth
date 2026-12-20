@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -278,7 +279,9 @@ func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, holds []model.LiveH
 
 func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, holds []model.LiveHold) error {
 	waiting := false
-	for _, n := range w.Status.Nodes {
+	// A fixed order names the same sibling on every read.
+	for _, id := range slices.Sorted(maps.Keys(w.Status.Nodes)) {
+		n := w.Status.Nodes[id]
 		if n.Type != wf.NodeTypePod || slices.ContainsFunc(holds, func(h model.LiveHold) bool { return h.NodeID == n.ID }) {
 			continue
 		}
