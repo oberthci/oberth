@@ -80,7 +80,10 @@ func (c *Cache) uploadSnapshot(ctx context.Context, p, dir string) (string, erro
 	for _, ref := range refs {
 		objects = append(objects, ref.ObjectSHA)
 	}
-	if err = c.pinObjects(ctx, p, owner, objects); err != nil {
+	// These pins name every public ref for one upload, which ends with the server.
+	pin := pinCommand(p, owner, objects)
+	pin.transient = true
+	if err = c.run(ctx, pin); err != nil {
 		return "", err
 	}
 	c.setActive(owner, true)
@@ -89,6 +92,28 @@ func (c *Cache) uploadSnapshot(ctx context.Context, p, dir string) (string, erro
 		return "", err
 	}
 	return owner, nil
+}
+
+// cleanUploadPins removes the loose pins of uploads that ended with the last
+// server. They are not flushed, and Git refuses to collect a repository in
+// which a power loss left one empty.
+func (c *Cache) cleanUploadPins() error {
+	stores, err := c.repositories()
+	if err != nil {
+		return err
+	}
+	for _, store := range stores {
+		pins, err := filepath.Glob(filepath.Join(store, "refs", "oberth", "keep", "upload-*"))
+		if err != nil {
+			return err
+		}
+		for _, pin := range pins {
+			if err := os.RemoveAll(pin); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 func (c *Cache) finishUpload(ctx context.Context, p, owner string) error {
 	c.setActive(owner, false)
