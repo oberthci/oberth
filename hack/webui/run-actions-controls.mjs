@@ -17,7 +17,7 @@ function oneStepActions(source) {
   let rendered=flatten(vm.runInContext('stepHeader(step,view)',box));
   const resume=rendered.find(item=>item?.label==='Resume from here'),release=rendered.find(item=>item?.label==='Release');
   assert.ok(resume&&release,'one-step hold keeps resume and release buttons');
-  assert.ok(rendered.includes('60s left. Push the fix with -o oberth.resume=1, or resume from here.'),'one-step hold keeps its held countdown');
+  assert.ok(rendered.includes('Push the fix with -o oberth.resume=1, or resume from here.')&&!rendered.includes('60s left'),'one-step hold keeps its remedy without a countdown');
   resume.invoke();assert.equal(calls.at(-1).args.step,selector,'resume sends the shown name');
   release.invoke({category:'infra'});assert.equal(calls.at(-1).args.step,selector,'release sends the shown name');
   box.view.holds=[];box.view.run.unarmed_steps=[{step:selector,reason:'not armed: input unavailable'}];box.step.status='running';box.step.display_reason='';
@@ -39,7 +39,7 @@ const unitControls=[
 const browserControls=inLane('run-review',[
  {name:'disabled-resume-invitation',file:'run.js',from:'unavailable || hold.remedy ||',to:'hold.remedy ||',failure:'held action invitation or single fact home is wrong'},
  {name:'resume-label-from-hold',file:'run.js',from:'action(hold ? "Resume from here"',to:'action(step.status === "held" ? "Resume from here"',failure:'held action invitation or single fact home is wrong'},
- {name:'held-one-home',file:'run.js',from:'step.display_reason === "held for a fix" && runHeld(view.run || {})',to:'false',failure:'held action invitation or single fact home is wrong'},
+ {name:'held-one-home',file:'run.js',from:'displayReason === "held for a fix" && (timeline || runHeld(view.run || {}))',to:'false',failure:'held action invitation or single fact home is wrong'},
 ]);
 export const controls=[...unitControls,...browserControls];
 if(runsDirectly(import.meta.url)){
