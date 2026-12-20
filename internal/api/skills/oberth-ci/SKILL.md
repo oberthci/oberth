@@ -9,7 +9,7 @@ Consent does not bind a previously displayed Pod UID.
 Ask again before commit, push or promote; release needs exact consent.
 Reuse that action's consent.
 Stdio books a 15m lease. OBERTH_ISSUE links an issue.
-Calls renew it. After expiry the next call books again.
+Calls renew it or rebook after expiry.
 Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.
@@ -22,18 +22,19 @@ Read:
 [retry](references/retry.md) only when the next line names run_resume or oberth.resume=1.
 [holds](references/hold-details.md) for stale passes, counts, deadlines,
 arming/input refusals, lost receipts.
-[recovery](references/observe.md) only for gaps, claims/renewal, deadlines, cancellation, lost
-replies, restarts/upgrades, host/protocol trouble, notices or event/issue reads and priority.
+[recovery](references/observe.md) only for gaps, claims/renewal, deadlines, cancellation,
+lost replies, restarts/upgrades, host/protocol faults, notices, event/issue reads and priority.
 Reuse evidence; no reference needs rereading.
 With consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
 No oberth.run/oberth.resume: parked and creates no run.
 Held-step assistance is enabled for eligible branch runs by default; oberth.assist=0 opts out.
+A hold follows authored retries if the last attempt fails.
 After pushing, resolve the receipt to its exact run ID.
 Handle holds, resume, then wait with until=held again until terminal.
 If you leave a hold, wait with until=finished.
 Channel: no events_wait; cursor survives outages.
-On "Channel stopped", restore the channel and follow the notice to recover missed facts.
+On "Channel stopped", restore it and follow its notice.
 finished observer: after_task uses the server's 26-character task ID, not host background ID.
 Coverage includes all retained notices, even released holds; notices grant no inspection access.
 Decline, no answer, release and TTL never cancel finished observation.
