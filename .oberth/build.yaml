@@ -17,11 +17,6 @@ spec:
       spec:
         accessModes: [ReadWriteOnce]
         resources: {requests: {storage: 20Gi}}
-    # Allow the public seed plus the private linter cache budget.
-    - metadata: {name: lint-cache}
-      spec:
-        accessModes: [ReadWriteOnce]
-        resources: {requests: {storage: 30Gi}}
   volumes:
     - {name: seed, persistentVolumeClaim: {claimName: build-cache}}
   templateDefaults:
@@ -274,11 +269,10 @@ spec:
         - {name: lint-tmp, emptyDir: {sizeLimit: 1792Mi}}
       container:
         command: [bash, hack/static.sh]
-        # Lint shares the run's Go cache; its analysis cache stays on the separate claim.
+        # The linter keys its analysis cache by file content, settings and version, so it is seeded like the Go cache.
         volumeMounts:
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
-          - {name: lint-cache, mountPath: /cache}
-          - {name: cache, mountPath: /cache/build, subPath: build}
+          - {name: cache, mountPath: /cache}
           - {name: lint-tmp, mountPath: /tmp}
           # Guards read the built executable here; temporary writes stay in the Pod's emptyDir.
           - {name: work, mountPath: /work/shared, readOnly: true}
@@ -312,10 +306,12 @@ spec:
         args:
           - |
             mkdir -p /cache/build /cache/tmp /cache-seed/modules /cache-seed/build
+            mkdir -p /cache/golangci-lint /cache-seed/golangci-lint
             mkdir -p /cache/git-fixtures /cache-seed/git-fixtures
             if [ ! -f .oberth/cold-cache ]; then
               python3 -I hack/cache-seed.py --verify /cache-seed/git-fixtures /cache/git-fixtures
               python3 -I hack/cache-seed.py --build /cache-seed/build /cache/build
+              python3 -I hack/cache-seed.py --build /cache-seed/golangci-lint /cache/golangci-lint
             fi
             go mod download
             go -C test/ordering mod download
@@ -339,6 +335,7 @@ spec:
           - |
             if [ ! -f .oberth/cold-cache ]; then
               python3 -I hack/cache-seed.py --build /cache/build /cache-seed/build
+              python3 -I hack/cache-seed.py --build /cache/golangci-lint /cache-seed/golangci-lint
             fi
             python3 -I hack/cache-seed.py --verify /cache/git-fixtures /cache-seed/git-fixtures
         volumeMounts:

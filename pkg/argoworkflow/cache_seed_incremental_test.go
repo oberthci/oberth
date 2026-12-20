@@ -214,17 +214,12 @@ func TestBuildCacheWarmsOnceAndLintUsesRunGoCache(t *testing.T) {
 	if strings.Count(strings.Join(warm.Args, " "), "hack/cache-seed.py --build /cache-seed/build /cache/build") != 1 {
 		t.Fatal("warm must copy the public build cache once", warm.Args)
 	}
-	for _, mount := range warm.VolumeMounts {
-		if mount.Name == "lint-cache" {
-			t.Fatal("warm still mounts the second build cache")
-		}
-	}
 	lint, err := defaults.Template(w.Spec.TemplateDefaults, w.GetTemplateByName("lint-and-guards-pass"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, mount := range lint.Container.VolumeMounts {
-		if mount.MountPath == "/cache/build" && mount.Name == "cache" && mount.SubPath == "build" && !mount.ReadOnly {
+		if mount.MountPath == "/cache" && mount.Name == "cache" && mount.SubPath == "" && !mount.ReadOnly {
 			return
 		}
 	}
