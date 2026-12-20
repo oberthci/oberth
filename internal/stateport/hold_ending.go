@@ -90,11 +90,11 @@ func (r holdEndReceipts) outcome(c model.AssistCycle) string {
 }
 
 // counted is the statistics' outcome: a resumed hold stays resumed when its
-// rerun was lost, expired or cancelled. Only a command result refines it.
+// rerun expired or was cancelled. A lost Pod keeps its cause.
 func (r holdEndReceipts) counted(c model.AssistCycle) string {
 	outcome := r.outcome(c)
 	switch outcome {
-	case stepmodel.HoldExpired, stepmodel.HoldCancelled, string(stepmodel.StepFailed):
+	case stepmodel.HoldExpired, stepmodel.HoldCancelled:
 		if r.dispatches[statsKey(c)].dispatched {
 			return stepmodel.HoldResumed
 		}
