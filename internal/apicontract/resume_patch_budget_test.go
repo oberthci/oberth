@@ -18,7 +18,7 @@ func TestResumePatchAdvertisesEncodedRequestLimit(t *testing.T) {
 func TestResumeDescriptionAcceptsPatchOnExecHold(t *testing.T) {
 	for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
 		if d.Name == "run_resume" {
-			if !strings.Contains(d.Description, "Any live hold accepts a source patch.") {
+			if !strings.Contains(d.Description, "A live hold with delivered source accepts a source patch.") {
 				t.Fatal(d.Description)
 			}
 			return

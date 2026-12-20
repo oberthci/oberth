@@ -42,10 +42,8 @@ For a committed repair, use the same branch and a descendant of the run commit.
 Commit in your checkout, push without a run using a park-on-push key, then resume with the full commit.
 The held step sees the fix at HEAD. The server records the commit diff. Omit patch and from_step.
 Use a current hold with delivered source and keep the admitted execution unchanged.
-```sh
-git push oberth HEAD:refs/heads/<run-branch>
-oberth run resume <run> <commit> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
-```
+Push with `git push oberth HEAD:refs/heads/<run-branch>`, then run
+`oberth run resume <run> <commit> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>`.
 ```sh
 oberth run wait <run>
 oberth log <run> '<step>'
