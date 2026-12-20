@@ -134,14 +134,27 @@ func (v *Issue) ObserveListWork() {
 		v.LeaseExpiresAt = new(lock.ExpiresAt)
 		v.LeaseSeconds = int64(max(0, lock.ExpiresAt.Sub(lock.AcquiredAt)) / time.Second)
 	}
-	if v.View == IssueViewIdle {
-		end := lock.ExpiresAt
-		if lock.EndedAt != nil {
-			end = *lock.EndedAt
-		}
-		v.IdleSince = &end
-		v.WorkedSeconds = int64(max(0, end.Sub(lock.AcquiredAt)) / time.Second)
+	v.ObserveIdleTime()
+}
+
+// ObserveIdleTime projects the last end of work on both list rows and details.
+func (v *Issue) ObserveIdleTime() {
+	if v.View != IssueViewIdle {
+		return
 	}
+	lock := v.LastWorker
+	if v.Lock != nil {
+		lock = v.Lock
+	}
+	if lock == nil {
+		return
+	}
+	end := lock.ExpiresAt
+	if lock.EndedAt != nil {
+		end = *lock.EndedAt
+	}
+	v.IdleSince = &end
+	v.WorkedSeconds = int64(max(0, end.Sub(lock.AcquiredAt)) / time.Second)
 }
 
 func (f IssueFilter) MatchesState(state string) bool {

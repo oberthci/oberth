@@ -283,14 +283,7 @@ func (l issueList) prioritySelects(v *issueFact) bool {
 // snapshotDelivery applies scope and each issue's floor to repository evidence.
 // Evidence is independent of issue edits, caller scopes and list filters.
 func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueFact, scope issueScope) ([]issueFact, map[int64]string, error) {
-	repos := []string{}
-	for i := range facts {
-		f := &facts[i]
-		if f.visibleDelivery(scope) && !slices.Contains(repos, f.repo) {
-			repos = append(repos, f.repo)
-		}
-	}
-	evidence, err := s.snapshotEvidence(ctx, tx, repos)
+	evidence, err := s.snapshotIssueEvidence(ctx, tx, facts, scope)
 	if err != nil {
 		return facts, nil, err
 	}
@@ -319,6 +312,17 @@ func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueF
 	return facts, delivery, nil
 }
 
+func (s *Store) snapshotIssueEvidence(ctx context.Context, tx *sql.Tx, facts []issueFact, scope issueScope) (map[string]map[string]deliveryDate, error) {
+	repos := []string{}
+	for i := range facts {
+		f := &facts[i]
+		if f.visibleDelivery(scope) && !slices.Contains(repos, f.repo) {
+			repos = append(repos, f.repo)
+		}
+	}
+	return s.snapshotEvidence(ctx, tx, repos)
+}
+
 func (v *issueFact) visibleDelivery(scope issueScope) bool {
 	return v.kind == "manual" && v.visibleRepository(scope)
 }
@@ -333,8 +337,4 @@ func (v *issueFact) visibleRepository(scope issueScope) bool {
 	}
 	code := issueFact{repo: v.repo, upstream: upstream}
 	return scope.in(&code)
-}
-
-func (v issueFact) finished() bool {
-	return v.state == "open" && (v.delivery == "merged" || v.delivery == "released")
 }

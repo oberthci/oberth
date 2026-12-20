@@ -129,6 +129,21 @@ func (v *Issue) Release(now time.Time) bool {
 	return true
 }
 
+// ObserveMerge ends the claim at its first qualifying landing in a read projection.
+func (l *IssueLock) ObserveMerge(end time.Time) {
+	if end.IsZero() && l.EndedAt != nil {
+		end = *l.EndedAt
+	}
+	if end.Before(l.AcquiredAt) {
+		end = l.AcquiredAt
+	}
+	if l.EndedAt == nil || end.Before(*l.EndedAt) {
+		l.EndedAt = &end
+	}
+	l.AgentRun = nil
+	l.RunLive, l.RunID, l.RunState, l.SecondsLeft = false, "", "", 0
+}
+
 // FixBranchIssues shares leading-ID parsing with run evidence. Claimable also
 // requires canonical positive IDs and a slug; existing run mappings keep their scope.
 func FixBranchIssues(ref string) (ids []int64, claimable bool) {

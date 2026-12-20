@@ -102,7 +102,7 @@ func (s *Store) pushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatch, at
 	if err != nil {
 		return v, "", err
 	}
-	if merged[at.IssueID] {
+	if _, ok := merged[at.IssueID]; ok {
 		return v, "branch merged", nil
 	}
 	return v, "", nil

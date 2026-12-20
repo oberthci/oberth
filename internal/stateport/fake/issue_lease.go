@@ -17,6 +17,7 @@ func (m *runMemory) withIssueWork(ctx context.Context, v model.Issue, scope stat
 		return v
 	}
 	observeIssueSession(ctx, v)
+	m.observeMergedClaim(v)
 	m.observeLeaseRuns(ctx, v, scope)
 	return finishIssueWork(v, now)
 }
@@ -29,10 +30,32 @@ func (m *runMemory) observeLeaseRuns(ctx context.Context, v model.Issue, scope s
 		}
 		member = member.Clone()
 		observeIssueSession(ctx, member)
+		m.observeMergedClaim(member)
 		covering = m.observeMemberRuns(v, member, scope, covering)
 	}
 	if covering != nil {
 		v.Lock.RunID, v.Lock.RunState = covering.ID, covering.State
+	}
+}
+
+func (m *runMemory) observeMergedClaim(v model.Issue) {
+	ids, _ := model.FixBranchIssues(v.Branch)
+	if v.State != model.IssueOpen || v.Kind != model.IssueManual || !slices.Contains(ids, v.ID) {
+		return
+	}
+	branch := stateport.IssueBranch{Repo: v.Repo, Ref: v.Branch, IssueID: v.ID}
+	var first time.Time
+	found := false
+	for _, p := range m.promotions {
+		if at, ok := m.issuePromotionLanding(branch, v.ID, p); ok {
+			found = true
+			if first.IsZero() || !at.IsZero() && at.Before(first) {
+				first = at
+			}
+		}
+	}
+	if found {
+		v.Lock.ObserveMerge(first)
 	}
 }
 
