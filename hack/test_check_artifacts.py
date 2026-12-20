@@ -415,7 +415,8 @@ func main() {
         with patch.object(self.runner, 'run', wraps=self.runner.run) as called:
             self.prepare()
         builds = [call.args[1] for call in called.call_args_list if call.args[1][:4] == ['go', 'test', '-race', '-c']]
-        self.assertTrue(any(len(command[6:]) > 1 for command in builds), builds)
+        self.assertTrue(any(len(command[command.index('-o') + 2:]) > 1 for command in builds), builds)
+        self.assertTrue(all('-ldflags=-w' in command for command in builds), builds)
         listings = [call.args for call in called.call_args_list if '-test.list=.' in call.args[1]]
         self.assertTrue(listings)
         for _, _, env, *_ in listings:

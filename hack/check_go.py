@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -414,7 +415,12 @@ def prepare_ci(runner, base):
     ci_package_plan(packages)
     # Listing starts a race binary without running a test. Keep the race report
     # and remove only the default one-second shutdown delay.
-    list_env = dict(env, GORACE=(env.get("GORACE", "") + " atexit_sleep_ms=0").strip())
+    quick_race_env = dict(env, GORACE=(env.get("GORACE", "") + " atexit_sleep_ms=0").strip())
+    list_env = ci_artifacts.test_environment(quick_race_env, ROOT)
+    # The shards use Go stack traces, which rely on the runtime symbol table.
+    # The controller oracle already links without DWARF; omit it here too.
+    link_flags = [] if any(flag.startswith("-ldflags=") for flag in shlex.split(env["GOFLAGS"])) else ["-ldflags=-w"]
+    link_command = ["go", "test", "-race", "-c", *link_flags, "-o"]
 
     def inventory(package, binary):
         cwd = ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth"))
@@ -423,7 +429,7 @@ def prepare_ci(runner, base):
             raise ValueError("CI compilation did not produce its test binary: " + package)
         if binary.is_file():
             name = hashlib.sha256(package.encode()).hexdigest()
-            status, _, raw = runner.run(name + "-list", [str(binary), "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."], ci_artifacts.test_environment(list_env, cwd), cwd, capture=True)
+            status, _, raw = runner.run(name + "-list", [str(binary), "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."], dict(list_env, PWD=str(cwd)), cwd, capture=True)
             if status:
                 return status, None
             names = test_names(raw)
@@ -436,12 +442,12 @@ def prepare_ci(runner, base):
         target.mkdir()
         cwd = ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth"))
         if package in (CLI, INSTALLER):
-            status, _, raw = runner.run(name + "-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(target)], list_env, cwd, capture=True)
+            status, _, raw = runner.run(name + "-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(target)], quick_race_env, cwd, capture=True)
             if status:
                 return status, None
             return inventory(package, Path(json.loads(raw)["binary"]))
         binary = target / "package.test"
-        status, _, _ = runner.run(name + "-compile", ["go", "test", "-race", "-c", "-o", str(binary), package], env)
+        status, _, _ = runner.run(name + "-compile", [*link_command, str(binary), package], env)
         return (status, None) if status else inventory(package, binary)
 
     # One cmd/go invocation can reuse its build graph. Packages with colliding
@@ -458,7 +464,7 @@ def prepare_ci(runner, base):
     def compile_batch():
         target = directory / "native"
         target.mkdir()
-        status, _, _ = runner.run("prepare-native-compile", ["go", "test", "-race", "-c", "-o", str(target), *batched], env)
+        status, _, _ = runner.run("prepare-native-compile", [*link_command, str(target), *batched], env)
         if status:
             return status, {}
         batch_rows = {}
