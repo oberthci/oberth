@@ -22,7 +22,7 @@ import (
 )
 
 func TestComposedSSHRefusesUnregisteredWithoutWriting(t *testing.T) {
-	f := composeFixtureFromCopy(t, composeBinary(t))
+	f := composeFixture(t, composeBinary(t))
 	cancel, done := f.run(t)
 	defer cancel()
 	f.checkStarting(t, done)

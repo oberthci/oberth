@@ -26,7 +26,7 @@ import (
 )
 
 func TestComposedSecretOutageFinishesWithInfrastructureRerun(t *testing.T) {
-	f := composeFixtureFromCopy(t, composeBinary(t))
+	f := composeFixture(t, composeBinary(t))
 	backend := f.secretBackend(t)
 	backend.Fail = "/auth/" + f.config.SecretStore.AuthMount + "/login"
 	f.prepareSecretCommit(t)

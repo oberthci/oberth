@@ -6,8 +6,8 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
+	"encoding/pem"
 	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"net"
 	"os"
@@ -129,7 +129,6 @@ func composeFixture(t *testing.T, binary string) *composedFixture {
 	f.beforeCache = nil
 	return f
 }
-
 func (f *composedFixture) cacheBuilder(cache func(context.Context, *composition) (Part, error), forge composedForge) func(context.Context, *composition) (Part, error) {
 	return func(ctx context.Context, c *composition) (Part, error) {
 		p, err := cache(ctx, c)

@@ -13,49 +13,27 @@ import (
 	"github.com/oberthci/oberth/internal/gitssh"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
-	"github.com/oberthci/oberth/internal/store/storetest"
 	"golang.org/x/crypto/ssh"
 )
 
-func repositoryKeyOptions() store.Options {
-	return store.DefaultOptions(func() time.Time { return time.Unix(2000000000, 0) })
-}
-
-//nolint:gochecknoglobals // Each repository test opens its own copy of the registered fixtures.
-var repositoryKeyDatabase = storetest.New(func(t *testing.T, path string) {
-	db, err := store.Create(t.Context(), path, repositoryKeyOptions())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := db.Close(); err != nil {
-			t.Fatal(err)
-		}
-	}()
-	action := stateport.Action{Actor: "operator"}
-	if err := db.RegisterUpstream(t.Context(), action, stateport.Upstream{Name: "origin", Org: "team", Kind: "ssh", BaseURL: "ssh://git@forge.oberth.ci/team", KeyName: "dedicated"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"origin/team/one", "origin/team/two"} {
-		if _, err := db.RegisterRepository(t.Context(), action, name); err != nil {
-			t.Fatal(err)
-		}
-	}
-})
-
 func repositoryKeyFixture(t *testing.T) (serverAdministration, stateport.Repository, stateport.Repository) {
 	t.Helper()
-	dbpath := repositoryKeyDatabase.Path(t)
-	db, err := store.Open(t.Context(), dbpath, repositoryKeyOptions())
+	root := t.TempDir()
+	dbpath := filepath.Join(root, "state.db")
+	db, err := store.Create(t.Context(), dbpath, store.DefaultOptions(func() time.Time { return time.Unix(2000000000, 0) }))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	one, err := db.Repository(t.Context(), "origin/team/one", nil)
+	action := stateport.Action{Actor: "operator"}
+	if err := db.RegisterUpstream(t.Context(), action, stateport.Upstream{Name: "origin", Org: "team", Kind: "ssh", BaseURL: "ssh://git@forge.oberth.ci/team", KeyName: "dedicated"}); err != nil {
+		t.Fatal(err)
+	}
+	one, err := db.RegisterRepository(t.Context(), action, "origin/team/one")
 	if err != nil {
 		t.Fatal(err)
 	}
-	two, err := db.Repository(t.Context(), "origin/team/two", nil)
+	two, err := db.RegisterRepository(t.Context(), action, "origin/team/two")
 	if err != nil {
 		t.Fatal(err)
 	}

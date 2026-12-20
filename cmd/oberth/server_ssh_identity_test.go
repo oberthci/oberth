@@ -13,7 +13,7 @@ import (
 )
 
 func TestSSHIdentityPreservesRevocationForRefusalLogs(t *testing.T) {
-	db, err := openDefaultFixtureStore(t, filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(func() time.Time { return time.Unix(100, 0) }))
+	db, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(func() time.Time { return time.Unix(100, 0) }))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -57,7 +57,7 @@ func statePreviewWithShim(t *testing.T) (serverAdministration, string) {
 	root := t.TempDir()
 	c := testComposition(t)
 	c.config.DatabaseFile = filepath.Join(root, "state.db")
-	db, err := openDefaultFixtureStore(t, c.config.DatabaseFile, store.DefaultOptions(c.clock.Now))
+	db, err := store.Create(t.Context(), c.config.DatabaseFile, store.DefaultOptions(c.clock.Now))
 	storageUsageOK(t, err)
 	t.Cleanup(func() { storageUsageOK(t, db.Close()) })
 	c.store = db

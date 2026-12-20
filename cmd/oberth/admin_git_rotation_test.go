@@ -136,7 +136,7 @@ func assertAdminGitKeyRefused(t *testing.T, listener net.Listener, host ssh.Publ
 func serveRotatingAdminGit(t *testing.T, f *signedMaintenance, git *gittest.Fixture, listener net.Listener) ssh.PublicKey {
 	t.Helper()
 	now := time.Now //nolint:forbidigo // Real SSH sockets require wall-clock deadlines.
-	db, err := openDefaultFixtureStore(t, filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(now))
+	db, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(now))
 	if err != nil {
 		t.Fatal(err)
 	}

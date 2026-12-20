@@ -16,7 +16,7 @@ import (
 
 func TestComposedRevokeShowsStillStoredThenRetries(t *testing.T) {
 	t.Parallel()
-	f := composeFixtureFromCopy(t, composeBinary(t))
+	f := composeFixture(t, composeBinary(t))
 	backend := f.secretBackend(t)
 	f.prepareSecretCommit(t)
 	f.prepareAdministrator(t)

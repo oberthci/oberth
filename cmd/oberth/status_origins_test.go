@@ -51,7 +51,7 @@ func TestProfileNamespaceIsNotAnOperatorChoice(t *testing.T) {
 }
 
 func TestObservedStatusRowsHaveNoChoiceMarker(t *testing.T) {
-	s, err := openDefaultFixtureStore(t, filepath.Join(t.TempDir(), "state.db"), store.Options{Protocol: stateport.DefaultProtocol(), Clock: func() time.Time { return time.Unix(1000, 0) }})
+	s, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.Options{Protocol: stateport.DefaultProtocol(), Clock: func() time.Time { return time.Unix(1000, 0) }})
 	if err != nil {
 		t.Fatal(err)
 	}

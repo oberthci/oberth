@@ -25,7 +25,7 @@ import (
 func TestBackupSizeRefusalAndRaisedBoundRoundTrip(t *testing.T) {
 	t.Parallel()
 	clock := fake.NewClock()
-	db, err := openDefaultFixtureStore(t, filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(clock.Now))
+	db, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}

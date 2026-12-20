@@ -35,7 +35,7 @@ func TestIssueDeleteCarriesHolderSessionCLIAndMCP(t *testing.T) {
 
 func deleteIssueThroughBridge(t *testing.T, b apicontract.Bindings) json.RawMessage {
 	t.Helper()
-	leases, err := openDefaultFixtureStore(t, filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(fake.NewClock().Now))
+	leases, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(fake.NewClock().Now))
 	if err != nil {
 		t.Fatal(err)
 	}

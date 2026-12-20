@@ -102,7 +102,7 @@ func TestOpenLandedStorageAndBackup(t *testing.T) {
 
 func TestStoreAuthUsesCanonicalSPKI(t *testing.T) {
 	clock := fake.NewClock()
-	db, err := openDefaultFixtureStore(t, t.TempDir()+"/state.db", store.DefaultOptions(clock.Now))
+	db, err := store.Create(context.Background(), t.TempDir()+"/state.db", store.DefaultOptions(clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestFailedSecondBindJoinsFirstListener(t *testing.T) {
 
 func TestStoreAuthUsesCanonicalBearerDigest(t *testing.T) {
 	clock := fake.NewClock()
-	db, err := openDefaultFixtureStore(t, t.TempDir()+"/state.db", store.DefaultOptions(clock.Now))
+	db, err := store.Create(t.Context(), t.TempDir()+"/state.db", store.DefaultOptions(clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -40,7 +40,7 @@ func checkPlainForgeClone(t *testing.T, namespace string) {
 	if prepared.Binding.Org != "repos" || prepared.Binding.BaseURL != base {
 		t.Fatal("upstream lost the forge's user or namespace", prepared.Binding)
 	}
-	db, err := openDefaultFixtureStore(t, c.config.DatabaseFile, store.DefaultOptions(fake.NewClock().Now))
+	db, err := store.Create(t.Context(), c.config.DatabaseFile, store.DefaultOptions(fake.NewClock().Now))
 	if err != nil {
 		t.Fatal(err)
 	}

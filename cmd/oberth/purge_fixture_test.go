@@ -36,7 +36,7 @@ func newPurgeDatabase(t *testing.T) *purgeDatabase {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "state.sqlite")
 	options := purgeStoreOptions()
-	s, err := openDefaultFixtureStore(t, path, options)
+	s, err := store.Create(t.Context(), path, options)
 	archiveTestOK(t, err)
 	return purgeDatabaseFixture(t, s, path)
 }

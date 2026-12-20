@@ -28,7 +28,7 @@ func composedEvidenceChange(t *testing.T, operation string) {
 	t.Helper()
 	f := gittest.New(t)
 	now := func() time.Time { return time.Unix(2000000000, 0) }
-	db, err := openDefaultFixtureStore(t, filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(now))
+	db, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(now))
 	if err != nil {
 		t.Fatal(err)
 	}
