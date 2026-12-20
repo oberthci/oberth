@@ -16,7 +16,7 @@ func TestObservationAccountingSchema26Upgrade(t *testing.T) {
 		t.Run(strconv.Itoa(number), func(t *testing.T) {
 			path, fixture := migrationFixturePath(t, number)
 			source := pool(path, "ro", testOptions(), 1)
-			before := schema26PreservedRows(t, source)
+			before := migrationPreservedRows(t, source)
 			if number == 25 {
 				var causes int
 				requireOK(t, source.QueryRowContext(t.Context(), `SELECT count(DISTINCT cause) FROM assist_cycles WHERE cause IN ('native deadline','notice window','assist window','4h hold cap')`).Scan(&causes))
@@ -32,9 +32,7 @@ func TestObservationAccountingSchema26Upgrade(t *testing.T) {
 			requireOK(t, checkLayout(t.Context(), s.readers, baseline))
 			assertMigrationRecords(t, s, fixture)
 			assertObservationAccounting(t, s)
-			if !reflect.DeepEqual(before, schema26PreservedRows(t, s.readers)) {
-				t.Fatalf("schema %d upgrade changed existing rows", number)
-			}
+			assertMigrationPreservedRows(t, s.readers, before)
 			requireOK(t, s.Close())
 			s, err = Open(t.Context(), path, testOptions())
 			requireOK(t, err)
@@ -44,7 +42,7 @@ func TestObservationAccountingSchema26Upgrade(t *testing.T) {
 	}
 }
 
-func schema26PreservedRows(t *testing.T, db *sql.DB) map[string][]string {
+func migrationPreservedRows(t *testing.T, db *sql.DB) map[string][]string {
 	t.Helper()
 	tx, err := db.BeginTx(t.Context(), nil)
 	requireOK(t, err)
@@ -53,11 +51,20 @@ func schema26PreservedRows(t *testing.T, db *sql.DB) map[string][]string {
 	requireOK(t, tx.Rollback())
 	rows := make(map[string][]string)
 	for _, name := range names {
-		if name != "protocol" && name != "observation_owners" && name != "certificate_records" && name != "issue_milestones" {
+		if name != "protocol" {
 			rows[name] = backupRows(t, db, name)
 		}
 	}
 	return rows
+}
+
+func assertMigrationPreservedRows(t *testing.T, db *sql.DB, before map[string][]string) {
+	t.Helper()
+	for name, want := range before {
+		if got := backupRows(t, db, name); !reflect.DeepEqual(got, want) {
+			t.Fatalf("upgrade changed existing rows in %s", name)
+		}
+	}
 }
 
 func TestObservationAccountingSchema26Rollback(t *testing.T) {

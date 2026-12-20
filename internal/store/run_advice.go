@@ -16,9 +16,17 @@ const runAdviceAdmission = `json_object('plan',json_object('entries',json(coales
 const runAdviceBindings = `CASE WHEN json_type(` + runAdviceBody + `,'$.source_bindings')='array'
  THEN json_extract(` + runAdviceBody + `,'$.source_bindings') END`
 
-// The frozen default head lives in a shared export payload. Extract just its
-// ref in the selected row's query; advice does not load or authorize a checkout.
-const runDefaultBranch = `coalesce((SELECT json_extract(payloads.value,'$.default_branch.ref')
- FROM json_each(` + runAdviceBindings + `) AS binding JOIN payloads
- ON payloads.digest=json_extract(binding.value,'$.export."$payload"')
- WHERE json_extract(binding.value,'$.descriptor.kind')='main' LIMIT 1),'')`
+// Keep the binary representation for JSONB. Historical JSON text BLOBs
+// use the same path and duplicate-key rules as TEXT and JSON5.
+const runExportJSON = `CASE WHEN json_valid(payloads.value,4) THEN payloads.value ELSE CAST(payloads.value AS TEXT) END`
+
+const runExportDefaultRef = `json_extract(` + runExportJSON + `,'$.default_branch.ref')`
+
+const runBindingExportDigest = `json_extract(binding.value,'$.export."$payload"')`
+
+const runMainExportFilter = ` WHERE json_extract(binding.value,'$.descriptor.kind')='main' LIMIT 1`
+
+const runMainExportSource = ` FROM json_each(` + runAdviceBindings + `) AS binding JOIN payloads
+ ON payloads.digest=` + runBindingExportDigest + runMainExportFilter
+
+const runDefaultBranch = `coalesce((SELECT ` + runExportDefaultRef + runMainExportSource + `),'')`

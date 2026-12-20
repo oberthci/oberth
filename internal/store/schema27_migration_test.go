@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"reflect"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -16,7 +15,7 @@ import (
 func TestCertificateRecordsSchema27Upgrade(t *testing.T) {
 	path, fixture := migrationFixturePath(t, 26)
 	source := pool(path, "ro", testOptions(), 1)
-	before := schema27PreservedRows(t, source)
+	before := migrationPreservedRows(t, source)
 	var keys int
 	requireOK(t, source.QueryRowContext(t.Context(), `SELECT count(*) FROM keys k JOIN pins p ON p.fingerprint=k.fingerprint`).Scan(&keys))
 	requireOK(t, source.Close())
@@ -35,25 +34,7 @@ func TestCertificateRecordsSchema27Upgrade(t *testing.T) {
 			t.Fatal("migration invented a certificate record", fingerprint, err)
 		}
 	}
-	if !reflect.DeepEqual(before, schema27PreservedRows(t, s.readers)) {
-		t.Fatal("schema 27 upgrade changed existing rows")
-	}
-}
-
-func schema27PreservedRows(t *testing.T, db *sql.DB) map[string][]string {
-	t.Helper()
-	tx, err := db.BeginTx(t.Context(), nil)
-	requireOK(t, err)
-	names, err := backupTableNames(t.Context(), tx)
-	requireOK(t, err)
-	requireOK(t, tx.Rollback())
-	rows := make(map[string][]string)
-	for _, name := range names {
-		if name != "protocol" && name != "certificate_records" && name != "issue_milestones" {
-			rows[name] = backupRows(t, db, name)
-		}
-	}
-	return rows
+	assertMigrationPreservedRows(t, s.readers, before)
 }
 
 func TestCertificateRecordsSchema27Rollback(t *testing.T) {
