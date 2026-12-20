@@ -14,7 +14,7 @@ func TestIssueLeaseIdleSessionExpiresAndReclaimsCapacity(t *testing.T) {
 	p := agentPresence{started: now, now: func() time.Time { return now }}
 	c := presenceCaller("holder", "origin")
 	var first string
-	for i := range presenceCredentialLimit {
+	for i := range sessionCredentialLimit {
 		req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(fmt.Sprintf(`{"_meta":{"io.oberth/leaseSession":"idle-bridge-%04d","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`, i))}
 		ref := p.testSession(t, req, c, now)
 		if ref == "" {

@@ -9,6 +9,9 @@ import (
 
 const AgentLeaseTTL = 15 * time.Minute
 
+// AgentLeaseUplinkLimit bounds the live bridges and helpers of one uplink.
+const AgentLeaseUplinkLimit = 64
+
 // AgentLease binds a bridge booking to its authenticated uplink.
 type AgentLease struct {
 	ID, Credential, Session  string

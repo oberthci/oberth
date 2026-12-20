@@ -30,7 +30,8 @@ func TestBridgeSessionCapacityAllowsWork(t *testing.T) {
 		waits.Add(1)
 		return ctx.Err()
 	}
-	peers := make([]*bridgePeer, 16)
+	// The server keeps 64 live claim sessions for one credential.
+	peers := make([]*bridgePeer, 64)
 	for i := range peers {
 		peers[i] = newBridgePeer(t, cfg)
 		peers[i].discover()

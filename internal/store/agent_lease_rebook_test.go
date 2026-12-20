@@ -26,7 +26,7 @@ func TestAgentLeaseRebookingAtCapacity(t *testing.T) {
 	}
 	book("root-key", root, "", true)
 	book("child-key", child, root.TokenDigest, true)
-	for n := range agentLeaseUplinkLimit - 2 {
+	for n := range stateport.AgentLeaseUplinkLimit - 2 {
 		key := fmt.Sprintf("fixture-%d", n)
 		v := root
 		v.ID, v.TokenDigest = key, key

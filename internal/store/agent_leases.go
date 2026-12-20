@@ -28,8 +28,6 @@ const scopedAgentLeaseSchema = agentLeaseColumns + `,
 );
 `
 
-const agentLeaseUplinkLimit = 64
-
 func migrateAgentLeases(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, agentLeaseSchema)
 	return err
@@ -59,7 +57,7 @@ func (s *Store) BookAgentLease(ctx context.Context, key string, lease stateport.
  ON CONFLICT(id) DO UPDATE SET value=excluded.value, token_digest=excluded.token_digest, expires_at=excluded.expires_at`,
 			key, lease.Label.Owner, expires, encode(lease), lease.Bridge, lease.TokenDigest,
 			lease.Bridge, lease.Bridge, parentDigest, lease.Action.At.UnixNano(), key, lease.Label.Owner,
-			agentLeaseUplinkLimit, stateport.IssueSessionLimit)
+			stateport.AgentLeaseUplinkLimit, stateport.IssueSessionLimit)
 		if err != nil {
 			return databaseError(err)
 		}
