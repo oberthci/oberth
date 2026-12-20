@@ -66,7 +66,7 @@ Removing the Argo release keeps them by resource policy; every run object depend
 definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
 release notes name as compatible. Install and upgrade refuse workflow definitions that would drop
 fields this version submits; after their owner upgrades them, run `oberth upgrade --dry-run`.
-See [v0.30.71 release notes](releases/v0.30.71.md) for server and client upgrade order.
+See [v0.30.72 release notes](releases/v0.30.72.md) for server and client upgrade order.
 ## Keep the recovery files
 Copy `~/.config/oberth/<profile>/`, archives, `backup.agekey` and `recovery` off-machine privately.
 Full backups encrypt five installation Secrets and bundled store data; log bodies/index are omitted.
