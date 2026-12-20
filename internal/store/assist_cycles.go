@@ -66,6 +66,9 @@ func (s *Store) joinAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) (
 	if c.Operation == "pickup" && !stateport.NeedsAssistPickup(cycle) {
 		return cycle, unchanged{}
 	}
+	if c.RepeatsFix(cycle) {
+		return cycle, unchanged{}
+	}
 	err = advanceAssistCycle(ctx, tx, w, &cycle)
 	return cycle, err
 }

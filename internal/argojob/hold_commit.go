@@ -59,7 +59,9 @@ func (e *Executor) resendHeldCommit(ctx context.Context, q HoldResumeRequest, cy
 	if err = e.stageHeldCommit(ctx, q, stage); err != nil {
 		return err
 	}
-	q.commitPatch = &stateport.AssistCycleChange{FixSHA: cycle.FixSHA}
+	patch := cycle.Patch
+	patch.Version = 0
+	q.commitPatch = &stateport.AssistCycleChange{FixSHA: cycle.FixSHA, Patch: &patch, BeforeDigest: cycle.BeforeDigest, AfterDigest: cycle.AfterDigest}
 	return e.dispatchHeld(ctx, q, stage.id)
 }
 

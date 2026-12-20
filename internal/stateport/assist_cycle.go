@@ -74,6 +74,12 @@ func (q AssistCycleChange) ReplacesFix(c model.AssistCycle) bool {
 	return c.FixSHA != "" && (q.Operation == "resume" || q.Patch != nil) || q.FixSHA != "" && c.Patch.State == "sealed"
 }
 
+// RepeatsFix reports the recorded commit dispatch of an open cycle. The store
+// checks it like the first one and writes nothing.
+func (q AssistCycleChange) RepeatsFix(c model.AssistCycle) bool {
+	return q.FixSHA != "" && q.FixSHA == c.FixSHA && q.BeforeDigest == c.BeforeDigest && q.AfterDigest == c.AfterDigest && CheckAssistCycleOpen(c) == nil
+}
+
 func (q AssistCycleChange) validExecIdentity() bool {
 	if q.ExecID == "" {
 		return true

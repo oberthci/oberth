@@ -68,7 +68,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 		return out, err
 	}
 	refusal = holdRefusal(r, h)
-	if err = checkResumeHold(h, q); err != nil {
+	if err = checkHoldTarget(h, q); err != nil {
 		return out, err
 	}
 	if err = s.ReconcileHold(ctx, h); err != nil {
@@ -89,7 +89,7 @@ func mixedCommitResume(q apicontract.RunResumeArgs) bool {
 	return q.Commit != "" && (q.Patch != "" || q.FromStep != "")
 }
 
-func checkResumeHold(h model.LiveHold, q apicontract.RunResumeArgs) error {
+func checkHoldTarget(h model.LiveHold, q apicontract.RunResumeArgs) error {
 	if h.Generation != q.HoldGeneration {
 		return heldResumeRefusal("hold generation changed", model.HoldRetryRemedy)
 	}

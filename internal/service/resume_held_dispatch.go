@@ -48,9 +48,6 @@ func (a *heldResumeAttempt) dispatch(ctx context.Context) error {
 		if _, err = a.service.heldCommitHead(ctx, lease.actor, lease.run, a.intent.Cycle.FixSHA); err != nil {
 			return err
 		}
-		if a.dispatched {
-			return nil // The same fix is already recorded for this generation.
-		}
 	}
 	a.intent.Cycle.Operation = "resume"
 	a.intent.Participant = a.service.holdParticipant(ctx, a.actor)
