@@ -2,9 +2,11 @@ package argoworkflow
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
 	core "k8s.io/api/core/v1"
 )
@@ -67,5 +69,21 @@ func assertLintDirectories(t *testing.T, container *core.Container) {
 		if env[name] != path {
 			t.Fatal("lint temporary files and persistent caches overlap", name, env[name])
 		}
+	}
+}
+
+func assertLintSeed(t *testing.T, w *wf.Workflow, dir string) {
+	t.Helper()
+	analysis := filepath.Join(dir, "cache/golangci-lint/analysis")
+	if err := os.WriteFile(analysis, []byte("linter analysis"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runCacheSeedCommand(t, w, "cache-save", dir)
+	if err := os.Remove(analysis); err != nil {
+		t.Fatal(err)
+	}
+	runCacheSeedCommand(t, w, "cache-warm", dir)
+	if body, err := os.ReadFile(analysis); err != nil || string(body) != "linter analysis" {
+		t.Fatal("next run did not recover the linter analysis", string(body), err)
 	}
 }

@@ -362,22 +362,6 @@ func assertSeedRoundTrip(t *testing.T, w *wf.Workflow, dir string) {
 	}
 }
 
-func assertLintSeed(t *testing.T, w *wf.Workflow, dir string) {
-	t.Helper()
-	analysis := filepath.Join(dir, "cache/golangci-lint/analysis")
-	if err := os.WriteFile(analysis, []byte("linter analysis"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	runCacheSeedCommand(t, w, "cache-save", dir)
-	if err := os.Remove(analysis); err != nil {
-		t.Fatal(err)
-	}
-	runCacheSeedCommand(t, w, "cache-warm", dir)
-	if body, err := os.ReadFile(analysis); err != nil || string(body) != "linter analysis" {
-		t.Fatal("next run did not recover the linter analysis", string(body), err)
-	}
-}
-
 func assertSeedDownloads(t *testing.T, file, dir string) {
 	t.Helper()
 	log, err := os.ReadFile(filepath.Join(dir, "downloads"))
