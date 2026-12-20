@@ -257,6 +257,7 @@ async function route(inPlace = false) {
  readUpstreamURL();
  updateReloadLinks();
  const parts = location.pathname.split("/").filter(Boolean);
+ const discover = () => view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal);
  const title = {issues: "issues", runs: "runs", repos: "repositories", status: "status"}[parts[0]];
  document.title = parts.length === 1 && title ? ["oberth", title].join(" · ") : "Oberth";
  document.querySelectorAll("nav a").forEach(link => { if (link.pathname === "/" + parts[0]) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
@@ -265,7 +266,6 @@ async function route(inPlace = false) {
   else if (parts[0] === "runs" && parts[1]) runScreen(view, parts[1]);
   else if (parts[0] === "issues" && parts[1]) issueScreen(view, parts[1]);
   else if (parts[0] === "status") statusScreen(view);
-  const discover = () => view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal);
   if (view.listInput && upstreamNames === null && upstreamSelection?.length > upstreamListLimit) await discover();
   if (view.controller.signal.aborted) return;
   const reading = refresh(view);
@@ -278,13 +278,18 @@ async function route(inPlace = false) {
    const [result] = await catalog;
    if (result.status === "rejected") throw result.reason;
   } else if (!view.controller.signal.aborted && upstreamNames === null) await discover();
- } catch (error) {
-  if (view.controller.signal.aborted) return;
-  if (loadTimedOut(error)) { if (!view.readSucceeded) showInitialTimeout(view); return; }
-  if (!trouble(error)) { if (!view.readFailure?.(error)) view.readError = showError(error); return; }
-  await waitRetry(error.retry ?? 5000, view.controller.signal);
-  if (!view.controller.signal.aborted) route();
- }
+ } catch (error) { await routeFailed(view, error, discover); }
+}
+async function routeFailed(view, error, discover) {
+ const signal = view.controller.signal;
+ if (signal.aborted) return;
+ if (loadTimedOut(error)) { if (!view.readSucceeded) showInitialTimeout(view); return; }
+ if (!trouble(error)) { if (!view.readFailure?.(error)) view.readError = showError(error); return; }
+ await waitRetry(error.retry ?? 5000, signal);
+ if (signal.aborted) return;
+ // A page that is shown stays: only the upstream names are still missing.
+ if (!view.readSucceeded) return route();
+ try { await discover(); } catch (again) { await routeFailed(view, again, discover); }
 }
 function chooseStep(view, step, path, pane, scroll) {
  view.logStep = step; view.logUsage = null; view.logSources = null; view.logNotice = ""; view.logAttempt = Math.max(0, (step.attempts?.length || 0) - 1); view.logAttemptPicked = false;

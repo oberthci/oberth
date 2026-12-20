@@ -15,7 +15,29 @@ export async function issuesFollowup(client) {
  await client.evaluate(`(async()=>{await navigate('/repos');await screen.reading;await navigate('/issues');await screen.reading;})()`);
  const after=catalogReads();
  check(before===1&&after===1,'list navigation reuses a discovered upstream catalog '+JSON.stringify({before,after}));
- return {before,after,slow:await slowIssueReads(client)};
+ return {before,after,slow:await slowIssueReads(client),refused:await refusedCatalog(client)};
+}
+
+// The upstream names are a side read: while the server refuses them, the list stays as it is.
+async function refusedCatalog(client) {
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`{
+  const native=window.fetch;window.catalogReads=0;window.listReads=0;
+  window.fetch=async (path,options)=>{
+   const url=new URL(path,location.href);
+   if(url.pathname==='/api/issues')window.listReads++;
+   if(url.pathname==='/api/repos'&&url.searchParams.has('names_only')&&++window.catalogReads<3)
+    return new Response('{"reason":"Server is starting."}',{status:503,headers:{'Content-Type':'application/json','Retry-After':'1'}});
+   return native(path,options);
+  };
+ }`});
+ try {
+  await client.loaded('/issues?q=is:open+pri:high,medium','.issues-table a.row');
+  await client.evaluate('window.firstIssueRow=document.querySelector(".issues-table a.row"); true');
+  await waitForWebPage(client,'upstream names after two refusals','!!document.querySelector("#upstream-options input")');
+  const facts=await client.evaluate('({catalog:catalogReads,list:listReads,kept:firstIssueRow.isConnected})');
+  check(facts.kept&&facts.catalog===3&&facts.list===1,'a refused side read must leave the list alone '+JSON.stringify(facts));
+  return facts;
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }
 
 async function slowIssueReads(client) {
