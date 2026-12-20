@@ -43,8 +43,9 @@ func checkResumedOutcome(t *testing.T, state string, want resumedOutcome) {
 	requireResumeUnended(t, f)
 	f.restart(t)
 	requireResumeUnended(t, f)
+	h.State = state
 	for range 2 {
-		observeHoldOutcome(t, f, db, h, state)
+		observeHoldOutcome(t, f, db, h)
 		f.restart(t)
 	}
 	page := participationPage(t, t.Context(), f)
@@ -78,13 +79,14 @@ func requireResumeUnended(t *testing.T, f *fixture) {
 	}
 }
 
-func observeHoldOutcome(t *testing.T, f *fixture, db *store.Store, h model.LiveHold, state string) {
+// observeHoldOutcome reports h.State as what Argo or the operator saw last.
+func observeHoldOutcome(t *testing.T, f *fixture, db *store.Store, h model.LiveHold) {
 	t.Helper()
 	r, err := db.Run(t.Context(), runID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	switch state {
+	switch h.State {
 	case "cancelled":
 		_, err = db.Cancel(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: runID, Revision: r.Revision})
 	case "finished":
@@ -92,7 +94,7 @@ func observeHoldOutcome(t *testing.T, f *fixture, db *store.Store, h model.LiveH
 			err = f.s.Finished(t.Context(), service.FinishedRun{RunID: runID, Status: stepmodel.RunPassed})
 		}
 	default:
-		err = f.s.ObserveHold(t.Context(), nativeOutcomeObservation(h, r.Origin.NativeUID(), state))
+		err = f.s.ObserveHold(t.Context(), nativeOutcomeObservation(h, r.Origin.NativeUID(), h.State))
 	}
 	if err != nil {
 		t.Fatal(err)
