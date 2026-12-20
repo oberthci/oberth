@@ -6,7 +6,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// HoldEndRecorded reads end intent for a bound native container attempt.
+// HoldEndRecorded reads end evidence for a bound native container attempt.
 func (s *Store) HoldEndRecorded(ctx context.Context, q stateport.HoldEndQuery) (bool, error) {
 	if q.Generation < 0 {
 		return false, databaseError(ctx.Err())
@@ -15,7 +15,7 @@ func (s *Store) HoldEndRecorded(ctx context.Context, q stateport.HoldEndQuery) (
 	if q.RestartCount != 0 {
 		restart = q.RestartCount
 	}
-	args := []any{q.RunID, q.NodeID, q.PodUID, q.NativeUID, restart, q.ReleaseOnly}
+	args := []any{q.RunID, q.NodeID, q.PodUID, q.NativeUID, restart, q.ResumeObserved}
 	generation := " AND json_extract(details,'$.Cycle.Generation')>0"
 	if q.Generation > 0 {
 		generation = " AND json_extract(details,'$.Cycle.Generation')=?"
@@ -28,6 +28,11 @@ func (s *Store) HoldEndRecorded(ctx context.Context, q stateport.HoldEndQuery) (
  AND json_extract(details,'$.Cycle.NativeUID')=?
  AND json_extract(details,'$.Cycle.RestartCount') IS ?
  AND (json_extract(details,'$.Cycle.Operation') IN ('abandon','abandon_ack')
- OR (NOT ? AND json_extract(details,'$.Cycle.Operation')='resume'))`+generation+`)`, args...).Scan(&recorded)
+ OR (json_extract(details,'$.Cycle.Operation')='resume' AND (NOT ? OR EXISTS(
+   SELECT 1 FROM assist_cycles c
+   WHERE c.run_id=audit.resource_id AND c.node_id=json_extract(audit.details,'$.NodeID')
+   AND c.pod_uid=json_extract(audit.details,'$.PodUID') AND c.native_uid=json_extract(audit.details,'$.Cycle.NativeUID')
+   AND c.hold_generation=json_extract(audit.details,'$.Cycle.Generation')
+   AND c.finished_at IS NOT NULL AND c.outcome='passed' AND c.exit_code=0))))`+generation+`)`, args...).Scan(&recorded)
 	return recorded, databaseError(err)
 }

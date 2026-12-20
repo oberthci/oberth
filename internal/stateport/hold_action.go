@@ -50,13 +50,13 @@ func ValidHoldRefusalReason(reason string) bool {
 	return strings.TrimSpace(reason) != "" && publicerr.CheckMessage(reason, 40) == nil && strings.IndexFunc(reason, unicode.IsControl) < 0
 }
 
-// HoldEndQuery selects end intent for one physical container attempt.
+// HoldEndQuery selects end evidence for one physical container attempt.
 // A zero generation is only for a terminated main with no confirmed generation.
 type HoldEndQuery struct {
 	RunID, NodeID, PodUID, NativeUID string
 	Generation                       int64
 	RestartCount                     int32
-	ReleaseOnly                      bool
+	ResumeObserved                   bool // Require a successful finish to reuse resume intent.
 }
 
 // HoldAction carries a generation-bound action or metadata-only native offer.

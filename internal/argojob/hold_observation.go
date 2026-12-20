@@ -46,10 +46,24 @@ type holdProbe struct {
 	index       int
 	key         holdPodKey
 	observation holdObservation
-	workflow    *wf.Workflow // Expanded discovery snapshot, used only during this probe.
+	graph       holdDiscoveryGraph
 	next        time.Time
 	attempted   time.Time
 	priority    int
+}
+
+type holdDiscoveryGraph struct {
+	workflow *wf.Workflow
+	storage  holdNodeStorage // Representation before discovery expanded the nodes.
+}
+
+type holdNodeStorage struct {
+	compressed string
+	offloaded  string
+}
+
+func workflowNodeStorage(w *wf.Workflow) holdNodeStorage {
+	return holdNodeStorage{compressed: w.Status.CompressedNodes, offloaded: w.Status.OffloadNodeStatusVersion}
 }
 
 func holdPodIdentity(p *core.Pod) (holdPodKey, bool) {
@@ -131,7 +145,8 @@ func (e *Executor) observedHolds(ctx context.Context, b nativebinding.RunBinding
 
 // Discover every candidate before checking eligibility, so sibling checks share
 // this observation rather than multiplying status execs for parallel holds.
-func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) ([]model.LiveHold, error) {
+func (e *Executor) discoverHolds(ctx context.Context, t *tracking, graph holdDiscoveryGraph, pods []*core.Pod) ([]model.LiveHold, error) {
+	w := graph.workflow
 	holds := holdCandidates(w, pods, t.binding.RunID)
 	if err := bindUpstreamHolds(w, holds); err != nil {
 		return nil, err
@@ -143,7 +158,7 @@ func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflo
 		p := boundPod(w, w.Status.Nodes[h.NodeID], pods)
 		key, ready := holdPodIdentity(p)
 		active[key] = true
-		probes = append(probes, holdProbe{index: i, key: key, workflow: w, observation: holdObservation{workflow: w.Name, hold: h, ready: ready}})
+		probes = append(probes, holdProbe{index: i, key: key, graph: graph, observation: holdObservation{workflow: w.Name, hold: h, ready: ready}})
 	}
 	for key, memo := range e.holdObservations {
 		if memo.workflow == w.Name && !active[key] {

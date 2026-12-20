@@ -24,20 +24,20 @@ func (e *Executor) queryHoldProbe(ctx context.Context, attempt *holdProbe, previ
 	cutoff := err != nil && ctx.Err() != nil && !errors.Is(context.Cause(probe), timeout)
 	if err != nil && (!cutoff || !errors.Is(err, ctx.Err())) {
 		kind := holdProbeFailure(err)
-		ended := false
+		var evidence probeEndEvidence
 		if kind != holdProbeUnknown {
 			failed := *attempt
 			failed.observation.hold.Generation = previous.logGeneration
 			failed.observation.hold.RestartCount = attempt.key.restart
 			failed.observation.logRerunning = previous.logRerunning
-			ended = e.probeCandidateState(ctx, probe, failed, kind)
+			evidence = e.probeCandidateState(ctx, probe, failed, kind)
 		}
 		switch {
-		case endedHoldContainer(err), ended:
+		case endedHoldContainer(err), evidence == probeEndConfirmed:
 			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName, "cause", cmp.Or(errors.Unwrap(err), err))
 		case kind == holdProbeDeadline && errors.Is(context.Cause(probe), timeout) && withinHoldProbeGrace(previous, e.config.Now()):
 			e.config.Logger.DebugContext(ctx, "hold probe budget expired", "run_id", h.RunID, "pod", h.PodName)
-		case unconfirmedProbeEnd(previous, kind, e.config.Now()):
+		case unconfirmedProbeEnd(previous, kind, evidence, e.config.Now()):
 			e.config.Logger.DebugContext(ctx, "hold probe end unconfirmed", "run_id", h.RunID, "pod", h.PodName, "cause", errors.Join(err, errors.Unwrap(err)))
 		default:
 			e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
@@ -48,11 +48,9 @@ func (e *Executor) queryHoldProbe(ctx context.Context, attempt *holdProbe, previ
 
 // Even a fresh Running read can lag an ending container. Use one discovery
 // interval, without extending it on repeated failures.
-func unconfirmedProbeEnd(previous holdObservation, kind holdProbeFailureKind, now time.Time) bool {
-	if kind != holdProbeAmbiguousEnd && kind != holdProbeMissingTask {
-		return false
-	}
-	return withinHoldProbeGrace(previous, now)
+func unconfirmedProbeEnd(previous holdObservation, kind holdProbeFailureKind, evidence probeEndEvidence, now time.Time) bool {
+	return (kind == holdProbeAmbiguousEnd || kind == holdProbeMissingTask || evidence == probeEndGraphChanged) &&
+		withinHoldProbeGrace(previous, now)
 }
 
 func withinHoldProbeGrace(previous holdObservation, now time.Time) bool {
@@ -69,27 +67,35 @@ func holdProbeFailureSince(previous holdObservation, err error, now time.Time) t
 	return previous.failedSince
 }
 
-func (e *Executor) probeCandidateState(ctx, probe context.Context, attempt holdProbe, kind holdProbeFailureKind) bool {
+type probeEndEvidence int
+
+const (
+	probeEndUnknown probeEndEvidence = iota
+	probeEndConfirmed
+	probeEndGraphChanged
+)
+
+func (e *Executor) probeCandidateState(ctx, probe context.Context, attempt holdProbe, kind holdProbeFailureKind) probeEndEvidence {
 	pod, state, err := e.freshProbeMainState(probe, attempt)
 	if pod == nil {
-		return false
+		return probeEndUnknown
+	}
+	if apierrors.IsNotFound(err) {
+		if kind != holdProbeDeadline {
+			return probeEndConfirmed
+		}
+		// With no remembered hold, disappearance alone is insufficient.
+		terminated := attempt.observation.hold.Generation > 0
+		return e.recordedProbeEnd(probe, attempt, probeMainEnd{pod: pod, terminated: terminated, kind: kind})
 	}
 	if err != nil {
-		return apierrors.IsNotFound(err) && e.probeDisappearance(probe, attempt, pod, kind)
+		return probeEndUnknown
 	}
-	knownHold := attempt.observation.hold.Generation > 0
 	terminated := state.Terminated != nil
 	if terminated && (kind != holdProbeDeadline || ctx.Err() == context.Canceled) {
-		return true
+		return probeEndConfirmed
 	}
-	if kind == holdProbeDeadline && !terminated && !knownHold {
-		return false
-	}
-	return e.recordedProbeEnd(probe, attempt, pod, terminated)
-}
-
-func (e *Executor) probeDisappearance(ctx context.Context, attempt holdProbe, pod *core.Pod, kind holdProbeFailureKind) bool {
-	return kind != holdProbeDeadline || attempt.observation.hold.Generation > 0 && e.recordedProbeEnd(ctx, attempt, pod, true)
+	return e.recordedProbeEnd(probe, attempt, probeMainEnd{pod: pod, terminated: terminated, kind: kind})
 }
 
 // Read fresh informer facts after exec. The API read shares the exec deadline.

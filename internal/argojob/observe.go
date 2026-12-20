@@ -355,7 +355,7 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 		return &nativeReadError{err}
 	}
 	e.timingSnapshot(t, o.workflow, pods)
-	holdsReady, holdError := e.reportHolds(ctx, t, o.workflow, pods)
+	holdsReady, holdError := e.reportHolds(ctx, t, holdDiscoveryGraph{workflow: o.workflow, storage: workflowNodeStorage(w)}, pods)
 	holdReportDiagnostic(&o, holdError)
 	var terminalError error
 	if (t.final != nil || terminalWorkflow(w)) && !t.completed && holdsReady {

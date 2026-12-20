@@ -255,7 +255,8 @@ func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h mo
 	}
 	return nil
 }
-func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (bool, error) {
+func (e *Executor) reportHolds(ctx context.Context, t *tracking, graph holdDiscoveryGraph, pods []*core.Pod) (bool, error) {
+	w := graph.workflow
 	if w.Annotations[upstreamAttemptsAnnotation] == "" && !slices.ContainsFunc(t.plan.Entries, func(entry admissioncontract.PlanEntry) bool { return entry.HoldArmed }) {
 		return true, nil
 	}
@@ -263,16 +264,17 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow,
 	// even when offloading removes the graph from the next observation.
 	t.terminalHoldsPending = t.terminalHoldsPending || !e.terminalHoldsChecked(t, w, pods)
 	if w.Status.OffloadNodeStatusVersion != "" {
-		w = w.DeepCopy()
+		graph.workflow = w.DeepCopy()
 	}
-	ready, err := e.reportHoldReceipts(ctx, t, w, pods)
+	ready, err := e.reportHoldReceipts(ctx, t, graph, pods)
 	// Unchecked work blocks completion while its graph is readable. An unreadable
 	// offloaded graph instead shares the bounded reporting-error grace.
-	pending := t.terminalHoldsPending && w.Status.OffloadNodeStatusVersion == ""
+	pending := t.terminalHoldsPending && graph.workflow.Status.OffloadNodeStatusVersion == ""
 	return ready && !pending, err
 }
 
-func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (bool, error) {
+func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, graph holdDiscoveryGraph, pods []*core.Pod) (bool, error) {
+	w := graph.workflow
 	// Hold discovery must not make terminal evidence depend on a node reader.
 	if w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending) {
 		if err := e.hydrateHoldNodes(ctx, w); err != nil {
@@ -285,7 +287,7 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 	}
 	t.terminalHoldsPending = t.terminalHoldsPending || !e.terminalHoldsChecked(t, w, pods)
 	// Receipt backoff must not delay discovery or the observer's read memo.
-	holds, err := e.discoverHolds(ctx, t, w, pods)
+	holds, err := e.discoverHolds(ctx, t, graph, pods)
 	if err != nil {
 		return e.holdReportRetry(t, err), err
 	}

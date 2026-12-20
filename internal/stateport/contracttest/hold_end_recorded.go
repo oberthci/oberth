@@ -104,13 +104,13 @@ func holdEndQuery(q stateport.HoldAction) stateport.HoldEndQuery {
 func checkEndRecordScopes(t *testing.T, p endRecordReader, action stateport.HoldAction, isRelease bool) {
 	t.Helper()
 	q := holdEndQuery(action)
-	q.ReleaseOnly = true
+	q.ResumeObserved = true
 	recorded, err := p.HoldEndRecorded(t.Context(), q)
 	mustRun(t, err)
 	if recorded != isRelease {
 		t.Fatal("release-only read matched the wrong operation", action.Cycle.Operation, recorded)
 	}
-	q.Generation, q.ReleaseOnly = 0, false
+	q.Generation, q.ResumeObserved = 0, false
 	recorded, err = p.HoldEndRecorded(t.Context(), q)
 	if err != nil || !recorded {
 		t.Fatal("end intent was lost without an observed generation", recorded, err)
@@ -119,5 +119,38 @@ func checkEndRecordScopes(t *testing.T, p endRecordReader, action stateport.Hold
 	recorded, err = p.HoldEndRecorded(t.Context(), q)
 	if err != nil || recorded {
 		t.Fatal("end intent crossed restarts without an observed generation", recorded, err)
+	}
+}
+
+func checkCompletedResume(t *testing.T, f RunFixture) {
+	r := assistCycleRun(t, f)
+	for i, outcome := range []string{"passed", "failed", "passed without resume"} {
+		q := cycleIntent(r, "build", int64(i+1))
+		q.Argv, q.TimeoutS, q.Cycle.Operation = nil, 0, "reserve"
+		q.Cycle.RestartCount = 1
+		writeCycle(t, f, "operator", q)
+		if outcome != "passed without resume" {
+			q.Cycle.Operation = "resume"
+			writeCycle(t, f, "operator", q)
+		}
+		finish := outcome
+		if outcome == "passed without resume" {
+			finish = "passed"
+		}
+		writeCycle(t, f, "native", cycleResult(q, finish))
+
+		end := holdEndQuery(q)
+		end.ResumeObserved = true
+		recorded, err := f.Port.(endRecordReader).HoldEndRecorded(t.Context(), end)
+		mustRun(t, err)
+		if recorded != (outcome == "passed") {
+			t.Fatalf("%s: end recorded = %t", outcome, recorded)
+		}
+		end.RestartCount = 0
+		recorded, err = f.Port.(endRecordReader).HoldEndRecorded(t.Context(), end)
+		mustRun(t, err)
+		if recorded {
+			t.Fatalf("%s: end evidence crossed restarts", outcome)
+		}
 	}
 }

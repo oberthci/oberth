@@ -10,28 +10,55 @@ import (
 	core "k8s.io/api/core/v1"
 )
 
-func (e *Executor) recordedProbeEnd(ctx context.Context, attempt holdProbe, pod *core.Pod, terminated bool) bool {
+type probeMainEnd struct {
+	pod        *core.Pod
+	terminated bool
+	kind       holdProbeFailureKind
+}
+
+func (e *Executor) recordedProbeEnd(ctx context.Context, attempt holdProbe, main probeMainEnd) probeEndEvidence {
 	w, ok := e.config.Cache.Workflow(attempt.observation.workflow)
-	if !ok || (attempt.workflow != nil && attempt.workflow.UID != w.UID) {
-		return false
+	if !ok || (attempt.graph.workflow != nil && attempt.graph.workflow.UID != w.UID) {
+		return probeEndUnknown
 	}
-	if terminated && w.Spec.Shutdown != "" {
-		return true
+	if main.terminated && w.Spec.Shutdown != "" {
+		return probeEndConfirmed
 	}
-	if w.UID == "" || !controlledBy(w, pod) {
-		return false
+	if w.UID == "" || !controlledBy(w, main.pod) {
+		return probeEndUnknown
 	}
-	if terminated && attempt.observation.hold.Generation > 0 {
-		return true
+	return e.boundProbeEnd(ctx, attempt, w, main)
+}
+
+func (e *Executor) boundProbeEnd(ctx context.Context, attempt holdProbe, w *wf.Workflow, main probeMainEnd) probeEndEvidence {
+	h := attempt.observation.hold
+	if main.terminated && h.Generation > 0 || probeTerminalEnd(attempt, w, main.pod, main.terminated) {
+		return probeEndConfirmed
 	}
-	return probeTerminalEnd(attempt, w, pod, terminated) || e.recordedProbeAction(ctx, attempt, string(w.UID), terminated)
+	// A cold deadline with a Running or missing Pod needs a terminal receipt.
+	if main.kind == holdProbeDeadline && !main.terminated && h.Generation == 0 {
+		return probeEndUnknown
+	}
+	if e.recordedProbeAction(ctx, attempt, string(w.UID), main.terminated) {
+		return probeEndConfirmed
+	}
+	if main.kind == holdProbeDeadline && attempt.observation.logRerunning && attempt.graph.storage.changedIn(w) {
+		return probeEndGraphChanged
+	}
+	return probeEndUnknown
+}
+
+// Leave the newly published graph for the next discovery to expand.
+func (s holdNodeStorage) changedIn(w *wf.Workflow) bool {
+	fresh := workflowNodeStorage(w)
+	return len(w.Status.Nodes) == 0 && fresh != (holdNodeStorage{}) && fresh != s
 }
 
 func probeTerminalEnd(attempt holdProbe, fresh *wf.Workflow, pod *core.Pod, terminated bool) bool {
 	h := attempt.observation.hold
 	// Use the discovery snapshot for compressed or offloaded nodes. The
 	// informer may also have an inline receipt published during exec.
-	return probeTerminalReceipt(attempt.workflow, pod, h, terminated) || probeTerminalReceipt(fresh, pod, h, terminated)
+	return probeTerminalReceipt(attempt.graph.workflow, pod, h, terminated) || probeTerminalReceipt(fresh, pod, h, terminated)
 }
 
 func probeTerminalReceipt(w *wf.Workflow, pod *core.Pod, h model.LiveHold, terminated bool) bool {
@@ -70,10 +97,10 @@ func (e *Executor) recordedProbeAction(ctx context.Context, attempt holdProbe, w
 	if h.Generation < 1 && !terminated {
 		return false
 	}
-	// A live rerun has already consumed its resume intent.
+	// An observed rerun needs a completion to corroborate its resume intent.
 	q := stateport.HoldEndQuery{
 		RunID: r.ID, NodeID: h.NodeID, PodUID: h.PodUID, NativeUID: workflowUID,
-		Generation: h.Generation, RestartCount: h.RestartCount, ReleaseOnly: attempt.observation.logRerunning,
+		Generation: h.Generation, RestartCount: h.RestartCount, ResumeObserved: attempt.observation.logRerunning,
 	}
 	recorded, err := e.config.Runs.HoldEndRecorded(ctx, q)
 	return err == nil && recorded

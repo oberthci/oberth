@@ -22,7 +22,7 @@ func (f *Runs) HoldEndRecorded(ctx context.Context, q stateport.HoldEndQuery) (b
 		}
 		switch a.Cycle.Operation {
 		case "resume":
-			if !q.ReleaseOnly {
+			if !q.ResumeObserved || f.completedResume(q.RunID, a) {
 				return true, nil
 			}
 		case "abandon", "abandon_ack":
@@ -30,6 +30,15 @@ func (f *Runs) HoldEndRecorded(ctx context.Context, q stateport.HoldEndQuery) (b
 		}
 	}
 	return false, nil
+}
+
+func (f *Runs) completedResume(runID string, a stateport.HoldAudit) bool {
+	for _, c := range f.data.runs[runID].Assistance.Cycles {
+		if c.NodeID == a.NodeID && c.PodUID == a.PodUID && c.NativeUID == a.Cycle.NativeUID && c.Generation == a.Cycle.Generation {
+			return c.FinishedAt != nil && c.Outcome == "passed" && c.Exit != nil && *c.Exit == 0
+		}
+	}
+	return false
 }
 
 func matchesHoldEnd(a stateport.HoldAudit, q stateport.HoldEndQuery) bool {
