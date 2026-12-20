@@ -1,7 +1,6 @@
 package store
 
 import (
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -19,9 +18,7 @@ func TestPublicationFiveAttemptsAndNoRepeatedPush(t *testing.T) {
 	base := options.Clock()
 	var offset atomic.Int64
 	options.Clock = func() time.Time { return base.Add(time.Duration(offset.Load())) }
-	s, err := Create(t.Context(), filepath.Join(t.TempDir(), "state.sqlite"), options)
-	requireOK(t, err)
-	defer func() { requireOK(t, s.Close()) }()
+	s := testStoreWithOptions(t, options)
 	r, _ := accepted(t, s, "five-attempts")
 	requireOK(t, s.Finish(t.Context(), stateport.Action{Actor: "observer"}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
 	prior := strings.Repeat("b", 40)
@@ -49,6 +46,6 @@ func TestPublicationFiveAttemptsAndNoRepeatedPush(t *testing.T) {
 			t.Fatal("attempt budget did not settle")
 		}
 	}
-	_, err = s.StartPublicationAttempt(t.Context(), stateport.Action{Actor: "operator"}, stateport.PublicationAttempt{ID: p.ID, ExpectedAttempts: 5})
+	_, err := s.StartPublicationAttempt(t.Context(), stateport.Action{Actor: "operator"}, stateport.PublicationAttempt{ID: p.ID, ExpectedAttempts: 5})
 	requireCode(t, err, publicerr.Conflict)
 }

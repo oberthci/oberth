@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -32,8 +31,8 @@ func TestBackupSnapshotTracksOnlyCommittedCompletionsAndReopens(t *testing.T) {
 	var tick atomic.Int64
 	tick.Store(1)
 	options := Options{Protocol: stateport.DefaultProtocol(), Clock: func() time.Time { return time.Unix(tick.Load(), 0).UTC() }}
-	path := filepath.Join(t.TempDir(), "state.db")
-	s, err := Create(t.Context(), path, options)
+	path := baselineDatabase.Path(t)
+	s, err := Open(t.Context(), path, options)
 	requireOK(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	record := func(ctx context.Context, action string) error {

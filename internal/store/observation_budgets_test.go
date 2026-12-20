@@ -19,10 +19,7 @@ func sizedObservationStore(t *testing.T, n int) *Store {
 	t.Helper()
 	options := testOptions()
 	options.Capacity = &runtimeconfig.Capacity{ConcurrentRuns: n}
-	s, err := Open(t.Context(), baselineDatabase.Path(t), options)
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, s.Close()) })
-	return s
+	return testStoreWithOptions(t, options)
 }
 
 func budgetObservation(s *Store, owner string, i int) stateport.ObservationRecord {

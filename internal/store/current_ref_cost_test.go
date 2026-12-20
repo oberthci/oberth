@@ -28,16 +28,23 @@ func TestCurrentRefReadsUseIndexedLivenessAtTwentyThousandReceives(t *testing.T)
 	requireOK(t, err)
 	// Current index writers seed this bulk fixture. Receipts
 	// total 20,000 including 1,000 deletions and have realistic payload size; later reads must not parse them again.
+	insert, err := tx.PrepareContext(t.Context(), `INSERT INTO receives VALUES(?,?,?)`)
+	requireOK(t, err)
+	defer func() { requireOK(t, insert.Close()) }()
+	var receipts [1000][]byte
+	padding := strings.Repeat("x", 1500)
+	for i := range receipts {
+		receipts[i] = fmt.Appendf(nil, `{"Received":[{"ref":"refs/heads/b-%04d","object_sha":"aaaa"}],"pad":%q}`, i, padding)
+	}
 	for i := 1; i <= 19000; i++ {
-		ref := fmt.Sprintf("refs/heads/b-%04d", i%1000)
-		body := []byte(fmt.Sprintf(`{"Received":[{"ref":%q,"object_sha":"aaaa"}],"pad":%q}`, ref, strings.Repeat("x", 1500)))
-		_, err = tx.ExecContext(t.Context(), `INSERT INTO receives VALUES(?,?,?)`, fmt.Sprintf("scale-receive-%05d", i), seed.RepositoryID, body)
+		body := receipts[i%1000]
+		_, err = insert.ExecContext(t.Context(), fmt.Sprintf("scale-receive-%05d", i), seed.RepositoryID, body)
 		requireOK(t, err)
 		requireOK(t, indexReceiveReceipt(t.Context(), tx, seed.RepositoryID, body))
 		if i%19 == 0 {
 			j := i/19 - 1
 			body := []byte(fmt.Sprintf(`{"Deletions":[{"Request":{"ref":"refs/heads/w-%04d"}}]}`, j))
-			_, err = tx.ExecContext(t.Context(), `INSERT INTO receives VALUES(?,?,?)`, fmt.Sprintf("scale-delete-%04d", j), seed.RepositoryID, body)
+			_, err = insert.ExecContext(t.Context(), fmt.Sprintf("scale-delete-%04d", j), seed.RepositoryID, body)
 			requireOK(t, err)
 			requireOK(t, indexReceiveReceipt(t.Context(), tx, seed.RepositoryID, body))
 		}

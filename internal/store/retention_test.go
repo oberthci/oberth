@@ -1,8 +1,6 @@
 package store
 
 import (
-	"fmt"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,9 +15,7 @@ func TestIssueFiltersAndStalenessAreReadOnly(t *testing.T) {
 	at := options.Clock()
 	var elapsed atomic.Int64
 	options.Clock = func() time.Time { return at.Add(time.Duration(elapsed.Load())) }
-	s, err := Create(t.Context(), filepath.Join(t.TempDir(), "state.sqlite"), options)
-	requireOK(t, err)
-	defer func() { requireOK(t, s.Close()) }()
+	s := testStoreWithOptions(t, options)
 	first, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "needle", Body: "detail", Repo: "origin/team/repo", Upstream: "origin"})
 	requireOK(t, err)
 	_, err = s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "another", Repo: "origin/team/repo", Upstream: "origin"})
@@ -54,14 +50,14 @@ func TestProgressRetentionKeepsNewest10000WithoutEvictingTerminal(t *testing.T) 
 	requireOK(t, err)
 	event.Kind = string(model.EventRunUpdated)
 	event.Summary = "run observed"
-	tx, err := s.writer.BeginTx(t.Context(), nil)
+	result, err := s.writer.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i<10000)
+INSERT INTO events(repo,kind,dedupe,at,value) SELECT ?,?,'progress-'||i,?,? FROM n`, event.Repo, event.Kind, event.At.Format(timestampFormat), encode(event))
 	requireOK(t, err)
-	defer func() { _ = tx.Rollback() }()
-	for index := 0; index < 10001; index++ {
-		_, err = tx.ExecContext(t.Context(), `INSERT INTO events(repo,kind,dedupe,at,value) VALUES(?,?,?,?,?)`, event.Repo, event.Kind, fmt.Sprintf("progress-%d", index), event.At.Format(timestampFormat), encode(event))
-		requireOK(t, err)
+	inserted, err := result.RowsAffected()
+	requireOK(t, err)
+	if inserted != 10001 {
+		t.Fatal("wrong progress history size", inserted)
 	}
-	requireOK(t, tx.Commit())
 	requireOK(t, s.RetainEvents(t.Context(), event.At.Add(-time.Hour), event.At.Add(-time.Hour)))
 	var progressCount, terminalCount int
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM events WHERE kind='run.updated'`).Scan(&progressCount))

@@ -93,8 +93,8 @@ func TestReceiveRefusalConcurrentCountsAndChain(t *testing.T) {
 }
 
 func TestReceiveRefusalShutdownFlushesAndReopens(t *testing.T) {
-	path := t.TempDir() + "/state.sqlite"
-	s, err := Create(t.Context(), path, testOptions())
+	path := baselineDatabase.Path(t)
+	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	for range 100 {
 		requireOK(t, s.RecordReceiveRefusal(t.Context(), "agent", "origin/team/widget", ReceiveRefusal{Code: "grant"}))

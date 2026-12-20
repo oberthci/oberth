@@ -157,9 +157,7 @@ func reviewLocks(t *testing.T, f *gittest.Fixture) []string {
 func fastHook(t *testing.T, binary string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "hook")
-	body := "#!/usr/bin/python3\nimport os,sys\n" +
-		"os.environ['GORACE']='atexit_sleep_ms=0'\nos.execve(" +
-		strconv.Quote(binary) + ",sys.argv,os.environ)\n"
+	body := "#!/bin/bash\nexport GORACE=atexit_sleep_ms=0\nexec -a \"$0\" " + shellQuote(binary) + " \"$@\"\n"
 	if err := testwait.WriteExecutable(path, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
