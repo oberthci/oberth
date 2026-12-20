@@ -81,8 +81,9 @@ func TestBridgeListsToolsWithoutOutputSchemas(t *testing.T) {
 	p.discover()
 	p.send("list", "tools/list", nil)
 	reply := p.frame()
-	if !bytes.Contains(<-listed, []byte(`"outputSchema"`)) {
-		t.Fatal("server listing has no output schemas to remove")
+	// The server lists no output schemas (#2645); the bridge must not add any.
+	if bytes.Contains(<-listed, []byte(`"outputSchema"`)) {
+		t.Fatal("server listing carries output schemas")
 	}
 	var wire struct {
 		Result struct{ Tools []map[string]json.RawMessage }
