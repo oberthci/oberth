@@ -104,8 +104,10 @@ func TestRunAnswerLeavesFinishedStartsInTheRecord(t *testing.T) {
 	}
 }
 
-func TestRunGetTimingSkipsCarriedSteps(t *testing.T) {
-	f := setup(t)
+// seedCarriedResume stores a resumed run whose plan, built from the shared
+// type, carries build and leaves verify to run.
+func seedCarriedResume(t *testing.T, f *fixture) stateport.Run {
+	t.Helper()
 	r := f.seed("passed")
 	r.Origin.ResumedFrom, r.Origin.ResumeUID = "earlier", "own"
 	plan, err := json.Marshal(nativebinding.ResumePlan{Carried: []string{"build"}, Remaining: []string{"verify"}})
@@ -118,6 +120,12 @@ func TestRunGetTimingSkipsCarriedSteps(t *testing.T) {
 		{Path: "build", Name: "build", Status: stepmodel.StepPassed},
 		{Path: "verify", Name: "verify", Status: stepmodel.StepPassed},
 	})
+	return r
+}
+
+func TestRunGetTimingSkipsCarriedSteps(t *testing.T) {
+	f := setup(t)
+	r := seedCarriedResume(t, f)
 	timing := stepmodel.NativeTiming{WorkflowUID: "own", Incomplete: true}
 	reader := &timingReadFixture{value: timing, steps: map[string]stepmodel.NativeTiming{"build": timing, "verify": timing}}
 	f.c.Timing = reader
