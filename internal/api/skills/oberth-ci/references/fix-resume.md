@@ -8,15 +8,15 @@ No observer, form, retry advice or inspection reruns.
 Argo retryStrategy handles flakes without assistance.
 An eligible step can hold if its final configured attempt fails.
 
-open_by: unopened end; seconds_after_open: open TTL. Read first_command.
+open_by: unopened end. seconds_after_open: TTL. Read first_command.
 MCP Tasks: after_task.
-Holds carry current availability: actionable/detail/remedy; may show blocked.
+Holds carry current availability even if blocked: actionable/detail/remedy.
 Page hold_ends by hold_end_cursor. hold_ends_unavailable: unknown.
 Failed lookup ≠ empty. Names exactly as listed. Held waits defer brief resume blocks.
 Exec skips sibling waits.
 CLI `next:`: push, wait, log, exec/patch, hold list, resume, wait.
 Held logs end unless `oberth log <run> --follow`. Pod/exec refusals: operator.
-Prior Pod UID never binds consent. Pod-only: get current-step decision before replacement dispatch.
+Pod-only consent: do not dispatch against a replacement; obtain a current-step decision first.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run:
 Review step/argv/timeout. mv sibling temporary file over read-only source.
@@ -27,19 +27,20 @@ Commit outside the hold.
 Stdin: 65536 bytes/60s (MCP string). Step identity/mounts may leak secrets.
 0 inspection exit_code never resumes original command or proves fix. Lost reply/exit: unknown.
 Never replay an exec if unsure. Resolve uncertain resume by exact generation/operation receipt.
-Bound helper waits; native decides.
+Bounded helper waits. Native results decide.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
-All calls need agent, even step-only from_step offers.
+Always pass agent, even on from_step's step-only offer.
 Post-rerun: fresh hold list, match pod_uid/hold_generation. Rehold: inspect/fix/resume.
-Never commit or push between live fixes. For armed upstream plan path: `"from_step":"gen"`.
-Rerun path/dependants: fresh Pods, combined patch; unrelated passes stay.
+Never commit or push between live fixes. `"from_step":"gen"`: armed upstream plan path.
+Rerun it/dependants: fresh Pods, combined patch; unrelated passes stay.
 Cleanup waits up to 5s. Paused: repeat from_step/pod_uid/hold_generation;
 no retry starts on its own.
 Do not abandon pre-resume.
 Patch-only: no exec. Reviewed /work/src diff in run_resume.patch; omit to rerun.
-Abandon only when the fix needs a change outside the container; release with run_hold_release:
-`run_hold_release {"id":"11111111","step":"test","category":"outside-container"}`. No rerun.
-Capture/resume stop held processes incl. exec, restore delivered git index,
+Abandon only when the fix needs a change outside the container; release with
+run_hold_release: `run_hold_release {"id":"11111111","step":"test","category":"outside-container"}`.
+No rerun.
+Capture/resume stop held-container processes and exec, restore delivered Git index,
 clear stale .git/index.lock. Other .git edits block resume.
 
 An assisted run is never promotion evidence. Fix live in the held step; resume to learn whether the
