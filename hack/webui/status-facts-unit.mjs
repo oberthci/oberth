@@ -31,6 +31,12 @@ async function context() {
  for(const file of ['list-filter.js','page-read.js','status.js'])vm.runInContext(await uiSource(file),box);
  return {box,reads};
 }
+test('Status counts one upstream as one upstream',async()=>{
+ const {box}=await context(),view={controller:new AbortController()},get=box.get;
+ box.get=async path=>path.startsWith('/api/repos')?{repositories:[{}],upstreams:[{}]}:get(path);
+ box.statusScreen(view);await view.read();
+ assert.equal(walk(box.main).find(n=>n.children[0]?.textContent==='Repositories').children[1].textContent,'1, 1 upstream');
+});
 test('Runs today counts and links to the same local-midnight failed view', async()=>{
  const {box,reads}=await context(),view={controller:new AbortController()};
  box.statusScreen(view);await view.read();

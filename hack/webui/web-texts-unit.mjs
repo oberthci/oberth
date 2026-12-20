@@ -10,6 +10,10 @@ async function context(){
  for(const file of ['issue-data.js','issues.js','lists.js','status.js'])vm.runInContext(await uiSource(file),box);
  return box;
 }
+test('Status fix-resume counters agree for one and several',async()=>{
+ const box=await context(),shown=count=>h('main',{},box.holdStatsRows({totals:{window_run_count:count},repositories:[{repo:'origin/team/api',window_run_count:count}]})).textContent;
+ assert.equal((shown(1).match(/1 run(?!s)/g)||[]).length,2);assert.equal((shown(2).match(/2 runs/g)||[]).length,2);
+});
 test('activity call counts agree for zero, one, several, thousands and absent counts',async()=>{
  const box=await context();
  for(const count of [0,1,2,1234,null]){
