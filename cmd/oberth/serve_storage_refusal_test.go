@@ -32,13 +32,18 @@ func TestServeReportsStoreOpenRefusals(t *testing.T) {
 				if !strings.Contains(flat, tc.reason+" "+tc.remedy) || code == 0 {
 					t.Errorf("startup code %d, want %q and %q, got %q", code, tc.reason, tc.remedy, output)
 				}
-				for _, secret := range []string{"private-fixture-value", "server-projected-token", "cannot open storage"} {
-					if strings.Contains(output, secret) {
-						t.Error("startup printed private detail or the generic storage message")
-					}
-				}
+				assertStorageOutputSafe(t, output)
 			}
 		})
+	}
+}
+
+func assertStorageOutputSafe(t *testing.T, output string) {
+	t.Helper()
+	for _, secret := range []string{"private-fixture-value", "server-projected-token", "cannot open storage"} {
+		if strings.Contains(output, secret) {
+			t.Error("startup printed private detail or the generic storage message")
+		}
 	}
 }
 

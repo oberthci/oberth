@@ -83,14 +83,18 @@ func nextFailure(r stateport.Run, p nextPermissions) *stepmodel.NextStep {
 			return nextAction(r, p, stepmodel.NextCall("run_rerun", map[string]any{"id": r.ID}), "rerun")
 		}
 	case stepmodel.FailureAuthor:
-		if !r.HasAdmission && r.Origin.NativeUID() == "" && p.push && p.patch {
-			next := nextReadCommand(r)
-			next.Before = "fix_commit_push"
-			next.Message = "Fix and commit first, then push for a full run."
-			return next
-		}
+		return nextAuthorRefusal(r, p)
 	}
 	return nextReadCommand(r)
+}
+
+func nextAuthorRefusal(r stateport.Run, p nextPermissions) *stepmodel.NextStep {
+	next := nextReadCommand(r)
+	if !r.HasAdmission && r.Origin.NativeUID() == "" && p.push && p.patch {
+		next.Before = "fix_commit_push"
+		next.Message = "Fix and commit first, then push for a full run."
+	}
+	return next
 }
 
 func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *stepmodel.NextStep {

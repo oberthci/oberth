@@ -52,8 +52,7 @@ func (s *Server) read(name string) endpoint {
 			return
 		}
 		if record, ok := value.(apicontract.RunRecord); ok && r.URL.Query().Get("view") == "dashboard" {
-			s.writeRunDashboard(w, r, c, record, t.meta.OutputBytes)
-			return
+			value = s.runDashboard(c, record)
 		}
 		s.writeJSON(w, r, jsonReply{200, value, t.meta.OutputBytes})
 	}
@@ -64,12 +63,12 @@ var dashboardCommands = sync.OnceValue(func() []apicontract.Definition {
 	return apicontract.Definitions(apicontract.Bindings{})
 })
 
-func (s *Server) writeRunDashboard(w http.ResponseWriter, r *http.Request, c apicontract.Caller, record apicontract.RunRecord, limit int) {
+func (s *Server) runDashboard(c apicontract.Caller, record apicontract.RunRecord) apicontract.RunRecord {
 	if record.Next != nil && !s.executableNext(c, record.Next) {
 		record.Next = s.fallbackNext(c, "Ask an operator for this action.")
 	}
 	record.NextDisplay = apicontract.CommandForm(record.Next, dashboardCommands())
-	s.writeJSON(w, r, jsonReply{200, record, limit})
+	return record
 }
 
 func (s *Server) readView(t Tool) endpoint {

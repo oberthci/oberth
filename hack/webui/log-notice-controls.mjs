@@ -46,7 +46,7 @@ export const controls=[
   "only": "log-pane",
   "name": "native-detail-in-notice",
   "file": "run.js",
-  "from": ".split(\"Native timing (observation coverage may be incomplete):\")[0].trimEnd()",
+  "from": ".split(/(?:^|\\n)Native timing(?: \\(observation coverage may be incomplete\\))?:/)[0].trimEnd()",
   "to": "",
   "failure": "notice block must contain only exit reason and next action"
  }

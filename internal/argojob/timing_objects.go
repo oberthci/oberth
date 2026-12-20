@@ -47,14 +47,7 @@ func (t *timingOwner) object(event argowatch.NativeObservation) bool {
 
 func (t *timingOwner) workflowObject(event argowatch.NativeObservation, w *wf.Workflow) {
 	paths := indexPaths(w)
-	for _, id := range slices.Sorted(maps.Keys(w.Status.Nodes)) {
-		node := w.Status.Nodes[id]
-		path := paths[id].name
-		if !executable(node) || !t.admittedPath(path) {
-			continue
-		}
-		t.workflowNode(event, w, node, path)
-	}
+	t.observeWorkflowNodes(event, w, paths)
 	finished := !t.finished && terminalWorkflow(w) && event.Healthy && event.Synced
 	t.finished = t.finished || finished
 	before := t.workflow.Clone()
@@ -64,6 +57,17 @@ func (t *timingOwner) workflowObject(event argowatch.NativeObservation, w *wf.Wo
 	t.cause(&t.workflow, event, timingCause{cause: nativeCause(waitingFor(w, waitingLocks(w, paths), "")), message: w.Status.Message})
 	if finished || !reflect.DeepEqual(before, t.workflow) || event.Deleted || needsTimingReobservation(t.workflow, event) {
 		t.touchWorkflow(event)
+	}
+}
+
+func (t *timingOwner) observeWorkflowNodes(event argowatch.NativeObservation, w *wf.Workflow, paths nativePaths) {
+	for _, id := range slices.Sorted(maps.Keys(w.Status.Nodes)) {
+		node := w.Status.Nodes[id]
+		path := paths[id].name
+		if !executable(node) || !t.admittedPath(path) {
+			continue
+		}
+		t.workflowNode(event, w, node, path)
 	}
 }
 

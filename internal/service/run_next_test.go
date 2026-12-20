@@ -97,11 +97,7 @@ func readNextViewsAs(t *testing.T, f *fixture, r stateport.Run, a actor.Actor) [
 		t.Fatal(page, err)
 	}
 	if !r.Origin.Resumed() {
-		call, err := f.s.PrepareStatus(t.Context(), apicontract.Caller{Actor: a}, apicontract.StatusArgs{Repo: r.Repo, Ref: *r.CommitSHA})
-		status, err := execute(t.Context(), call, err)
-		if err != nil || status.ID != got.ID || !reflect.DeepEqual(status.Next, got.Next) {
-			t.Fatalf("commit status next=%+v, run get next=%+v: %v", status.Next, got.Next, err)
-		}
+		requireCommitNext(t, f, a, got)
 	}
 	requireNextListAdvice(t, r, page.Runs[0].RunSummary, got.RunSummary)
 	values := []stepmodel.RunSummary{got.RunSummary}
@@ -119,6 +115,15 @@ func readNextViewsAs(t *testing.T, f *fixture, r stateport.Run, a actor.Actor) [
 		}
 	}
 	return values
+}
+
+func requireCommitNext(t *testing.T, f *fixture, a actor.Actor, got apicontract.RunRecord) {
+	t.Helper()
+	call, err := f.s.PrepareStatus(t.Context(), apicontract.Caller{Actor: a}, apicontract.StatusArgs{Repo: got.Repo, Ref: *got.CommitSHA})
+	status, err := execute(t.Context(), call, err)
+	if err != nil || status.ID != got.ID || !reflect.DeepEqual(status.Next, got.Next) {
+		t.Fatalf("commit status next=%+v, run get next=%+v: %v", status.Next, got.Next, err)
+	}
 }
 
 func requireNextAdvice(t *testing.T, v stepmodel.RunSummary, want string) {
