@@ -131,6 +131,11 @@ func (e *Executor) observedHolds(ctx context.Context, b nativebinding.RunBinding
 // this observation rather than multiplying status execs for parallel holds.
 func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) ([]model.LiveHold, error) {
 	holds := holdCandidates(w, pods, t.binding.RunID)
+	// A completed native node supplies a terminal receipt. Its Pod informer
+	// can still show the main container running on this observation.
+	holds = slices.DeleteFunc(holds, func(h model.LiveHold) bool {
+		return w.Status.Nodes[h.NodeID].Phase.Completed()
+	})
 	if err := bindUpstreamHolds(w, holds); err != nil {
 		return nil, err
 	}
