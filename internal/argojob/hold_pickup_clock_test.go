@@ -16,32 +16,26 @@ import (
 // A read right after a pickup tells the opened clock, not the notice window the
 // last probe saw (#2578).
 func TestPickupPublishesTheOpenedClock(t *testing.T) {
-	checkPickupClock(t, false)
+	checkPickupClock(t, false, nil)
 }
 
 func TestSourceFreePatchOpensAssistWindow(t *testing.T) {
-	checkPickupClock(t, true)
+	checkPickupClock(t, true, nil)
 }
 
-func checkPickupClock(t *testing.T, patch bool) {
+func TestClaimEstimateReachesHelperPickup(t *testing.T) {
+	checkPickupClock(t, false, new(int64(30)))
+}
+
+func checkPickupClock(t *testing.T, patch bool, estimate *int64) {
 	t.Helper()
 	f := liveResume(t)
 	now := compositionClock()
-	remaining, reason := int64(300000), "notice window"
-	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
-		_, id := frameIdentity(q.Command)
-		opened := int64(1800000)
-		if q.Command[1] == "pickup" {
-			// Opened: what an open grants is the time left, here just under the window.
-			remaining, reason = 1790000, "assist window"
-		}
-		if reason == "assist window" {
-			opened = remaining
-		}
-		reply := map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1800, "remaining_ms": remaining, "opened_ms": opened, "open_by": now.Add(time.Duration(remaining) * time.Millisecond), "clock_reason": reason, "original_exit": 7}
-		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-		return json.NewEncoder(q.Err).Encode(reply)
+	want := int64(1790000)
+	if estimate != nil {
+		want = *estimate * 1000
 	}
+	setPickupClockTransport(t, f, want, estimate)
 	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
@@ -54,11 +48,38 @@ func checkPickupClock(t *testing.T, patch bool) {
 		_, err = e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{})
 		compositionOK(t, err)
 	} else {
-		compositionOK(t, e.PickupHold(t.Context(), f.request.Binding, before))
+		end, err := e.PickupHold(t.Context(), f.request.Binding, before, estimate)
+		compositionOK(t, err)
+		if !end.Equal(now.Add(time.Duration(want) * time.Millisecond)) {
+			t.Fatal("pickup answer lost the helper deadline", end)
+		}
 	}
 	after := onlyLiveHold(t, e, r)
-	if after.ClockReason != "assist window" || !after.OpenBy.Equal(now.Add(1790*time.Second)) || after.RemainingMS != 1790000 || after.OpenedMS != after.RemainingMS {
+	if after.ClockReason != "assist window" || !after.OpenBy.Equal(now.Add(time.Duration(want)*time.Millisecond)) || after.RemainingMS != want || after.OpenedMS != after.RemainingMS {
 		t.Fatal("read after pickup kept the notice window", after)
+	}
+}
+
+func setPickupClockTransport(t *testing.T, f *liveResumeFixture, want int64, estimate *int64) {
+	t.Helper()
+	now := compositionClock()
+	remaining, reason := int64(300000), "notice window"
+	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+		_, id := frameIdentity(q.Command)
+		opened := int64(1800000)
+		if q.Command[1] == "pickup" {
+			// Opened: what an open grants is the time left, here just under the window.
+			if estimate != nil && (len(q.Command) != 10 || q.Command[8] != "--expect-s" || q.Command[9] != "30") {
+				t.Fatal("claim omitted the estimate from the helper request", q.Command)
+			}
+			remaining, reason = want, "assist window"
+		}
+		if reason == "assist window" {
+			opened = remaining
+		}
+		reply := map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1800, "remaining_ms": remaining, "opened_ms": opened, "open_by": now.Add(time.Duration(remaining) * time.Millisecond), "clock_reason": reason, "original_exit": 7}
+		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
+		return json.NewEncoder(q.Err).Encode(reply)
 	}
 }
 

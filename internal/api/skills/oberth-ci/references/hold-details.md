@@ -19,8 +19,8 @@ Resume with pending/running siblings once receipts settle. Only server waits pau
 4h from first failure. Native deadlines keep counting and allow arming. Resume needs 1s + command
 duration before earliest deadline or refuses with "native deadline too soon". Reruns keep
 deadlines; later failures end assist. assist.notice_ttl_seconds: 300s, max TTL.
-Claim/exec/run_patch/resume/pusher log grants assist.default_ttl_seconds (shipped as 1800 seconds)
-for default offers. -o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds). No renewal.
+Claim/exec/run_patch/resume grants assist.default_ttl_seconds (shipped as 1800 seconds)
+for default offers; expect_s less. -o oberth.assist=1 is assist.ttl_seconds (default 1800 seconds).
 run_hold_list: remaining_seconds is remaining time. open_by: unopened end; seconds_after_open:
 open budget. Read clock reason. "hold processes remain" means a complete nonempty scan; retry
 after exit or abandon. "hold scan unavailable; retry resume" means an incomplete scan; retry,

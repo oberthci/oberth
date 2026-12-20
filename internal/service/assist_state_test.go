@@ -26,31 +26,30 @@ func assistState(t *testing.T, f *fixture, want string) {
 	}
 }
 
-func pickUpLog(t *testing.T, f *fixture) {
+func claimCurrentHold(t *testing.T, f *fixture) {
 	t.Helper()
-	read := f.logs.ReadFunc
-	f.logs.ReadFunc = func(ctx context.Context, r stateport.Run, q apicontract.RunLogsArgs) (apicontract.LogResult, error) {
-		out, err := read(ctx, r, q)
-		out.Selection = logcontract.Selector{Step: q.Step, StepSet: true, NodeID: q.NodeID}
-		return out, err
+	r := mustFixtureRun(t, f)
+	holds, err := f.holds.List(t.Context(), r)
+	if err != nil || len(holds) != 1 {
+		t.Fatal("expected one hold", holds, err)
 	}
-	defer func() { f.logs.ReadFunc = read }()
-	call, err := f.s.PrepareRunLogs(t.Context(), workerCaller(), apicontract.RunLogsArgs{ID: runID, Step: "build"})
-	if _, err = execute(t.Context(), call, err); err != nil {
+	h := holds[0]
+	q := apicontract.RunHoldClaimArgs{ID: r.ID, Step: h.Step, HoldGeneration: h.Generation}
+	call, err := f.s.PrepareRunHoldClaim(t.Context(), workerCaller(), q)
+	if _, err := execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestAssistStateMultipleCycles(t *testing.T) {
-	f := heldFixture(t)
-	h := fixtureHold(runID)
-	h.State = "held"
-	f.holds.setLive(runID, []model.LiveHold{h})
+	f, h := pickupReadFixture(t)
 	assistState(t, f, "")
-	pickUpLog(t, f)
+	claimCurrentHold(t, f)
 	assistState(t, f, "opened")
 	f.restart(t)
-	pickUpLog(t, f)
+	if err := readPickup(t, f, "log"); err != nil {
+		t.Fatal(err)
+	}
 	r, _ := f.store.Run(t.Context(), runID)
 	if r.Assistance.Count != 1 || r.Assistance.Cycles[0].Actor != caller().Identity {
 		t.Fatal("pickup was not durable and idempotent", r.Assistance)
@@ -147,7 +146,7 @@ func checkAssistEnding(t *testing.T, ending string, pickup bool) {
 	h.State = "held"
 	f.holds.setLive(runID, []model.LiveHold{h})
 	if pickup {
-		pickUpLog(t, f)
+		claimCurrentHold(t, f)
 	}
 	switch ending {
 	case "abandon":
@@ -217,13 +216,9 @@ func checkPickupRead(t *testing.T, read string) {
 	if (err != nil) != (read == "revoked" || read == "read error") {
 		t.Fatal(err)
 	}
-	want := ""
-	if read == "log" {
-		want = "opened"
-	}
 	// Restore authority solely for the assertion read.
 	f.store.Actors[caller().Fingerprint] = caller()
-	assistState(t, f, want)
+	assistState(t, f, "")
 }
 
 func pickupListRead(t *testing.T, f *fixture, read string) error {
@@ -293,17 +288,12 @@ func checkResolvedLogPickup(t *testing.T, name string) {
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
-	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
-	out, err := execute(t.Context(), get, err)
-	if err != nil || len(out.Steps) != 2 {
-		t.Fatal(out, err)
-	}
-	want := "opened"
+	want := 1
 	if name == "unknown selection" {
-		want = ""
+		want = 0
 	}
-	if out.Steps[0].AssistState != "" || out.Steps[1].AssistState != want {
-		t.Fatal("pickup did not match resolved selection", out.Steps)
+	if holdLogLookCount(t, f, first) != 0 || holdLogLookCount(t, f, second) != want {
+		t.Fatal("look receipt did not match resolved selection", name)
 	}
 }
 

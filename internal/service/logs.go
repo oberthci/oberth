@@ -38,7 +38,9 @@ func (s *Service) PrepareRunLogs(ctx context.Context, c apicontract.Caller, q ap
 			return s.readLogs(ctx, r, readArgs)
 		})
 		if err == nil && !c.PassiveRead && !q.Containers && !q.SourceClose {
-			s.pickupError(s.pickUpLogHolds(ctx, reader, r, out.Selection))
+			if lookErr := s.lookAtLogHolds(ctx, reader, r, out.Selection); lookErr != nil {
+				s.c.OnError(lookErr)
+			}
 		}
 		return out, err
 	}), nil

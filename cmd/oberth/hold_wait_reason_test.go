@@ -38,7 +38,7 @@ func TestPublicHoldWaitReasonStates(t *testing.T) {
 				want = "held; not opened yet, 3 min left"
 			}
 			if phase == "picked up" {
-				heldStatusTool(t, server, "run_logs", apicontract.RunLogsArgs{ID: f.run.ID, Step: "build", Tail: new(true)})
+				heldStatusTool(t, server, "run_hold_claim", apicontract.RunHoldClaimArgs{ID: f.run.ID, Step: "build", HoldGeneration: 1})
 				want = "held for a fix"
 				remaining = 30 * 60 * 1000
 				f.observe(t)

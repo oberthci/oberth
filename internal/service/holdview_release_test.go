@@ -23,7 +23,7 @@ func checkHoldViewReleaseRetry(t *testing.T, pickup bool) {
 	t.Helper()
 	f := heldFixture(t)
 	if pickup {
-		pickUpLog(t, f)
+		claimCurrentHold(t, f)
 	}
 	failure := errors.New("helper unavailable")
 	calls := 0
@@ -54,7 +54,7 @@ func checkHoldViewReleaseRetry(t *testing.T, pickup bool) {
 	}
 	checkHoldReleaseGuidance(t, f, model.HoldReleasedReason, "List holds again before choosing another action.")
 	if pickup {
-		assertAssistListAndPage(t, f, "held, released without a patch", stepmodel.HoldReleased)
+		assertAssistListAndPage(t, f, "held, claimed by worker, released without a patch", stepmodel.HoldReleased)
 	}
 	checkReleaseActionRefusals(t, f, "released", []string{"exec", "resume", "abandon"})
 	if calls != 2 {
@@ -82,7 +82,7 @@ func checkHoldReleaseGuidance(t *testing.T, f *fixture, reason, remedy string) {
 
 func TestReleasedStepHistoryDoesNotMaskLiveGeneration(t *testing.T) {
 	f := heldFixture(t)
-	pickUpLog(t, f)
+	claimCurrentHold(t, f)
 	if err := repeatReleasedAction(t, f, "abandon"); err != nil {
 		t.Fatal(err)
 	}

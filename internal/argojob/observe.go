@@ -63,6 +63,7 @@ type tracking struct {
 	final                    *Observation
 	refusals                 int
 	holdReportError          error
+	holdPauseConflict        bool
 	holdReportRetryAt        time.Time
 	holdReportUntil          time.Time
 	holdReportBackoff        time.Duration

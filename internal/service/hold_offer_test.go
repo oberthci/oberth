@@ -81,21 +81,22 @@ func TestReviewOfferDoesNotImplyPickup(t *testing.T) {
 func TestReviewPickupAfterOfferKeepsAudit(t *testing.T) {
 	for _, offer := range []bool{false, true} {
 		t.Run(fmt.Sprint("offer=", offer), func(t *testing.T) {
-			f := heldFixture(t)
+			f, _ := pickupReadFixture(t)
 			beforeEvents := pickupEventCount(t, f)
 			if offer {
 				if err := f.s.ObserveHold(t.Context(), fixtureHold(runID)); err != nil {
 					t.Fatal(err)
 				}
 			}
-			pickUpLog(t, f)
-			pickUpLog(t, f)
+			claimCurrentHold(t, f)
+			if err := readPickup(t, f, "log"); err != nil {
+				t.Fatal(err)
+			}
 			assertPickupAudit(t, f)
 			if got := pickupEventCount(t, f); got != beforeEvents+1 {
 				t.Fatal("pickup lost or duplicated run.updated", got, beforeEvents)
 			}
 			assertNativeOfferStats(t, f.store.native, mustFixtureRun(t, f))
-
 		})
 	}
 }
@@ -111,7 +112,7 @@ func assertPickupAudit(t *testing.T, f *fixture) {
 		if err := json.Unmarshal([]byte(row.Details), &a); err != nil {
 			t.Fatal(err)
 		}
-		if a.Cycle != nil && a.Cycle.Operation == "pickup" {
+		if a.Cycle != nil && a.Cycle.Operation == "claim" {
 			count++
 			if row.Actor != workerCaller().Actor.Identity || row.CreatedAt.IsZero() {
 				t.Fatal("pickup lost actor/time", row)

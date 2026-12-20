@@ -54,6 +54,7 @@ type holdOwner struct {
 	since, deadline time.Time
 	nativeDeadline  time.Time
 	pickedUp        bool
+	estimated       bool
 	pausedAt        time.Time
 	deadlineChanged chan struct{}
 	stopped, done   chan struct{}
@@ -228,6 +229,9 @@ func validHoldRequest(r holdRequest) bool {
 	return validHoldOperation(r)
 }
 func validHoldOperation(r holdRequest) bool {
+	if r.ExpectS != nil && (r.Op != "pickup" || *r.ExpectS < 0) {
+		return false
+	}
 	if r.FixSHA != "" || r.Op == "stage-commit" {
 		return validCommitOperation(r)
 	}

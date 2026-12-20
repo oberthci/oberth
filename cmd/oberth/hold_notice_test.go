@@ -16,7 +16,7 @@ func TestNoticeReadPickupByTransport(t *testing.T) {
 	for _, tc := range []struct {
 		transport string
 		pickups   int
-	}{{"CLI", 1}, {"MCP", 1}, {"HTTP", 0}, {"agent list", 0}} {
+	}{{"CLI", 0}, {"MCP", 0}, {"HTTP", 0}, {"agent list", 0}} {
 		t.Run(tc.transport, func(t *testing.T) { checkNoticeReadPickup(t, tc.transport, tc.pickups) })
 	}
 }
@@ -72,7 +72,7 @@ func trackLogPickups(pods *heldReadPods) *int {
 	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
 		if len(q.Command) > 1 && q.Command[1] == "pickup" {
 			pickups++
-			_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"held","generation":1,"operation_id":"logs","heldSince":"2026-11-18T01:00:00Z","ttl":1800,"remaining_ms":1800000}`)
+			_, err := fmt.Fprintf(q.Err, `oberth-hold: {"t":"held","generation":1,"operation_id":%q,"heldSince":"2026-11-18T01:00:00Z","ttl":1800,"remaining_ms":1800000}`, q.Command[7])
 			return err
 		}
 		return previous(ctx, q)

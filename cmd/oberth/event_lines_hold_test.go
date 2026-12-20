@@ -115,10 +115,10 @@ func endNativeHold(t *testing.T, f *heldStatusFixture, h model.LiveHold, outcome
 // SQLite facts, owned-event projection, MCP and the CLI all run unchanged.
 func useNativeHoldRows(t *testing.T, f *heldStatusFixture, rows []model.LiveHold) {
 	t.Helper()
-	useNativeHoldPort(t, f, func() []model.LiveHold { return rows })
+	useNativeHoldPort(t, f, func() []model.LiveHold { return rows }, nil)
 }
 
-func useNativeHoldPort(t *testing.T, f *heldStatusFixture, rows func() []model.LiveHold) {
+func useNativeHoldPort(t *testing.T, f *heldStatusFixture, rows func() []model.LiveHold, afterResume func()) {
 	t.Helper()
 	db := f.owner.c.store
 	holds := contracttest.HoldExecFuncs{ListFunc: func(context.Context, stateport.Run) ([]model.LiveHold, error) { return rows(), nil }, PatchFunc: func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
@@ -129,7 +129,13 @@ func useNativeHoldPort(t *testing.T, f *heldStatusFixture, rows func() []model.L
 		if _, err := q.BeforeResume(ctx); err != nil {
 			return err
 		}
-		return q.BeforeDispatch(ctx)
+		if err := q.BeforeDispatch(ctx); err != nil {
+			return err
+		}
+		if afterResume != nil {
+			afterResume()
+		}
+		return nil
 	}}
 	svc, err := service.New(t.Context(), service.Config{Publications: db, Promotions: db, MovingGit: f.owner.cache, HoldStore: db, Runs: db, Catalog: db, Events: db, Authority: heldStatusAuthority{}, Git: f.owner, Source: serviceSource{f.owner.wiring, "refs/heads/main"}, Starter: f.owner.wiring, Exec: f.owner, Logs: serverLogs{f.owner}, Holds: holds, Now: f.owner.c.clock.Now, NewID: rand.Text, AfterFunc: func(d time.Duration, fn func()) service.Timer { return time.AfterFunc(d, fn) }, OnError: func(err error) { t.Error(err) }})
 	if err != nil {

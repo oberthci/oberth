@@ -54,6 +54,11 @@ func TestHoldWaitReasonUnclaimedReservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	run, err = f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+	if err != nil || run.Steps[0].DisplayReason != "held; not opened yet, 20 min left" {
+		t.Fatal("reading logs opened the reserved hold", run.Steps, err)
+	}
+	claimCurrentHold(t, f)
+	run, err = f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
 	if err != nil || run.Steps[0].DisplayReason != "held for a fix" {
 		t.Fatal("agent opening did not end the wait", run.Steps, err)
 	}

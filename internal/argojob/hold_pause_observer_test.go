@@ -1,9 +1,13 @@
 package argojob_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -150,6 +154,8 @@ func TestGoOnDispatchFailureDoesNotLiftPause(t *testing.T) {
 func TestObserverWithholdsActionableHoldUntilPauseIsWritten(t *testing.T) {
 	f, _ := observerPauseFixture(t, observerPauseCase{listened: true})
 	workflows := f.config.Workflows.(*fake.Workflows)
+	var logs bytes.Buffer
+	f.config.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 	workflows.BeforePatch = func() {
 		workflows.Object.ResourceVersion += "1"
 	}
@@ -174,10 +180,26 @@ func TestObserverWithholdsActionableHoldUntilPauseIsWritten(t *testing.T) {
 	if workflows.Patches != 1 || opened != 0 || actionable != 0 || slices.ContainsFunc(rows, func(h model.LiveHold) bool { return h.Actionable }) {
 		t.Fatal("failed suspension exposed the hold", workflows.Patches, opened, actionable, rows)
 	}
+	if strings.Contains(logs.String(), "hold pause not changed") {
+		t.Fatal("first write conflict warned before the next observation", logs.String())
+	}
 	workflows.BeforePatch = nil
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	if opened == 0 || actionable == 0 || workflows.Object.Spec.Suspend == nil || !*workflows.Object.Spec.Suspend {
 		t.Fatal("successful suspension did not publish the hold", opened, actionable)
+	}
+}
+
+func TestObserverWarnsWhenHoldPauseWriteKeepsConflicting(t *testing.T) {
+	f, _ := observerPauseFixture(t, observerPauseCase{listened: true})
+	workflows := f.config.Workflows.(*fake.Workflows)
+	workflows.BeforePatch = func() { workflows.Object.ResourceVersion += "1" }
+	var logs bytes.Buffer
+	f.config.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	e := newTestExecutor(t, f.config)
+	compositionOK(t, e.ObserveHoldPassesForTest(t.Context(), f.request.Binding, 2))
+	if strings.Count(logs.String(), "hold pause not changed") != 1 || !strings.Contains(logs.String(), "workflow write conflict") || workflows.Object.Spec.Suspend != nil {
+		t.Fatal("persistent conflict lacks a warning or changed the pause", logs.String(), workflows.Object.Spec.Suspend)
 	}
 }
 
@@ -271,6 +293,17 @@ func TestObserverDropsProvisionalHoldThatEndsBeforeReceipt(t *testing.T) {
 	if w.Spec.Suspend == nil || !*w.Spec.Suspend || opened != 0 {
 		t.Fatal("missing provisional pause before expiry", w.Spec.Suspend, opened)
 	}
+	expireHeldNode(t, f, w)
+	cache.WorkflowObject = w.DeepCopy()
+	e.ProcessForTest(t.Context(), w.Name)
+	w = workflows.Object
+	if expired == 0 || opened != 0 || w.Spec.Suspend != nil && *w.Spec.Suspend || w.Spec.Shutdown != "" || w.Annotations["oberth.ci/hold-end"] != "" {
+		t.Fatal("an expiry before eligibility spent the assist", opened, expired, w.Spec.Suspend, w.Spec.Shutdown, w.Annotations)
+	}
+}
+
+func expireHeldNode(t *testing.T, f *liveResumeFixture, w *wf.Workflow) {
+	t.Helper()
 	pod := f.pods.Object
 	pod.Status.Phase = core.PodFailed
 	pod.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 7}}
@@ -280,11 +313,43 @@ func TestObserverDropsProvisionalHoldThatEndsBeforeReceipt(t *testing.T) {
 	n.Outputs.ExitCode = new("7")
 	w.Status.Nodes[n.ID] = n
 	w.ResourceVersion += "1"
-	cache.WorkflowObject = w.DeepCopy()
-	e.ProcessForTest(t.Context(), w.Name)
-	w = workflows.Object
-	if expired == 0 || opened != 0 || w.Spec.Suspend != nil && *w.Spec.Suspend || w.Spec.Shutdown != "" || w.Annotations["oberth.ci/hold-end"] != "" {
-		t.Fatal("an expiry before eligibility spent the assist", opened, expired, w.Spec.Suspend, w.Spec.Shutdown, w.Annotations)
+}
+
+// Lifting the pause loses the same write race; only a lift that does not
+// follow on the next observation warns.
+func TestObserverWarnsOnlyWhenLiftingThePauseKeepsConflicting(t *testing.T) {
+	for _, conflicts := range []int{1, 2} {
+		t.Run(strconv.Itoa(conflicts), func(t *testing.T) {
+			f, _ := waitObservationFixture(t, "missing receipt")
+			workflows, cache := f.config.Workflows.(*fake.Workflows), f.config.Cache.(*fake.Cache)
+			f.config.HoldListeners = &pauseListener{listened: true}
+			var logs bytes.Buffer
+			f.config.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+			e := newTestExecutor(t, f.config)
+			compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+			e.ProcessForTest(t.Context(), workflows.Object.Name)
+			if !ownsNativeHoldPause(workflows.Object) {
+				t.Fatal("fixture did not pause")
+			}
+			expireHeldNode(t, f, workflows.Object)
+			workflows.BeforePatch = func() { workflows.Object.ResourceVersion += "1" }
+			for range conflicts {
+				cache.WorkflowObject = workflows.Object.DeepCopy()
+				e.ProcessForTest(t.Context(), workflows.Object.Name)
+			}
+			if !ownsNativeHoldPause(workflows.Object) {
+				t.Fatal("a conflicting write lifted the pause")
+			}
+			if got := strings.Count(logs.String(), "hold pause not changed"); got != conflicts-1 {
+				t.Fatalf("%d conflicts logged %d warnings: %s", conflicts, got, logs.String())
+			}
+			workflows.BeforePatch = nil
+			cache.WorkflowObject = workflows.Object.DeepCopy()
+			e.ProcessForTest(t.Context(), workflows.Object.Name)
+			if ownsNativeHoldPause(workflows.Object) {
+				t.Fatal("the next observation did not lift the pause", logs.String())
+			}
+		})
 	}
 }
 

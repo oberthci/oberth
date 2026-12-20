@@ -12,9 +12,8 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// A held log read starts the assist window only for the run's pusher. Any other
-// identity only looks: open_by and remaining time stay as they were.
-func TestHeldLogReadOpensOnlyForPusher(t *testing.T) {
+// Every reader sees the original notice clock after reading held logs.
+func TestHeldLogReadLeavesNoticeWindow(t *testing.T) {
 	for _, role := range []string{"other agent", "other admin", "pusher", "push-only pusher"} {
 		t.Run(role, func(t *testing.T) { checkHeldLogReadClock(t, role) })
 	}
@@ -42,12 +41,7 @@ func assertHeldLogClock(t *testing.T, f *fixture, c apicontract.Caller, role str
 		t.Fatal("hold list failed", page, err)
 	}
 	got := page.Holds[0]
-	if role == "pusher" || role == "push-only pusher" {
-		if !got.OpenBy.IsZero() || got.RemainingMS != 1800000 {
-			t.Fatalf("%s log read did not start the assist window: open_by=%v remaining_ms=%d", role, got.OpenBy, got.RemainingMS)
-		}
-		return
-	}
+
 	if !got.OpenBy.Equal(openBy) || got.RemainingMS != 300000 {
 		t.Fatalf("%s log read changed the hold clock: open_by=%v remaining_ms=%d", role, got.OpenBy, got.RemainingMS)
 	}
@@ -73,11 +67,11 @@ func heldLogReader(t *testing.T, f *fixture, role string) apicontract.Caller {
 	f.store.Actors[a.Fingerprint] = a
 	f.store.Policies[a.Fingerprint] = service.KeyPolicy{Agent: true}
 	holds := f.c.Holds.(ports.HoldExecFuncs)
-	holds.PickupFunc = func(_ context.Context, _ stateport.Run, picked model.LiveHold) error {
+	holds.PickupFunc = func(_ context.Context, _ stateport.Run, picked model.LiveHold, _ *int64) (time.Time, error) {
 		// The helper replaces the unopened notice window by the assist window.
 		picked.OpenBy, picked.RemainingMS = time.Time{}, 1800000
 		f.holds.setLive(runID, []model.LiveHold{picked})
-		return nil
+		return time.Time{}, nil
 	}
 	f.c.Holds = holds
 	f.restart(t)

@@ -132,8 +132,14 @@ func (f *testTimers) Delays() []time.Duration {
 	return out
 }
 
-func (f *testHolds) Pickup(context.Context, stateport.Run, model.LiveHold) error {
-	return nil
+func (f *testHolds) Pickup(_ context.Context, _ stateport.Run, h model.LiveHold, expectS *int64) (time.Time, error) {
+	if expectS != nil {
+		return at().Add(time.Duration(*expectS) * time.Second), nil
+	}
+	if !h.OpenBy.IsZero() {
+		return h.OpenBy, nil
+	}
+	return at().Add(time.Duration(h.RemainingMS) * time.Millisecond), nil
 }
 
 func (f *testHolds) Resume(ctx context.Context, r stateport.Run, h model.LiveHold, q service.HoldResumption) error {

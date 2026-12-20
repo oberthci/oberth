@@ -12,7 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/service"
 )
 
-func TestNoticeTimesBeforeAndAfterLogPickup(t *testing.T) {
+func TestNoticeTimesBeforeAndAfterClaim(t *testing.T) {
 	o, clock := noticeOwner(t, 1800, 300)
 	start := clock.Now()
 	svc, _, caller := noticeReadService(t, o, clock)
@@ -22,12 +22,8 @@ func TestNoticeTimesBeforeAndAfterLogPickup(t *testing.T) {
 	if !before.OpenBy.Equal(start.Add(300*time.Second)) || before.SecondsAfterOpen != 1800 {
 		t.Fatal("public notice lost clocks", before)
 	}
-	logs, err := svc.PrepareRunLogs(t.Context(), caller, apicontract.RunLogsArgs{ID: "abcdef01", Step: "build"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = logs(t.Context()); err != nil {
-		t.Fatal(err)
+	if got := claimEstimate(t, svc, caller, 1800); !got.Equal(clock.Now().Add(30 * time.Minute)) {
+		t.Fatal("claim returned a different end", got)
 	}
 	h := noticeList(t, svc, caller)
 	if !h.OpenBy.Equal(clock.Now().Add(30 * time.Minute)) {
