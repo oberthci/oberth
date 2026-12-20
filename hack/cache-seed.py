@@ -14,7 +14,7 @@ def last_used(directory, directory_info, entry_info):
     return directory_info.st_mtime if directory.name.endswith("-d") else entry_info.st_mtime
 
 
-def newest_use(root):
+def newest_use(root, now):
     newest = float("-inf")
     for folder, _, files in os.walk(root):
         if not files:
@@ -24,7 +24,9 @@ def newest_use(root):
         for name in files:
             if directory == root and name in ("README", "trim.txt"):
                 continue  # Go housekeeping is not evidence of artifact reuse.
-            newest = max(newest, last_used(directory, directory_info, (directory / name).stat()))
+            used = last_used(directory, directory_info, (directory / name).stat())
+            if used <= now:  # One time ahead of the clock must not make every real use look old.
+                newest = max(newest, used)
     return newest
 
 
@@ -40,7 +42,8 @@ fcntl.flock(destination_lock, fcntl.LOCK_EX)
 if build:
     # Allow for Go's one-hour touch interval and the 90-minute own-build deadline.
     # Consider both trees so an older concurrent run cannot roll back the seed.
-    cutoff = max(newest_use(source), newest_use(destination)) - 3 * 60 * 60
+    now = time.time()
+    cutoff = max(newest_use(source, now), newest_use(destination, now)) - 3 * 60 * 60
 else:
     cutoff = time.time() - 48 * 60 * 60
 copied = skipped = copied_bytes = omitted_bytes = 0

@@ -170,6 +170,23 @@ func TestOwnBuildCacheSavePrunesAroundNewerSeedUse(t *testing.T) {
 	assertBuildSeedEntries(t, filepath.Join(dir, "seed/build"), false, "00/old-a", "00/expired-a")
 }
 
+func TestOwnBuildCacheIgnoresEntryTimesAheadOfTheClock(t *testing.T) {
+	w := cacheSeedWorkflow(t, "build")
+	dir := cacheSeedFixture(t)
+	const latest = 1_700_000_000
+	ahead := time.Now().Add(24 * time.Hour).Unix()
+	setIncrementalSeedAge(t, dir, "seed/build/existing", latest)
+	writeIncrementalSeed(t, dir, "seed/build/00/used-a", "keep")
+	setIncrementalSeedAge(t, dir, "seed/build/00/used-a", latest-3600)
+	writeIncrementalSeed(t, dir, "seed/build/00/ahead-a", "clock skew")
+	setIncrementalSeedAge(t, dir, "seed/build/00/ahead-a", ahead)
+
+	runCacheSeedCommand(t, w, "cache-warm", dir)
+	assertBuildSeedEntries(t, filepath.Join(dir, "cache/build"), true, "existing", "00/used-a")
+	runCacheSeedCommand(t, w, "cache-save", dir)
+	assertBuildSeedEntries(t, filepath.Join(dir, "seed/build"), true, "existing", "00/used-a")
+}
+
 func assertBuildSeedLog(t *testing.T, log, omittedMiB string) {
 	t.Helper()
 	pattern := `(?m)^files copied: \d+, files skipped: \d+, MiB: \d+\.\d{3}, seconds: \d+\.\d{3}, MiB left out: ` + regexp.QuoteMeta(omittedMiB) + `$`
