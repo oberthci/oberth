@@ -180,8 +180,10 @@ func statsTopRows(title string, runs []model.AssistRunContribution) string {
 }
 
 func holdStatsSummary(stats model.AssistStats, detail bool) string {
-	text := ""
-	text += fmt.Sprintf("Totals across %d repositories", len(stats.Repositories))
+	text := "Totals"
+	if stats.Repositories != nil {
+		text += fmt.Sprintf(" across %d repositories", len(stats.Repositories))
+	}
 	if stats.Totals.SkewNote != "" {
 		text += ": " + statsLine(stats.Totals.SkewNote)
 	}

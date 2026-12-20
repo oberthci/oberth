@@ -49,7 +49,7 @@ function statusScreen(view) {
   }}, summary, filter, stats);
   stack.append(panel);
   view.renderStats = async () => {
-   view.stats ||= call("run_hold_stats", view.statsQuery || selection.args, signal).catch(error => {view.stats = null; throw error;});
+   view.stats ||= call("run_hold_stats", {...(view.statsQuery || selection.args), view: "full"}, signal).catch(error => {view.stats = null; throw error;});
    const data = await view.stats;
    if (signal.aborted) return;
    const totals = data.totals;

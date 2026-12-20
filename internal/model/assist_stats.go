@@ -7,11 +7,11 @@ import "time"
 // SQLite millisecond start/sequence descending order, not a collection watermark.
 type AssistStats struct {
 	Holds               []AssistStatsHold      `json:"holds,omitempty"`
-	Definitions         []AssistStatDefinition `json:"definitions"`
+	Definitions         []AssistStatDefinition `json:"definitions,omitzero"`
 	RunID               string                 `json:"run_id,omitempty"`
 	ExcludePlanted      bool                   `json:"exclude_planted"`
 	RedToGreen          RedToGreenStats        `json:"red_to_green"`
-	RepairedRuns        []RepairedRunStats     `json:"repaired_runs"`
+	RepairedRuns        []RepairedRunStats     `json:"repaired_runs,omitzero"`
 	Since               time.Time              `json:"since"`
 	Until               time.Time              `json:"until"`
 	RowCap              int                    `json:"row_cap"`
@@ -24,7 +24,7 @@ type AssistStats struct {
 	RefusalsSince       *time.Time             `json:"refusals_since"`
 	Claims              *ClaimStats            `json:"claims"`
 	Totals              AssistStatsCounts      `json:"totals"`
-	Repositories        []AssistRepoStats      `json:"repositories"`
+	Repositories        []AssistRepoStats      `json:"repositories,omitzero"`
 }
 
 // RedToGreenStats uses elapsed minutes across closed episodes.
@@ -170,7 +170,7 @@ type AssistStatsCounts struct {
 	// MedianRunMinutes uses completed unassisted runs in the selected window.
 	MedianRunMinutes *float64 `json:"median_run_minutes"`
 	// Agents counts holds per agent label, else identity; see AssistAgentCount.
-	Agents []AssistAgentCount `json:"agents"`
+	Agents []AssistAgentCount `json:"agents,omitzero"`
 }
 
 // AssistAgentCount attributes holds to the label a caller gave on its action,

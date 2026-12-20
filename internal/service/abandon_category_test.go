@@ -61,7 +61,7 @@ func TestAbandonCategoriesAuditedAndCounted(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkAbandonAudit(t, f, stateport.HoldAudit{Category: category, Reason: reason})
-			stats, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{})
+			stats, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{View: "full"})
 			got, err := execute(t.Context(), stats, err)
 			if err != nil {
 				t.Fatal(err)
@@ -74,6 +74,7 @@ func TestAbandonCategoriesAuditedAndCounted(t *testing.T) {
 			if !reflect.DeepEqual(got.Totals.ReleaseReasons, want) || !reflect.DeepEqual(got.Repositories[0].ReleaseReasons, want) {
 				t.Fatal("abandon stats missing", got)
 			}
+			checkSummaryReleaseReason(t, f, category)
 		})
 	}
 }
@@ -91,4 +92,17 @@ func checkAbandonAudit(t *testing.T, f *fixture, want stateport.HoldAudit) {
 		return
 	}
 	t.Fatal("abandon audit missing")
+}
+
+// The default view folds the free text of "other" into one row.
+func checkSummaryReleaseReason(t *testing.T, f *fixture, category string) {
+	t.Helper()
+	stats, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{})
+	got, err := execute(t.Context(), stats, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []model.AssistReasonCount{{Reason: category, Count: 1}}; !reflect.DeepEqual(got.Totals.ReleaseReasons, want) {
+		t.Fatal("summary release reasons", got.Totals.ReleaseReasons)
+	}
 }

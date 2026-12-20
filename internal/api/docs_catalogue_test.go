@@ -1,26 +1,30 @@
 package api
 
 import (
-	"fmt"
+	"encoding/json"
 	"os"
 	"testing"
 
-	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-// TestDocumentationCatalogue exposes the same admin listing as tools/list without
-// a server or handlers: documentation checks only need the typed declarations.
+// TestDocumentationCatalogue exposes the typed declarations, including
+// internal output schemas and call-only routes, to the documentation checks.
 func TestDocumentationCatalogue(t *testing.T) {
 	if os.Getenv("OBERTH_DOCS_CATALOGUE") != "1" {
 		t.Skip("documentation catalogue export is opt-in")
 	}
-	r := &Registry{entries: map[string]Tool{}}
+	catalogue := struct {
+		Tools []apicontract.Metadata `json:"tools"`
+	}{}
 	for _, entry := range builtinTools(apicontract.Bindings{}) {
-		r.entries[entry.meta.Name] = entry
+		catalogue.Tools = append(catalogue.Tools, entry.meta)
 	}
-	r.cacheListings()
-	if _, err := fmt.Printf("%s\n", r.listWire(apicontract.Caller{Actor: actor.Actor{Admin: true}})); err != nil {
-		t.Fatal(err)
+	if err := json.NewEncoder(os.Stdout).Encode(catalogue); err != nil {
+		t.Fatal("encode documentation catalogue", err)
 	}
+}
+
+func (r *Registry) TestToolMetadata(name string) apicontract.Metadata {
+	return r.entries[name].meta
 }

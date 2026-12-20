@@ -1,8 +1,10 @@
 # Fix-resume statistics
 
-Read the same server answer with `run_hold_stats`, `oberth run hold stats`,
-`GET /api/runs/hold-stats`, or **Fix-resume** on Status. The default window
-is 24 hours. Use `since` with `7d`, `30d`, an RFC3339 time or `from/to`,
+Read fix-resume totals with `run_hold_stats` or `GET /api/runs/hold-stats`.
+Set `view` to `full` for `repositories`, `repaired_runs`, the per-agent
+`totals.agents`, the text of each `other` release reason and the metric
+`definitions`; the Status page and `oberth run hold stats` request it.
+The default window is 24 hours. Use `since` with `7d`, `30d`, an RFC3339 time or `from/to`,
 and `until` for an exclusive RFC3339 end with a non-slash `since`.
 Every window counts runs by start, falling back to creation for runs that
 never started. The answer gives both the number of runs in the window and

@@ -3,6 +3,7 @@ package service_test
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ func TestHoldStatsAuthorizesRunScopeAndRechecks(t *testing.T) {
 	hidden.ID = "11111111111111111111111111111111"
 	hidden.Repo = "hidden/team/widget"
 	f.store.native.SeedRun(hidden)
-	call, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{})
+	call, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{View: "full"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,4 +141,65 @@ func assertHoldStatsActivity(t *testing.T, got apicontract.RunHoldStats, id stri
 	if got.Totals.RunCount != 1 || got.Totals.MedianHoldsOfferedPerRun == nil || *got.Totals.MedianHoldsOfferedPerRun != 1 || len(got.Totals.TopHoldRuns) != 1 || got.Totals.TopHoldRuns[0].ID != id || got.Totals.TopHoldRuns[0].Repo != repository || got.Totals.SkewNote == "" {
 		t.Fatal("summary leaked hidden runs or lost authorized activity", got)
 	}
+}
+
+func TestHoldStatsSevenDayByteBudget(t *testing.T) {
+	f := sevenDayStatsFixture(t)
+	got := holdStats(t, f, apicontract.RunHoldStatsArgs{Since: "7d"})
+	full := holdStats(t, f, apicontract.RunHoldStatsArgs{Since: "7d", View: "full"})
+	fullRaw, err := json.Marshal(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fullRaw) <= 12000 || len(full.Repositories) != 9 || full.Totals.WindowRunCount != 9 {
+		t.Fatalf("fixture must exercise the budget with all nine repositories, got %d bytes and %d repository rows", len(fullRaw), len(full.Repositories))
+	}
+	if len(full.Definitions) == 0 || full.Totals.Agents == nil {
+		t.Fatal("full statistics lost the metric definitions or the per-agent rows")
+	}
+	full.Repositories, full.RepairedRuns, full.Definitions, full.Totals.Agents = nil, nil, nil, nil
+	if !reflect.DeepEqual(got, full) {
+		t.Error("summary changed data outside the optional rows")
+	}
+	assertHoldStatsBudget(t, got, len(fullRaw))
+}
+
+func assertHoldStatsBudget(t *testing.T, got apicontract.RunHoldStats, fullBytes int) {
+	t.Helper()
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("seven-day statistics: summary %d bytes, full %d bytes", len(raw), fullBytes)
+	if len(raw) >= 12000 {
+		t.Errorf("seven-day statistics must be below 12,000 bytes")
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"repositories", "repaired_runs", "definitions"} {
+		if _, ok := fields[field]; ok {
+			t.Errorf("unexpected default statistics field %q", field)
+		}
+	}
+	var totals map[string]json.RawMessage
+	if err := json.Unmarshal(fields["totals"], &totals); err != nil || totals["agents"] != nil {
+		t.Errorf("default statistics carry per-agent rows: %v", err)
+	}
+}
+
+func sevenDayStatsFixture(t *testing.T) *fixture {
+	t.Helper()
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	for i := range 9 {
+		name := fmt.Sprintf("widget-%d", i)
+		r.Repo, r.ID = "origin/team/"+name, fmt.Sprintf("%032x", i+1)
+		r.CreatedAt = at().AddDate(0, 0, -(1 + i%6))
+		r.Assistance.Cycles = []model.AssistCycle{{RunID: r.ID, Step: "build", Sequence: 1, Outcome: "expired"}}
+		f.store.native.SeedRepository(stateport.Repository{ID: int64(i + 2), Upstream: "origin", Name: name, Canonical: r.Repo})
+		f.store.native.SeedRun(r)
+	}
+	return f
 }

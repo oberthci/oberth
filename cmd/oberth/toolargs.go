@@ -210,10 +210,11 @@ func (row command) toolArgs(ctx context.Context, args []string, in io.Reader, pr
 	return data, problems
 }
 
-// Human run advice uses --detail for view full. Explicit views and raw tools
-// keep the arguments supplied by the caller.
+// Human run advice uses view full with --detail. The named hold stats command
+// shows the full report by default. Explicit views and raw tools own their inputs.
 func (row command) withDetailView(input []byte, detail bool) []byte {
-	if !detail || row.raw || row.definition.Name != "run_get" {
+	full := row.definition.Name == "run_hold_stats" || detail && row.definition.Name == "run_get"
+	if row.raw || !full {
 		return input
 	}
 	var values map[string]json.RawMessage

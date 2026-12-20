@@ -43,12 +43,12 @@ export async function holdStats(client) {
    await waitForWebPage(client,'statistics were read','!!window.uiStatsArgs');
    await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const args=await client.evaluate('window.uiStatsArgs');
-   check(args?.since===since,'stats address lost its RFC3339 offset '+JSON.stringify({width,palette,args}));
+   check(args?.since===since&&args?.view==='full','stats address must keep its RFC3339 offset and request full rows '+JSON.stringify({width,palette,args}));
   }
   await client.loaded('/status?since=unreadable&run=invented-run','.stats-details');
   await waitForWebPage(client,'statistics were read','!!window.uiStatsArgs');
   const args=await client.evaluate('window.uiStatsArgs');
-  check(args?.run==='invented-run'&&!('since' in args),'stats address did not select only the run '+JSON.stringify(args));
+  check(args?.run==='invented-run'&&args?.view==='full'&&!('since' in args),'stats address did not select only the run '+JSON.stringify(args));
   await client.loaded('/status?run=invented-run','.stats-details');
   await client.evaluate('screen.reading');
   check(await client.evaluate('!document.querySelector(".stats-details").open && window.uiStatsReads === 1'),

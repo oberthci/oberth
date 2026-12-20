@@ -7,10 +7,14 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller, q apicontract.RunHoldStatsArgs) (apicontract.Call[apicontract.RunHoldStats], error) {
+	if q.View != "" && q.View != "summary" && q.View != "full" {
+		return nil, bad("view")
+	}
 	if _, err := holdStatsWindow(s.c.Now().UTC(), q); err != nil {
 		return nil, err
 	}
@@ -33,9 +37,31 @@ func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller,
 				// Current leases cannot describe claims at a past or future endpoint.
 				stats.Claims = nil
 			}
+			if q.View != "full" {
+				// Rows that grow with every repository, run, agent or release stay in the full view.
+				stats.Repositories, stats.RepairedRuns, stats.Definitions, stats.Totals.Agents = nil, nil, nil, nil
+				stats.Totals.ReleaseReasons = summaryReleaseReasons(stats.Totals.ReleaseReasons)
+			}
 			return apicontract.RunHoldStats{AssistStats: stats}, err
 		})
 	}), nil
+}
+
+// summaryReleaseReasons sums the free-text "other: ..." release reasons, one row
+// per distinct text in the full view, into the "other" row they sort beside.
+func summaryReleaseReasons(rows []model.AssistReasonCount) []model.AssistReasonCount {
+	out := []model.AssistReasonCount{}
+	for _, r := range rows {
+		if r.Reason == "other" || strings.HasPrefix(r.Reason, "other: ") {
+			if n := len(out); n > 0 && out[n-1].Reason == "other" {
+				out[n-1].Count += r.Count
+				continue
+			}
+			r.Reason = "other"
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 func (s *Service) holdStatsFilter(ctx context.Context, a actor.Actor, q apicontract.RunHoldStatsArgs, now time.Time) (stateport.AssistStatsFilter, error) {

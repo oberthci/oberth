@@ -38,7 +38,7 @@ func checkHoldStatsCLI(t *testing.T, output string) {
 	}
 	h := b.RunHoldStats.Handler.(*fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats])
 	inputs, _, calls := h.Observed()
-	want := apicontract.RunHoldStatsArgs{Since: "7d", Repo: "origin/team/widget", ID: "abcdef12", Until: "2026-11-16T12:00:00Z", ExcludePlanted: true}
+	want := apicontract.RunHoldStatsArgs{View: "full", Since: "7d", Repo: "origin/team/widget", ID: "abcdef12", Until: "2026-11-16T12:00:00Z", ExcludePlanted: true}
 	if calls != 1 || !reflect.DeepEqual(inputs, []apicontract.RunHoldStatsArgs{want}) {
 		t.Fatal(inputs, calls)
 	}
@@ -82,6 +82,9 @@ func assertHoldStatsJSON(t *testing.T, text string) {
 	var got apicontract.RunHoldStats
 	if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 || got.Totals.StepsContinued != 3 || got.Totals.SuccessfulContinuations != 2 || got.Totals.FailedStepsWithoutRecordedHold != 2 || got.CoveredThrough == nil || len(got.Totals.UnrecordedHoldReasons) != 1 || got.Totals.UnrecordedHoldReasons[0] != (model.AssistReasonCount{Reason: "armed hold not recorded", Count: 2}) {
 		t.Fatal(text, err)
+	}
+	if len(got.Repositories) != 1 || len(got.Definitions) != 1 {
+		t.Fatal("JSON lost the repository rows or the metric definitions", text)
 	}
 	if !reflect.DeepEqual([]int{got.Totals.SupersededWhileHeld, got.Totals.HoldsOpened, got.Totals.HoldsNotOpened, got.Totals.CancelledWhileHeld}, []int{1, 3, 2, 1}) {
 		t.Fatal("lost pickup outcomes", got.Totals)

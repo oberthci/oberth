@@ -19,7 +19,7 @@ import (
 func selectedHoldStats(t *testing.T, f *fixture) apicontract.RunHoldStats {
 	t.Helper()
 	f.offset.Store(int64(3 * time.Minute))
-	call, err := f.s.PrepareRunHoldStats(t.Context(), holdWorker(), apicontract.RunHoldStatsArgs{ID: runID})
+	call, err := f.s.PrepareRunHoldStats(t.Context(), holdWorker(), apicontract.RunHoldStatsArgs{ID: runID, View: "full"})
 	got, err := execute(t.Context(), call, err)
 	if err != nil || len(got.Holds) != 1 {
 		t.Fatalf("stats err=%v rows=%d offered=%d", err, len(got.Holds), got.Totals.HoldsOffered)
