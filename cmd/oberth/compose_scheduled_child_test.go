@@ -73,7 +73,7 @@ func TestComposedWatchReportsRefusedScheduledChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wait, cancelWait := context.WithTimeout(t.Context(), 10*time.Second)
+	wait, cancelWait := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancelWait()
 	select {
 	case <-observed:

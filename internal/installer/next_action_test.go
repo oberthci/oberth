@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/installer"
@@ -31,6 +32,11 @@ func TestFirstInstallNamesTheAcceptedForgeURL(t *testing.T) {
 // its retry is still the first run and names the first-run step.
 func TestRetriedFreshInstallIsStillTheFirstRun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, retriedFreshInstallIsStillTheFirstRun)
+}
+
+func retriedFreshInstallIsStillTheFirstRun(t *testing.T) {
+	t.Helper()
 	f := setup(t)
 	f.engine.Timeout = 50 * time.Millisecond
 	f.engine.CheckEndpoint = func(context.Context, installer.Profile) error { return errors.New("server not ready") }

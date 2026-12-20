@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -18,7 +19,7 @@ func TestSourceRequestDatabaseDeadlineRecordsItsVerifiedPod(t *testing.T) {
 	if err := f.o.c.store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	c := sourcedelivery.Config{Budgets: &sourcedelivery.Budgets{Exports: 1, Archives: 2, Transfers: 2, Auth: 1, WorkflowWaiters: 16}, Authenticate: f.authentication(t).Authenticate, Run: f.o.sourceRun, Stage: func(context.Context, sourcecontract.Binding) (sourcedelivery.Staged, error) {
+	c := sourcedelivery.Config{Budgets: &sourcedelivery.Budgets{Exports: 1, Archives: 2, Transfers: 2, Auth: 1, WorkflowWaiters: 16}, Authenticate: f.authentication(t).Authenticate, Run: readRunAtDeadline(f), Stage: func(context.Context, sourcecontract.Binding) (sourcedelivery.Staged, error) {
 		t.Error("failed run read reached source staging")
 		return sourcedelivery.Staged{}, nil
 	}, Now: f.o.c.clock.Now, RecordFailure: func(ctx context.Context, who sourcedelivery.Caller, started time.Time) error {
@@ -28,12 +29,17 @@ func TestSourceRequestDatabaseDeadlineRecordsItsVerifiedPod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-	r := httptest.NewRequestWithContext(ctx, "POST", sourcedelivery.LoadPath, strings.NewReader(string(body)))
-	r.Header.Set("Authorization", "Bearer "+f.jwt)
 	w := httptest.NewRecorder()
-	sourcedelivery.New(c).ServeHTTP(w, r)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		r := httptest.NewRequestWithContext(ctx, "POST", sourcedelivery.LoadPath, strings.NewReader(string(body)))
+		r.Header.Set("Authorization", "Bearer "+f.jwt)
+		sourcedelivery.New(c).ServeHTTP(w, r)
+		if ctx.Err() != context.DeadlineExceeded {
+			t.Fatal("source request never reached its deadline")
+		}
+	})
 	if w.Code != 502 {
 		t.Fatal("database failure was not unavailable", w.Code)
 	}
@@ -42,4 +48,12 @@ func TestSourceRequestDatabaseDeadlineRecordsItsVerifiedPod(t *testing.T) {
 		t.Fatal("terminal database delivery lost verified receipt", receipts, err)
 	}
 	f.assertDiagnosis(t, receipts)
+}
+
+func readRunAtDeadline(f deliveryFixture) func(context.Context, string) (sourcedelivery.Run, error) {
+	return func(ctx context.Context, id string) (sourcedelivery.Run, error) {
+		run, err := f.o.sourceRun(ctx, id)
+		<-ctx.Done()
+		return run, err
+	}
 }

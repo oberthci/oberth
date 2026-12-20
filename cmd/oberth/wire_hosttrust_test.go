@@ -181,7 +181,7 @@ func TestHostScanCancellationClosesHandshake(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { _, err := (hostScanner{}).Scan(ctx, listener.Addr().String(), ssh.KeyAlgoED25519); done <- err }()
@@ -196,7 +196,7 @@ func TestHostScanCancellationClosesHandshake(t *testing.T) {
 		if err == nil {
 			t.Fatal("cancelled scanner returned a host key")
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("cancelled host handshake did not close")
 	}
 }

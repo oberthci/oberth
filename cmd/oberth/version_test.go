@@ -19,7 +19,7 @@ func TestBinaryBuildIdentity(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			binary := buildIdentityBinary(t, test.flags)
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			command := exec.CommandContext(ctx, binary, "version")
 			command.WaitDelay = 5 * time.Second

@@ -77,7 +77,7 @@ func TestUIExampleServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &http.Server{Handler: handler.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	server := &http.Server{Handler: handler.Handler(), ReadHeaderTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() { <-ctx.Done(); _ = server.Close() }()

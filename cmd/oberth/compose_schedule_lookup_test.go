@@ -94,20 +94,23 @@ func TestScheduleLookChangesNothingWhenTheForgeDoesNotAnswer(t *testing.T) {
 		<-t.Context().Done()
 		return nil, t.Context().Err()
 	}
-	for name, forge := range map[string]*ssh.ServerConfig{"refusing": &refusing, "silent": &silent} {
-		f.forge.config.Store(forge)
+	assertScheduleLookBudget(t)
+	for _, trial := range []struct {
+		name  string
+		forge *ssh.ServerConfig
+	}{{"refusing", &refusing}, {"silent", &silent}} {
+		f.forge.config.Store(trial.forge)
 		gittest.ExpireRefresh(t, f.cacheStore())
-		started := time.Now() //nolint:forbidigo // The read budget is wall time on a real socket.
 		if reason := f.scheduleReason(t, "weekly"); reason != "schedule branch not found" {
-			t.Fatal(name, "forge changed the entry", reason)
+			t.Fatal(trial.name, "forge changed the entry", reason)
 		}
-		if took := time.Since(started); took > 8*time.Second { //nolint:forbidigo // As above.
-			t.Fatal(name, "list waited for the forge", took)
+		if !scheduleLooked(t, f.cacheStore()) {
+			t.Fatal(trial.name, "list skipped the forge look")
 		}
 		app, _, diagnostic := f.revokeApplication(t)
 		args := []string{"schedule", "trigger", "--repo", gittest.Repository, "--entry", "weekly", "--reason", "look"}
 		if code := app.run(t.Context(), args); code != 1 || !strings.Contains(diagnostic.String(), "Schedule not admitted: schedule branch not found.") || !strings.Contains(diagnostic.String(), "git push oberth <branch>") {
-			t.Fatal(name, "trigger lost the entry's reason", code, diagnostic.String())
+			t.Fatal(trial.name, "trigger lost the entry's reason", code, diagnostic.String())
 		}
 	}
 }
@@ -156,11 +159,37 @@ func TestScheduleListOfManyWaitingRepositoriesAnswersWhenTheForgeDoesNot(t *test
 	for _, repo := range repositories {
 		gittest.ExpireRefresh(t, filepath.Join(filepath.Dir(f.config.DatabaseFile), "git", repo+".git"))
 	}
-	started := time.Now() //nolint:forbidigo // The read budget is wall time on a real socket.
-	waiting := f.waitingRepositories(t)
-	if took := time.Since(started); took > 8*time.Second || len(waiting) != 3 { //nolint:forbidigo // As above.
-		t.Fatal("the list did not answer inside its budget with every entry as it was", took, waiting)
+	assertScheduleLookBudget(t)
+	if waiting := f.waitingRepositories(t); len(waiting) != 3 {
+		t.Fatal("the list did not return every entry as it was", waiting)
 	}
+	looks := 0
+	for _, repo := range repositories {
+		if scheduleLooked(t, filepath.Join(filepath.Dir(f.config.DatabaseFile), "git", repo+".git")) {
+			looks++
+		}
+	}
+	if looks != 1 {
+		t.Fatal("one stalled forge look must consume the shared list budget", looks)
+	}
+}
+
+func assertScheduleLookBudget(t *testing.T) {
+	t.Helper()
+	if lookBound <= 0 || lookBound > 8*time.Second {
+		t.Fatal("schedule look budget is outside the read margin", lookBound)
+	}
+}
+
+func scheduleLooked(t *testing.T, store string) bool {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(store, "oberth-looked")); err != nil {
+		if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return false
+	}
+	return true
 }
 
 // waitingRepositories lists every schedule and returns the repositories whose

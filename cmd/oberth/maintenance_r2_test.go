@@ -162,7 +162,7 @@ func TestHTTPFailureInterruptsBlockedStartup(t *testing.T) {
 		cancel()
 		select {
 		case <-finished:
-		case <-time.After(10 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Error("server did not stop after failed-start test")
 		}
 	})

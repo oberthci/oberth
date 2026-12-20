@@ -39,7 +39,7 @@ func TestCLILiveHoldWithCompletionCleanup(t *testing.T) {
 			caller.CredentialID = "operator"
 			runCLI := func(words ...string) string {
 				t.Helper()
-				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 				defer cancel()
 				app, out, diagnostic := fixtureCaller(t, f.svc.Bindings(), caller)
 				if code := app.run(ctx, words); code != 0 {

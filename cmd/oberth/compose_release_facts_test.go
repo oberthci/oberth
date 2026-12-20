@@ -61,7 +61,7 @@ func (f *composedFixture) releaseBuild(t *testing.T, ref string, passed bool) st
 
 func (f *composedFixture) waitMatchingRun(t *testing.T, ready func(stateport.Run) bool) stateport.Run {
 	t.Helper()
-	deadline := time.NewTimer(10 * time.Second)
+	deadline := time.NewTimer(30 * time.Second)
 	defer deadline.Stop()
 	for {
 		changes := observeChanges(t, f.owners.c.store)

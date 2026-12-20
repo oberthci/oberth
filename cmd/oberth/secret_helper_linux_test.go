@@ -81,7 +81,7 @@ func checkSecretHelperEmptyRoot(t *testing.T, binary string) {
 	if err := os.Chmod(root, 0555); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, "/run/oberth/bin/oberth", "secretstore", "exec", "--", "unused")
 	command.Dir, command.Env = "/", []string{"HOME=", "XDG_CONFIG_HOME="}

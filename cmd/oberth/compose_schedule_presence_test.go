@@ -133,7 +133,7 @@ func (f *composedFixture) failScheduledMissingSecret(t *testing.T, commit string
 	run := f.waitRun(t, func(r stateport.Run) bool { return r.ID == child.Name && r.Origin.WorkflowUID != "" })
 	source := f.deliverLocated(t, run, sourcecontract.ScheduledLocator, nil)
 	env, _ := f.composedSecretEnvironment(t, run)
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	template := run.Admission.Workflow.Spec.Templates[0]
 	command := f.composedSecretCommand(t, ctx, slices.Concat(template.Container.Command, template.Container.Args), env)

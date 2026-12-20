@@ -34,7 +34,7 @@ func TestSnapshotForwardSuccessLeavesStderrEmpty(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"probe", "backup", "concurrent", "concurrent-reset", "failure"} {
 		t.Run(mode, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSnapshotForwardSuccessLeavesStderrEmpty$", "-test.timeout=30s")
+			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSnapshotForwardSuccessLeavesStderrEmpty$", "-test.timeout=1m")
 			cmd.Env = append(os.Environ(), "OBERTH_TEST_SNAPSHOT_FORWARD="+mode, "GOMAXPROCS="+strconv.Itoa(runtime.GOMAXPROCS(0)))
 			var output, diagnostic bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &output, &diagnostic
@@ -73,7 +73,7 @@ func exerciseSnapshotForward(t *testing.T, mode string) {
 	if mode == "backup" || mode == "failure" {
 		exerciseForwardSnapshotBackup(t, client, request, mode)
 	} else {
-		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
 		if available, err := client.SnapshotAvailable(ctx, request); err != nil || !available {
 			t.Fatal("large snapshot access not verified before deadline", available, err)

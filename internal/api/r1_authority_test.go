@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -46,19 +47,21 @@ func TestMalformedCredentialsNeverReachLookup(t *testing.T) {
 			t.Fatal("transport credential syntax bypassed", w.Code, probe.calls)
 		}
 	}
-	probe := &authProbe{}
-	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Auth = probe })
-	parent, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	outer, _ := parent.Deadline()
-	r := httptest.NewRequest("GET", "/api/status", nil).WithContext(parent)
-	r.Header.Set("Authorization", "Bearer valid")
-	w := httptest.NewRecorder()
-	f.server.Handler().ServeHTTP(w, modernRequest(r))
-	assertSuccess(t, w)
-	if d := outer.Sub(probe.deadline); d < 4*time.Second || d > 6*time.Second {
-		t.Fatal("lookup deadline changed", d)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		probe := &authProbe{}
+		f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Auth = probe })
+		parent, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		outer, _ := parent.Deadline()
+		r := httptest.NewRequest("GET", "/api/status", nil).WithContext(parent)
+		r.Header.Set("Authorization", "Bearer valid")
+		w := httptest.NewRecorder()
+		f.server.Handler().ServeHTTP(w, modernRequest(r))
+		assertSuccess(t, w)
+		if d := outer.Sub(probe.deadline); d < 4*time.Second || d > 6*time.Second {
+			t.Fatal("lookup deadline changed", d)
+		}
+	})
 }
 func TestAuthenticationRequiresStableCredentialID(t *testing.T) {
 	f := setup(t, nil)

@@ -53,7 +53,7 @@ func TestBridgeConcurrentRequests(t *testing.T) {
 	p.send("poll", "tasks/get", map[string]any{"taskId": created.Result.TaskID})
 	select {
 	case <-entered:
-	case <-time.After(2 * time.Second):
+	case <-time.After(bridgeFixtureTimeout):
 		t.Fatal("long wait never reached the server")
 	}
 	p.tool("fast", "run_get", map[string]any{"id": "run1"}, nil)
@@ -63,7 +63,7 @@ func TestBridgeConcurrentRequests(t *testing.T) {
 	p.send(nil, "notifications/cancelled", map[string]any{"requestId": "poll"})
 	select {
 	case <-cancelled:
-	case <-time.After(2 * time.Second):
+	case <-time.After(bridgeFixtureTimeout):
 		t.Fatal("matching HTTP request not cancelled")
 	}
 	p.send("fence", "ping", nil)

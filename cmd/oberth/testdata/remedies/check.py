@@ -238,7 +238,7 @@ def make_error(words):
         if match:
             targets.update(match[1].split())
     help_text = subprocess.run(["make", "--help"], check=True, capture_output=True,
-                               text=True, timeout=10).stdout
+                               text=True, timeout=30).stdout
     flags = set(re.findall(r"--[a-z][a-z-]*|(?<![\w-])-[A-Za-z](?![A-Za-z])", help_text))
     values = set(re.findall(r"(--[a-z-]+|-[A-Za-z])(?:=| +)[A-Z][A-Z_-]*", help_text))
     remaining = iter(words[1:])

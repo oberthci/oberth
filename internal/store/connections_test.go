@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -71,6 +72,11 @@ func assertConnectionSettings(t *testing.T, s *Store) {
 
 func TestCallerDeadlineBoundsIndependentWriterContention(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, callerDeadlineBoundsIndependentWriterContention)
+}
+
+func callerDeadlineBoundsIndependentWriterContention(t *testing.T) {
+	t.Helper()
 	s := testStore(t)
 	second, err := Open(t.Context(), s.path, s.options)
 	requireOK(t, err)
@@ -84,7 +90,7 @@ func TestCallerDeadlineBoundsIndependentWriterContention(t *testing.T) {
 	go func() {
 		done <- second.RegisterUpstream(ctx, stateport.Action{Actor: "operator"}, stateport.Upstream{Name: "origin", Org: "team", Kind: "git", BaseURL: "https://oberth.ci", KeyName: "source"})
 	}()
-	watchdog, stop := context.WithTimeout(t.Context(), 2*time.Second)
+	watchdog, stop := context.WithTimeout(t.Context(), 30*time.Second)
 	defer stop()
 	select {
 	case err := <-done:

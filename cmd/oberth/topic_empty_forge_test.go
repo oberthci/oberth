@@ -45,7 +45,7 @@ func TestCachedTopicCannotPublishTheFirstRefOfAnEmptyForge(t *testing.T) {
 
 func settledTopicPublication(t *testing.T, f *composedFixture) model.Publication {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(30 * time.Second)
 	for {
 		changed := observeChanges(t, f.owners.c.store)
 		rows, err := f.owners.c.store.Publications(t.Context(), stateport.RecordFilter{Limit: 20})

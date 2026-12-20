@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestBridgePeerFrameBeforeEnd: a frame written before the bridge ended is
@@ -19,11 +18,11 @@ func TestBridgePeerFrameBeforeEnd(t *testing.T) {
 		close(p.frames)
 		p.done <- errors.New("refused")
 		close(p.done)
-		data, err := p.nextFrame(time.Second)
+		data, err := p.nextFrame()
 		if err != nil || string(data) != `{"jsonrpc":"2.0","method":"last"}` {
 			t.Fatalf("frame written before the end was lost: %s, %v", data, err)
 		}
-		if _, err := p.nextFrame(time.Second); err == nil || !strings.Contains(err.Error(), "bridge stopped: refused") {
+		if _, err := p.nextFrame(); err == nil || !strings.Contains(err.Error(), "bridge stopped: refused") {
 			t.Fatalf("end after the last frame was not reported: %v", err)
 		}
 	}
@@ -37,7 +36,7 @@ func TestBridgePeerEndWithoutFrame(t *testing.T) {
 	}))
 	p := newBridgePeer(t, cfg)
 	_ = p.input.Close()
-	data, err := p.nextFrame(2 * time.Second)
+	data, err := p.nextFrame()
 	if err == nil || !strings.HasPrefix(err.Error(), "bridge stopped") {
 		t.Fatalf("bridge end without a frame passed: %s, %v", data, err)
 	}
