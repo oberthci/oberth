@@ -66,6 +66,11 @@ func (o *holdOwner) finishInspection(ctx context.Context, child *inspection, fra
 	if child.gitRefusal != "" {
 		return inspectionGitRefusal(holdRequest{}, child.gitRefusal)
 	}
+	if frame.Type == "exit" && !o.closing {
+		clock := o.statusFrame("")
+		frame.OpenBy, frame.ClockReason = clock.OpenBy, clock.ClockReason
+		frame.RemainingMS, frame.OpenedMS, frame.TTLPaused = clock.RemainingMS, clock.OpenedMS, clock.TTLPaused
+	}
 	return frame
 }
 

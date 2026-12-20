@@ -91,3 +91,31 @@ func onlyLiveHold(t *testing.T, e *argojob.Executor, r stateport.Run) model.Live
 	}
 	return rows[0]
 }
+
+func TestHoldExecPublishesTheOpenedClock(t *testing.T) {
+	f := liveResume(t)
+	now := compositionClock()
+	setPickupClockTransport(t, f, 1790000, nil)
+	transport := f.pods.ExecFunc
+	phase := ""
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if q.Command[1] != "exec" {
+			return transport(ctx, q)
+		}
+		_, id := frameIdentity(q.Command)
+		_, err := fmt.Fprintf(q.Err, `oberth-hold: {"t":"exit","generation":1,"operation_id":%q,"clock_reason":"assist window","open_by":%q,"remaining_ms":1790000,"opened_ms":1790000}`+"\n", id, now.Add(1790*time.Second).Format(time.RFC3339))
+		phase = "exec replied"
+		return err
+	}
+	e := newTestExecutor(t, f.config)
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	if before := onlyLiveHold(t, e, r); before.ClockReason != "notice window" {
+		t.Fatal("fixture had already opened the assist window", before)
+	}
+	execActionableHold(t, f, e)
+	if after := onlyLiveHold(t, e, r); phase != "exec replied" || after.ClockReason != "assist window" || !after.OpenBy.Equal(now.Add(1790*time.Second)) {
+		t.Fatal("immediate list after inspection kept the old end", after)
+	}
+}

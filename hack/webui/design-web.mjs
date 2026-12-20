@@ -195,7 +195,7 @@ async function closedRepositoryAndPriority(client) {
  await read('document.querySelector(".issues-table [data-key=after]").click(); screen.reading');
  assert.equal(await read('document.querySelector(".issues-table .foot .num").textContent'), '1–50 of 51');
 
- for (const [path, noun, view] of [['issues','issues','closed'], ['runs','runs','all']]) {
+ for (const [path, noun, view] of [['issues','issues','open'], ['issues','issues','closed'], ['runs','runs','all']]) {
   await load('/' + path + '?q=is%3A' + view, '.list-table .row');
   for (const repo of ['', 'origin/team/', 'DoesNotExist']) {
    await read(`{ const input = document.querySelector('#q'); input.value = ${JSON.stringify('is:' + view + ' repo:' + repo)};

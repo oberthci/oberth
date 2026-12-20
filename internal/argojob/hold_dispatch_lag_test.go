@@ -166,9 +166,12 @@ func requireUnconfirmedAnswer(t *testing.T, problem *publicerr.Error, id string)
 }
 
 func TestResumeRecoverySettlesOnExactRefusalOrClosed(t *testing.T) {
-	for _, tc := range []struct{ name, frame, reason string }{
-		{"refused", `{"t":"refused","generation":1,"operation_id":"cycle-1","refusal":"hold_input_changed"}`, "input artifact changed"},
-		{"closed", `{"t":"closed","generation":1,"operation_id":"cycle-1"}`, "resume recorded without dispatch proof"},
+	for _, tc := range []struct {
+		name, frame, reason string
+		elapsed             time.Duration
+	}{
+		{"refused", `{"t":"refused","generation":1,"operation_id":"cycle-1","refusal":"hold_input_changed"}`, "input artifact changed", 5 * time.Second},
+		{"closed", `{"t":"closed","generation":1,"operation_id":"cycle-1"}`, "resume recorded without dispatch proof", 30 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := liveResume(t)
@@ -177,8 +180,8 @@ func TestResumeRecoverySettlesOnExactRefusalOrClosed(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				start := clock.RealClock{}.Now()
 				got := publicerr.Classify(e.HoldResume(t.Context(), f.request))
-				if got.Reason() != tc.reason || (clock.RealClock{}).Since(start) != 5*time.Second {
-					t.Fatal("did not settle on the helper reply", got)
+				if got.Reason() != tc.reason || (clock.RealClock{}).Since(start) != tc.elapsed {
+					t.Fatal("unexpected recovery result or duration", got)
 				}
 			})
 			if f.dispatches != 1 || f.writes != 1 {

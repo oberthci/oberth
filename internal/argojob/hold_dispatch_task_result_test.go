@@ -199,3 +199,24 @@ func TestResumeTaskReceiptPollRate(t *testing.T) {
 		}
 	})
 }
+
+func TestResumeAfterFastExitReadsControllerUntilReceipt(t *testing.T) {
+	f, native := laggedDispatch(t, 0, 2)
+	transport := f.pods.ExecFunc
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if native.dispatched {
+			_, err := fmt.Fprintln(q.Err, `oberth-hold: {"t":"closed","generation":1,"operation_id":"cycle-1"}`)
+			return err
+		}
+		return transport(ctx, q)
+	}
+	e := newTestExecutor(t, f.config)
+	synctest.Test(t, func(t *testing.T) {
+		if err := e.HoldResume(t.Context(), f.request); err != nil {
+			t.Fatal("fast rerun did not confirm dispatch from its final receipt", err)
+		}
+	})
+	if native.reads != 2 || f.dispatches != 1 || f.writes != 1 {
+		t.Fatal("receipt missing or dispatch repeated", native.reads, f.dispatches, f.writes)
+	}
+}

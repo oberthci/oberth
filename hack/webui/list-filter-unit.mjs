@@ -229,3 +229,15 @@ test('history and list badge preserve the neutral treatment of a qualified pass'
  assert.deepEqual(Array.from(history.children,bar=>bar.attrs.class),['hist-other','hist-pass']);
  assert.equal(history.attrs['aria-label'],'Last 2 runs: 1 passed, 0 failed, 1 other');
 });
+
+test('an unknown issue repository uses the same empty sentence on Open and Closed', async () => {
+ const signal = new AbortController().signal;
+ const reader = box.listReader('issues', async () => ['origin/team/widget']);
+ box.get = async () => ({issues:[],total:0});
+ const pages = [];
+ for (const view of ['open', 'closed']) {
+  pages.push(await reader.read(parsed('issues', 'is:' + view + ' repo:missing'), {}, null, signal));
+ }
+ assert.deepEqual(pages.map(page => [page.issues.length, page.total, page.emptyText]),
+  [[0, 0, 'No issues match repo:missing.'], [0, 0, 'No issues match repo:missing.']]);
+});
