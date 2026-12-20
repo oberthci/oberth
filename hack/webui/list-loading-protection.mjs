@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {step} from './cdp.mjs';
-import {waitForWebPage} from './web-protection-fixture.mjs';
+import {deliverWebEvent, observeWebPage, waitForWebPage} from './web-protection-fixture.mjs';
 
 const settled = '!screen.filterPending && !screen.reading';
 const issueRows = `Array.from(document.querySelectorAll('.issues-table a.row'), row => row.dataset.key)`;
@@ -11,24 +11,37 @@ const change = text => `{
  field.dispatchEvent(new Event('input', {bubbles: true}));
 }`;
 
+async function typingReadBudget(client, kind) {
+ step('ten letters make at most two ' + kind + ' reads');
+ await client.loaded('/' + kind, '#q');
+ await waitForWebPage(client, 'initial ' + kind + ' read', settled);
+ const mark = client.requests.length;
+ const text = 'abcdefghij';
+ await client.evaluate(`for (let i = 1; i <= 10; i++) ${change(`'${text}'.slice(0, i)`)}`);
+ await waitForWebPage(client, kind + ' typing settles', settled);
+ const reads = client.requests.slice(mark).filter(request => request.path === '/api/' + kind || kind === 'runs' && request.path === '/api/runs/counts');
+ const page = reads.find(request => request.path === '/api/' + kind);
+ assert.ok(page && reads.length <= 2, kind + ' ten letters made ' + reads.length + ' reads');
+ assert.equal(new URL(page.url).searchParams.get('query'), text);
+}
+
 export async function listLoadingProtection(client) {
+ const injection = await observeWebPage(client);
+ try {
+  await typingReadBudget(client, 'issues');
+  await issueListState(client);
+  await typingReadBudget(client, 'runs');
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: injection.identifier});
+ }
+}
+
+async function issueListState(client) {
  const read = expression => client.evaluate(expression);
  const wait = (label, condition = settled) => waitForWebPage(client, label, condition);
  const input = text => read(change(JSON.stringify(text)));
  const rows = () => read(issueRows);
  const initial = 'is:open pri:medium';
- step('ten letters make at most two list reads');
- for (const kind of ['issues', 'runs']) {
-  await client.loaded('/' + kind, '#q');
-  await wait('initial ' + kind + ' read');
-  const mark = client.requests.length;
-  const text = 'abcdefghij';
-  await read(`for (let i = 1; i <= 10; i++) ${change(`'${text}'.slice(0, i)`)}`);
-  await wait(kind + ' typing settles');
-  const reads = client.requests.slice(mark).filter(request => request.path === '/api/' + kind || kind === 'runs' && request.path === '/api/runs/counts');
-  assert.ok(reads.length >= 1 && reads.length <= 2, kind + ' ten letters made ' + reads.length + ' reads');
-  assert.equal(new URL(reads.find(request => request.path === '/api/' + kind).url).searchParams.get('query'), text);
- }
 
  step('late and failed issue reads preserve the latest filter');
  await client.loaded('/issues?q=' + encodeURIComponent(initial), '.issues-table a.row');
@@ -37,9 +50,11 @@ export async function listLoadingProtection(client) {
  await read(`{
   const native = window.fetch;
   window.listFailure = '';
+  window.failedListReads = [];
   window.fetch = async (path, options) => {
    const url = new URL(path, location.href);
    if (url.pathname !== '/api/issues') return native(path, options);
+   if (listFailure) failedListReads.push(listFailure);
    if (listFailure === 'offline') throw new TypeError('fixture connection lost');
    if (listFailure === 'refused') return new Response(JSON.stringify({reason: 'List refresh refused', remedy: 'Try again.'}), {status: 409});
    if (url.searchParams.get('query') !== 'forge push' || window.staleIssueRead) return native(path, options);
@@ -62,10 +77,10 @@ export async function listLoadingProtection(client) {
  assert.deepEqual(await rows(), newer, 'late issue response replaced the newer query');
 
  for (const failure of ['offline', 'refused']) {
-  await read(`(async () => {
-   listFailure = ${JSON.stringify(failure)};
-   try { await refresh(screen); } finally { listFailure = ''; }
-  })()`);
+  await read(`listFailure = ${JSON.stringify(failure)}`);
+  try { await deliverWebEvent(client, 'issue.updated'); }
+  finally { await read(`listFailure = ''`); }
+  assert.equal(await read('failedListReads.at(-1)'), failure, 'live issue refresh never read the list');
   assert.deepEqual(await rows(), newer, failure + ' refresh cleared the issue rows');
   assert.equal(await read('document.querySelector("#q").value'), current);
  }
