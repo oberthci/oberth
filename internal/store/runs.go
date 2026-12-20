@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -107,14 +108,27 @@ steps_unknown,findings,`
 
 const runReadSuffix = runReadCounts + `'' FROM runs WHERE id=?`
 
-func readRun(ctx context.Context, tx *sql.Tx, id string, admissionBody bool) (stateport.Run, error) {
+// Materialize just the selected run and share the validated binary admission
+// across the summary qualification, plan projection and frozen default ref.
+var runViewQuery = makeRunViewQuery() //nolint:gochecknoglobals // Immutable SQL.
+
+func makeRunViewQuery() string {
+	binary := strings.NewReplacer(runAdviceBody, "runs.advice_body",
+		"json_extract(runs.advice_body,", "jsonb_extract(runs.advice_body,", "json_each(", "jsonb_each(")
+	body := strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1)
+	prefix := strings.Replace(runReadPrefix, "jsonb_each(runs.admission,", "jsonb_each(coalesce(runs.advice_body,runs.admission),", 1)
 	column := `CASE WHEN json_extract(origin,'$.assist_requested')=1 AND length(admission)>0
-THEN json_set(` + runAdviceAdmission + `,'$.plan',json_extract(admission,'$.plan')) ELSE ` + runAdviceAdmission + ` END`
-	suffix := runReadCounts + runDefaultBranch + ` FROM runs WHERE id=?`
+THEN json_set('{}','$.plan',json_extract(coalesce(advice_body,admission),'$.plan')) ELSE ` + runAdviceAdmission + ` END`
+	return `WITH selected AS MATERIALIZED (SELECT runs.*, jsonb(` + body + `) AS advice_body FROM runs WHERE id=?)
+` + prefix + binary.Replace(column+runReadCounts+runDefaultBranch) + ` FROM selected AS runs`
+}
+
+func readRun(ctx context.Context, tx *sql.Tx, id string, admissionBody bool) (stateport.Run, error) {
+	query := runViewQuery
 	if admissionBody {
-		column, suffix = "admission", runReadSuffix
+		query = runReadPrefix + "admission" + runReadSuffix
 	}
-	return scanRun(ctx, tx, tx.QueryRowContext(ctx, runReadPrefix+column+suffix, id))
+	return scanRun(ctx, tx, tx.QueryRowContext(ctx, query, id))
 }
 
 func scanRun(ctx context.Context, tx *sql.Tx, row *sql.Row) (stateport.Run, error) {

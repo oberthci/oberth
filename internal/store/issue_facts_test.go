@@ -193,3 +193,22 @@ func countJSONValidationOps(t *testing.T, s *Store, query string, args ...any) i
 	requireOK(t, rows.Err())
 	return count
 }
+
+func TestIssueFactsReadInIDOrderWithoutSort(t *testing.T) {
+	s := testStore(t)
+	for _, ids := range [][]int64{nil, {3, 1, 2}} {
+		query, args := issueFactQuery(ids)
+		rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, args...)
+		requireOK(t, err)
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			requireOK(t, rows.Scan(&id, &parent, &unused, &detail))
+			if strings.Contains(detail, "TEMP B-TREE") {
+				t.Error(detail)
+			}
+		}
+		requireOK(t, rows.Err())
+		requireOK(t, rows.Close())
+	}
+}
