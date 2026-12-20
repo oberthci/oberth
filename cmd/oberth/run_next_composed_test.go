@@ -148,15 +148,7 @@ func checkComposedRunNext(t *testing.T, bindings apicontract.Bindings, caller ap
 	if !reflect.DeepEqual(byID.Next, byCommit.Next) {
 		t.Fatalf("run get next=%s, commit status next=%s", nextStepText(byID.Next), nextStepText(byCommit.Next))
 	}
-	want := "oberth log " + run.ID
-	switch run.Status {
-	case stepmodel.RunQueued, stepmodel.RunRunning:
-		want = "oberth run wait " + run.ID
-	case stepmodel.RunPassed:
-		want = "oberth promote " + *run.CommitSHA
-	case stepmodel.RunFailed:
-		want = "git push oberth HEAD -o oberth.run=1"
-	}
+	want := composedNextCommand(run)
 	for _, read := range []struct {
 		tool string
 		args []string
@@ -169,6 +161,19 @@ func checkComposedRunNext(t *testing.T, bindings apicontract.Bindings, caller ap
 		}
 	}
 	checkComposedDashboardNext(t, app.config.Transport, run.ID, want)
+}
+
+func composedNextCommand(run stateport.Run) string {
+	switch run.Status {
+	case stepmodel.RunQueued, stepmodel.RunRunning:
+		return "oberth run wait " + run.ID
+	case stepmodel.RunPassed:
+		return "oberth promote " + *run.CommitSHA
+	case stepmodel.RunFailed:
+		return "git push oberth HEAD -o oberth.run=1"
+	default:
+		return "oberth log " + run.ID
+	}
 }
 
 func hasAdviceLine(text, want string) bool {

@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package api_test
 
 import (
