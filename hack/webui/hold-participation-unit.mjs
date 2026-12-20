@@ -54,7 +54,7 @@ test('hold header measures run time and the current hold from held_since',()=>{
  const previous = {...first,at:iso('18:58:31'),outcome:'resumed, failed'};
  const again = {...first,held_since:iso('18:59:28'),hold_generation:2};
  const root = render(box,step,[again],[previous]);
- assert.equal(facts(root),'ran 13m 11s · held 2m 36s');
+ assert.equal(facts(root),'ran 6m 53s · held 2m 36s');
  assert.deepEqual(labels(root),['started','failed, kept open for repair','resumed',
   'failed, kept open for repair','now','closes by itself if nobody goes on']);
 });

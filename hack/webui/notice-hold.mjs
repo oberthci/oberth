@@ -104,7 +104,7 @@ export async function noticeHold(firstShot = false) {
     last.label.text==='closes by itself if nobody goes on','hold end or remedy lost '+scenario);
    if (scenario==='estimate') check(facts.heldTimeVisible&&facts.status==='ran 5m 56s · held 9m 51s'&&rows[nowIndex+1].at==='19:07'&&rows[nowIndex+1].label.text==='done, as estimated by repair-helper','upcoming estimate misplaced');
    if (scenario==='estimate-passed') check(rows[nowIndex-1].at==='19:07:19'&&rows[nowIndex-1].label.text==='estimated end passed','elapsed estimate misplaced');
-   if (scenario==='held-again') check(facts.status==='ran 13m 11s · held 2m 36s'&&rows.some(row=>row.label.text==='resumed')&&!rows.some(row=>row.label.text.includes('and failed')),'second hold uses first failure '+JSON.stringify(facts));
+   if (scenario==='held-again') check(facts.status==='ran 6m 53s · held 2m 36s'&&rows.some(row=>row.label.text==='resumed')&&!rows.some(row=>row.label.text.includes('and failed')),'second hold uses first failure '+JSON.stringify(facts));
    const shot = await client.cdp('Page.captureScreenshot',{format:'png'});
    await writeFile(`${client.artifacts}/${scenario}-${palette}-${width}.png`,Buffer.from(shot.data,'base64'));
   }

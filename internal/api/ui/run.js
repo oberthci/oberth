@@ -241,7 +241,11 @@ function stepHeader(step, view = {}) {
  const timing = latest ? null : step.native_timing?.attempts?.find(item => item.node_id === native?.node_id);
  const start = latest ? step.started_at : timing?.controller_node_started, finished = latest ? step.finished_at : timing?.controller_node_finished;
  const heldAt = holdTime(live?.held_since);
- const runTime = heldAt != null && holdTime(start) != null && holdTime(start) <= heldAt ? duration(start, heldAt) : "";
+ const waited = ends.reduce((sum, end) => {
+  const since = holdTime(end.held_since), until = holdTime(end.at);
+  return since != null && until != null && since <= until && until <= heldAt ? sum + until - since : sum;
+ }, 0);
+ const began = holdTime(start), runTime = heldAt != null && began != null && began + waited <= heldAt ? duration(began + waited, heldAt) : "";
  const timeline = live || ends.length ? holdTimeline(start, live, ends, Date.now(), finished,
   view.logHeader?.querySelector("[data-hold-history]")?.open) : null;
  const historical = timeline && !latest;
