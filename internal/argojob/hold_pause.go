@@ -15,7 +15,7 @@ import (
 
 // A held run pauses (#2618). The native observer is the one owner of the hold
 // pause: while a failed step of an assisted run is held, an agent listens and
-// the server would accept the step's resume, spec.suspend keeps new steps from
+// the step has cleared resume policy, spec.suspend keeps new steps from
 // starting and the steps already running finish. When every paused hold has
 // passed the run goes on. A final failure drains the running steps, allows
 // failure cleanup and exit handlers, and fails with the hold end's words.
@@ -35,36 +35,35 @@ type HoldListeners interface {
 	HoldListened(context.Context, string) (bool, error)
 }
 
-type pauseStep int
-
-const (
-	pauseKeep pauseStep = iota
-	pauseLift
-	pauseEnd
-)
-
-// heldPass is what one observer pass saw of a run's holds and Pods.
+// heldPass is one observation of the hold helpers and native Pods.
 type heldPass struct {
-	holds []model.LiveHold
-	pods  []*core.Pod
+	holds          []model.LiveHold
+	pods           []*core.Pod
+	receiptPending []string
 }
 
 func (e *Executor) steerHoldPause(ctx context.Context, t *tracking, w *wf.Workflow, seen heldPass) error {
 	if holdPauseClosed(t, w) || unreadHoldGraph(w) {
 		return nil
 	}
-	paused := pausedNodes(w.Annotations)
-	if err := e.rememberPauseListeners(ctx, t, w, paused, seen.holds); err != nil {
+	owned := pausedNodes(w.Annotations)
+	members := seen.reconcileOwnedHolds(w, owned)
+	seen.pruneHoldAttendance(t, w, owned)
+	if err := e.attendHoldBatch(ctx, t, seen, members); err != nil {
 		return err
 	}
-	if added := pendingPausedHolds(t, w, paused, seen.holds); len(added) > 0 {
-		return e.pauseRun(ctx, t, w, append(paused, added...))
+	members, unresolved := seen.addAttendedHolds(t, w, members)
+	if len(members) > 0 {
+		if !slices.Equal(owned, members) {
+			return e.pauseRun(ctx, t, w, members)
+		}
+		unresolved = unresolved || seen.pendingDiscovery(w)
 	}
-	if paused == nil || pendingHoldDiscovery(w, seen.holds) {
+	if owned == nil || unresolved {
 		return nil
 	}
-	step, reason := pauseOutcome(w, paused, seen.pods)
-	if step == pauseKeep {
+	reason, pending := pauseOutcome(w, members, seen.pods)
+	if pending {
 		return nil
 	}
 	return e.endHoldPause(ctx, t, holdPauseGraph{workflow: w, pods: seen.pods}, reason)
@@ -74,8 +73,8 @@ func holdPauseClosed(t *tracking, w *wf.Workflow) bool {
 	return t.child != nil || terminalWorkflow(w) || w.DeletionTimestamp != nil || w.Spec.Shutdown != "" || w.Annotations[holdCleanupAnnotation] != ""
 }
 
-func pendingHoldDiscovery(w *wf.Workflow, holds []model.LiveHold) bool {
-	return slices.ContainsFunc(holds, func(h model.LiveHold) bool {
+func (s heldPass) pendingDiscovery(w *wf.Workflow) bool {
+	return slices.ContainsFunc(s.holds, func(h model.LiveHold) bool {
 		n, ok := w.Status.Nodes[h.NodeID]
 		return (h.AvailabilityUnknown || h.ResumePending()) && ok && !n.Fulfilled()
 	})
@@ -85,97 +84,181 @@ func unreadHoldGraph(w *wf.Workflow) bool {
 	return w.Status.OffloadNodeStatusVersion != "" && len(w.Status.Nodes) == 0
 }
 
-type pausedHold struct {
+type holdPauseKey struct {
 	Node string `json:"node"`
 	UID  string `json:"uid"`
+}
+
+type pausedHold struct {
+	holdPauseKey
+	AwaitingReceipt bool `json:"awaitingReceipt,omitempty"`
+}
+
+func holdKey(h model.LiveHold) holdPauseKey {
+	return holdPauseKey{Node: h.NodeID, UID: h.PodUID}
 }
 
 type holdAttendance uint8
 
 const (
 	holdUnattended holdAttendance = iota
-	holdAwaitingEligibility
+	holdReserved
 	holdAttended
 )
 
-// A wait covers the whole attended pause, including holds discovered on a
-// later pass. A temporary refusal reserves attendance for its verified Pod.
-// Once eligible, that decision survives write conflicts until the Workflow
-// owns it, even if the Pod finishes first.
-func (e *Executor) rememberPauseListeners(ctx context.Context, t *tracking, w *wf.Workflow, paused []pausedHold, holds []model.LiveHold) error {
-	if e.config.HoldListeners == nil {
-		return nil
+// Match the verified identity even when the main container has stopped and
+// disappeared from hold discovery before its Workflow node has caught up.
+func (s heldPass) holdAttempt(w *wf.Workflow, key holdPauseKey) (model.LiveHold, bool) {
+	for _, h := range s.holds {
+		if h.NodeID == key.Node {
+			return h, h.PodUID == key.UID
+		}
 	}
-	attended := pruneHoldAttendance(t, w, holds) || len(paused) > 0
-	unchecked := uncheckedHoldAttendance(t, paused, holds, attended)
-	if len(unchecked) == 0 {
-		return nil
+	pod := boundPod(w, w.Status.Nodes[key.Node], s.pods)
+	return model.LiveHold{}, pod == nil || string(pod.UID) == key.UID
+}
+
+func refusedHold(h model.LiveHold) bool {
+	return h.State == "held" && !h.AvailabilityUnknown && !h.Actionable && !h.ResumePending()
+}
+
+// Only provisional Workflow members can leave without an assist outcome.
+func (s heldPass) reconcileOwnedHolds(w *wf.Workflow, owned []pausedHold) []pausedHold {
+	var members []pausedHold
+	for _, member := range owned {
+		if member.AwaitingReceipt {
+			var keep bool
+			member, keep = s.reconcileReceiptWait(w, member)
+			if !keep {
+				continue
+			}
+		}
+		members = append(members, member)
 	}
-	listened, err := e.config.HoldListeners.HoldListened(ctx, t.binding.RunID)
-	if err != nil {
-		return err
+	return members
+}
+
+func (s heldPass) reconcileReceiptWait(w *wf.Workflow, member pausedHold) (pausedHold, bool) {
+	h, same := s.holdAttempt(w, member.holdPauseKey)
+	n, exists := w.Status.Nodes[member.Node]
+	if !same || !exists {
+		return member, false
 	}
-	for _, h := range unchecked {
-		saveHoldAttendance(t, h, listened)
+	if n.Phase.Completed() {
+		if !n.Fulfilled() {
+			return member, true
+		}
+		// An explicit rerun can be accepted between observations. If it was,
+		// its own final receipt records an assist.
+		r := nativeHoldResult(w, n, member.UID)
+		member.AwaitingReceipt = false
+		return member, r != nil && r.Result != nil
 	}
+	if !h.AvailabilityUnknown && (h.Actionable || h.State == "rerunning") {
+		member.AwaitingReceipt = false
+	}
+	return member, !refusedHold(h)
+}
+
+func (s heldPass) pruneHoldAttendance(t *tracking, w *wf.Workflow, owned []pausedHold) {
+	for key, saved := range t.holdListened {
+		h, same := s.holdAttempt(w, key)
+		n, exists := w.Status.Nodes[key.Node]
+		transferred := slices.ContainsFunc(owned, func(member pausedHold) bool { return member.holdPauseKey == key })
+		endedBeforeEligibility := saved != holdAttended && (n.Phase.Completed() || h.State == "closed" && !h.AvailabilityUnknown)
+		if transferred || !same || !exists || refusedHold(h) || endedBeforeEligibility {
+			delete(t.holdListened, key)
+		}
+	}
+}
+
+func (e *Executor) attendHoldBatch(ctx context.Context, t *tracking, seen heldPass, members []pausedHold) error {
+	candidates, attended, unchecked := seen.attendanceCandidates(t, members)
+	if !attended && unchecked && e.config.HoldListeners != nil {
+		listened, err := e.config.HoldListeners.HoldListened(ctx, t.binding.RunID)
+		if err != nil {
+			return err
+		}
+		attended = listened
+	}
+	saveHoldBatchAttendance(t, candidates, attended)
 	return nil
 }
 
-func uncheckedHoldAttendance(t *tracking, paused []pausedHold, holds []model.LiveHold, attended bool) []model.LiveHold {
-	if t.holdListened == nil {
-		t.holdListened = make(map[pausedHold]holdAttendance)
-	}
-	var unchecked []model.LiveHold
-	for _, h := range holds {
-		if !h.BoundTo(t.binding.RunID) || h.State != "held" || permanentlyRefused(h) || containsPausedNode(paused, h.NodeID) {
-			continue
-		}
-		previous, seen := t.holdListened[pausedHold{h.NodeID, h.PodUID}]
-		switch {
-		case previous == holdAttended:
-		case attended || previous == holdAwaitingEligibility:
-			saveHoldAttendance(t, h, true)
-		case !seen:
-			unchecked = append(unchecked, h)
-		}
-	}
-	return unchecked
-}
-
-func saveHoldAttendance(t *tracking, h model.LiveHold, listened bool) {
-	key := pausedHold{h.NodeID, h.PodUID}
-	switch {
-	case listened && h.Actionable:
-		t.holdListened[key] = holdAttended
-	case listened:
-		t.holdListened[key] = holdAwaitingEligibility
-	case h.Actionable:
-		t.holdListened[key] = holdUnattended
-	}
-}
-
-func pruneHoldAttendance(t *tracking, w *wf.Workflow, holds []model.LiveHold) bool {
-	attended := false
-	for key, saved := range t.holdListened {
-		i := slices.IndexFunc(holds, func(h model.LiveHold) bool { return h.NodeID == key.Node })
-		if i >= 0 {
-			h := holds[i]
-			closedBeforeEligibility := saved == holdAwaitingEligibility && !h.AvailabilityUnknown && h.State != "held"
-			if h.PodUID != key.UID || permanentlyRefused(h) || closedBeforeEligibility {
-				delete(t.holdListened, key)
-				continue
-			}
-		} else if saved != holdAttended || !w.Status.Nodes[key.Node].Phase.Completed() {
-			delete(t.holdListened, key)
-			continue
-		}
+// A wait covers the batch, including a reservation that can become a member
+// on this pass. Decide that before any unchecked sibling asks again.
+func (s heldPass) attendanceCandidates(t *tracking, members []pausedHold) ([]model.LiveHold, bool, bool) {
+	attended := len(members) > 0
+	for _, saved := range t.holdListened {
 		attended = attended || saved == holdAttended
 	}
-	return attended
+	var candidates []model.LiveHold
+	unchecked := false
+	for _, h := range s.holds {
+		if !verifiedHoldCandidate(t, h) || containsPausedNode(members, h.NodeID) {
+			continue
+		}
+		saved, checked := t.holdListened[holdKey(h)]
+		canFence := h.Actionable || slices.Contains(s.receiptPending, h.NodeID)
+		attended = attended || saved == holdReserved && canFence
+		unchecked = unchecked || !checked
+		candidates = append(candidates, h)
+	}
+	return candidates, attended, unchecked
 }
 
-func permanentlyRefused(h model.LiveHold) bool {
-	return !h.AvailabilityUnknown && h.State == "held" && !h.Actionable && !h.ResumePending()
+func verifiedHoldCandidate(t *tracking, h model.LiveHold) bool {
+	return h.BoundTo(t.binding.RunID) && h.State == "held" && !refusedHold(h)
+}
+
+func saveHoldBatchAttendance(t *tracking, candidates []model.LiveHold, attended bool) {
+	if len(candidates) > 0 && t.holdListened == nil {
+		t.holdListened = make(map[holdPauseKey]holdAttendance)
+	}
+	for _, h := range candidates {
+		key := holdKey(h)
+		switch {
+		case t.holdListened[key] == holdAttended:
+		case attended && h.Actionable:
+			t.holdListened[key] = holdAttended
+		case attended:
+			t.holdListened[key] = holdReserved
+		case h.Actionable:
+			t.holdListened[key] = holdUnattended
+		}
+	}
+}
+
+func (s heldPass) addAttendedHolds(t *tracking, w *wf.Workflow, members []pausedHold) ([]pausedHold, bool) {
+	unresolved := false
+	keys := slices.SortedFunc(maps.Keys(t.holdListened), func(a, b holdPauseKey) int {
+		return cmp.Or(cmp.Compare(a.Node, b.Node), cmp.Compare(a.UID, b.UID))
+	})
+	for _, key := range keys {
+		if len(members) >= maxPausedHolds {
+			break
+		}
+		saved := t.holdListened[key]
+		if saved == holdUnattended || containsPausedNode(members, key.Node) {
+			continue
+		}
+		switch {
+		case slices.Contains(s.receiptPending, key.Node):
+			members = append(members, pausedHold{holdPauseKey: key, AwaitingReceipt: saved == holdReserved})
+		case saved == holdAttended:
+			if s.attendedHoldObserved(w, key) {
+				members = append(members, pausedHold{holdPauseKey: key})
+			} else {
+				unresolved = true
+			}
+		}
+	}
+	return members, unresolved
+}
+
+func (s heldPass) attendedHoldObserved(w *wf.Workflow, key holdPauseKey) bool {
+	h, _ := s.holdAttempt(w, key)
+	return w.Status.Nodes[key.Node].Phase.Completed() || h.NodeID != "" && !h.AvailabilityUnknown && !h.ResumePending()
 }
 
 func containsPausedNode(holds []pausedHold, node string) bool {
@@ -191,50 +274,13 @@ func pendingHoldPause(t *tracking) bool {
 	return false
 }
 
-func pendingPausedHolds(t *tracking, w *wf.Workflow, paused []pausedHold, holds []model.LiveHold) []pausedHold {
-	keys := slices.SortedFunc(maps.Keys(t.holdListened), func(a, b pausedHold) int {
-		return cmp.Or(cmp.Compare(a.Node, b.Node), cmp.Compare(a.UID, b.UID))
-	})
-	var added []pausedHold
-	for _, key := range keys {
-		if len(paused)+len(added) >= maxPausedHolds {
-			break
-		}
-		if t.holdListened[key] != holdAttended || containsPausedNode(paused, key.Node) || containsPausedNode(added, key.Node) {
-			continue
-		}
-		if pendingHoldMatches(w, key, holds) {
-			added = append(added, key)
-		}
-	}
-	return added
-}
-
-func pendingHoldMatches(w *wf.Workflow, key pausedHold, holds []model.LiveHold) bool {
-	i := slices.IndexFunc(holds, func(h model.LiveHold) bool { return h.NodeID == key.Node })
-	if i >= 0 {
-		h := holds[i]
-		return h.PodUID == key.UID && !h.AvailabilityUnknown && !h.ResumePending()
-	}
-	n, ok := w.Status.Nodes[key.Node]
-	return ok && n.Phase.Completed()
-}
-
 // pauseOutcome keeps the pause while a paused node runs (held, rerunning or
 // held again after a failed resume). A failed paused node ends the run once no
 // other step runs, a started Pod that still pulls or initialises included;
 // otherwise the run goes on.
-func pauseOutcome(w *wf.Workflow, paused []pausedHold, pods []*core.Pod) (pauseStep, string) {
+func pauseOutcome(w *wf.Workflow, paused []pausedHold, pods []*core.Pod) (string, bool) {
 	reason, running := pausedEnd(w, paused)
-	switch {
-	case running:
-		return pauseKeep, ""
-	case reason == "":
-		return pauseLift, ""
-	case stepsDraining(w, pods):
-		return pauseKeep, ""
-	}
-	return pauseEnd, reason
+	return reason, running || reason != "" && stepsDraining(w, pods)
 }
 
 // pausedEnd says whether a paused node still runs; else it names how the first
@@ -350,9 +396,6 @@ func (e *Executor) pauseRun(ctx context.Context, t *tracking, w *wf.Workflow, no
 		{"op": "add", "path": "/metadata/annotations", "value": annotations},
 	})
 	if err == nil {
-		for _, h := range nodes {
-			t.holdListened[h] = holdUnattended // the Workflow owns this decision now
-		}
 		e.config.Logger.Info("held run paused", "run", t.binding.RunID, "workflow", w.Name, "nodes", len(nodes))
 	}
 	return err

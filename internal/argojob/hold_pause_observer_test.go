@@ -30,7 +30,7 @@ type observerPauseCase struct {
 }
 
 // The native observer's hold pass is what pauses a held run: only for an
-// actionable hold of a run an agent listens to (#2618).
+// hold that cleared resume policy on a run an agent listens to (#2618).
 func TestObserverPausesAHeldRunOnlyWhenAnAgentListens(t *testing.T) {
 	for _, c := range []observerPauseCase{
 		{"agent listens", true, false, true},
@@ -175,12 +175,12 @@ func TestObserverWithholdsActionableHoldUntilPauseIsWritten(t *testing.T) {
 }
 
 func TestObserverWithholdsOpeningWhileResumeIsPending(t *testing.T) {
-	for _, mode := range []string{"starting", "missing receipt"} {
-		t.Run(mode, func(t *testing.T) { checkPendingHoldOpening(t, mode) })
-	}
+	t.Run("starting", func(t *testing.T) { checkPendingHoldOpening(t, "starting", false) })
+	t.Run("missing receipt", func(t *testing.T) { checkPendingHoldOpening(t, "missing receipt", false) })
+	t.Run("observer restart before receipt", func(t *testing.T) { checkPendingHoldOpening(t, "missing receipt", true) })
 }
 
-func checkPendingHoldOpening(t *testing.T, mode string) {
+func checkPendingHoldOpening(t *testing.T, mode string, restart bool) {
 	t.Helper()
 	f, _ := waitObservationFixture(t, mode)
 	workflows := f.config.Workflows.(*fake.Workflows)
@@ -192,7 +192,7 @@ func checkPendingHoldOpening(t *testing.T, mode string) {
 	rep.HeldFunc = func(_ context.Context, h model.HeldNotice) error {
 		notices++
 		listener.listened = false
-		if w := workflows.Object; !h.Actionable || w.Spec.Suspend == nil || !*w.Spec.Suspend {
+		if !h.Actionable || !ownsNativeHoldPause(workflows.Object) {
 			t.Error("opening woke the waiter without an actionable, suspended hold")
 		}
 		return nil
@@ -207,16 +207,27 @@ func checkPendingHoldOpening(t *testing.T, mode string) {
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	w := workflows.Object
 	e.ProcessForTest(t.Context(), w.Name)
-	if !live.ResumePending() || notices != 0 || listener.asks != 1 || workflows.Patches != 0 {
+	w = workflows.Object
+	wantSuspended := mode == "missing receipt"
+	if !live.ResumePending() || notices != 0 {
+		t.Errorf("pending hold spent its opening: %q, notices=%d", live.Reason, notices)
+	}
+	if listener.asks != 1 || ownsNativeHoldPause(w) != wantSuspended {
 		t.Errorf("pending hold spent its opening or lost attendance: %q, notices=%d, listener=%+v, patches=%d",
 			live.Reason, notices, listener, workflows.Patches)
 	}
 	// Attendance belongs to this held Pod even if the wait times out.
 	listener.listened = false
+	if restart {
+		e = newTestExecutor(t, f.config)
+		f.config.Cache.(*fake.Cache).WorkflowObject = w.DeepCopy()
+		compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+		e.ProcessForTest(t.Context(), w.Name)
+	}
 	settleObservedHold(w, mode)
 	f.config.Cache.(*fake.Cache).WorkflowObject = w.DeepCopy()
 	e.ProcessForTest(t.Context(), w.Name)
-	if !live.Actionable || notices != 1 {
+	if notices != 1 || listener.asks != 1 {
 		t.Fatal("settled hold lost its attended opening", live.Reason, notices, listener.asks, workflows.Patches)
 	}
 }
@@ -229,4 +240,47 @@ func settleObservedHold(w *wf.Workflow, mode string) {
 	} else {
 		delete(w.Status.Nodes, "gone")
 	}
+}
+
+func TestObserverDropsProvisionalHoldThatEndsBeforeReceipt(t *testing.T) {
+	f, _ := waitObservationFixture(t, "missing receipt")
+	workflows := f.config.Workflows.(*fake.Workflows)
+	f.config.HoldListeners = &pauseListener{listened: true}
+	rep := f.config.Reporter.(*reportSpy)
+	var opened, expired int
+	rep.HeldFunc = func(context.Context, model.HeldNotice) error { opened++; return nil }
+	rep.HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
+		if h.State == "expired" {
+			expired++
+		}
+		return nil
+	}
+	cache := f.config.Cache.(*fake.Cache)
+	e := newTestExecutor(t, f.config)
+	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+	w := workflows.Object
+	e.ProcessForTest(t.Context(), w.Name)
+	w = workflows.Object
+	if w.Spec.Suspend == nil || !*w.Spec.Suspend || opened != 0 {
+		t.Fatal("missing provisional pause before expiry", w.Spec.Suspend, opened)
+	}
+	pod := f.pods.Object
+	pod.Status.Phase = core.PodFailed
+	pod.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 7}}
+	n := w.Status.Nodes["held"]
+	n.Phase, n.TaskResultSynced = wf.NodeFailed, new(true)
+	seedTerminalReceipt(t, &n, f.request.Hold, "expired")
+	n.Outputs.ExitCode = new("7")
+	w.Status.Nodes[n.ID] = n
+	w.ResourceVersion += "1"
+	cache.WorkflowObject = w.DeepCopy()
+	e.ProcessForTest(t.Context(), w.Name)
+	w = workflows.Object
+	if expired == 0 || opened != 0 || w.Spec.Suspend != nil && *w.Spec.Suspend || w.Spec.Shutdown != "" || w.Annotations["oberth.ci/hold-end"] != "" {
+		t.Fatal("an expiry before eligibility spent the assist", opened, expired, w.Spec.Suspend, w.Spec.Shutdown, w.Annotations)
+	}
+}
+
+func ownsNativeHoldPause(w *wf.Workflow) bool {
+	return w.Spec.Suspend != nil && *w.Spec.Suspend && w.Annotations["oberth.ci/hold-pause"] != ""
 }

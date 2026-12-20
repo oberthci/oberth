@@ -250,3 +250,78 @@ func TestHoldPauseChecksForAListenerWhenEligibilitySettles(t *testing.T) {
 	f.pass(t, heldHold(1))
 	f.requirePaused(t, `[{"node":"held","uid":"pod-held"}]`)
 }
+
+func TestHoldPauseKeepsJoiningMemberThroughPodFirstConflict(t *testing.T) {
+	for _, podFirst := range []bool{false, true} {
+		t.Run(map[bool]string{false: "together", true: "pod first"}[podFirst], func(t *testing.T) {
+			f := newPauseFixture(t, true)
+			a, b := heldHold(1), heldHold(1)
+			b.Step, b.NodeID, b.PodUID = "sibling", "sibling", "pod-sibling"
+			f.pass(t, a)
+			f.listener.listened = false
+			stale := f.native.w.DeepCopy()
+			f.native.w.ResourceVersion += "1"
+			if err := f.e.steerHoldPause(t.Context(), f.t, stale, heldPass{holds: []model.LiveHold{a, b}}); err == nil {
+				t.Fatal("expected a stale patch when B joined A's pause")
+			}
+			f.node(a.NodeID, wf.NodeSucceeded, nil)
+			if podFirst {
+				f.pass(t)
+				f.requirePaused(t, `[{"node":"held","uid":"pod-held"}]`)
+			}
+			f.node(b.NodeID, wf.NodeFailed, &holdTerminalResult{PodUID: b.PodUID, Generation: 1, Outcome: "expired"})
+			f.pass(t)
+			f.pass(t)
+			f.requireFailure(t, reasonHoldExpired)
+		})
+	}
+}
+
+func TestHoldPauseDropsARefusedOrReplacedProvisionalMember(t *testing.T) {
+	for _, change := range []string{"secret step", "deadline", "replacement"} {
+		t.Run(change, func(t *testing.T) {
+			f := newPauseFixture(t, true)
+			h := heldHold(1)
+			h.Actionable = false
+			h.Reason = "run is still finishing"
+			err := f.e.steerHoldPause(t.Context(), f.t, f.native.w.DeepCopy(), heldPass{
+				holds: []model.LiveHold{h}, receiptPending: []string{h.NodeID},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.requirePaused(t, `[{"node":"held","uid":"pod-held","awaitingReceipt":true}]`)
+			f.listener.listened = false
+			switch change {
+			case "secret step":
+				holdAvailability(&h, inPodSecretRefusal())
+			case "deadline":
+				holdAvailability(&h, nativeDeadlineRefusal(1))
+			case "replacement":
+				h.Actionable, h.PodUID, h.Reason = true, "replacement", ""
+			}
+			f.pass(t, h)
+			if w := f.native.w; suspended(w) || w.Annotations[holdPauseAnnotation] != "" || heldRunEnd(w) != "" {
+				t.Fatal("a provisional member kept or ended the run", w.Annotations)
+			}
+		})
+	}
+}
+
+func TestHoldPausePromotesReservedBatchInEitherOrder(t *testing.T) {
+	for _, first := range []int{0, 1} {
+		f := newPauseFixture(t, true)
+		a, b := heldHold(1), heldHold(1)
+		b.Step, b.NodeID, b.PodUID = "sibling", "sibling", "pod-sibling"
+		reserved := a
+		reserved.Actionable, reserved.Reason = false, "starting"
+		f.pass(t, reserved)
+		f.listener.listened = false
+		batch := []model.LiveHold{a, b}
+		f.pass(t, batch[first], batch[1-first])
+		f.requirePaused(t, `[{"node":"held","uid":"pod-held"},{"node":"sibling","uid":"pod-sibling"}]`)
+		if f.listener.asks != 1 {
+			t.Fatalf("batch order %d performed %d listener reads", first, f.listener.asks)
+		}
+	}
+}

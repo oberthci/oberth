@@ -84,7 +84,7 @@ func heldHold(generation int64) model.LiveHold {
 // pass is one observer pass over the live Workflow with these live holds.
 func (f *pauseFixture) pass(t *testing.T, holds ...model.LiveHold) {
 	t.Helper()
-	if err := f.e.steerHoldPause(t.Context(), f.t, f.native.w.DeepCopy(), heldPass{holds, f.pods}); err != nil {
+	if err := f.e.steerHoldPause(t.Context(), f.t, f.native.w.DeepCopy(), heldPass{holds: holds, pods: f.pods}); err != nil {
 		t.Fatal(err)
 	}
 	f.native.w.ResourceVersion += "1"

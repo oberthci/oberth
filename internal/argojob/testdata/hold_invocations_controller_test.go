@@ -157,3 +157,77 @@ func TestOberthHoldCleanupWithWaiter(t *testing.T) {
 		t.Fatal("unexpected cleanup execution", started, woc.wf.Status.Phase, woc.wf.Status.Message)
 	}
 }
+
+func TestOberthHoldPauseWhileReceiptPending(t *testing.T) {
+	t.Setenv("INFORMER_WRITE_BACK", "true")
+	file, w := holdPauseControllerInput(t)
+	// Recreate the same three initial Pods natively, before applying the observer decision.
+	suspend := w.Spec.Suspend
+	w.Spec.Suspend = nil
+	w.Status = wf.WorkflowStatus{}
+	w.Namespace = "default"
+	sa := defaultServiceAccount.DeepCopy()
+	sa.Name = w.Spec.Executor.ServiceAccountName
+	ctx := logging.TestContext(t.Context())
+	cancel, c := newController(ctx, &w, sa, defaultServiceAccount, func(c *WorkflowController) {
+		c.eventRecorderManager = &testEventRecorderManager{eventRecorder: record.NewFakeRecorder(10000)}
+		c.Config.Images["example.test/build:1"] = config.Image{Cmd: []string{}}
+		c.Config.Images["oberth.ci/helper:1"] = config.Image{Cmd: []string{}}
+	})
+	defer cancel()
+	woc := newWorkflowOperationCtx(ctx, &w, c)
+	woc.operate(ctx)
+	setPodPhases(ctx, woc, func(n *wf.NodeStatus) core.PodPhase {
+		if n.Name == w.Name+".done" {
+			return core.PodSucceeded
+		}
+		return core.PodRunning
+	})
+	woc = newWorkflowOperationCtx(ctx, woc.wf, c)
+	woc.operate(ctx)
+	phase := func(s string) wf.NodePhase { return woc.wf.Status.Nodes[woc.wf.NodeID(w.Name+"."+s)].Phase }
+	for name, want := range map[string]wf.NodePhase{"held": wf.NodeRunning, "done": wf.NodeSucceeded, "peer": wf.NodeRunning, "later": ""} {
+		if got := phase(name); got != want {
+			t.Fatalf("phase of %s before hold = %s, want %s: %s", name, got, want, woc.wf.Status.Message)
+		}
+	}
+	woc.wf.Spec.Suspend = suspend
+	setPodPhases(ctx, woc, func(n *wf.NodeStatus) core.PodPhase {
+		if n.Name == w.Name+".peer" {
+			return core.PodSucceeded
+		}
+		return ""
+	})
+	woc = newWorkflowOperationCtx(ctx, woc.wf, c)
+	woc.operate(ctx)
+	if phase("held") != wf.NodeRunning || phase("peer") != wf.NodeSucceeded {
+		t.Fatal("did not preserve held Pod or drain the peer", phase("held"), phase("peer"))
+	}
+	pods, err := c.kubeclientset.CoreV1().Pods(w.Namespace).List(ctx, meta.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := "later absent"
+	for _, p := range pods.Items {
+		if p.Annotations[common.AnnotationKeyNodeName] == w.Name+".later" {
+			result = "later started"
+		}
+	}
+	if err = os.WriteFile(file+".started", []byte(result), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func holdPauseControllerInput(t *testing.T) (string, wf.Workflow) {
+	t.Helper()
+	file := os.Getenv("OBERTH_HOLD_PAUSE_INPUT")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w wf.Workflow
+	if err = json.Unmarshal(raw, &w); err != nil {
+		t.Fatal(err)
+	}
+	return file, w
+}

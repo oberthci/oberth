@@ -301,8 +301,8 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 	}
 	// Fence an attended hold before it becomes actionable in reads or wakes
 	// a waiter. Receipt backoff does not postpone the execution decision.
-	e.observeHoldBatch(ctx, t, holds)
-	if pauseErr := e.steerHoldPause(ctx, t, w, heldPass{holds, pods}); pauseErr != nil {
+	receiptPending := e.observeHoldBatch(ctx, t, holds)
+	if pauseErr := e.steerHoldPause(ctx, t, w, heldPass{holds: holds, pods: pods, receiptPending: receiptPending}); pauseErr != nil {
 		e.config.Logger.Warn("hold pause not changed", "run", t.binding.RunID, "workflow", w.Name, "error", pauseErr)
 		e.queue.AddAfter(w.Name, time.Second)
 		return false, nil
@@ -324,13 +324,14 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 	}
 	return e.holdReportRetry(t, err), err
 }
-func (e *Executor) observeHoldBatch(ctx context.Context, t *tracking, holds []model.LiveHold) {
+func (e *Executor) observeHoldBatch(ctx context.Context, t *tracking, holds []model.LiveHold) []string {
+	var receiptPending []string
 	for i, h := range holds {
 		if h.AvailabilityUnknown {
 			continue
 		}
-		if h.State == "held" {
-			e.observeHoldAvailability(ctx, t, &h)
+		if h.State == "held" && e.observeHoldAvailability(ctx, t, &h) {
+			receiptPending = append(receiptPending, h.NodeID)
 		}
 		// Freeze the journal deadline before listener and Workflow writes.
 		h.HoldDeadline = h.OpenBy
@@ -340,6 +341,7 @@ func (e *Executor) observeHoldBatch(ctx context.Context, t *tracking, holds []mo
 		e.timingHold(ctx, t, h)
 		holds[i] = h
 	}
+	return receiptPending
 }
 
 func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []model.LiveHold) error {
