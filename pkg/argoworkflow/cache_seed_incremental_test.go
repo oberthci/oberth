@@ -125,6 +125,9 @@ func TestCacheSeedExpiresAfter48Hours(t *testing.T) {
 func TestBuildCacheWarmsOnceAndLintUsesRunGoCache(t *testing.T) {
 	w := cacheSeedWorkflow(t, "build")
 	warm := w.GetTemplateByName("cache-warm").Container
+	if warm.Resources.Requests.Cpu().String() != "500m" || warm.Resources.Limits.Cpu().String() != "2" {
+		t.Fatal("cache warm CPU request or limit changed", warm.Resources)
+	}
 	if strings.Count(strings.Join(warm.Args, " "), "hack/cache-seed.py /cache-seed/build /cache/build") != 1 {
 		t.Fatal("warm must copy the public build cache once", warm.Args)
 	}

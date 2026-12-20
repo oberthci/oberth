@@ -328,7 +328,7 @@ spec:
             done
         volumeMounts:
           - {name: seed, mountPath: /cache-seed}
-        resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
+        resources: {requests: {cpu: 500m, memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
     - name: cache-save
       inputs:
         artifacts: *source-artifacts

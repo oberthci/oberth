@@ -124,8 +124,7 @@ def copy_file(directory, value, relative, destination):
 
 
 def copy_tools(directory, value, destination):
-    for name in ('oberth', 'git'):
-        copy_file(directory, value, name, Path(destination) / name)
+    copy_file(directory, value, 'oberth', Path(destination) / 'oberth')
     copy_git_fixtures(directory, value, destination)
 
 

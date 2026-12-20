@@ -412,29 +412,61 @@ def prepare_ci(runner, base):
     test_files = package_test_files(listing)
     packages = list(test_files)
     ci_package_plan(packages)
+    # Listing starts a race binary without running a test. Keep the race report
+    # and remove only the default one-second shutdown delay.
+    list_env = dict(env, GORACE=(env.get("GORACE", "") + " atexit_sleep_ms=0").strip())
+
+    def inventory(package, binary):
+        cwd = ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth"))
+        names = []
+        if not binary.is_file() and test_files[package]:
+            raise ValueError("CI compilation did not produce its test binary: " + package)
+        if binary.is_file():
+            name = hashlib.sha256(package.encode()).hexdigest()
+            status, _, raw = runner.run(name + "-list", [str(binary), "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."], ci_artifacts.test_environment(list_env, cwd), cwd, capture=True)
+            if status:
+                return status, None
+            names = test_names(raw)
+        return 0, {"binary": str(binary.relative_to(directory)) if binary.is_file() else None,
+                         "names": names, "cwd": str(cwd.relative_to(ROOT))}
+
     def compile_package(package):
         name = hashlib.sha256(package.encode()).hexdigest()
         target = directory / name
         target.mkdir()
         cwd = ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth"))
         if package in (CLI, INSTALLER):
-            status, _, raw = runner.run(name + "-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(target)], env, cwd, capture=True)
-            binary = Path(json.loads(raw)["binary"]) if not status else None
-        else:
-            binary = target / "package.test"
-            status, _, _ = runner.run(name + "-compile", ["go", "test", "-race", "-c", "-o", str(binary), package], env)
-        if status:
-            return status, None
-        names = []
-        if not binary.is_file() and test_files[package]:
-            raise ValueError("CI compilation did not produce its test binary: " + package)
-        if binary.is_file():
-            status, _, raw = runner.run(name + "-list", [str(binary), "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."], ci_artifacts.test_environment(env, cwd), cwd, capture=True)
+            status, _, raw = runner.run(name + "-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(target)], list_env, cwd, capture=True)
             if status:
                 return status, None
-            names = test_names(raw)
-        return 0, {"binary": str(binary.relative_to(directory)) if binary.is_file() else None,
-                         "names": names, "cwd": str(cwd.relative_to(ROOT))}
+            return inventory(package, Path(json.loads(raw)["binary"]))
+        binary = target / "package.test"
+        status, _, _ = runner.run(name + "-compile", ["go", "test", "-race", "-c", "-o", str(binary), package], env)
+        return (status, None) if status else inventory(package, binary)
+
+    # One cmd/go invocation can reuse its build graph. Packages with colliding
+    # output names still get explicit, private paths.
+    outputs = {}
+    for package in sorted(set(packages) - {CLI, INSTALLER}):
+        parent, _, name = package.rpartition("/")
+        if re.fullmatch(r"v(?:[2-9]|[1-9][0-9]+)", name) and parent:
+            name = parent.rsplit("/", 1)[-1]
+        outputs.setdefault(name + ".test", []).append(package)
+    batched = {group[0]: name for name, group in outputs.items() if len(group) == 1}
+    individual = [package for package in sorted(set(packages) - {CLI}) if package not in batched]
+
+    def compile_batch():
+        target = directory / "native"
+        target.mkdir()
+        status, _, _ = runner.run("prepare-native-compile", ["go", "test", "-race", "-c", "-o", str(target), *batched], env)
+        if status:
+            return status, {}
+        batch_rows = {}
+        for package, filename in batched.items():
+            status, batch_rows[package] = inventory(package, target / filename)
+            if status:
+                return status, {}
+        return 0, batch_rows
 
     rows = {}
     # Warm the broad CLI dependency graph before two bounded link/list workers.
@@ -448,7 +480,11 @@ def prepare_ci(runner, base):
         # Start the longest dependency graph alongside package links, within
         # the same two-command memory bound as the ordinary link workers.
         oracle = pool.submit(prepare_controller, runner, env, directory / "controller") if CONTROLLER in packages else None
-        pending = {package: pool.submit(compile_package, package) for package in sorted(packages) if package != CLI}
+        batch = pool.submit(compile_batch) if batched else None
+        pending = {package: pool.submit(compile_package, package) for package in individual}
+        if batch is not None:
+            result, batch_rows = batch.result()
+            rows.update(batch_rows)
         for package, future in pending.items():
             status, row = future.result()
             result = result or status

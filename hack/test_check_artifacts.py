@@ -29,9 +29,8 @@ class CompiledChecks(unittest.TestCase):
         (self.root / 'hack/ci-test-weights.json').write_text('{}')
         (self.root / 'internal/example/value.go').write_text('package example\nfunc Value() int { return 1 }\n')
         (self.root / 'internal/example/value_test.go').write_text('package example\nimport ("os";"testing")\nfunc TestValue(t *testing.T){if os.Getenv("CI_PREPARED")!="" {t.Fatal("outer CI inputs leaked")};if Value()!=1 {t.Fatal("CHANGED_SOURCE_EXECUTED")}}\nfunc TestOther(t *testing.T){}\n')
-        for name in ('oberth', 'git'):
-            (self.output / name).write_text('#!/bin/sh\nexit 0\n')
-            (self.output / name).chmod(0o555)
+        (self.output / 'oberth').write_text('#!/bin/sh\nexit 0\n')
+        (self.output / 'oberth').chmod(0o555)
         for relative in git_fixtures.paths():
             target = self.output / 'git-fixtures' / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -411,6 +410,17 @@ func main() {
         self.assertEqual(2, peak)
         self.assertIsNotNone(prepared['controller'])
 
+    def test_native_prepare_batches_links_and_lists_without_race_exit_sleep(self):
+        self.controller_fixture(prepare=False)
+        with patch.object(self.runner, 'run', wraps=self.runner.run) as called:
+            self.prepare()
+        builds = [call.args[1] for call in called.call_args_list if call.args[1][:4] == ['go', 'test', '-race', '-c']]
+        self.assertTrue(any(len(command[6:]) > 1 for command in builds), builds)
+        listings = [call.args for call in called.call_args_list if '-test.list=.' in call.args[1]]
+        self.assertTrue(listings)
+        for _, _, env, *_ in listings:
+            self.assertTrue(env.get('GORACE', '').endswith('atexit_sleep_ms=0'))
+
     def test_controller_compile_failure_does_not_publish_manifest(self):
         self.controller_fixture(prepare=False)
         original = self.runner.run
@@ -575,7 +585,7 @@ func TestFallback(t *testing.T) { if os.Getenv("OBERTH_CONTROLLER_TEST") == "" |
         prepared = self.prepare()
         private = self.logs / 'private'
         ci_artifacts.copy_tools(self.output, prepared, private)
-        for name in ('oberth', 'git'):
+        for name in ('oberth', 'git-fixtures/2.56.0/bin/git'):
             self.assertEqual(ci_artifacts.file_digest(self.output / name), ci_artifacts.file_digest(private / name))
             (private / name).chmod(0o755)
             (private / name).write_text('private edit')

@@ -59,6 +59,7 @@ if os.environ.get('BROKEN_PREPARE'):
                 result = self.run_prepare(root, env, kind)
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
                 self.assertTrue((Path(env['CI_PREPARED']) / 'manifest.json').is_file())
+                self.assertFalse((Path(env['CI_PREPARED']) / 'git').exists())
                 self.assertEqual([], list((root / 'work').glob('.compile.*')))
                 repeated = self.run_prepare(root, env, kind)
                 self.assertNotEqual(0, repeated.returncode)
