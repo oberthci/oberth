@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -44,9 +45,23 @@ var compositionBaseline = storetest.New(func(t *testing.T, path string) {
 	compositionOK(t, s.Close())
 })
 
+//nolint:gochecknoglobals // Child and run fixtures get private copies of the initial repository.
+var compositionRepositoryBaseline = storetest.New(func(t *testing.T, path string) {
+	compositionOK(t, os.Rename(compositionBaseline.Path(t), path))
+	s, err := store.Open(t.Context(), path, store.DefaultOptions(compositionClock))
+	compositionOK(t, err)
+	defer func() { compositionOK(t, s.Close()) }()
+	registerCompositionRepository(t, s, "origin/team/repo")
+})
+
 func compositionStorePath(t *testing.T) (*store.Store, string) {
 	t.Helper()
-	path := compositionBaseline.Path(t)
+	return openCompositionBaseline(t, compositionBaseline)
+}
+
+func openCompositionBaseline(t *testing.T, baseline *storetest.Baseline) (*store.Store, string) {
+	t.Helper()
+	path := baseline.Path(t)
 	s, err := store.Open(t.Context(), path, store.DefaultOptions(compositionClock))
 	compositionOK(t, err)
 	t.Cleanup(func() { compositionOK(t, s.Close()) })
@@ -90,8 +105,7 @@ func compositionDocument(t *testing.T, in admissionInput) *admissioncontract.Pre
 	return p
 }
 func realRunFixture(t *testing.T) statecontract.RunFixture {
-	s, path := compositionStorePath(t)
-	registerCompositionRepository(t, s, "origin/team/repo")
+	s, path := openCompositionBaseline(t, compositionRepositoryBaseline)
 	return statecontract.RunFixture{Port: s, Admit: compositionAdmission, Publication: s.Publication,
 		Nodes:      func(t *testing.T, id string, nodes []stateport.Node) { compositionRawNodes(t, path, id, nodes) },
 		Repository: func(t *testing.T, name string) { registerCompositionRepository(t, s, name) },

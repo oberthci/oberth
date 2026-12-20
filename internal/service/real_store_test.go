@@ -1,7 +1,7 @@
 package service_test
 
 import (
-	"path/filepath"
+	"os"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/actor"
@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/store/storetest"
 	"github.com/oberthci/oberth/internal/testdb"
 )
 
@@ -54,8 +55,47 @@ func landedStore(t *testing.T, f *fixture) *store.Store {
 
 func landedStoreWithPath(t *testing.T, f *fixture) (*store.Store, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "state.sqlite")
-	state, err := store.Create(t.Context(), path, testdb.Options(f.c.Now))
+	path := landedBaseline.Path(t)
+	return openLandedStore(t, f, path), path
+}
+
+//nolint:gochecknoglobals // Only the closed database image is shared.
+var landedBaseline = storetest.New(func(t *testing.T, path string) {
+	state, err := store.Create(t.Context(), path, testdb.Options(at))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Close(); err != nil {
+		t.Fatal(err)
+	}
+})
+
+//nolint:gochecknoglobals // The initial repository and audit rows are copied with the database.
+var landedRepositoryBaseline = seedLandedBaseline(landedBaseline, func(t *testing.T, state *store.Store) {
+	landedRepository(t, state)
+})
+
+func seedLandedBaseline(base *storetest.Baseline, seed func(*testing.T, *store.Store)) *storetest.Baseline {
+	return storetest.New(func(t *testing.T, path string) {
+		if err := os.Rename(base.Path(t), path); err != nil {
+			t.Fatal(err)
+		}
+		state, err := store.Open(t.Context(), path, testdb.Options(at))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if err := state.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
+		seed(t, state)
+	})
+}
+
+func openLandedStore(t *testing.T, f *fixture, path string) *store.Store {
+	t.Helper()
+	state, err := store.Open(t.Context(), path, testdb.Options(f.c.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +104,7 @@ func landedStoreWithPath(t *testing.T, f *fixture) (*store.Store, string) {
 			t.Error(err)
 		}
 	})
-	return state, path
+	return state
 }
 
 func landedRepository(t *testing.T, state *store.Store) stateport.Repository {

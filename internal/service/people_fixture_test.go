@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/clientcert/issuer/issuertest"
 	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,20 +36,31 @@ type peopleFixture struct {
 	issuer  *testIssuer
 }
 
+type fixtureCA struct {
+	cert string
+	key  string
+}
+
+//nolint:gochecknoglobals // Each issuer loads its own copy of the immutable PEM.
+var peopleCA = sync.OnceValues(func() (fixtureCA, error) {
+	raw, err := issuertest.GenerateInstallationAuthority(rand.Reader, at)
+	return fixtureCA{cert: string(raw["ca.crt"]), key: string(raw["ca.key"])}, err
+})
+
 func people(t *testing.T) *peopleFixture {
 	t.Helper()
 	f := setup(t)
-	state, path := landedStoreWithPath(t, f)
-	landedRepository(t, state)
-	raw, e := issuertest.GenerateInstallationAuthority(rand.Reader, f.c.Now)
+	path := landedRepositoryBaseline.Path(t)
+	state := openLandedStore(t, f, path)
+	raw, e := peopleCA()
 	if e != nil {
 		t.Fatal(e)
 	}
-	authority, e := issuer.Load(raw["ca.crt"], raw["ca.key"], rand.Reader, f.c.Now)
+	authority, e := issuer.Load([]byte(raw.cert), []byte(raw.key), rand.Reader, f.c.Now)
 	if e != nil {
 		t.Fatal(e)
 	}
-	ca, e := clientcert.ParseCertificate(raw["ca.crt"])
+	ca, e := clientcert.ParseCertificate([]byte(raw.cert))
 	if e != nil {
 		t.Fatal(e)
 	}

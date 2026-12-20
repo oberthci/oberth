@@ -22,6 +22,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/store/storetest"
 	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -33,48 +34,30 @@ func TestFinalRetryNative(t *testing.T) {
 	t.Setenv("OBERTH_HOLD_INPUTS", "[]")
 	t.Setenv("OBERTH_HOLD_PATCH_ONLY", "1")
 	t.Setenv("OBERTH_SECRETSTORE_CONFIG", "/outer-step/config")
+	fixtures := make(map[string]*retryEvidenceFixture)
 	for _, clockMode := range []string{"current", "stale"} {
 		for _, outcome := range []string{"passes-on-retry", "holds-on-last"} {
 			t.Run(clockMode+"/"+outcome, func(t *testing.T) {
 				t.Setenv("OBERTH_FINAL_RETRY_CLOCK", clockMode)
-				checkFinalRetryNative(t, outcome)
+				checkFinalRetryNative(t, outcome, fixtures)
 			})
 		}
 	}
 }
 
-func checkFinalRetryNative(t *testing.T, outcome string) {
+func checkFinalRetryNative(t *testing.T, outcome string, fixtures map[string]*retryEvidenceFixture) {
 	t.Helper()
 	directory := t.TempDir()
-	admissions := map[wf.RetryPolicy]*admissioncontract.PreparedAdmission{}
+	cases := map[wf.RetryPolicy]*retryEvidenceFixture{}
 	policies := []wf.RetryPolicy{wf.RetryPolicyOnTransientError, wf.RetryPolicyOnFailure, wf.RetryPolicyAlways}
 	for _, policy := range policies {
-		w := retryRunWorkflow(t, "helm")
-		w.Spec.Templates = w.Spec.Templates[:2]
-		w.Spec.Templates[0].DAG.Tasks = w.Spec.Templates[0].DAG.Tasks[:1]
-		leaf := &w.Spec.Templates[1]
-		leaf.RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(1)), RetryPolicy: policy, Backoff: &wf.Backoff{Duration: "1s", Factor: new(intstr.FromInt(2)), Cap: "2s"}}
-		leaf.Container.Command = []string{"sh", "-c"}
-		leaf.Container.Args = []string{`if [ "$RETRYHOLD_PASS_ON_RETRY" = 1 ] && [ -f "$RETRYHOLD_FIX_ROOT/commands" ]; then touch "$RETRYHOLD_FIX_ROOT/fixed"; fi; printf 'run\n' >> "$RETRYHOLD_FIX_ROOT/commands"; test -f "$RETRYHOLD_FIX_ROOT/fixed" && exit 0; exit 7`}
-		if policy == wf.RetryPolicyAlways {
-			leaf.Script = &wf.ScriptTemplate{Container: *leaf.Container, Source: leaf.Container.Args[0]}
-			leaf.Script.Args = nil
-			leaf.Script.Command = []string{"sh"}
-			leaf.Container = nil
-		}
-		p := prepareCommandAdmission(t, w, runtimeconfig.SecretDelivery{BrokerAddress: "https://source.example", BrokerServerName: "source", BrokerCAPEM: "public-ca"})
-		admissions[policy] = p
+		p := retryNativeAdmission(t, policy)
 		view := p.View()
-		if len(view.Plan.Entries) != 1 || !view.Plan.Entries[0].HoldArmed || view.Plan.Entries[0].HoldRefusal != "" {
-			t.Fatal("finite native retry not armed", view.Plan)
+		if fixtures[view.Digest] == nil {
+			fixtures[view.Digest] = newRetryEvidenceFixture(t, p)
 		}
-		if !reflect.DeepEqual(view.Workflow.GetTemplateByName(leaf.Name).RetryStrategy, leaf.RetryStrategy) {
-			t.Fatal("authored native retry strategy changed")
-		}
-		_, native := bindRetryEvidence(t, p)
-		raw, err := json.Marshal(native.Object)
-		compositionOK(t, err)
-		compositionOK(t, os.WriteFile(filepath.Join(directory, string(policy)+".json"), raw, 0600))
+		cases[policy] = fixtures[view.Digest]
+		compositionOK(t, os.WriteFile(filepath.Join(directory, string(policy)+".json"), cases[policy].workflow, 0600))
 	}
 	command := holdControllerFixture.Command(t.Context(), t, "-test.count=1", "-test.timeout=120s", "-test.run=^TestOberthFinalRetryHold$", "-test.v")
 	command.Env = append(command.Env, "OBERTH_FINAL_RETRY_CASES="+directory, "OBERTH_FINAL_RETRY_HELPER="+os.Args[0], "OBERTH_FINAL_RETRY_CLOCK="+os.Getenv("OBERTH_FINAL_RETRY_CLOCK"), "OBERTH_FINAL_RETRY_OUTCOME="+outcome)
@@ -93,15 +76,60 @@ func checkFinalRetryNative(t *testing.T, outcome string) {
 			t.Run(string(policy)+"/"+mode, func(t *testing.T) {
 				var snapshot retrySnapshot
 				compositionOK(t, json.Unmarshal(raw, &snapshot))
-				checkFinalRetryEvidence(t, admissions[policy], snapshot, mode)
+				checkFinalRetryEvidence(t, cases[policy], snapshot, mode)
 			})
 		}
 	}
 }
 
-func bindRetryEvidence(t *testing.T, p *admissioncontract.PreparedAdmission) (*store.Store, *fake.Workflows) {
+func retryNativeAdmission(t *testing.T, policy wf.RetryPolicy) *admissioncontract.PreparedAdmission {
 	t.Helper()
-	s := compositionStore(t)
+	w := retryRunWorkflow(t, "helm")
+	w.Spec.Templates = w.Spec.Templates[:2]
+	w.Spec.Templates[0].DAG.Tasks = w.Spec.Templates[0].DAG.Tasks[:1]
+	leaf := &w.Spec.Templates[1]
+	leaf.RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(1)), RetryPolicy: policy, Backoff: &wf.Backoff{Duration: "1s", Factor: new(intstr.FromInt(2)), Cap: "2s"}}
+	leaf.Container.Command = []string{"sh", "-c"}
+	leaf.Container.Args = []string{`if [ "$RETRYHOLD_PASS_ON_RETRY" = 1 ] && [ -f "$RETRYHOLD_FIX_ROOT/commands" ]; then touch "$RETRYHOLD_FIX_ROOT/fixed"; fi; printf 'run\n' >> "$RETRYHOLD_FIX_ROOT/commands"; test -f "$RETRYHOLD_FIX_ROOT/fixed" && exit 0; exit 7`}
+	if policy == wf.RetryPolicyAlways {
+		leaf.Script = &wf.ScriptTemplate{Container: *leaf.Container, Source: leaf.Container.Args[0]}
+		leaf.Script.Args = nil
+		leaf.Script.Command = []string{"sh"}
+		leaf.Container = nil
+	}
+	p := prepareCommandAdmission(t, w, runtimeconfig.SecretDelivery{BrokerAddress: "https://source.example", BrokerServerName: "source", BrokerCAPEM: "public-ca"})
+	view := p.View()
+	if len(view.Plan.Entries) != 1 || !view.Plan.Entries[0].HoldArmed || view.Plan.Entries[0].HoldRefusal != "" {
+		t.Fatal("finite native retry not armed", view.Plan)
+	}
+	if !reflect.DeepEqual(view.Workflow.GetTemplateByName(leaf.Name).RetryStrategy, leaf.RetryStrategy) {
+		t.Fatal("authored native retry strategy changed")
+	}
+	return p
+}
+
+type retryEvidenceFixture struct {
+	baseline *storetest.Baseline
+	runID    string
+	workflow []byte
+}
+
+func newRetryEvidenceFixture(t *testing.T, p *admissioncontract.PreparedAdmission) *retryEvidenceFixture {
+	t.Helper()
+	f := &retryEvidenceFixture{runID: p.View().RunID}
+	f.baseline = storetest.New(func(t *testing.T, path string) {
+		compositionOK(t, os.Rename(compositionBaseline.Path(t), path))
+		s, err := store.Open(t.Context(), path, store.DefaultOptions(compositionClock))
+		compositionOK(t, err)
+		defer func() { compositionOK(t, s.Close()) }()
+		f.workflow = seedRetryEvidence(t, s, p)
+	})
+	f.baseline.Path(t)
+	return f
+}
+
+func seedRetryEvidence(t *testing.T, s *store.Store, p *admissioncontract.PreparedAdmission) []byte {
+	t.Helper()
 	registerCompositionRepository(t, s, p.View().Repository)
 	request := requestForProgress()
 	request.Assist = new(true)
@@ -110,7 +138,9 @@ func bindRetryEvidence(t *testing.T, p *admissioncontract.PreparedAdmission) (*s
 	native := &fake.Workflows{}
 	_, err = newTestExecutor(t, argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}).Create(t.Context(), p)
 	compositionOK(t, err)
-	return s, native
+	raw, err := json.Marshal(native.Object)
+	compositionOK(t, err)
+	return raw
 }
 
 type retrySnapshot struct {
@@ -118,11 +148,11 @@ type retrySnapshot struct {
 	Pods     []*core.Pod
 }
 
-func checkFinalRetryEvidence(t *testing.T, p *admissioncontract.PreparedAdmission, snapshot retrySnapshot, mode string) {
+func checkFinalRetryEvidence(t *testing.T, f *retryEvidenceFixture, snapshot retrySnapshot, mode string) {
 	t.Helper()
 	w, pods := snapshot.Workflow, snapshot.Pods
-	s, native := bindRetryEvidence(t, p)
-	native.Object = w
+	s, _ := openCompositionBaseline(t, f.baseline)
+	native := &fake.Workflows{Object: w}
 	receipts := retryPodReceipts(t, w, pods, mode)
 	svc := conditionalService(t, s, s)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -143,7 +173,7 @@ func checkFinalRetryEvidence(t *testing.T, p *admissioncontract.PreparedAdmissio
 	if calls != 1 {
 		t.Fatal("terminal callback count", calls)
 	}
-	id := p.View().RunID
+	id := f.runID
 	nodes, err := s.Nodes(t.Context(), id)
 	compositionOK(t, err)
 	if len(nodes) != 2 {

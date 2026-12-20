@@ -1817,6 +1817,7 @@
       "internal/secretstore/fake",
       "internal/sourcecontract",
       "internal/store",
+      "internal/store/storetest",
       "pkg/argoworkflow",
       "internal/argojob",
       "internal/testwait",

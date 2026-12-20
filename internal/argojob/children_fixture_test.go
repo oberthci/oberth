@@ -44,8 +44,7 @@ type childFixture struct {
 
 func newChildFixture(t *testing.T) *childFixture {
 	t.Helper()
-	s, path := compositionStorePath(t)
-	registerCompositionRepository(t, s, "origin/team/repo")
+	s, path := openCompositionBaseline(t, compositionRepositoryBaseline)
 	repo, err := s.Repository(t.Context(), "origin/team/repo", nil)
 	compositionOK(t, err)
 	g := cronfake.NewGit(nil)
