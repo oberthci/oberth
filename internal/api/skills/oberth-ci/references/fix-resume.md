@@ -9,18 +9,18 @@ Argo retryStrategy handles flakes without assistance.
 An eligible step can hold if its final configured attempt fails.
 
 open_by: unopened end; seconds_after_open: open TTL. Read first_command.
-Tasks: after_task. Holds carry current availability: actionable/detail/remedy, even blocked.
+Holds carry current availability: actionable/detail/remedy, even blocked.
 Page hold_ends by hold_end_cursor; hold_ends_unavailable or lookup failure: unknown.
 Use names exactly as listed. Exec skips sibling waits.
 Pod-only consent: do not dispatch against a replacement; obtain a current-step decision first.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run.
-Check step/argv/timeout. Mv a sibling temporary file: cat f > f.tmp && mv f.tmp f.
+Check step/argv/timeout. Never replace input artifacts or change mounts.
+Mv a sibling temporary file: cat f > f.tmp && mv f.tmp f.
 Git status, diff, log and show are allowed. Commit outside the hold.
-Source holds: one exec at a time; patch reads refuse during exec. Exec stops its group.
+Source holds: one exec at a time; patch reads refuse during exec.
 Git rollback also stops processes started by that exec and returns a refusal.
 `oberth run hold exec 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
-Stdin: 65536 bytes/60s; MCP string.
 0 inspection exit_code never resumes original command or proves a fix.
 Never replay an exec if unsure. Resolve uncertain resume by exact generation/operation receipt.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
@@ -35,7 +35,8 @@ omit to rerun. Do not abandon before resume. Abandon only when the fix needs a c
 outside the container; release with
 run_hold_release:
 `run_hold_release {"id":"11111111","step":"test","category":"outside-container"}`.
-Release never reruns. A listener pauses starts on a fixable hold. Pass/`go-on` continues.
+Release never reruns. A listener pauses starts on a fixable hold.
+Pass/`go-on` continues; other ends stop the run.
 Capture/resume stop held-container processes (including exec), undo Git edits,
 restore delivered index and remove stale .git/index.lock; other .git edits refuse resume.
 

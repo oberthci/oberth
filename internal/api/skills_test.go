@@ -278,6 +278,7 @@ func TestServedFixResumeLessons(t *testing.T) {
 	for _, sentence := range []string{
 		"Argo retryStrategy handles flakes without assistance.",
 		"An eligible step can hold if its final configured attempt fails.",
+		"Never replace input artifacts or change mounts.",
 		"`run_hold_stats` uses run start (creation if never started).",
 	} {
 		if !strings.Contains(strings.Join(strings.Fields(reference), " "), sentence) {
