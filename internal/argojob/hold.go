@@ -50,14 +50,21 @@ func (e *Executor) LiveHolds(ctx context.Context, r stateport.Run) ([]model.Live
 	if errors.As(err, new(ErrAbsent)) {
 		return []model.LiveHold{}, nil
 	}
-	if active, ok := e.holdResumes.Load(r.ID); ok {
-		for i := range holds {
-			if h := &holds[i]; h.State == "held" && active == h.ContinuationKey() {
-				h.Actionable, h.Reason = false, model.HoldResumeRecordedReason
-			}
+	e.markRunningResume(r.ID, holds)
+	return holds, err
+}
+
+// markRunningResume keeps the hold listed: its resume can still be refused.
+func (e *Executor) markRunningResume(run string, holds []model.LiveHold) {
+	active, ok := e.holdResumes.Load(run)
+	if !ok {
+		return
+	}
+	for i := range holds {
+		if h := &holds[i]; h.State == "held" && active == h.ContinuationKey() {
+			h.Actionable, h.Reason = false, model.HoldResumeRecordedReason
 		}
 	}
-	return holds, err
 }
 
 // Candidate membership is only a cheap read filter; the recorded binding and
