@@ -33,7 +33,7 @@ async function issueDetailFacts(client) {
    check(facts.fields===0&&!facts.bodyFields&&facts.agentCopies===1&&facts.milestoneCopies===1,'detail facts must have one home '+JSON.stringify({width,facts}));
    check(JSON.stringify(facts.keys)===JSON.stringify(['Priority','Status','Agent','Milestone','Code','Labels','Source','Created','Updated']),'detail fact keys '+JSON.stringify(facts));
    check(facts.keysVisible&&(width>=760||facts.above)&&!facts.overflow,'phone facts above body with visible keys '+JSON.stringify({width,facts}));
-   const branch=new URL(facts.branch,'http://test');check(branch.pathname==='/runs'&&branch.searchParams.get('q')==='repo:'+issue.repo+' branch:'+issue.branch.replace(/^refs\/heads\//,''),'Code branch targets its runs');
+   const branch=new URL(facts.branch,'http://test');check(branch.pathname==='/runs'&&branch.searchParams.get('q')==='repo:'+issue.repo+' branch:'+issue.branch,'Code branch targets its runs');
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/detail-facts-'+width+'.png',Buffer.from(shot.data,'base64'));
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
