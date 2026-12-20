@@ -67,7 +67,7 @@ func (c *Client) EndCommandLease(ctx context.Context) {
 	defer cancel()
 	address, _ := apicontract.ParseServerAddress(c.endpoint)
 	address.Path = apicontract.CommandLeaseEndPath
-	req, err := http.NewRequestWithContext(WithoutReconnect(ctx), http.MethodPost, address.String(), nil)
+	req, err := http.NewRequestWithContext(WithoutReconnect(ctx), http.MethodPost, address.String(), http.NoBody)
 	if err != nil {
 		return
 	}
