@@ -10,6 +10,8 @@ box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.create
 const source=uiSource;
 const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
 vm.runInContext(app.slice(app.indexOf('function time('),app.indexOf('function fullTimes(')),box);
+const countTextStart=app.indexOf('function countText(');
+vm.runInContext(app.slice(countTextStart,app.indexOf('\n',countTextStart)),box);
 for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);
 const now=Date.parse('2026-11-16T20:22:00Z');
 const lock={agent:'agent-b',host:'builder',vendor:'chatgpt',owner:'shared',account:'dev*@ex*.com',expires_at:'2026-11-16T20:25:00Z'};
@@ -23,7 +25,16 @@ for(const view of ['all','working','review','blocked','idle','merged','backlog',
  assert.equal(row.children.at(-2).attrs.title,worker.attrs.title);
 }
 const detail=await readFile(new URL('../../internal/api/ui/issues.js',import.meta.url),'utf8');
-assert.equal(detail.match(/pageFact\("Agent", holder\(issue, now\)\)/g)?.length,1,'detail draws the agent once with the shared renderer');
+assert.equal(detail.match(/pageFact\("Agent", issueAgentFact\(issue, now\)\)/g)?.length,1,'detail draws one Agent fact');
+assert.equal(box.issueAgentFact(issue,now).textContent,worker.textContent,'detail keeps the shared holder text');
+const [detailWorker,online]=box.issueAgentFact({...issue,agents:{count:2,by_vendor:{chatgpt:2}}},now);
+assert.equal(detailWorker.textContent,worker.textContent);
+assert.equal(online.textContent,' · 2 agents online');
+const bookings=[{agent:'worker-a',host:'runner'},{agent:'worker-b'}];
+const labels=rows=>Array.from(box.issueBookingFacts({...issue,agents:{rows}}),row=>row.textContent);
+assert.deepEqual(labels(bookings),['worker-a@runner','worker-b']);
+assert.deepEqual(labels(bookings.slice(1)),['worker-b']);
+assert.deepEqual(labels([]),[]);
 for(const source of ['issues.js','issue-views.js'])assert.doesNotMatch(await readFile(new URL('../../internal/api/ui/'+source,import.meta.url),'utf8'),/"(?:Holder|Assignee|Account)"|function (?:agentCell|lockLine|issueWorker)\(/);
 for(const prior of [
  {last_worker:{...lock,expires_at:'2026-11-16T17:22:00Z'}},

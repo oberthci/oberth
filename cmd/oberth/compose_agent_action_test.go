@@ -10,10 +10,9 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
-	"github.com/oberthci/oberth/internal/model"
 )
 
-func TestComposedPushRecordsAgentLastAction(t *testing.T) {
+func TestComposedPushClaimDoesNotBookAgent(t *testing.T) {
 	f := composeFixture(t, composeBinary(t))
 	f.prepareCommit(t)
 	f.prepareAdministrator(t)
@@ -35,17 +34,10 @@ func TestComposedPushRecordsAgentLastAction(t *testing.T) {
 	if output, err := f.pushResult(t, ref, "-o", "oberth.agent=lane", "-o", "oberth.host=node"); err != nil {
 		t.Fatalf("push: %v %s", err, output)
 	}
-	row := composedAgentActionRow(t, f)
-
-	if row.Agent != "lane" || row.Host != "node" || row.State != "gone" || row.LastAction == nil || row.LastAction.Operation != "git push" || row.LastAction.At.IsZero() {
-		t.Fatalf("push action: %+v", row)
-	}
-	if len(row.Issues) != 1 || row.Issues[0] != issue.Issue.ID {
-		t.Fatalf("push claim: %+v", row)
-	}
+	assertComposedPushClaim(t, f, issue.Issue.ID)
 }
 
-func composedAgentActionRow(t *testing.T, f *composedFixture) model.OnlineAgent {
+func assertComposedPushClaim(t *testing.T, f *composedFixture, id int64) {
 	t.Helper()
 	request, err := http.NewRequestWithContext(t.Context(), "GET", f.config.Public.URL+"/api/issues?workspace=true", nil)
 	if err != nil {
@@ -60,8 +52,13 @@ func composedAgentActionRow(t *testing.T, f *composedFixture) model.OnlineAgent 
 	if err := json.NewDecoder(reply.Body).Decode(&page); err != nil {
 		t.Fatal(err)
 	}
-	if reply.StatusCode != 200 || page.Agents == nil || len(page.Agents.Rows) != 1 {
+	if reply.StatusCode != 200 || page.Agents == nil || page.Agents.Count != 0 || len(page.Agents.Rows) != 0 {
 		t.Fatalf("roster: %d %+v", reply.StatusCode, page)
 	}
-	return page.Agents.Rows[0]
+	for _, issue := range page.Issues {
+		if issue.ID == id && issue.Lock != nil && issue.Lock.Agent == "lane" && issue.Lock.Host == "node" {
+			return
+		}
+	}
+	t.Fatalf("missing push claim for issue %d: %+v", id, page.Issues)
 }

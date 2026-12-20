@@ -128,6 +128,7 @@
 .issue-detail-workspace .page-fact { block-size: auto; min-block-size: var(--row); padding-block: 7px; }
 .issue-detail-workspace .fact-value { max-width: none; height: auto; overflow: visible; text-overflow: clip; }
 .issue-detail-workspace .page-fact .fact-value * { text-overflow: clip; }
+.issue-detail-workspace .page-fact .fact-value .issue-booking-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .issue-detail-workspace .labels { display: flex; flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; gap: 4px; white-space: normal; }
 .issue-detail-workspace .issue-label { flex: none; margin: 0; white-space: nowrap; font-size: var(--text-xs); height: auto; min-height: 18px; }
 .detail-milestone { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }

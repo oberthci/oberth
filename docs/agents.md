@@ -43,19 +43,21 @@ For negotiated waits, retain Task handles, honor pollIntervalMs and follow capab
 Use `--priority` on issue create, update and list; list accepts a comma-separated set. REST: POST
 `/api/issues`, POST `/api/issues/update` (ID in body), GET `/api/issues?priority=high`.
 ## Run many agents
-Give each agent its own scoped identity and private key/profile; never share credentials. Invite and
-join once per agent, or use `oberth uplink add --identity agent --scope '["<upstream/org/repo>"]'
---bearer-file <private-file>`. Bearer issuance is a local identity write; invitations also support
-SSH. Size with install/upgrade `--source-concurrent-runs N` (1..100, default 4) or chart
-`sourceDelivery.concurrentRuns`; source delivery/storage scale too; admission stays independent.
+The tools bridge books a 15m lease. Set `OBERTH_AGENT` to 1–24 ASCII letters, digits, dots,
+hyphens or underscores, starting with a letter or digit. An unset label uses the uplink
+identity. Set `OBERTH_ISSUE` to an issue number before launch to link the booking.
+Valid calls renew the lease. Exit ends it. Reconnect after expiry.
+Keep per-agent scoped profiles and private keys. Join an SSH invite or add a local bearer:
+`oberth uplink add --identity agent --scope '["<upstream/org/repo>"]' --bearer-file <private-file>`.
+Size install/upgrade with `--source-concurrent-runs N` (1..100, default 4) or the chart's
+`sourceDelivery.concurrentRuns`. Source delivery and storage scale independently of admission.
 Each identity may hold 64 HTTP event waits, 64 native log streams and 64 active MCP Tasks, with four
 waits and four streams outside shared pools of max(256,64+N) each.
 `observations.retainedPerIdentity` sets Tasks per identity (1..65536, default 1024); owned event
 watches with a session reference use that cap per session, other Tasks per identity. At limit times
 N, the largest holder's oldest finished Task goes after its first hour. Refusals show usage and time
-until a slot opens. Polling, mutations and CLI waits retain no Tasks. A quota follow notice
-preserves promotion success; follow its command later. Discovery keeps no session; close
-waits/streams and cancel unused Tasks; headers keep identity shares.
+until a slot opens. Discovery, polling, mutations and CLI waits retain no Tasks. Close unused waits.
+Quota follow notices preserve promotion success. Follow them later. Cancel unused Tasks or streams.
 ## Push, observe and respond
 Review the commit and obtain consent, then request CI with `git push oberth HEAD:refs/heads/change
 -o oberth.run=1`. Without oberth.run or oberth.resume, pushes are parked (no run). Use the table's

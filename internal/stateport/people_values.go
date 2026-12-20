@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"slices"
 	"time"
 )
 
@@ -61,6 +62,13 @@ type Credential struct {
 type IssueScope struct {
 	Upstreams []string
 	Global    bool
+}
+
+func (s IssueScope) IncludesIssue(upstream, repo string) bool {
+	if upstream == "" || upstream == "global" {
+		return s.Global
+	}
+	return s.Upstreams == nil || slices.Contains(s.Upstreams, upstream) || repo != "" && slices.Contains(s.Upstreams, repo)
 }
 
 // IssuePage is one page of a scope's issues, newest first, read in one

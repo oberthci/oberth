@@ -1,6 +1,6 @@
 # Supported database recovery
 
-The supported schemas are 22 through 30. Server startup applies all retained
+The supported schemas are 22 through 31. Server startup applies all retained
 steps in one transaction.
 Schema 23 is also the schema of v0.30.58, the pinned public base.
 Backup inspection and restore preserve the archived bytes; they never migrate a
@@ -49,4 +49,10 @@ structured advice are preserved; decoding failures do not imply database damage.
 The 29-to-30 step derives a compact default-ref record for each payload.
 Payload bytes, their digests and audit evidence stay intact. The same
 transaction that inserts a new payload also inserts its projection.
-Restore a verified schema 29 backup to return to the previous writer.
+Restore a verified schema 29 backup to return to that writer.
+
+`schema30` pins the batch writer immediately before agent bookings.
+The 30-to-31 step adds an empty `agent_leases` table. Existing issue claims,
+transport sessions and run-list projections keep their records. The schema 30
+reader refuses the migrated database. Restore a verified schema 30 backup to
+return to that writer.

@@ -39,11 +39,8 @@ func (s *Service) issue(ctx context.Context, a actor.Actor, id int64) (model.Iss
 	return v, err
 }
 func issueReadScope(a actor.Actor) stateport.IssueScope {
-	scope := a.Scope
-	if len(scope) == 0 {
-		scope = nil
-	}
-	return stateport.IssueScope{Upstreams: scope, Global: a.Admin && len(a.Scope) == 0}
+	scope := a.RepositoryGrant()
+	return stateport.IssueScope{Upstreams: scope, Global: a.Admin && scope == nil}
 }
 
 func issueWindow(raw string, fallback time.Duration, field string) (time.Duration, error) {
@@ -98,14 +95,11 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			if q.Activity != "" {
 				_ = s.issueActivity(ctx, a, &v, stateport.IssueActivityQuery{All: q.Activity == "all", Since: now.Add(-activity), Until: now})
 			}
-			raw, e := json.Marshal(v)
-			if e == nil && len(raw) > issueReadBytes {
-				return model.Issue{}, refuse(issueTooLarge)
-			}
-			return v, s.checkIssueDelivery(ctx, a, q.ID, e)
+			return s.issueDetailResult(ctx, apicontract.Caller{Actor: a, HTTPRead: c.HTTPRead}, v, now)
 		})
 	}), nil
 }
+
 func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_list")
 	if e != nil {
@@ -178,10 +172,19 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 		return out, err
 	}
 	now := s.c.Now()
-	if presence := apicontract.Presence(ctx); presence != nil && f.Workspace && c.PassiveRead {
-		presence.ObserveAgents(c.Actor, now, page.LeaseAgents)
+	includeRows := f.Workspace && c.PassiveRead
+	agents := page.LeaseAgents
+	if roster := apicontract.ReadAgentRoster(ctx); roster != nil {
+		// Working claims remain in the issue page. The roster observes bridge bookings.
+		includeRows = f.Workspace && c.HTTPRead
+		agents, err = roster(ctx, apicontract.AgentRosterQuery{Scope: scope, Now: now})
+		if err != nil {
+			return out, err
+		}
+	} else if presence := apicontract.Presence(ctx); presence != nil && includeRows {
+		presence.ObserveAgents(c.Actor, now, agents)
 	}
-	online := model.OnlineAgents(page.LeaseAgents, f.Workspace && c.PassiveRead)
+	online := model.OnlineAgents(agents, includeRows)
 	out.Agents = &online
 	for _, v := range page.Issues {
 		v.Body = ""

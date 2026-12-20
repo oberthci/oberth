@@ -60,6 +60,7 @@ type Issue struct {
 	ReopenedAt    *time.Time      `json:"reopened_at,omitempty"`
 	Delivery      string          `json:"delivery,omitempty"`
 	Activity      []IssueActivity `json:"activity,omitempty"`
+	Agents        *AgentsOnline   `json:"agents,omitempty"`
 	// Author is the native creator or immutable source attribution on imported issues.
 	// Closer and SourceClosedAt are immutable source attribution.
 	SourceClosedAt         *time.Time             `json:"source_closed_at,omitempty"`
@@ -104,6 +105,16 @@ func (v Issue) Clone() Issue {
 		}
 	}
 	v.Activity = slices.Clone(v.Activity)
+	v.Agents = copyPointer(v.Agents)
+	if v.Agents != nil {
+		v.Agents.ByVendor = maps.Clone(v.Agents.ByVendor)
+		v.Agents.Rows = slices.Clone(v.Agents.Rows)
+		for i := range v.Agents.Rows {
+			row := &v.Agents.Rows[i]
+			row.Issues = slices.Clone(row.Issues)
+			row.LastAction = copyPointer(row.LastAction)
+		}
+	}
 	v.Imported = copyPointer(v.Imported)
 	v.SourceClosedAt = copyPointer(v.SourceClosedAt)
 	v.History = slices.Clone(v.History)
