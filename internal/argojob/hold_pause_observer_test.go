@@ -134,6 +134,12 @@ func TestGoOnDispatchFailureDoesNotLiftPause(t *testing.T) {
 		}
 		return context.DeadlineExceeded
 	}
+	// Argo or the observer writes between the read and the first patch.
+	workflows.BeforePatch = func() {
+		if workflows.Patches == 1 {
+			workflows.Object.ResourceVersion += "1"
+		}
+	}
 	err := newTestExecutor(t, f.config).HoldGoOn(t.Context(), f.request.Binding, f.request.Hold)
 	w := workflows.Object
 	if err == nil || calls != 1 || w.Spec.Suspend == nil || !*w.Spec.Suspend || w.Annotations["oberth.ci/hold-pause"] == "" {

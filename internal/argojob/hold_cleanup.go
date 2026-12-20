@@ -150,9 +150,10 @@ func (g holdPauseGraph) failureTargets(dag *wf.DAGTemplate, parent wf.NodeStatus
 	return target, retired
 }
 
+// Only holdStopChanges omits a node with this message. Argo clears the waiter's
+// lock status when the Workflow ends, so it cannot identify the node by then.
 func retiredLockWait(n wf.NodeStatus) bool {
-	return n.Phase == wf.NodeOmitted && n.Message == reasonNotReached &&
-		n.SynchronizationStatus != nil && n.SynchronizationStatus.Waiting != ""
+	return n.Phase == wf.NodeOmitted && n.Message == reasonNotReached
 }
 
 // Argo keeps omitted nodes on retry and drops failed execution nodes. Mark
