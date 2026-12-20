@@ -100,7 +100,11 @@ func TestPushRefusalReceiptsNameCauseAndCommand(t *testing.T) {
 			requireOK(t, err)
 			lines, err := s.ReceiveClaims(t.Context(), b.ReceiveID)
 			requireOK(t, err)
-			if len(lines) != 1 || !strings.HasPrefix(lines[0], tc.want) || !strings.Contains(lines[0], fmt.Sprint(v.ID)) || len(lines[0]) > 80 {
+			want := tc.want
+			if tc.mode == "closed" {
+				want = fmt.Sprintf("#%d %s %d", v.ID, want, v.ID)
+			}
+			if len(lines) != 1 || !strings.HasPrefix(lines[0], want) || !strings.Contains(lines[0], fmt.Sprint(v.ID)) || len(lines[0]) > 80 {
 				t.Fatal("receipt cause or next command missing", lines)
 			}
 			after, err := s.Issue(t.Context(), v.ID)
