@@ -30,7 +30,7 @@ type HoldIO struct {
 type holdRuntime struct {
 	start           func([]string, string) (*inspection, error)
 	quiesce         func(context.Context) error
-	quiesceInspect  func(context.Context) error
+	inspectCleanup  func(context.Context) (func(context.Context) error, error)
 	root            string
 	timingRoot      string
 	socket          string
@@ -71,7 +71,7 @@ func holdEntry(ctx context.Context, args []string, streams HoldIO, runtime holdR
 	signal.Notify(signals)
 	defer signal.Stop(signals)
 	runtime.start, runtime.quiesce, runtime.env = startInspection, quiesceHoldProcesses, os.Getenv
-	runtime.quiesceInspect = quiesceHoldInspection
+	runtime.inspectCleanup = prepareHoldInspection
 	runtime.now, runtime.after = clock.RealClock{}.Now, time.After
 	runtime.signals, runtime.rerunPeer = signals, serverRerunPeer
 	return runtime.dispatch(ctx, args, streams)

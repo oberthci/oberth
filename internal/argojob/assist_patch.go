@@ -78,6 +78,9 @@ func (e *Executor) patchCall(ctx context.Context, h model.LiveHold, call holdPat
 }
 func patchRPCFailure(f holdFrame, ok bool) error {
 	if ok && f.Type == "refused" {
+		if refusal := inspectionGitError(f.Refusal); refusal != nil {
+			return refusal
+		}
 		switch f.Reason {
 		case assistpatch.GitMetadataReason, "git metadata unsupported":
 			return retryHoldRefusal(f.Reason, f.Reason)
@@ -148,6 +151,9 @@ func (e *Executor) checkpointPatchPod(ctx context.Context, b nativebinding.RunBi
 			return assistpatch.Recovery{}, assistpatch.Unavailable()
 		}
 		rec, err := e.readPatchPod(ctx, b, h)
+		if err != nil && inspectionGitError(publicerr.Classify(err).ID) != nil {
+			return rec, err
+		}
 		if err != nil || !matchesPatchPod(rec.Manifest, r, b, h) {
 			return assistpatch.Recovery{}, assistpatch.Unavailable()
 		}

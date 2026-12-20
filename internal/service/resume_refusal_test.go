@@ -93,3 +93,29 @@ func internalResumeRefusalAudits(t *testing.T, rows []model.AuditAction, private
 	}
 	return refusals
 }
+
+func TestDispatchedInspectionRefusalIsKnown(t *testing.T) {
+	f := heldFixture(t)
+	failure := publicerr.New(publicerr.Conflict, "source inspection is still running", "Wait for the inspection to finish, then try again.", nil)
+	failure.ID = "hold_git_inspection_active"
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		if _, err := acceptHeldDispatch(ctx, q); err != nil {
+			return err
+		}
+		return failure
+	}
+	if _, err := resumeLive(t, f, fixtureHold(runID)); !errors.Is(err, failure) {
+		t.Fatal(err)
+	}
+	r, err := f.store.Run(t.Context(), runID)
+	if err != nil || len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].Cause == "dispatch_unknown" {
+		t.Fatal(r.Assistance, err)
+	}
+	for _, row := range f.store.native.Audits() {
+		var audit stateport.HoldAudit
+		if json.Unmarshal([]byte(row.Details), &audit) == nil && audit.RefusalReason == failure.Reason() {
+			return
+		}
+	}
+	t.Fatal("matched refusal was not recorded")
+}

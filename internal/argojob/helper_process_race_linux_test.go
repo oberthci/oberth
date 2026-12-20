@@ -91,7 +91,7 @@ func TestHoldProcessDisappearingStatAllowsSafeResume(t *testing.T) {
 			o.mu.Lock()
 			o.runtime.quiesce = func(ctx context.Context) error {
 				return sweepHoldProcesses(ctx, func(context.Context) (string, error) {
-					_, _, err := readHoldProcessRecord(goneHoldStatReader{gone}, 42)
+					_, err := readHoldProcessRecord(goneHoldStatReader{gone}, 42)
 					if holdProcessGone(err) {
 						return "", nil
 					}
@@ -140,14 +140,14 @@ func TestHoldProcessDeadlineRejectsStaleEvidence(t *testing.T) {
 func TestHoldProcessStatErrorsStayUnsafe(t *testing.T) {
 	// Malformed or incomplete records cannot become safe absence, and their
 	// private contents must stay out of the scan diagnostic.
-	_, _, err := readHoldProcessRecord(strings.NewReader("42 (private argv-env-output marker) invalid"), 42)
+	_, err := readHoldProcessRecord(strings.NewReader("42 (private argv-env-output marker) invalid"), 42)
 	if err == nil || holdProcessGone(err) {
 		t.Fatal("malformed process record became absence", err)
 	}
 	if strings.Contains(fmt.Sprint(err), "private") {
 		t.Fatal("process record leaked private bytes", err)
 	}
-	_, _, err = readHoldProcessRecord(goneHoldStatReader{io.ErrUnexpectedEOF}, 42)
+	_, err = readHoldProcessRecord(goneHoldStatReader{io.ErrUnexpectedEOF}, 42)
 	if err == nil || holdProcessGone(err) {
 		t.Fatal("incomplete process record became absence", err)
 	}

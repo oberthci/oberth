@@ -18,14 +18,62 @@ import (
 // through a later exec. A process with different credentials that we cannot kill
 // makes the capture/rerun fail closed.
 func quiesceHoldProcesses(ctx context.Context) error {
-	return quiesceInHold(ctx, false)
+	return quiesceInHold(ctx, nil)
 }
 
-func quiesceHoldInspection(ctx context.Context) error {
-	return quiesceInHold(ctx, true)
+// Snapshot before the command starts so a reused PID cannot protect a new process.
+// The snapshot is used only if Git metadata needs restoring.
+func prepareHoldInspection(ctx context.Context) (func(context.Context) error, error) {
+	proc, err := holdProcessTable()
+	if err != nil {
+		return nil, err
+	}
+	defer proc.Close()
+	prior, err := holdProcessSnapshot(ctx, proc)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context) error { return quiesceInHold(ctx, prior) }, nil
 }
 
-func quiesceInHold(ctx context.Context, keepRuntimeExecs bool) error {
+func holdProcessSnapshot(ctx context.Context, proc *os.File) (map[int]uint64, error) {
+	prior := make(map[int]uint64)
+	for {
+		names, err := proc.Readdirnames(128)
+		if errors.Is(err, io.EOF) {
+			return prior, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := snapshotHoldProcesses(ctx, proc, names, prior); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func snapshotHoldProcesses(ctx context.Context, proc *os.File, names []string, prior map[int]uint64) error {
+	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		pid, err := strconv.Atoi(name)
+		if err != nil || pid <= 0 {
+			continue
+		}
+		record, err := holdProcessStat(proc, pid)
+		if holdProcessGone(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		prior[pid] = record.start
+	}
+	return nil
+}
+
+func quiesceInHold(ctx context.Context, prior map[int]uint64) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	var proc *os.File
@@ -42,7 +90,7 @@ func quiesceInHold(ctx context.Context, keepRuntimeExecs bool) error {
 				return "", err
 			}
 		}
-		return killHoldProcesses(ctx, proc, keepRuntimeExecs)
+		return killHoldProcesses(ctx, proc, prior)
 	})
 }
 
@@ -71,12 +119,12 @@ func verifyHoldProcessTable(proc *os.File) error {
 		return errors.New("container /proc is not procfs")
 	}
 	// A foreign PID namespace's procfs must not supply our signal targets.
-	_, parent, err := holdProcessRecord(proc, "self/stat", os.Getpid())
+	record, err := holdProcessRecord(proc, "self/stat", os.Getpid())
 	if err != nil {
 		return fmt.Errorf("read container process identity: %w", err)
 	}
-	if expected := os.Getppid(); parent != expected {
-		return fmt.Errorf("container process parent mismatch: procfs=%d current=%d", parent, expected)
+	if expected := os.Getppid(); record.parent != expected {
+		return fmt.Errorf("container process parent mismatch: procfs=%d current=%d", record.parent, expected)
 	}
 	return nil
 }
@@ -88,16 +136,16 @@ func holdProtectedProcesses(proc *os.File) (map[int]bool, error) {
 			return nil, errors.New("invalid process ancestry")
 		}
 		protected[pid] = true
-		_, parent, err := holdProcessStat(proc, pid)
+		record, err := holdProcessStat(proc, pid)
 		if err != nil {
 			return nil, err
 		}
-		pid = parent
+		pid = record.parent
 	}
 	return protected, nil
 }
 
-func killHoldProcesses(ctx context.Context, proc *os.File, keepRuntimeExecs bool) (string, error) {
+func killHoldProcesses(ctx context.Context, proc *os.File, prior map[int]uint64) (string, error) {
 	protected, err := holdProtectedProcesses(proc)
 	if err != nil {
 		return "", err
@@ -105,7 +153,7 @@ func killHoldProcesses(ctx context.Context, proc *os.File, keepRuntimeExecs bool
 	if _, err := proc.Seek(0, 0); err != nil {
 		return "", err
 	}
-	scan := holdProcessSweep{proc: proc, protected: protected, keepRuntimeExecs: keepRuntimeExecs}
+	scan := holdProcessSweep{proc: proc, protected: protected, prior: prior}
 	remaining, count := "", 0
 	for {
 		names, err := proc.Readdirnames(128)
@@ -133,9 +181,9 @@ func killHoldProcesses(ctx context.Context, proc *os.File, keepRuntimeExecs bool
 }
 
 type holdProcessSweep struct {
-	proc             *os.File
-	protected        map[int]bool
-	keepRuntimeExecs bool
+	proc      *os.File
+	protected map[int]bool
+	prior     map[int]uint64
 }
 
 func (s holdProcessSweep) kill(ctx context.Context, name string) (string, error) {
@@ -166,27 +214,51 @@ func signalHoldProcess(pid int, state string) (string, error) {
 }
 
 func (s holdProcessSweep) alive(ctx context.Context, pid int) (string, error) {
-	state, parent, err := holdProcessStat(s.proc, pid)
+	record, err := holdProcessStat(s.proc, pid)
 	if holdProcessGone(err) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	// A runtime-injected client has no parent in this namespace. Keep its
-	// connection alive so it can receive the inspection's final reply.
-	if s.keepRuntimeExecs && parent == 0 {
-		return "", nil
+	if s.prior != nil {
+		target, err := s.inspectionTarget(ctx, pid, record)
+		if err != nil || !target {
+			return "", err
+		}
 	}
 	// An exited leader may still have live worker threads. Only skip a TGID
 	// after every task is dead; reaping here would race exec.Cmd.Wait.
-	if state == "Z" || state == "X" {
+	if record.state == "Z" || record.state == "X" {
 		live, err := holdLiveTasks(ctx, s.proc, pid)
 		if err != nil || !live {
 			return "", err
 		}
 	}
-	return state, nil
+	return record.state, nil
+}
+
+// A prior service can start children during an exec. Preserve its live lineage,
+// and keep runtime-injected clients (parent zero) and their children alive.
+// Detached inspection children are reparented to the hold helper.
+func (s holdProcessSweep) inspectionTarget(ctx context.Context, pid int, record holdProcStat) (bool, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		if start, exists := s.prior[pid]; record.parent == 0 || exists && start == record.start {
+			return false, nil
+		}
+		if record.parent == os.Getpid() {
+			return true, nil
+		}
+		pid = record.parent
+		var err error
+		record, err = holdProcessStat(s.proc, pid)
+		if err != nil {
+			return false, err
+		}
+	}
 }
 
 func holdLiveTasks(ctx context.Context, proc *os.File, pid int) (bool, error) {
@@ -225,57 +297,67 @@ func holdTaskAlive(tasks *os.File, name string) (bool, error) {
 	if err != nil || tid <= 0 {
 		return false, errors.New("invalid process task")
 	}
-	state, _, err := holdProcessRecord(tasks, name+"/stat", tid)
+	record, err := holdProcessRecord(tasks, name+"/stat", tid)
 	if holdProcessGone(err) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	return state != "Z" && state != "X", nil
+	return record.state != "Z" && record.state != "X", nil
 }
 
 func holdProcessGone(err error) bool {
 	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH)
 }
 
-func holdProcessStat(proc *os.File, pid int) (string, int, error) {
+type holdProcStat struct {
+	state  string
+	parent int
+	start  uint64
+}
+
+func holdProcessStat(proc *os.File, pid int) (holdProcStat, error) {
 	return holdProcessRecord(proc, fmt.Sprintf("%d/stat", pid), pid)
 }
 
-func holdProcessRecord(proc *os.File, path string, pid int) (string, int, error) {
+func holdProcessRecord(proc *os.File, path string, pid int) (holdProcStat, error) {
 	fd, err := syscall.Openat(int(proc.Fd()), path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return "", 0, fmt.Errorf("open %s/%s (euid=%d): %w", proc.Name(), path, os.Geteuid(), err)
+		return holdProcStat{}, fmt.Errorf("open %s/%s (euid=%d): %w", proc.Name(), path, os.Geteuid(), err)
 	}
 	f := os.NewFile(uintptr(fd), proc.Name()+"/"+path)
 	defer f.Close()
 	var filesystem syscall.Statfs_t
 	if syscall.Fstatfs(fd, &filesystem) != nil || filesystem.Type != procFilesystem {
-		return "", 0, errors.New("invalid process filesystem")
+		return holdProcStat{}, errors.New("invalid process filesystem")
 	}
 	return readHoldProcessRecord(f, pid)
 }
 
-func readHoldProcessRecord(f io.Reader, pid int) (string, int, error) {
+func readHoldProcessRecord(f io.Reader, pid int) (holdProcStat, error) {
 	body, err := io.ReadAll(io.LimitReader(f, 4096))
 	if err != nil {
-		return "", 0, err
+		return holdProcStat{}, err
 	}
 	if !strings.HasPrefix(string(body), strconv.Itoa(pid)+" (") {
-		return "", 0, errors.New("invalid process stat")
+		return holdProcStat{}, errors.New("invalid process stat")
 	}
 	end := strings.LastIndexByte(string(body), ')')
 	if end < 0 {
-		return "", 0, errors.New("invalid process stat")
+		return holdProcStat{}, errors.New("invalid process stat")
 	}
 	fields := strings.Fields(string(body[end+1:]))
-	if len(fields) < 2 {
-		return "", 0, errors.New("invalid process stat")
+	if len(fields) < 20 {
+		return holdProcStat{}, errors.New("invalid process stat")
 	}
 	parent, err := strconv.Atoi(fields[1])
 	if err != nil || parent < 0 {
-		return "", 0, errors.New("invalid process parent")
+		return holdProcStat{}, errors.New("invalid process parent")
 	}
-	return fields[0], parent, nil
+	start, err := strconv.ParseUint(fields[19], 10, 64)
+	if err != nil {
+		return holdProcStat{}, errors.New("invalid process start time")
+	}
+	return holdProcStat{state: fields[0], parent: parent, start: start}, nil
 }

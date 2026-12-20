@@ -245,7 +245,7 @@ func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, hold
 	if frame.Type != "" {
 		return nil, frame, nil, r.Op == "release" && frame.Type == "closed" && frame.OperationID == r.OperationID
 	}
-	if o.gitInspectionActive() {
+	if r.Op == "exec" && o.gitInspectionActive() {
 		return nil, inspectionGitRefusal(r, gitInspectionBusy), nil, false
 	}
 	if r.Op == "rerun" {

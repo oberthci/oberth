@@ -16,12 +16,18 @@ func (o *holdOwner) quiesce(ctx context.Context) error {
 	return nil // In-process test runtimes do not own a container PID namespace.
 }
 
+func (o *holdOwner) quiesceAndRestore(ctx context.Context) error {
+	if err := o.quiesce(ctx); err != nil {
+		return err
+	}
+	return o.restoreStoppedInspections(ctx)
+}
+
 func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 	ctx, cancel := context.WithTimeout(ctx, min(o.remainingLocked(), 30*time.Second))
 	defer cancel()
-	if err := o.quiesce(ctx); err != nil {
-		e := publicerr.Classify(err)
-		return &holdFrame{Type: "refused", Refusal: "hold_processes_remain", Reason: e.Reason(), Detail: e.Detail, Remedy: e.Remedy()}
+	if err := o.quiesceAndRestore(ctx); err != nil {
+		return cleanupRefusal(err)
 	}
 	if refusal := o.checkInputs(ctx); refusal != nil {
 		return refusal
@@ -53,6 +59,14 @@ func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 		return sourceChangedRefusal(nil)
 	}
 	return nil
+}
+
+func cleanupRefusal(err error) *holdFrame {
+	e := publicerr.Classify(err)
+	if refusal := inspectionGitError(e.ID); refusal != nil {
+		return &holdFrame{Type: "refused", Refusal: e.ID, Reason: e.Reason(), Remedy: e.Remedy()}
+	}
+	return &holdFrame{Type: "refused", Refusal: "hold_processes_remain", Reason: e.Reason(), Detail: e.Detail, Remedy: e.Remedy()}
 }
 
 func (o *holdOwner) checkUnchangedRerun(ctx context.Context) *holdFrame {

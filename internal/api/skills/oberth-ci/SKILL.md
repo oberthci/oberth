@@ -61,6 +61,9 @@ a passed test alone is not delivery. object_sha accepted; commit_sha tested.
 
 ## Fix-resume
 Open in time with run_hold_claim; diagnose, patch, test there, then resume.
+Source holds allow one exec at a time; resume stops it; patch reads refuse during exec.
+Operators handle pods/exec refusals. Exec skips sibling waits.
+Bounded helper waits; native results decide. MCP Tasks: after_task.
 Pass your label as agent on run_hold_claim, run_hold_exec and run_resume.
 Files from earlier steps can be fixed here.
 Unrelated flake: resume once unpatched; report its issue.

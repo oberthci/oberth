@@ -296,3 +296,13 @@ func TestServedFixResumeLessons(t *testing.T) {
 		}
 	}
 }
+
+func TestServedInspectionCompletionGuidance(t *testing.T) {
+	f := setup(t, nil)
+	reference := readSkillText(t, f, strings.TrimSuffix(skillManifest(t, f).URI, "SKILL.md")+"references/fix-resume.md")
+	for _, phrase := range []string{"one exec at a time", "patch reads refuse during exec", "Git rollback also stops processes started by that exec and returns a refusal", "Capture/resume stop held-container processes (including exec)"} {
+		if !strings.Contains(reference, phrase) {
+			t.Fatal("inspection guidance missing", phrase)
+		}
+	}
+}
