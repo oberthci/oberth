@@ -68,7 +68,7 @@ func checkReviewReleaseRound(t *testing.T, round int) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			finals <- reviewExchange(path, []string{"sh", "-c", "echo $$ > \"$1\"; exec sleep 30", "sh", filepath.Join(marks, strconv.Itoa(i))})
+			finals <- reviewExchange(path, []string{"sh", "-c", "echo $$ > \"$1\"; exec sleep 120", "sh", filepath.Join(marks, strconv.Itoa(i))})
 		}(i)
 	}
 	reviewPause(time.Duration(round) * 5 * time.Millisecond)
