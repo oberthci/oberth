@@ -1003,3 +1003,4 @@ webui:uifinal-controls.mjs:control:Status facts remain G1 rows # #2641 status-fa
 webui:uifinal-controls.mjs:control:Status facts retain font stress # #2641 the new Status facts use one font; both font sets draw them in the two browser shards.
 webui:uifinal-controls.mjs:control:Status keeps the beside predicate live # #2641 ruleLayout checks label and value side by side; "a page is measured against every rule and the failure names the page" decides it.
 webui:uifinal-controls.mjs:control:header all and none states # #2641 the header button is a mark with a number, not a text; upstreams and upstreams-unit check none, some and all.
+webui:run-actions-controls.mjs:control:entry # #2641 not a control: the name scan read a step name inside a check that ran only with this list; that check is now the unit test "resume, release and rerun send the step name the page shows".

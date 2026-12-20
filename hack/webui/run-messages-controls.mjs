@@ -9,4 +9,4 @@ export const controls=[
  {test:'run-messages',name:'before-patch-detail',file:'run.js',from:'["passed before patch", "passed before patch; not predictive"].includes(reason)',to:'false',failure:list},
  {test:'run-messages',name:'duplicate-assistance',file:'run.js',from:'(run.assist_count > 0 && reason === "assisted; not evidence")',to:'false',failure:list},
 ];
-if(runsDirectly(import.meta.url))await runUnitControls('run-messages',controls);
+if(runsDirectly(import.meta.url))await runUnitControls(controls);
