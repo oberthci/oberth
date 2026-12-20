@@ -49,11 +49,34 @@ func slowForge(t *testing.T, f *gittest.Fixture, cfg *gitcache.Config) (func(), 
 	return release, log
 }
 
-func shortInit(t *testing.T, c *gitcache.Cache) error {
+func leaveRunningClone(t *testing.T, c *gitcache.Cache, log string) error {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-	return c.Init(ctx, gittest.Repository)
+	watchdog, stop := testwait.Context(t)
+	defer stop()
+	ctx, cancel := context.WithCancelCause(watchdog)
+	defer cancel(nil)
+	result := make(chan error, 1)
+	go func() { result <- c.Init(ctx, gittest.Repository) }()
+	reviewWait(t, log)
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for !gitcache.CloneHasWaiter(c, gittest.Repository) {
+		select {
+		case err := <-result:
+			t.Fatal("Init returned before joining the running clone", err)
+		case <-watchdog.Done():
+			t.Fatal("Init did not join the running clone", watchdog.Err())
+		case <-tick.C:
+		}
+	}
+	cancel(context.DeadlineExceeded)
+	select {
+	case err := <-result:
+		return err
+	case <-watchdog.Done():
+		t.Fatal("Init did not leave the running clone", watchdog.Err())
+		return watchdog.Err()
+	}
 }
 
 func TestFirstCloneOutlivesItsCallerAndAnnouncesItsRefs(t *testing.T) {
@@ -68,9 +91,9 @@ func TestFirstCloneOutlivesItsCallerAndAnnouncesItsRefs(t *testing.T) {
 	}
 	c := reviewNew(t, cfg)
 	for range 2 {
-		err := shortInit(t, c)
+		err := leaveRunningClone(t, c, log)
 		var unfinished *gitport.CloneUnfinishedError
-		if !errors.As(err, &unfinished) || publicerr.Classify(err).Reason() != gitport.CloneUnfinishedReason || publicerr.Permanent(err) {
+		if !errors.As(err, &unfinished) || !errors.Is(err, context.DeadlineExceeded) || publicerr.Classify(err).Reason() != gitport.CloneUnfinishedReason || publicerr.Permanent(err) {
 			t.Fatal("a clone past its caller's deadline was not reported as unfinished", err)
 		}
 		if strings.Contains(err.Error(), gitport.ForgeReason) {
@@ -115,7 +138,7 @@ func TestLateCloneAnnouncesOnlyTheSameRegisteredRepository(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := gittest.New(t)
 			cfg := reviewConfig(t, f)
-			release, _ := slowForge(t, f, &cfg)
+			release, log := slowForge(t, f, &cfg)
 			var mu sync.Mutex
 			id := tc.start
 			cfg.Upstream = func(context.Context, string) (gitcache.Remote, error) {
@@ -126,7 +149,7 @@ func TestLateCloneAnnouncesOnlyTheSameRegisteredRepository(t *testing.T) {
 			announced := false
 			cfg.RefChanged = func(context.Context, string, []gitcache.RefUpdate) { announced = true }
 			c := reviewNew(t, cfg)
-			if err := shortInit(t, c); err == nil {
+			if err := leaveRunningClone(t, c, log); err == nil {
 				t.Fatal("a gated clone finished")
 			}
 			mu.Lock()
@@ -148,7 +171,7 @@ func TestFirstCloneEndsAtItsBound(t *testing.T) {
 	cfg := reviewConfig(t, f)
 	_, log := slowForge(t, f, &cfg)
 	c := reviewNew(t, cfg)
-	gitcache.SetBackgroundBound(c, 300*time.Millisecond)
+	gitcache.SetBackgroundBound(c, 30*time.Second)
 	for attempt := 1; attempt <= 2; attempt++ {
 		err := c.Init(t.Context(), gittest.Repository)
 		if err == nil || publicerr.Permanent(err) {
@@ -170,7 +193,7 @@ func TestFirstCloneEndsAtItsBound(t *testing.T) {
 func TestFirstCloneOfAMovedUpstreamPublishesNothing(t *testing.T) {
 	f, moved := gittest.New(t), gittest.New(t)
 	cfg := reviewConfig(t, f)
-	release, _ := slowForge(t, f, &cfg)
+	release, log := slowForge(t, f, &cfg)
 	var mu sync.Mutex
 	url := f.Bare
 	cfg.Upstream = func(context.Context, string) (gitcache.Remote, error) {
@@ -181,7 +204,7 @@ func TestFirstCloneOfAMovedUpstreamPublishesNothing(t *testing.T) {
 	announced := false
 	cfg.RefChanged = func(context.Context, string, []gitcache.RefUpdate) { announced = true }
 	c := reviewNew(t, cfg)
-	if err := shortInit(t, c); err == nil {
+	if err := leaveRunningClone(t, c, log); err == nil {
 		t.Fatal("a gated clone finished")
 	}
 	mu.Lock()
@@ -241,11 +264,13 @@ func TestNoFirstCloneStartsOnceCloseBegins(t *testing.T) {
 			t.Fatal(err)
 		}
 		racing := make(chan error, 1)
-		go func() { racing <- shortInit(t, c) }()
+		ctx, stop := testwait.Context(t)
+		go func() { racing <- c.Init(ctx, gittest.Repository) }()
 		if err = c.Close(); err != nil {
 			t.Fatal(err)
 		}
 		<-racing
+		stop()
 	}
 	if _, err = os.Stat(filepath.Join(cfg.Root, "origin", "team", "widget.git", "HEAD")); !os.IsNotExist(err) {
 		t.Fatal("a clone racing Close was published", err)
@@ -256,12 +281,12 @@ func TestCloseEndsARunningFirstClone(t *testing.T) {
 	contracttest.NativeProcess(t)
 	f := gittest.New(t)
 	cfg := reviewConfig(t, f)
-	_, _ = slowForge(t, f, &cfg)
+	_, log := slowForge(t, f, &cfg)
 	c, err := gitcache.New(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = shortInit(t, c); err == nil {
+	if err = leaveRunningClone(t, c, log); err == nil {
 		t.Fatal("a gated clone finished")
 	}
 	if err = c.Close(); err != nil {

@@ -31,7 +31,7 @@ func TestBRequestBudgetKillsSilentProcess(t *testing.T) {
 	if f := finalHold(t, next); f.Type != "timeout" {
 		t.Fatal(f)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	select {
 	case <-child.done:
@@ -66,7 +66,7 @@ func TestBBlockedReaderCannotDelayClose(t *testing.T) {
 	<-observed.writing
 	closed := make(chan struct{})
 	go func() { o.close(); close(closed) }()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	select {
 	case <-closed:

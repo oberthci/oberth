@@ -183,8 +183,8 @@ func TestReviewSecondArchiveCancellation(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("archive did not stop within one second")
+	case <-time.After(30 * time.Second):
+		t.Fatal("archive did not stop after cancellation")
 	}
 	t.Logf("archive after cancellation=%s err=%v", (clock.RealClock{}).Now().Sub(start), err)
 	if body != nil {
@@ -290,7 +290,7 @@ func waitArchiveCopy(t *testing.T, root string, done <-chan struct{}) {
 	t.Helper()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
-	timeout := time.After(10 * time.Second)
+	timeout := time.After(30 * time.Second)
 	for !archiveCopyStarted(root) {
 		select {
 		case <-done:

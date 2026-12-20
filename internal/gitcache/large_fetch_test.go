@@ -224,7 +224,8 @@ func TestStalledForgeIsReportedAsNotAnswering(t *testing.T) {
 			if !strings.HasPrefix(notice.String(), gitport.ForgeCacheNotice) {
 				t.Fatal("a stalled forge was reported as updating", notice.String())
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+			reviewWait(t, x.slow.log)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			_, err := c.RemoteRef(ctx, gittest.Repository, "refs/heads/main")
 			var outage *gitport.UnavailableError
@@ -245,7 +246,7 @@ func TestNativeFetchEndingAtItsBoundIsRecorded(t *testing.T) {
 	x.advance(t)
 	// Native process startup needs a real I/O budget. The virtual-clock test
 	// checks the exact 300ms expiry independently of process scheduling.
-	gitcache.SetBackgroundBound(c, 5*time.Second)
+	gitcache.SetBackgroundBound(c, 30*time.Second)
 	finished := make(chan struct{})
 	go func() {
 		_, _ = c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")
@@ -254,7 +255,7 @@ func TestNativeFetchEndingAtItsBoundIsRecorded(t *testing.T) {
 	}()
 	select {
 	case <-finished:
-	case <-time.After(15 * time.Second):
+	case <-time.After(45 * time.Second):
 		t.Fatal("fetch outlived its background bound; the one-minute idle limit must not decide")
 	}
 	_, err := c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")

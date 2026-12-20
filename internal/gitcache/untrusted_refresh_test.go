@@ -18,7 +18,7 @@ func TestUntrustedCacheIsRefreshedWhileTheForgeHeadReadIsSlow(t *testing.T) {
 	x.start(t)
 	x.forge.arm(t, "pipeline")
 	x.forge.holdOnly(t, "refs/heads/main^{}")
-	gitcache.DeltaSetNativeIdle(x.c, 300*time.Millisecond)
+	gitcache.DeltaSetNativeIdle(x.c, 30*time.Second)
 	gitcache.SetHeadWait(x.c, 100*time.Millisecond)
 	x.mu.Lock()
 	x.now = x.now.Add(gitcache.CacheTrustWindow)

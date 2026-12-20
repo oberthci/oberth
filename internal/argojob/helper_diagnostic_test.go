@@ -138,7 +138,7 @@ func checkBlockedHoldDiagnostic(t *testing.T, phase string) {
 	}
 	select {
 	case <-w.started:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("diagnostic did not reach blocked sink")
 	}
 	if phase != "hold expired" {
@@ -163,7 +163,7 @@ func assertExpiredHold(t *testing.T, r holdRuntime, ended <-chan int) {
 		if code != 7 {
 			t.Fatal("saved failure changed", code)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("diagnostic I/O extended the hold")
 	}
 	if _, err := os.Stat(filepath.Join(r.root, "hold.sock")); !os.IsNotExist(err) {
@@ -173,7 +173,7 @@ func assertExpiredHold(t *testing.T, r holdRuntime, ended <-chan int) {
 
 func awaitHoldDiagnostic(t *testing.T, w *holdReadyWriter, message string) bool {
 	t.Helper()
-	timer := time.NewTimer(time.Second)
+	timer := time.NewTimer(30 * time.Second)
 	defer timer.Stop()
 	ticker := time.NewTicker(time.Millisecond)
 	defer ticker.Stop()

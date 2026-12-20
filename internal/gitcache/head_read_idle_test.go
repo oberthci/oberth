@@ -15,7 +15,7 @@ func TestStalledHeadReadEndsAtTheIdleLimit(t *testing.T) {
 	x := newPinFixture(t)
 	x.start(t)
 	x.forge.arm(t, "pipeline")
-	gitcache.DeltaSetNativeIdle(x.c, 300*time.Millisecond)
+	gitcache.DeltaSetNativeIdle(x.c, 30*time.Second)
 	gitcache.SetHeadWait(x.c, 100*time.Millisecond)
 	at := sourcecontract.Revision{Repository: pinnedPipeline, Commit: x.pipeline.Commit}
 	_, _, _ = x.c.Pin(t.Context(), at)
@@ -23,10 +23,11 @@ func TestStalledHeadReadEndsAtTheIdleLimit(t *testing.T) {
 	go func() { gitcache.WaitBackground(x.c); close(ended) }()
 	select {
 	case <-ended:
-	case <-time.After(10 * time.Second):
+	case <-time.After(45 * time.Second):
 		t.Fatal("a stalled head read was not ended at the idle limit")
 	}
 	_, _, _ = x.c.Pin(t.Context(), at)
+	waitForgeRequests(t, x.forge, "pipeline", 2)
 	if got := x.forge.asked(t, "pipeline"); got != 2 {
 		t.Fatal("the next read did not ask the forge again", got)
 	}

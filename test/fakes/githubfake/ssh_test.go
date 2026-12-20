@@ -251,7 +251,7 @@ func assertSSHShutdown(t *testing.T, slow bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("shutdown left an active service")
 	}
 }

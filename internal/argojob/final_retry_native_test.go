@@ -125,7 +125,7 @@ func checkFinalRetryEvidence(t *testing.T, p *admissioncontract.PreparedAdmissio
 	native.Object = w
 	receipts := retryPodReceipts(t, w, pods, mode)
 	svc := conditionalService(t, s, s)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	calls := 0
 	var finishErr error

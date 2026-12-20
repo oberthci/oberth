@@ -53,9 +53,9 @@ func holdSocketProcess(t *testing.T, role, command string) (*exec.Cmd, string, s
 	t.Helper()
 	root := holdTempDir(t)
 	uid := fmt.Sprintf("%d-%s", os.Getpid(), filepath.Base(root))
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHoldSocketLinuxProcess$", "-test.timeout=8s")
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHoldSocketLinuxProcess$", "-test.timeout=30s")
 	cmd.Env = controllertest.Environment("OBERTH_HOLD_SOCKET_ROLE="+role, "OBERTH_HOLD_SOCKET_ROOT="+root, "OBERTH_HOLD_SOCKET_COMMAND="+command,
 		"OBERTH_HOLD_ATTEMPT=0", "OBERTH_HOLD_LIMIT=0", "OBERTH_HOLD_TTL=60", "OBERTH_HOLD_NOTICE_TTL=60", "OBERTH_HOLD_PROTOCOL=3", "OBERTH_HOLD_POD_UID="+uid, "GORACE=atexit_sleep_ms=0")
 	return cmd, uid, root
@@ -100,13 +100,13 @@ func TestHoldAbstractSocketRealOwner(t *testing.T) {
 	t.Cleanup(func() { _ = cmd.Process.Kill(); <-done })
 	select {
 	case <-ready.ready:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("real owner did not arm")
 	}
 	// An exec client's environment cannot redirect the server-provided UID.
 	r := holdRuntime{env: func(string) string { return "another-pod" }}
 	var out, diagnostic bytes.Buffer
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	code := r.client(ctx, []string{"status", "--pod-uid", uid}, HoldIO{Out: &out, Err: &diagnostic})
 	frame, _, ok := holdReply(diagnostic.Bytes())

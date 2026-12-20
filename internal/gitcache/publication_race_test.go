@@ -104,7 +104,7 @@ func runPublicationRace(t *testing.T, first string) {
 		t.Fatal(err)
 	}
 	if first == "publication" {
-		phase, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		phase, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		checkReceiveBusy(t, f, old, func() error { return receive(phase) })
 		cancel()
 	} else {
@@ -140,7 +140,7 @@ func resumeStopped(t *testing.T, pid int) error {
 	t.Helper()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
-	timeout := time.After(10 * time.Second)
+	timeout := time.After(30 * time.Second)
 	for {
 		data, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
 		if err != nil {

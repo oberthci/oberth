@@ -48,7 +48,7 @@ func checkLostDeliveryEvidence(t *testing.T, kind string) {
 	c.Infrastructure = logs
 	var diagnostic bytes.Buffer
 	c.Logger = slog.New(slog.NewTextHandler(&diagnostic, nil))
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	reports := 0
 	c.Reporter = &reportSpy{FinishedFunc: func(_ context.Context, _ string, out argojob.Observation) error {

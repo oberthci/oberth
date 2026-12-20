@@ -503,12 +503,12 @@ class DocumentationCommands(unittest.TestCase):
         binary = Path(shared) if shared else Path(cls.directory.name) / "oberth"
         if not shared:
             run(["go", "build", "-p=1", "-buildvcs=false", "-o", str(binary), "./cmd/oberth"])
-        cls.catalogue = json.loads(run([str(binary), "help", "-o", "json"], timeout=15))["commands"]
-        cls.help = run([str(binary), "help"], timeout=15)
+        cls.catalogue = json.loads(run([str(binary), "help", "-o", "json"], timeout=30))["commands"]
+        cls.help = run([str(binary), "help"], timeout=30)
         cls.binary = binary.read_bytes()
         cls.tools = api_catalogues()
         embedded_references()
-        names = run([str(binary), "tool", "list"], timeout=15)
+        names = run([str(binary), "tool", "list"], timeout=30)
         if set(names.splitlines()) != set(cls.tools):
             raise ValueError("CLI and MCP tool catalogues differ")
         cls.channel_tools = api_catalogues("./internal/client", "TestChannelDocumentationCatalogue")

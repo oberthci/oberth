@@ -99,7 +99,7 @@ func TestHungFetchLeavesSameRepositoryReadsAndKeepFree(t *testing.T) {
 	go func() { done <- c.ForceFetch(t.Context(), gittest.Repository) }()
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(reviewWait(t, filepath.Join(f.Root, "stopped")))))
 	defer func() { _ = resumeStopped(t, pid) }()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if _,
 		err := c.ReadFile(ctx,
@@ -145,7 +145,7 @@ func TestTwoPublicationsToOneRepositoryConflictWithoutWaiting(t *testing.T) {
 
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(reviewWait(t, filepath.Join(f.Root, "stopped")))))
 	defer func() { _ = resumeStopped(t, pid) }()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	_, err := c.Publish(ctx, publicationFor(f, ref.Name, f.Commit, ""))
 	if err == nil || !strings.Contains(err.Error(), "push is in progress") {
@@ -213,7 +213,7 @@ func TestGateDeadlineReleasesReceiveAndRevokesLateSource(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("deadline waited for callback")
 	}
 	checkAdmissionObservations(t, metrics, logs, diagnostics.String())

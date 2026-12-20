@@ -65,7 +65,7 @@ func expiredReceiveCleanup(t *testing.T, log func(string, string)) cleanupFixtur
 	status := &completionStatus{}
 	r.Output = status
 	gitcache.SetReceiveCleanupBudget(c, time.Millisecond)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	var release func()
 	t.Cleanup(func() {

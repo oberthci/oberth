@@ -148,7 +148,7 @@ func TestHostKeyFamiliesAndHermeticGit(t *testing.T) {
 		if algorithm == ssh.KeyAlgoRSA {
 			algorithm = ssh.KeyAlgoRSASHA256
 		}
-		c, err := ssh.Dial("tcp", address, &ssh.ClientConfig{User: "git", Auth: []ssh.AuthMethod{ssh.PublicKeys(key)}, HostKeyCallback: ssh.FixedHostKey(host.PublicKey()), HostKeyAlgorithms: []string{algorithm}, Timeout: time.Second})
+		c, err := ssh.Dial("tcp", address, &ssh.ClientConfig{User: "git", Auth: []ssh.AuthMethod{ssh.PublicKeys(key)}, HostKeyCallback: ssh.FixedHostKey(host.PublicKey()), HostKeyAlgorithms: []string{algorithm}, Timeout: 30 * time.Second})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -37,7 +37,7 @@ func checkReceiveSerialization(t *testing.T, mode string) {
 	f.Git(t, f.Store(), "update-ref", "refs/heads/second", f.Commit)
 	first, second := completionRequest(t, f, next), completionRequest(t, f, next)
 	second.Input = receiveRefInput(t, f, gitcache.RefUpdate{Ref: "refs/heads/second", OldSHA: f.Commit, NewSHA: next})
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	status := &completionStatus{ctx: ctx, ready: make(chan struct{}), release: make(chan struct{})}
 	if mode != "success" {

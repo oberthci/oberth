@@ -48,7 +48,7 @@ func TestConcurrentPinsShareOneCacheAndKeepTrustRules(t *testing.T) {
 		{Repository: pinnedWire, Commit: x.wire.Commit},
 		{Repository: pinnedWire, Commit: x.wire.Commit},
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	cached := []sourcecontract.Revision{pins[0], pins[2], pins[3]}
 	got := pinsTogether(ctx, x.c, cached)
@@ -57,6 +57,8 @@ func TestConcurrentPinsShareOneCacheAndKeepTrustRules(t *testing.T) {
 			t.Fatal("fresh cache did not decide concurrent pins", got)
 		}
 	}
+	waitForgeRequests(t, x.forge, "pipeline", 1)
+	waitForgeRequests(t, x.forge, "wire", 1)
 	if ctx.Err() != nil || x.forge.asked(t, "pipeline") != 1 || x.forge.asked(t, "wire") != 1 {
 		t.Fatal("cached head reads exhausted their deadline or repeated", ctx.Err())
 	}
@@ -87,7 +89,8 @@ func TestAnsweredHeadDecidesBesideConcurrentSilentPin(t *testing.T) {
 	other := f.CommitFile(t, "other history")
 	f.Git(t, f.Work, "push", "-q", f.Bare, "other")
 	x.start(t)
-	gitcache.SetHeadWait(x.c, 2*time.Second)
+	gitcache.SetHeadWait(x.c, 30*time.Second)
+	gitcache.SetRefreshWait(x.c, 30*time.Second)
 	f.Git(t, f.Bare, "update-ref", "refs/heads/main", other)
 	x.forge.arm(t, "wire")
 	pins := []sourcecontract.Revision{

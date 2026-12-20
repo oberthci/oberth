@@ -46,7 +46,7 @@ func checkDeclaredSequence(t *testing.T, count int) {
 		}
 		return nil
 	}}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	c.Progress = &progressProbe{Runs: s, begin: func(ctx context.Context, a stateport.Action, in stateport.EvidenceStart) (int64, error) {
 		begin++

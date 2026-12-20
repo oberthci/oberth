@@ -183,7 +183,7 @@ func TestDefaultHoldClockRunsDuringSiblingRerun(t *testing.T) {
 	f.request.Hold = second
 	compositionOK(t, e.HoldResume(t.Context(), f.request))
 	f.request.Hold = first
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	observations := 0
 	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {

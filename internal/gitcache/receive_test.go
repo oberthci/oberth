@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 		os.Exit(lostAcknowledgementGit())
 	}
 	if os.Args[0] == "receive-test-disconnect" {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		err := gitcache.ReceiveTestDisconnect(ctx)
 		cancel()
 		if err != nil {

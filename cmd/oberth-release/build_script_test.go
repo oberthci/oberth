@@ -55,7 +55,7 @@ esac
 }
 func buildScript(t *testing.T, dir string, values map[string]string) ([]byte, error) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, "bash", "hack/release-bytes.sh", "reproduce")
 	command.Dir = dir

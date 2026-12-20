@@ -16,48 +16,45 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
 func TestGateHonorsEarlierCallerAdmissionDeadline(t *testing.T) {
-	c, session, quarantine := gateFixture(t)
-	c.config.AdmissionTimeout = 200 * time.Millisecond
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-	expected, _ := ctx.Deadline()
-	var calls atomic.Int32
-	exited := make(chan struct{})
-	c.config.PreReceive = func(admission context.Context, _ ReceiveEvent, _ *ReceiveSource) error {
-		deadline, ok := admission.Deadline()
-		if !ok || !deadline.Equal(expected) {
-			t.Error("earlier caller deadline was extended")
+	synctest.Test(t, func(t *testing.T) {
+		c := &Cache{config: Config{AdmissionTimeout: 200 * time.Millisecond}}
+		event := ReceiveEvent{ID: "fixture", Repository: "origin/team/widget"}
+		source := &ReceiveSource{event: event}
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		expected, _ := ctx.Deadline()
+		var calls atomic.Int32
+		exited := make(chan struct{})
+		c.config.PreReceive = func(admission context.Context, _ ReceiveEvent, _ *ReceiveSource) error {
+			deadline, ok := admission.Deadline()
+			if !ok || !deadline.Equal(expected) {
+				t.Error("earlier caller deadline was extended")
+			}
+			calls.Add(1)
+			defer close(exited)
+			<-admission.Done()
+			return context.Cause(admission)
 		}
-		calls.Add(1)
-		defer close(exited)
-		<-admission.Done()
-		return context.Cause(admission)
-	}
-	gate, err := c.startGate(ctx, session)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer gate.close()
-	t.Setenv("OBERTH_RECEIVE_GATE", gate.address)
-	t.Setenv("GIT_OBJECT_DIRECTORY", quarantine)
-	err = callGate(ctx)
-	var refusal *gateError
-	if !errors.As(err, &refusal) || refusal.code != "unavailable" {
-		t.Fatal("earlier deadline was accepted", err)
-	}
-	err = gate.close()
-	select {
-	case <-exited:
-	case <-time.After(time.Second):
-		t.Fatal("cooperative admission did not exit")
-	}
-	if !errors.Is(err, context.DeadlineExceeded) || calls.Load() != 1 {
-		t.Fatal("earlier deadline lost", err, calls.Load())
-	}
+		err := c.checkAdmission(ctx, gateSession{}, event, source)
+		var refusal *gateError
+		if !errors.As(err, &refusal) || refusal.code != "unavailable" {
+			t.Fatal("earlier deadline was accepted", err)
+		}
+		synctest.Wait()
+		select {
+		case <-exited:
+		default:
+			t.Fatal("cooperative admission did not exit")
+		}
+		if !errors.Is(err, context.DeadlineExceeded) || calls.Load() != 1 {
+			t.Fatal("earlier deadline lost", err, calls.Load())
+		}
+	})
 }
 
 func gateFixture(t *testing.T) (*Cache, gateSession, string) {

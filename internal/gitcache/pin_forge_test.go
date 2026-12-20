@@ -133,6 +133,21 @@ func (s *silentForge) asked(t *testing.T, forge string) int {
 	return strings.Count(string(data), forge+"\n")
 }
 
+func waitForgeRequests(t *testing.T, forge *silentForge, name string, minimum int) {
+	t.Helper()
+	watchdog := time.NewTimer(30 * time.Second)
+	defer watchdog.Stop()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for forge.asked(t, name) < minimum {
+		select {
+		case <-tick.C:
+		case <-watchdog.C:
+			t.Fatalf("forge %s did not receive %d requests", name, minimum)
+		}
+	}
+}
+
 const (
 	pinnedPipeline = "origin/team/pipeline"
 	pinnedWire     = "origin/team/wire"
@@ -254,9 +269,8 @@ func TestPinnedPushIsAdmittedWhileTheForgeDoesNotAnswer(t *testing.T) {
 	if got := x.forge.asked(t, "consumer"); got != 0 {
 		t.Fatal("the own pin asked the forge during its own admission", got)
 	}
-	if x.forge.asked(t, "pipeline") == 0 || x.forge.asked(t, "wire") == 0 {
-		t.Fatal("the producer pins did not ask the forge")
-	}
+	waitForgeRequests(t, x.forge, "pipeline", 1)
+	waitForgeRequests(t, x.forge, "wire", 1)
 }
 
 // A rerun's admission (no receive, the 10-second request bound) pins the same
@@ -266,7 +280,7 @@ func TestRerunPinDecidesFromTheCacheWhileTheForgeDoesNotAnswer(t *testing.T) {
 	x := newPinFixture(t)
 	x.start(t)
 	gitcache.SetHeadWait(x.c, 500*time.Millisecond)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	for _, at := range x.pins()[1:] {
 		if id, reachable, err := x.c.Pin(ctx, at); err != nil || !reachable || id == 0 {

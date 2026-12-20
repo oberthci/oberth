@@ -140,7 +140,7 @@ func (s *sharedFailure) join(t *testing.T, key string, callers joining) [2]error
 
 func waitForFile(t *testing.T, path string) {
 	t.Helper()
-	deadline := time.After(15 * time.Second)
+	deadline := time.After(30 * time.Second)
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
 	for {

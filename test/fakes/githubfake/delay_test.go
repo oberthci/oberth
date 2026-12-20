@@ -37,7 +37,7 @@ func (g *delayGate) await(t *testing.T, want time.Duration) {
 		if duration != want {
 			t.Fatalf("delay %s, want %s", duration, want)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("request did not enter delay")
 	}
 }

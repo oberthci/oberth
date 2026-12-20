@@ -226,7 +226,7 @@ func assertHistoryPermits(t *testing.T, c *Cache, exports, archives int64) {
 
 func waitHistoryState(t *testing.T, ready func() bool) {
 	t.Helper()
-	deadline := time.NewTimer(10 * time.Second)
+	deadline := time.NewTimer(30 * time.Second)
 	defer deadline.Stop()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()

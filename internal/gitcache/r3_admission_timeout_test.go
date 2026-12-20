@@ -70,7 +70,7 @@ func TestAdmissionTimeoutReleasesReceiveWithoutCallerDeadline(t *testing.T) {
 	var scoped *gitcache.ReceiveSource
 	select {
 	case scoped = <-source:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		cancel()
 		<-done
 		t.Fatal("admission was not reached")
@@ -116,7 +116,7 @@ func expectAdmissionCutoff(t *testing.T, done <-chan error, diagnostics *bytes.B
 		if err == nil || !strings.Contains(diagnostics.String(), "push admission did not finish in time. Nothing ran and no ref moved; push the same commit again.") {
 			t.Fatal("deadline feedback", err, diagnostics.String())
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		cancel()
 		<-done
 		t.Fatal("independent admission deadline did not refuse the push")

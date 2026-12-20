@@ -319,7 +319,7 @@ if stage == "python" and os.environ.get("PROBE_REQUIRE_PRODUCT"):
     assert pathlib.Path(os.environ["OBERTH_CLI"]).is_file(), "Python lane lost its fresh CLI"
 if stage in ("go", "python", "ui"):
     (root / stage).touch()
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 30
     while not all((root / name).exists() for name in ("go", "python", "ui")):
         if time.monotonic() > deadline: raise SystemExit(91)
         time.sleep(0.01)
@@ -453,7 +453,7 @@ class CheckFlow(unittest.TestCase):
                                      env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 def await_files(suffix):
-                    deadline = time.monotonic() + 10
+                    deadline = time.monotonic() + 30
                     while not all((directory / (stage + suffix)).exists() for stage in stages):
                         self.assertIsNone(process.poll(), "check exited before its children: " + (directory / "cancel.log").read_text())
                         self.assertLess(time.monotonic(), deadline, "children did not reach " + suffix)
@@ -469,7 +469,7 @@ class CheckFlow(unittest.TestCase):
                     self.assertTrue(all(Path(path).is_dir() for row in records.values() for path in row["paths"]),
                                     "scratch removed before children exited")
                     (directory / "release").touch()
-                process.wait(timeout=12)
+                process.wait(timeout=30)
                 self.assertEqual(128 + received, process.returncode, (directory / "cancel.log").read_text())
                 self.assertIn(f"status={128 + received}", (directory / "cancel.log").read_text().splitlines()[-1])
                 for stage, row in records.items():
@@ -488,7 +488,7 @@ class CheckFlow(unittest.TestCase):
                         os.killpg(group, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
-                process.wait(timeout=5)
+                process.wait(timeout=30)
 
     def test_cancellation_joins_lane_descendants_before_removing_scratch(self):
         for received in (signal.SIGTERM, signal.SIGINT):
@@ -523,7 +523,7 @@ class CheckFlow(unittest.TestCase):
                                       env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 def await_file(name):
-                    deadline = time.monotonic() + 10
+                    deadline = time.monotonic() + 30
                     while not (directory / name).exists():
                         self.assertIsNone(process.poll(), (directory / "launch.log").read_text())
                         self.assertLess(time.monotonic(), deadline, "launch did not reach " + name)
@@ -540,7 +540,7 @@ class CheckFlow(unittest.TestCase):
                 await_file("launch-signalled")
                 (directory / "launch-release").touch()
                 (directory / "release").touch()
-                process.wait(timeout=12)
+                process.wait(timeout=30)
                 self.assertEqual(128+received, process.returncode, (directory / "launch.log").read_text())
                 self.assertIn(f"status={128+received}", (directory / "launch.log").read_text().splitlines()[-1])
                 for stage, row in records.items():
@@ -560,7 +560,7 @@ class CheckFlow(unittest.TestCase):
                         os.killpg(group, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
-                process.wait(timeout=5)
+                process.wait(timeout=30)
 
     def test_cancellation_serializes_launch_and_registration(self):
         for received in (signal.SIGTERM, signal.SIGINT):

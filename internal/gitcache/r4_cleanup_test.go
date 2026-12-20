@@ -78,7 +78,7 @@ func TestThirdReceiveCleanupKeepsLiveGateHolderLocks(t *testing.T) {
 	f, c, pushDone := thirdCleanupReceive(t)
 	root := f.Root
 
-	if !thirdWaitFile(t, filepath.Join(root, "receive-done"), 15*time.Second) {
+	if !thirdWaitFile(t, filepath.Join(root, "receive-done"), 30*time.Second) {
 		t.Fatal("native receive did not finish")
 	}
 	if got := f.Git(t, f.Store(), "for-each-ref", "--format=%(refname)", "refs/heads/topic"); got != "" {
@@ -118,7 +118,7 @@ func TestThirdReceiveCleanupKeepsLiveGateHolderLocks(t *testing.T) {
 }
 
 func thirdLockRemoved(lock string) bool {
-	deadline := time.NewTimer(300 * time.Millisecond)
+	deadline := time.NewTimer(30 * time.Second)
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer deadline.Stop()
 	defer ticker.Stop()

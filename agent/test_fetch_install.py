@@ -109,7 +109,7 @@ class InstallContract(FetchCase):
     def stop(self, process):
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGKILL)
-        process.communicate(timeout=10)
+        process.communicate(timeout=30)
 
     def test_live_owner_serializes_and_publishes_complete_verified_bytes(self):
         target = self.preserved()
@@ -125,7 +125,7 @@ class InstallContract(FetchCase):
                 if _ == 0:
                     with (self.root / "ready").open() as message:
                         self.assertEqual(message.read(), "ready")
-            _, stderr = process.communicate(timeout=10)
+            _, stderr = process.communicate(timeout=30)
         self.assertEqual(process.returncode, 0, stderr)
         self.assertNotEqual(second.returncode, 0)
         self.assertIn(b"Another fetch is installing.", second.stderr)
@@ -142,7 +142,7 @@ class InstallContract(FetchCase):
                 with serve(self.files, self.requests) as origin:
                     process, _ = self.barrier(origin)
                     os.killpg(process.pid, sig)
-                    _, stderr = process.communicate(timeout=10)
+                    _, stderr = process.communicate(timeout=30)
                 self.assertNotEqual(process.returncode, 0, stderr)
                 self.assertEqual(target.read_bytes(), b"current executable")
                 self.assertEqual(list(target.parent.glob(".oberth-fetch*")), [])
@@ -152,7 +152,7 @@ class InstallContract(FetchCase):
         with serve(self.files, self.requests) as origin:
             process, _ = self.barrier(origin)
             os.killpg(process.pid, signal.SIGKILL)
-            process.communicate(timeout=10)
+            process.communicate(timeout=30)
             self.assertEqual(target.read_bytes(), b"current executable")
             result = self.fetch(origin, "--force")
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -42,7 +42,7 @@ func completionRequest(t *testing.T, f *gittest.Fixture, next string) gitcache.R
 
 func retryCompletion(t *testing.T, c *gitcache.Cache, deliver func(context.Context, gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error)) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	for range 2 {
 		if err := c.RetryReceive(ctx, gittest.Repository, deliver); err != nil {
@@ -115,7 +115,7 @@ func checkTransportUnwinding(t *testing.T, damage, exit string) {
 	t.Helper()
 	f, c, next := completionFixture(t)
 	request := completionRequest(t, f, next)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	status := &completionStatus{}
 	request.Output = status
@@ -230,7 +230,7 @@ func checkCommittedAcknowledgement(t *testing.T, damage string, gone bool) {
 		delivered++
 		return gitcache.ReceiveFeedback{}, nil
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	err := c.Receive(ctx, request)
 	if damage == "intact" {

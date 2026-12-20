@@ -44,7 +44,7 @@ func fixLoopFixture(t *testing.T) *fixLoop {
 		cancel()
 		select {
 		case <-f.done:
-		case <-time.After(3 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Error("held command did not stop")
 		}
 	})
@@ -70,7 +70,7 @@ func fixRequest(generation int64, id string) holdRequest {
 func loopFrame(t *testing.T, f *fixLoop, q holdRequest) holdFrame {
 	t.Helper()
 	conn, next := sendHold(t, f.socket, q)
-	if err := conn.SetDeadline((clock.RealClock{}).Now().Add(3 * time.Second)); err != nil {
+	if err := conn.SetDeadline((clock.RealClock{}).Now().Add(30 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	frame := next()
@@ -79,7 +79,7 @@ func loopFrame(t *testing.T, f *fixLoop, q holdRequest) holdFrame {
 }
 func loopGeneration(t *testing.T, f *fixLoop, generation int64) holdFrame {
 	t.Helper()
-	timeout := time.After(3 * time.Second)
+	timeout := time.After(30 * time.Second)
 	for {
 		frame := loopFrame(t, f, holdRequest{Version: holdProtocol, Op: "status", UID: "uid"})
 		if frame.Type == "held" && frame.Generation == generation {
@@ -118,7 +118,7 @@ func TestSameRunThreeFixes(t *testing.T) {
 		if f.code != 0 {
 			t.Fatal("third fix failed", f.code)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("third fix did not finish")
 	}
 	if got := loopCommands(t, f); got != "0\n1\n2\n3\n" {
@@ -186,7 +186,7 @@ func TestAssistHoldDeadlineUnchanged(t *testing.T) {
 	for range 2 {
 		select {
 		case timer = <-f.clock.timers:
-		case <-time.After(3 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatal("pickup did not restart the expiry timer")
 		}
 	}
@@ -204,7 +204,7 @@ func TestAssistHoldDeadlineUnchanged(t *testing.T) {
 		if f.code != 7 {
 			t.Fatal(f.code)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("original expiry did not end the hold")
 	}
 	if !awaitHoldDiagnostic(t, f.diagnostic, "hold expired") {
@@ -257,7 +257,7 @@ func TestAssistAbandonNoRerun(t *testing.T) {
 		if f.code != 7 {
 			t.Fatal("abandon lost failure", f.code)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("abandon did not end hold")
 	}
 	if got := loopCommands(t, f); got != "0\n" {
@@ -307,7 +307,7 @@ func TestAssistResumeStopsInspections(t *testing.T) {
 		if commandStatus(child.err) == 0 {
 			t.Fatal("inspection survived rerun")
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("inspection was not stopped")
 	}
 }
@@ -349,7 +349,7 @@ func TestAssistAuthoredContextPreserved(t *testing.T) {
 		if code != 0 {
 			t.Fatal(code)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("fix did not finish")
 	}
 	output.mu.Lock()

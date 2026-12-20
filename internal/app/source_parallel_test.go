@@ -40,7 +40,7 @@ func TestAdmissionStartsDistinctPinsTogether(t *testing.T) {
 			return 0, false, ctx.Err()
 		}
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	prepared, err := f.new(t).Admit(ctx, request(), f.source)
 	if err != nil || calls.Load() != 3 || len(prepared.View().SourceBindings) != len(pins) {

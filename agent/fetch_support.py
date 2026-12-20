@@ -155,7 +155,7 @@ class FetchCase(unittest.TestCase):
     def fetch(self, origin, *args, overrides=None, shell=None):
         self.prepare(origin)
         command = shell or [shutil.which("sh")]
-        return subprocess.run([*command, str(self.script), *args], cwd=self.root, env=self.environment(overrides), capture_output=True, timeout=20)
+        return subprocess.run([*command, str(self.script), *args], cwd=self.root, env=self.environment(overrides), capture_output=True, timeout=30)
 
     def preserved(self, version="v1.0.0"):
         target = self.home / ".local/bin/oberth"

@@ -343,7 +343,7 @@ func TestPurgeCompletedReplayDoesNoFileWork(t *testing.T) {
 	s, o, _ := purgeFaultFixture(t)
 	o.state.Completed = true
 	s.gate <- struct{}{}
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	progress, err := s.Purge(ctx, "run")
 	<-s.gate

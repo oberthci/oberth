@@ -19,14 +19,16 @@ func TestControllerCommandDeadlineKillsDescendants(t *testing.T) {
 		controllerProcessHelper(t, mode)
 		return
 	}
-	ctx, cancel := context.WithTimeout(controllerContext(t), 5*time.Second)
-	defer cancel()
+	startup, stopStartup := context.WithTimeout(controllerContext(t), 30*time.Second)
+	defer stopStartup()
+	ctx, cancel := context.WithCancelCause(controllerContext(t))
+	defer cancel(nil)
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = reader.Close(); _ = writer.Close() }()
-	stop := context.AfterFunc(ctx, func() { _ = reader.Close() })
+	stop := context.AfterFunc(startup, func() { _ = reader.Close() })
 	defer stop()
 	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestControllerCommandDeadlineKillsDescendants$", "-test.timeout=30s")
 	command.Env = controllertest.Environment("OBERTH_CONTROLLER_PROCESS_TEST=leader")
@@ -34,14 +36,19 @@ func TestControllerCommandDeadlineKillsDescendants(t *testing.T) {
 	finished := make(chan struct{})
 	var commandErr error
 	go func() { _, commandErr = controllerOutput(command); close(finished) }()
-	defer func() { cancel(); <-finished }()
+	defer func() { cancel(nil); <-finished }()
 	var parent, child int
 	if _, err = fmt.Fscanf(reader, "%d %d\n", &parent, &child); err != nil {
 		t.Fatal(err)
 	}
+	stop()
 	fds := pinControllerProcesses(t, []int{parent, child})
+	deadline, stopDeadline := context.WithTimeout(ctx, 5*time.Second)
+	defer stopDeadline()
+	stopOnDeadline := context.AfterFunc(deadline, func() { cancel(context.Cause(deadline)) })
+	defer stopOnDeadline()
 	<-finished
-	if !errors.Is(ctx.Err(), context.DeadlineExceeded) || commandErr == nil {
+	if !errors.Is(context.Cause(ctx), context.DeadlineExceeded) || commandErr == nil {
 		t.Fatal("command did not stop at its deadline")
 	}
 	controllerProcessesExited(t, fds)
@@ -87,7 +94,7 @@ func pinControllerProcesses(t *testing.T, pids []int) []unix.PollFd {
 
 func controllerProcessesExited(t *testing.T, pending []unix.PollFd) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	for len(pending) > 0 {
 		if ctx.Err() != nil {

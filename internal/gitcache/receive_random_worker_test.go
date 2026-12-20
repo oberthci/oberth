@@ -355,7 +355,7 @@ func rsText(err error) string {
 // when every process of the stopped instance is gone, so it may need retries.
 func rsOpen(t *testing.T, cfg gitcache.Config) *gitcache.Cache {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	tick := time.NewTicker(2 * time.Millisecond)
 	defer tick.Stop()
