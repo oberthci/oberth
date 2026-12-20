@@ -240,7 +240,8 @@ func (s holdProcessSweep) alive(ctx context.Context, pid int) (string, error) {
 
 // A prior service can start children during an exec. Preserve its live lineage,
 // and keep runtime-injected clients (parent zero) and their children alive.
-// Detached inspection children are reparented to the hold helper.
+// Orphans are reparented to the container's first process, an ancestor of the
+// helper. Their origin is lost, so every new one is stopped before the undo.
 func (s holdProcessSweep) inspectionTarget(ctx context.Context, pid int, record holdProcStat) (bool, error) {
 	for {
 		if err := ctx.Err(); err != nil {
@@ -249,7 +250,7 @@ func (s holdProcessSweep) inspectionTarget(ctx context.Context, pid int, record 
 		if start, exists := s.prior[pid]; record.parent == 0 || exists && start == record.start {
 			return false, nil
 		}
-		if record.parent == os.Getpid() {
+		if s.protected[record.parent] {
 			return true, nil
 		}
 		pid = record.parent

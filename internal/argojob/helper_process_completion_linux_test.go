@@ -15,12 +15,13 @@ import (
 // Run the production sweep only in a private PID namespace. A detached child
 // survives the inspection's group cleanup, so resume must stop it itself.
 func TestHoldExecCompletionProcess(t *testing.T) {
-	if os.Getenv("OBERTH_HOLD_TEST_ROLE") != "exec-completion" {
+	switch os.Getenv("OBERTH_HOLD_TEST_ROLE") {
+	case "exec-completion":
+		holdExecCompletionInit(t)
 		return
-	}
-	privateMounts(t)
-	if err := syscall.Mount("proc", "/proc", "proc", 0, ""); err != nil {
-		t.Fatal(err)
+	case "exec-completion-owner":
+	default:
+		return
 	}
 	for _, detached := range []bool{false, true} {
 		t.Run(strconv.FormatBool(detached), func(t *testing.T) {
@@ -31,6 +32,21 @@ func TestHoldExecCompletionProcess(t *testing.T) {
 		checkHoldExecCompletion(t, true, true, false)
 	})
 	t.Run("source rollback", func(t *testing.T) { checkHoldExecCompletion(t, true, true, true) })
+}
+
+// A step container's PID 1 is Argo's emissary, not the hold helper, so a
+// detached child of an exec is reparented past the helper to that process.
+func holdExecCompletionInit(t *testing.T) {
+	t.Helper()
+	privateMounts(t)
+	if err := syscall.Mount("proc", "/proc", "proc", 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	owner := exec.CommandContext(t.Context(), os.Args[0], os.Args[1:]...)
+	owner.Env = append(os.Environ(), "OBERTH_HOLD_TEST_ROLE=exec-completion-owner")
+	if output, err := owner.CombinedOutput(); err != nil {
+		t.Fatal(string(output), err)
+	}
 }
 
 func checkHoldExecCompletion(t *testing.T, detached, source, dirty bool) {
