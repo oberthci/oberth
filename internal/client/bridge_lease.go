@@ -79,7 +79,12 @@ func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http
 	if err != nil {
 		return nil, err
 	}
-	if ctx.Value(footerPollKey{}) == true || req.Observer() {
+	if ctx.Value(footerPollKey{}) == true {
+		// The footer is the bridge's own read. Without a lease it stays current
+		// while the agent is idle.
+		return c.sendWire(ctx, http.MethodPost, req, headers, bridgeLease{}, false)
+	}
+	if req.Observer() {
 		// Background observations can use a lease, but cannot create one.
 		lease := c.bridgeLeases.get(label)
 		return c.sendWire(ctx, http.MethodPost, req, headers, lease, false)

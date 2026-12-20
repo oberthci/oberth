@@ -1,13 +1,14 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"os"
 )
 
 // Attribution is display metadata. Standalone calls never acquire a bridge lease.
-func attributedParams(raw json.RawMessage, session, label string, booking *int64) json.RawMessage {
+func attributedParams(ctx context.Context, raw json.RawMessage, session, label string, booking *int64) json.RawMessage {
 	var params map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &params)
 	if params == nil {
@@ -20,6 +21,9 @@ func attributedParams(raw json.RawMessage, session, label string, booking *int64
 	}
 	if session != "" {
 		meta[apicontract.LeaseSessionMeta], _ = json.Marshal(session)
+	}
+	if ctx.Value(footerPollKey{}) == true {
+		meta[apicontract.ObserverMeta] = json.RawMessage(`true`)
 	}
 	delete(meta, apicontract.AgentBookingMeta)
 	if booking != nil {

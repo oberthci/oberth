@@ -85,7 +85,8 @@ func (c *Client) send(ctx context.Context, method string, body []byte, headers h
 
 func (c *Client) sendWire(ctx context.Context, method string, wire rpcRequest, headers http.Header, lease bridgeLease, book bool) (*http.Response, error) {
 	session := c.leaseSession
-	if ctx.Value(footerPollKey{}) == true {
+	footer := ctx.Value(footerPollKey{}) == true
+	if footer {
 		session = ""
 	}
 	var booking *int64
@@ -98,11 +99,13 @@ func (c *Client) sendWire(ctx context.Context, method string, wire rpcRequest, h
 		if book {
 			booking = &c.bookingIssue
 		}
-		if lease.token == "" {
+		if footer {
+			label = ""
+		} else if lease.token == "" {
 			lease.token = apicontract.AgentLeaseRegister
 		}
 	}
-	wire.Params = attributedParams(wire.Params, session, label, booking)
+	wire.Params = attributedParams(ctx, wire.Params, session, label, booking)
 	body, _ := json.Marshal(wire)
 	wireHeaders := wire.Headers()
 	for name, values := range headers {
