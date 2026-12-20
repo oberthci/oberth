@@ -263,6 +263,31 @@ func exampleRunPage(runs []apicontract.RunRecord, q apicontract.RunListArgs) api
 	if len(q.Repo) > 0 {
 		filter.SelectedRepos = q.Repo
 	}
+	candidates, matches, cursor := exampleRunCandidates(runs, q)
+	if cursor == 0 {
+		filter.Newer = false
+	}
+	ids, facet := filter.SelectRunList(candidates, cursor, matches, func(run stateport.Run) bool {
+		return exampleRunHeld(apicontract.RunRecord{RunSummary: run.RunSummary})
+	})
+	page := apicontract.RunPage{Runs: []apicontract.RunRecord{}, Counts: facet.Counts, Suggestions: facet.Suggestions, Total: facet.Total, Offset: facet.Offset}
+	for _, id := range ids {
+		run := runs[int64(len(runs))-id]
+		run.Held = exampleRunHeld(run)
+		page.Runs = append(page.Runs, run)
+	}
+	if n := len(page.Runs); n > 0 {
+		if page.Offset > 0 {
+			page.NextAfter = page.Runs[0].ID
+		}
+		if page.Offset+n < page.Total {
+			page.NextCursor = page.Runs[n-1].ID
+		}
+	}
+	return page
+}
+
+func exampleRunCandidates(runs []apicontract.RunRecord, q apicontract.RunListArgs) ([]stateport.RunListCandidate, map[int64]bool, int64) {
 	scope := q
 	scope.Repo = nil
 	candidates := []stateport.RunListCandidate{}
@@ -285,27 +310,7 @@ func exampleRunPage(runs []apicontract.RunRecord, q apicontract.RunListArgs) api
 			RunListOrigin:   stateport.RunListOrigin{Actor: run.Actor}})
 		matches[sequence] = model.ListWordsMatch(q.Query, run.ID, commit, run.Repo, run.Ref, run.DisplayReason, run.Detail)
 	}
-	if cursor == 0 {
-		filter.Newer = false
-	}
-	ids, facet := filter.SelectRunList(candidates, cursor, matches, func(run stateport.Run) bool {
-		return exampleRunHeld(apicontract.RunRecord{RunSummary: run.RunSummary})
-	})
-	page := apicontract.RunPage{Runs: []apicontract.RunRecord{}, Counts: facet.Counts, Suggestions: facet.Suggestions, Total: facet.Total, Offset: facet.Offset}
-	for _, id := range ids {
-		run := runs[int64(len(runs))-id]
-		run.Held = exampleRunHeld(run)
-		page.Runs = append(page.Runs, run)
-	}
-	if n := len(page.Runs); n > 0 {
-		if page.Offset > 0 {
-			page.NextAfter = page.Runs[0].ID
-		}
-		if page.Offset+n < page.Total {
-			page.NextCursor = page.Runs[n-1].ID
-		}
-	}
-	return page
+	return candidates, matches, cursor
 }
 
 // exampleEventsEverySecond answers like a busy server: the running run emits
