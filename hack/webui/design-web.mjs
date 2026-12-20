@@ -15,6 +15,9 @@ export function designWebFixture(data) {
  window.designChangeTitle = title => { data.lists.issues.issues[0].short_title = title; };
  window.fetch = (path, options = {}) => {
   const {pathname, searchParams:q} = new URL(path, location.href);
+  if (sessionStorage.getItem('design.refuse') && ['/api/issues','/api/repos'].includes(pathname)) {
+   return Promise.resolve(new Response(JSON.stringify({reason:'Store is busy.'}),{status:403}));
+  }
   if (pathname === '/api/events/wait') {
    return new Promise((resolve, reject) => {
     const signal = options.signal;
@@ -170,7 +173,10 @@ async function loadingAndRetry(client) {
   const tick=()=>window.rejectClosed ? resolve() : requestAnimationFrame(tick); tick();
  })`));
  assert.equal(await read('document.querySelector(".list-card").getAttribute("aria-busy")'),'true');
- assert.equal(await read('getComputedStyle(document.querySelector(".list-card .scroll")).opacity'),'0.46');
+ assert.equal(await read('getComputedStyle(document.querySelector(".list-card .scroll")).transitionDelay'),'0.3s','a quick read dims the table');
+ await deadline('a slow read dims the table', () => read(`new Promise(resolve=>{
+  const tick=()=>getComputedStyle(document.querySelector(".list-card .scroll")).opacity==="0.46" ? resolve() : requestAnimationFrame(tick); tick();
+ })`));
  await read('window.rejectClosed(); screen.reading');
  assert.equal(await read('document.querySelector(".list-feedback p").textContent'),'Closed list was refused.');
  assert.equal(await read('document.querySelector(".list-card .scroll").hidden'),true);
@@ -259,6 +265,18 @@ export async function designWeb(client) {
   await expect('designReads.every(([kind,args])=>kind!=="issues" || !args.some(([key,value])=>key==="priority" && value==="none"))',true);
   await expect('document.querySelectorAll(".issues-table a.row").length',0);
   await expect('document.querySelector(".issues-rail .msr").textContent.includes("Milestone 23")',true);
+  await read('sessionStorage.setItem("design.refuse","1")');
+  await client.loaded('/issues','.list-feedback p');
+  await deadline('both first reads were refused', () => read(`new Promise(resolve=>{
+   const tick=()=>!screen.reading && document.querySelector(".list-feedback p") ? setTimeout(resolve) : requestAnimationFrame(tick); tick();
+  })`));
+  await expect('document.querySelector("#notice").textContent','');
+  await read('sessionStorage.removeItem("design.refuse")');
+  await action('document.querySelector(".list-feedback button").click()');
+  await expect('document.querySelector("#notice").textContent','');
+  await expect('document.querySelector(".issues-table .ttl") !== null',true);
+  await client.loaded('/issues?q=is:backlog+pri:high','.issues-table .empty');
+  await expect('document.querySelector(".combo .small").hidden',true);
   await client.loaded('/issues?q=is:backlog+pri:none','.issues-table .empty');
   await expect('document.querySelector(".issues-table .empty").textContent','Backlog is empty. Backlog is for issues nobody picks up unless asked.');
   await expect('document.querySelector(".combo b").textContent','None');

@@ -107,7 +107,7 @@
 .list-note { padding: 6px 12px; border-top: 1px solid var(--inner-line); color: var(--muted); font-size: 12px; }
 .list-feedback { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 12px; color: var(--fg2); }
 .list-feedback p { margin: 0; }
-.list-card[aria-busy=true] .scroll { opacity: .46; }
+.list-card[aria-busy=true] .scroll { opacity: .46; transition: opacity 0s .3s; }
 .list-pages { display: inline-flex; align-items: center; gap: 8px; }
 .rail > .list-pages { display: flex; justify-content: flex-end; padding: 4px 12px; }
 .page-turn { height: 26px; padding: 0 6px; font-size: 11px; }
