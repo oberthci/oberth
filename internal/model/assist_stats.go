@@ -170,7 +170,7 @@ type AssistStatsCounts struct {
 	// MedianRunMinutes uses completed unassisted runs in the selected window.
 	MedianRunMinutes *float64 `json:"median_run_minutes"`
 	// Agents counts holds per agent label, else identity; see AssistAgentCount.
-	Agents []AssistAgentCount `json:"agents"`
+	Agents []AssistAgentCount `json:"agents,omitzero"`
 }
 
 // AssistAgentCount attributes holds to the label a caller gave on its action,

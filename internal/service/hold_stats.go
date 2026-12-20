@@ -37,7 +37,8 @@ func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller,
 				stats.Claims = nil
 			}
 			if q.View != "full" {
-				stats.Repositories, stats.RepairedRuns, stats.Definitions = nil, nil, nil
+				// Per-agent rows grow with every agent in the window.
+				stats.Repositories, stats.RepairedRuns, stats.Definitions, stats.Totals.Agents = nil, nil, nil, nil
 			}
 			return apicontract.RunHoldStats{AssistStats: stats}, err
 		})

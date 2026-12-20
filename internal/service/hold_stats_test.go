@@ -154,10 +154,10 @@ func TestHoldStatsSevenDayByteBudget(t *testing.T) {
 	if len(fullRaw) <= 12000 || len(full.Repositories) != 9 || full.Totals.WindowRunCount != 9 {
 		t.Fatalf("fixture must exercise the budget with all nine repositories, got %d bytes and %d repository rows", len(fullRaw), len(full.Repositories))
 	}
-	if len(full.Definitions) == 0 {
-		t.Fatal("full statistics lost the metric definitions")
+	if len(full.Definitions) == 0 || full.Totals.Agents == nil {
+		t.Fatal("full statistics lost the metric definitions or the per-agent rows")
 	}
-	full.Repositories, full.RepairedRuns, full.Definitions = nil, nil, nil
+	full.Repositories, full.RepairedRuns, full.Definitions, full.Totals.Agents = nil, nil, nil, nil
 	if !reflect.DeepEqual(got, full) {
 		t.Error("summary changed data outside the optional rows")
 	}
@@ -182,6 +182,10 @@ func assertHoldStatsBudget(t *testing.T, got apicontract.RunHoldStats, fullBytes
 		if _, ok := fields[field]; ok {
 			t.Errorf("unexpected default statistics field %q", field)
 		}
+	}
+	var totals map[string]json.RawMessage
+	if err := json.Unmarshal(fields["totals"], &totals); err != nil || totals["agents"] != nil {
+		t.Errorf("default statistics carry per-agent rows: %v", err)
 	}
 }
 
