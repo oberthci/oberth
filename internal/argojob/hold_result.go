@@ -15,6 +15,9 @@ import (
 
 const holdResultPath = holdState + "/result.json"
 
+// holdSignalReason starts the receipt of a helper that a signal stopped.
+const holdSignalReason = "signal: "
+
 // A native output preserves the final receipt after the helper socket closes,
 // without replacing the authored command's termination message or outputs.
 type holdTerminalResult struct {

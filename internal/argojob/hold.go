@@ -293,7 +293,7 @@ func (e *Executor) reportHolds(ctx context.Context, t *tracking, graph holdDisco
 // holdGraphNeeded says an offloaded node graph must be read: a hold is live,
 // terminal evidence is unchecked, or a hold pause waits for its nodes to end.
 func holdGraphNeeded(t *tracking, w *wf.Workflow, pods []*core.Pod) bool {
-	return w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, hasHoldPodEvidence) || t.terminalHoldsPending || w.Annotations[holdPauseAnnotation] != "" || pendingHoldPause(t) || heldAttemptMissingFromCache(t, pods))
+	return w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending || w.Annotations[holdPauseAnnotation] != "" || pendingHoldPause(t))
 }
 
 func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, graph holdDiscoveryGraph, pods []*core.Pod) (bool, error) {
@@ -385,7 +385,7 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 	var result error
 	pending := false
 	pass := terminalHoldScan{tracking: t, workflow: w, remaining: terminalHoldLookupAllowance}
-	for _, n := range terminalHoldNodes(t, w, pods) {
+	for _, n := range terminalHoldNodes(t, w) {
 		if err := ctx.Err(); err != nil {
 			return !e.terminalHoldsChecked(t, w, pods), errors.Join(result, err)
 		}

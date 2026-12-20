@@ -31,6 +31,11 @@ func TestNativeHoldLoss(t *testing.T) {
 		{"deleted before Argo", "hold lost: pod gone", false, true},
 		{"evicted before pickup", "hold lost: pod evicted", false, false},
 		{"node gone", "hold lost: node gone", true, true},
+		{"drained after a signal", "hold lost: node gone", false, true},
+		{"deleted after a signal", "hold lost: pod gone", false, true},
+		{"deleting after a signal", "hold lost: pod gone", false, true},
+		{"evicted after a signal", "hold lost: pod evicted", false, true},
+		{"killed with opening receipt", "hold lost: container killed", false, true},
 		{"slow", "", false, true},
 		{"slow Pod read", "", false, true},
 		{"exit 137 without a signal", "", false, true},
@@ -146,22 +151,27 @@ func (f *nativeLossFixture) end(t *testing.T, scenario string) {
 		pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return context.DeadlineExceeded }
 		return
 	case "exit 137 without a signal":
-		f.pod.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{
-			ExitCode: 137, Reason: "Error", FinishedAt: meta.NewTime(f.now),
-		}}
-		return
+		f.terminate(137, "Error")
 	case "oom", "oom with opening receipt":
 		f.pod.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{
 			ExitCode: 137, Reason: "OOMKilled", FinishedAt: meta.NewTime(f.now),
 			Message: "oberth-hold: command exited 1; held for a fix until 03:51 UTC; an agent can release the hold\n",
 		}}
 		if scenario == "oom with opening receipt" {
-			body := fmt.Sprintf(`{"pod_uid":%q,"generation":1,"original_exit":1,"outcome":""}`, f.pod.UID)
-			n.Outputs = &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(body)}}}
+			f.receipt(&n, "", "")
 		}
+	case "killed with opening receipt":
+		f.terminate(137, "Error")
+		f.receipt(&n, "", "")
 	case "deleted before Argo":
+		// The Pod is gone first. Argo ends the node in a later update.
 		f.config.Cache.(*nativefake.Cache).PodObjects, pods.Object = nil, nil
-		return
+		f.observer.ProcessForTest(t.Context(), f.workflow.Name)
+		f.assertNoEnd(t)
+		n.Message = "pod deleted"
+	case "drained after a signal", "deleted after a signal", "deleting after a signal", "evicted after a signal":
+		f.endAfterSignal(scenario)
+		f.receipt(&n, "", "signal: terminated")
 	case "deleted after restart", "slow Pod read":
 		f.config.Cache.(*nativefake.Cache).PodObjects, pods.Object = nil, nil
 		if scenario == "slow Pod read" {
@@ -174,6 +184,47 @@ func (f *nativeLossFixture) end(t *testing.T, scenario string) {
 	}
 	n.Phase, n.FinishedAt = wf.NodeFailed, meta.NewTime(f.now)
 	f.workflow.Status.Nodes[n.ID] = n
+}
+
+// Deletion, eviction and a node drain all stop the helper with a signal first.
+func (f *nativeLossFixture) endAfterSignal(scenario string) {
+	f.terminate(1, "Error")
+	switch scenario {
+	case "drained after a signal":
+		f.pod.Status.Phase, f.pod.Status.Reason = core.PodFailed, "Terminated"
+	case "evicted after a signal":
+		f.pod.Status.Phase, f.pod.Status.Reason = core.PodFailed, "Evicted"
+	case "deleting after a signal":
+		f.pod.DeletionTimestamp = new(meta.NewTime(f.now))
+	case "deleted after a signal":
+		f.config.Cache.(*nativefake.Cache).PodObjects, f.config.Pods.(*nativefake.Pods).Object = nil, nil
+	}
+}
+
+func (f *nativeLossFixture) terminate(exit int32, reason string) {
+	f.pod.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{
+		ExitCode: exit, Reason: reason, FinishedAt: meta.NewTime(f.now),
+	}}
+}
+
+func (f *nativeLossFixture) receipt(n *wf.NodeStatus, outcome, reason string) {
+	body := fmt.Sprintf(`{"pod_uid":%q,"generation":1,"original_exit":1,"outcome":%q,"reason":%q}`, f.pod.UID, outcome, reason)
+	n.Outputs = &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(body)}}}
+}
+
+func (f *nativeLossFixture) holdEnds(t *testing.T) []model.HoldEnd {
+	t.Helper()
+	list, err := f.service(t).PrepareRunHoldList(t.Context(), apicontract.Caller{Actor: requestForProgress().Actor}, apicontract.RunHoldListArgs{ID: f.id})
+	page, err := readLossView(t, list, err)
+	compositionOK(t, err)
+	return page.HoldEnds
+}
+
+func (f *nativeLossFixture) assertNoEnd(t *testing.T) {
+	t.Helper()
+	if ends := f.holdEnds(t); len(ends) != 0 {
+		t.Fatalf("a hold ended before Argo settled its node: %+v", ends)
+	}
 }
 
 func (f *nativeLossFixture) assertAuthoredExit(t *testing.T) {
@@ -197,7 +248,11 @@ func (f *nativeLossFixture) assertViews(t *testing.T, svc *service.Service, caus
 		}
 		r, err := f.db.Run(ctx, f.id)
 		compositionOK(t, err)
-		assertPodGapCycle(t, r, "open")
+		cycle := "open"
+		if f.workflow.Status.Nodes[f.workflow.Name].Fulfilled() && f.pod.Status.ContainerStatuses[0].State.Terminated != nil {
+			cycle = "unknown"
+		}
+		assertPodGapCycle(t, r, cycle)
 		return
 	}
 	if len(page.HoldEnds) != 1 || page.HoldEnds[0].Outcome != "failed" || page.HoldEnds[0].Reason != cause || !page.HoldEnds[0].At.Equal(f.now) {
@@ -274,4 +329,48 @@ func TestNormalHoldEndingWinsOverNativeLoss(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A memory event that killed no helper still labels the ended container
+// OOMKilled, and the container ends before Argo has its final receipt.
+func TestHoldExpiryWaitsForArgoReceipt(t *testing.T) {
+	for _, mode := range []string{"container ended after a memory event", "pod collected before the workflow update"} {
+		t.Run(mode, func(t *testing.T) {
+			f := openNativeLossFixture(t, true)
+			f.now = f.now.Add(20 * time.Minute)
+			n := f.workflow.Status.Nodes[f.workflow.Name]
+			if mode == "container ended after a memory event" {
+				f.terminate(1, "OOMKilled")
+				n.Phase, n.TaskResultSynced = wf.NodeFailed, new(false)
+				f.workflow.Status.Nodes[n.ID] = n
+			} else {
+				f.config.Cache.(*nativefake.Cache).PodObjects, f.config.Pods.(*nativefake.Pods).Object = nil, nil
+			}
+			f.observer.ProcessForTest(t.Context(), f.workflow.Name)
+			f.assertNoEnd(t)
+			n.Phase, n.FinishedAt, n.TaskResultSynced = wf.NodeFailed, meta.NewTime(f.now), new(true)
+			f.receipt(&n, "expired", "assist window")
+			f.workflow.Status.Nodes[n.ID] = n
+			f.observer.ProcessForTest(t.Context(), f.workflow.Name)
+			if ends := f.holdEnds(t); len(ends) != 1 || ends[0].Outcome != "expired" || ends[0].Reason != "assist window" {
+				t.Fatalf("the expired hold reads %+v", ends)
+			}
+		})
+	}
+}
+
+func TestResumedHoldKilledInRerunClosesItsCycle(t *testing.T) {
+	f := openNativeLossFixture(t, true)
+	r, err := f.db.Run(t.Context(), f.id)
+	compositionOK(t, err)
+	compositionOK(t, f.db.Assist(t.Context(), stateport.Action{Actor: "operator"}, stateport.HoldAction{
+		RunID: f.id, Revision: r.Revision, NodeID: f.workflow.Name, PodUID: string(f.pod.UID), Kind: "cycle",
+		Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: string(f.workflow.UID), Generation: 1},
+	}))
+	f.end(t, "oom with opening receipt")
+	f.observer.ProcessForTest(t.Context(), f.workflow.Name)
+	f.assertNoEnd(t)
+	r, err = f.db.Run(t.Context(), f.id)
+	compositionOK(t, err)
+	assertPodGapCycle(t, r, "unknown")
 }

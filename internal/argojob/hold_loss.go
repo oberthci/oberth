@@ -2,7 +2,7 @@ package argojob
 
 import (
 	"context"
-	"slices"
+	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/model"
@@ -10,6 +10,8 @@ import (
 	core "k8s.io/api/core/v1"
 )
 
+// Argo fulfils a node only after it collected the helper's final receipt, or
+// gave up on it. An earlier look cannot tell a lost hold from one that ended.
 func (e *Executor) reportEndedHold(ctx context.Context, pass *terminalHoldScan, n wf.NodeStatus, p *core.Pod) (bool, error) {
 	t, w := pass.tracking, pass.workflow
 	key := terminalHoldIdentity(n)
@@ -19,9 +21,6 @@ func (e *Executor) reportEndedHold(ctx context.Context, pass *terminalHoldScan, 
 		return false, e.reportMissingHold(ctx, pass, n, h)
 	}
 	if p == nil {
-		if e.config.Pods == nil && !n.Fulfilled() {
-			return false, nil
-		}
 		var deferred bool
 		var err error
 		p, deferred, err = e.terminalHoldPod(ctx, pass, n)
@@ -32,24 +31,18 @@ func (e *Executor) reportEndedHold(ctx context.Context, pass *terminalHoldScan, 
 	if p == nil {
 		return false, e.reportMissingHold(ctx, pass, n, h)
 	}
-	if !n.Fulfilled() && nativeHoldPodLoss(p) == "" {
-		return false, nil
-	}
-	e.observeEndedPodHold(w, n, p, &h)
+	observeEndedPodHold(w, n, p, &h)
 	return false, e.config.Reporter.HoldResult(ctx, h)
 }
 
-func (e *Executor) observeEndedPodHold(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveHold) {
+func observeEndedPodHold(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveHold) {
 	h.PodUID, h.PodName = string(p.UID), p.Name
 	identity, _ := holdPodIdentity(p)
 	h.RestartCount = identity.restart
-	if !helperEndedHold(readHoldResult(w, n, p, h)) && mayLoseHold(w, n, p) {
-		h.LossCause = nativeHoldPodLoss(p)
+	if r := readHoldResult(w, n, p, h); !helperEndedHold(r) && mayLoseHold(w, n, p) {
+		h.LossCause = nativeHoldPodLoss(p, r != nil)
 		if main := holdMainTermination(p); main != nil && !main.FinishedAt.IsZero() {
 			h.End = main.FinishedAt.Time
-		}
-		if h.End.IsZero() {
-			h.End = e.config.Now().UTC()
 		}
 	}
 }
@@ -63,18 +56,17 @@ func (e *Executor) reportMissingHold(ctx context.Context, pass *terminalHoldScan
 	h.State = "lost"
 	if e.config.Pods != nil && mayLoseHold(w, n, nil) {
 		h.LossCause = stepmodel.HoldLossPodGone
-		if h.End.IsZero() {
-			h.End = e.config.Now().UTC()
-		}
 	} else {
 		h.PodUID = ""
 	}
 	return e.reportLostHold(ctx, t, terminalHoldIdentity(n), h)
 }
 
-// The initial result records the authored exit as soon as the hold opens.
+// The initial result records the authored exit as soon as the hold opens. A
+// signal names no end of the helper's own: deleting, evicting or draining the
+// Pod sends one before the kill, and the helper still has time to save it.
 func helperEndedHold(r *holdTerminalResult) bool {
-	return r != nil && (r.Outcome != "" || r.Reason != "")
+	return r != nil && (r.Outcome != "" || r.Reason != "" && !strings.HasPrefix(r.Reason, holdSignalReason))
 }
 
 func mayLoseHold(w *wf.Workflow, n wf.NodeStatus, p *core.Pod) bool {
@@ -82,38 +74,27 @@ func mayLoseHold(w *wf.Workflow, n wf.NodeStatus, p *core.Pod) bool {
 		!stepmodel.HoldExpiryReason(holdEnding(projectionInput{w: w}, n, p, ""))
 }
 
-func heldAttemptMissingFromCache(t *tracking, pods []*core.Pod) bool {
-	for _, old := range t.previousNodes {
-		if old.PodUID == "" || old.Status != stepmodel.StepRunning && old.Status != stepmodel.StepHeld {
-			continue
-		}
-		if !slices.ContainsFunc(pods, func(p *core.Pod) bool { return p != nil && string(p.UID) == old.PodUID }) {
-			return true
-		}
-	}
-	return false
-}
-
-func hasHoldPodEvidence(p *core.Pod) bool {
-	return heldPod(p) || nativeHoldPodLoss(p) != ""
-}
-
-func nativeHoldPodLoss(p *core.Pod) string {
-	if p == nil {
-		return ""
-	}
+func nativeHoldPodLoss(p *core.Pod, openReceipt bool) string {
 	main := holdMainTermination(p)
-	if main != nil && main.Reason == "OOMKilled" {
+	killed := main != nil && main.ExitCode == 137
+	// The runtime reports this reason for any earlier memory event as well. Only
+	// the kill itself leaves 137; a helper that ended its hold leaves its exit.
+	if killed && main.Reason == "OOMKilled" {
 		return stepmodel.HoldLossOOM
 	}
 	switch p.Status.Reason {
 	case "Evicted":
 		return stepmodel.HoldLossEvicted
-	case "NodeLost", "NodeShutdown":
+	case "NodeLost", "NodeShutdown", "Terminated":
+		// The kubelet writes "Terminated" when it drains its node for a shutdown.
 		return stepmodel.HoldLossNodeGone
 	}
-	// An authored command can exit 137 without a kill signal.
-	if main != nil && main.Signal == 9 {
+	if p.DeletionTimestamp != nil {
+		return stepmodel.HoldLossPodGone
+	}
+	// An authored command can exit 137 too. Only a receipt the helper never
+	// finished shows that the kill took the hold.
+	if killed && openReceipt {
 		return stepmodel.HoldLossKilled
 	}
 	return ""

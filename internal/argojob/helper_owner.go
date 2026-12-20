@@ -130,7 +130,7 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 		case s := <-o.runtime.signals:
 			if !routineHoldSignal(s) {
 				_, _ = fmt.Fprintf(diagnostics, "oberth-hold: hold ended by signal: %s\n", s)
-				return o.end(s, fmt.Sprintf("signal: %s", s))
+				return o.end(s, holdSignalReason+s.String())
 			}
 		case <-o.done:
 			_, _ = fmt.Fprintln(diagnostics, "oberth-hold: hold released")

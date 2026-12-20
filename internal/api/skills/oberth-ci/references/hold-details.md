@@ -9,9 +9,9 @@ no rerun was dispatched: refused after accept, no dispatch. Read dispatch receip
 actors, ends, causes. Assist opt-in with all steps passing and no interventions stays ordinary
 evidence. Never rely on zero assist_count alone. Recovered steps leave failed totals. run_get
 assistance_exclusion freezes cause and step; promotion refusals name both. Upgrades freeze causes.
-Missing facts show hold state unknown and (unknown) step. Native receipts decide ends: `released`,
-`expired`, `cancelled`, `resumed, passed` or `resumed, failed`. `resumed` awaits result. Opened
-counts claim, look, exec or resume. Only recorded expiry proves hold expired.
+Missing facts show hold state unknown and (unknown) step. Receipts decide ends: `released`,
+`expired`, `cancelled`, `resumed, passed`, `resumed, failed` or `failed` (hold lost). `resumed`
+awaits result. Opened counts claim, look, exec or resume. Only recorded expiry proves hold expired.
 Resume/release/expiry probe races log at DEBUG. See run_get and step logs. Receipt errors add a
 hold-report warning in run_get detail; evidence settling and patch cleanup continue.
 

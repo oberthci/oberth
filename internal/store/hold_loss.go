@@ -17,11 +17,8 @@ func (s *Store) RecordHoldLoss(ctx context.Context, h model.LiveHold) error {
 	if h.NativeUID == "" || h.NodeID == "" || !stepmodel.HoldLossReason(h.LossCause) {
 		return refuse(invalid, nil)
 	}
-	if _, err := holdLossCandidate(ctx, s.readers, h); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return databaseError(err)
+	if settled, err := s.holdLossSettled(ctx, h); err != nil || settled {
+		return err
 	}
 	return s.observe(ctx, func(tx *sql.Tx) error {
 		r, err := readRun(ctx, tx, h.RunID, false)
@@ -33,6 +30,22 @@ func (s *Store) RecordHoldLoss(ctx context.Context, h model.LiveHold) error {
 		}
 		return s.recordHoldLoss(ctx, tx, r, h)
 	})
+}
+
+// Every later observation repeats the loss. Only its first record takes the writer.
+func (s *Store) holdLossSettled(ctx context.Context, h model.LiveHold) (bool, error) {
+	a, err := holdLossCandidate(ctx, s.readers, h)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, databaseError(err)
+	}
+	outcome, err := holdOfferOutcome(ctx, s.readers, stateport.CancelHoldAction(h.RunID, a))
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return outcome == "lost", databaseError(err)
 }
 
 func (s *Store) recordHoldLoss(ctx context.Context, tx *sql.Tx, r stateport.Run, h model.LiveHold) error {
