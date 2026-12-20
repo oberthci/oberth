@@ -152,6 +152,8 @@ async function readRunsList(query, cursor, upstreams, signal) {
   repositories[name] = stats[query.view];
   if (selected(name)) for (const key of Object.keys(views)) views[key] += stats[key];
  }
+ // The counts route has no ref filter: with a branch only the open tab has a true number.
+ if (branch) for (const counts of [views, repositories]) for (const key of Object.keys(counts)) counts[key] = null;
  if (page.total != null) views[query.view] = page.total;
  return {...page, next_before: page.next_cursor, counts: {views, repositories}, suggestions: {repos: [...grouped.keys()]},
   runs: (page.runs || []).map(listRun)};
