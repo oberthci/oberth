@@ -360,6 +360,31 @@ func TestResumeRecoveryPollRate(t *testing.T) {
 	})
 }
 
+// A step under repair stays visible: its resume can still be refused.
+func TestLiveHoldStaysListedWhileItsResumeRuns(t *testing.T) {
+	f, e, _, _ := probeActionFixture(t)
+	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	var during []model.LiveHold
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if q.Command[1] == "rerun" {
+			rows, err := e.LiveHolds(ctx, r)
+			compositionOK(t, err)
+			during = rows
+		}
+		return f.transport(ctx, q)
+	}
+	compositionOK(t, e.HoldResume(t.Context(), f.request))
+	if len(during) != 1 || during[0].State != "held" || during[0].Actionable || during[0].Reason != model.HoldResumeRecordedReason {
+		t.Error("running resume hid its hold or offered it again", during)
+	}
+	after, err := e.LiveHolds(t.Context(), r)
+	compositionOK(t, err)
+	if len(after) != 0 {
+		t.Error("confirmed resume left an unclear hold", after)
+	}
+}
+
 func TestLiveHoldDoesNotReuseReceiptDuringOrAfterUnconfirmedResume(t *testing.T) {
 	f, e, _, now := probeActionFixture(t)
 	b := f.request.Binding

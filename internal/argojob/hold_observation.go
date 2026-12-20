@@ -343,8 +343,8 @@ func (e *Executor) saveObservedHold(h model.LiveHold) {
 	}
 }
 
-// A held reply without a pending check can refresh the published clock.
-// Otherwise discard the old held reply until the observer verifies readiness.
+// A confirmed rerun ends the published hold; a held reply without a pending
+// check refreshes its clock. Otherwise its state is unknown until observed.
 func (e *Executor) refreshDispatchHold(h model.LiveHold, status holdFrame) {
 	key := holdPodKey{uid: h.PodUID, restart: h.RestartCount}
 	e.holdMu.Lock()
@@ -353,9 +353,12 @@ func (e *Executor) refreshDispatchHold(h model.LiveHold, status holdFrame) {
 	if !sameHoldCandidate(memo.published, h) || memo.published.Generation != h.Generation || memo.published.State != "held" {
 		return
 	}
-	if status.Type != "held" || status.Checking {
+	switch {
+	case status.Type == "rerunning":
+		memo.published.State, memo.published.Actionable = "rerunning", false
+	case status.Type != "held" || status.Checking:
 		memo.published = model.LiveHold{}
-	} else if validHoldStatus(status) {
+	case validHoldStatus(status):
 		applyHoldClock(&memo.published, status)
 	}
 	e.holdObservations[key] = memo

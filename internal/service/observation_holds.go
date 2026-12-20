@@ -60,6 +60,9 @@ func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run, omitPe
 			incomplete = true
 			continue
 		}
+		if h.ResumeRecorded() {
+			continue
+		}
 		if holdResumePending(r, h) {
 			pending[h.Identity()] = true
 			if omitPending {

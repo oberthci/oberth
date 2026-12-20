@@ -88,6 +88,25 @@ func TestHoldListOmitsRecordedResumeWithoutLiveHold(t *testing.T) {
 	}
 }
 
+func TestRunningResumeIsListedButNotOffered(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, _, h := recordedResumeWithoutReply(t)
+		h.Actionable, h.Reason = false, model.HoldResumeRecordedReason
+		f.holds.setLive(runID, []model.LiveHold{h})
+		if out := participationPage(t, t.Context(), f); len(out.Holds) != 1 || out.Holds[0].Actionable || out.Holds[0].Reason != h.Reason {
+			t.Fatal("hold list lost the step under repair", out)
+		}
+		task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
+		if got := readObservation(t, f, task.TaskID); got.Status != "working" {
+			t.Fatal("Task wait returned a hold under repair", got.Status, string(got.Result))
+		}
+		q := apicontract.RunWaitArgs{ID: runID, Until: "held", HoldEndCursor: 1, TimeoutS: 1}
+		if out := readSiblingWait(t, f, holdWorker(), q); out.HasHoldNotice() || !out.TimedOut {
+			t.Fatal("blocking wait returned a hold under repair", out)
+		}
+	})
+}
+
 func TestObservedRerunClearsUnknownWhileCycleOpen(t *testing.T) {
 	f, db, h := recordedResumeWithoutReply(t)
 	h.State, h.Actionable = "rerunning", false

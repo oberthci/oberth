@@ -133,7 +133,7 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 	}
 	frame, _, ok := holdReply(output.body.Bytes())
 	if err == nil && ok && holdReplyMatches(frame, h, id) {
-		e.refreshDispatchHold(h, holdFrame{})
+		e.refreshDispatchHold(h, holdFrame{Type: "rerunning"})
 		return nil
 	}
 	if refusal := holdInputRefusal(frame, h, id); refusal != nil {

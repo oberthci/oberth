@@ -91,6 +91,13 @@ func TestWaitResumeAdviceUsesListedReadiness(t *testing.T) {
 	}
 }
 
+func TestWaitSkipsHoldWhoseResumeRuns(t *testing.T) {
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", NodeID: "node", PodUID: "uid", Generation: 1, Reason: model.HoldResumeRecordedReason}, PodName: "pod"}
+	if waitHoldNotices("run", []model.LiveHold{h}, nil) != nil || waitHoldRefusals("run", []model.LiveHold{h}, nil) != nil {
+		t.Fatal("wait returned a hold under repair")
+	}
+}
+
 func TestWaitKnownRefusalWithNewHold(t *testing.T) {
 	a, out, _ := fixture(t, fake.Bindings())
 	previous := []string{"old:uid:1"}

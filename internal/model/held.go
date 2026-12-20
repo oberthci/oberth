@@ -122,6 +122,11 @@ func (h LiveHold) ResumePending() bool {
 	return !h.Actionable && (h.Reason == "run is still finishing" || h.Reason == "starting")
 }
 
+// ResumeRecorded identifies a listed hold whose resume still runs; waits skip it.
+func (h LiveHold) ResumeRecorded() bool {
+	return !h.Actionable && h.Reason == HoldResumeRecordedReason
+}
+
 // Notice is the hold as offered to agents. A hold that only waits to settle is
 // offered as actionable; any other refusal arrives with its fixed reason.
 func (h LiveHold) Notice() HeldNotice {

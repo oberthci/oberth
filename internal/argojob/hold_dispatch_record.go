@@ -19,11 +19,14 @@ func (e *Executor) resolveHoldDispatch(ctx context.Context, q HoldResumeRequest,
 		return err
 	}
 	if recorded {
-		e.refreshDispatchHold(q.Hold, holdFrame{})
+		e.refreshDispatchHold(q.Hold, holdFrame{Type: "rerunning"})
 		return nil
 	}
 	recorded, ended, recordErr := e.durableHoldDispatch(ctx, q, id)
-	if recorded || ended {
+	switch {
+	case recorded:
+		status = holdFrame{Type: "rerunning"}
+	case ended:
 		status = holdFrame{}
 	}
 	e.refreshDispatchHold(q.Hold, status)
@@ -31,7 +34,7 @@ func (e *Executor) resolveHoldDispatch(ctx context.Context, q HoldResumeRequest,
 		return nil
 	}
 	state := "no receipt"
-	if status.Type == "held" && !ended {
+	if status.Type == "held" {
 		state = "helper still held"
 	}
 	e.config.Logger.Warn("hold dispatch unconfirmed", "run", q.Binding.RunID, "receipt", state)
