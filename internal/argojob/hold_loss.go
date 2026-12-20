@@ -31,16 +31,20 @@ func (e *Executor) reportEndedHold(ctx context.Context, pass *terminalHoldScan, 
 	if p == nil {
 		return false, e.reportMissingHold(ctx, pass, n, h)
 	}
-	observeEndedPodHold(w, n, p, &h)
+	observeEndedPodHold(pass, n, p, &h)
+	explainLostHold(pass, h)
 	return false, e.config.Reporter.HoldResult(ctx, h)
 }
 
-func observeEndedPodHold(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveHold) {
+func observeEndedPodHold(pass *terminalHoldScan, n wf.NodeStatus, p *core.Pod, h *model.LiveHold) {
 	h.PodUID, h.PodName = string(p.UID), p.Name
 	identity, _ := holdPodIdentity(p)
 	h.RestartCount = identity.restart
+	w := pass.workflow
 	if r := readHoldResult(w, n, p, h); !helperEndedHold(r) && mayLoseHold(w, n, p) {
 		h.LossCause = nativeHoldPodLoss(p, r != nil)
+		_, h.LastExit = holdFailurePod(projectionInput{previousNodes: pass.tracking.previousNodes}, n, p)
+		keepLossExit(h, r)
 		if main := holdMainTermination(p); main != nil && !main.FinishedAt.IsZero() {
 			h.End = main.FinishedAt.Time
 		}
@@ -49,17 +53,56 @@ func observeEndedPodHold(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.
 
 func (e *Executor) reportMissingHold(ctx context.Context, pass *terminalHoldScan, n wf.NodeStatus, h model.LiveHold) error {
 	t, w := pass.tracking, pass.workflow
-	h.PodUID, _ = holdFailurePod(projectionInput{previousNodes: t.previousNodes}, n, nil)
-	if helperEndedHold(readHoldResult(w, n, nil, &h)) {
+	h.PodUID, h.LastExit = holdFailurePod(projectionInput{previousNodes: t.previousNodes}, n, nil)
+	result := readHoldResult(w, n, nil, &h)
+	if helperEndedHold(result) {
 		return e.config.Reporter.HoldResult(ctx, h)
 	}
 	h.State = "lost"
 	if e.config.Pods != nil && mayLoseHold(w, n, nil) {
 		h.LossCause = stepmodel.HoldLossPodGone
+		keepLossExit(&h, result)
+		explainLostHold(pass, h)
 	} else {
 		h.PodUID = ""
 	}
 	return e.reportLostHold(ctx, t, terminalHoldIdentity(n), h)
+}
+
+func keepLossExit(h *model.LiveHold, receipt *holdTerminalResult) {
+	if h.LastExit == nil && receipt != nil && receipt.OriginalExit > 0 && receipt.OriginalExit <= 255 {
+		h.LastExit = new(receipt.OriginalExit)
+	}
+}
+
+// Refine the opened hold's evidence only when the settled native loss is bound
+// to the same physical Pod. The step's recorded command exit is left intact.
+func explainLostHold(pass *terminalHoldScan, h model.LiveHold) {
+	if h.LossCause == "" || h.PodUID == "" {
+		return
+	}
+	nameHoldLoss(pass.diagnostic, h)
+	for i := range pass.steps {
+		step := &pass.steps[i]
+		if step.Path == h.Step && latestNode(step.Attempts) == h.NodeID && nameHoldLoss(step.Diagnostic, h) {
+			step.Detail = strings.ReplaceAll(step.Detail, "hold ended: interrupted", "hold ended: "+stepmodel.HoldLossDetail(h.LossCause))
+		}
+	}
+}
+
+func nameHoldLoss(d *stepmodel.NativeDiagnostic, h model.LiveHold) bool {
+	if d == nil {
+		return false
+	}
+	named, evidence := false, failureEvidence{}
+	for _, fact := range d.FailureFacts {
+		if fact.Kind == "Hold" && fact.UID == h.PodUID && fact.Reason == "interrupted" {
+			fact.Reason, named = h.LossCause, true
+		}
+		evidence.fact(fact)
+	}
+	d.FailureFacts = evidence.facts
+	return named
 }
 
 // The initial result records the authored exit as soon as the hold opens. A

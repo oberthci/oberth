@@ -201,7 +201,7 @@ func failureFactsDetail(facts []stepmodel.FailureFact) string {
 			if fact.ExitCode != nil {
 				detail.WriteString("\ncommand exited with code " + strconv.FormatInt(int64(*fact.ExitCode), 10))
 			}
-			outcome := cmp.Or(stepmodel.HoldEndOutcome(fact.Reason), fact.Reason)
+			outcome := cmp.Or(stepmodel.HoldEndOutcome(fact.Reason), stepmodel.HoldLossDetail(fact.Reason))
 			detail.WriteString("\nhold ended: " + outcome)
 			if stepmodel.HoldExpiryReason(fact.Reason) {
 				detail.WriteString(" (" + fact.Reason + ")")

@@ -268,8 +268,9 @@ func waitHoldsReady(until string, current, initial []model.HeldNotice) bool {
 }
 
 func (s *Service) waitHoldEnds(ctx context.Context, o *waitOptions, offered *[]model.HeldNotice) ([]model.HoldEnd, error) {
+	reader := holdReader(ctx, o.actor.Identity)
 	ends, cursor, err := s.readHoldEnds(ctx, o.run, o.endCursor, func(end model.HoldEnd) bool {
-		if !resumedBy(end, o.actor.Identity) {
+		if !resumedBy(end, reader) {
 			return false
 		}
 		// The receipt can arrive after this wait's live snapshot.

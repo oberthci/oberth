@@ -40,6 +40,9 @@ func renderHoldEnds(out io.Writer, ends []model.HoldEnd) error {
 		if end.Reason != "" {
 			line += ": " + end.Reason
 		}
+		if end.ExitCode != nil {
+			line += fmt.Sprintf("; command exited with code %d", *end.ExitCode)
+		}
 		for _, p := range end.Participants {
 			line += "; " + p.Display()
 			for _, action := range []string{"looked", "claimed", "exec", "patched", "resumed", "released"} {

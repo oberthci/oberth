@@ -38,6 +38,11 @@ func (s *Service) holdParticipant(ctx context.Context, identity string) *model.H
 	return &p
 }
 
+func holdReader(ctx context.Context, identity string) model.HoldCaller {
+	p := stateport.HoldParticipant(ctx)
+	return model.HoldCaller{Actor: identity, Label: p.Label, Host: p.Host}
+}
+
 // End is an observation of the helper's current clock, not a server deadline.
 // The helper reports it as OpenBy under whichever clock applies, opened or not.
 func (s *Service) holdEnd(h model.LiveHold) time.Time {

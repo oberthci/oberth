@@ -11,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func TestHoldEndActionsNotifyEventAndTaskWatchers(t *testing.T) {
@@ -109,6 +110,25 @@ func TestUnknownResumeDispatchDoesNotAnnounceHoldEnd(t *testing.T) {
 	page, err := f.store.Events(t.Context(), stateport.EventFilter{RunIDs: []string{runID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Limit: 20, InitialHistory: true})
 	if err != nil || len(page.Events) != 0 {
 		t.Fatal("intent announced an unobserved hold end", page, err)
+	}
+}
+
+func TestPodLossPreservesAcknowledgedResume(t *testing.T) {
+	f, db, h := observationHoldFixture(t)
+	if err := resumeHoldAction(t.Context(), f, h, holdWorker()); err != nil {
+		t.Fatal(err)
+	}
+	r, err := db.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.NativeUID, h.State, h.LossCause = r.Origin.NativeUID(), "lost", stepmodel.HoldLossPodGone
+	if err = f.s.ObserveHold(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	out := readSiblingWait(t, f, adminCaller(), apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1})
+	if len(out.HoldEnds) != 1 || out.HoldEnds[0].Outcome != "resumed" || out.HoldEnds[0].Reason != "" {
+		t.Fatal("loss replaced acknowledged resume", out.HoldEnds)
 	}
 }
 

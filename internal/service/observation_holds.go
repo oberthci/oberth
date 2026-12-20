@@ -34,12 +34,12 @@ func validateAfterTask(id string) error {
 	return publicerr.New(publicerr.InvalidInput, "Invalid after_task ID.", "Use the server's taskId (26 capital letters and digits), not the host's background ID.", nil)
 }
 
-func taskWaitCursorError(q apicontract.RunWaitArgs, field string) error {
+func taskAfterHoldsError(q apicontract.RunWaitArgs) error {
 	after := q.AfterTask
 	if after == "" {
 		after = "<taskId>"
 	}
-	problem := publicerr.New(publicerr.InvalidInput, "Task waits use after_task, not "+field+".", "Use the previous server taskId as after_task.", nil)
+	problem := publicerr.New(publicerr.InvalidInput, "Task held waits use after_task in place of after_holds.", "Use the previous server taskId as after_task.", nil)
 	problem.Context = []string{"Next: " + stepmodel.TaskWait("run_wait", q.ID, "held", after).CallText()}
 	return problem
 }
@@ -215,8 +215,9 @@ func currentHoldAvailability(notice model.HeldNotice, live []model.HeldNotice) m
 
 func (s *Service) accountJournalHolds(ctx context.Context, e *holdEvaluation, page model.EventPage, pending map[string]bool) (bool, error) {
 	var err error
+	reader := model.HoldCaller{Actor: e.Record.Owner, Label: e.State.Watcher.Agent, Host: e.State.Watcher.Host}
 	e.Result.HoldEnds, e.State.EndCursor, err = s.readHoldEnds(ctx, e.Run, e.State.EndCursor, func(end model.HoldEnd) bool {
-		return resumedBy(end, e.Record.Owner)
+		return resumedBy(end, reader)
 	})
 	if err != nil {
 		return false, err

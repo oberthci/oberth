@@ -25,7 +25,7 @@ func (e *Executor) ObserveHoldsForTest(ctx context.Context, b nativebinding.RunB
 		return err
 	}
 	t := &tracking{binding: b, plan: r.Admission.Plan, holds: map[string]bool{}}
-	_, err = e.reportHolds(ctx, t, holdDiscoveryGraph{workflow: w, storage: workflowNodeStorage(raw)}, e.config.Cache.Pods(w.Name))
+	_, err = e.reportHolds(ctx, t, holdReportInput{graph: holdDiscoveryGraph{workflow: w, storage: workflowNodeStorage(raw)}, pods: e.config.Cache.Pods(w.Name)})
 	return err
 }
 

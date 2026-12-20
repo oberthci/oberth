@@ -53,6 +53,9 @@ func opensLostHold(a stateport.HoldAudit, h model.LiveHold) bool {
 	if h.PodUID != "" && (a.PodUID != h.PodUID || a.Cycle.RestartCount != h.RestartCount) {
 		return false
 	}
+	if h.Generation != 0 && a.Cycle.Generation != h.Generation {
+		return false
+	}
 	return a.Kind == "offer" && a.Cycle.Outcome == "" || a.Cycle.OpensCycle()
 }
 
@@ -69,7 +72,7 @@ func (m *runMemory) recordHoldLoss(r stateport.Run, a stateport.HoldAudit, h mod
 	if at.IsZero() {
 		at = m.now
 	}
-	event, err := stateport.HoldEndEvent(r, model.HoldEnd{Outcome: "lost", Reason: h.LossCause, Participants: memoryHoldParticipants(m.audits, q), At: at}, record)
+	event, err := stateport.HoldEndEvent(r, model.HoldEnd{Outcome: "lost", Reason: h.LossCause, ExitCode: h.LastExit, Participants: memoryHoldParticipants(m.audits, q), At: at}, record)
 	if err != nil {
 		return err
 	}
@@ -83,7 +86,7 @@ func (m *runMemory) recordHoldLoss(r stateport.Run, a stateport.HoldAudit, h mod
 	r = r.Clone()
 	if i := memoryHoldCycle(&r, q); i >= 0 {
 		c := &r.Assistance.Cycles[i]
-		if c.Outcome == "open" || c.Outcome == "unknown" {
+		if c.Outcome == "open" {
 			c.Outcome, c.Cause, c.Exit, c.FinishedAt = "lost", "", nil, &at
 			r.Revision++
 			m.runs[r.ID] = r

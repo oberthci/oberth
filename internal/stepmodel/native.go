@@ -50,7 +50,7 @@ func (f FailureFact) IsHoldEnding() bool {
 	case HoldCancelled, HoldExpired, HoldReleased:
 		return true
 	}
-	return f.Reason == "interrupted"
+	return f.Reason == "interrupted" || HoldLossReason(f.Reason)
 }
 
 func (d *NativeDiagnostic) Clone() *NativeDiagnostic {

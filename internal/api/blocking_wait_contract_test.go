@@ -93,7 +93,7 @@ func TestWaitToolDescriptionsAndSkillContinuation(t *testing.T) {
 func TestBlockingWaitSkillContinuation(t *testing.T) {
 	f := setup(t, nil)
 	text := servedSkillText(t, f)
-	for _, phrase := range []string{"Blocking waits", "240", "600", "after_holds", "hold_end_cursor", "Tasks pass after_task instead.", "follow the tool answer"} {
+	for _, phrase := range []string{"Blocking waits", "240", "600", "after_holds", "hold_end_cursor", "Tasks pass after_task instead.", "Held Tasks also accept hold_end_cursor from run_hold_list.", "follow the tool answer"} {
 		if !strings.Contains(text, phrase) {
 			t.Errorf("skill lacks %q", phrase)
 		}

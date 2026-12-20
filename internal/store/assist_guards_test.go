@@ -3,6 +3,10 @@ package store
 import (
 	"testing"
 
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stepmodel"
+
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -92,5 +96,26 @@ func TestAssistCauseCodesAddInformation(t *testing.T) {
 				t.Fatal("schema accepted a cause that repeats outcome or patch state")
 			}
 		})
+	}
+}
+
+func TestAssistCycleSeparatesLostHoldFromReadFailure(t *testing.T) {
+	s, r := assistFixture(t)
+	q := cycleIntent(r, "build", 1)
+	offer := q
+	offer.Kind, offer.Argv, offer.TimeoutS = "offer", nil, 0
+	offer.Cycle = &stateport.AssistCycleChange{Operation: "offer", NativeUID: q.Cycle.NativeUID, Generation: q.Cycle.Generation}
+	requireOK(t, s.Assist(t.Context(), stateport.Action{}, offer))
+	requireOK(t, s.RecordHoldLoss(t.Context(), model.LiveHold{HeldNotice: model.HeldNotice{
+		RunID: r.ID, NodeID: q.NodeID, PodUID: q.PodUID}, NativeUID: q.Cycle.NativeUID, LossCause: stepmodel.HoldLossPodGone}))
+	err := s.Assist(t.Context(), stateport.Action{Actor: "operator"}, q)
+	if code := publicerr.Classify(err).Code(); code != publicerr.Conflict {
+		t.Fatal("lost hold should conflict:", err)
+	}
+	_, err = s.writer.ExecContext(t.Context(), "DROP INDEX assist_audit_cycle")
+	requireOK(t, err)
+	err = s.Assist(t.Context(), stateport.Action{Actor: "operator"}, q)
+	if code := publicerr.Classify(err).Code(); code != publicerr.Unavailable {
+		t.Fatal("failed hold lookup should report database access:", err)
 	}
 }

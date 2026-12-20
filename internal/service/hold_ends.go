@@ -99,20 +99,10 @@ func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64
 	}
 }
 
-// resumedBy reports a hold that identity resumed and was told so. A receipt that
-// itself carries the rerun's result followed a lost reply: its caller has no answer
-// yet. An earlier refused attempt is no resume, so only the last one counts.
-func resumedBy(end model.HoldEnd, identity string) bool {
-	if identity == "" || end.Outcome != stepmodel.HoldResumed {
-		return false
-	}
-	var last model.HoldParticipant
-	for _, p := range end.Participants {
-		if p.Actions["resumed"].After(last.Actions["resumed"]) {
-			last = p
-		}
-	}
-	return last.Actor == identity
+// resumedBy reports an end its reader caused and was told of. A receipt that
+// carries the rerun result itself followed a lost reply: it names no such reader.
+func resumedBy(end model.HoldEnd, reader model.HoldCaller) bool {
+	return end.Answered != nil && end.Answered.Is(reader)
 }
 
 func holdEndFilter(r stateport.Run) stateport.EventFilter {
@@ -149,13 +139,13 @@ func (s *Service) newerStepHoldEnds(ctx context.Context, r stateport.Run, cycles
 	}
 }
 
-func (s *Service) recordResumedEnd(ctx context.Context, r stateport.Run, q stateport.HoldAction) error {
+func (s *Service) recordResumedEnd(ctx context.Context, r stateport.Run, q stateport.HoldAction, identity string) error {
 	release, err := s.acquire(ctx, "hold:"+r.ID)
 	if err != nil {
 		return err
 	}
 	defer release()
-	event, err := s.holdEndEvent(ctx, r, q, model.HoldEnd{Outcome: stepmodel.HoldResumed})
+	event, err := s.holdEndEvent(ctx, r, q, model.HoldEnd{Outcome: stepmodel.HoldResumed, Answered: new(holdReader(ctx, identity))})
 	if err != nil {
 		return err
 	}
@@ -171,7 +161,7 @@ func holdEndContains(ends []model.HoldEnd, h model.HeldNotice) bool {
 // The journal acknowledges dispatch immediately. The exact cycle supplies a
 // result on later reads without moving the journal cursor or replacing its time.
 func (s *Service) projectHoldEnd(ctx context.Context, r stateport.Run, end *model.HoldEnd) {
-	end.Outcome = stateport.HoldReceiptOutcome(*end)
+	end.Outcome, end.Answered = stateport.HoldReceiptOutcome(*end), nil
 	if end.Outcome == stepmodel.HoldResumed {
 		q := holdCycleIntent(r, model.LiveHold{HeldNotice: end.HeldNotice}, "")
 		cycle, err := s.c.HoldStore.AssistCycle(ctx, q)

@@ -272,21 +272,21 @@ func (e *Executor) releaseHold(ctx context.Context, h model.LiveHold, operation 
 	}
 	return nil
 }
-func (e *Executor) reportHolds(ctx context.Context, t *tracking, graph holdDiscoveryGraph, pods []*core.Pod) (bool, error) {
-	w := graph.workflow
+func (e *Executor) reportHolds(ctx context.Context, t *tracking, in holdReportInput) (bool, error) {
+	w := in.graph.workflow
 	if w.Annotations[upstreamAttemptsAnnotation] == "" && !slices.ContainsFunc(t.plan.Entries, func(entry admissioncontract.PlanEntry) bool { return entry.HoldArmed }) {
 		return true, nil
 	}
 	// Retain the initial backlog across receipt cooldown and failed hydration,
 	// even when offloading removes the graph from the next observation.
-	t.terminalHoldsPending = t.terminalHoldsPending || !e.terminalHoldsChecked(t, w, pods)
+	t.terminalHoldsPending = t.terminalHoldsPending || !e.terminalHoldsChecked(t, w, in.pods)
 	if w.Status.OffloadNodeStatusVersion != "" {
-		graph.workflow = w.DeepCopy()
+		in.graph.workflow = w.DeepCopy()
 	}
-	ready, err := e.reportHoldReceipts(ctx, t, graph, pods)
+	ready, err := e.reportHoldReceipts(ctx, t, in)
 	// Unchecked work blocks completion while its graph is readable. An unreadable
 	// offloaded graph instead shares the bounded reporting-error grace.
-	pending := t.terminalHoldsPending && graph.workflow.Status.OffloadNodeStatusVersion == ""
+	pending := t.terminalHoldsPending && in.graph.workflow.Status.OffloadNodeStatusVersion == ""
 	return ready && !pending, err
 }
 
@@ -296,8 +296,8 @@ func holdGraphNeeded(t *tracking, w *wf.Workflow, pods []*core.Pod) bool {
 	return w.Status.OffloadNodeStatusVersion != "" && (slices.ContainsFunc(pods, heldPod) || t.terminalHoldsPending || w.Annotations[holdPauseAnnotation] != "" || pendingHoldPause(t))
 }
 
-func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, graph holdDiscoveryGraph, pods []*core.Pod) (bool, error) {
-	w := graph.workflow
+func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, in holdReportInput) (bool, error) {
+	w, pods := in.graph.workflow, in.pods
 	// Hold discovery must not make terminal evidence depend on a node reader.
 	if holdGraphNeeded(t, w, pods) {
 		if err := e.hydrateHoldNodes(ctx, w); err != nil {
@@ -310,7 +310,7 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, graph ho
 	}
 	t.terminalHoldsPending = t.terminalHoldsPending || !e.terminalHoldsChecked(t, w, pods)
 	// Receipt backoff must not delay discovery or the observer's read memo.
-	holds, err := e.discoverHolds(ctx, t, graph, pods)
+	holds, err := e.discoverHolds(ctx, t, in.graph, pods)
 	if err != nil {
 		return e.holdReportRetry(t, err), err
 	}
@@ -331,7 +331,8 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, graph ho
 		return e.holdReportRetry(t, err), err
 	}
 	liveErr := e.reportLiveHolds(ctx, t, holds)
-	pending, endedErr := e.reportEndedHolds(ctx, t, w, pods)
+	pass := terminalHoldScan{tracking: t, workflow: w, steps: in.steps, diagnostic: in.diagnostic, remaining: terminalHoldLookupAllowance}
+	pending, endedErr := e.reportEndedHolds(ctx, &pass, pods)
 	t.terminalHoldsPending = pending
 	err = errors.Join(liveErr, endedErr)
 	if err != nil {
@@ -381,15 +382,15 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 	}
 	return result
 }
-func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (bool, error) {
+func (e *Executor) reportEndedHolds(ctx context.Context, pass *terminalHoldScan, pods []*core.Pod) (bool, error) {
+	t, w := pass.tracking, pass.workflow
 	var result error
 	pending := false
-	pass := terminalHoldScan{tracking: t, workflow: w, remaining: terminalHoldLookupAllowance}
 	for _, n := range terminalHoldNodes(t, w) {
 		if err := ctx.Err(); err != nil {
 			return !e.terminalHoldsChecked(t, w, pods), errors.Join(result, err)
 		}
-		deferred, err := e.reportEndedHold(ctx, &pass, n, boundPod(w, n, pods))
+		deferred, err := e.reportEndedHold(ctx, pass, n, boundPod(w, n, pods))
 		pending = pending || deferred
 		result = errors.Join(result, err)
 	}

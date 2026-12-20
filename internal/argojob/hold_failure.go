@@ -24,7 +24,7 @@ func heldCommandDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatus, pod 
 	ending := holdEnding(in, n, pod, result.Reason)
 	fact := stepmodel.FailureFact{Kind: "Hold", UID: result.PodUID, Reason: ending, ExitCode: new(int32(result.OriginalExit))}
 	if !fact.IsHoldEnding() {
-		fact.Reason = "interrupted"
+		fact.Reason = cmp.Or(recordedHoldLoss(in.previous, n.ID, fact.UID), "interrupted")
 	}
 	// Retain the exit already recorded for this physical Pod. A command receipt
 	// supplies diagnostic facts, never a replacement for recorded evidence.
@@ -42,6 +42,21 @@ func heldCommandDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatus, pod 
 	d.detail = heldFailureDetail(d.detail, fact)
 	d.fact.FailureFacts = append(d.fact.FailureFacts, fact)
 	return d
+}
+
+// The receipt never names a loss. Keep the one an earlier look confirmed.
+func recordedHoldLoss(previous []stepmodel.RunStep, node, uid string) string {
+	for _, step := range previous {
+		if latestNode(step.Attempts) != node || step.Diagnostic == nil {
+			continue
+		}
+		for _, fact := range step.Diagnostic.FailureFacts {
+			if fact.Kind == "Hold" && fact.UID == uid && stepmodel.HoldLossReason(fact.Reason) {
+				return fact.Reason
+			}
+		}
+	}
+	return ""
 }
 
 func heldOriginalDiagnosis(d diagnosis, exit int) diagnosis {
@@ -79,7 +94,7 @@ func heldFailureDetail(detail string, fact stepmodel.FailureFact) string {
 	if fact.ExitCode == nil {
 		return detail
 	}
-	suffix := fmt.Sprintf("command exited with code %d\nhold ended: %s", *fact.ExitCode, fact.Reason)
+	suffix := fmt.Sprintf("command exited with code %d\nhold ended: %s", *fact.ExitCode, stepmodel.HoldLossDetail(fact.Reason))
 	if strings.Contains(detail, suffix) {
 		return detail
 	}

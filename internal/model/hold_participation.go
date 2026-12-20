@@ -111,10 +111,28 @@ type HoldEnd struct {
 	At               time.Time         `json:"at,omitzero"`
 	SecondsAfterOpen *int64            `json:"seconds_after_open,omitempty"`
 	Outcome          string            `json:"outcome"`
+	ExitCode         *int              `json:"exit_code,omitempty"`
 	Participants     []HoldParticipant `json:"participants"`
 	// RefusalCount covers all history; Refusals is the latest suffix fitting the event.
 	RefusalCount int           `json:"refusal_count,omitempty"`
 	Refusals     []HoldRefusal `json:"refusals,omitempty"`
 	Category     string        `json:"category,omitempty"`
 	Reason       string        `json:"reason,omitempty"`
+	// Answered stays in the journal: no reader is shown it.
+	Answered *HoldCaller `json:"answered,omitempty" schema:"-"`
+}
+
+// HoldCaller names the helper whose resume was acknowledged with this end.
+// Participants cannot: a refused attempt is in them too, and a caller without
+// a label shares the row of a labelled helper on the same host.
+type HoldCaller struct {
+	Actor string `json:"actor"`
+	Label string `json:"label,omitempty"`
+	Host  string `json:"host,omitempty"`
+}
+
+// Is compares the hosts only when both are known.
+func (c HoldCaller) Is(other HoldCaller) bool {
+	return c.Actor != "" && c.Actor == other.Actor && c.Label == other.Label &&
+		(c.Host == "" || other.Host == "" || c.Host == other.Host)
 }

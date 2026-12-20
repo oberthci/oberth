@@ -136,22 +136,13 @@ func validateRunWaitTask(q apicontract.RunWaitArgs) error {
 		return err
 	}
 	if len(q.AfterHolds) > 0 {
-		return taskWaitCursorError(q, "after_holds")
+		return taskAfterHoldsError(q)
 	}
 	if q.HoldEndCursor < 0 {
 		return bad("hold_end_cursor")
 	}
 	if !validWaitUntil(q.Until) {
 		return bad("until")
-	}
-	if q.Until == "" || q.Until == "held" {
-		return nil
-	}
-	if q.HoldEndCursor > 0 {
-		return taskWaitCursorError(q, "hold_end_cursor")
-	}
-	if q.AfterTask != "" {
-		return bad("after_task")
 	}
 	return nil
 }

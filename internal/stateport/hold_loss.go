@@ -22,5 +22,13 @@ func LostHoldOffer(a HoldAudit, cause string) HoldAudit {
 }
 
 func (a HoldAudit) ClosesBeforeLoss() bool {
-	return a.ClosesHeldInterval() && a.Cycle.Outcome != "unknown"
+	if a.Cycle == nil {
+		return false
+	}
+	if a.Cycle.Operation == "finish" {
+		return a.Cycle.Outcome == "passed" || a.Cycle.Outcome == "failed" || a.Cycle.Outcome == "expired"
+	}
+	// Resume intent precedes dispatch. The journal's unique end key protects
+	// an acknowledged dispatch while allowing a loss after an uncertain one.
+	return a.Cycle.Operation != "resume" && a.ClosesHeldInterval() && a.Cycle.Outcome != "unknown"
 }

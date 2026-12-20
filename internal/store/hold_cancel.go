@@ -136,7 +136,7 @@ const cancelOfferClosuresSQL = `SELECT coalesce(json_extract(details,'$.Kind'),'
  WHERE resource_type='run' AND action='run.assist' AND resource_id=?
  AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=?
  AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=?
- AND (json_extract(details,'$.Kind')='offer' OR json_extract(details,'$.Cycle.Operation') IN ('resume','abandon_ack'))`
+ AND (json_extract(details,'$.Kind')='offer' OR json_extract(details,'$.Cycle.Operation') IN ('resume','abandon_ack','finish'))`
 
 func holdOfferClosure(ctx context.Context, tx *sql.Tx, q stateport.HoldAction, closes func(stateport.HoldAudit) bool) (*stateport.HoldAudit, error) {
 	rows, err := tx.QueryContext(ctx, cancelOfferClosuresSQL, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID)

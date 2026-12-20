@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"slices"
 	"time"
@@ -96,7 +97,7 @@ func (s *Service) registerRunObservation(ctx context.Context, a actor.Actor, v *
 		return state, 0, err
 	}
 	until = runWaitUntil(a, r, v.Tool, until)
-	if err := validateHeldContinuation(until, "after_task", after != ""); err != nil {
+	if err := validateTaskWaitMode(until, q.HoldEndCursor, after); err != nil {
 		return state, 0, err
 	}
 	state.EndCursor = q.HoldEndCursor
@@ -118,6 +119,14 @@ func (s *Service) registerRunObservation(ctx context.Context, a actor.Actor, v *
 	}
 	timeout, err := observationTimeout(seconds, 86400)
 	return state, timeout, err
+}
+
+func validateTaskWaitMode(until string, cursor int64, after string) error {
+	if cursor > 0 && until != "held" {
+		return publicerr.New(publicerr.InvalidInput, "hold_end_cursor requires a held Task wait.",
+			"Set until to held to use the cursor, or omit hold_end_cursor.", nil)
+	}
+	return validateHeldContinuation(until, "after_task", after != "")
 }
 
 func (s *Service) observationRun(ctx context.Context, a actor.Actor, q runQuery) (runQuery, stateport.Run, error) {

@@ -128,6 +128,7 @@ func TestNextHoldCommandIncludesEnds(t *testing.T) {
 }
 
 func TestHeldWaitSkipsOwnResumeAndTakesListCursor(t *testing.T) {
+	t.Setenv("OBERTH_AGENT", "")
 	for _, mode := range []string{"cli", "mcp"} {
 		t.Run(mode, func(t *testing.T) {
 			seed, h := nativeRefusalStatus(t)

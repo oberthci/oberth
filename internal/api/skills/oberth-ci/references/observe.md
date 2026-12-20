@@ -1,8 +1,8 @@
 # Recovery
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
-On snapshot_needed read run/hold state; history partial. Partial pages are never drained. At
-terminal drain notices until holds_drained or incomplete history. At default 24h read state and
-reattach unfinished phases. Deadlines and cancellation end only their observation.
+On snapshot_needed read run/hold state; history partial. Partial pages are never drained.
+At terminal drain until holds_drained or incomplete history. At the 24h default,
+read state and reattach. Deadlines and cancellation end only their observation.
 After restart reuse server/connection handle, or rediscover/reattach.
 Lost reply: read durable state before repeating an action.
 
@@ -15,7 +15,8 @@ keep server origin on references. Protocol/header mismatch: end Task observation
 show the update remedy once. Only on "Observation Tasks are required.", use
 verified joined CLI references/cli.md.
 Blocking waits: default 240 s, max 600 s. On timeout, follow the tool answer.
-run_wait: pass returned after_holds and hold_end_cursor back; Tasks pass after_task instead.
+run_wait: pass back after_holds and hold_end_cursor. Tasks pass after_task instead.
+Held Tasks also accept hold_end_cursor from run_hold_list.
 Push fix/<id>-slug claims open issues you may edit. With upstream access, it fills a manual issue's
 empty repo from the push in that upstream. Writes/fix pushes renew 1h; live runs keep it.
 Review/waiting/close/release/delete/merge ends it; reads never renew.
