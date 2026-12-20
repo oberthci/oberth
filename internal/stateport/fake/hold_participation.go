@@ -27,7 +27,8 @@ func (f *Runs) TellHold(ctx context.Context, a stateport.Action, q stateport.Hol
 	return f.movingChange(ctx, "TellHold", nil, func(m *runMemory) error {
 		for _, row := range m.audits {
 			old, ok := bannerAudit(row, q)
-			if ok && old.Cycle.Operation == q.Cycle.Operation && old.Participant != nil &&
+			if ok && old.Cycle.Operation == q.Cycle.Operation && old.Delivery == q.Delivery && old.Participant != nil &&
+				old.Participant.ClientName == q.Participant.ClientName &&
 				stateport.SameHoldParticipantReceipt(*old.Participant, *q.Participant) && slices.Equal(old.Participant.ToldVia, q.Participant.ToldVia) {
 				return nil
 			}

@@ -12,7 +12,7 @@ import (
 )
 
 func ValidHoldParticipant(p model.HoldParticipant) bool {
-	return (model.IssueSession{Agent: p.Label, Host: p.Host}).Valid() && len(p.Session) <= 128 && p.Actor != "" && !p.At.IsZero() && (p.ExpectS == nil || *p.ExpectS >= 0) && utf8.ValidString(p.Note) && utf8.RuneCountInString(p.Note) <= 80 && strings.IndexFunc(p.Note, unicode.IsControl) < 0
+	return model.ValidHoldClientName(p.ClientName) && (model.IssueSession{Agent: p.Label, Host: p.Host}).Valid() && len(p.Session) <= 128 && p.Actor != "" && !p.At.IsZero() && (p.ExpectS == nil || *p.ExpectS >= 0) && utf8.ValidString(p.Note) && utf8.RuneCountInString(p.Note) <= 80 && strings.IndexFunc(p.Note, unicode.IsControl) < 0
 }
 
 type holdParticipantKey struct{}
@@ -115,9 +115,15 @@ func ValidHoldObservation(q HoldAction, identity string) bool {
 		return false
 	}
 	if via := q.Participant.ToldVia; len(via) != 0 {
-		return q.Cycle.Operation == "told" && len(via) == 1 && (via[0] == model.HoldToldChannel || via[0] == model.HoldToldWait)
+		return q.Cycle.Operation == "told" && len(via) == 1 && (via[0] == model.HoldToldChannel || via[0] == model.HoldToldWait || via[0] == "notice") && (q.Delivery == "" || q.Delivery == via[0])
 	}
-	return q.Cycle.Operation == "told" || q.Cycle.Operation == "looked"
+	switch q.Delivery {
+	case "wait", "notice", "channel":
+		return q.Cycle.Operation == "told"
+	case "":
+		return q.Cycle.Operation == "told" || q.Cycle.Operation == "looked"
+	}
+	return false
 }
 
 func holdParticipantIndex(people []model.HoldParticipant, p model.HoldParticipant) int {

@@ -327,7 +327,7 @@ func (s *Service) PrepareRunHoldRelease(ctx context.Context, c apicontract.Calle
 		return nil, err
 	}
 	switch q.Category {
-	case "outside-container", "logs", "refused", "deadline", "guidance", "infra", "other":
+	case "outside-container", "needs-design", "logs", "refused", "deadline", "guidance", "infra", "other":
 	default:
 		return nil, bad("category")
 	}

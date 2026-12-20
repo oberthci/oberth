@@ -22,14 +22,15 @@ func (s *Store) AssistStats(ctx context.Context, f stateport.AssistStatsFilter) 
 	if err != nil {
 		if ctx.Err() == nil && read.Err() != nil {
 			out.Partial, out.PartialReason = true, "time budget reached"
-			var empty stateport.AssistStatsAccumulator
+			empty := stateport.NewAssistStatsAccumulator(f)
 			out.Totals, out.Repositories = empty.Result()
+			empty.AddHistory(&out)
 			return out, ctx.Err()
 		}
 		return out, databaseError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	r := statsRead{store: s, tx: tx, out: out}
+	r := statsRead{store: s, tx: tx, out: out, aggregate: stateport.NewAssistStatsAccumulator(f)}
 	return r.collect(ctx, read, f)
 }
 
@@ -80,10 +81,18 @@ func (r *statsRead) collect(parent, ctx context.Context, f stateport.AssistStats
 
 func (r *statsRead) result(parent, ctx context.Context, f stateport.AssistStatsFilter) (model.AssistStats, error) {
 	r.out.Totals, r.out.Repositories = r.aggregate.Result()
+	r.aggregate.AddHistory(&r.out)
 	r.out.ParticipantsPartial = r.out.ParticipantsSince == nil || r.out.Since.Before(*r.out.ParticipantsSince)
 	if !r.out.Partial {
-		if err := r.claims(ctx, f); err != nil {
+		// Check unreadable window timestamps after paging so a diagnostic
+		// cannot prevent a complete prefix from reaching a partial result.
+		if err := r.checkStatsCreation(ctx, f); err != nil && ctx.Err() == nil {
 			return r.out, err
+		}
+		if ctx.Err() == nil {
+			if err := r.claims(ctx, f); err != nil {
+				return r.out, err
+			}
 		}
 	}
 	if parent.Err() != nil {

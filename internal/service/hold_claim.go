@@ -64,6 +64,7 @@ func (s *Service) claimHold(ctx context.Context, request holdRequest, q apicontr
 		return apicontract.RunHoldClaimResult{}, err
 	}
 	intent := holdCycleIntent(current.run, h, "claim")
+	intent.Planted = q.Planted
 	intent.Participant = s.claimParticipant(ctx, current.actor.Identity, q)
 	event := s.event(current.run, model.EventRunUpdated, "hold claimed", "claim:"+strconv.FormatInt(current.run.Revision, 10))
 	if err = s.c.HoldStore.Assist(ctx, stateport.Action{Actor: current.actor.Identity, Events: []stateport.EventWrite{event}}, intent); err != nil {

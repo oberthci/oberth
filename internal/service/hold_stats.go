@@ -11,7 +11,7 @@ import (
 )
 
 func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller, q apicontract.RunHoldStatsArgs) (apicontract.Call[apicontract.RunHoldStats], error) {
-	if _, _, err := holdStatsWindow(q.Since, s.c.Now()); err != nil {
+	if _, err := holdStatsWindow(s.c.Now().UTC(), q); err != nil {
 		return nil, err
 	}
 	a, err := s.allow(ctx, c.Actor, "run_hold_stats")
@@ -38,47 +38,83 @@ func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller,
 	}), nil
 }
 
-// holdStatsFilter selects the visible runs of the window, or the one run from
-// its start (creation if never started) to now.
 func (s *Service) holdStatsFilter(ctx context.Context, a actor.Actor, q apicontract.RunHoldStatsArgs, now time.Time) (stateport.AssistStatsFilter, error) {
-	if q.Run != "" {
-		r, err := s.resolveRun(ctx, a, runQuery{ID: q.Run, Repo: q.Repo})
-		if err != nil {
-			return stateport.AssistStatsFilter{}, err
-		}
-		at := r.CreatedAt
-		if r.StartedAt != nil {
-			at = *r.StartedAt
-		}
-		until := now
-		if !until.After(at) {
-			until = at.Add(time.Nanosecond)
-		}
-		return stateport.AssistStatsFilter{Repositories: []string{r.Repo}, RunID: r.ID, Since: at.UTC(), Until: until.UTC()}, nil
+	f, err := holdStatsWindow(now, q)
+	if err != nil {
+		return f, err
 	}
-	repos, err := s.listRepositories(ctx, a, runQuery{Repo: q.Repo})
+	if q.Run != "" || q.ID != "" {
+		return s.holdStatsRun(ctx, a, q, f, now)
+	}
+	f.Repositories, err = s.listRepositories(ctx, a, runQuery{Repo: q.Repo})
+	return f, err
+}
+
+func holdStatsWindow(now time.Time, q apicontract.RunHoldStatsArgs) (stateport.AssistStatsFilter, error) {
+	if q.Run != "" && q.ID != "" {
+		return stateport.AssistStatsFilter{}, bad("run")
+	}
+	if from, to, ok := strings.Cut(q.Since, "/"); ok {
+		start, startErr := runTimeBound(from, "since")
+		end, endErr := runTimeBound(to, "since")
+		if startErr != nil || endErr != nil || start.IsZero() || !end.After(start) {
+			return stateport.AssistStatsFilter{}, bad("since")
+		}
+		if q.Until != "" {
+			return stateport.AssistStatsFilter{}, bad("until")
+		}
+		return stateport.AssistStatsFilter{Since: start, Until: end, ExcludePlanted: q.ExcludePlanted, ByStart: true}, nil
+	}
+	until, err := runTimeBound(q.Until, "until")
 	if err != nil {
 		return stateport.AssistStatsFilter{}, err
 	}
-	since, until, err := holdStatsWindow(q.Since, now)
-	return stateport.AssistStatsFilter{Repositories: repos, Since: since, Until: until}, err
+	if until.IsZero() {
+		until = now
+	}
+	since, err := holdStatsSince(until, q.Since)
+	if err != nil {
+		return stateport.AssistStatsFilter{}, err
+	}
+	if !since.Before(until) {
+		return stateport.AssistStatsFilter{}, bad("until")
+	}
+	return stateport.AssistStatsFilter{Since: since, Until: until, ExcludePlanted: q.ExcludePlanted}, nil
 }
 
-// holdStatsWindow reads a rolling window ending now, or an RFC3339 start with
-// an optional RFC3339 end ("from/to"); an open range ends now.
-func holdStatsWindow(since string, now time.Time) (time.Time, time.Time, error) {
-	durations := map[string]time.Duration{"": 24 * time.Hour, "24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour}
-	if duration, ok := durations[since]; ok {
-		return now.Add(-duration), now, nil
+func holdStatsSince(until time.Time, value string) (time.Time, error) {
+	switch value {
+	case "", "24h":
+		return until.Add(-24 * time.Hour), nil
+	case "7d":
+		return until.AddDate(0, 0, -7), nil
+	case "30d":
+		return until.AddDate(0, 0, -30), nil
+	default:
+		return runTimeBound(value, "since")
 	}
-	from, to, ranged := strings.Cut(since, "/")
-	start, err := time.Parse(time.RFC3339Nano, from)
-	end := now
-	if err == nil && ranged {
-		end, err = time.Parse(time.RFC3339Nano, to)
+}
+
+func (s *Service) holdStatsRun(ctx context.Context, a actor.Actor, q apicontract.RunHoldStatsArgs, f stateport.AssistStatsFilter, now time.Time) (stateport.AssistStatsFilter, error) {
+	selector := q.ID
+	if q.Run != "" {
+		selector = q.Run
 	}
-	if err != nil || !end.After(start) {
-		return time.Time{}, time.Time{}, bad("since")
+	r, err := s.resolveRun(ctx, a, runQuery{ID: selector, Repo: q.Repo, View: q.Run == ""})
+	if err != nil {
+		return f, err
 	}
-	return start.UTC(), end.UTC(), nil
+	f.RunID, f.Repositories = r.ID, []string{r.Repo}
+	if q.Run != "" {
+		f.Since, f.Until, f.ByStart = r.CreatedAt, now, true
+		if r.StartedAt != nil {
+			f.Since = *r.StartedAt
+		}
+	} else if q.Since == "" {
+		f.Since = r.CreatedAt
+	}
+	if (q.Run != "" || q.ID != "" && q.Until == "") && !f.Until.After(f.Since) {
+		f.Until = f.Since.Add(time.Nanosecond)
+	}
+	return f, nil
 }

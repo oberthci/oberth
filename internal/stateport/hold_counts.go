@@ -19,12 +19,9 @@ func RunHoldCounts(ctx context.Context, f AssistStatsRun) (model.HoldCounts, err
 	if err != nil {
 		return model.HoldCounts{}, err
 	}
-	passed := 0
-	for _, c := range f.Cycles {
-		if _, ok := resumes[statsKey(c)]; ok && c.Outcome == "passed" {
-			passed++
-			delete(resumes, statsKey(c))
-		}
+	if err = a.resumedCycles(ctx, f, resumes, nil); err != nil {
+		return model.HoldCounts{}, err
 	}
-	return model.HoldCounts{Offered: a.counts.HoldsOffered, Opened: a.counts.HoldsPickedUp, ExecPatchOrResume: a.counts.HoldsWithExecPatchOrResume, Resumed: a.counts.HoldsResumed, Passed: passed}, nil
+	c := a.counts
+	return model.HoldCounts{Offered: c.HoldsOffered, Opened: c.HoldsPickedUp, ExecPatchOrResume: c.HoldsWithExecPatchOrResume, PatchOrResume: c.HoldsWithPatchOrResume, Resumed: c.HoldsResumed, Passed: c.HoldsPassed}, nil
 }

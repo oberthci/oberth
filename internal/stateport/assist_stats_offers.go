@@ -2,6 +2,7 @@ package stateport
 
 import (
 	"context"
+
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -14,12 +15,12 @@ func (f AssistStatsRun) recordedHolds(ctx context.Context) ([]model.AssistCycle,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if a.Kind != "offer" || a.Cycle == nil {
+		c, ok := a.offeredHold()
+		if !ok {
 			continue
 		}
-		c := model.AssistCycle{Step: a.Step, NodeID: a.NodeID, PodUID: a.PodUID, NativeUID: a.Cycle.NativeUID, Generation: a.Cycle.Generation, Outcome: a.Cycle.Outcome, Cause: a.Cycle.Cause}
 		key := statsKey(c)
-		if old, ok := holds[key]; !ok || !HoldOfferRecorded(old.Outcome, c.Outcome) {
+		if old, exists := holds[key]; !exists || !HoldOfferRecorded(old.Outcome, c.Outcome) {
 			holds[key] = c
 		}
 	}
@@ -38,6 +39,19 @@ func (f AssistStatsRun) recordedHolds(ctx context.Context) ([]model.AssistCycle,
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+func (a AssistStatsAudit) offeredHold() (model.AssistCycle, bool) {
+	if a.Cycle == nil {
+		return model.AssistCycle{}, false
+	}
+	c := model.AssistCycle{Step: a.Step, NodeID: a.NodeID, PodUID: a.PodUID, NativeUID: a.Cycle.NativeUID, Generation: a.Cycle.Generation}
+	if a.Kind == "offer" {
+		c.Outcome, c.Cause = a.Cycle.Outcome, a.Cycle.Cause
+		return c, true
+	}
+	// A completed release proves a live hold even if observation is late.
+	return c, a.Cycle.Operation == "abandon_ack" && a.RefusalReason == ""
 }
 
 func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle) error {
@@ -73,7 +87,7 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 	return nil
 }
 
-type holdActivity struct{ picked, told, worked bool }
+type holdActivity struct{ picked, told, worked, submitted bool }
 
 func statsHoldActivity(ctx context.Context, audits []AssistStatsAudit) (map[statsCycleKey]holdActivity, error) {
 	activity := map[statsCycleKey]holdActivity{}
@@ -81,15 +95,18 @@ func statsHoldActivity(ctx context.Context, audits []AssistStatsAudit) (map[stat
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		c := v.Cycle
-		if v.RefusalReason != "" || c == nil {
+		if v.Cycle == nil {
 			continue
 		}
-		key := statsCycleKey{v.NodeID, v.PodUID, c.NativeUID, c.Generation}
+		key := v.key()
 		value := activity[key]
-		value.picked = value.picked || pickupOperation(c)
-		value.told = value.told || c.Operation == "told"
-		value.worked = value.worked || c.Operation == "exec" || c.Operation == "resume" || c.Operation == "checkpoint" && c.Patch != nil && c.Patch.State == "sealed"
+		if v.RefusalReason == "" {
+			value.picked = value.picked || pickupOperation(v.Cycle)
+			value.told = value.told || v.Cycle.Operation == "told"
+		}
+		wide, narrow := repairAttempt(v)
+		value.worked = value.worked || wide
+		value.submitted = value.submitted || narrow
 		activity[key] = value
 	}
 	return activity, nil
@@ -128,7 +145,7 @@ func pickupOperation(c *AssistCycleChange) bool {
 		return false
 	}
 	switch c.Operation {
-	case "claim", "pickup", "exec", "resume":
+	case "claim", "pickup", "looked", "exec", "resume":
 		return true
 	case "checkpoint":
 		return c.Patch != nil && c.Patch.State == "sealed"
@@ -136,12 +153,32 @@ func pickupOperation(c *AssistCycleChange) bool {
 	return false
 }
 
+// A bound refused resume still records that a repair was submitted.
+func repairAttempt(v AssistStatsAudit) (wide, narrow bool) {
+	switch v.Cycle.Operation {
+	case "resume_refused":
+		return false, true
+	case "exec":
+		return v.RefusalReason == "", false
+	case "resume":
+		return v.RefusalReason == "", true
+	case "checkpoint":
+		hasPatch := v.Cycle.Patch != nil
+		return hasPatch && v.Cycle.Patch.State == "sealed", hasPatch
+	}
+	return false, false
+}
+
 func (a *assistAccumulator) offerPickup(c model.AssistCycle, activity holdActivity, cancellation string) {
+	if activity.submitted {
+		a.counts.HoldsWithPatchOrResume++
+	}
+	if activity.worked {
+		a.counts.HoldsWithExecPatchOrResume++
+	}
 	if activity.picked || c.Actor != "" {
 		a.counts.HoldsPickedUp++
-		if activity.worked {
-			a.counts.HoldsWithExecPatchOrResume++
-		} else {
+		if !activity.worked && !activity.submitted {
 			a.counts.HoldsOnlyOpened++
 		}
 	} else {

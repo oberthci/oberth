@@ -35,7 +35,7 @@ func TestAssistStatsPageIncludesOnlyAssistedRuns(t *testing.T) {
 	q := stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: now.Add(time.Hour)}
 	got, err := frozenAssistStats(t, s, q)
 	requireOK(t, err)
-	if got.Partial || got.Totals.HoldsOffered != 5 || got.CoveredThrough == nil || !got.CoveredThrough.Equal(*r.StartedAt) {
+	if got.Partial || got.Totals.HoldsOffered != 5 || got.CoveredThrough == nil || !got.CoveredThrough.Equal(r.CreatedAt) {
 		t.Fatal("assisted SQL filter or full-window coverage lost", got)
 	}
 	cloneStatsRuns(t, s, r.ID, statsCloneBatch{1, now.Add(-time.Minute)})
@@ -77,7 +77,7 @@ func TestAssistStatsNodeBudgetOnlyLoadsCycleNodes(t *testing.T) {
 	requireOK(t, err)
 	defer func() { requireOK(t, tx.Rollback()) }()
 	read := statsRead{tx: tx}
-	page, capped, err := read.runs(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()}, statsCursor{})
+	page, capped, err := read.runs(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()}, 0)
 	requireOK(t, err)
 	facts, err := read.children(t.Context(), page.facts)
 	requireOK(t, err)

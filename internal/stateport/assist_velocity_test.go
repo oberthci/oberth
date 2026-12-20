@@ -97,7 +97,10 @@ func TestAssistVelocityOtherReasonRetainedOnce(t *testing.T) {
 	f.Audits[0].Cycle.Operation = "abandon"
 	f.Audits[0].Category = "other"
 	f.Audits[0].Reason = "source change"
-	f.Audits = append(f.Audits, f.Audits[0])
+	ack := f.Audits[0]
+	ack.Cycle = new(*ack.Cycle)
+	ack.Cycle.Operation = "abandon_ack"
+	f.Audits = append(f.Audits, f.Audits[0], ack)
 	c, _ := aggregateStats(t, []AssistStatsRun{f})
 	if len(c.AbandonReasons) != 1 || c.AbandonReasons[0] != (model.AssistReasonCount{Reason: "other: source change", Count: 1}) {
 		t.Fatal("other must retain the recorded explanation", c)
@@ -120,7 +123,7 @@ func TestAssistVelocityLiveTriesAndTerminalPass(t *testing.T) {
 	f.Audits = append(f.Audits, audit, audit)
 	c, _ := aggregateStats(t, []AssistStatsRun{f})
 	j := velocityJSON(t, c)
-	if c.Resumes != 3 || c.ResumedPassedRuns != 1 || c.ResumedFailedRuns != 1 || j["steps_continued"] != float64(3) || c.SuccessfulContinuations != 2 {
+	if c.Resumes != 3 || c.ResumedPassedRuns != 1 || c.ResumedFailedRuns != 0 || j["steps_continued"] != float64(3) || c.SuccessfulContinuations != 2 {
 		t.Fatal("count each continuation and fix try, a fixed run once", j)
 	}
 }

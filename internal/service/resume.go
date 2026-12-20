@@ -30,6 +30,9 @@ func resumeRefusal(reason string) error {
 }
 
 func (s *Service) PrepareRunResume(ctx context.Context, c apicontract.Caller, q apicontract.RunResumeArgs) (apicontract.Call[apicontract.ResumeResult], error) {
+	if q.Flake && (q.Patch != "" || q.Commit != "") {
+		return nil, bad("flake")
+	}
 	if _, err := s.allow(ctx, c.Actor, "run_resume"); err != nil {
 		return nil, err
 	}
@@ -115,7 +118,7 @@ func resumableBranch(r stateport.Run) bool {
 }
 
 func terminalResumeArgs(q apicontract.RunResumeArgs) bool {
-	return q.FromStep == "" && q.Step == "" && q.PodUID == "" && q.HoldGeneration == 0 && q.Note == "" && q.Patch == ""
+	return !q.Flake && q.FromStep == "" && q.Step == "" && q.PodUID == "" && q.HoldGeneration == 0 && q.Note == "" && q.Patch == ""
 }
 
 func resumePolicy(a actor.Actor, r stateport.Run) error {

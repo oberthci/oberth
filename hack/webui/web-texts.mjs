@@ -15,7 +15,7 @@ export async function webTexts(client) {
     if(page.repositories[0])page.repositories[0].ssh_identity={source:'upstream'};
    }else if(JSON.parse(options.body).params.name==='run_hold_stats'){
     const stats=page.result.structuredContent;
-    for(const key of ['run_count','resumes','resumed_passed_runs','steps_continued'])stats.totals[key]=1;
+    for(const key of ['window_run_count','run_count','resumes','resumed_passed_runs','steps_continued'])stats.totals[key]=1;
    }
    return new Response(JSON.stringify(page),{status:response.status,headers:response.headers});
   };`});
@@ -34,7 +34,7 @@ export async function webTexts(client) {
    check(!metrics.overflow,'web texts page overflow '+JSON.stringify(metrics));
    if(path==='/status'){
     check(metrics.fact==='1, 1 upstream','Status singular upstream missing '+JSON.stringify(metrics));
-    check(metrics.summary==='Fix-resume · last 24h: 1 run, 1 resume, 1 fixed, 1 step continued','Status singular summary missing '+JSON.stringify(metrics));
+    check(metrics.summary==='Fix-resume · last 24h: 1 run, 1 resume, 1 passed after resume, 1 step continued','Status singular summary missing '+JSON.stringify(metrics));
    }else{
     check(metrics.mark?.text==='U'&&metrics.mark.visible&&[metrics.mark.title,metrics.mark.label,metrics.mark.legend].every(s=>s==='SSH key: upstream'),'repository key meaning missing '+JSON.stringify(metrics));
     check(metrics.rowHeight<=44&&metrics.cells.length===6&&metrics.cells.every(h=>h<=24),'repository row changed layout '+JSON.stringify(metrics));

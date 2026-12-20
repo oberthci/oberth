@@ -12,13 +12,13 @@ async function context(){
 }
 test('Status upstream and fix-resume counters agree for zero, one, several and thousands',async()=>{
  for(const count of [0,1,2,1234]){
-  const box=await context(),suffix=count===1?'':'s',totals={run_count:count,resumes:count,resumed_passed_runs:count,steps_continued:count};
+  const box=await context(),suffix=count===1?'':'s',totals={window_run_count:count,run_count:count,resumes:count,resumed_passed_runs:count,steps_continued:count};
   box.get=async path=>path.startsWith('/api/status')?{version:'1'}:path.startsWith('/api/repos')?{repositories:[{}],upstreams:Array(count).fill({})}:{};
   box.runsToday=async()=>({total:count,failed:count});box.call=async()=>({totals});box.holdStatsRows=()=>[];
   box.pageFact=(name,value)=>h('div',{},name,h('span',{},value));box.pageSide=()=>null;
   const view={controller:{signal:{aborted:false}}};box.statusScreen(view);await view.read();
   assert.equal(nodes(box.main).find(n=>n.children[0]==='Repositories').children[1].textContent,'1, '+count+' upstream'+suffix);
-  assert.ok(box.main.textContent.includes(`${count} run${suffix}, ${count} resume${suffix}, ${count} fixed, ${count} step${suffix} continued`),box.main.textContent);
+  assert.ok(box.main.textContent.includes(`${count} run${suffix}, ${count} resume${suffix}, ${count} passed after resume, ${count} step${suffix} continued`),box.main.textContent);
   const statsBox=await context(),rows=nodes(h('div',{},statsBox.holdStatsRows({totals,repositories:[{...totals,repo:'origin/team/sample'}]}))).filter(n=>n.attrs.class?.split(' ').includes('setting-row'));
   for(const name of ['Totals','origin/team/sample'])assert.equal(rows.find(n=>n.children[0].textContent===name).children[1].textContent,count+' run'+suffix);
  }

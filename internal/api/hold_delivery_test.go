@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,20 +36,33 @@ func (w refusedHoldWriter) Write(p []byte) (int, error) { return 0, io.ErrClosed
 func TestHoldNoticeReceiptRequiresSuccessfulAnswerWrite(t *testing.T) {
 	for _, mode := range []string{"agent", "browser", "failed-write"} {
 		t.Run(mode, func(t *testing.T) {
-			checkHoldNoticeReceipt(t, mode, false)
+			checkHoldNoticeReceipt(t, mode, "oberth", "oberth", false)
+		})
+	}
+}
+
+func TestHoldDeliveryClientNameBoundary(t *testing.T) {
+	for _, test := range []struct{ name, input, want string }{
+		{"empty", "", ""},
+		{"64 UTF-8 bytes", strings.Repeat("é", 32), strings.Repeat("é", 32)},
+		{"65 UTF-8 bytes", strings.Repeat("é", 32) + "a", ""},
+		{"control", "example\u0085client", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			checkHoldNoticeReceipt(t, "agent", test.input, test.want, false)
 		})
 	}
 }
 
 func TestOpenHoldReceiptRequiresSuccessfulChannelAnswer(t *testing.T) {
 	for _, mode := range []string{"agent", "browser", "failed-write", "ordinary"} {
-		t.Run(mode, func(t *testing.T) { checkHoldNoticeReceipt(t, mode, true) })
+		t.Run(mode, func(t *testing.T) { checkHoldNoticeReceipt(t, mode, "oberth", "oberth", true) })
 	}
 }
 
 var _ http.ResponseWriter = refusedHoldWriter{}
 
-func checkHoldNoticeReceipt(t *testing.T, mode string, startup bool) {
+func checkHoldNoticeReceipt(t *testing.T, mode, clientName, wantName string, startup bool) {
 	t.Helper()
 	spy := &holdDeliverySpy{}
 	h := model.HeldNotice{RunID: "12345678", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1}
@@ -61,6 +75,11 @@ func checkHoldNoticeReceipt(t *testing.T, mode string, startup bool) {
 		}
 	})
 	meta := apicontract.ClientMetadata()
+	if clientName == "" {
+		delete(meta, apicontract.ClientInfoMeta)
+	} else {
+		meta[apicontract.ClientInfoMeta], _ = json.Marshal(map[string]string{"name": clientName, "version": "1"})
+	}
 	meta[apicontract.LeaseSessionMeta] = json.RawMessage(`"bridge-session-0001"`)
 	meta[apicontract.ClientAgentMeta] = json.RawMessage(`"lane"`)
 	meta[apicontract.ClientHostMeta] = json.RawMessage(`"box"`)
@@ -98,7 +117,15 @@ func checkHoldNoticeReceipt(t *testing.T, mode string, startup bool) {
 		}
 		return
 	}
-	if len(spy.notices) != 1 || spy.notices[0] != h || spy.caller.Agent != "lane" || spy.caller.Host != "box" || spy.caller.LeaseSession == "" || spy.caller.ChannelWatch != startup {
+	if len(spy.notices) != 1 || spy.notices[0] != h {
+		t.Fatal(spy)
+	}
+	c := spy.caller
+	wantDelivery := "wait"
+	if startup {
+		wantDelivery = "channel"
+	}
+	if got := [4]string{c.Agent, c.Host, c.ClientName, c.HoldDelivery}; got != [4]string{"lane", "box", wantName, wantDelivery} || c.LeaseSession == "" || c.ChannelWatch != startup {
 		t.Fatal(spy)
 	}
 }

@@ -139,7 +139,7 @@ const accessibleName = row => {
 };
 test('fix-resume details share four refreshing, viewer-local timestamps and optional unknowns', () => {
  const stats = {since: '2026-11-15T20:22:00Z', until: '2026-11-16T20:22:00Z',
-  covered_through: '2026-11-16T20:20:00Z', refusals_since: '2026-11-16T19:22:00Z', covered_sequence: 42, totals: {run_count: 1}};
+  covered_through: '2026-11-16T20:20:00Z', refusals_since: '2026-11-16T19:22:00Z', covered_sequence: 42, totals: {window_run_count: 1, run_count: 1}};
  const content = h('div', {}, box.holdStatsRows(stats)), stamps = timestamps(content);
  assert.equal(stamps.length, 4, 'since, until, covered_through and refusals_since use time nodes');
  assert.deepEqual(stamps.map(node => node.dateTime), [stats.since, stats.until, stats.covered_through, stats.refusals_since]);

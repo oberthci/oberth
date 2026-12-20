@@ -16,6 +16,12 @@ type mutation struct {
 	details                     any
 }
 
+// auditOnlyMutation retains evidence for a folded reason without applying a
+// run change or publishing its events.
+type auditOnlyMutation struct{ details any }
+
+func (auditOnlyMutation) Error() string { return "audit-only mutation" }
+
 func (s *Store) change(ctx context.Context, m mutation, apply func(*sql.Tx) error, events ...stateport.EventWrite) error {
 	if m.actor == "" {
 		return refuse(invalid, nil)
@@ -28,11 +34,16 @@ func (s *Store) change(ctx context.Context, m mutation, apply func(*sql.Tx) erro
 		if err := s.mutationChange(ctx, tx, m); err != nil {
 			return err
 		}
+		writes := events
 		if err := apply(tx); err != nil {
-			return err
+			var audit auditOnlyMutation
+			if !errors.As(err, &audit) {
+				return err
+			}
+			m.details, writes = audit.details, nil
 		}
 		var err error
-		completed, err = s.prepareMutation(ctx, tx, m, events)
+		completed, err = s.prepareMutation(ctx, tx, m, writes)
 		return err
 	}, func() error {
 		if err := s.purgeMutationStep(m, "after-commit"); err != nil {

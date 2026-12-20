@@ -6,19 +6,76 @@ import "time"
 // CoveredThrough and CoveredSequence identify the last fully loaded run in
 // SQLite millisecond start/sequence descending order, not a collection watermark.
 type AssistStats struct {
-	Since               time.Time         `json:"since"`
-	Until               time.Time         `json:"until"`
-	RowCap              int               `json:"row_cap"`
-	PartialReason       string            `json:"partial_reason"`
-	CoveredSequence     int64             `json:"covered_sequence"`
-	Partial             bool              `json:"partial"`
-	CoveredThrough      *time.Time        `json:"covered_through"`
-	ParticipantsSince   *time.Time        `json:"participants_since"`
-	ParticipantsPartial bool              `json:"participants_partial"`
-	RefusalsSince       *time.Time        `json:"refusals_since"`
-	Claims              *ClaimStats       `json:"claims"`
-	Totals              AssistStatsCounts `json:"totals"`
-	Repositories        []AssistRepoStats `json:"repositories"`
+	Holds               []AssistStatsHold      `json:"holds,omitempty"`
+	Definitions         []AssistStatDefinition `json:"definitions"`
+	RunID               string                 `json:"run_id,omitempty"`
+	ExcludePlanted      bool                   `json:"exclude_planted"`
+	RedToGreen          RedToGreenStats        `json:"red_to_green"`
+	RepairedRuns        []RepairedRunStats     `json:"repaired_runs"`
+	Since               time.Time              `json:"since"`
+	Until               time.Time              `json:"until"`
+	RowCap              int                    `json:"row_cap"`
+	PartialReason       string                 `json:"partial_reason"`
+	CoveredSequence     int64                  `json:"covered_sequence"`
+	Partial             bool                   `json:"partial"`
+	CoveredThrough      *time.Time             `json:"covered_through"`
+	ParticipantsSince   *time.Time             `json:"participants_since"`
+	ParticipantsPartial bool                   `json:"participants_partial"`
+	RefusalsSince       *time.Time             `json:"refusals_since"`
+	Claims              *ClaimStats            `json:"claims"`
+	Totals              AssistStatsCounts      `json:"totals"`
+	Repositories        []AssistRepoStats      `json:"repositories"`
+}
+
+// RedToGreenStats uses elapsed minutes across closed episodes.
+type RedToGreenStats struct {
+	Open          int             `json:"open_episodes"`
+	WithResume    RedToGreenGroup `json:"with_passing_resume"`
+	WithoutResume RedToGreenGroup `json:"without_passing_resume"`
+	All           RedToGreenGroup `json:"all"`
+}
+
+type RedToGreenGroup struct {
+	Episodes      int      `json:"episodes"`
+	MedianMinutes *float64 `json:"median_minutes"`
+}
+
+// RepairedRunStats reports observations about one run with a passing resume.
+// RebuildsAvoided is unknown because a rebuild that did not happen leaves no record.
+type RepairedRunStats struct {
+	RunID              string `json:"run_id"`
+	NextCleanRunID     string `json:"next_clean_run_id,omitempty"`
+	NextCleanRunPassed *bool  `json:"next_clean_run_passed"`
+	RebuildsAvoided    *int   `json:"rebuilds_avoided"`
+}
+
+// AssistStatsHold is a generation's recorded facts for a selected run.
+type AssistStatsHold struct {
+	Step         string                  `json:"step"`
+	NodeID       string                  `json:"node_id"`
+	Generation   int64                   `json:"hold_generation"`
+	OfferedAt    time.Time               `json:"offered_at,omitzero"`
+	OpenedAt     time.Time               `json:"opened_at,omitzero"`
+	FirstClaimAt time.Time               `json:"first_claim_at,omitzero"`
+	Planted      bool                    `json:"planted"`
+	Outcome      string                  `json:"outcome"`
+	Cause        string                  `json:"cause"`
+	Actions      []AssistStatsHoldAction `json:"actions"`
+}
+
+type AssistStatsHoldAction struct {
+	Action     string    `json:"action"`
+	At         time.Time `json:"at"`
+	Agent      string    `json:"agent,omitempty"`
+	ClientName string    `json:"client_name,omitempty"`
+	Delivery   string    `json:"delivery,omitempty"`
+	Refused    bool      `json:"refused,omitempty"`
+}
+
+type AssistStatDefinition struct {
+	Metric  string `json:"metric"`
+	Unit    string `json:"unit"`
+	Meaning string `json:"meaning"`
 }
 
 type AssistRepoStats struct {
@@ -44,6 +101,8 @@ type AssistReasonCount struct {
 // evidence, without claiming an offer was refused.
 type AssistStatsCounts struct {
 	// Activity medians include zero counts for every fully loaded assisted run.
+	WindowRunCount           int      `json:"window_run_count"`
+	PlantedHoldsExcluded     int      `json:"planted_holds_excluded"`
 	RunCount                 int      `json:"run_count"`
 	MedianExecSessionsPerRun *float64 `json:"median_exec_sessions_per_run"`
 	MedianHoldsOfferedPerRun *float64 `json:"median_holds_offered_per_run"`
@@ -59,7 +118,9 @@ type AssistStatsCounts struct {
 	HoldClaims                 int                 `json:"hold_claims"`
 	HoldsEndedOverExpected     int                 `json:"holds_ended_over_expected"`
 	HoldsWithExecPatchOrResume int                 `json:"holds_with_exec_patch_or_resume"`
+	HoldsWithPatchOrResume     int                 `json:"holds_with_patch_or_resume"`
 	HoldsOnlyOpened            int                 `json:"holds_only_opened"`
+	OutcomeCauses              []AssistReasonCount `json:"outcome_causes"`
 	ExpiredHoldReasons         []AssistReasonCount `json:"expired_hold_reasons"`
 	HoldsPickedUp              int                 `json:"holds_picked_up"`
 	HoldsNotPickedUpTold       int                 `json:"holds_not_picked_up_told"`
@@ -70,6 +131,9 @@ type AssistStatsCounts struct {
 	SupersededWhileHeld            int                 `json:"superseded_while_held"`
 	CancelledWhileHeld             int                 `json:"cancelled_while_held"`
 	HoldsResumed                   int                 `json:"holds_resumed"`
+	PassesWithNewPatch             int                 `json:"passes_with_new_patch"`
+	PassesWithUnchangedPatch       int                 `json:"passes_with_unchanged_patch"`
+	PassesWithoutPatch             int                 `json:"passes_without_patch"`
 	HoldsPassed                    int                 `json:"holds_passed"`
 	MinutesNotRepeated             *float64            `json:"minutes_not_repeated"`
 	MinutesNotRepeatedSamples      int                 `json:"minutes_not_repeated_samples"`
@@ -89,6 +153,7 @@ type AssistStatsCounts struct {
 	ReleasedHolds                  int                 `json:"released_holds"`
 	AbandonReasons                 []AssistReasonCount `json:"abandon_reasons"`
 	ExpiredHolds                   int                 `json:"expired_holds"`
+	RefusalCount                   int                 `json:"refusal_count"`
 	Refusals                       []AssistReasonCount `json:"refusals"`
 	HoldToResumeSeconds            *float64            `json:"hold_to_resume_seconds"`
 	HoldToResumeSamples            int                 `json:"hold_to_resume_samples"`
@@ -112,11 +177,13 @@ type AssistStatsCounts struct {
 // claimed, exec'd or resumed; Resumed and Passed credit each hold's first
 // accepted resume. Audits without participant receipts are not attributed.
 type AssistAgentCount struct {
-	Agent   string `json:"agent"`
-	Actor   string `json:"actor"`
-	Opened  int    `json:"opened"`
-	Resumed int    `json:"resumed"`
-	Passed  int    `json:"passed"`
+	Agent              string `json:"agent"`
+	Actor              string `json:"actor"`
+	RepairTried        int    `json:"repair_tried"`
+	PatchOrResumeTried int    `json:"patch_or_resume_tried"`
+	Opened             int    `json:"opened"`
+	Resumed            int    `json:"resumed"`
+	Passed             int    `json:"passed"`
 }
 
 // ClaimStats counts issue claims, not transport sessions or agent heartbeats.

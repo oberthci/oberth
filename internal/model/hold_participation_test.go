@@ -47,3 +47,16 @@ func TestHoldParticipationEndTimeIsUTC(t *testing.T) {
 		}
 	}
 }
+
+func TestValidHoldClientName(t *testing.T) {
+	for _, name := range []string{"", strings.Repeat("é", 32)} {
+		if !ValidHoldClientName(name) {
+			t.Errorf("valid client name rejected: %q", name)
+		}
+	}
+	for _, name := range []string{"\xff", "example\nclient", strings.Repeat("é", 32) + "a"} {
+		if ValidHoldClientName(name) {
+			t.Errorf("invalid client name accepted: %q", name)
+		}
+	}
+}

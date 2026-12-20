@@ -79,9 +79,10 @@ func (s *Store) TellHold(ctx context.Context, a stateport.Action, q stateport.Ho
  AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=? AND json_extract(details,'$.Cycle.Generation')=?
  AND json_extract(details,'$.Cycle.NativeUID')=? AND json_extract(details,'$.Cycle.Operation')=? AND actor=?
  AND coalesce(json_extract(details,'$.Participant.session'),'')=? AND coalesce(json_extract(details,'$.Participant.label'),'')=?
- AND coalesce(json_extract(details,'$.Participant.host'),'')=? AND coalesce(json_extract(details,'$.Participant.told_via[0]'),'')=? LIMIT 1
+ AND coalesce(json_extract(details,'$.Participant.host'),'')=? AND coalesce(json_extract(details,'$.Participant.told_via[0]'),'')=?
+ AND coalesce(json_extract(details,'$.Delivery'),'')=? AND coalesce(json_extract(details,'$.Participant.client_name'),'')=? LIMIT 1
  )`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID, q.Cycle.Operation, a.Actor,
-			q.Participant.Session, q.Participant.Label, q.Participant.Host, path).Scan(&found)
+			q.Participant.Session, q.Participant.Label, q.Participant.Host, path, q.Delivery, q.Participant.ClientName).Scan(&found)
 		if err != nil {
 			return databaseError(err)
 		}

@@ -33,7 +33,7 @@ func TestAssistStatsCollectChecksCallerAfterRead(t *testing.T) {
 			defer func() { _ = tx.Rollback() }()
 			read := statsRead{tx: tx}
 			q := stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)}
-			page, more, err := read.runs(t.Context(), q, statsCursor{})
+			page, more, err := read.runs(t.Context(), q, 0)
 			requireOK(t, err)
 			_, err = read.children(t.Context(), page.facts)
 			requireOK(t, err)
@@ -90,13 +90,14 @@ func testStatsAggregationDeadline(t *testing.T, callerBudget time.Duration) {
 	defer func() { _ = tx.Rollback() }()
 	read := statsRead{tx: tx}
 	q := stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)}
-	page, _, err := read.runs(t.Context(), q, statsCursor{})
+	page, _, err := read.runs(t.Context(), q, 0)
 	requireOK(t, err)
 	facts, err := read.children(t.Context(), page.facts)
 	requireOK(t, err)
 	requireOK(t, read.add(t.Context(), facts))
 	want := read.out
 	want.Totals, want.Repositories = read.aggregate.Result()
+	read.aggregate.AddHistory(&want)
 	var wantErr error
 	if callerBudget < statsTimeout {
 		wantErr = context.DeadlineExceeded
@@ -125,6 +126,7 @@ func testStatsAggregationDeadline(t *testing.T, callerBudget time.Duration) {
 		}
 		got := read.out
 		got.Totals, got.Repositories = read.aggregate.Result()
+		read.aggregate.AddHistory(&got)
 		if !reflect.DeepEqual(got, want) {
 			t.Fatal("interrupted run changed complete prefix", got, want)
 		}
