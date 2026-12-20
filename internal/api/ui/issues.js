@@ -7,7 +7,8 @@ function span(milliseconds, up) {
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
 function workChip(word, explanation = null) {
- const view = currentIssueState(word);
+ // In Activity "merged" is the result of a delivery, not the state of an issue.
+ const view = word === "merged" ? word : currentIssueState(word);
  const [, label] = issueStateBadge(view);
  return h("span", {class: "state work " + view, title: explanation || statusGlossary[word] || label},
   h("span", {class: "mark " + view, "aria-hidden": "true"}), h("span", {class: "status-word"}, label));

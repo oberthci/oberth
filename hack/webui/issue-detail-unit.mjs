@@ -49,7 +49,7 @@ test('the issue list and detail use the same label for each issue state', async 
  assert.equal(listBadge(box.listIssue(issue)).textContent,'Closed');
  assert.equal(box.workChip(box.workspaceIssue(issue).status).textContent,'Closed');
  assert.equal(box.workChip('backlog').textContent,'Not started');
- assert.equal(box.workChip('passed').textContent,'passed');
+ for (const result of ['passed','merged','released']) assert.equal(box.workChip(result).textContent,result);
 });
 test('waiting and aggregate reasons stay beside their facts on both tabs',async()=>{
  for(const tab of ['description','activity']){
