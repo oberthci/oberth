@@ -25,6 +25,7 @@ func (o *serverOwners) scheduleConfig() {
 		return o.wiring.PrepareSchedule(ctx, app.Request{RepositoryID: p.Repository.ID, Repository: p.Repository.Qualified, Ref: p.Revision, Trigger: model.TriggerSchedule, ScheduleEntry: p.Entry.Name, Actor: actor.Actor{Identity: "schedule", AuthMethod: "system"}})
 	}}
 }
+
 // startupSchedules reconciles every repository's schedules once the server
 // reports ready, under the server's lifetime: a first clone, a slow forge or
 // unreadable schedule Git can neither delay nor fail the start. As with a ref
@@ -103,7 +104,7 @@ func (s serverSchedules) List(ctx context.Context, scope []string) (apicontract.
 	out := apicontract.SchedulePage{Schedules: []apicontract.Schedule{}}
 	// One look deadline for the whole list: repositories not looked at in time
 	// keep their entries as they are.
-	look, cancel := context.WithTimeout(ctx, lookBound)
+	look, cancel := s.owner.c.scheduleListTimeout(ctx, lookBound)
 	defer cancel()
 	for _, r := range rows {
 		statuses, err := s.owner.c.schedules.Snapshot(ctx, s.owner.scheduleRepo(r))

@@ -80,7 +80,7 @@ func checkPreparationStop(t *testing.T, damage, boundary string) {
 func reopenStoppedReceive(t *testing.T, cfg gitcache.Config) *gitcache.Cache {
 	contracttest.NativeProcess(t)
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
@@ -111,7 +111,7 @@ func runPreparationStop(t *testing.T, shape preparationStop) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	worker := exec.CommandContext(ctx, binary, "-test.run=^TestReceivePreparationStopWorker$")
 	worker.Env = append(os.Environ(), "OBERTH_PREPARATION_STOP="+string(data))

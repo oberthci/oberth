@@ -75,7 +75,7 @@ func TestRealCompositionPushSourceAndNativeFinish(t *testing.T) {
 }
 func (f *composedFixture) waitRun(t *testing.T, ready func(stateport.Run) bool) stateport.Run {
 	t.Helper()
-	deadline := time.NewTimer(10 * time.Second)
+	deadline := time.NewTimer(30 * time.Second)
 	defer deadline.Stop()
 	for {
 		changes := observeChanges(t, f.owners.c.store)
@@ -266,7 +266,7 @@ func (f *composedFixture) checkPartFailure(t *testing.T, done <-chan error) {
 		if err == nil || !strings.Contains(err.Error(), "ssh") {
 			t.Fatal("ended SSH part did not take down server with its error", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("failed SSH part left server running")
 	}
 }

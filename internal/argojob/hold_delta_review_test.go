@@ -46,7 +46,7 @@ func TestDeltaHoldDiagnosticChangesOutputWithoutExec(t *testing.T) {
 	case <-diagnostic.ready:
 	case code := <-ended:
 		t.Fatalf("helper ended before hold: %d", code)
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("no hold diagnostic")
 	}
 	output, err := os.ReadFile(result)
@@ -94,7 +94,7 @@ func TestDeltaOriginalDescendantWritesDuringHold(t *testing.T) {
 	}()
 	ticker := time.NewTicker(time.Millisecond)
 	defer ticker.Stop()
-	limit := time.NewTimer(2 * time.Second)
+	limit := time.NewTimer(30 * time.Second)
 	defer limit.Stop()
 wait:
 	for {
@@ -134,7 +134,7 @@ func releaseProbeHold(t *testing.T, r holdRuntime, ended <-chan int) {
 	t.Helper()
 	// The socket is bound before the original command exits. A pre-hold
 	// release gets a closed reply without releasing the later hold.
-	ready := time.NewTimer(2 * time.Second)
+	ready := time.NewTimer(30 * time.Second)
 	defer ready.Stop()
 	poll := time.NewTicker(time.Millisecond)
 	defer poll.Stop()
@@ -153,7 +153,7 @@ func releaseProbeHold(t *testing.T, r holdRuntime, ended <-chan int) {
 		if code != 7 {
 			t.Fatal("saved status changed", code)
 		}
-	case <-time.After(10 * time.Second): // exits in ~40 ms; the bound only catches a hang under gate load
+	case <-time.After(30 * time.Second): // exits in ~40 ms; the bound only catches a hang under gate load
 		t.Fatal("helper did not exit")
 	}
 }

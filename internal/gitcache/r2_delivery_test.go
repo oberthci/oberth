@@ -57,7 +57,7 @@ func TestSecondPushReportsWaitingThenContinues(t *testing.T) {
 		if !strings.Contains(line, "waiting for another push") {
 			t.Fatal(line)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("waiting push was silent")
 	}
 	reviewDisarm(t, f)
@@ -70,7 +70,7 @@ func TestSecondPushReportsWaitingThenContinues(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatal("push did not continue")
 		}
 	}

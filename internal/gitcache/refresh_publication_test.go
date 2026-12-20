@@ -36,7 +36,7 @@ func TestDemandRefreshCannotOverwriteConcurrentPublication(t *testing.T) {
 	}
 	// Stop after the private fetch has captured the old forge head, before import.
 	reviewFault(t, f, map[string]any{"args": []string{"for-each-ref", "refs/"}, "stop": true})
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	fetched, published := make(chan error, 1), make(chan error, 1)
 	go func() { fetched <- c.ForceFetch(ctx, gittest.Repository) }()
@@ -63,7 +63,7 @@ func waitForForgeHead(t *testing.T, f *gittest.Fixture, want string) {
 	t.Helper()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(30 * time.Second)
 	for {
 		if f.Git(t, f.Bare, "rev-parse", "refs/heads/main") == want {
 			return

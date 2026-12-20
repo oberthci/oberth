@@ -56,7 +56,7 @@ func TestUIExampleServer(t *testing.T) {
 	if os.Getenv("OBERTH_UI_INITIAL_READ") != "" {
 		handler = delayInitialRead(handler)
 	}
-	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 30 * time.Second}
 	ctx, stop := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() { <-ctx.Done(); _ = server.Close() }()

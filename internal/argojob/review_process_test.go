@@ -41,7 +41,7 @@ func reviewPids(t *testing.T, dir string) []int {
 
 func reviewAllDead(t *testing.T, pids []int) {
 	t.Helper()
-	deadline := (clock.RealClock{}).Now().Add(3 * time.Second)
+	deadline := (clock.RealClock{}).Now().Add(30 * time.Second)
 	for _, pid := range pids {
 		for reviewAlive(pid) {
 			if (clock.RealClock{}).Now().After(deadline) {
@@ -68,7 +68,7 @@ func checkReviewReleaseRound(t *testing.T, round int) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			finals <- reviewExchange(path, []string{"sh", "-c", "echo $$ > \"$1\"; exec sleep 30", "sh", filepath.Join(marks, strconv.Itoa(i))})
+			finals <- reviewExchange(path, []string{"sh", "-c", "echo $$ > \"$1\"; exec sleep 120", "sh", filepath.Join(marks, strconv.Itoa(i))})
 		}(i)
 	}
 	reviewPause(time.Duration(round) * 5 * time.Millisecond)
@@ -165,7 +165,7 @@ func checkReviewExpiryRound(t *testing.T, viaSignal bool) {
 		if code != 7 {
 			t.Fatal("saved status not returned", code)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("close waited for execs or drains")
 	}
 	wg.Wait()
@@ -174,7 +174,7 @@ func checkReviewExpiryRound(t *testing.T, viaSignal bool) {
 
 func reviewAwaitMark(t *testing.T, marks string) {
 	t.Helper()
-	timeout := time.NewTimer(3 * time.Second)
+	timeout := time.NewTimer(30 * time.Second)
 	defer timeout.Stop()
 	tick := time.NewTicker(5 * time.Millisecond)
 	defer tick.Stop()

@@ -84,7 +84,7 @@ func seedNextMixedRefs(t *testing.T, f *fixture) {
 func TestNextForgeBudgetTaskDelivery(t *testing.T) {
 	for _, mode := range []string{"stall", "error", "fast"} {
 		t.Run(mode, func(t *testing.T) {
-			checkNextForgeTaskDelivery(t, mode)
+			synctest.Test(t, func(t *testing.T) { checkNextForgeTaskDelivery(t, mode) })
 		})
 	}
 }
@@ -98,7 +98,6 @@ func checkNextForgeTaskDelivery(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 	calls := installNextForge(f, "rerun", mode)
-	// This test uses real database I/O, so its deadlines advance wall time.
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
 	start := nextBudgetTime()
@@ -116,10 +115,10 @@ func checkNextForgeTaskDelivery(t *testing.T, mode string) {
 		want = "oberth run rerun " + runID
 	}
 	requireNextAdvice(t, *out.Run, want)
-	if elapsed > gitport.CachedHeadWait+time.Second || *calls != 1 {
+	if elapsed > gitport.CachedHeadWait || *calls != 1 {
 		t.Fatalf("delivery=%s forge_calls=%d", elapsed, *calls)
 	}
-	t.Logf("wall elapsed=%s forge_calls=%d next=%q", elapsed, *calls, out.Run.Next)
+	t.Logf("virtual elapsed=%s forge_calls=%d next=%q", elapsed, *calls, out.Run.Next)
 	checkNextTaskRecovery(t, f, task.TaskID)
 }
 

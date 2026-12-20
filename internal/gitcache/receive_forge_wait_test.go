@@ -51,6 +51,7 @@ type forgeWaitReceive struct {
 	cache              *gitcache.Cache
 	at                 sourcecontract.Revision
 	marker, reads      string
+	admissionElapsed   chan time.Duration
 }
 
 type forgeWaitReceiveResult struct {
@@ -62,7 +63,7 @@ type forgeWaitReceiveResult struct {
 
 func newForgeWaitReceive(t *testing.T, headDelay, fetchDelay time.Duration, dead bool) *forgeWaitReceive {
 	t.Helper()
-	x := &forgeWaitReceive{consumer: gittest.New(t), producer: gittest.New(t)}
+	x := &forgeWaitReceive{consumer: gittest.New(t), producer: gittest.New(t), admissionElapsed: make(chan time.Duration, 1)}
 	cfg := reviewConfig(t, x.consumer)
 	cfg.Upstream = func(_ context.Context, repo string) (gitcache.Remote, error) {
 		bare := x.consumer.Bare
@@ -74,7 +75,9 @@ func newForgeWaitReceive(t *testing.T, headDelay, fetchDelay time.Duration, dead
 	x.marker, x.reads = filepath.Join(x.consumer.Root, "armed"), filepath.Join(x.consumer.Root, "forge-reads")
 	cfg.Binary = x.wrapper(t, headDelay, fetchDelay, dead)
 	cfg.PreReceive = func(ctx context.Context, _ gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
+		started := (clock.RealClock{}).Now()
 		id, reachable, err := s.Pin(ctx, x.at)
+		x.admissionElapsed <- (clock.RealClock{}).Since(started)
 		if err != nil {
 			return err
 		}
@@ -88,7 +91,7 @@ func newForgeWaitReceive(t *testing.T, headDelay, fetchDelay time.Duration, dead
 	wait := receiveForgeWait
 	if !dead {
 		// Healthy receives also run local object and ancestry commands.
-		wait *= 2
+		wait = 30 * time.Second
 	}
 	gitcache.SetRefreshWait(x.cache, wait)
 	gitcache.SetAdmissionTimeout(x.cache, wait+gitport.AdmissionReserve)
@@ -140,7 +143,6 @@ func (x *forgeWaitReceive) receive(t *testing.T, old, next string) forgeWaitRece
 	t.Helper()
 	var diagnostics bytes.Buffer
 	result := forgeWaitReceiveResult{}
-	started := (clock.RealClock{}).Now()
 	result.err = x.cache.Receive(t.Context(), gitcache.ReceiveRequest{
 		Repository: gittest.Repository, Actor: "operator", Fingerprint: "key", AlwaysRun: true, AllowDefault: true,
 		Admission: gitcache.ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: x.consumer.Commit},
@@ -150,7 +152,11 @@ func (x *forgeWaitReceive) receive(t *testing.T, old, next string) forgeWaitRece
 			return gitcache.ReceiveFeedback{}, nil
 		},
 	})
-	result.elapsed = (clock.RealClock{}).Since(started)
+	select {
+	case result.elapsed = <-x.admissionElapsed:
+	default:
+		t.Fatal("receive did not complete its producer proof", result.err)
+	}
 	result.diagnostics = diagnostics.String()
 	return result
 }
@@ -161,7 +167,12 @@ func checkSlowSourceReceive(t *testing.T, headDelay, fetchDelay time.Duration, d
 	// A saved earlier answer cannot decide a new commit absent from the cache.
 	if dead {
 		at := sourcecontract.Revision{Repository: pinnedPipeline, Commit: x.producer.Commit}
-		if _, reachable, err := x.cache.Pin(t.Context(), at); err != nil || !reachable {
+		restore := gitcache.SetHeadWait(x.cache, 30*time.Second)
+		gitcache.SetRefreshWait(x.cache, 30*time.Second)
+		_, reachable, err := x.cache.Pin(t.Context(), at)
+		gitcache.SetRefreshWait(x.cache, receiveForgeWait)
+		restore()
+		if err != nil || !reachable {
 			t.Fatal("could not establish prior head answer", reachable, err)
 		}
 	}

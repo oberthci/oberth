@@ -308,7 +308,7 @@ func (f *serverFixture) client(address string, certificates ...tls.Certificate) 
 	}
 	transport := &http.Transport{DialContext: l.dial, DisableKeepAlives: true, TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: f.publicHostname(), MinVersion: tls.VersionTLS12, Time: f.clock.Now, Certificates: certificates}}
 	f.t.Cleanup(transport.CloseIdleConnections)
-	return &http.Client{Transport: transport, Timeout: 10 * time.Second}
+	return &http.Client{Transport: transport, Timeout: 30 * time.Second}
 }
 func (f *serverFixture) publicHostname() string {
 	f.t.Helper()
@@ -329,7 +329,7 @@ func (f *serverFixture) start(ctx context.Context) <-chan error {
 		cancel()
 		select {
 		case <-finished:
-		case <-time.After(10 * time.Second):
+		case <-time.After(30 * time.Second):
 			f.t.Error("server did not stop within fixture budget")
 		}
 	})

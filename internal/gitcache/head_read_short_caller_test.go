@@ -26,7 +26,8 @@ func TestShortCallerDoesNotMarkTheHeadReadUnanswered(t *testing.T) {
 	f.Git(t, f.Work, "push", "-q", "--force", f.Bare, rewritten+":refs/heads/main")
 	x.forge.arm(t, "pipeline")
 	x.forge.holdOnly(t, "refs/heads/main^{}")
-	gitcache.SetHeadWait(x.c, 2*time.Second)
+	gitcache.SetHeadWait(x.c, 30*time.Second)
+	gitcache.SetRefreshWait(x.c, 30*time.Second)
 	at := sourcecontract.Revision{Repository: pinnedPipeline, Commit: removed}
 	short, cancel := context.WithCancelCause(t.Context())
 	defer cancel(nil)
@@ -52,7 +53,7 @@ func waitHeadPin(t *testing.T, x *pinFixture, result <-chan pinResult) {
 	t.Helper()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
-	watchdog := time.NewTimer(5 * time.Second)
+	watchdog := time.NewTimer(30 * time.Second)
 	defer watchdog.Stop()
 	for gitcache.HeadWaiters(x.c, pinnedPipeline) != 1 {
 		select {

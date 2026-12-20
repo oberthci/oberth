@@ -45,7 +45,7 @@ func startSignalChild(t *testing.T) *signalProcess {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestSecondInterruptForcesExit$", "-test.timeout=15s")
+	cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestSecondInterruptForcesExit$", "-test.timeout=30s")
 	cmd.Env = append(os.Environ(), "C11_SIGNAL_CHILD=1")
 	output, err := cmd.StdoutPipe()
 	if err != nil {

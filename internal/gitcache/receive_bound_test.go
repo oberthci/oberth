@@ -34,7 +34,7 @@ func checkCleanupDeadline(t *testing.T, damage string, unchanged bool) {
 	status := &completionStatus{failure: errors.New("fixture transport disconnect")}
 	request.Output = status
 	gitcache.SetReceiveCleanupBudget(c, time.Millisecond)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	var once sync.Once
 	request.Begin = func() { once.Do(func() { damageCompletionHook(t, f, damage) }) }
@@ -105,7 +105,7 @@ func TestReceiveLaterPreparationRefusalRollsBackWholePush(t *testing.T) {
 		delivered++
 		return gitcache.ReceiveFeedback{}, nil
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if err := c.Receive(ctx, request); err == nil || release == nil {
 		t.Fatal("later preparation was not refused", err, "gate calls", ends.Load())

@@ -47,7 +47,7 @@ class GatePins(unittest.TestCase):
         for target in ('test', 'store-check', 'lint', 'lint-selftest', 'guards', 'check'):
             with self.subTest(target=target):
                 result = subprocess.run(['bash', 'hack/check.sh', target], cwd=root, env=env,
-                                        text=True, capture_output=True, timeout=10)
+                                        text=True, capture_output=True, timeout=30)
                 self.assertEqual(1, result.returncode, result.stdout + result.stderr)
                 self.assertEqual('use go 1.26.10\n', result.stderr)
                 self.assertFalse((root / 'work').exists())
@@ -58,7 +58,7 @@ class GatePins(unittest.TestCase):
         for target in ('lint', 'lint-selftest', 'check'):
             with self.subTest(target=target):
                 result = subprocess.run(['bash', 'hack/check.sh', target], cwd=root, env=env,
-                                        text=True, capture_output=True, timeout=10)
+                                        text=True, capture_output=True, timeout=30)
                 self.assertEqual(1, result.returncode, result.stdout + result.stderr)
                 self.assertEqual('install golangci-lint v2.12.2\n', result.stderr)
                 self.assertFalse((root / 'work').exists())
@@ -69,7 +69,7 @@ class GatePins(unittest.TestCase):
         for flags in ([], ['--dry-run']):
             with self.subTest(flags=flags):
                 result = subprocess.run(['bash', 'hack/rw-gate.sh', str(root), head, *flags], cwd=root, env=env,
-                                        text=True, capture_output=True, timeout=10)
+                                        text=True, capture_output=True, timeout=30)
                 self.assertNotEqual(0, result.returncode)
                 self.assertEqual('use go 1.26.10\n', result.stderr)
                 self.assertFalse((root / 'work').exists())
@@ -78,7 +78,7 @@ class GatePins(unittest.TestCase):
         root, env = self.fixture()
         env['PROBE_GO'] = 'go1.26.10'
         result = subprocess.run(['bash', 'hack/gate-tools.sh', 'check'], cwd=root, env=env,
-                                text=True, capture_output=True, timeout=10)
+                                text=True, capture_output=True, timeout=30)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual('', result.stdout + result.stderr)
         self.assertFalse((root / 'work').exists())
@@ -87,14 +87,14 @@ class GatePins(unittest.TestCase):
         root, env = self.fixture()
         env.update(PROBE_GO='go1.26.10', GOLANGCI_LINT=str(root / 'missing-linter'))
         result = subprocess.run(['bash', 'hack/gate-tools.sh', 'check'], cwd=root, env=env,
-                                text=True, capture_output=True, timeout=10)
+                                text=True, capture_output=True, timeout=30)
         self.assertEqual(1, result.returncode)
         self.assertEqual('install golangci-lint v2.12.2\n', result.stderr)
 
     def test_deadcode_target_refuses_unpinned_go_before_work(self):
         root, env = self.fixture()
         result = subprocess.run(['make', '-s', 'deadcode'], cwd=root, env=env,
-                                text=True, capture_output=True, timeout=10)
+                                text=True, capture_output=True, timeout=30)
         self.assertNotEqual(0, result.returncode)
         self.assertIn('use go 1.26.10\n', result.stderr)
         self.assertFalse((root / 'work').exists())
@@ -108,7 +108,7 @@ class GatePins(unittest.TestCase):
         launcher.chmod(0o755)
         (root / 'bin/python3').write_text('#!/bin/sh\n[ "$GOLANGCI_LINT" = "$PWD/hack/lint-tool.sh" ]\n')
         result = subprocess.run(['bash', 'hack/check.sh', 'lint-selftest'], cwd=root, env=env,
-                                text=True, capture_output=True, timeout=10)
+                                text=True, capture_output=True, timeout=30)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
 

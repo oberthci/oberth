@@ -64,7 +64,7 @@ func TestTopicPushSkipsStaleForgeRefreshAndPublicationChecksForge(t *testing.T) 
 	f.sourcePod(t, run)
 	f.finishNative(t, run)
 	f.waitRun(t, func(r stateport.Run) bool { return r.Status == stepmodel.RunPassed })
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(30 * time.Second)
 	for {
 		changed := observeChanges(t, f.owners.c.store)
 		rows, err := f.owners.c.store.Publications(t.Context(), stateport.RecordFilter{Limit: 20})

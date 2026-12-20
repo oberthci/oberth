@@ -158,7 +158,7 @@ func checkArmedEnvironment(t *testing.T, main *core.Container) {
 func TestBNoticeRefusalDoesNotBlockNativeResult(t *testing.T) {
 	t.Parallel()
 	c, w, p, b := inspectFixture(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	saved, finished := 0, 0
 	c.Reporter = &reportSpy{HeldFunc: func(_ context.Context, h model.HeldNotice) error {

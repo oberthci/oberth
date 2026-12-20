@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/api/fake"
@@ -60,48 +61,50 @@ func TestBridgeCleansRefusedCredentialReservations(t *testing.T) {
 	}
 }
 func TestBridgeEOFDrainsAcceptedMutation(t *testing.T) {
-	entered, release := make(chan struct{}), make(chan struct{})
-	b := fake.Bindings()
-	b.RunRerun.Handler = &fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt]{Run: func(ctx context.Context) (apicontract.Receipt, error) {
-		close(entered)
+	synctest.Test(t, func(t *testing.T) {
+		entered, release := make(chan struct{}), make(chan struct{})
+		b := fake.Bindings()
+		b.RunRerun.Handler = &fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt]{Run: func(ctx context.Context) (apicontract.Receipt, error) {
+			close(entered)
+			select {
+			case <-release:
+				return apicontract.Receipt{ID: "rerun"}, nil
+			case <-ctx.Done():
+				return apicontract.Receipt{}, ctx.Err()
+			}
+		}}
+		h := server(t, b)
+		cfg := bridgeProfile(t, handlerTransport(h))
+		p := newBridgePeer(t, cfg)
+		p.discover()
+		p.tool("mutation", "run_rerun", map[string]any{"id": "run1"}, nil)
+		<-entered
+		_ = p.input.Close()
+		timer := time.NewTimer(30 * time.Millisecond)
+		defer timer.Stop()
 		select {
-		case <-release:
-			return apicontract.Receipt{ID: "rerun"}, nil
-		case <-ctx.Done():
-			return apicontract.Receipt{}, ctx.Err()
+		case err := <-p.done:
+			t.Fatalf("EOF cancelled an accepted request: %v", err)
+		case <-timer.C:
 		}
-	}}
-	h := server(t, b)
-	cfg := bridgeProfile(t, handlerTransport(h))
-	p := newBridgePeer(t, cfg)
-	p.discover()
-	p.tool("mutation", "run_rerun", map[string]any{"id": "run1"}, nil)
-	<-entered
-	_ = p.input.Close()
-	timer := time.NewTimer(30 * time.Millisecond)
-	defer timer.Stop()
-	select {
-	case err := <-p.done:
-		t.Fatalf("EOF cancelled an accepted request: %v", err)
-	case <-timer.C:
-	}
-	close(release)
-	frame := p.frame()
-	var reply struct {
-		ID    string
-		Error any
-	}
-	if json.Unmarshal(frame, &reply) != nil || reply.ID != "mutation" || reply.Error != nil {
-		t.Fatalf("accepted mutation lost: %s", frame)
-	}
-	select {
-	case err := <-p.done:
-		if err != nil {
-			t.Fatal(err)
+		close(release)
+		frame := p.frame()
+		var reply struct {
+			ID    string
+			Error any
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("drained bridge did not exit")
-	}
+		if json.Unmarshal(frame, &reply) != nil || reply.ID != "mutation" || reply.Error != nil {
+			t.Fatalf("accepted mutation lost: %s", frame)
+		}
+		select {
+		case err := <-p.done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("drained bridge did not exit")
+		}
+	})
 }
 func TestBridgeCancelledMutationReportsLostReply(t *testing.T) {
 	entered := make(chan struct{})

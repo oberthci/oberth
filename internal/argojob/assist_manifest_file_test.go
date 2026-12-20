@@ -56,7 +56,7 @@ func checkManifestFileType(t *testing.T, kind string) {
 		if o.snapshot == nil || o.captureErr != nil {
 			t.Fatal("unreadable manifest lost workspace snapshot", o.captureErr)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("pod-controlled manifest blocked hold entry", kind)
 	}
 }

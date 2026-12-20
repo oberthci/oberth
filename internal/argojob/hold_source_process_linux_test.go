@@ -167,7 +167,7 @@ func checkRealProcessSummaries(t *testing.T) {
 			if !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
 				t.Fatal("summary child did not receive cleanup signal", err)
 			}
-		case <-clock.RealClock{}.After(2 * time.Second):
+		case <-clock.RealClock{}.After(30 * time.Second):
 			t.Fatal("process beyond summary cap survived cleanup")
 		}
 	}

@@ -93,7 +93,7 @@ func TestHoldClientRefusesTracer(t *testing.T) {
 
 func holdClientProcess(t *testing.T, role string) *exec.Cmd {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHoldClientProtectionProcess$")
 	cmd.Env = controllertest.Environment("OBERTH_HOLD_CLIENT_ROLE="+role, "GORACE=atexit_sleep_ms=0")

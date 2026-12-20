@@ -61,7 +61,7 @@ func startChannelWithStderr(t *testing.T, writer *os.File) *bridgePeer {
 	cfg.Diagnostic = writer
 	p := startChannelPeer(t, cfg)
 	arrive()
-	frame, err := p.nextFrame(10 * time.Second)
+	frame, err := p.nextFrame()
 	if err != nil {
 		t.Fatal(err)
 	}

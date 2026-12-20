@@ -384,7 +384,7 @@ func TestUpstreamSharedKeyImportsSerializeWriteAndProbe(t *testing.T) {
 	prepareUpstreamKeyProbes(t, a, []string{"a", "b"})
 	first, _ := replacementUpstreamKey(t)
 	second, _ := replacementUpstreamKey(t)
-	entered, advanced, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	entered, release := make(chan struct{}), make(chan struct{})
 	var calls atomic.Int32
 	a.owner.checks = &app.Checks{Deadline: context.WithTimeout, Git: keyProbeGit{read: func(ctx context.Context, _, _ string) (gitport.Ref, error) {
 		switch calls.Add(1) {
@@ -395,8 +395,6 @@ func TestUpstreamSharedKeyImportsSerializeWriteAndProbe(t *testing.T) {
 			case <-ctx.Done():
 				return gitport.Ref{}, ctx.Err()
 			}
-		case 2:
-			close(advanced)
 		}
 		return gitport.Ref{}, nil
 	}}}
@@ -407,19 +405,19 @@ func TestUpstreamSharedKeyImportsSerializeWriteAndProbe(t *testing.T) {
 	}()
 	select {
 	case <-entered:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("first import never reached its probe")
+	}
+	// The first probe cannot finish until release. Its import must still
+	// hold the same lock that a second import needs before writing the key.
+	overlapped := a.owner.keyMu.TryLock()
+	if overlapped {
+		a.owner.keyMu.Unlock()
 	}
 	go func() {
 		_, err := a.PersistKey(t.Context(), apicontract.UpstreamProvideKeyArgs{Name: "b", PrivateKey: second, Shared: true})
 		results <- err
 	}()
-	overlapped := false
-	select {
-	case <-advanced:
-		overlapped = true
-	case <-time.After(5 * time.Second):
-	}
 	close(release)
 	for range 2 {
 		if err := <-results; err != nil {

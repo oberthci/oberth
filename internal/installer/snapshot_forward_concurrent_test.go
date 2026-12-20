@@ -20,8 +20,6 @@ import (
 
 func exerciseConcurrentSnapshotForward(t *testing.T, reset bool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
 	started, release := make(chan struct{}), make(chan struct{})
 	var released sync.Once
 	finish := func() { released.Do(func() { close(release) }) }
@@ -43,6 +41,8 @@ func exerciseConcurrentSnapshotForward(t *testing.T, reset bool) {
 		t.Fatal(err)
 	}
 	defer client.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
 	done := make(chan error, 1)
 	go func() {
 		var reply struct{ State string }

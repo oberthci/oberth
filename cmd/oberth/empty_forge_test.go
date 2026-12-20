@@ -129,7 +129,7 @@ func (f *composedFixture) waitPublication(t *testing.T, id string) {
 
 func (f *composedFixture) waitPublicationSettled(t *testing.T, id string) model.Publication {
 	t.Helper()
-	deadline := time.NewTimer(10 * time.Second)
+	deadline := time.NewTimer(30 * time.Second)
 	defer deadline.Stop()
 	for {
 		changes := observeChanges(t, f.owners.c.store)

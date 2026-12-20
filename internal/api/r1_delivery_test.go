@@ -147,22 +147,24 @@ func TestGetMCPIsRemoved(t *testing.T) {
 	}
 }
 func TestEnrollmentDeadlineIs15Seconds(t *testing.T) {
-	var deadline time.Time
-	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
-		c.Enroll = apicontract.HandlerFunc[model.InviteRedemption, model.InviteCertificate](func(ctx context.Context, _ apicontract.Caller, _ model.InviteRedemption) (apicontract.Call[model.InviteCertificate], error) {
-			deadline, _ = ctx.Deadline()
-			return func(context.Context) (model.InviteCertificate, error) { return model.InviteCertificate{}, nil }, nil
+	synctest.Test(t, func(t *testing.T) {
+		var deadline time.Time
+		f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
+			c.Enroll = apicontract.HandlerFunc[model.InviteRedemption, model.InviteCertificate](func(ctx context.Context, _ apicontract.Caller, _ model.InviteRedemption) (apicontract.Call[model.InviteCertificate], error) {
+				deadline, _ = ctx.Deadline()
+				return func(context.Context) (model.InviteCertificate, error) { return model.InviteCertificate{}, nil }, nil
+			})
 		})
+		parent, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		outer, _ := parent.Deadline()
+		r := httptest.NewRequest("POST", "/mcp/enroll", strings.NewReader(redemptionBody())).WithContext(parent)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		f.server.Handler().ServeHTTP(w, modernRequest(r))
+		assertSuccess(t, w)
+		if d := outer.Sub(deadline); d < 14*time.Second || d > 16*time.Second {
+			t.Fatal("enrollment deadline", d)
+		}
 	})
-	parent, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	outer, _ := parent.Deadline()
-	r := httptest.NewRequest("POST", "/mcp/enroll", strings.NewReader(redemptionBody())).WithContext(parent)
-	r.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	f.server.Handler().ServeHTTP(w, modernRequest(r))
-	assertSuccess(t, w)
-	if d := outer.Sub(deadline); d < 14*time.Second || d > 16*time.Second {
-		t.Fatal("enrollment deadline", d)
-	}
 }

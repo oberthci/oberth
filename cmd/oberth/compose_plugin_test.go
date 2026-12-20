@@ -64,7 +64,7 @@ func loadPluginArtifact(t *testing.T, socket string, q pluginRequest) (*artifact
 		t.Fatal(err)
 	}
 	defer connection.Close()
-	op, stop := context.WithTimeout(t.Context(), 15*time.Second)
+	op, stop := context.WithTimeout(t.Context(), 30*time.Second)
 	defer stop()
 	input := &artifact.Artifact{Plugin: &artifact.PluginArtifact{Name: "oberth", Key: q.Locator, Configuration: `{"version":1,"kind":"main"}`}}
 	return artifact.NewArtifactServiceClient(connection).Load(op, &artifact.LoadArtifactRequest{InputArtifact: input, Path: q.Destination}, grpc.WaitForReady(true))
@@ -79,7 +79,7 @@ func joinPlugin(t *testing.T, command *exec.Cmd, done <-chan error, cancel conte
 		if err != nil {
 			t.Error("native source plugin did not join", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		cancel()
 		<-done
 		t.Error("native source plugin did not stop")

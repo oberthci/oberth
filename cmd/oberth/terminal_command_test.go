@@ -29,7 +29,7 @@ func TestTerminalCommandBoundaries(t *testing.T) {
 	for _, kind := range []string{"secretstore", "log", "issue"} {
 		t.Run(kind, func(t *testing.T) {
 			argv := []string{binary, "-test.run=^TestTerminalCommandBoundaries$", "--", "terminal-command-child", kind}
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			command := terminalTestCommand(ctx, argv)
 			output, err := command.CombinedOutput()

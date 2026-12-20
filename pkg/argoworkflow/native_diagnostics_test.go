@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
@@ -84,7 +86,7 @@ func TestCanceledNativeWaiterReturnsBeforeGateRelease(t *testing.T) {
 			}()
 			awaitNativeWaiter(t)
 			cancel()
-			timer := time.NewTimer(time.Second)
+			timer := time.NewTimer(30 * time.Second)
 			defer timer.Stop()
 			select {
 			case err := <-done:
@@ -99,7 +101,7 @@ func TestCanceledNativeWaiterReturnsBeforeGateRelease(t *testing.T) {
 }
 func awaitNativeWaiter(t *testing.T) {
 	t.Helper()
-	timer := time.NewTimer(time.Second)
+	timer := time.NewTimer(30 * time.Second)
 	defer timer.Stop()
 	for {
 		select {
@@ -128,6 +130,33 @@ func TestAlreadyCanceledNativeCallNeverTakesTheGate(t *testing.T) {
 }
 
 func TestNativeInvalidTailHasBoundedResponseTime(t *testing.T) {
+	const child = "OBERTH_NATIVE_DIAGNOSTIC_TEST"
+	if os.Getenv(child) != "" {
+		checkNativeInvalidTail(t)
+		return
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestNativeInvalidTailHasBoundedResponseTime$", "-test.v")
+	cmd.Env = append(os.Environ(), child+"=1")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("native diagnostic did not finish: %v\n%s", err, output)
+	}
+	// Use the child's CPU time so work in other test processes cannot spend this budget.
+	limit := 5 * time.Second
+	if raceEnabled {
+		limit = 20 * time.Second
+	}
+	cpu := cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
+	if cpu > limit {
+		t.Fatalf("1500-template native diagnostic used %s of CPU time, limit %s", cpu, limit)
+	}
+	t.Logf("native diagnostic CPU=%s limit=%s\n%s", cpu, limit, output)
+}
+
+func checkNativeInvalidTail(t *testing.T) {
+	t.Helper()
 	w := simpleWorkflow()
 	w.Spec.Templates = nil
 	for i := range 1500 {
@@ -140,22 +169,8 @@ func TestNativeInvalidTailHasBoundedResponseTime(t *testing.T) {
 	w.Spec.Templates[1499].Suspend = &wfv1.SuspendTemplate{}
 	r := requestFor(t, w)
 	t.Logf("invalid-tail bytes=%d templates=%d", len(r.Document), len(w.Spec.Templates))
-	done := make(chan error, 1)
-	go func() { _, err := Prepare(t.Context(), r, Policy{}, identityHooks()); done <- err }()
-	// 0.5s alone, 4s to 5s with race instrumentation on a busy node.
-	limit := 5 * time.Second
-	if raceEnabled {
-		limit = 20 * time.Second
-	}
-	t.Logf("native diagnostic limit=%s", limit)
-	timer := time.NewTimer(limit)
-	defer timer.Stop()
-	select {
-	case err := <-done:
-		assertNativeLocations(t, err, []string{`spec.templates["t1499"]`})
-	case <-timer.C:
-		t.Fatalf("1500-template native diagnostic exceeded %s", limit)
-	}
+	_, err := Prepare(t.Context(), r, Policy{}, identityHooks())
+	assertNativeLocations(t, err, []string{`spec.templates["t1499"]`})
 }
 
 func TestNativeDiagnosticWorkBoundary(t *testing.T) {

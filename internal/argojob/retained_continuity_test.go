@@ -127,7 +127,7 @@ func (f *retainedProofFixture) finalInputs(t *testing.T, mode string) {
 func (f *retainedProofFixture) finish(t *testing.T, unarmed bool, mode string) {
 	t.Helper()
 	svc := conditionalService(t, f.store, f.store)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	calls := 0
 	f.config.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
@@ -167,7 +167,7 @@ func TestReviewFrozenFinishDoesNotReuseProof(t *testing.T) {
 	f.seed(t, false)
 	f.finalInputs(t, "complete")
 	svc := conditionalService(t, f.store, f.store)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	calls := 0
 	f.config.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {

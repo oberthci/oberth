@@ -405,7 +405,7 @@ func commonShapeHold(t *testing.T, ctx context.Context, woc *wfOperationCtx, pod
 		patch = `printf 'FROM scratch\n' > "$1/Dockerfile"`
 	}
 	for _, args := range [][]string{
-		{"exec", "--pod-uid", "uid", "--generation", "1", "--operation-id", "patch", "--timeout-ms", "10000", "--", "sh", "-ec", patch, "sh", work},
+		{"exec", "--pod-uid", "uid", "--generation", "1", "--operation-id", "patch", "--timeout-ms", "30000", "--", "sh", "-ec", patch, "sh", work},
 		{"rerun", "--pod-uid", "uid", "--generation", "1", "--operation-id", "cycle-1"},
 	} {
 		if raw, err := finalRetryCommand(t, root, values, args).CombinedOutput(); err != nil {

@@ -35,7 +35,7 @@ func checkResumeInformerLag(t *testing.T, restart bool, snapshot string) {
 	cache := &fake.Cache{WorkflowObject: native.Object.DeepCopy()}
 	config := resumeRecoveryConfig(s, native, pods)
 	config.Cache = cache
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	config.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		err := saveResumeFinish(ctx, s, id, o)

@@ -42,7 +42,7 @@ func TestDelta2HeldWorkspaceMakesNextParentAttemptPass(t *testing.T) {
 	}()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
-	limit := time.NewTimer(2 * time.Second)
+	limit := time.NewTimer(30 * time.Second)
 	defer limit.Stop()
 waiting:
 	for {

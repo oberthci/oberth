@@ -37,7 +37,7 @@ func TestAgentSignalStopsBridge(t *testing.T) {
 
 func checkAgentSignal(t *testing.T, binary string, signal os.Signal) {
 	t.Helper()
-	command := exec.CommandContext(t.Context(), binary, "-test.run=^TestAgentSignalStopsBridge$", "-test.timeout=15s")
+	command := exec.CommandContext(t.Context(), binary, "-test.run=^TestAgentSignalStopsBridge$", "-test.timeout=30s")
 	command.Env = append(os.Environ(), "OBERTH_TEST_AGENT_SIGNAL=1")
 	input, err := command.StdinPipe()
 	if err != nil {

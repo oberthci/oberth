@@ -33,7 +33,7 @@ func checkSlowHoldObservation(t *testing.T, delay time.Duration) {
 		}
 		return transport(ctx, q)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	var first int64
 	observations := 0
@@ -91,7 +91,7 @@ func TestDefaultHoldSerialObservationKeepsTTL(t *testing.T) {
 			advance(60 * time.Second)
 		}
 	}, func() { pauses++ })
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
 		if h.NodeID != f.request.Hold.NodeID || h.State != "held" {
@@ -126,7 +126,7 @@ func checkChangedHoldEligibility(t *testing.T, change string) {
 	f, _ := waitObservationFixture(t, "missing receipt")
 	transport, advance := argojob.ClockedHoldTransport(t, f.request.Hold.PodUID)
 	f.pods.ExecFunc = transport
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	observations := 0
 	f.config.Reporter.(*reportSpy).HoldResultFunc = func(reportCtx context.Context, h model.LiveHold) error {

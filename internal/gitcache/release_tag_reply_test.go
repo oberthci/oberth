@@ -33,7 +33,7 @@ func TestDeliveredTagRefusalSaysTheVersionIsUsed(t *testing.T) {
 	for _, late := range []bool{false, true} {
 		t.Run(map[bool]string{false: "in time", true: "past the deadline"}[late], func(t *testing.T) {
 			p := newReleaseTagPush(t)
-			err := p.gate(t, time.Second, func(ctx context.Context, s *gitcache.ReceiveSource) error {
+			err := p.gate(t, 5*time.Second, func(ctx context.Context, s *gitcache.ReceiveSource) error {
 				if err := s.DeliverTag(ctx, p.tag); err != nil {
 					return err
 				}

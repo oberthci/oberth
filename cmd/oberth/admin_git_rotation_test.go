@@ -124,7 +124,7 @@ func newAdminGitFixture(t *testing.T) adminGitFixture {
 
 func assertAdminGitKeyRefused(t *testing.T, listener net.Listener, host ssh.PublicKey, old ssh.Signer) {
 	t.Helper()
-	conn, err := ssh.Dial("tcp", listener.Addr().String(), &ssh.ClientConfig{User: "git", Auth: []ssh.AuthMethod{ssh.PublicKeys(old)}, HostKeyCallback: ssh.FixedHostKey(host), Timeout: 5 * time.Second})
+	conn, err := ssh.Dial("tcp", listener.Addr().String(), &ssh.ClientConfig{User: "git", Auth: []ssh.AuthMethod{ssh.PublicKeys(old)}, HostKeyCallback: ssh.FixedHostKey(host), Timeout: 30 * time.Second})
 	if conn != nil {
 		_ = conn.Close()
 	}

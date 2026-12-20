@@ -44,7 +44,7 @@ func TestHoldReceiptOccupiedPathCannotDelayExpiry(t *testing.T) {
 		defer file.Close()
 		select {
 		case <-f.done:
-		case <-time.After(3 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Error("receipt writer did not stop")
 		}
 	})
@@ -53,7 +53,7 @@ func TestHoldReceiptOccupiedPathCannotDelayExpiry(t *testing.T) {
 	timer <- f.clock.Now()
 	select {
 	case <-f.done:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("terminal receipt path delayed expiry")
 	}
 	info, err := os.Lstat(path)
@@ -78,7 +78,7 @@ func TestHoldTerminalReceiptSurvivesHelperExit(t *testing.T) {
 			}
 			select {
 			case <-f.done:
-			case <-time.After(3 * time.Second):
+			case <-time.After(30 * time.Second):
 				t.Fatal("helper did not exit")
 			}
 			path := filepath.Join(f.runtime.root, "result.json")

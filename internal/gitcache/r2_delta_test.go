@@ -130,7 +130,7 @@ func TestDeltaKilledKeepPreservesLiveQuarantine(t *testing.T) {
 	case <-entered:
 	case e := <-receive:
 		t.Fatal("receive ended before callback", e)
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("no gate callback")
 	}
 	before, _ := filepath.Glob(filepath.Join(f.Store(), "objects", "tmp_objdir-incoming-*"))

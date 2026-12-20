@@ -56,7 +56,7 @@ func TestCurlHTTPSRetryContract(t *testing.T) {
 			t.Fatal(err)
 		}
 		out := filepath.Join(t.TempDir(), "download")
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		args := []string{"--fail", "--location", "--no-progress-meter", "--show-error", "--connect-timeout", "10", "--max-time", "90", "--retry", "2", "--retry-all-errors", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "--cacert", ca, "--output", out, server.URL + target}
 		_, err := exec.CommandContext(ctx, binary, args...).CombinedOutput()
 		cancel()
@@ -205,7 +205,7 @@ type httpResult struct {
 
 func performHTTP(t *testing.T, client *http.Client, req *http.Request, gate *delayGate) httpResult {
 	t.Helper()
-	client.Timeout = 3 * time.Second
+	client.Timeout = 30 * time.Second
 	done := make(chan httpResult, 1)
 	go func() { done <- readHTTPResponse(client, req) }()
 	if gate != nil {

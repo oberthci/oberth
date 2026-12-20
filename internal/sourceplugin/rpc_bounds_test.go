@@ -84,7 +84,7 @@ func waitForSocket(t *testing.T, path string) {
 	t.Helper()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
-	timeout := time.After(10 * time.Second)
+	timeout := time.After(30 * time.Second)
 	for {
 		// Publication exposes the socket only after its mode is private.
 		if info, err := os.Stat(path); err == nil && info.Mode().Perm() == 0600 {

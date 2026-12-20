@@ -58,7 +58,7 @@ func releaseTagReceive(t *testing.T, p *releaseTagPush, configure func(*gitcache
 	t.Helper()
 	f := p.f
 	c := configuredReceiveCache(t, f, func(cfg *gitcache.Config) {
-		cfg.AdmissionTimeout = time.Second
+		cfg.AdmissionTimeout = 5 * time.Second
 		cfg.PreReceive = func(ctx context.Context, _ gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
 			return admit(ctx, s)
 		}
@@ -122,12 +122,14 @@ func TestServerStopBeforeADeliveryIsRecordedIsNeutral(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	attempted := make(chan error, 1)
+	expired := make(chan struct{})
 	c, r, output := releaseTagReceive(t, p, func(cfg *gitcache.Config) {
-		cfg.AdmissionTimeout = 300 * time.Millisecond
 		cfg.DeliveryContext = lifetime
 	}, func(ctx context.Context, s *gitcache.ReceiveSource) error {
 		err := s.DeliverTag(ctx, p.tag)
 		attempted <- err
+		<-ctx.Done()
+		close(expired)
 		<-release
 		return err
 	})
@@ -139,7 +141,14 @@ func TestServerStopBeforeADeliveryIsRecordedIsNeutral(t *testing.T) {
 	select {
 	case err := <-done:
 		t.Fatal("the gate did not wait for a callback whose delivery began", err)
-	case <-time.After(time.Second):
+	case <-expired:
+	case <-time.After(time.Minute):
+		t.Fatal("admission did not expire after the delivery attempt")
+	}
+	select {
+	case err := <-done:
+		t.Fatal("admission expiry ended the wait for delivery", err)
+	case <-time.After(time.Second): // Git needs a moment to end a refused receive.
 	}
 	stop()
 	if err := <-done; err == nil || !strings.Contains(output.String(), "push admission is unavailable") || strings.Contains(output.String(), "no ref moved") || strings.Contains(output.String(), "version is used") {
@@ -152,7 +161,9 @@ func TestReleaseTagDeliveryAfterTheDeadlineWritesNothing(t *testing.T) {
 	t.Parallel()
 	p := newReleaseTagPush(t)
 	deliveries := make(chan error, 1)
-	_, err := pushReleaseTag(t, p, func(*gitcache.Config) {}, func(ctx context.Context, s *gitcache.ReceiveSource) error {
+	_, err := pushReleaseTag(t, p, func(cfg *gitcache.Config) {
+		cfg.AdmissionTimeout = time.Second
+	}, func(ctx context.Context, s *gitcache.ReceiveSource) error {
 		<-ctx.Done()
 		delivery := s.DeliverTag(ctx, p.tag)
 		deliveries <- delivery

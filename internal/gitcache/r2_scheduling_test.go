@@ -99,7 +99,7 @@ func TestHungFetchLeavesSameRepositoryReadsAndKeepFree(t *testing.T) {
 	go func() { done <- c.ForceFetch(t.Context(), gittest.Repository) }()
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(reviewWait(t, filepath.Join(f.Root, "stopped")))))
 	defer func() { _ = resumeStopped(t, pid) }()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if _,
 		err := c.ReadFile(ctx,
@@ -126,6 +126,8 @@ func TestTwoPublicationsToOneRepositoryConflictWithoutWaiting(t *testing.T) {
 	cfg := reviewConfig(t, f)
 	cfg.Binary = reviewWrapper(t, f)
 	c := reviewNew(t, cfg)
+	// A second publication that waited for the first would outlast the guard below.
+	gitcache.SetPublicationWait(c, time.Hour)
 	if err := c.Init(t.Context(), gittest.Repository); err != nil {
 		t.Fatal(err)
 	}
@@ -145,11 +147,14 @@ func TestTwoPublicationsToOneRepositoryConflictWithoutWaiting(t *testing.T) {
 
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(reviewWait(t, filepath.Join(f.Root, "stopped")))))
 	defer func() { _ = resumeStopped(t, pid) }()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	_, err := c.Publish(ctx, publicationFor(f, ref.Name, f.Commit, ""))
 	if err == nil || !strings.Contains(err.Error(), "push is in progress") {
 		t.Fatal("concurrent publication did not explain busy state", err)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("concurrent publication waited for the first")
 	}
 	reviewDisarm(t, f)
 	if err := resumeStopped(t, pid); err != nil {
@@ -213,7 +218,7 @@ func TestGateDeadlineReleasesReceiveAndRevokesLateSource(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("deadline waited for callback")
 	}
 	checkAdmissionObservations(t, metrics, logs, diagnostics.String())

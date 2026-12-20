@@ -19,7 +19,7 @@ func TestHoldSocketRejectsWritableReplacement(t *testing.T) {
 	r.socket = ""
 	listenForgedHold(t, filepath.Join(r.root, "hold.sock"))
 	var out, diagnostic bytes.Buffer
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	code := r.client(ctx, []string{"status", "--pod-uid", filepath.Base(r.root)}, HoldIO{Out: &out, Err: &diagnostic})
 	frame, _, ok := holdReply(diagnostic.Bytes())

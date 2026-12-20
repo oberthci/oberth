@@ -64,7 +64,7 @@ func loggingFixLoop(t *testing.T, cycles int) (*fixLoop, *holdReadyWriter, conte
 	f := &fixLoop{runtime: r, clock: fakeClock, edit: filepath.Join(dir, "fix"), executions: filepath.Join(dir, "commands"), socket: filepath.Join(r.root, "hold.sock"), done: make(chan struct{})}
 	writeFix(t, f, 0)
 	sink := &holdReadyWriter{ready: make(chan struct{})}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
 	command := []string{"sh", "-c", `n=$(cat "$1"); printf 'stdout %s\n' "$n"; printf 'stderr %s\n' "$n" >&2; test "$n" = "$2"`, "sh", f.edit, fmt.Sprint(cycles)}
 	go func() {

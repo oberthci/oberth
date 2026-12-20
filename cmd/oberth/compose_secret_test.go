@@ -161,7 +161,7 @@ type composedSecretExecution struct{ outage, native bool }
 func (f *composedFixture) executeSecretStepAt(t *testing.T, r stateport.Run, source string, mode composedSecretExecution) {
 	t.Helper()
 	env, parent := f.composedSecretEnvironment(t, r)
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	template := r.Admission.Workflow.Spec.Templates[0]
 	argv := slices.Concat(template.Container.Command, template.Container.Args)

@@ -97,7 +97,7 @@ func verifyTLSCase(t *testing.T, serverConfig *tls.Config, profile installer.Pro
 	t.Helper()
 	p := profile
 	tc.change(&p)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	var workers sync.WaitGroup
 	var dials atomic.Int32

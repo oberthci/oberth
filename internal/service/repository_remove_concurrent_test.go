@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -12,6 +13,11 @@ import (
 )
 
 func TestRepositoryRemovalWaitsForSecretWrite(t *testing.T) {
+	synctest.Test(t, repositoryRemovalWaitsForSecretWrite)
+}
+
+func repositoryRemovalWaitsForSecretWrite(t *testing.T) {
+	t.Helper()
 	p := people(t)
 	f := attachRevokeStore(t, p)
 	q := secretTarget()
@@ -40,6 +46,11 @@ func TestRepositoryRemovalWaitsForSecretWrite(t *testing.T) {
 }
 
 func TestRepositoryRemovalExcludesNewSecretGrants(t *testing.T) {
+	synctest.Test(t, repositoryRemovalExcludesNewSecretGrants)
+}
+
+func repositoryRemovalExcludesNewSecretGrants(t *testing.T) {
+	t.Helper()
 	p := people(t)
 	f := attachRevokeStore(t, p)
 	q := secretTarget()

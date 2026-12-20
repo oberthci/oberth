@@ -63,6 +63,7 @@ func checkReleaseAncestry(t *testing.T, diagnostic string, savedAnswer bool) {
 		t.Fatal("release trusted stale default history", head, reachable, err)
 	}
 	checkReleaseHeadRefusal(t, err)
+	waitForgeRequests(t, forge, "origin", 1)
 	if got := forge.asked(t, "origin"); got != 1 {
 		t.Fatal("release head read was retried", got)
 	}

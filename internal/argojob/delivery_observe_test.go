@@ -3,6 +3,7 @@ package argojob_test
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -14,11 +15,11 @@ import (
 )
 
 func TestSourceReceiptConfirmsLiveInitWhenPodCacheLags(t *testing.T) {
-	checkLiveDeliveryPod(t, false)
+	synctest.Test(t, func(t *testing.T) { checkLiveDeliveryPod(t, false) })
 }
 
 func TestSourceReceiptRejectsReplacedLivePod(t *testing.T) {
-	checkLiveDeliveryPod(t, true)
+	synctest.Test(t, func(t *testing.T) { checkLiveDeliveryPod(t, true) })
 }
 
 func checkLiveDeliveryPod(t *testing.T, replaced bool) {
