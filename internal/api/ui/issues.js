@@ -162,7 +162,7 @@ function issuesScreen(view, id) {
   region.className = "issues lens-" + choice.view;
   replace(region, [h("div", {class: "row head", "aria-hidden": "true"}, issueViewColumns(choice.view).map(([text, name]) => h("span", {class: "column-heading " + name}, text))),
    ...page.issues.map(issue => issueRow(issue, location.search, now, choice.view)),
-   ...(!page.issues.length ? [empty(choice.view === "working" ? ["No issues are working here. Agents show up as soon as they take an issue."] : ["No issues here."])] : [])]);
+   ...(!page.issues.length ? [empty([choice.view === "working" ? "No issues are working here." : "No issues here."])] : [])]);
  };
 }
 function issueScreen(view, id) {
@@ -194,7 +194,7 @@ function issueScreen(view, id) {
     pageSide("This issue", [pageFact("Priority", issue.priority), pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
      issue.work_status === "waiting" ? h("p", {class:"fact-reason"}, issue.waiting_reason || "no reason given") : null,
      issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", h("span", {class: "short-title"}, issue.short_title)) : null,
-     pageFact("Agent", holder(issue, now)), ...milestoneFacts,
+     pageFact("Agent", issueAgentFact(issue, now)), ...issueBookingFacts(issue), ...milestoneFacts,
      issue.milestone_summary_reason ? h("p", {class:"fact-reason"}, issue.milestone_summary_reason) : null,
      pageFact("Code", codeValue),
      code.delivery ? pageFact("Delivery", h("span", {class: releasedText(issue) ? "release-version" : "delivery"}, code.delivery)) : null,
@@ -202,6 +202,19 @@ function issueScreen(view, id) {
      pageFact("Source", (issue.kind === "ci" ? "CI" : issue.kind) + ", " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
      pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])));
  };
+}
+
+function issueAgentFact(issue, now) {
+ const agent = holder(issue, now);
+ const presence = workspaceAgents(issue.agents);
+ return presence?.online ? [agent, h("span", {title: agentVendors(presence)}, " · " + countText(presence.online, "agent") + " online")] : agent;
+}
+
+function issueBookingFacts(issue) {
+ return (issue.agents?.rows || []).map(agent => {
+  const label = agent.agent + (agent.host ? "@" + agent.host : "");
+  return pageFact("", h("span", {class: "issue-booking-label", title: label}, label));
+ });
 }
 
 function issueActivity(issue, query) {
@@ -234,7 +247,7 @@ function onlineAgentRow(agent, now) {
  const label = agent.agent + (agent.host ? "@" + agent.host : ""), ids = agent.issues || [];
  const links = ids.length > 3 ? [number(ids.length) + " issues"] : ids.map(id => h("a", {href: "/issues/" + id}, "#" + id));
  const doing = agent.last_action ? agent.last_action.operation + " " + span(now - Date.parse(agent.last_action.at)) : "";
- return h("div", {class: "row online-agent"},
+ return h("div", {class: "row online-agent", title: agent.started_at ? fullTime(agent.started_at) : null},
   h("span", {class: "agent-identity", title: label + " · unverified"}, vendorGlyph(agent.vendor), h("span", {}, label)),
   h("span", {class: "agent-issues", title: ids.map(id => "#" + id).join(", ")}, links),
   h("span", {class: "agent-doing", title: doing}, doing),

@@ -12,6 +12,7 @@ type Caller struct {
 	PassiveRead bool
 	// ChannelWatch attributes event delivery to the bridge. It grants no authority.
 	ChannelWatch bool
+	HTTPRead     bool
 	LeaseSession string
 	AgentVendor  string
 	Actor        actor.Actor

@@ -79,6 +79,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 		return
 	}
 	c = holdObservationCaller(c, req)
+	lease := s.prepareAgentLease(r.Context(), req, c)
 	if len(req.ID) == 0 {
 		w.WriteHeader(202)
 		return
@@ -89,6 +90,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 	}
 	ctx := context.WithValue(r.Context(), holdDeliveryKey{}, c)
 	ctx = context.WithValue(ctx, nextFormKey{}, c)
+	ctx = context.WithValue(ctx, agentLeaseCallKey{}, lease)
 	r = r.WithContext(ctx)
 	s.dispatchRPC(w, r, c, rpcExchange{req, resp})
 }
@@ -135,6 +137,9 @@ func (s *Server) dispatchRPC(w http.ResponseWriter, r *http.Request, c apicontra
 	s.writeRPC(w, r, resp)
 }
 func (s *Server) writeRPC(w http.ResponseWriter, r *http.Request, resp rpcResponse) {
+	if result, _ := resp.Result.(toolResult); resp.Error == nil && resp.Result != nil && !result.IsError {
+		s.renewAgentLease(r.Context())
+	}
 	resp.serverVersion = s.config.Version
 	resp.Error = s.nextError(r.Context(), resp.Error)
 	status := 200

@@ -22,6 +22,7 @@ func backupTables(number int) map[string]bool {
 		"upstreams":           true,  // Essential: forge registrations.
 		"repositories":        true,  // Essential: repository registrations.
 		"issue_sessions":      true,  // Essential: bridge generations, including ended sessions.
+		"agent_leases":        false, // Transient: live bridge bookings.
 		"issue_leases":        true,  // Essential: current and last issue workers.
 		"issue_milestones":    true,  // Essential: milestone membership.
 		"issues":              true,  // Essential: issues, history and comments.

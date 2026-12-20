@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -78,6 +79,13 @@ func TestAgentRowsFollowTheirClaimConnection(t *testing.T) {
 	}
 	if strings.Contains(string(raw), c.LeaseSession) || strings.Contains(string(raw), "shared-bridge") {
 		t.Fatalf("connection reference serialized: %s", raw)
+	}
+}
+
+func TestBookedAgentPushMarkerAloneHasNoRepositoryGrant(t *testing.T) {
+	row := stateport.AgentLeaseObservation{AgentLease: stateport.AgentLease{Scope: []string{reponame.PushOnlyScope}}}
+	if _, ok := bookedAgent(row, apicontract.AgentRosterQuery{}); ok {
+		t.Fatal("removing a push-only marker must preserve the empty selection")
 	}
 }
 

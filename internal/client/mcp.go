@@ -27,6 +27,8 @@ type Config struct {
 type Client struct {
 	channelIdentity     func() error
 	leaseSession        string
+	bookAgent           bool
+	bookingIssue        int64
 	issueAccount        string
 	diagnostic          io.Writer
 	http                *http.Client
