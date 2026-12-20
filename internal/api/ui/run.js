@@ -31,7 +31,7 @@ function runNextLine(run) {
 function runBranch(run) {
  const name = refName(run.ref), characters = Array.from(name);
  const split = Math.max(Math.ceil(characters.length / 2), characters.length - 8);
- return h("a", {class: "run-branch muted", title: name, href: "/runs?" + params({repos: run.repo, ref: run.ref})},
+ return h("a", {class: "run-branch muted", title: name, href: issueRunURL(run.repo, run.ref)},
   h("span", {class: "run-branch-start"}, characters.slice(0, split).join("")),
   h("span", {class: "run-branch-end"}, characters.slice(split).join("")));
 }
@@ -41,7 +41,7 @@ function runHeader(run, actions) {
   try { await navigator.clipboard.writeText(branch.title); }
   catch { showError({reason: "Copy was refused.", remedy: "Select and copy the branch name."}); }
  }}, "Copy");
- return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repos: run.repo})}, run.repo.split("/").at(-1))),
+ return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: issueRunURL(run.repo)}, run.repo.split("/").at(-1))),
   branch, copyBranch, (runHeld(run) ? h("span", {class: "state held", title: "With a waiting agent, a fixable hold pauses new steps. Running steps finish. A passing fix continues the run. Expiry or a final failure ends it."}, "held for a fix") : state(run.status, run.display_reason)), actions),
   runFacts(run),
   runNotice(run),

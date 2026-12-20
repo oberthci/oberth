@@ -13,7 +13,8 @@ func TestRunNextWebHeaderUsesServerTextWithoutChangingListMessage(t *testing.T) 
 	if err != nil {
 		t.Fatal("browser script runtime unavailable")
 	}
-	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
+	f := setup(t, nil)
+	source := uiRequest(f, "/assets/list-filter.js").Body.String() + "\n" + uiRequest(f, "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});
  const params=v=>new URLSearchParams(v).toString();
  const state=()=>null,refName=v=>v;
@@ -40,7 +41,8 @@ func TestSavedPatchWebOfferAndExpiryUseWholeServerLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
+	f := setup(t, nil)
+	source := uiRequest(f, "/assets/list-filter.js").Body.String() + "\n" + uiRequest(f, "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});
  const params=v=>new URLSearchParams(v).toString();
  const state=()=>null,refName=v=>v;
@@ -76,7 +78,8 @@ func TestFailedRunAdviceWebHeaderKeepsWholeServerLine(t *testing.T) {
 	if err != nil {
 		t.Fatal("browser script runtime unavailable")
 	}
-	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
+	f := setup(t, nil)
+	source := uiRequest(f, "/assets/list-filter.js").Body.String() + "\n" + uiRequest(f, "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});
  const params=v=>new URLSearchParams(v).toString();
  const state=()=>null,refName=v=>v;

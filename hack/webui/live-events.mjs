@@ -60,7 +60,7 @@ export async function liveEvents(client) {
    check(gap>=950,'empty or failed event wait busy-looped '+JSON.stringify(result));
    pacing.push({...result,gapMS:gap});
   }
-  await client.loaded('/status','.stats-details');
+  await client.loaded('/status?since=24h','.stats-details');
   await wait('status live subscription ready','liveEvents.next&&!screen.reading');
   const disclosure=[];
   for(const open of [true,false]) {

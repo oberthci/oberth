@@ -36,7 +36,7 @@ export async function holdStats(client) {
   check(args?.run==='invented-run'&&!('since' in args),'stats address did not select only the run '+JSON.stringify(args));
   for(const gutter of [15,17]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:950,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/status','.setting-row');
+   await client.loaded('/status?since=24h','.setting-row');
    await classicScrollbar(client,gutter);
    for(const unknown of [false,true]) {
    // Live refreshes reuse the statistics read when the screen opened; opening the disclosure reads them again.
@@ -74,7 +74,7 @@ export async function holdStats(client) {
     region.querySelector('a').closest('.setting-row').scrollIntoView({block:'center'});
     const headings=['Top exec runs (up to 5)','Top hold runs (up to 5)'].map(label=>rows.filter(row=>row.cells[0].text===label).length);
     return {times,extraReads,rows,links,headings,text:region.closest('details').textContent,pageWidth:document.documentElement.scrollWidth,pageClient:document.documentElement.clientWidth,regionWidth:region.clientWidth,
-     regionScroll:region.scrollWidth,regionOverflow:getComputedStyle(region).overflowX,settingsColumns:getComputedStyle(document.querySelector('.effective-settings .settings-table')).gridTemplateColumns.split(' ').length};
+     regionScroll:region.scrollWidth,regionOverflow:getComputedStyle(region).overflowX,settingsColumns:getComputedStyle(document.querySelector('.cfg-table .thead')).gridTemplateColumns.split(' ').length};
    })()`);
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
    await writeFile(client.artifacts+'/hold-stats-'+width+'-'+palette+'-'+gutter+'-'+(unknown?'unknown':'known')+'.png',Buffer.from(shot.data,'base64'));

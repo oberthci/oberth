@@ -35,7 +35,7 @@ export async function issueDetailReview(client,only) {
      if(name==='placement')check(state.keys&&(width<=1339?state.above:state.beside),'stacked facts precede the tab panel '+context);
      if(name==='window') {
       check(state.position==='41-50 of latest 50'&&state.links.length===10&&state.links[0]==='/runs/run-40'&&state.links.at(-1)==='/runs/run-49','Activity describes the capped window '+context);
-      const href=new URL(state.olderHref,'http://test');check(state.terminalKey===null&&state.older==='Branch runs'&&href.pathname==='/runs'&&href.searchParams.get('repos')===issue.repo&&href.searchParams.get('ref')===issue.branch,'Activity window ends with honest branch navigation '+context);
+      const href=new URL(state.olderHref,'http://test');check(state.terminalKey===null&&state.older==='Branch runs'&&href.pathname==='/runs'&&href.searchParams.get('q')==='repo:'+issue.repo+' branch:'+issue.branch.replace(/^refs\/heads\//,''),'Activity window ends with honest branch navigation '+context);
      }
      if(name==='window'&&width===320&&palette==='dark'){await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight'});check(await client.evaluate(`location.pathname==='/issues/12154'&&new URLSearchParams(location.search).get('activity_page')==='3'`),'terminal arrow stays on the issue');}
      if(name==='reasons')check(state.reasonWhole&&state.status.includes(waitingReason)&&state.reasonCount===1&&state.summaryReasons===1&&!state.body.includes(waitingReason)&&(tab==='activity'||state.body.includes('full waiting detail')),'status and aggregate reasons have one fact home '+context);

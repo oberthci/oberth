@@ -1,93 +1,67 @@
 "use strict";
-// Views compose today's disjoint status streams, in the API's issue-ID order.
-const issueViewDefinitions = {
- all: {title: "Open"},
- working: {title: "Working", short: "Work"},
- review: {title: "Review", short: "Rev"},
- blocked: {title: "Blocked", short: "Block"},
- idle: {title: "Idle"},
- merged: {title: "Merged"},
- backlog: {title: "Backlog"},
- closed: {title: "Closed", state: "closed"}
+const issueBadges = {
+ "in-progress": ["work", "In progress", "live"], idle: ["run", "Idle"],
+ todo: ["muted", "Not started"], backlog: ["muted", "Backlog"], closed: ["pass", "Closed", "solid"]
 };
-const issueViews = Object.entries(issueViewDefinitions).map(([key, spec]) => [key, spec.title]);
-function issueViewState(view) { return issueViewDefinitions[view].state || "open"; }
-function issueViewCount(counts = {}, view) {
- if (view === "all" || view === "closed") return counts[view === "all" ? "open" : "closed"] || 0;
- return counts.views?.[view] || 0;
+const priorityNames = ["high", "medium", "low"];
+function priorityMark(priority, decorative = false) {
+ if (!priorityNames.includes(priority)) return h("span", {class: "pri"});
+ return h("span", {class: "pri", role: decorative ? null : "img", "aria-hidden": decorative ? "true" : null,
+  "aria-label": decorative ? null : capitalize(priority) + " priority"}, h("span", {class: priority}));
 }
-const issueViewTitle = view => issueViewDefinitions[view].title;
-function issueViewURL(choice, patch = {}) {
- const next = {...choice, before: null, after: null, ...patch};
- if (["view", "query", "priority", "repo", "label", "kind"].some(key => Object.hasOwn(patch, key))) { next.milestone_before = null; next.milestone_after = null; }
- return "/issues?" + params(next);
+const issueNumber = issue => h("span", {class: "numc"}, priorityMark(issue.priority), "#" + issue.id);
+function issueListCell(issue, state) {
+ const names = new Map((state.page.milestones || []).map(item => [String(item.id), item.title]));
+ return h("span", {class: "tcell"}, h("span", {class: "ell ttl"}, issueListTitle(issue)),
+  h("span", {class: "chips"},
+   (issue.milestones || []).map(id => h("span", {class: "chip ms" + (state.query.values("milestone").includes(String(id)) ? " on" : ""), title: names.has(String(id)) ? "Milestone: " + names.get(String(id)) : null}, "#" + id)),
+   (issue.labels || []).map(label => h("span", {class: "chip", title: label}, label))));
 }
-function milestoneDefaultView(milestone) { return milestone?.state === "closed" ? "closed" : "all"; }
-function milestoneURL(choice, id, milestone) {
- if (!id) return issueViewURL(choice, {milestone: null, milestones: null, kind: null});
- return issueViewURL(choice, {view: milestoneDefaultView(milestone), milestones: null, milestone: id, kind: null});
+function issueListAgent(issue, closed) {
+ if (closed) return h("span", {class: "ell sec"}, issue.closed_by || "—");
+ const worker = issue.view === "idle" ? issue.last_worker : issue.lock;
+ const agent = issue.agent || worker?.agent || worker?.owner, host = issue.host || worker?.host;
+ return agent ? h("span", {class: "ell sec", title: agent + (host ? "@" + host : "")}, agent, host && h("span", {class: "muted"}, "@" + host)) : h("span", {class: "muted"}, "—");
 }
-function pageSide(title, rows, summary = "", action = null) {
- return h("aside", {class: "milestones page-side", "aria-label": title},
-  h("div", {class: "row ms-title"}, h("span", {}, title), h("span", {class: "muted"}, summary), action), rows);
+function leaseCell(issue) {
+ const lock = issue.lock, end = Date.parse(issue.lease_expires_at || lock?.expires_at);
+ const length = issue.lease_seconds ? issue.lease_seconds * 1000 : end - Date.parse(lock?.acquired_at);
+ const left = Math.max(0, end - Date.now());
+ if (!Number.isFinite(left)) return h("span", {class: "muted"}, "—");
+ return h("span", {class: "lease"}, progressBar("lbar", left, length), span(left, true) + " left");
 }
-function filterWorkspace(tabs, content, sidebar, classes = "") {
- return h("div", {class: "workspace filter-workspace filter-body " + classes}, h("section", {class: "issue-list list-panel"}, tabs,
-  h("div", {class: "filter-results"}, content)), sidebar);
+function issueColumns(state) {
+ const view = state.query.view;
+ const columns = [
+  ["#", "78px", issueNumber, "pad14"],
+  ["Issue", "minmax(0,1fr)", issue => issueListCell(issue, state)],
+  ["Repo", "64px", issue => cellText(issue.repo ? shortIssueRepo(issue.repo) : "—", "sec", issue.repo)]
+ ];
+ const agent = [view === "idle" ? "Last agent" : view === "closed" ? "Closed by" : "Agent", "190px", issue => issueListAgent(issue, view === "closed")];
+ const updated = [view === "closed" ? "Closed" : "Updated", "76px", issue => time(view === "closed" ? issue.closed_at : issue.updated_at, {class: "sec num", "data-compact": "true"}), "r"];
+ if (view === "in-progress") return [...columns, agent, ["Lease", "150px", leaseCell, "r"], updated];
+ if (view === "idle") return [...columns, agent,
+  ["Worked", "64px", issue => Number.isFinite(issue.worked_seconds) ? span(issue.worked_seconds * 1000) : "", "r"],
+  ["Idle for", "72px", issue => issue.idle_since ? h("span", {class: "idlefor"}, span(Date.now() - Date.parse(issue.idle_since))) : "", "r"]];
+ if (view === "backlog") return [...columns, updated];
+ if (view === "closed") return [...columns, agent, updated];
+ return [...columns, ["State", "112px", issue => badge(...(issueBadges[issue.view] || ["muted", issue.view]))], agent, updated];
 }
-function pageFact(label, value, title = typeof value === "string" ? value : null) {
- return h("div", {class: "row ms-row page-fact"}, h("span", {class: "muted"}, label), h("span", {class: "fact-value", title}, value));
-}
-function issueViewTabs(page, choice) {
- const definitions = issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice), null, issueViewDefinitions[view].short || title]);
- if (page.presence) definitions.splice(2, 0, ["agents", "Agents", page.presence.online, null, "Agents", {href: "/issues?agents=online", title: agentVendors(page.presence)}]);
- return viewTabs(definitions, choice.view, view => issueViewURL(choice, {view}), "Issue views");
-}
-
-async function readIssueView(choice, view, signal) {
- return readIssuePage({...choice, view, state: issueViewState(view), limit: 50}, signal);
-}
-function issueTitleCell(issue) {
- const reason = releasedText(issue);
- return h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title, "data-short-title": issue.short_title ? "true" : null}, issueListTitle(issue)),
-  issue.milestones?.length ? h("span", {class: "issue-milestones", title: "Milestones: " + issue.milestones.map(id => "#" + id).join(", ")}, issue.milestones.map(id => "#" + id).join(" · ")) : null,
-  h("span", {class: "issue-fit labels"}, issueLabels(issue)), reason ? h("span", {class: "issue-reason"}, reason) : null,
-  !reason && issue.work_status === "waiting" ? h("span", {class: "blocked-reason"}, issue.waiting_reason || "no reason given") : null);
-}
-function issueViewColumns(view) {
- const columns = [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"]];
- if (view === "all") columns.push(["Status", "state-heading"]);
- return [...columns, ["Agent", "agent"], ["Last activity", "touched"]];
-}
-
-// Exact-zero list tabs are dim text; empty detail tabs stay reachable. Omitted counts have no badge.
-function viewTabs(definitions, current, url, label, disableEmpty = true, controls = [], glossary = true) {
- const more = definitions.length > 3 || controls.length > 0;
- const disabled = (count, link) => disableEmpty && count === 0 && !link.href;
- return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone, short, link = {}]) => {
-  const zero = disableEmpty && count === 0, inactive = disabled(count, link);
-  const tab = h(inactive ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (zero ? " none" : ""), href: inactive ? null : link.href || url(key), title: link.title,
-   "aria-current": current === key ? "page" : null, "aria-disabled": inactive ? "true" : null}, short ? h("span", {class: "tab-title", "data-short": short, title}, title) : title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
-  return tab;
- }), more ? h("select", {class: "tab-more", "aria-label": "More " + label.toLowerCase(), onchange: event => { if (event.target.value) navigate(event.target.value); }},
-  h("option", {value: "", selected: "", disabled: ""}, "More"), definitions.map(([key, title, count, , , link = {}]) => h("option", {value: link.href || url(key), title: link.title, disabled: disabled(count, link) ? "" : null}, title + (count === undefined ? "" : " " + (count === null ? "?" : number(count)))))) : null,
- glossary ? tabGlossary(definitions, label) : null, controls);
-}
-
-// Measure full labels and only rendered controls after a paint or viewport resize.
-function fitTabs(root) {
- fitRepoHistory(root);
- fitIssueHolders(root);
- fitRunMessages(root);
- for (const strip of root.querySelectorAll(".lens-tabs")) {
-  if (!strip.querySelector(".tab-more")) continue;
-  strip.classList.remove("tabs-folded");
-  const children = [...strip.children].filter(node => node.getClientRects().length);
-  const gap = parseFloat(getComputedStyle(strip).columnGap) || 0;
-  const width = children.reduce((sum, node) => {
-   const style = getComputedStyle(node);
-   return sum + node.getBoundingClientRect().width + (parseFloat(style.marginLeft) || 0) + (parseFloat(style.marginRight) || 0);
-  }, gap * (children.length - 1));
-  strip.classList.toggle("tabs-folded", width > strip.clientWidth + .5);
- }
+function milestoneRail(state, filter, turn) {
+ const milestones = state.page.milestones || [], page = state.page;
+ const scope = {offset: page.milestones_offset, total: page.milestones_total, next_after: page.milestone_next_after, next_before: page.milestone_next_before};
+ const archived = state.query.values("milestones").includes("closed");
+ const entries = milestones.map((item, index) => {
+  const done = item.done, total = item.total, child = Boolean(item.parent), count = item.count;
+  const title = item.title + " · " + fmt(done) + "/" + fmt(total) + " done";
+  const fork = milestones[index + 1]?.parent === item.parent ? "├" : "└";
+  return railButton(state, "milestone", String(item.id), "#" + item.id, title, filter,
+   h("span", {class: "msname" + (child ? " child" : "")}, child && h("span", {class: "tree", "aria-hidden": "true"}, fork), cellText(item.short_title || item.title, "", item.title)),
+   progressBar("pbar", done, total), h("span", {class: "r num muted small"}, done == null || total == null ? "" : done + "/" + total), facetCount(count));
+ });
+ entries.push(railButton(state, "milestone", "none", "none", "Issues without a milestone", filter,
+  h("span", {class: "ell muted no-milestone"}, "No milestone"), h("span"), h("span"), facetCount(page.unassigned_count)));
+ return [sectionHeading("Milestones", {open: "open", "in-progress": "in prog."}[state.query.view] || state.query.view), ...entries,
+  h("div", {class: "foot"}, h("span", {}, "Click to filter · again to clear"), h("a", {class: "acc", href: listURL("issues", changeQualifier(state.raw, "milestones", archived ? [] : ["closed"]).trim()), "data-key": "archive"}, archived ? "Active" : "Archived")),
+  scope.next_after || scope.next_before ? listPager(scope, milestones.length, turn, "Milestone pages", "milestone_") : null];
 }

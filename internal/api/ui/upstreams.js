@@ -4,103 +4,65 @@ const upstreamToggle = document.querySelector("#upstream-toggle"), upstreamOptio
 const upstreamOf = repo => repo.split("/")[0];
 const visibleRepo = repo => upstreamSelection === null || upstreamSelection.includes(upstreamOf(repo));
 const visibleIssue = issue => issue.repo ? visibleRepo(issue.repo) : !issue.upstream || issue.upstream === "global" || upstreamSelection === null || upstreamSelection.includes(issue.upstream);
-function parseUpstreams(value) { return value === "*" ? null : [...new Set(value.split(",").filter(Boolean))].sort(); }
-function upstreamURL(path) {
- const url = new URL(path, location.href);
- if (!url.searchParams.has("upstreams")) url.searchParams.set("upstreams", upstreamSelection === null ? "*" : upstreamSelection.join(","));
- return url.pathname + url.search + url.hash;
-}
 function readUpstreamURL() {
- const query = new URLSearchParams(location.search);
- document.querySelector("#upstream-picker").hidden = location.pathname === "/status";
- if (location.pathname === "/status") closeUpstreams();
- upstreamSelection = parseUpstreams(query.get("upstreams") ?? "*");
- query.set("upstreams", upstreamSelection === null ? "*" : upstreamSelection.join(","));
- history.replaceState(null, "", location.pathname + "?" + query + location.hash);
- storeValue("oberth.upstreams", query.get("upstreams"));
+ const status = location.pathname === "/status";
+ document.querySelector("#upstream-picker").hidden = status || !signin.hidden;
+ if (status) closeUpstreams();
  paintUpstreams();
- document.querySelectorAll("header a").forEach(link => {
-  const url = new URL(link.href); url.searchParams.delete("upstreams"); link.href = upstreamURL(url.pathname + url.search);
- });
 }
 function discoverUpstreams(page) {
- upstreamNames = [...new Set((page.upstreams || []).map(item => item.name))].sort();
- upstreamCounts = new Map(upstreamNames.map(name => [name, (page.repositories || []).filter(repo => !repo.archived && upstreamOf(repo.repo) === name).length]));
+ const names = [...new Set((page.upstreams || []).map(item => item.name))].sort();
+ upstreamCounts = new Map(names.map(name => [name, (page.repositories || []).filter(repo => !repo.archived && upstreamOf(repo.repo) === name).length]));
+ const unchanged = JSON.stringify(names) === JSON.stringify(upstreamNames);
+ upstreamNames = names;
+ if (!unchanged) {
+  const button = (text, selection) => h("button", {type: "button", class: "hbtn", "data-key": text, onclick: () => chooseUpstreams(selection)}, text);
+  replace(upstreamOptions, [h("div", {class: "hrow"}, button("All", null), button("None", [])), ...names.map(name =>
+   h("label", {class: "opt hopt", title: name}, h("input", {type: "checkbox", "data-key": name, onchange: event => {
+    const selected = new Set(upstreamSelection === null ? upstreamNames : upstreamSelection);
+    if (event.target.checked) selected.add(name); else selected.delete(name);
+    chooseUpstreams([...selected].sort());
+   }}), cellText(name), h("span", {class: "hmuted num"})))]);
+ }
  paintUpstreams();
 }
 function paintUpstreams() {
- const all = upstreamSelection === null || upstreamNames?.length > 0 && upstreamNames.every(name => upstreamSelection.includes(name));
- const label = "Upstreams: " + (all ? "all" : upstreamSelection.length ? upstreamSelection.length : "none");
- upstreamToggle.setAttribute("aria-label", label); upstreamToggle.setAttribute("title", label);
+ const total = upstreamSelection?.length ?? upstreamNames?.length;
+ upstreamToggle.setAttribute("aria-label", "Upstreams: " + (total ?? "all"));
+ upstreamToggle.title = "Upstreams";
  const count = document.querySelector("#upstream-count");
- count.hidden = all; count.textContent = all ? "" : String(upstreamSelection.length);
- if (upstreamNames === null) return;
- const inputs = [...upstreamOptions.querySelectorAll("input")];
- if (upstreamOptions.childNodes.length && JSON.stringify(inputs.map(input => input.dataset.key)) === JSON.stringify(upstreamNames)) {
-  inputs.forEach(input => { input.checked = upstreamSelection === null || upstreamSelection.includes(input.dataset.key); const full = input.dataset.key + " " + number(upstreamCounts.get(input.dataset.key)); input.parentElement.lastChild.textContent = full; input.parentElement.lastChild.title = full; input.parentElement.title = full; input.parentElement.setAttribute("aria-label", full); }); if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle); return;
- }
- const focused = upstreamOptions.contains(document.activeElement) ? document.activeElement.dataset.key : null;
- upstreamOptions.replaceChildren(h("div", {class: "upstream-actions"}, h("button", {type: "button", "data-key": "*", onclick: () => chooseUpstreams(null)}, "All"), h("button", {type: "button", "data-key": "", onclick: () => chooseUpstreams([])}, "None")),
-  ...upstreamNames.map(name => {
-   const full = name + " " + number(upstreamCounts.get(name));
-   return h("label", {title: full, "aria-label": full}, h("input", {type: "checkbox", "data-key": name, checked: upstreamSelection === null || upstreamSelection.includes(name) ? "" : null, onchange: event => {
-   const selected = new Set(upstreamSelection === null ? upstreamNames : upstreamSelection);
-   if (event.target.checked) selected.add(name); else selected.delete(name);
-   chooseUpstreams([...selected].sort());
-  }}), h("span", {title: full}, full)); }));
- if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle);
- if (focused !== undefined && focused !== null) [...upstreamOptions.querySelectorAll("[data-key]")].find(input => input.dataset.key === focused)?.focus();
+ count.hidden = total == null;
+ count.textContent = total ?? "";
+ upstreamOptions.querySelectorAll("input").forEach(input => {
+  const name = input.dataset.key, total = fmt(upstreamCounts.get(name));
+  input.checked = upstreamSelection === null || upstreamSelection.includes(name);
+  input.setAttribute("aria-label", name + " " + total);
+  input.parentElement.lastChild.textContent = total;
+ });
+ if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle, true);
 }
 function chooseUpstreams(selection) {
  upstreamSelection = selection;
- const url = new URL(location.href);
- url.searchParams.set("upstreams", selection === null ? "*" : selection.join(","));
- url.searchParams.delete("before"); url.searchParams.delete("after");
- if (url.pathname === "/issues") { url.searchParams.delete("milestone_before"); url.searchParams.delete("milestone_after"); }
- if (url.pathname === "/runs") {
-  const repos = selectedRunRepos(url.searchParams).filter(visibleRepo);
-  if (repos.length) url.searchParams.set("repos", repos.join(",")); else url.searchParams.delete("repos");
- } else if (url.searchParams.get("repo") && !visibleRepo(url.searchParams.get("repo"))) url.searchParams.delete("repo");
- history.pushState(null, "", url.pathname + url.search); route();
+ storeValue("oberth.upstreams", selection === null ? null : JSON.stringify(selection));
+ paintUpstreams();
+ if (screen?.changeUpstreams) screen.changeUpstreams();
+ else route();
 }
 function closeUpstreams() { upstreamOptions.hidden = true; upstreamToggle.setAttribute("aria-expanded", "false"); }
 function initUpstreams() {
- new ResizeObserver(() => { if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle); }).observe(upstreamOptions);
- const query = new URLSearchParams(location.search), saved = stored("oberth.upstreams");
- if (!query.has("upstreams") && saved !== null) {
-  query.set("upstreams", saved); history.replaceState(null, "", location.pathname + "?" + query + location.hash);
- }
+ try {
+  const selection = JSON.parse(stored("oberth.upstreams"));
+  if (Array.isArray(selection) && selection.every(name => typeof name === "string")) upstreamSelection = selection;
+ } catch { /* a missing preference selects every upstream */ }
  upstreamToggle.addEventListener("click", () => {
-  upstreamOptions.hidden = !upstreamOptions.hidden; upstreamToggle.setAttribute("aria-expanded", String(!upstreamOptions.hidden));
-  if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle);
+  upstreamOptions.hidden = !upstreamOptions.hidden;
+  upstreamToggle.setAttribute("aria-expanded", String(!upstreamOptions.hidden));
+  if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle, true);
  });
- window.addEventListener("resize", () => { if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle); });
+ for (const event of ["resize", "scroll"]) window.addEventListener(event, () => { if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle, true); });
  document.addEventListener("click", event => { if (!event.target.closest("#upstream-picker")) closeUpstreams(); });
  document.addEventListener("keydown", event => {
   if (event.key === "Escape" && !upstreamOptions.hidden) { event.preventDefault(); event.stopImmediatePropagation(); closeUpstreams(); upstreamToggle.focus(); }
  }, true);
  document.querySelector("#upstream-picker").addEventListener("focusout", event => { if (!event.currentTarget.contains(event.relatedTarget)) closeUpstreams(); });
-}
-async function upstreamRuns(query, signal) {
- if (upstreamSelection !== null) {
-  const selected = upstreamSelection.filter(name => upstreamNames?.includes(name));
-  if (!selected.length) return {runs: []};
-  if (selected.length <= 32) query = {...query, upstreams: selected.join(",")};
- }
- const selectedRepos = query.repos || [];
- const runParams = new URLSearchParams(params({...query, repos: null}));
- for (const repo of selectedRepos) runParams.append("repos", repo);
- const page = await get("/api/runs?" + runParams, signal);
- page.runs = page.runs.filter(run => visibleRepo(run.repo));
- return page;
-}
-function upstreamParams(values = {}) {
- const query = new URLSearchParams(params(values));
- query.set("upstreams", upstreamSelection === null ? "*" : upstreamSelection.join(","));
- return query;
-}
-async function upstreamIssues(choice, signal) {
- const query = upstreamParams({limit: 50, ...choice, milestones: choice.milestones?.length ? choice.milestones.join(",") : null});
- if (upstreamSelection === null) query.delete("upstreams");
- return get("/api/issues?" + query, signal);
 }

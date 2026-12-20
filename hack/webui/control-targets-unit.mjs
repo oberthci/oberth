@@ -11,7 +11,7 @@ const names=(await readdir(here)).filter(name=>name.endsWith('-controls.mjs')&&n
 const lists=await Promise.all(names.map(async name=>({name,...await import(new URL(name,here))})));
 
 test('every control list exports named controls with a target or a run-time injection',()=>{
- assert.ok(lists.length>=60,'control lists found: '+lists.length);
+ assert.ok(lists.some(list=>list.name==='design-web-controls.mjs'),'Layout A removal controls were not loaded');
  const problems=[];
  for(const {name,controls} of lists){
   if(!Array.isArray(controls)||!controls.length){problems.push(name+': no exported controls');continue;}

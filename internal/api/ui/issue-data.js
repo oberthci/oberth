@@ -21,12 +21,6 @@ function workspaceIssue(issue) {
    agent: row.actor ? row.actor === issue.lock?.owner ? assignment : workspaceAgent({owner: row.actor}) : null,
    calls: row.kind === "mcp" ? row.calls : null, href: row.run_id ? "/runs/" + encodeURIComponent(row.run_id) : null}))};
 }
-function workspacePage(page) {
- const workspace = page.workspace || {};
- return {...page, issues: (page.issues || []).map(workspaceIssue), counts: page.counts || {},
-  milestones: workspace.milestones || [],
-  presence: workspaceAgents(page.agents)};
-}
 function workspaceAgents(agents) {
  if (!agents) return null;
  const vendors = {};
@@ -36,13 +30,5 @@ function workspaceAgents(agents) {
  const unknown = agents.count - Object.values(vendors).reduce((sum, count) => sum + count, 0);
  if (unknown > 0) vendors.other = (vendors.other || 0) + unknown;
  return {online: agents.count, vendors};
-}
-async function readIssuePage(choice, signal, workspace = false) {
- const query = {...choice, priority: choice.priority || "high,medium", workspace};
- if (choice.milestones) Object.assign(query, {milestones: selectedMilestones(choice), milestone: null, unassigned: null});
- delete query.hideIdle;
- if (!workspace) for (const key of ["milestone_state", "milestone_query", "milestone_before", "milestone_after"]) delete query[key];
- if (workspace) Object.assign(query, {milestone_state: choice.milestone_state || "open", milestone_limit: 20});
- return workspacePage(await upstreamIssues(query, signal));
 }
 async function readWorkspaceIssue(id, signal) { return workspaceIssue(await get("/api/issues/" + encodeURIComponent(id) + "?activity=all", signal)); }

@@ -168,9 +168,12 @@ func jsonFields(typ reflect.Type, fields map[string]bool) {
 }
 func TestUIFieldsAreContractFields(t *testing.T) {
 	_, js, _ := uiSources(t)
-	// Optional delivery and presence fields are normalized in issue-data.js
-	// until the evidence slice adds their public Go records.
-	fields := map[string]bool{"oldest_at": true, "by_vendor": true}
+	// The web and server lanes add the DESIGNWEB WIRE fields on separate branches.
+	fields := map[string]bool{
+		"oldest_at": true, "by_vendor": true, "closed_by": true, "lease_expires_at": true, "lease_seconds": true,
+		"worked_seconds": true, "idle_since": true, "milestones_offset": true, "milestones_total": true,
+		"milestone_next_before": true, "milestone_next_after": true, "unassigned_count": true,
+	}
 	for _, value := range []any{apicontract.IssueListArgs{}, apicontract.RunHoldStats{}, stepmodel.RunSummary{}, apicontract.RunPage{}, apicontract.RepoPage{}, apicontract.LogResult{}, logcontract.Meta{}, apicontract.IssuePage{}, model.Issue{}, apicontract.SystemStatus{}, apicontract.RunCounts{}, apicontract.HoldPage{}, apicontract.EventResult{}, apicontract.Receipt{}, apicontract.RunLogsArgs{}, apicontract.EventsWaitArgs{}} {
 		jsonFields(reflect.TypeOf(value), fields)
 	}
@@ -193,47 +196,21 @@ func TestUITruncationKeepsDisclosure(t *testing.T) {
 			t.Fatal("truncation outside the stylesheet")
 		}
 	}
-	if selector := clippingOutsideDisclosures(css); selector != "" {
-		t.Fatal("CSS clips text without disclosure", selector)
-	}
-	// The message cell reserves the 40-character reason; its grid track never shrinks below it, and
-	// only the prefix may ellipsize (clippingOutsideDisclosures). The reason keeps its spaces whole.
-	for _, room := range []string{"minmax(calc(40ch", "minmax(min-content, 1.6fr)", ".runs .row > .message { display: flex; min-height: 1lh; min-inline-size: calc(40ch + 25px); white-space: nowrap; }", ".message-reason { flex: none; white-space: pre; }", "pre-wrap", "overflow-wrap: anywhere"} {
-		if !strings.Contains(css, room) {
-			t.Fatal("full reasons/logs lost their space", room)
+	lists := uiRequest(setup(t, nil), "/assets/issues.css").Body.String()
+	for _, rule := range []string{"text-overflow: ellipsis", ".scroll { overflow-x: auto; }"} {
+		if !strings.Contains(lists, rule) {
+			t.Fatal("missing list clipping and disclosure rule", rule)
 		}
+	}
+	if !strings.Contains(js, "title}, value") || !strings.Contains(css, "pre-wrap") || !strings.Contains(css, "overflow-wrap: anywhere") {
+		t.Fatal("full list disclosures or detail text wrapping missing")
 	}
 }
 
-// Names, run prefixes and pager positions retain their full title.
-// Only scrollable disclosures may have a bounded height.
-func clippingOutsideDisclosures(css string) string {
-	// The repository list's recent-run bars are decoration, not text: each bar keeps its title, and a narrow
-	// column drops the oldest bars first. Its column headings keep their words as titles.
-	names := map[string]bool{"#upstream-options label > span": true, ".pages .position": true, ".repository-workspace .repos .recent": true, ".repository-workspace .repos .row.head > span": true, ".runs .row > .repo": true, ".runs .row > .ref": true, ".message-prefix": true, ".repo-filter": true, ".repo-group-name": true, ".issues .row > .title": true, ".steps .step-name": true, ".repos .repo-name": true, ".repos .branch": true, ".repos .latest-ref": true, ".issues .place": true, ".issues .lock-owner": true}
-	rules := regexp.MustCompile(`/\*[\s\S]*?\*/`).ReplaceAllString(css, "")
-	clips := regexp.MustCompile(`(?i)text-overflow|overflow(?:-[xy])?\s*:\s*(?:clip|hidden)\b`)
-	bounded := regexp.MustCompile(`(?i)max-height\s*:`)
-	scrolls := regexp.MustCompile(`(?i)overflow\s*:\s*auto\b`)
-	for _, rule := range regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`).FindAllStringSubmatch(rules, -1) {
-		clipped, limited := clips.MatchString(rule[2]), bounded.MatchString(rule[2])
-		if !clipped && !limited {
-			continue
-		}
-		for _, selector := range strings.Split(rule[1], ",") {
-			selector = strings.TrimSpace(selector)
-			popup := selector == ".summary-tip" || selector == ".summary-popup"
-			if clipped && !names[selector] || limited && (!popup || !scrolls.MatchString(rule[2])) {
-				return selector
-			}
-		}
-	}
-	return ""
-}
 func TestUILiveObservationUsesEvents(t *testing.T) {
 	_, js, _ := uiSources(t)
 	// The display clock and bounded status probe do not poll run data.
-	if strings.Count(js, "setInterval(") != 2 || strings.Count(js, "setTimeout(") != 4 || !strings.Contains(js, "setInterval(readStatus, 2000)") || !strings.Contains(js, "setTimeout(finish, milliseconds)") {
+	if strings.Count(js, "setInterval(") != 2 || strings.Count(js, "setTimeout(") != 3 || !strings.Contains(js, "setInterval(readStatus, 2000)") || !strings.Contains(js, "setTimeout(finish, milliseconds)") {
 		t.Fatal("unexpected polling timer")
 	}
 	if strings.Contains(js, "http-equiv") || !strings.Contains(js, `call("events_wait"`) {

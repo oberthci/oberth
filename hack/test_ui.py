@@ -123,12 +123,12 @@ exit 137
 
 class IssueColumns(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'node is not installed')
-    def test_repo_agent_account_cells_and_uniform_header(self):
+    def test_filter_wire_and_uniform_columns(self):
         root = Path(__file__).resolve().parents[1]
-        result = subprocess.run(['node', 'hack/webui/issue-columns-unit.mjs'], cwd=root,
+        result = subprocess.run(['node', '--test', 'hack/webui/list-filter-unit.mjs'], cwd=root,
                                 capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('Issue column assertions passed', result.stdout)
+        self.assertIn('issue columns retain exact widths', result.stdout)
 
 
 class BrowserCheckDispatch(unittest.TestCase):

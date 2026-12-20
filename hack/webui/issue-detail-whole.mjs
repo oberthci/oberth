@@ -96,7 +96,7 @@ export async function issueDetailWhole(client,only) {
        check(state.facts.find(f=>f.key==='Agent').text.includes((agent.agent||agent.owner)+'@'+agent.host),'detail keeps the full Agent '+context);
        check(state.repo===issue.repo.split('/').at(-1)&&state.repoTitle===issue.repo,'detail uses the list repo name '+context);
        check(state.facts.find(f=>f.key==='Code').text===state.repo+' · '+issue.branch,'detail keeps the full Code value '+context);
-       const link=new URL(state.codeLink,'http://test');check(link.pathname==='/runs'&&link.searchParams.get('repos')===issue.repo&&link.searchParams.get('ref')===issue.branch,'detail keeps full branch scope '+context);
+       const link=new URL(state.codeLink,'http://test');check(link.pathname==='/runs'&&link.searchParams.get('q')==='repo:'+issue.repo+' branch:'+issue.branch.replace(/^refs\/heads\//,''),'detail keeps full branch scope '+context);
        if(delivery)check(state.delivery===(variant==='released'?'released v0.30.46':'merged')&&state.deliveryClass===(variant==='released'?'release-version':'delivery'),'delivery has its own correctly styled fact '+context);
       } else check(state.events.length===2&&state.events.every(e=>e.whole&&e.height===37&&e.time===(width>=600))&&state.events[0].text==='Released; issue closed · v0.30.46','Activity names remain whole with narrow time hidden '+context);
       if(name==='facts'&&variant==='released'&&[320,1440].includes(width)&&gutter===17&&palette==='light'){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/whole-'+width+'-'+tab+'.png',Buffer.from(shot.data,'base64'));}

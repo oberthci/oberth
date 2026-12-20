@@ -2,13 +2,12 @@ import {writeFile} from 'node:fs/promises';
 import {check,deadline,launch} from './cdp.mjs';
 
 const pages=[
- ['runs','/runs?view=running&upstreams=*','/api/runs','.runs a.row'],
- ['issues','/issues?view=all&upstreams=*','/api/issues','.issues a.row'],
- ['repositories','/repos?view=all','/api/repos','.repos a.row'],
+ ['runs','/runs?q=is:running','/api/runs','.runs-table a.row'],
+ ['issues','/issues?q=is:open','/api/issues','.issues-table a.row'],
+ ['repositories','/repos?q=is:all','/api/repos','.repos-table a.row'],
  ['run','/runs/22222222','/api/runs/22222222','.run-head h1'],
  ['issue','/issues/42?tab=activity','/api/issues/42','.issue-head h1'],
- ['agents','/issues?agents=online','/api/issues','.agents-list .row'],
- ['status','/status','/mcp','.server-facts'],
+ ['status','/status','/api/runs/counts','.server-facts .kv'],
 ];
 
 export async function initialTimeout() {
@@ -27,7 +26,6 @@ export async function initialTimeout() {
    window.fetch = async (target,options={}) => {
     const url = new URL(target,location.href);
     const matches = url.pathname===firstRead.endpoint
-     && (firstRead.name!=='status' || options.headers?.['Mcp-Name']==='run_hold_stats')
      && (firstRead.name!=='repositories' || url.searchParams.has('recent_runs'));
     if(!matches)return pageFetch(target,options);
     initialReadRequests++;

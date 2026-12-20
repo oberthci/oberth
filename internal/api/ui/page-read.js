@@ -43,7 +43,7 @@ async function redraw(view, spaced) {
    if (reader) { view.readController = reader; signal.addEventListener("abort", stop, {once: true}); }
    try { await readPage(view, reader?.signal || signal); }
    catch (error) { if (revision === view.revision) throw error; }
-   finally { signal.removeEventListener("abort", stop); fitTabs(main); updateReloadLinks(); }
+   finally { signal.removeEventListener("abort", stop); updateReloadLinks(); }
    if (revision !== view.revision) return false;
    view.search = location.search;
 

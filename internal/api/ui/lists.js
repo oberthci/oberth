@@ -1,123 +1,266 @@
 "use strict";
-// A canonical name is upstream/organization/name. Lists show the name under an
-// upstream/organization header, and more of the prefix only where two names
-// would otherwise read the same.
-function shortNames(repos) {
- const cut = (repo, depth) => repo.split("/").slice(depth).join("/");
- return new Map(repos.map(repo => {
-  let depth = 2;
-  while (depth > 0 && repos.some(other => other !== repo && cut(other, depth) === cut(repo, depth))) depth--;
-  return [repo, cut(repo, depth)];
+function repositoryLabels(names) {
+ const groups = new Map();
+ for (const full of names) {
+  const name = shortIssueRepo(full);
+  groups.set(name, (groups.get(name) || 0) + 1);
+ }
+ return new Map(names.map(full => {
+  const name = shortIssueRepo(full);
+  return [full, groups.get(name) === 1 ? name : full];
  }));
 }
-// The assistance text has its own span. The cell title and row name keep the full message.
-function runMessageCell(run) {
- const prefix = runMessagePrefix(run), detail = runMessageAssist(run), reason = runMessageCause(run);
- const assist = detail.startsWith("held, claimed by ") && detail.endsWith(", released without a patch") ? "released, no patch" : detail;
- if (run.held) return h("span", {class: "message held-message", title: runMessage(run)},
-  h("span", {class: "held-label"}, "held for a fix"),
-  h("span", {class: "message-reason"}, reason === "held for a fix" ? "" : reason.slice("held for a fix".length)),
-  prefix ? h("span", {class: "message-prefix", title: prefix}, " · " + prefix) : null, assist ? h("span", {class: "message-assist" + (run.assist_detail ? " assist-detail" : "")}, " · " + assist) : null);
- return h("span", {class: "message", title: runMessage(run) || null},
-  prefix ? h("span", {class: "message-prefix", title: prefix}, prefix) : null,
-  assist ? h("span", {class: "message-assist" + (run.assist_detail ? " assist-detail" : "")}, prefix ? " · " + assist : assist + (reason ? " · " : "")) : null,
-  h("span", {class: "message-reason"}, (prefix && reason ? " · " : "") + reason));
+const fmt = value => value == null ? "—" : value.toLocaleString("en-US");
+const capitalize = word => word[0].toUpperCase() + word.slice(1);
+const cellText = (value, css = "", title = value) => h("span", {class: "ell " + css, title}, value);
+const sectionHeading = (title, right) => h("div", {class: "thead flexhead"}, h("span", {}, title), h("span", {}, right));
+const facetCount = value => h("span", {class: "r num b" + (value ? "" : " muted")}, fmt(value));
+function badge(tone, label, mark, title) {
+ return h("span", {class: "badge t-" + tone, title}, h("span", {class: "badge-mark " + (mark || ""), "aria-hidden": "true"}), label);
 }
-// Keep row type uniform. Only a held message that exceeds its measured cell gives way.
-function fitRunMessages(root) {
- for (const cell of root.querySelectorAll(".runs-workspace .held-message")) {
-  cell.style.removeProperty("font-size");
-  cell.classList.remove("held-prefix-only");
-  const size = parseFloat(getComputedStyle(cell).fontSize), list = cell.closest(".runs"), box = list.getBoundingClientRect();
-  const room = Math.min(cell.clientWidth, box.left + list.clientWidth - cell.getBoundingClientRect().left);
-  const needed = () => [...cell.children].filter(node => node.checkVisibility()).reduce((width, node) => {
-   const range = document.createRange(); range.selectNodeContents(node);
-   return width + range.getBoundingClientRect().width;
-  }, 0);
-  const width = needed();
-  if (width > room + .5) cell.style.fontSize = Math.max(11, Math.floor(size * room / width * 100) / 100) + "px";
-  if (needed() > room + .5) cell.classList.add("held-prefix-only");
+function progressBar(css, done, total) {
+ const fill = h("span");
+ fill.style.width = (total > 0 ? Math.max(0, Math.min(100, Math.round(100 * done / total))) : 0) + "%";
+ return h("span", {class: css, "aria-hidden": "true"}, fill);
+}
+function listPosition(page, length) {
+ const offset = page.offset || 0;
+ return (length ? fmt(offset + 1) + "-" + fmt(offset + length) : "0") + " of " + fmt(page.total);
+}
+function listPager(page, length, turn, label, prefix = "") {
+ const link = (word, direction, cursor, key) => {
+  const node = h("button", {type: "button", class: "page-turn", "data-key": prefix + direction, "aria-keyshortcuts": prefix ? null : key,
+   "aria-disabled": cursor ? null : "true", onclick: () => { if (cursor) turn({[prefix + direction]: cursor}, prefix); }}, word);
+  return node;
+ };
+ const position = listPosition(page, length);
+ return h("span", {class: "list-pages", role: "group", "aria-label": label}, h("span", {class: "num"}, position),
+  link("Newer", "after", page.next_after, "ArrowLeft"), link("Older", "before", page.next_before, "ArrowRight"));
+}
+function railButton(state, key, value, token, title, apply, ...cells) {
+ const on = state.query.values(key).includes(value.toLowerCase());
+ return h("button", {type: "button", class: "msr" + (on ? " on" : ""), "data-key": value, title, "aria-pressed": String(on),
+  onclick: () => apply(key, on ? [] : [token])}, cells);
+}
+const listViews = {
+ issues: {
+  columns: state => issueColumns(state), rail: (...args) => milestoneRail(...args),
+  href: (item, raw) => "/issues/" + item.id + "?" + new URLSearchParams({q: raw}),
+  title: item => item.title,
+  sort: {open: "state, priority, then recent", idle: "priority, then most recently left", closed: "closed time, newest first"},
+  empty: {backlog: "Backlog is empty. Backlog is for issues nobody picks up unless asked.", "in-progress": "No agent holds an issue right now."}
+ },
+ runs: {columns: state => runColumns(state), rail: (...args) => runRail(...args), href: item => "/runs/" + encodeURIComponent(item.id),
+  title: item => [item.repo, refName(item.ref), runListMessage(item)].filter(Boolean).join(" · "),
+  sort: {all: "newest first"}, empty: {held: "No run is held for a fix right now."}},
+ repos: {columns: repoColumns, href: item => issueRunURL(item.repo), title: item => item.repo,
+  sort: {all: "attention first, then name"}, empty: {}}
+};
+
+function listScreen(view, kind) {
+ const spec = listQueries[kind], layout = listViews[kind], signal = view.controller.signal;
+ const input = h("input", {id: "q", type: "text", "aria-label": spec.label, autocomplete: "off", spellcheck: "false",
+  autocapitalize: "none", autocorrect: "off", enterkeyhint: "search"});
+ const reset = h("button", {class: "reset", type: "button", onclick: () => setQuery(resetQuery(kind, input.value))}, "Reset");
+ const suggestions = h("div", {class: "sugg", hidden: ""});
+ const search = h("div", {class: "qwrap"}, h("div", {class: "qbox"}, shape("search"), input, reset, h("kbd", {}, "/")), suggestions);
+ const tabs = h("div", {class: "tabs", role: "navigation", "aria-label": spec.label.replace("Filter ", "") + " status"});
+ const tabsByView = new Map(spec.views.map(([name, label, description, tone]) => {
+  const counter = h("span", {class: "cnt"});
+  const tab = h("button", {class: "tab", type: "button", title: description, onclick: () => filter("is", [name])}, label, counter);
+  tabs.append(tab);
+  return [name, {tab, counter, tone}];
+ }));
+ const priority = kind === "issues" ? priorityBox(filter, signal) : null;
+ const archive = kind === "repos" ? h("input", {type: "checkbox", onchange: event => filter("archived", event.target.checked ? ["yes"] : [])}) : null;
+ const rows = h("div", {class: "list-table " + kind + "-table"});
+ const rail = layout.rail && h("aside", {class: "card rail list-rail " + kind + "-rail", tabindex: "-1", "aria-label": kind === "issues" ? "Milestones" : "Repositories"});
+ const scroller = h("div", {class: "scroll", tabindex: "0", role: "region", "aria-label": capitalize(kind === "repos" ? "repositories" : kind) + " table"}, rows);
+ const table = h("section", {class: "card list-card", hidden: ""}, scroller);
+ const workspace = h("div", {class: "ws results" + (rail ? "" : " norail")},
+  h("div", {class: "stack list-controls"}, h("div", {class: "tabrow"}, tabs,
+   h("div", {class: "tab-extra"}, priority?.node || (archive && h("label", {class: "combo chk"}, archive, "Show archived")))), search), table, rail);
+ if (rail) rail.hidden = true;
+ main.append(workspace);
+ let page, timer, suggestionsKey;
+ function parsed() { return readListQuery(kind, input.value); }
+ function paintControls() {
+  const query = parsed();
+  reset.hidden = queryWords(input.value).join(" ") === queryWords(resetQuery(kind, input.value)).join(" ");
+  for (const [name, {tab, counter, tone}] of tabsByView) {
+   tab.setAttribute("aria-current", query.view === name ? "page" : "false");
+   const count = page?.counts?.views?.[name];
+   counter.textContent = fmt(count);
+   if (tone) counter.classList.toggle("hot-" + tone, count > 0);
+  }
+  if (archive) archive.checked = query.values("archived").includes("yes");
+  priority?.paint(query, page?.counts?.priorities);
  }
-}
-function fitRepoHistory(root) {
- for (const list of root.querySelectorAll(".repository-workspace .repos")) {
-  list.style.removeProperty("grid-template-columns");
-  if (!list.querySelector(".repo-why")?.checkVisibility()) continue;
-  const columns = getComputedStyle(list).gridTemplateColumns.split(" ").map(Number.parseFloat), history = columns.length - 2;
-  const style = getComputedStyle(list);
-  const cell = getComputedStyle(list.querySelector(".recent"));
-  const width = 20 * parseFloat(style.getPropertyValue("--run-bar-width")) + 19 * parseFloat(style.getPropertyValue("--run-bar-gap")) + parseFloat(cell.marginLeft) + parseFloat(cell.marginRight);
-  const freed = Math.max(0, columns[history] - width);
-  columns[history] -= freed; columns[history + 1] += freed;
-  list.style.gridTemplateColumns = columns.map(width => width + "px").join(" ");
+ function paintSuggestions() {
+  const groups = [["is", spec.views.slice(1).map(([name]) => name)]];
+  const wire = page?.suggestions || {};
+  const supplied = {label: wire.labels, agent: wire.agents, repo: wire.repos, milestone: page?.milestones?.filter(item => item.parent).map(item => "#" + item.id)};
+  const defaults = kind === "runs" ? {branch: ["land/", "fix/", "walk/", "tag"]} : kind === "repos" ? {upstream: upstreamNames || []} : {};
+  for (const key of (kind === "issues" ? ["label", "milestone", "agent", "repo"] : kind === "runs" ? ["repo", "branch", "agent"] : ["upstream"])) {
+   const items = supplied[key] ?? defaults[key];
+   if (items?.length) groups.push([key, items]);
+  }
+  const key = JSON.stringify(groups);
+  if (suggestionsKey === key) return;
+  suggestionsKey = key;
+  replace(suggestions, [...groups.map(([name, values]) => h("div", {class: "sg"}, h("span", {class: "sk"}, name + ":"),
+   values.map(value => h("button", {type: "button", class: "sv", "data-key": qualifier(name, String(value)), onpointerdown: event => event.preventDefault(),
+    title: name === "repo" ? value : null, onclick: () => filter(name, [String(value)], name === "label")},
+    name === "repo" ? repositoryLabels(values).get(value) : value)))),
+   h("p", {class: "pophint"}, "Status, priority and the side panel all write into this query. Edit it like GitHub.")]);
  }
-}
-function repoAttention(repo) {
- return repo.display_reason || "";
-}
-function reposScreen(view) {
- const panel = h("div"), tabs = h("div");
- let query, page;
- const bar = listFilterBar(view, tabs, "repositories");
- const url = patch => "/repos?" + params({...Object.fromEntries(query), ...patch});
- main.append(h("div", {class: "workspace repository-workspace"}, h("section", {class: "issue-list list-panel"}, bar, panel)));
+ function filter(key, values, append = false) { setQuery(changeQualifier(input.value, key, values, append)); }
+ function setQuery(value, typing = false) {
+  input.value = value;
+  const url = listURL(kind) + "?" + new URLSearchParams({q: value});
+  if (location.pathname + location.search !== url || history.state?.listPage) {
+   // One history entry for a typing burst. Button changes and page turns can be undone individually.
+   if (typing && view.filterPending) history.replaceState(null, "", url);
+   else history.pushState(null, "", url);
+  }
+  updateRead(typing);
+ }
+ function updateRead(typing = false) {
+  clearTimeout(timer);
+  view.revision = (view.revision || 0) + 1;
+  view.readController?.abort();
+  view.reading = null;
+  view.filterPending = typing;
+  readUpstreamURL();
+  paintControls();
+  updateReloadLinks();
+  if (typing) timer = setTimeout(() => { view.filterPending = false; refresh(view); }, 180);
+  else return refresh(view);
+ }
+ function turn(cursor, prefix) {
+  const other = Object.fromEntries(Object.entries(history.state?.listPage || {}).filter(([key]) => prefix ? !key.startsWith(prefix) : key.startsWith("milestone_")));
+  history.pushState({listPage: {...other, ...cursor}}, "");
+  if (!prefix) scrollTo(0, 0);
+  updateRead();
+ }
+ input.value = addressQuery(kind);
+ const canonical = listURL(kind) + "?" + new URLSearchParams({q: input.value});
+ if (location.pathname + location.search !== canonical) history.replaceState(history.state, "", canonical);
+ input.addEventListener("input", () => setQuery(input.value, true));
+ input.addEventListener("focus", () => { priority?.close(); paintSuggestions(); suggestions.hidden = false; });
+ search.addEventListener("focusout", event => { if (!search.contains(event.relatedTarget)) suggestions.hidden = true; });
+ signal.addEventListener("abort", () => clearTimeout(timer), {once: true});
+ view.changeUpstreams = () => { history.replaceState(null, ""); return updateRead(); };
+ view.listInput = input;
+ view.dismissListMenu = () => {
+  if (priority?.close(true)) return true;
+  if (suggestions.hidden) return false;
+  suggestions.hidden = true;
+  if (search.contains(document.activeElement)) document.activeElement.blur();
+  return true;
+ };
+ view.requery = () => { input.value = addressQuery(kind); return updateRead(); };
  view.read = async () => {
-  page = await get("/api/repos?" + params({archived: new URLSearchParams(location.search).get("archived"), recent_runs: true}), view.controller.signal);
-  if (view.controller.signal.aborted) return;
-  view.paint();
- };
- view.paint = () => {
-  if (!page) return;
-  query = new URLSearchParams(location.search);
-  const repos = page.repositories.filter(item => visibleRepo(item.repo) && listMatches(item, "repositories", query.get("query")));
-  const reasons = new Map(repos.map(repo => [repo.repo, repoAttention(repo)]));
-  const current = ["attention", "healthy", "all"].includes(query.get("view")) ? query.get("view") : "all";
-  const count = repos.filter(repo => reasons.get(repo.repo)).length;
-  const selected = repos.filter(repo => current === "all" || Boolean(reasons.get(repo.repo)) === (current === "attention"));
-  const archived = h("label", {class: "archive-choice"}, h("input", {type: "checkbox", checked: query.get("archived") === "include" ? "" : null, onchange: event => navigate(url({archived: event.target.checked ? "include" : null}))}), "Show archived");
-  const strip = viewTabs([["all", "All", repos.length], ["attention", "Needs attention", count, "stuck"], ["healthy", "Healthy", repos.length - count, "close"]], current, key => url({view: key}), "Repository views", true, [archived]);
-  const labels = shortNames(repos.map(repo => repo.repo));
-  const rows = selected.map(repo => repoRow(repo, reasons.get(repo.repo), labels.get(repo.repo)));
-  tabs.replaceChildren(strip);
-  const branches = [...new Set(selected.map(repo => refName(repo.default_branch || "")))].filter(Boolean);
-  const latestTitle = "Latest on " + (branches.length === 1 ? branches[0] : "default branch");
-  panel.replaceChildren(h("div", {class: "repos needs-attention"},
-   h("div", {class: "row head"}, ["Repository", "Default branch", latestTitle, "When", "Last runs", "Reason"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : index === 4 ? "repo-history" : null}, text))),
-   rows.length ? rows : empty(query.get("query") ? ["No repositories match this filter."] : copy.emptyRepos)));
+  const request = view.readController?.signal || signal;
+  const state = {raw: input.value, query: parsed()};
+  state.page = await get(listRequest(kind, state.query, history.state?.listPage, upstreamSelection), request);
+  if (kind === "repos") state.page = repositoryView(state.page, state.query);
+  if (kind === "runs") state.page.next_before = state.page.next_cursor;
+  if (request.aborted || signal.aborted) return;
+  page = state.page;
+  const items = page[kind === "repos" ? "repositories" : kind] || [];
+  state.repoLabels = repositoryLabels([...new Set([...Object.keys(page.counts?.repositories || {}), ...items.map(item => item.repo).filter(Boolean)])]);
+  const columns = layout.columns(state), template = columns.map(([, width]) => width).join(" ");
+  rows.style.setProperty("--columns", template);
+  const head = h("div", {class: "thead"}, columns.map(([label, , , css]) => h("span", {class: css}, label)));
+  const display = items.map(item => h("a", {class: "row", href: layout.href(item, state.raw), title: layout.title(item), "data-key": String(item.id ?? item.repo)},
+   columns.map(([, , cell, css]) => h("span", {class: "cell" + (css === "r" ? " r" : "")}, cell(item)))));
+  const sort = layout.sort[state.query.view] || layout.sort.all || "priority, then recent";
+  const paging = page.next_before || page.next_after;
+  const foot = h("div", {class: "foot"}, h("span", {}, "Sorted by " + sort), paging ? listPager(page, items.length, turn, "Pages") :
+   h("span", {class: "num"}, page.total == null ? "" : listPosition(page, items.length)));
+  const scrollY = window.scrollY, scrollX = scroller.scrollLeft;
+  replace(rows, [head, ...(display.length ? display : [h("div", {class: "empty"}, layout.empty[state.query.view] || "No " + (kind === "repos" ? "repositories" : kind) + " match these filters.")]), foot], scroller);
+  table.hidden = false;
+  scroller.scrollLeft = scrollX;
+  if (rail) { replace(rail, layout.rail(state, filter, turn), rail); rail.hidden = false; }
+  paintControls();
+  if (!suggestions.hidden) paintSuggestions();
+  if (window.scrollY !== scrollY) scrollTo(0, scrollY);
  };
 }
-// A repository row links to its run list. Its name is its text cells: the bars
-// inside it are links of their own, and a link's name would otherwise take in
-// every bar's title.
-function repoRow(repo, why = "", label = repo.repo) {
- const missingRun = repo.default_branch ? "no default branch run" : "default branch unknown";
- const cellID = index => "repo-" + encodeURIComponent(repo.repo) + "-" + index;
- const latestState = repo.latest_run ? state(repo.latest_run.status, repo.latest_run.display_reason) : null;
- if (latestState) { latestState.setAttribute("id", cellID("status")); latestState.setAttribute("aria-label", repo.latest_run.status); }
- const identity = repo.ssh_identity;
- const key = identity && (identity.display_reason ? identity.display_reason + " " + (identity.remedy || "") : "SSH key: " + identity.source);
- const name = h("span", {class: "repo-name", title: repo.repo}, label);
- const cells = [h("span", {id: cellID(0), class: "repo-cell mono"}, name, key && why !== identity?.display_reason ? h("span", {class: "key-source muted" + (identity.display_reason ? " key-reason" : ""), title: key, "aria-label": key},
-  identity.display_reason || h("span", {title: key}, identity.source === "upstream" ? "U" : "R")) : null),
-  h("span", {id: cellID(1), class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
-  h("span", {id: cellID(2), class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? plainReason(repo.latest_run.display_reason) : null}, repo.latest_run ? latestState : missingRun),
-  repo.latest_run ? time(repo.latest_run.created_at, {id: cellID(3), class: "repo-when"}) : h("time", {id: cellID(3), class: "repo-when", title: missingRun}, "—")];
- return h("a", {class: "row", href: "/runs?" + params({repos: repo.repo}), "data-key": repo.repo, "aria-labelledby": [0, 1, ...(repo.latest_run ? ["status"] : [2]), 3, 4].map(cellID).join(" ")},
-  cells.slice(0, 4), recentRuns(repo.recent_runs || []), h("span", {id: cellID(4), "aria-label": why === identity?.display_reason ? key : null, class: "repo-why running" + (why === identity?.display_reason ? " key-reason" : ""), title: why === identity?.display_reason ? key : why}, why));
+
+function priorityBox(filter, signal) {
+ const summary = h("b"), hidden = h("span", {class: "muted small"});
+ const trigger = h("button", {type: "button", class: "combo", "aria-haspopup": "true", "aria-expanded": "false", "aria-controls": "priority-options"},
+  h("span", {class: "muted"}, "Priority"), summary, hidden, shape("chev"));
+ const options = h("div", {id: "priority-options", class: "pop priority-options", role: "group", "aria-label": "Priority", hidden: ""});
+ const node = h("div", {class: "menuroot"}, trigger, options);
+ let selected = priorityNames;
+ const selectors = priorityNames.map(name => {
+  const input = h("input", {type: "checkbox", "aria-label": capitalize(name) + " priority", onchange: () => {
+   const next = priorityNames.filter(priority => priority === name ? input.checked : selected.includes(priority));
+   filter("pri", next.length === 3 ? [] : [next.join(",") || "none"]);
+  }});
+  const count = h("span", {class: "muted num"});
+  options.append(h("label", {class: "opt popt"}, input, priorityMark(name, true), h("span", {}, capitalize(name)), count));
+  return {name, input, count};
+ });
+ options.append(h("p", {class: "pophint"}, "Low is off by default. Counts follow the other filters."));
+ function close(focus = false) {
+  if (options.hidden) return false;
+  options.hidden = true;
+  trigger.setAttribute("aria-expanded", "false");
+  if (focus) trigger.focus({preventScroll: true});
+  return true;
+ }
+ trigger.addEventListener("click", () => {
+  if (close()) return;
+  options.hidden = false;
+  trigger.setAttribute("aria-expanded", "true");
+  placePopover(options, trigger, true);
+ });
+ document.addEventListener("click", event => { if (!node.contains(event.target)) close(); }, {signal});
+ window.addEventListener("resize", () => { if (!options.hidden) placePopover(options, trigger, true); }, {signal});
+ window.addEventListener("scroll", () => { if (!options.hidden) placePopover(options, trigger, true); }, {signal});
+ node.addEventListener("focusout", event => { if (!node.contains(event.relatedTarget)) close(); });
+ return {node, close, paint(query, counts) {
+  selected = query.fields.has("pri") ? priorityNames.filter(name => query.values("pri").flatMap(value => value.split(",")).includes(name)) : priorityNames;
+  summary.textContent = selected.length === 3 ? "Any" : selected.map(capitalize).join(", ") || "None";
+  hidden.textContent = !selected.includes("low") && counts?.low ? "· " + fmt(counts.low) + " low hidden" : "";
+  hidden.hidden = !hidden.textContent;
+  for (const {name, input, count} of selectors) { input.checked = selected.includes(name); count.textContent = fmt(counts?.[name]); }
+  if (!options.hidden) placePopover(options, trigger, true);
+ }};
 }
-// A repository's last runs on any branch or tag as bars, oldest left: green passed,
-// red failed, yellow running, grey queued, cancelled or a pass that is not
-// evidence (its reason ends the title). Each bar opens its run and names it in its
-// title; the strip's own title names the newest run's branch or tag and its age.
-// The bars sit inside the row's link, which stays the one stop for the
-// keyboard and for assistive technology: the strip is hidden from the tree, the
-// row's name leaves it out, and the bars take no tab stops.
-const barColours = {passed: "passed", failed: "failed", running: "running"};
+function repoAttention(repo) { return repo.display_reason || ""; }
+function repositoryView(page, query) {
+ const words = query.text.map(word => word.toLowerCase()), upstreams = query.values("upstream").filter(name => name !== "*");
+ const scoped = page.repositories.filter(item => {
+  const text = [item.repo, repoAttention(item)].join(" ").toLowerCase();
+  return visibleRepo(item.repo) && (!upstreams.length || upstreams.includes(upstreamOf(item.repo))) && words.every(word => text.includes(word));
+ });
+ const order = (a, b) => Number(Boolean(repoAttention(b))) - Number(Boolean(repoAttention(a))) ||
+  shortIssueRepo(a.repo).localeCompare(shortIssueRepo(b.repo)) || a.repo.localeCompare(b.repo);
+ const attention = scoped.filter(item => repoAttention(item)).length;
+ const repositories = scoped.filter(item => query.view === "all" || Boolean(repoAttention(item)) === (query.view === "attention")).sort(order);
+ return {...page, repositories, total: repositories.length, counts: {views: {all: scoped.length, attention, healthy: scoped.length - attention}}};
+}
+function repoColumns(state) {
+ return [
+  ["Repository", "minmax(160px,1.1fr)", item => h("span", {class: "ell b", title: item.repo}, state.repoLabels.get(item.repo), item.archived ? [" ", h("span", {class: "chip archived"}, "archived")] : null)],
+  ["Upstream", "84px", item => cellText(upstreamOf(item.repo), "sec")],
+  ["Default branch", "108px", item => cellText(refName(item.default_branch || ""))],
+  ["Latest on main", "164px", item => item.latest_run ? runListBadge(item.latest_run) : h("span", {class: "sec"}, "no default branch run")],
+  ["When", "64px", item => time(item.latest_run?.created_at, {class: "sec num", "data-compact": "true"}) || "—", "r"],
+  ["Last runs", "214px", item => recentRuns(item.recent_runs || []), "r"],
+  ["Reason", "minmax(0,1fr)", item => cellText(repoAttention(item), "reason")]
+ ];
+}
 function recentRuns(runs) {
- const last = runs.at(-1), newest = last ? {"data-ref": refName(last.ref), "data-at": last.created_at, title: lastRun(refName(last.ref), last.created_at)} : {};
- return h("span", {class: "recent", "aria-hidden": "true", ...newest}, runs.map(run => {
-  const words = run.status + " · " + refName(run.ref) + " · " + fullTime(run.created_at) + (run.display_reason ? " · " + plainReason(run.display_reason) : "");
-  const colour = run.status === "passed" && notEvidence(run.display_reason) ? "other" : barColours[run.status] || "other";
-  return h("a", {class: "bar " + colour, href: "/runs/" + encodeURIComponent(run.id), title: words, tabindex: "-1"});
- }));
+ const tones = {passed: "pass", failed: "fail", running: "run"};
+ const statuses = runs.map(run => run.status === "passed" && notEvidence(run.display_reason) ? "other" : Object.hasOwn(tones, run.status) ? run.status : "other");
+ const count = status => statuses.filter(name => name === status).length;
+ const name = "Last " + runs.length + " runs: " + count("passed") + " passed, " + count("failed") + " failed, " + count("other") + " other" + (count("running") ? ", " + count("running") + " running" : "");
+ return h("span", {class: "hist", role: "img", "aria-label": name}, statuses.map(status => h("span", {class: "hist-" + (tones[status] || "other"), title: status})));
 }

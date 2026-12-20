@@ -33,12 +33,3 @@ test('failed step retains the diagnosis previously suppressed by the run header'
  assert.equal(box.stepDiagnosis({...step,detail:'exit 1'},{},null),'');
  assert.equal(box.stepDiagnosis({...step,detail:'Useful fact\nNative timing (observation coverage may be incomplete): raw timing'},{},null),'Useful fact');
 });
-
-test('in-place repository choices keep view, upstream, search and agent routes distinct',()=>{
- const app=readFileSync(new URL('../../internal/api/ui/app.js',import.meta.url),'utf8'),box={URLSearchParams};
- vm.createContext(box);vm.runInContext(app.slice(app.indexOf('function listScope('),app.indexOf('async function route(')),box);
- const original='?view=all&upstreams=origin&repo=origin/team/api&before=old';
- assert.equal(box.listScope(original),box.listScope('?upstreams=origin&view=all&repo=origin/team/web'));
- assert.equal(box.listScope(original),box.listScope('?upstreams=origin&view=all&query=text'));
- for(const changed of ['?view=working&upstreams=origin','?view=all&upstreams=mirror','?view=all&upstreams=origin&agents=online'])assert.notEqual(box.listScope(original),box.listScope(changed));
-});
