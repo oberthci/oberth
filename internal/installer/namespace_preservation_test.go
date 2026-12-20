@@ -13,6 +13,8 @@ import (
 	"helm.sh/helm/v3/pkg/kube"
 	kubefake "helm.sh/helm/v3/pkg/kube/fake"
 	"helm.sh/helm/v3/pkg/release"
+	"helm.sh/helm/v3/pkg/storage"
+	"helm.sh/helm/v3/pkg/storage/driver"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kyaml "k8s.io/apimachinery/pkg/util/yaml"
@@ -56,7 +58,7 @@ func TestExistingNamespacesStayUnmarkedAndSurviveUninstall(t *testing.T) {
 
 func nativeNamespaceUninstall(t *testing.T, f fixture, manifest string) {
 	t.Helper()
-	store := installer.ReleaseMemoryForTest()
+	store := storage.Init(driver.NewMemory())
 	record := &release.Release{Name: "oberth", Namespace: "oberth", Version: 1, Info: &release.Info{Status: release.StatusDeployed}, Manifest: manifest}
 	if err := store.Create(record); err != nil {
 		t.Fatal(err)

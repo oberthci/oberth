@@ -2,142 +2,109 @@ package installer
 
 import (
 	"encoding/json"
+	"maps"
+	"reflect"
+	"strconv"
+	"testing"
 
-	"github.com/mitchellh/copystructure"
+	"helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/release"
 	"helm.sh/helm/v3/pkg/storage"
 	"helm.sh/helm/v3/pkg/storage/driver"
+	clientfake "k8s.io/client-go/kubernetes/fake"
 )
 
-// ReleaseMemoryForTest keeps Helm's revision selection and gives each caller
-// a detached release, as Secret storage does after decoding.
-func ReleaseMemoryForTest() *storage.Storage {
-	return storage.Init(releaseMemory{Memory: driver.NewMemory()})
-}
-
-// ReleaseSnapshotForTest handles histories whose seed records otherwise go
-// through the Secret representation.
+// ReleaseSnapshotForTest keeps history as the Secret store does, as the JSON of
+// each release, without its compression and API objects. A record that a caller
+// changes reaches the history only through Create or Update.
 func ReleaseSnapshotForTest() *storage.Storage {
-	return storage.Init(releaseMemory{Memory: driver.NewMemory(), serialized: true})
+	return storage.Init(releaseSnapshots{driver.NewMemory()})
 }
 
-type releaseMemory struct {
-	*driver.Memory
-	serialized bool
-}
+type releaseSnapshots struct{ *driver.Memory }
 
-func (m releaseMemory) Create(key string, record *release.Release) error {
-	snapshot, err := m.snapshot(record)
+func (m releaseSnapshots) Create(key string, record *release.Release) error {
+	stored, err := storedRelease(record)
 	if err != nil {
 		return err
 	}
-	return m.Memory.Create(key, snapshot)
+	return m.Memory.Create(key, stored)
 }
 
-func (m releaseMemory) Update(key string, record *release.Release) error {
-	snapshot, err := m.snapshot(record)
+func (m releaseSnapshots) Update(key string, record *release.Release) error {
+	stored, err := storedRelease(record)
 	if err != nil {
 		return err
 	}
-	return m.Memory.Update(key, snapshot)
+	return m.Memory.Update(key, stored)
 }
 
-func (m releaseMemory) Get(key string) (*release.Release, error) {
-	record, err := m.Memory.Get(key)
+func (m releaseSnapshots) Get(key string) (*release.Release, error) {
+	stored, err := m.Memory.Get(key)
 	if err != nil {
 		return nil, err
 	}
-	return cloneStoredRelease(record)
+	return storedRelease(stored)
 }
 
-func (m releaseMemory) Delete(key string) (*release.Release, error) {
-	record, err := m.Memory.Delete(key)
+func (m releaseSnapshots) Query(labels map[string]string) ([]*release.Release, error) {
+	stored, err := m.Memory.Query(labels)
 	if err != nil {
 		return nil, err
 	}
-	return cloneStoredRelease(record)
-}
-
-func (m releaseMemory) Query(labels map[string]string) ([]*release.Release, error) {
-	records, err := m.Memory.Query(labels)
-	if err != nil {
-		return nil, err
-	}
-	return cloneStoredReleases(records, func(*release.Release) bool { return true })
-}
-
-func (m releaseMemory) List(filter func(*release.Release) bool) ([]*release.Release, error) {
-	records, err := m.Memory.List(func(*release.Release) bool { return true })
-	if err != nil {
-		return nil, err
-	}
-	return cloneStoredReleases(records, filter)
-}
-
-func cloneStoredReleases(records []*release.Release, filter func(*release.Release) bool) ([]*release.Release, error) {
-	var result []*release.Release
-	for _, record := range records {
-		snapshot, err := cloneStoredRelease(record)
-		if err != nil {
+	records := make([]*release.Release, len(stored))
+	for i, record := range stored {
+		if records[i], err = storedRelease(record); err != nil {
 			return nil, err
 		}
-		if filter(snapshot) {
-			result = append(result, snapshot)
+		// A Secret query, unlike Get, also returns Helm's own labels.
+		own := map[string]string{"name": record.Name, "owner": "helm", "status": record.Info.Status.String(), "version": strconv.Itoa(record.Version)}
+		if records[i].Labels == nil {
+			records[i].Labels = own
 		}
+		maps.Copy(records[i].Labels, own)
 	}
-	return result, nil
+	return records, nil
 }
 
-func (m releaseMemory) snapshot(record *release.Release) (*release.Release, error) {
-	if !m.serialized {
-		return cloneStoredRelease(record)
-	}
-	source := *record
-	source.Config = nil
-	if record.Chart != nil {
-		// Helm's persisted release holds the chart's public fields.
-		chart := *record.Chart
-		chart.Raw = nil
-		chart.Values = nil
-		chart.SetDependencies()
-		source.Chart = &chart
-	}
-	stored, err := cloneStoredRelease(&source)
+func storedRelease(record *release.Release) (*release.Release, error) {
+	raw, err := json.Marshal(record)
 	if err != nil {
 		return nil, err
 	}
-	// History consumers see JSON values, including float64 for numbers.
-	if stored.Config, err = historyJSONValues(record.Config); err != nil {
-		return nil, err
-	}
-	if stored.Chart != nil {
-		stored.Chart.Values, err = historyJSONValues(record.Chart.Values)
-	}
+	stored := &release.Release{}
+	err = json.Unmarshal(raw, stored)
+	stored.Labels = maps.Clone(record.Labels) // Kept beside the JSON, as Secret labels are.
 	return stored, err
 }
 
-func cloneStoredRelease(record *release.Release) (*release.Release, error) {
-	source := *record
-	source.Chart = nil
-	source.Config = nil
-	copied, err := copystructure.Copy(&source)
-	if err != nil {
-		return nil, err
+func TestReleaseSnapshotsReadLikeSecrets(t *testing.T) {
+	t.Parallel()
+	secrets := storage.Init(newReleaseSecrets(clientfake.NewClientset().CoreV1().Secrets("oberth")))
+	var read [2]*release.Release
+	for i, store := range []*storage.Storage{secrets, ReleaseSnapshotForTest()} {
+		ch := &chart.Chart{Metadata: &chart.Metadata{Name: "oberth", AppVersion: "v1"}, Raw: []*chart.File{{Name: "Chart.yaml"}}, Values: map[string]any{"count": 1}}
+		ch.AddDependency(&chart.Chart{Metadata: &chart.Metadata{Name: "child"}})
+		record := &release.Release{Name: "oberth", Namespace: "oberth", Version: 1, Chart: ch, Config: map[string]any{"count": 2}, Info: &release.Info{Status: release.StatusDeployed}, Labels: map[string]string{"oberth.ci/release-kind": "local"}}
+		if err := store.Create(record); err != nil {
+			t.Fatal(err)
+		}
+		for _, change := range []*release.Release{record, lastRelease(t, store), lastRelease(t, store)} {
+			change.Info.Status, change.Chart.Values["count"], change.Labels["oberth.ci/release-kind"] = release.StatusFailed, 9, "other"
+		}
+		read[i] = lastRelease(t, store)
+		delete(read[i].Labels, "createdAt")
 	}
-	result := copied.(*release.Release)
-	result.Config = copyValues(record.Config)
-	if record.Chart != nil {
-		result.Chart, err = copyChartInput(record.Chart)
+	if !reflect.DeepEqual(read[0], read[1]) || read[1].Info.Status != release.StatusDeployed || read[1].Chart.Raw != nil {
+		t.Fatalf("snapshots differ from Secrets:\n%+v\n%+v", read[0], read[1])
 	}
-	return result, err
 }
 
-func historyJSONValues(values map[string]any) (map[string]any, error) {
-	raw, err := json.Marshal(values)
+func lastRelease(t *testing.T, store *storage.Storage) *release.Release {
+	t.Helper()
+	last, err := store.Last("oberth")
 	if err != nil {
-		return nil, err
+		t.Fatal(err)
 	}
-	var copied map[string]any
-	err = json.Unmarshal(raw, &copied)
-	return copied, err
+	return last
 }

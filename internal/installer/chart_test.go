@@ -15,6 +15,8 @@ import (
 	"helm.sh/helm/v3/pkg/action"
 	"helm.sh/helm/v3/pkg/chartutil"
 	kubefake "helm.sh/helm/v3/pkg/kube/fake"
+	"helm.sh/helm/v3/pkg/storage"
+	"helm.sh/helm/v3/pkg/storage/driver"
 	kyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/yaml"
 )
@@ -166,7 +168,7 @@ func TestChartPortContract(t *testing.T) {
 	t.Run("fake", func(t *testing.T) { contracttest.Chart(t, func() installer.ChartPort { return &fake.Chart{} }) })
 	t.Run("library", func(t *testing.T) {
 		contracttest.Chart(t, func() installer.ChartPort {
-			return installer.ChartForTest(&action.Configuration{Releases: installer.ReleaseMemoryForTest(), KubeClient: &kubefake.PrintingKubeClient{Out: io.Discard}, Capabilities: chartutil.DefaultCapabilities, Log: func(string, ...any) {}})
+			return installer.ChartForTest(&action.Configuration{Releases: storage.Init(driver.NewMemory()), KubeClient: &kubefake.PrintingKubeClient{Out: io.Discard}, Capabilities: chartutil.DefaultCapabilities, Log: func(string, ...any) {}})
 		})
 	})
 }

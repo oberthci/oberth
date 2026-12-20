@@ -14,6 +14,7 @@ import (
 	"helm.sh/helm/v3/pkg/kube"
 	"helm.sh/helm/v3/pkg/release"
 	"helm.sh/helm/v3/pkg/storage"
+	"helm.sh/helm/v3/pkg/storage/driver"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kyaml "k8s.io/apimachinery/pkg/util/yaml"
@@ -47,7 +48,7 @@ func TestUpgradePreservesExternalSyncLimits(t *testing.T) {
 func syncLimitsUpgradeCase(t *testing.T, poisoned bool) {
 	t.Helper()
 	old := installer.ReleaseChartForTest(loadFixture(t, releaseFixture(t)))
-	store := installer.ReleaseMemoryForTest()
+	store := storage.Init(driver.NewMemory())
 	kc := syncLimitsUpgradeClient(t)
 	before := jsonOf(t, kc.info.Object)
 	manifest := syncLimitsManifest(t, old)

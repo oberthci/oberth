@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/installer"
+	"helm.sh/helm/v3/pkg/chart/loader"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"sigs.k8s.io/yaml"
 )
@@ -60,7 +61,10 @@ func assertControllerReloadRole(t *testing.T, objects []map[string]any) {
 
 func TestRenderReloadsArchiveForEachOperation(t *testing.T) {
 	t.Parallel()
-	ch := chartForRender(t)
+	ch, err := loader.Load(chartPath())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		files, e := installer.Render(ch, nil, "oberth")
 		if e != nil {

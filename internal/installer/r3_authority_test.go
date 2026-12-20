@@ -98,12 +98,6 @@ func provenanceRecordCase(t *testing.T, shape string) {
 			t.Fatal(updateErr)
 		}
 	}
-	if shape == "changed version" {
-		// This case used to change every revision through a shared chart pointer.
-		for number := 1; number < last.Version; number++ {
-			changeRevision(t, store, number, func(record *release.Release) { corruptProvenance(record, shape) })
-		}
-	}
 	corruptProvenance(last, shape)
 	if err = store.Update(last); err != nil {
 		t.Fatal(err)

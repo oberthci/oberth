@@ -14,7 +14,6 @@ import (
 	"github.com/oberthci/oberth/internal/installer"
 	"helm.sh/helm/v3/pkg/release"
 	"helm.sh/helm/v3/pkg/storage"
-	"helm.sh/helm/v3/pkg/storage/driver"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -281,7 +280,7 @@ func TestForeignRevisionCannotHideDamagedRelease(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			store.Driver = damagedReleaseHistory{Driver: store.Driver, revision: last.Version, shape: shape}
+			damageRelease(last, shape)
 			_, err = port.Read(t.Context(), "oberth")
 			var refusal *installer.Problem
 			if !errors.As(err, &refusal) {
@@ -296,24 +295,6 @@ func TestForeignRevisionCannotHideDamagedRelease(t *testing.T) {
 			}
 		})
 	}
-}
-
-// Supply a damaged decoded record for the history reader while keeping the
-// identifying storage key and labels used to find the record.
-type damagedReleaseHistory struct {
-	driver.Driver
-	revision int
-	shape    string
-}
-
-func (h damagedReleaseHistory) Query(labels map[string]string) ([]*release.Release, error) {
-	records, err := h.Driver.Query(labels)
-	for _, record := range records {
-		if record.Version == h.revision {
-			damageRelease(record, h.shape)
-		}
-	}
-	return records, err
 }
 
 func damageRelease(record *release.Release, shape string) {
