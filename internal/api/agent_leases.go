@@ -5,9 +5,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -221,8 +223,10 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 			}
 		}
 	}
-	addBookedHelpers(out, sessions, q)
+	unbooked := addBookedHelpers(out, sessions, q)
 	groups.merge(out)
+	addClaimAgents(out, leases, unbooked, q.Now)
+	sortRosterIssues(out)
 	return out, nil
 }
 
@@ -284,20 +288,23 @@ func mergeLeaseRow(rows map[string]model.OnlineAgent, from, into string) {
 	}
 }
 
-func addBookedHelpers(rows map[string]model.OnlineAgent, sessions map[string]stateport.AgentLeaseObservation, q apicontract.AgentRosterQuery) {
+// addBookedHelpers returns the visible live claims that no live lease took.
+func addBookedHelpers(rows map[string]model.OnlineAgent, sessions map[string]stateport.AgentLeaseObservation, q apicontract.AgentRosterQuery) []stateport.AgentClaim {
 	// A booking supplies its own row only while it has no visible live claims.
 	active := map[string]bool{}
+	var unbooked []stateport.AgentClaim
 	for _, claim := range q.Claims {
-		v := sessions[claim.Lock.SessionRef]
-		if !visibleBookedClaim(q, v, claim) {
+		if !claim.Lock.Live(q.Now) || !q.Scope.IncludesIssue(claim.Upstream, claim.Repo) {
 			continue
 		}
+		v := sessions[claim.Lock.SessionRef]
 		bridge := v.Key
 		if v.Bridge != "" {
 			bridge = v.Bridge
 		}
 		root, ok := rows[bridge]
-		if !ok {
+		if !ok || !visibleBookedClaim(q, v, claim) {
+			unbooked = append(unbooked, claim)
 			continue
 		}
 		active[bridge] = true
@@ -313,6 +320,50 @@ func addBookedHelpers(rows map[string]model.OnlineAgent, sessions map[string]sta
 	for key := range active {
 		delete(rows, key)
 	}
+	return unbooked
+}
+
+// addClaimAgents adds claims by push, and claims that outlived their lease, to
+// the row of the same agent. An agent without a live lease gets one row (#2647).
+func addClaimAgents(rows map[string]model.OnlineAgent, leases []stateport.AgentLeaseObservation, claims []stateport.AgentClaim, now time.Time) {
+	owners := map[string]string{}
+	for _, v := range leases {
+		owners[v.Key] = v.Label.Owner
+	}
+	work := map[int64]model.IssueLock{}
+	for _, claim := range claims {
+		key := claimAgentRow(rows, owners, claim.Lock.Session())
+		if key == "" {
+			work[claim.Issue] = claim.Lock
+			continue
+		}
+		row := rows[key]
+		row.Issues = append(slices.Clone(row.Issues), claim.Issue)
+		rows[key] = row
+	}
+	maps.Copy(rows, model.IssueAgents(work, now))
+}
+
+// claimAgentRow prefers the claim's host. A claim or lease without a host matches any.
+func claimAgentRow(rows map[string]model.OnlineAgent, owners map[string]string, claim model.IssueSession) string {
+	near := ""
+	for _, key := range slices.Sorted(maps.Keys(rows)) {
+		row := rows[key]
+		lease, _, _ := strings.Cut(key, "\x00")
+		if owners[lease] != claim.Owner || row.Agent != claim.AgentLabel() {
+			continue
+		}
+		if row.Host == claim.Host {
+			return key
+		}
+		if near == "" && (row.Host == "" || claim.Host == "") {
+			near = key
+		}
+	}
+	return near
+}
+
+func sortRosterIssues(rows map[string]model.OnlineAgent) {
 	for key, row := range rows {
 		slices.SortFunc(row.Issues, func(a, b int64) int { return cmp.Compare(b, a) })
 		row.Issues = slices.Compact(row.Issues)

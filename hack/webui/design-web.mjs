@@ -268,7 +268,7 @@ async function emptyUpstream(client) {
   if (kind==='status') {
    assert.equal(await read(`document.querySelector('.server-facts [data-key="runs"]').textContent`),'0 failed');
    assert.equal(await read(`document.querySelector('.server-facts [data-key="repos"]').textContent`),'0');
-   assert.equal(await read(`document.querySelector('.server-facts [data-key="issues"]').textContent`),'0 agents online');
+   assert.equal(await read(`document.querySelector('.server-facts [data-key="issues"]').textContent`),'0 agents');
   } else assert.equal(await read('document.querySelectorAll(".list-table a.row").length'),0,kind+' None must hide all rows');
   if (kind!=='repos') {
    const used = await read(`designReads.filter(([key])=>${JSON.stringify(kind==='status'?['runs','issues','counts']:[kind])}.includes(key))

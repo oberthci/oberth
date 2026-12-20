@@ -114,7 +114,7 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 func (list issueList) agentClaims(facts []issueFact) []stateport.AgentClaim {
 	var claims []stateport.AgentClaim
 	for id, lock := range list.work {
-		if lock.SessionRef == "" || !lock.Live(list.now) {
+		if !lock.Live(list.now) {
 			continue
 		}
 		if i, ok := slices.BinarySearchFunc(facts, id, func(f issueFact, id int64) int { return cmp.Compare(f.id, id) }); ok {

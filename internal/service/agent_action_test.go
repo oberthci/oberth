@@ -18,9 +18,9 @@ func TestAgentActionsPublicAPIAndScopedRoster(t *testing.T) {
 	p, server, _ := agentBookingServer(t)
 	issue := createTask(t, p, "origin", "visible task")
 	holder := bookingCaller()
-	leaseClaim(t, p, holder, apicontract.IssueLockArgs{ID: issue.ID, Agent: "lane", Host: "node"})
-	server.ObservePush(holder.Actor, "lane", "node")
-	assertUnbookedClaim(t, server, issue.ID)
+	leaseClaim(t, p, holder, apicontract.IssueLockArgs{ID: issue.ID, Agent: "lane"})
+	server.ObservePush(holder.Actor, "lane", "")
+	assertClaimWithoutLease(t, server, issue.ID)
 
 	t.Setenv("OBERTH_AGENT", "lane")
 	t.Setenv("OBERTH_ISSUE", strconv.FormatInt(issue.ID, 10))
@@ -35,11 +35,11 @@ func TestAgentActionsPublicAPIAndScopedRoster(t *testing.T) {
 	peer.close(t)
 }
 
-func assertUnbookedClaim(t *testing.T, server *api.Server, id int64) {
+func assertClaimWithoutLease(t *testing.T, server *api.Server, id int64) {
 	t.Helper()
 	page := issueBookingWire(t, server.Handler(), "/api/issues?workspace=true&view=in-progress")
-	if page.Agents.Count != 0 || len(page.Agents.Rows) != 0 || page.Counts.Views["in-progress"] != 1 || len(page.Issues) != 1 || page.Issues[0].ID != id || page.Issues[0].Lock == nil {
-		t.Fatalf("push alone must leave an in-progress claim and an empty booking roster: %+v", page)
+	if page.Agents.Count != 1 || len(page.Agents.Rows) != 1 || page.Agents.Rows[0].State != "gone" || page.Counts.Views["in-progress"] != 1 || len(page.Issues) != 1 || page.Issues[0].ID != id || page.Issues[0].Lock == nil {
+		t.Fatalf("a push claim must count its agent once, without a connection: %+v", page)
 	}
 }
 

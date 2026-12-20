@@ -225,7 +225,7 @@ func assertCompactIssueBookings(t *testing.T, peer *bookingBridge, id int64) {
 		})
 		var tool struct{ StructuredContent model.Issue }
 		if err := json.Unmarshal(reply["result"], &tool); err != nil || tool.StructuredContent.Agents == nil ||
-			tool.StructuredContent.Agents.Count != 2 || len(tool.StructuredContent.Agents.Rows) != 0 {
+			tool.StructuredContent.Agents.Count != 3 || len(tool.StructuredContent.Agents.Rows) != 0 {
 			t.Fatalf("issue_get must carry a compact booking summary with observer=%t: result=%s error=%s (%v)", observer, reply["result"], reply["error"], err)
 		}
 		reply = peer.call(t, "tools/call", map[string]any{
@@ -234,17 +234,18 @@ func assertCompactIssueBookings(t *testing.T, peer *bookingBridge, id int64) {
 		})
 		var list struct{ StructuredContent apicontract.IssuePage }
 		if err := json.Unmarshal(reply["result"], &list); err != nil || list.StructuredContent.Agents == nil ||
-			list.StructuredContent.Agents.Count != 2 || len(list.StructuredContent.Agents.Rows) != 0 {
+			list.StructuredContent.Agents.Count != 3 || len(list.StructuredContent.Agents.Rows) != 0 {
 			t.Fatalf("issue_list must carry a compact booking summary with observer=%t: result=%s error=%s (%v)", observer, reply["result"], reply["error"], err)
 		}
 	}
 }
 
+// The claim's holder counts too, without a row: the claim names it.
 func assertIssueBookingLabels(t *testing.T, handler http.Handler, id int64, want []string) {
 	t.Helper()
 	var issue model.Issue
 	bookingRead(t, handler, "/api/issues/"+strconv.FormatInt(id, 10)+"?activity=all", &issue)
-	if issue.Lock == nil || issue.Lock.Agent != "holder" || issue.Agents == nil || issue.Agents.Count != len(want) || issue.Agents.ByVendor["claude"] != len(want) {
+	if issue.Lock == nil || issue.Lock.Agent != "holder" || issue.Agents == nil || issue.Agents.Count != len(want)+1 || issue.Agents.ByVendor["claude"] != len(want) {
 		t.Fatalf("claim holder or booking summary: lock=%+v agents=%+v", issue.Lock, issue.Agents)
 	}
 	var labels []string

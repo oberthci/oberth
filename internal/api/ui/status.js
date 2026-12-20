@@ -74,7 +74,7 @@ function statusScreen(view) {
    ["Repositories", [h("a", {class: "acc", href: listURL("repos", "is:all", "upstream:*"), "data-key": "repos"}, fmt(none ? 0 : repositories.repositories.length)), ", " + countText(none ? 0 : (repositories.upstreams || []).length, "upstream")]],
    ["Runs today", [fmt(counts.total), ", ", h("a", {class: "acc", href: listURL("runs", "is:failed-today", "upstream:*"), "data-key": "runs"}, fmt(counts.failed) + " failed")]],
    ["Agents", h("a", {class: "acc", href: listURL("issues", "is:open", "pri:high,medium", "upstream:*"), "data-key": "issues"},
-    online == null ? "unknown" : countText(online, "agent") + " online")]];
+    online == null ? "unknown" : countText(online, "agent"))]];
   replace(general, [...items.map(([name, value]) => h("div", {class: "kv page-fact"}, h("span", {class: "muted"}, name), h("span", {class: "fact-value"}, value))),
    detail(status.detail, general.querySelector("details")?.open)]);
   paintSettings(settings, status);

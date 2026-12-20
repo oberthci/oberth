@@ -49,7 +49,7 @@ test('Status shows counted agents and repositories, configuration sources and th
  const {box}=await context(),view={controller:new AbortController()};
  box.statusScreen(view);await view.read();
  const nodes=walk(box.main);
- assert.equal(nodes.find(n=>n.attrs['data-key']==='issues').textContent,'1 agent online');
+ assert.equal(nodes.find(n=>n.attrs['data-key']==='issues').textContent,'1 agent');
  assert.equal(nodes.find(n=>n.children[0]?.textContent==='Repositories').children[1].textContent,'1, 2 upstreams');
  assert.deepEqual(nodes.filter(n=>n.attrs.class==='cfg cfgrow').map(row=>row.children[0].textContent),['first','second']);
  assert.equal(nodes.find(n=>n.attrs.class==='part-remedy').textContent,'Open the store log.');

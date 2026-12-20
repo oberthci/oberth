@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strconv"
 	"testing"
@@ -42,9 +43,10 @@ func checkSharedBridgeRoster(t *testing.T, bridge string) {
 	claimThroughBooking(t, peer, third.ID, "helper-b")
 	unbooked := createTask(t, p, "origin", "unbooked claim")
 	leaseClaim(t, p, reader, apicontract.IssueLockArgs{ID: unbooked.ID, Agent: "helper-b", Vendor: "claude"})
-	claimThroughReceive(t, p, createTask(t, p, "origin", "parked push").ID)
+	parked := createTask(t, p, "origin", "parked push")
+	claimThroughReceive(t, p, parked.ID)
 	assertSharedBridgeMCP(t, peer)
-	want := map[string][]int64{"helper-a": {first.ID}, "helper-b": {third.ID, second.ID}}
+	want := map[string][]int64{"helper-a": {first.ID}, "helper-b": {unbooked.ID, third.ID, second.ID}, "push-helper": {parked.ID}}
 	assertSharedBridgeRoster(t, handler, want)
 	page := issueBookingWire(t, handler, "/api/issues?workspace=true&upstreams=mirror")
 	if page.Agents.Count != 1 || page.Agents.ByVendor["claude"] != 1 || len(page.Agents.Rows) != 1 ||
@@ -54,7 +56,44 @@ func checkSharedBridgeRoster(t *testing.T, bridge string) {
 	peer.close(t)
 	assertSharedBridgeRoster(t, handler, want)
 	p.f.offset.Add(int64(stateport.AgentLeaseTTL))
+	assertSharedBridgeRoster(t, handler, want) // The claims outlive the bridge.
+	p.f.offset.Add(int64(model.IssueLeaseDuration))
 	assertSharedBridgeRoster(t, handler, map[string][]int64{})
+}
+
+// Every agent with a live lease or claim counts once (#2647).
+func TestRosterCountsClaimsWithoutALease(t *testing.T) {
+	p, handler, _ := agentBookingAPI(t)
+	first, second := createTask(t, p, "origin", "first push"), createTask(t, p, "origin", "second push")
+	claimThroughReceive(t, p, first.ID)
+	claimThroughReceive(t, p, second.ID)
+	want := map[string][]int64{"push-helper": {second.ID, first.ID}}
+	assertSharedBridgeRoster(t, handler, want)
+	detail := bookingIssueWire(t, handler, first.ID)
+	if detail.Agents == nil || detail.Agents.Count != 1 || len(detail.Agents.Rows) != 0 || detail.Lock == nil {
+		t.Fatalf("the issue must count its holder without a connection row: %+v", detail.Agents)
+	}
+	t.Setenv("OBERTH_AGENT", "push-helper")
+	t.Setenv("OBERTH_ISSUE", "")
+	peer := startBookingBridge(t, handler, "anthropic", false)
+	assertSharedBridgeRoster(t, handler, want) // The same agent, now connected.
+	peer.close(t)
+	assertSharedBridgeRoster(t, handler, want)
+	p.f.offset.Add(int64(model.IssueLeaseDuration))
+	assertSharedBridgeRoster(t, handler, map[string][]int64{})
+}
+
+func bookingIssueWire(t *testing.T, handler http.Handler, id int64) model.Issue {
+	t.Helper()
+	r := httptest.NewRequest("GET", fmt.Sprintf("/api/issues/%d", id), nil)
+	r.Header.Set("Authorization", "Bearer observer")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	var v model.Issue
+	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || w.Code != 200 {
+		t.Fatalf("issue read: %d %v", w.Code, err)
+	}
+	return v
 }
 
 func TestStdioAgentLeaseOwnClaimWithoutIssueHint(t *testing.T) {
@@ -95,7 +134,7 @@ func claimThroughReceive(t *testing.T, p *peopleFixture, issue int64) {
 	actor := bookingCaller().Actor
 	actor.Scope = []string{"origin", ":push"}
 	ref := fmt.Sprintf("refs/heads/fix/%d-work", issue)
-	received := model.CIRequest{ReceiveID: "parked-push", Repo: repository, Ref: ref, Actor: actor, ObjectSHA: head, Trigger: model.TriggerBranch}
+	received := model.CIRequest{ReceiveID: fmt.Sprintf("parked-push-%d", issue), Repo: repository, Ref: ref, Actor: actor, ObjectSHA: head, Trigger: model.TriggerBranch}
 	batch := stateport.BatchAcceptance{ReceiveID: received.ReceiveID, Repository: repository, Actor: actor, ClaimAgent: "push-helper", Received: []model.CIRequest{received}}
 	if _, err := p.state.AcceptBatch(t.Context(), batch); err != nil {
 		t.Fatal(err)
@@ -113,8 +152,8 @@ func assertSharedBridgeMCP(t *testing.T, peer *bookingBridge) {
 	if err := json.Unmarshal(reply["result"], &result); err != nil || result.StructuredContent.Agents == nil {
 		t.Fatalf("issue_list failed: %s (%v)", reply["error"], err)
 	}
-	if agents := result.StructuredContent.Agents; agents.Count != 2 || !reflect.DeepEqual(agents.ByVendor, map[string]int{"claude": 2}) || len(agents.Rows) != 0 {
-		t.Errorf("MCP roster summary %+v, want two Claude agents and compact output", agents)
+	if agents := result.StructuredContent.Agents; agents.Count != 3 || !reflect.DeepEqual(agents.ByVendor, map[string]int{"claude": 2, "other": 1}) || len(agents.Rows) != 0 {
+		t.Errorf("MCP roster summary %+v, want two Claude agents, the pushing agent and compact output", agents)
 	}
 	if got := result.StructuredContent.Counts.Views["in-progress"]; got != 5 {
 		t.Errorf("In-progress count %d, want five claims", got)
@@ -140,12 +179,12 @@ func assertSharedBridgeRoster(t *testing.T, handler http.Handler, want map[strin
 	page := issueBookingWire(t, handler, "/api/issues?workspace=true&view=in-progress&limit=1")
 	got := map[string][]int64{}
 	for _, row := range page.Agents.Rows {
-		if row.State != "connected" || row.Vendor != "claude" {
-			t.Fatalf("wrong connection or vendor: %+v", row)
+		if row.State == "connected" && row.Vendor != "claude" {
+			t.Fatalf("wrong vendor: %+v", row)
 		}
 		got[row.Agent] = row.Issues
 	}
-	if !reflect.DeepEqual(got, want) || len(page.Agents.Rows) != len(want) || page.Agents.Count != len(want) || page.Agents.ByVendor["claude"] != len(want) {
+	if !reflect.DeepEqual(got, want) || len(page.Agents.Rows) != len(want) || page.Agents.Count != len(want) {
 		t.Fatalf("HTTP roster %v, count %d, by_vendor %v, want %v", got, page.Agents.Count, page.Agents.ByVendor, want)
 	}
 }

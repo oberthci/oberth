@@ -171,7 +171,7 @@ function issuePriority(view, issue) {
 function issueAgentFact(issue, now) {
  const agent = holder(issue, now);
  const presence = workspaceAgents(issue.agents);
- return presence?.online ? [agent, h("span", {title: agentVendors(presence)}, " · " + countText(presence.online, "agent") + " online")] : agent;
+ return presence?.online ? [agent, h("span", {title: agentVendors(presence)}, " · " + countText(presence.online, "agent"))] : agent;
 }
 
 function issueBookingFacts(issue) {
