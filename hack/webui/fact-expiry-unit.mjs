@@ -17,12 +17,98 @@ function clock() {
  vm.runInContext(slice(page, 'function setPageExpiry(', 'function refresh('), box);
  vm.runInContext(slice(issue, 'function issueLeaseCountdown(', 'function holder('), box);
  const view = {controller: new AbortController()};
+ const move = ms => {elapsed += ms; wall += ms;};
  const step = (ms, hidden = false) => {
-  elapsed += ms; wall += ms; box.document.hidden = hidden;
+  move(ms); box.document.hidden = hidden;
   return box.refreshExpired(view);
  };
- return {box, reads, view, step, wall: ms => {wall += ms;}};
+ return {box, reads, view, move, step, wall: ms => {wall += ms;}};
 }
+
+function scheduledClock() {
+ const {box, reads, view, move} = clock(), ticks = [];
+ const now = box.performance.now;
+ let timer;
+ box.screen = view;
+ box.location = {pathname: '/status', search: '', hash: ''};
+ box.document.querySelectorAll = () => [];
+ box.setTimeout = (run, delay) => {
+  assert.equal(timer, undefined, 'the page clock replaces its previous timer');
+  timer = {at: now() + delay, run};
+  return timer;
+ };
+ box.clearTimeout = id => {if (timer === id) timer = undefined;};
+ const refreshExpired = box.refreshExpired;
+ box.refreshExpired = current => {ticks.push(now()); return refreshExpired(current);};
+ box.fitStepClocks = () => {};
+ vm.runInContext(slice(app, 'function refreshCountdowns(', 'function refName('), box);
+ vm.runInContext(slice(app, 'function updateReloadLinks(', 'function waitRetry('), box);
+ const advance = async end => {
+  while (timer && timer.at <= end) {
+   const next = timer;
+   timer = undefined;
+   move(next.at - now());
+   await next.run();
+  }
+  move(end - now());
+ };
+ box.armPageClock();
+ const publish = async () => {box.updateReloadLinks();};
+ return {box, reads, view, ticks, advance, publish, wake: () => timer.at};
+}
+
+test('one page timer wakes for the earliest expiry and falls back to thirty seconds', async () => {
+ const {box, view, reads, ticks, advance, publish, wake} = scheduledClock();
+ const deadline = 1_400.5;
+ box.setPageExpiry(view, 'issue', 2_500, () => reads.push('issue'));
+ await publish();
+ assert.equal(wake(), 2_500);
+ box.setPageExpiry(view, 'agents', deadline, () => {
+  reads.push('agents');
+  box.setPageExpiry(view, 'agents', 4_000, () => reads.push('renewed'));
+ });
+ await publish();
+ assert.equal(wake(), 1_401);
+ await advance(deadline - 1);
+ assert.deepEqual(reads, []);
+ await advance(deadline + 999);
+ assert.deepEqual(reads, ['agents']);
+ assert.equal(wake(), 2_500);
+ await advance(4_000);
+ assert.deepEqual(reads, ['agents', 'issue', 'renewed']);
+ assert.equal(wake(), 34_000);
+ await advance(20_000);
+ await publish();
+ assert.equal(wake(), 34_000, 'page reads do not delay the display tick');
+ await advance(34_000);
+ assert.deepEqual(ticks, [1_401, 2_500, 4_000, 34_000]);
+ assert.deepEqual(reads, ['agents', 'issue', 'renewed']);
+});
+
+test('an overdue fact waits for the active read and navigation drops the old deadline', async () => {
+ const {box, view, reads, advance, publish, wake} = scheduledClock();
+ let finish;
+ const reading = view.reading = new Promise(resolve => {finish = resolve;});
+ box.setPageExpiry(view, 'agents', 500, () => reads.push('agents'));
+ await publish();
+ await advance(800);
+ assert.deepEqual(reads, []);
+ assert.equal(wake(), 30_000);
+ view.reading = undefined;
+ finish();
+ await reading;
+ assert.equal(wake(), 800);
+ await advance(800);
+ assert.deepEqual(reads, ['agents']);
+ box.setPageExpiry(view, 'agents', 1_100, () => reads.push('old page'));
+ await publish();
+ view.controller.abort();
+ box.screen = {controller: new AbortController()};
+ await publish();
+ assert.equal(wake(), 30_800);
+ await advance(1_100);
+ assert.deepEqual(reads, ['agents']);
+});
 
 test('server-relative claim reads survive wall-clock skew and arm again from a renewal answer', async () => {
  for (const skew of [-3600000, 3600000]) {

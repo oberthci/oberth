@@ -161,13 +161,9 @@ function duration(start, end, now = Date.now()) {
 }
 function clock(value) { return h("span", {class: "duration", "data-start": value.started_at, "data-end": value.finished_at}, duration(value.started_at, value.finished_at)); }
 function nextLocalMidnight(now = Date.now()) {
- const midnight = new Date(now);
- midnight.setHours(24, 0, 0, 0);
- return +midnight - now;
+ return new Date(now).setHours(24, 0, 0, 0) - now;
 }
-function countdownText(kind, left) {
- return (kind === "holder" ? Math.ceil(left / 60000) + "m" : span(left, true)) + " left";
-}
+function countdownText(kind, left) { return (kind === "holder" ? Math.ceil(left / 60000) + "m" : span(left, true)) + " left"; }
 function refreshCountdowns(now) {
  document.querySelectorAll("[data-countdown]").forEach(node => {
   const left = Math.max(0, Number(node.dataset.countdown) - now), kind = node.dataset.countdownKind;
@@ -188,13 +184,23 @@ function refreshTimes() {
  tickHold(now);
  fitStepClocks();
  refreshCountdowns(performance.now());
- return refreshExpired(screen);
+ const reading = refreshExpired(screen);
+ armPageClock(performance.now() + 30_000);
+ return reading;
 }
 // The held time of the header moves with "now": two clocks in one box must not disagree.
 function tickHold(now) {
  if (document.hidden) return;
  document.querySelectorAll(".hold-timeline").forEach(node => node.updateClock?.(now));
  document.querySelectorAll(".hold-duration-facts [data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
+}
+let pageClockTimer, pageClockLimit = performance.now() + 30_000;
+function armPageClock(limit = pageClockLimit) {
+ pageClockLimit = limit;
+ const expiries = !document.hidden && !screen?.reading && !screen?.filterPending && !screen?.controller.signal.aborted ? screen?.expiries : undefined;
+ const wake = Math.min(limit, ...Array.from(expiries?.values() || [], ({at}) => at));
+ clearTimeout(pageClockTimer);
+ pageClockTimer = setTimeout(refreshTimes, Math.max(0, Math.ceil(wake - performance.now())));
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }
 // A qualified pass keeps its word and uses the neutral colour.
@@ -215,7 +221,8 @@ const qualifiedPassMeanings = {
 };
 const notEvidenceReasons = Object.keys(qualifiedPassMeanings);
 function notEvidence(reason) { return notEvidenceReasons.includes(reason); }
-setInterval(refreshTimes, 30000);
+setInterval(() => tickHold(Date.now()), 1000);
+armPageClock();
 function replace(region, nodes, fallback) {
  const active = region.contains(document.activeElement) ? document.activeElement : null;
  const key = active?.dataset.key;
@@ -235,6 +242,7 @@ window.addEventListener("popstate", () => route(true));
 window.addEventListener("resize", placeStepRelease);
 function updateReloadLinks() {
  document.querySelectorAll("#server .reload, #upgrade a").forEach(link => { link.href = location.pathname + location.search + location.hash; });
+ (screen?.reading || Promise.resolve()).then(() => armPageClock());
 }
 function waitRetry(milliseconds, signal) {
  return new Promise(resolve => {
@@ -483,7 +491,6 @@ function readStatus() {
 }
 // A bounded, single status read detects a silent server even during an idle event wait.
 setInterval(readStatus, 2000);
-setInterval(() => tickHold(Date.now()), 1000);
 document.addEventListener("visibilitychange", () => { if (document.hidden) connection.reading?.abort(); else readStatus(); });
 document.querySelectorAll("#server .reload, #upgrade a").forEach(link => link.addEventListener("click", event => { event.preventDefault(); location.reload(); }));
 if (stored("oberth.token")) readStatus();

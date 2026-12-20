@@ -81,7 +81,7 @@ function statusScreen(view) {
   if (signal.aborted) return;
   const agents = upstreams === "" ? 0 : presence.agents?.count;
   agentLink.textContent = agents == null ? "unknown" : countText(agents, "agent");
-  setPageExpiry(view, "agents", agents ? Math.min(...(presence.issues || []).map(issue => issueLeaseEnd(issue)).filter(Number.isFinite)) : undefined, readPresence);
+  setPageExpiry(view, "agents", presence.agents?.next_expiry_s > 0 ? performance.now() + presence.agents.next_expiry_s * 1000 : undefined, readPresence);
  };
  view.read = async () => {
   const none = scope() === "";

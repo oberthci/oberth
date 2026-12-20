@@ -37,7 +37,26 @@ type OnlineAgent struct {
 	Step       string       `json:"step,omitempty"`
 	// Connections the claims were taken through; never serialized. Helpers that
 	// share one bridge keep their own labels but share its connection (#2614).
-	SessionRefs []string `json:"-"`
+	SessionRefs       []string `json:"-"`
+	NextExpirySeconds float64  `json:"-"`
+}
+
+// ObserveExpiry retains the earliest future end among observations in the row.
+func (a *OnlineAgent) ObserveExpiry(seconds float64) {
+	a.NextExpirySeconds = earlierAgentExpiry(a.NextExpirySeconds, seconds)
+}
+
+func (a *OnlineAgent) ObserveClaimExpiry(lock IssueLock, now time.Time) {
+	if !lock.RunLive {
+		a.ObserveExpiry(lock.ExpiresAt.Sub(now).Seconds())
+	}
+}
+
+func earlierAgentExpiry(current, candidate float64) float64 {
+	if candidate > 0 && (current == 0 || candidate < current) {
+		return candidate
+	}
+	return current
 }
 
 // IssueAgents groups the same observed claims used by the in-progress view.
@@ -73,6 +92,7 @@ func IssueAgents(work map[int64]IssueLock, now time.Time) map[string]OnlineAgent
 			row.SessionRefs = append(row.SessionRefs, lock.SessionRef)
 		}
 		row.LastSeen = agentLastSeen(row.LastSeen, lock)
+		row.ObserveClaimExpiry(lock, now)
 		if run := lock.AgentRun; run != nil && run.NewerThan(newest[key]) {
 			newest[key] = run
 			row.RunID, row.RunState, row.Step = run.ID, run.State, run.Step
@@ -90,6 +110,7 @@ func OnlineAgents(agents map[string]OnlineAgent, includeRows bool) AgentsOnline 
 			out.Rows = append(out.Rows, row)
 		}
 		out.ByVendor[row.Vendor]++
+		out.NextExpirySeconds = earlierAgentExpiry(out.NextExpirySeconds, row.NextExpirySeconds)
 	}
 	sort.Slice(out.Rows, func(i, j int) bool {
 		a, b := out.Rows[i], out.Rows[j]

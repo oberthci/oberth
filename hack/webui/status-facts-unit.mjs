@@ -64,3 +64,36 @@ test('Status shows counted agents and repositories, configuration sources and th
  assert.equal(nodes.find(n=>n.attrs.class==='part-remedy').textContent,'Open the store log.');
  assert.equal(nodes.find(n=>n.tag==='details').textContent,'Store diagnostic');
 });
+test('Status rereads the agent count on the page expiry clock without an event',async()=>{
+ const {box,reads}=await context(),view={controller:new AbortController()};
+ let now=0;
+ box.performance={now:()=>now};
+ box.AbortSignal=AbortSignal;
+ box.document.hidden=false;
+ box.updateReloadLinks=()=>{};
+ box.trouble=error=>{throw error;};
+ const issues=await uiSource('issues.js');
+ vm.runInContext(issues.slice(issues.indexOf('function issueLeaseCountdown('),issues.indexOf('function holder(')),box);
+ const get=box.get, expires=40_250;
+ box.get=async path=>{
+  if(!path.startsWith('/api/issues'))return get(path);
+  reads.push(new URL(path,'http://example.test'));
+  return {issues:[{id:2}],agents:now<expires?{count:2,next_expiry_s:(expires-now)/1000}:{count:1}};
+ };
+ const count=()=>walk(box.main).find(node=>node.attrs['data-key']==='issues').textContent;
+ box.statusScreen(view);
+ await box.refresh(view);
+ assert.equal(count(),'2 agents');
+ assert.equal(view.expiries.get('agents')?.at,expires);
+ now=30_000;
+ await box.refreshExpired(view);
+ assert.equal(count(),'2 agents');
+ now=60_000;
+ await box.refreshExpired(view);
+ assert.equal(count(),'1 agent','a quiet page rereads when the off-page claim expires');
+ assert.equal(view.expiries.has('agents'),false);
+ now=90_000;
+ await box.refreshExpired(view);
+ assert.deepEqual(reads.filter(url=>url.pathname==='/api/issues').map(url=>url.searchParams.get('limit')),['1','1']);
+ assert.deepEqual(reads.filter(url=>url.pathname!=='/api/issues').map(url=>url.pathname),['/api/status','/api/repos','/api/runs']);
+});

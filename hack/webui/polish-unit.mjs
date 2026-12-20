@@ -16,7 +16,7 @@ for(const name of ['issues.js','milestones.js','status-glossary.js','issue-views
 vm.runInContext(await source('issue-data.js'),box);
 test('a compact age stays compact on the display clock',()=>{
  const at=new Date(Date.now()-7500000).toISOString(),node={dateTime:at,dataset:{compact:'true'}};
- box.document={querySelectorAll:selector=>selector==='time[datetime]'?[node]:[]};box.fitStepClocks=()=>{};box.refreshExpired=()=>{};
+ box.document={querySelectorAll:selector=>selector==='time[datetime]'?[node]:[]};box.fitStepClocks=()=>{};box.refreshExpired=()=>{};box.armPageClock=()=>{};
  vm.runInContext('refreshTimes()',box);
  assert.equal(node.textContent,'2h ago');
  delete node.dataset.compact;vm.runInContext('refreshTimes()',box);

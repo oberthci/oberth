@@ -34,9 +34,10 @@ func IssueActivityText(text string) string {
 // AgentsOnline summarizes the same scoped cohort used for agent rows.
 // Recent traffic is reported separately as activity.
 type AgentsOnline struct {
-	Rows     []OnlineAgent  `json:"rows,omitempty"`
-	Count    int            `json:"count"`
-	ByVendor map[string]int `json:"by_vendor"`
+	Rows              []OnlineAgent  `json:"rows,omitempty"`
+	Count             int            `json:"count"`
+	ByVendor          map[string]int `json:"by_vendor"`
+	NextExpirySeconds float64        `json:"next_expiry_s,omitempty"`
 }
 
 // IssueMilestoneSummary is authorized read-time progress for an issue detail.

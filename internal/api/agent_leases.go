@@ -281,6 +281,7 @@ func mergeLeaseRow(rows map[string]model.OnlineAgent, from, into string) {
 			if merged.LastSeen.After(row.LastSeen) {
 				row.LastSeen, row.LastAction = merged.LastSeen, merged.LastAction
 			}
+			row.ObserveExpiry(merged.NextExpirySeconds)
 			rows[key] = row
 			delete(rows, from)
 			return
@@ -314,6 +315,8 @@ func addBookedHelpers(rows map[string]model.OnlineAgent, sessions map[string]sta
 		if !ok {
 			row = bookedClaimAgent(root, v, label)
 		}
+		row.ObserveExpiry(v.ExpiresAt.Sub(q.Now).Seconds())
+		row.ObserveClaimExpiry(claim.Lock, q.Now)
 		row.Issues = append(row.Issues, claim.Issue)
 		rows[key] = row
 	}
@@ -338,6 +341,7 @@ func addClaimAgents(rows map[string]model.OnlineAgent, leases []stateport.AgentL
 			continue
 		}
 		row := rows[key]
+		row.ObserveClaimExpiry(claim.Lock, now)
 		row.Issues = append(slices.Clone(row.Issues), claim.Issue)
 		rows[key] = row
 	}
@@ -396,8 +400,10 @@ func bookedAgent(v stateport.AgentLeaseObservation, q apicontract.AgentRosterQue
 	if q.Issue != 0 && !slices.Contains(issues, q.Issue) {
 		return model.OnlineAgent{}, false
 	}
-	return model.OnlineAgent{State: "connected", Agent: v.Label.Agent, Host: v.Label.Host, Vendor: v.Vendor,
-		Issues: issues, StartedAt: v.Started, LastSeen: v.Action.At, LastAction: &v.Action}, true
+	row := model.OnlineAgent{State: "connected", Agent: v.Label.Agent, Host: v.Label.Host, Vendor: v.Vendor,
+		Issues: issues, StartedAt: v.Started, LastSeen: v.Action.At, LastAction: &v.Action}
+	row.ObserveExpiry(v.ExpiresAt.Sub(q.Now).Seconds())
+	return row, true
 }
 
 func bookingIssueScope(v stateport.AgentLeaseObservation) stateport.IssueScope {

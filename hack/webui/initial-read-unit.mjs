@@ -16,6 +16,7 @@ async function context() {
  vm.runInContext(await source('page-read.js'),box);
  vm.runInContext(app.slice(app.indexOf('function updateReloadLinks('),app.indexOf('function chooseStep(')),box);
  box.AbortSignal=AbortSignal;
+ box.screen=null;box.armPageClock=()=>{};
  box.notice=node('notice');box.button=(text,onclick)=>node('button',{onclick},text);box.copy.initialTimeout=['Page load timed out.'];
  vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);
  for(const name of ['list-filter.js','issue-data.js','issue-views.js','issues.js','run-views.js'])vm.runInContext(await source(name),box);

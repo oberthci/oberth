@@ -26,3 +26,20 @@ func TestOnlineAgentOrderingRetainsEveryTieBreak(t *testing.T) {
 		t.Fatalf("agent ordering changed: got %+v, want %+v", got.Rows, rows)
 	}
 }
+
+func TestOnlineAgentsIgnoreRunKeptClaimExpiry(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	claims := map[int64]IssueLock{
+		1: {Owner: "worker", RunLive: true, ExpiresAt: now.Add(time.Second)},
+		2: {Owner: "worker", ExpiresAt: now.Add(1500 * time.Millisecond)},
+		3: {Owner: "worker", ExpiresAt: now.Add(-time.Second)},
+	}
+	online := OnlineAgents(IssueAgents(claims, now), false)
+	if online.Count != 1 || online.NextExpirySeconds != 1.5 {
+		t.Fatalf("want one agent with a 1.5 second deadline: %+v", online)
+	}
+	online = OnlineAgents(IssueAgents(claims, now.Add(1500*time.Millisecond)), false)
+	if online.Count != 1 || online.NextExpirySeconds != 0 {
+		t.Fatalf("want one agent kept by its live run with no deadline: %+v", online)
+	}
+}
