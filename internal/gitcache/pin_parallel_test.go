@@ -89,7 +89,8 @@ func TestAnsweredHeadDecidesBesideConcurrentSilentPin(t *testing.T) {
 	other := f.CommitFile(t, "other history")
 	f.Git(t, f.Work, "push", "-q", f.Bare, "other")
 	x.start(t)
-	gitcache.SetHeadWait(x.c, 30*time.Second)
+	// The silent pin waits out the head wait and then still needs time to read its cache.
+	gitcache.SetHeadWait(x.c, 5*time.Second)
 	gitcache.SetRefreshWait(x.c, 30*time.Second)
 	f.Git(t, f.Bare, "update-ref", "refs/heads/main", other)
 	x.forge.arm(t, "wire")
