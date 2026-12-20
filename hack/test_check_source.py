@@ -45,6 +45,7 @@ class ReadOnlySourceTests(unittest.TestCase):
                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                         self.assertEqual(0, result.returncode, result.stdout)
                         summary = next(line for line in result.stdout.splitlines() if line.startswith("Ran "))
+                        self.assertGreater(int(summary.split()[1]), 0, result.stdout)
                         print(f"read-only {suite}: {summary}", flush=True)
             finally:
                 for path in directories:

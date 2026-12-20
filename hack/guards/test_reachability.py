@@ -57,6 +57,12 @@ class ReachabilityGuards(RepositoryFixture):
         self.assertTrue(reach[0].startswith("internal/orphan:1: [REACH]"), reach)
         self.assertEqual(["TestOnly"], [r.rsplit("Detail: ", 1)[-1] for r in rows if "[DEADCODE]" in r])
         self.assertFalse(any("[GO]" in row for row in rows), rows)
+        self.assertEqual(rows, GUARDS.reachability(self.module, report))
+
+        self.git("rm", "-f", "internal/orphan/value.go", "internal/orphan/other.go")
+        report, rows = self.analyze()
+        self.assertEqual(["TestOnly"], [r.rsplit("Detail: ", 1)[-1] for r in rows if "[DEADCODE]" in r])
+        self.assertEqual(rows, GUARDS.reachability(self.module, report))
 
     def test_removing_release_reports_its_private_package_and_command(self):
         self.fixture()
@@ -100,8 +106,10 @@ class ReachabilityGuards(RepositoryFixture):
         self.fixture()
         self.git("rm", "-f", "cmd/oberth/main.go")
         self.policy["product_command"] = "cmd/release"
-        _, rows = self.analyze()
+        report, rows = self.analyze()
         self.assertFalse(any(GUARDS.RULE.search(r) or "reachability: skipped" in r for r in rows), rows)
+        with patch.object(GUARDS, "deadcode", side_effect=AssertionError("clean graph must use one load")):
+            self.assertEqual(rows, GUARDS.reachability(self.module, report))
 
     def test_module_root_library_uses_its_canonical_import_path(self):
         self.fixture()

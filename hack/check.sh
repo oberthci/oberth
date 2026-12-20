@@ -39,7 +39,11 @@ python_tests() {
 }
 plan_tests() {
     local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0
-    check_one plans run python3 -I -m unittest discover -s hack/plans -p 'test_*.py'
+    # The CI runner tests already run the complete plans suite from a
+    # read-only source tree. Standalone checks also exercise the live tree.
+    if [[ ${1:-} != ci ]]; then
+        check_one plans run python3 -I -m unittest discover -s hack/plans -p 'test_*.py'
+    fi
     check_one runner-tests run python3 -I -m unittest discover -s hack -p 'test_check*.py'
     checks_finish
 }
@@ -218,7 +222,7 @@ case ${1:-check} in
         lane go build_cli
         case ${2:-} in plans|python) unset CI_PREPARED CI_PRODUCT CI_INPUT_ROOT CI_NATIVE_INVENTORY CI_EXECUTOR ;; esac
         case ${2:?CI shard name required} in
-            plans) lane plans plan_tests ;;
+            plans) lane plans plan_tests ci ;;
             python) lane python python_tests ci ;;
             vet) lane vet vet ;;
             ordering) lane ordering run python3 -I hack/check_go.py --ci-shard ordering ;;
