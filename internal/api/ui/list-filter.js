@@ -141,18 +141,19 @@ async function readRunsList(query, cursor, upstreams, signal) {
  const [page, all, today] = await Promise.all([
   readList("/api/runs", rowArgs, signal),
   readList("/api/runs/counts", {...base, by_repo: true}, signal),
-  text ? null : readTodayRuns(signal, {...base, by_repo: true}, midnight)
+  readTodayRuns(signal, {...base, by_repo: true}, midnight)
  ]);
- const held = runCountMap(all.views?.held), grouped = runCountMap(all.repositories);
- const failed = runCountMap(today?.repositories ?? all.views?.failed), passed = runCountMap(today?.repositories ?? all.views?.passed);
+ const held = runCountMap(all.views?.held), recent = runCountMap(today.repositories), grouped = runCountMap(all.repositories);
  const selected = name => !repos.length || repos.some(repo => repo === name || (!repo.includes("/") && repo === shortIssueRepo(name)));
  for (const [name, counts] of grouped) {
-  const holding = held.get(name);
+  const holding = held.get(name), current = recent.get(name);
   const stats = {all: sumRunCounts(counts), running: Math.max(0, activeRunCount(counts) - activeRunCount(holding)),
-   held: sumRunCounts(holding), "failed-today": failed.get(name)?.failed || 0, "passed-today": passed.get(name)?.passed || 0};
+   held: sumRunCounts(holding), "failed-today": current?.failed || 0, "passed-today": current?.passed || 0};
   repositories[name] = stats[query.view];
   if (selected(name)) for (const key of Object.keys(views)) views[key] += stats[key];
  }
+ // The counts route has no ref filter: with a branch only the open tab has a true number.
+ if (branch) for (const counts of [views, repositories]) for (const key of Object.keys(counts)) counts[key] = null;
  if (page.total != null) views[query.view] = page.total;
  return {...page, next_before: page.next_cursor, counts: {views, repositories}, suggestions: {repos: [...grouped.keys()]},
   runs: (page.runs || []).map(listRun)};

@@ -121,9 +121,21 @@ test('run reads apply the current status, literal ref pattern, repository select
  assert.equal(q.get('since'),box.localMidnight());
  assert.equal(new Date(q.get('since')).getHours(),0);
  const counts = requests.filter(url=>url.pathname==='/api/runs/counts');
- assert.equal(counts.length,1);
+ assert.equal(counts.length,2);
+ assert.equal(counts[1].searchParams.get('since'),box.localMidnight(),'today counts start at local midnight with a text filter too');
  assert.ok(counts.every(url=>url.searchParams.get('by_repo')==='true' && !url.searchParams.has('ref_glob')));
  assert.equal(counts[0].searchParams.get('query'),q.get('query'));
+});
+
+test('a branch filter leaves only the open tab with a number, because the counts route has no ref filter', async () => {
+ const counts = {repositories:[{repo:'origin/api',counts:{queued:0,running:2,failed:1,passed:4,cancelled:0}}]};
+ box.get = async path => path.startsWith('/api/runs/counts') ? counts : {runs:[],total:3};
+ const read = raw => box.readRunsList(parsed('runs',raw),{},null,new AbortController().signal);
+ const filtered = (await read('is:all branch:fix/')).counts, open = (await read('is:all')).counts;
+ assert.deepEqual({...filtered.views},{all:3,running:null,held:null,'failed-today':null,'passed-today':null});
+ assert.deepEqual({...filtered.repositories},{'origin/api':null});
+ assert.equal(open.views.running,2);
+ assert.equal(open.repositories['origin/api'],7);
 });
 
 test('repositories filter, order and count the full catalog, and the request never pages it', async () => {

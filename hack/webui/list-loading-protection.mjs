@@ -12,7 +12,7 @@ const change = text => `{
 }`;
 
 async function typingReadBudget(client, kind) {
- step('ten letters make at most two ' + kind + ' reads');
+ step('ten letters make one ' + kind + ' load');
  await client.loaded('/' + kind, '#q');
  await waitForWebPage(client, 'initial ' + kind + ' read', settled);
  const mark = client.requests.length;
@@ -21,7 +21,8 @@ async function typingReadBudget(client, kind) {
  await waitForWebPage(client, kind + ' typing settles', settled);
  const reads = client.requests.slice(mark).filter(request => request.path === '/api/' + kind || kind === 'runs' && request.path === '/api/runs/counts');
  const page = reads.find(request => request.path === '/api/' + kind);
- assert.ok(page && reads.length <= 2, kind + ' ten letters made ' + reads.length + ' reads');
+ // One load of Runs is the rows, all counts and the counts since midnight.
+ assert.ok(page && reads.length <= (kind === 'runs' ? 3 : 2), kind + ' ten letters made ' + reads.length + ' reads');
  assert.equal(new URL(page.url).searchParams.get('query'), text);
 }
 

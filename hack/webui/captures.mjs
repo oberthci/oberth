@@ -18,7 +18,7 @@ export async function captures(client) {
    for(const [path,selector] of [['/runs','.runs-table .row'],['/issues','.issues-table .row'],['/repos','.repos-table .row'],['/status','.cfgrow'],['/runs/22222222','.loghead'],['/issues/42','.issue-head']]){
     await client.loaded(path,selector);
     await client.evaluate(`theme("${mode}");document.fonts.ready`);
-    check(await client.evaluate('document.documentElement.scrollWidth===innerWidth'),'page overflow in '+path+' at '+width);
+    check(await client.evaluate('document.documentElement.scrollWidth<=innerWidth'),'page overflow in '+path+' at '+width);
     await renderedTextContrast(client, `${path} at ${width} in ${mode}`);
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
     const file=path.slice(1).replace('/','-')+'-'+width+'-'+mode+'.png';
