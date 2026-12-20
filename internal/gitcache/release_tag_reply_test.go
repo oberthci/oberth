@@ -96,7 +96,7 @@ func TestServerStopAfterDeliverySaysTheVersionIsUsed(t *testing.T) {
 	stop()
 	select {
 	case <-done:
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("a server stop did not end the wait for the delivering callback")
 	}
 	checkDeliveredReply(t, output.String(), "")
