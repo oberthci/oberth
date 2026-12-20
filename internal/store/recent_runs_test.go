@@ -60,14 +60,18 @@ summary=json_set(summary,'$.display_reason','saved reason') WHERE id=?`, body, r
 	}
 }
 
-func TestRecentRunsKeepsMalformedAdmissionRefusal(t *testing.T) {
+// A damaged admission that names no reason costs the strip nothing. One that
+// may name a reason is refused: its pass must not look ordinary.
+func TestRecentRunsRefusesDamagedAdmissionThatMayNameReason(t *testing.T) {
 	s := testStore(t)
 	r, _ := accepted(t, s, "broken-pass")
-	for _, body := range []string{"", "{", `{"workflow":{"steps":[}}}`, strings.Repeat("[", 1001) + strings.Repeat("]", 1001)} {
-		_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET status='passed',admission=? WHERE id=?`, body, r.ID)
+	for body, refused := range map[string]bool{"": false, "{": false, `{"plan":{"entries":[{"credential_reason":"first"`: true, `{"\u0063`: true} {
+		_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET status='passed',admission=?,
+summary=json_set(summary,'$.display_reason','saved reason') WHERE id=?`, body, r.ID)
 		requireOK(t, err)
-		if _, err := s.RecentRuns(t.Context(), []string{r.Repo}, 1); err == nil {
-			t.Fatal("malformed admission accepted")
+		got, err := s.RecentRuns(t.Context(), []string{r.Repo}, 1)
+		if refused != (err != nil) || !refused && got[r.Repo][0].DisplayReason != "saved reason" {
+			t.Fatalf("%q: %+v, %v", body, got, err)
 		}
 	}
 }

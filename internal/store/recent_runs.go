@@ -1,39 +1,58 @@
 package store
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
+	"modernc.org/sqlite"
 )
 
 // recentRunsQuery walks the run_history index once per named repository and
 // stops after its newest runs on any branch or tag, so the read costs the same
 // however long a history is. CROSS JOIN keeps this loop order after ANALYZE.
-const recentRunsQuery = `SELECT selection.key,runs.sequence,runs.id,runs.status,runs.ref,json_extract(runs.summary,'$.created_at'),runs.origin,` + recentRunDisplayReasonQuery + `
+const recentRunsQuery = `SELECT selection.key,runs.sequence,runs.id,runs.status,runs.ref,json_extract(runs.summary,'$.created_at'),runs.origin,` + recentRunReasonQuery + `
 FROM json_each(?) AS selection CROSS JOIN repositories ON repositories.canonical=selection.value
 CROSS JOIN runs ON runs.sequence IN(SELECT recent.sequence FROM runs AS recent
 WHERE recent.repo_id=repositories.id ORDER BY recent.sequence DESC LIMIT ?)`
 
-// A JSONB-looking BLOB may also be valid text, but SQLite reads it as binary
-// first. Flag 4 checks only its outer header, without parsing the contents.
-const recentRunDisplayReasonQuery = `coalesce(CASE WHEN runs.status='passed' THEN
-CASE WHEN json_valid(runs.admission,4) OR oberth_reason_free_json(CAST(runs.admission AS BLOB))=0
-THEN ` + admittedReasonQuery + ` END END,` + savedDisplayReasonQuery + `)`
+// Parsing the admissions is most of the cost of a strip, and few of them
+// withhold a credential. A pass whose stored admission cannot name the reason
+// keeps its saved reason unparsed, as run lists do for an unreadable admission.
+const recentRunReasonQuery = `CASE WHEN runs.status='passed' AND oberth_may_name_reason(CAST(runs.admission AS BLOB))
+THEN ` + runDisplayReasonQuery + ` ELSE coalesce(json_extract(runs.summary,'$.display_reason'),'') END`
+
+// JSON, JSON5 and SQLite's binary JSON all store a key byte for byte unless it
+// holds an escape, so only the name or a backslash may mean a reason.
+//
+//nolint:gochecknoinits // Register the deterministic read function before any database opens.
+func init() {
+	sqlite.MustRegisterFunction("oberth_may_name_reason", &sqlite.FunctionImpl{
+		NArgs:         1,
+		Deterministic: true,
+		VolatileArgs:  true, // Read SQLite's own buffer; only the answer leaves the call.
+		Scalar: func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+			body, _ := args[0].([]byte)
+			return bytes.Contains(body, []byte("credential_reason")) || bytes.IndexByte(body, '\\') >= 0, nil
+		},
+	})
+}
 
 // Derive pass qualification from the admitted plan, including finished runs
-// whose saved summary has no qualification. jsonb_each passes binary entries
-// to json_extract, so only the admission itself needs text conversion.
-const admittedReasonQuery = `(SELECT json_extract(value,'$.credential_reason') FROM jsonb_each(runs.admission,'$.plan.entries')
-WHERE coalesce(json_extract(value,'$.credential_reason'),'')<>'' LIMIT 1)`
-const savedDisplayReasonQuery = `json_extract(runs.summary,'$.display_reason'),''`
+// whose saved summary has no qualification. Only selected rows' plans are read;
+// the workflow and steps never leave storage for a summary or history strip.
+// jsonb_each hands out each entry in SQLite's binary form, so a row parses its
+// admission once and no entry again.
 const runDisplayReasonQuery = `coalesce(CASE WHEN runs.status='passed' THEN
-` + admittedReasonQuery + ` END,
-` + savedDisplayReasonQuery + `)`
+(SELECT json_extract(value,'$.credential_reason') FROM jsonb_each(runs.admission,'$.plan.entries')
+WHERE coalesce(json_extract(value,'$.credential_reason'),'')<>'' LIMIT 1) END,
+json_extract(runs.summary,'$.display_reason'),'')`
 
 const qualifiedRunSummary = `json_set(runs.summary,'$.display_reason',` + runDisplayReasonQuery + `)`
 
