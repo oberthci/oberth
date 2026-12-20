@@ -99,9 +99,7 @@ func reachable(program *ssa.Program, mains []*ssa.Package, scope []*packages.Pac
 
 func declarationsReached(program *ssa.Program, p *packages.Package, positions map[token.Position]bool) bool {
 	for _, file := range p.Syntax {
-		if ast.IsGenerated(file) {
-			continue
-		}
+		generated := ast.IsGenerated(file)
 		for _, node := range file.Decls {
 			decl, ok := node.(*ast.FuncDecl)
 			if !ok {
@@ -112,7 +110,15 @@ func declarationsReached(program *ssa.Program, p *packages.Package, positions ma
 				return false
 			}
 			ssaFunc := program.FuncValue(fn)
-			if ssaFunc == nil || (!positions[program.Fset.Position(ssaFunc.Pos())] && !markerMethod(fn, decl)) {
+			if ssaFunc == nil {
+				return false
+			}
+			position := program.Fset.Position(ssaFunc.Pos())
+			// The diagnostic analyzer checks generated status by the filename after //line adjustment.
+			if generated && position.Filename == p.Fset.File(file.Pos()).Name() {
+				continue
+			}
+			if !positions[position] && !markerMethod(fn, decl) {
 				return false
 			}
 		}
