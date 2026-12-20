@@ -7,7 +7,7 @@ async function burst(client){
  const result=await client.evaluate(`(async()=>{
   const original=fetch,view=screen,calls=[],reads=[],timers=[];
   let head=0,pending,active=0,maximum=0,rearmedDuringRead=false;
-  const reply=request=>{const after=request.after_id||0,next=Math.min(head,after+(request.limit||100));return new Response(JSON.stringify({events:Array.from({length:next-after},(_,i)=>({id:after+i+1})),next_after_id:next,has_more:next<head}));};
+  const reply=request=>{const after=request.after_id||0,next=Math.min(head,after+(request.limit||100));return new Response(JSON.stringify({events:Array.from({length:next-after},(_,i)=>({id:after+i+1,kind:'run.updated'})),next_after_id:next,has_more:next<head}));};
   window.fetch=(path,options)=>{
    const request=path==='/api/events/wait'?JSON.parse(options.body):null;
    calls.push({path,at:performance.now()});

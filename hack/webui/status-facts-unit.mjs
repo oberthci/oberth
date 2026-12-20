@@ -35,10 +35,10 @@ test('Runs today counts and links to the same local-midnight failed view', async
  box.statusScreen(view);await view.read();
  const run = walk(box.main).find(n=>n.attrs['data-key']==='runs');
  assert.equal(run.textContent,'3 failed');
- assert.equal(new URL(run.attrs.href,'http://example.test').searchParams.get('q'),'is:failed-today');
+ assert.equal(new URL(run.attrs.href,'http://example.test').searchParams.get('q'),'is:failed-today upstream:*');
  const request=reads.find(url=>url.pathname==='/api/runs/counts');
  assert.equal(request.searchParams.get('since'),box.localMidnight());
- assert.equal(request.searchParams.get('upstreams'),'mirror');
+ assert.equal(request.searchParams.has('upstreams'),false);
  assert.equal(walk(box.main).find(n=>n.children[0]?.textContent==='Runs today').children[1].textContent,'15, 3 failed');
 });
 test('Status shows counted agents and repositories, configuration sources and the whole service remedy',async()=>{

@@ -246,6 +246,9 @@ async function route(inPlace = false) {
   else if (parts[0] === "runs" && parts[1]) runScreen(view, parts[1]);
   else if (parts[0] === "issues" && parts[1]) issueScreen(view, parts[1]);
   else if (parts[0] === "status") statusScreen(view);
+  if (view.listInput && upstreamNames === null && upstreamSelection?.length > upstreamListLimit) {
+   await get("/api/repos?names_only=true", view.controller.signal);
+  }
   if (view.controller.signal.aborted) return;
   await refresh(view);
   if (view.controller.signal.aborted) return;
@@ -364,6 +367,7 @@ document.addEventListener("keydown", event => {
   else if (kind === "runs") navigate("/runs");
  }
  else if (["ArrowLeft", "ArrowRight"].includes(event.key)) {
+  if (event.target.closest(".scroll")) return;
   const link = main.querySelector(`.pages a[aria-keyshortcuts="${event.key}"], .list-pages button[aria-keyshortcuts="${event.key}"]:not([aria-disabled])`);
   if (link) { event.preventDefault(); link.click(); }
  }

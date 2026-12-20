@@ -2,6 +2,7 @@
 let upstreamSelection = null, upstreamNames = null, upstreamCounts = new Map();
 const upstreamToggle = document.querySelector("#upstream-toggle"), upstreamOptions = document.querySelector("#upstream-options");
 const upstreamOf = repo => repo.split("/")[0];
+const upstreamListLimit = 32;
 const visibleRepo = repo => upstreamSelection === null || upstreamSelection.includes(upstreamOf(repo));
 const visibleIssue = issue => issue.repo ? visibleRepo(issue.repo) : !issue.upstream || issue.upstream === "global" || upstreamSelection === null || upstreamSelection.includes(issue.upstream);
 function readUpstreamURL() {
@@ -15,6 +16,10 @@ function discoverUpstreams(page) {
  upstreamCounts = new Map(names.map(name => [name, (page.repositories || []).filter(repo => !repo.archived && upstreamOf(repo.repo) === name).length]));
  const unchanged = JSON.stringify(names) === JSON.stringify(upstreamNames);
  upstreamNames = names;
+ if (upstreamSelection !== null && allUpstreams(upstreamSelection)) {
+  upstreamSelection = null;
+  storeValue("oberth.upstreams", null);
+ }
  if (!unchanged) {
   const button = (text, selection) => h("button", {type: "button", class: "hbtn", "data-key": text, onclick: () => chooseUpstreams(selection)}, text);
   replace(upstreamOptions, [h("div", {class: "hrow"}, button("All", null), button("None", [])), ...names.map(name =>
@@ -41,7 +46,15 @@ function paintUpstreams() {
  });
  if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle, true);
 }
+const allUpstreams = selection => selection === null ||
+ (upstreamNames?.length > 0 && upstreamNames.every(name => selection.includes(name)));
 function chooseUpstreams(selection) {
+ if (allUpstreams(selection)) selection = null;
+ if (selection?.length > upstreamListLimit) {
+  paintUpstreams();
+  showError({reason: "Select up to 32 upstreams.", remedy: "Choose All to include every upstream."});
+  return;
+ }
  upstreamSelection = selection;
  storeValue("oberth.upstreams", selection === null ? null : JSON.stringify(selection));
  paintUpstreams();

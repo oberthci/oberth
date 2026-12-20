@@ -30,8 +30,8 @@ export const controls=[
   "only": "log-pane",
   "name": "resume-empty-refresh",
   "file": "app.js",
-  "from": "if (page.events.length || page.gap || view.runStatus === \"running\") {",
-  "to": "if (page.events.length || page.gap) {",
+  "from": "if (changed || view.runStatus === \"running\") {",
+  "to": "if (changed) {",
   "failure": "resumed step stays held after one normal refresh"
  },
  {

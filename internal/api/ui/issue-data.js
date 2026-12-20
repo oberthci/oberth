@@ -41,9 +41,9 @@ function listIssue(issue) {
  const started = Date.parse(worker?.acquired_at), expiry = Date.parse(worker?.expires_at);
  const left = worker?.ended_at || (expiry <= Date.now() ? worker.expires_at : issue.updated_at);
  const worked = (Date.parse(left) - started) / 1000;
- return {...issue, view, agent: worker?.agent || worker?.owner, host: worker?.host, closed_by: issue.closer,
-  lease_expires_at: issue.lock?.expires_at, lease_seconds: (Date.parse(issue.lock?.expires_at) - Date.parse(issue.lock?.acquired_at)) / 1000,
-  worked_seconds: view === "idle" && worked >= 0 ? worked : undefined, idle_since: view === "idle" && worker ? left : null};
+ return {...issue, view, agent: worker?.agent || worker?.owner, host: worker?.host, closedBy: issue.closer,
+  leaseExpiresAt: issue.lock?.expires_at, leaseSeconds: (Date.parse(issue.lock?.expires_at) - Date.parse(issue.lock?.acquired_at)) / 1000,
+  workedSeconds: view === "idle" && worked >= 0 ? worked : undefined, idleSince: view === "idle" && worker ? left : null};
 }
 function issuePrioritiesFor(query) {
  return query.fields.has("pri") ? new Set(query.values("pri").flatMap(value => value.split(","))) : new Set(priorityNames);
@@ -69,7 +69,7 @@ function issueBrowserPage(open, query, cursor, parents, panel) {
  const values = query.values, priorities = issuePrioritiesFor(query), selection = issueMilestoneIDs(query);
  const scoped = open.issues.filter(issue => {
   const identity = [issue.agent, issue.host].filter(Boolean).join("@").toLowerCase();
-  const repo = issue.repo?.toLowerCase();
+  const repo = issue.repo;
   return values("agent").every(agent => identity.includes(agent)) &&
    values("label").every(label => issue.labels?.some(value => value.toLowerCase().includes(label))) &&
    values("repo").every(name => repo && (name === repo || name === shortIssueRepo(repo)));
@@ -97,21 +97,21 @@ function issueBrowserPage(open, query, cursor, parents, panel) {
  return {issues: matches.slice(offset, next), offset, total: matches.length,
   next_before: next < matches.length ? next : null, next_after: offset ? String(offset - issueListPageSize) : null,
   listLimit: open.total > openIssueLimit ? {size: openIssueLimit, total: open.total} : null,
-  counts: {views, priorities: counts}, suggestions: open.suggestions, unassigned_count: milestoneCounts.get(0) || 0,
+  counts: {views, priorities: counts}, suggestions: open.suggestions, unassignedCount: milestoneCounts.get(0) || 0,
   ...milestoneListPage(panel, item => milestoneCounts.get(item.id) || 0)};
 }
 function milestoneListPage(panel, numberFor) {
  return {milestones: (panel.milestones || []).map(item => ({id: item.id, title: item.title, short_title: item.short_title,
   parent: item.milestones?.[0], done: item.counts?.closed || 0, total: (item.counts?.open || 0) + (item.counts?.closed || 0),
-  count: numberFor(item)})), milestones_offset: panel.offset, milestones_total: panel.total,
-  milestone_next_before: panel.before, milestone_next_after: panel.after};
+  count: numberFor(item)})), milestonesOffset: panel.offset, milestonesTotal: panel.total,
+  milestoneNextBefore: panel.before, milestoneNextAfter: panel.after};
 }
 async function loadOpenIssues(args, workspace, signal) {
- const first = await readList("issues", {...args, ...workspace, view: "all", limit: issueListPageSize}, signal);
+ const first = await readList("/api/issues", {...args, ...workspace, view: "all", limit: issueListPageSize}, signal);
  const issues = new Map((first.issues || []).map(issue => [issue.id, listIssue(issue)]));
  for (let cursor = first.next_before, pages = 1; cursor && pages < openIssueLimit / issueListPageSize; pages++) {
   signal.throwIfAborted();
-  const more = await readList("issues", {...args, view: "all", limit: issueListPageSize, before: cursor}, signal);
+  const more = await readList("/api/issues", {...args, view: "all", limit: issueListPageSize, before: cursor}, signal);
   for (const issue of more.issues || []) issues.set(issue.id, listIssue(issue));
   cursor = more.next_before;
  }
@@ -122,7 +122,7 @@ async function readClosedIssues(args, workspace, query, cursor, signal) {
  const priorities = issuePrioritiesFor(query), priority = priorityNames.filter(value => priorities.has(value)).join(",");
  const ignored = [query.values("agent").length ? "agent:" : null, query.values("label").length > 1 ? "extra label:" : null,
   query.values("repo").length > 1 ? "extra repo:" : null].filter(Boolean);
- const result = await readList("issues", {...args, ...workspace, view: "closed", state: "closed", limit: issueListPageSize,
+ const result = await readList("/api/issues", {...args, ...workspace, view: "closed", state: "closed", limit: issueListPageSize,
   before: cursor.before, after: cursor.after, priority: priority || null, milestones: issueMilestoneIDs(query),
   label: query.values("label").at(-1), repo: query.values("repo").at(-1)}, signal);
  return {issues: priority ? (result.issues || []).map(listIssue) : [], offset: result.offset,
@@ -152,7 +152,7 @@ function issueListReader() {
   const readOpen = open;
   if (first) panel = entry(panelKey, open.result.then(page => page.workspace || {}));
   else if (panel?.key !== panelKey || !cached(panel)) {
-   panel = entry(panelKey, readList("issues", {...args, ...workspace, view: "all", limit: 1}, signal).then(page => page.workspace || {}));
+   panel = entry(panelKey, readList("/api/issues", {...args, ...workspace, view: "all", limit: 1}, signal).then(page => page.workspace || {}));
   }
   const readPanel = panel;
   try {
@@ -164,7 +164,7 @@ function issueListReader() {
     const unknown = new Set(snapshot.issues.flatMap(issue => issue.milestones || []).filter(id => !hierarchy.has(id) && !missing.has(id)));
     if (unknown.size) {
      for (let before; unknown.size; ) {
-      const directory = await readList("issues", {upstreams, view: "all", state: "all", kind: "milestone", limit: 50, before}, signal);
+      const directory = await readList("/api/issues", {upstreams, view: "all", state: "all", kind: "milestone", limit: 50, before}, signal);
       signal.throwIfAborted();
       for (const item of directory.issues || []) { hierarchy.set(item.id, item.milestones?.[0]); unknown.delete(item.id); }
       before = directory.next_before;
@@ -176,7 +176,7 @@ function issueListReader() {
    if (!closedPage) return page;
    return {...page, ...closedPage, listLimit: null,
     counts: {views: {...page.counts.views, closed: closedPage.total}, priorities: closedPage.counts},
-    unassigned_count: closedPage.panel.unassigned?.closed || 0,
+    unassignedCount: closedPage.panel.unassigned?.closed || 0,
     ...milestoneListPage(closedPage.panel, item => item.counts?.closed || 0)};
   } catch (error) {
    if (open === readOpen) open = null;

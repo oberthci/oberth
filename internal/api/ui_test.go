@@ -168,12 +168,7 @@ func jsonFields(typ reflect.Type, fields map[string]bool) {
 }
 func TestUIFieldsAreContractFields(t *testing.T) {
 	_, js, _ := uiSources(t)
-	// The web and server lanes add the DESIGNWEB WIRE fields on separate branches.
-	fields := map[string]bool{
-		"oldest_at": true, "by_vendor": true, "closed_by": true, "lease_expires_at": true, "lease_seconds": true,
-		"worked_seconds": true, "idle_since": true, "milestones_offset": true, "milestones_total": true,
-		"milestone_next_before": true, "milestone_next_after": true, "unassigned_count": true,
-	}
+	fields := map[string]bool{}
 	for _, value := range []any{apicontract.IssueListArgs{}, apicontract.RunHoldStats{}, stepmodel.RunSummary{}, apicontract.RunPage{}, apicontract.RepoPage{}, apicontract.LogResult{}, logcontract.Meta{}, apicontract.IssuePage{}, model.Issue{}, apicontract.SystemStatus{}, apicontract.RunCounts{}, apicontract.HoldPage{}, apicontract.EventResult{}, apicontract.Receipt{}, apicontract.RunLogsArgs{}, apicontract.EventsWaitArgs{}} {
 		jsonFields(reflect.TypeOf(value), fields)
 	}

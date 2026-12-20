@@ -3,7 +3,7 @@ const listQueries = {
  issues: {label: "Filter issues", start: "is:open pri:high,medium", keys: ["pri", "milestone", "label", "agent", "repo", "milestones"], views: [
   ["open", "Open", "Every open issue"], ["in-progress", "In progress", "An agent holds the lease right now"],
   ["idle", "Idle", "Started, then left. Finish these first", "run"], ["backlog", "Backlog", "Below low. Not doing unless asked"], ["closed", "Closed", "Finished"]]},
- runs: {label: "Filter runs", start: "is:all", keys: ["repo", "branch", "agent"], views: [
+ runs: {label: "Filter runs", start: "is:all", keys: ["repo", "branch"], views: [
   ["all", "All runs", "Every run"], ["running", "Running", "On a node right now"], ["held", "Held for a fix", "Paused, waiting for an agent patch"],
   ["failed-today", "Failed today", "Failed since midnight", "fail"], ["passed-today", "Passed today", "Passed since midnight"]]},
  repos: {label: "Filter repositories", start: "is:all", keys: ["archived"], views: [
@@ -14,7 +14,10 @@ const queryAliases = {ms: "milestone", priority: "pri"};
 const issueAliases = {progress: "in-progress", inprogress: "in-progress", working: "in-progress", wip: "in-progress"};
 const runAliases = {failed: "failed-today", passed: "passed-today"};
 function queryWords(query) {
- return query.match(/(?:[^\s"]|"(?:[^"\\]|\\.)*")+/g) || [];
+ return query.match(/(?:[^\s"]|"(?:[^"\\]|\\[\s\S])*(?:"|\\?$))+/g) || [];
+}
+function openQuote(token) {
+ return (token.match(/\\[\s\S]|"/g) || []).filter(symbol => symbol === '"').length % 2 === 1;
 }
 function queryToken(token) {
  const match = /^([a-z]+):(.+)$/i.exec(token);
@@ -31,14 +34,16 @@ function readListQuery(kind, query) {
  const aliases = kind === "issues" ? issueAliases : kind === "runs" ? runAliases : {};
  let view = spec.views[0][0];
  for (const token of queryWords(query)) {
+  if (openQuote(token)) continue;
   const [key, value] = queryToken(token);
   if (key === "is") {
    const lower = value.toLowerCase(), candidate = Object.hasOwn(aliases, lower) ? aliases[lower] : lower;
    if (spec.views.some(([name]) => name === candidate)) view = candidate;
   } else if (key === "upstream" || spec.keys.includes(key)) {
    if (!fields.has(key)) fields.set(key, []);
-   fields.get(key).push(key === "milestone" ? value.replace(/^#/, "").toLowerCase() : key === "branch" ? value : value.toLowerCase());
-  } else text.push(token);
+   fields.get(key).push(key === "milestone" ? value.replace(/^#/, "").toLowerCase() :
+    key === "branch" || key === "repo" ? value : value.toLowerCase());
+  } else text.push(kind === "runs" && key === "agent" ? value : token);
  }
  return {view, fields, text, values: key => fields.get(key) || []};
 }
@@ -47,11 +52,12 @@ function qualifier(key, value) {
 }
 function changeQualifier(query, key, values, append = false) {
  const tokens = queryWords(query).filter(token => append || queryToken(token)[0] !== key);
+ const draft = tokens.length && openQuote(tokens.at(-1)) ? tokens.pop() : null;
  const added = values.map(value => qualifier(key, value));
  if (key === "is") tokens.unshift(...added);
  else if (key === "pri") tokens.splice(tokens.findIndex(token => queryToken(token)[0] === "is") + 1, 0, ...added);
  else tokens.push(...added);
- return tokens.length ? tokens.join(" ") + " " : "";
+ return (tokens.length ? tokens.join(" ") + " " : "") + (draft || "");
 }
 function addressQuery(kind, url = new URL(location.href)) { return url.searchParams.get("q") ?? listQueries[kind].start + " "; }
 function resetQuery(kind, query) {
@@ -61,7 +67,7 @@ function resetQuery(kind, query) {
 function listURL(kind, ...tokens) {
  return "/" + kind + (tokens.length ? "?" + new URLSearchParams({q: tokens.join(" ")}) : "");
 }
-const issueRunURL = (repo, ref) => listURL("runs", ...(repo ? [qualifier("repo", repo)] : []), ...(ref ? [qualifier("branch", refName(ref))] : []));
+const issueRunURL = (repo, ref) => listURL("runs", ...(repo ? [qualifier("repo", repo)] : []), ...(ref ? [qualifier("branch", ref)] : []));
 const issueMilestoneURL = id => listURL("issues", qualifier("milestone", "#" + id));
 function localMidnight(now = new Date(Date.now())) {
  now.setHours(0, 0, 0, 0);
@@ -72,16 +78,20 @@ function localMidnight(now = new Date(Date.now())) {
 // has to choose API field names, assign legacy states or combine count reads.
 function listScope(query, selected) {
  const narrowed = query.values("upstream").filter(value => value !== "*");
+ if (!narrowed.length && query.values("upstream").includes("*")) return null;
  return selected === null ? (narrowed.length ? [...new Set(narrowed)].join(",") : null) :
   selected.filter(name => !narrowed.length || narrowed.includes(name)).join(",");
 }
 function readList(path, fields, signal) {
+ if (fields.upstreams && fields.upstreams.split(",").length > upstreamListLimit) {
+  throw Object.assign(new Error(), {reason: "Select up to 32 upstreams.", remedy: "Choose All to include every upstream."});
+ }
  const args = new URLSearchParams();
  for (const [key, value] of Object.entries(fields)) {
   if (Array.isArray(value)) value.forEach(item => args.append(key, item));
   else if (value != null) args.set(key, value);
  }
- return get("/api/" + path + "?" + args, signal);
+ return get(path + "?" + args, signal);
 }
 function branchPattern(branch) {
  if (!branch) return null;
@@ -90,16 +100,17 @@ function branchPattern(branch) {
  const tag = branch.startsWith("tag ");
  const value = tag ? branch.slice(4) : branch;
  const escaped = value.replace(/[\[*?]/g, character => "[" + character + "]");
+ if (branch.startsWith("refs/")) return escaped;
  return (tag ? "refs/tags/*" : "*") + escaped + "*";
 }
 const runListStatuses = ["queued", "running", "failed", "passed", "cancelled"];
 const sumRunCounts = counts => runListStatuses.reduce((total, key) => total + (counts?.[key] || 0), 0);
 const activeRunCount = counts => (counts?.queued || 0) + (counts?.running || 0);
 function readTodayRuns(signal, args = {}, since = localMidnight()) {
- return readList("runs/counts", {...args, since}, signal);
+ return readList("/api/runs/counts", {...args, since}, signal);
 }
 async function readRunsList(query, cursor, upstreams, signal) {
- const text = [...query.text, ...query.values("agent")].join(" ");
+ const text = query.text.join(" ");
  const base = {upstreams, query: text || null};
  const repos = [...new Set(query.values("repo"))];
  const branch = branchPattern(query.values("branch").at(-1));
@@ -108,8 +119,8 @@ async function readRunsList(query, cursor, upstreams, signal) {
  const rowArgs = {...base, repos, ref_glob: branch, status, since: dateView ? midnight : null,
   limit: 50, view: dateView ? "all" : query.view, before: cursor.before, after: cursor.after};
  const [page, all, today] = await Promise.all([
-  readList("runs", rowArgs, signal),
-  readList("runs/counts", {...base, by_repo: true}, signal),
+  readList("/api/runs", rowArgs, signal),
+  readList("/api/runs/counts", {...base, by_repo: true}, signal),
   readTodayRuns(signal, {...base, by_repo: true}, midnight)
  ]);
  const held = runCountMap(all.views?.held), recent = runCountMap(today.repositories), grouped = runCountMap(all.repositories);
@@ -125,12 +136,19 @@ async function readRunsList(query, cursor, upstreams, signal) {
  }
  if (page.total != null) views[query.view] = page.total;
  return {...page, next_before: page.next_cursor, counts: {views, repositories}, suggestions: {repos: [...grouped.keys()]},
-  runs: (page.runs || []).map(run => ({...run, patched: run.status === "passed" && run.display_reason === "resumed; not evidence"}))};
+  runs: (page.runs || []).map(listRun)};
+}
+function listRun(run) {
+ const patched = run.status === "passed" && run.assist_detail === "patched and resumed, passed";
+ const resumed = run.status === "passed" && (patched || run.display_reason === "resumed; not evidence");
+ return {...run, patched, resumed};
 }
 const runCountMap = groups => new Map((groups || []).map(group => [group.repo, group.counts]));
 function listReader(kind) {
  if (kind === "issues") return issueListReader();
  if (kind === "runs") return {read: (query, cursor, selected, signal) => readRunsList(query, cursor, listScope(query, selected), signal)};
- return {read: (query, _cursor, _selected, signal) => readList("repos", {recent_runs: true,
-  archived: query.values("archived").includes("yes") ? "include" : null}, signal)};
+ return {read: async (query, _cursor, _selected, signal) => {
+  const page = await readList("/api/repos", {recent_runs: true, archived: query.values("archived").includes("yes") ? "include" : null}, signal);
+  return {...page, repositories: page.repositories.map(repo => repo.latest_run ? {...repo, latest_run: listRun(repo.latest_run)} : repo)};
+ }};
 }

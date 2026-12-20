@@ -38,7 +38,8 @@ function listPager(page, length, turn, label, prefix = "") {
   link("Newer", "after", page.next_after, "ArrowLeft"), link("Older", "before", page.next_before, "ArrowRight"));
 }
 function railButton(state, key, value, token, title, apply, ...cells) {
- const on = state.query.values(key).includes(value.toLowerCase());
+ const selected = state.query.values(key);
+ const on = selected.includes(value) || key === "repo" && selected.includes(state.repoLabels.get(value));
  return h("button", {type: "button", class: "msr" + (on ? " on" : ""), "data-key": value, title, "aria-pressed": String(on),
   onclick: () => apply(key, on ? [] : [token])}, cells);
 }
@@ -82,7 +83,7 @@ function listScreen(view, kind) {
    h("div", {class: "tab-extra"}, priority?.node || (archive && h("label", {class: "combo chk"}, archive, "Show archived")))), search), table, rail);
  if (rail) rail.hidden = true;
  main.append(workspace);
- let page, timer, suggestionsKey;
+ let page, timer, suggestionsKey, generation = 0;
  function parsed() { return readListQuery(kind, input.value); }
  function paintControls() {
   const query = parsed();
@@ -160,21 +161,22 @@ function listScreen(view, kind) {
   return true;
  };
  view.requery = () => { input.value = addressQuery(kind); return updateRead(); };
- view.invalidateList = () => reader.invalidate?.();
+ function invalidate(events) { generation++; reader.invalidate?.(events); }
+ view.invalidateList = invalidate;
  view.listEvents = (events, gap) => {
   const relevant = events.filter(event => event.kind?.startsWith("run.") ||
    (kind === "issues" && event.kind?.startsWith("issue.")) ||
    (kind !== "runs" && /^(release|promotion|publication)\./.test(event.kind)));
   if (!gap && !relevant.length) return false;
-  reader.invalidate?.(gap ? undefined : relevant);
+  if (reader.invalidate) invalidate(gap ? undefined : relevant);
   return true;
  };
  view.read = async () => {
   const request = view.readController?.signal || signal;
-  const state = {raw: input.value, query: parsed()};
+  const state = {raw: input.value, query: parsed()}, started = generation;
   state.page = await reader.read(state.query, history.state?.listPage || {}, upstreamSelection, request);
+  if (request.aborted || signal.aborted || started !== generation) return;
   if (kind === "repos") state.page = repositoryView(state.page, state.query);
-  if (request.aborted || signal.aborted) return;
   page = state.page;
   const items = page[kind === "repos" ? "repositories" : kind] || [];
   state.repoLabels = repositoryLabels([...new Set([...Object.keys(page.counts?.repositories || {}), ...items.map(item => item.repo).filter(Boolean)])]);
@@ -244,11 +246,18 @@ function priorityBox(filter, signal) {
  }};
 }
 function repoAttention(repo) { return repo.display_reason || ""; }
+function repoReason(repo) {
+ const reason = repoAttention(repo);
+ const remedy = repo.ssh_identity?.display_reason === reason ? repo.ssh_identity.remedy : null;
+ const detail = [reason, remedy].filter(Boolean).join(" · ");
+ return h("span", {class: "ell reason", title: detail || null, role: remedy ? "group" : null, "aria-label": remedy ? detail : null}, reason);
+}
 function repositoryView(page, query) {
- const words = query.text.map(word => word.toLowerCase()), upstreams = query.values("upstream").filter(name => name !== "*");
+ const words = query.text.map(word => word.toLowerCase()), scope = listScope(query, upstreamSelection);
+ const upstreams = scope?.split(",") || null;
  const scoped = page.repositories.filter(item => {
   const text = [item.repo, repoAttention(item)].join(" ").toLowerCase();
-  return visibleRepo(item.repo) && (!upstreams.length || upstreams.includes(upstreamOf(item.repo))) && words.every(word => text.includes(word));
+  return (upstreams === null || upstreams.includes(upstreamOf(item.repo))) && words.every(word => text.includes(word));
  });
  const order = (a, b) => Number(Boolean(repoAttention(b))) - Number(Boolean(repoAttention(a))) ||
   shortIssueRepo(a.repo).localeCompare(shortIssueRepo(b.repo)) || a.repo.localeCompare(b.repo);
@@ -264,7 +273,7 @@ function repoColumns(state) {
   ["Latest on main", "164px", item => item.latest_run ? runListBadge(item.latest_run) : h("span", {class: "sec"}, "no default branch run")],
   ["When", "64px", item => time(item.latest_run?.created_at, {class: "sec num", "data-compact": "true"}) || "—", "r"],
   ["Last runs", "214px", item => recentRuns(item.recent_runs || []), "r"],
-  ["Reason", "minmax(0,1fr)", item => cellText(repoAttention(item), "reason")]
+  ["Reason", "minmax(0,1fr)", repoReason]
  ];
 }
 function recentRuns(runs) {

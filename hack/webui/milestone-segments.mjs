@@ -3,7 +3,7 @@ import {designWebData,designWebFixture} from './design-web.mjs';
 
 export async function milestoneSegments(client) {
  const fixture=designWebData();
- Object.assign(fixture.lists.issues.milestones[0],{done:91,total:108});
+ fixture.lists.issues.milestones[0].counts={closed:91,open:17};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:'('+designWebFixture+')('+JSON.stringify(fixture)+')'});
  try {
   await client.loaded('/issues','.issues-rail .pbar');

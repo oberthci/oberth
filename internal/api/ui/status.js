@@ -24,7 +24,7 @@ window.OberthStatus = {settings(_h, status) {
  return settingsCard(table);
 }};
 async function runsToday(signal) {
- const counts = await readTodayRuns(signal, {upstreams: upstreamSelection?.join(",")});
+ const counts = await readTodayRuns(signal);
  return {total: counts.total ?? sumRunCounts(counts), failed: counts.failed};
 }
 function statusScreen(view) {
@@ -54,9 +54,9 @@ function statusScreen(view) {
   if (signal.aborted) return;
   const online = presence.agents?.count, services = status.parts || [], bad = services.filter(part => !part.ready);
   const items = [["Version", status.version],
-   ["Repositories", [h("a", {class: "acc", href: listURL("repos", "is:all"), "data-key": "repos"}, fmt(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],
-   ["Runs today", [fmt(counts.total), ", ", h("a", {class: "acc", href: listURL("runs", "is:failed-today"), "data-key": "runs"}, fmt(counts.failed) + " failed")]],
-   ["Agents", h("a", {class: "acc", href: listURL("issues", "is:open", "pri:high,medium"), "data-key": "issues"},
+   ["Repositories", [h("a", {class: "acc", href: listURL("repos", "is:all", "upstream:*"), "data-key": "repos"}, fmt(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],
+   ["Runs today", [fmt(counts.total), ", ", h("a", {class: "acc", href: listURL("runs", "is:failed-today", "upstream:*"), "data-key": "runs"}, fmt(counts.failed) + " failed")]],
+   ["Agents", h("a", {class: "acc", href: listURL("issues", "is:open", "pri:high,medium", "upstream:*"), "data-key": "issues"},
     online == null ? "unknown" : countText(online, "agent") + " online")]];
   replace(general, [...items.map(([name, value]) => h("div", {class: "kv page-fact"}, h("span", {class: "muted"}, name), h("span", {class: "fact-value"}, value))),
    detail(status.detail, general.querySelector("details")?.open)]);

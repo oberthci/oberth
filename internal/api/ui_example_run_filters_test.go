@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"slices"
 	"strings"
@@ -18,7 +19,7 @@ func exampleRunMatches(run apicontract.RunRecord, q apicontract.RunListArgs) boo
 	if run.CommitSHA != nil {
 		commit = *run.CommitSHA
 	}
-	if !exampleRunScope(run, q) || !strings.Contains(strings.ToLower(run.ID+" "+commit+" "+run.Repo+" "+run.Ref), strings.ToLower(q.Query)) {
+	if !exampleRunScope(run, q) || q.RefGlob != "" && !stateport.MatchRefGlob(q.RefGlob, run.Ref) || !strings.Contains(strings.ToLower(run.ID+" "+commit+" "+run.Repo+" "+run.Ref), strings.ToLower(q.Query)) {
 		return false
 	}
 	if q.View == "running" && (!slices.Contains([]stepmodel.RunStatus{stepmodel.RunQueued, stepmodel.RunRunning}, run.Status) || exampleRunHeld(run)) {
