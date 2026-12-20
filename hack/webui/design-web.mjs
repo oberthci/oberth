@@ -32,7 +32,10 @@ export function designWebFixture(data, countIssues, issuePage, paginate) {
   if (pathname === '/api/runs/counts') {
    if (q.has('by_repo')) throw Error('Run view counts come from the list');
    window.designReads.push(['counts', [...q]]);
-   return Promise.resolve(reply({total:q.get('upstreams') === '' ? 0 : data.today}));
+   const selected = q.get('upstreams')?.split(',');
+   const runs = data.lists.runs.runs.filter(run=>Date.parse(run.created_at)>=Date.parse(q.get('since')) &&
+    (!selected||selected.includes(run.repo.split('/')[0])));
+   return Promise.resolve(reply({total:runs.length,failed:runs.filter(run=>run.status==='failed').length}));
   }
   const kind = pathname.slice(5);
   if (!Object.hasOwn(data.lists, kind)) return fetchNative(path, options);
@@ -100,7 +103,7 @@ export function designWebData() {
   {repo:'mirror/team/docs', default_branch:'refs/heads/main', recent_runs:[], latest_run:runs[0]},
   {repo:'mirror/team/old', default_branch:'refs/heads/main', archived:true, recent_runs:[], latest_run:runs[0]}
  ];
- return {online:0, today:15,
+ return {online:0,
   status:{version:'v0.30.0', ready:true, settings:[{name:'parallel runs', value:'8', source:'chosen'}], parts:[{name:'store', ready:true}]},
   catalog:{repositories, upstreams:[{name:'origin'}, {name:'mirror'}]},
   lists:{issues:{issues:[...issues,...closedIssues],milestones},runs:{runs},repos:{repositories}}};
@@ -271,9 +274,9 @@ async function emptyUpstream(client) {
    assert.equal(await read(`document.querySelector('.server-facts [data-key="issues"]').textContent`),'0 agents online');
   } else assert.equal(await read('document.querySelectorAll(".list-table a.row").length'),0,kind+' None must hide all rows');
   if (kind!=='repos') {
-   const used = await read(`designReads.filter(([key])=>${JSON.stringify(kind==='status'?['runs','issues','counts']:[kind])}.includes(key))
+   const used = await read(`designReads.filter(([key])=>${JSON.stringify(kind==='status'?['issues','counts']:[kind])}.includes(key))
     .map(([,args])=>args.find(([key])=>key==="upstreams")?.[1])`);
-   assert.deepEqual(used,kind==='status'?['','','']:[''],kind+' None must send an empty upstream selector');
+   assert.deepEqual(used,kind==='status'?['','']:[''],kind+' None must send an empty upstream selector');
   }
  }
  await read('localStorage.removeItem("oberth.upstreams")');

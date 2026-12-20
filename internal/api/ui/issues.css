@@ -122,7 +122,7 @@
 .page-turn { height: 26px; padding: 0 6px; font-size: 11px; }
 .page-turn[aria-disabled=true] { color: var(--muted); cursor: default; }
 .msr { display: grid; column-gap: 8px; align-items: center; width: 100%; height: 37px; padding: 0 12px; border: 0; border-bottom: 1px solid var(--inner-line); border-radius: 0; background: transparent; text-align: left; font: 12px/1.65 var(--mono); color: var(--fg); box-shadow: none; }
-.issues-rail .msr { grid-template-columns: minmax(0,1fr) 34px 46px 28px; }
+.issues-rail .msr { grid-template-columns: minmax(0,1fr) 34px 46px 6ch; }
 .runs-rail .msr { grid-template-columns: minmax(0,1fr) 64px; }
 .msr:focus-visible { outline-offset: -2px; }
 .msr.on { background: var(--selected); box-shadow: inset 3px 0 var(--accent); }

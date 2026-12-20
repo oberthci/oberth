@@ -170,6 +170,7 @@ function listScreen(view, kind) {
   updateRead();
  }
  input.value = addressQuery(kind);
+ if (kind === "issues") paintControls();
  rememberListQuery(kind, input.value);
  const canonical = listURL(kind) + "?" + new URLSearchParams({q: input.value});
  if (location.pathname + location.search !== canonical) history.replaceState(history.state, "", canonical);

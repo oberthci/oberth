@@ -257,14 +257,19 @@ async function route(inPlace = false) {
   else if (parts[0] === "runs" && parts[1]) runScreen(view, parts[1]);
   else if (parts[0] === "issues" && parts[1]) issueScreen(view, parts[1]);
   else if (parts[0] === "status") statusScreen(view);
-  if (view.listInput && upstreamNames === null && upstreamSelection?.length > upstreamListLimit) {
-   await (view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal));
-  }
+  const discover = () => view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal);
+  if (view.listInput && upstreamNames === null && upstreamSelection?.length > upstreamListLimit) await discover();
   if (view.controller.signal.aborted) return;
-  await refresh(view);
+  const reading = refresh(view);
+  // The Issues workspace carries its own facets. Only a repository qualifier needs the catalog to resolve first.
+  const catalog = parts[0] === "issues" && view.listInput && upstreamNames === null ? Promise.allSettled([discover()]) : null;
+  await reading;
   if (view.controller.signal.aborted) return;
   if (view.filter) live(view);
-  if (!view.controller.signal.aborted && upstreamNames === null) await (view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal));
+  if (catalog) {
+   const [result] = await catalog;
+   if (result.status === "rejected") throw result.reason;
+  } else if (!view.controller.signal.aborted && upstreamNames === null) await discover();
  } catch (error) {
   if (view.controller.signal.aborted) return;
   if (loadTimedOut(error)) { if (!view.readSucceeded) showInitialTimeout(view); return; }
