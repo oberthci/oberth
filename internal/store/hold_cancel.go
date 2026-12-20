@@ -24,7 +24,7 @@ func (s *Store) cancelRunHolds(ctx context.Context, tx *sql.Tx, cancellation hol
 func (s *Store) cancelHoldOffers(ctx context.Context, tx *sql.Tx, cancellation holdCancellation) (int, error) {
 	id := cancellation.run.ID
 	var snapshot stateport.CancelHoldSnapshot
-	if err := cancelOfferAudits(ctx, tx, id, &snapshot); err != nil {
+	if err := cancelOfferAudits(ctx, tx, cancellation.run, &snapshot); err != nil {
 		return 0, err
 	}
 	if err := cancelOfferCycles(ctx, tx, id, &snapshot); err != nil {
@@ -98,8 +98,8 @@ const cancelOfferAuditsSQL = `SELECT coalesce(json_extract(details,'$.Kind'),'')
  AND json_type(details,'$.Cycle')='object'
  AND (json_extract(details,'$.Kind')='offer' OR json_extract(details,'$.Cycle.Operation')='abandon')`
 
-func cancelOfferAudits(ctx context.Context, tx *sql.Tx, id string, snapshot *stateport.CancelHoldSnapshot) error {
-	rows, err := tx.QueryContext(ctx, cancelOfferAuditsSQL, id)
+func cancelOfferAudits(ctx context.Context, tx *sql.Tx, r stateport.Run, snapshot *stateport.CancelHoldSnapshot) error {
+	rows, err := tx.QueryContext(ctx, cancelOfferAuditsSQL, r.ID)
 	if err != nil {
 		return databaseError(err)
 	}
@@ -109,7 +109,7 @@ func cancelOfferAudits(ctx context.Context, tx *sql.Tx, id string, snapshot *sta
 		if err := rows.Scan(&a.Kind, &a.Cycle.Operation, &a.NodeID, &a.PodUID, &a.Cycle.NativeUID, &a.Cycle.Generation, &a.Step, &a.Cycle.Outcome); err != nil {
 			return databaseError(err)
 		}
-		snapshot.AddAudit(a)
+		snapshot.AddAudit(a, r.Origin.NativeUID())
 	}
 	return databaseError(rows.Err())
 }

@@ -9,7 +9,7 @@ import (
 )
 
 func (m *runMemory) cancelHoldOffers(ctx context.Context, a stateport.Action, r stateport.Run, input stateport.RunCancellation) (int, error) {
-	f := stateport.AssistStatsRun{Cycles: r.Assistance.Cycles}
+	f := stateport.AssistStatsRun{Run: r, Cycles: r.Assistance.Cycles}
 	for _, row := range m.audits {
 		if row.ResourceID != r.ID || row.ResourceType != "run" || row.Action != "run.assist" {
 			continue
@@ -51,7 +51,7 @@ func cancelOfferSnapshot(ctx context.Context, f stateport.AssistStatsRun) ([]sta
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		snapshot.AddAudit(a.HoldAudit)
+		snapshot.AddAudit(a.HoldAudit, f.Run.Origin.NativeUID())
 	}
 	for _, c := range f.Cycles {
 		if err := ctx.Err(); err != nil {

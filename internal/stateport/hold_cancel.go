@@ -21,9 +21,13 @@ type cancelHold struct {
 	picked, closed bool
 }
 
-// AddAudit considers a release intent even before the first offer arrives.
-func (s *CancelHoldSnapshot) AddAudit(a HoldAudit) {
-	if a.Cycle == nil || (a.Kind != "offer" && a.Cycle.Operation != "abandon") {
+// AddAudit considers a release intent for the current native run even
+// before the first offer arrives.
+func (s *CancelHoldSnapshot) AddAudit(a HoldAudit, nativeUID string) {
+	if a.Cycle == nil {
+		return
+	}
+	if a.Kind != "offer" && (a.Cycle.Operation != "abandon" || a.Cycle.NativeUID != nativeUID) {
 		return
 	}
 	s.add(model.AssistCycle{Step: a.Step, NodeID: a.NodeID, PodUID: a.PodUID, NativeUID: a.Cycle.NativeUID, Generation: a.Cycle.Generation, Outcome: a.Cycle.Outcome}, false)
