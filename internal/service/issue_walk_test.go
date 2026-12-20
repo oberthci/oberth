@@ -268,3 +268,17 @@ func sameIssueIdleTime(a, b *time.Time) bool {
 	}
 	return a.Equal(*b)
 }
+
+func TestLandingKeepsEarlierLeaseEnd(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Late landing", Repo: repository})
+			expiresAt := p.f.c.Now().Add(model.IssueLeaseDuration)
+			changeTimingClaim(t, p, issue.ID, false)
+			p.f.offset.Add(int64(5 * time.Hour))
+			landIssueForTiming(t, p, real, issue)
+			assertIssueWorkTime(t, issueCursorServer(t, p), []issueWorkReceipt{{issue.ID, model.IssueViewIdle, &expiresAt, model.IssueLeaseDuration}})
+		})
+	}
+}
