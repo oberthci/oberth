@@ -104,6 +104,7 @@
 .hist-run { background: var(--history-running); } .hist-other { background: var(--history-other); }
 .list-table .empty { padding: 48px 16px; border: 0; border-bottom: 1px solid var(--inner-line); border-radius: 0; box-shadow: none; }
 .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 37px; padding: 0 12px; background: var(--panel2); font-size: 11px; color: var(--muted); }
+.list-note { padding: 6px 12px; border-top: 1px solid var(--inner); color: var(--muted); font-size: 12px; }
 .list-pages { display: inline-flex; align-items: center; gap: 8px; }
 .rail > .list-pages { display: flex; justify-content: flex-end; padding: 4px 12px; }
 .page-turn { height: 26px; padding: 0 6px; font-size: 11px; }

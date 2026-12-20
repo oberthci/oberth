@@ -203,7 +203,8 @@ async function live(view) {
    try {
     const page = await call("events_wait", {...view.filter, after_id: view.cursor, timeout_s: 25, limit: 200}, signal);
     view.cursor = page.next_after_id; view.liveError?.remove();
-    if (page.events.length || page.gap || view.runStatus === "running") {
+    const changed = view.listEvents?.(page.events, page.gap) ?? (page.events.length || page.gap);
+    if (changed || view.runStatus === "running") {
      if (!signal.aborted) refresh(view, !page.gap && !page.events.some(event => event.kind === "run.finished"));
     }
     if (!page.events.length) await waitRetry(readSpacing, signal);
@@ -216,7 +217,7 @@ async function live(view) {
      view.liveError.append(empty(copy.live)); notice.append(view.liveError);
     }
     await waitRetry(Math.max(readSpacing, error.retry ?? readSpacing), signal);
-    if (!signal.aborted) await refresh(view);
+    if (!signal.aborted) { view.invalidateList?.(); await refresh(view); }
    }
   }
  } finally {
@@ -227,7 +228,7 @@ async function live(view) {
 document.addEventListener("visibilitychange", async () => {
  if (!screen || (!screen.filter && !screen.dirty)) return;
  if (document.hidden) screen.waiting?.abort();
- else { const view = screen; await refresh(view); if (view.filter) live(view); }
+ else { const view = screen; view.invalidateList?.(); await refresh(view); if (view.filter) live(view); }
 });
 async function route(inPlace = false) {
  releasePointer();

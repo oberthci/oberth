@@ -4,13 +4,13 @@ function runListBadge(run) {
  if (run.status === "running") return badge("run", "running", "live");
  if (run.status === "failed") return badge("fail", "failed", "solid");
  if (run.status === "passed" && (run.patched || notEvidence(run.display_reason))) {
-  return badge("muted", "passed", null, run.patched || run.display_reason === "resumed; not evidence" ?
+  return badge("muted", "passed", null, run.patched ?
    "Patched and resumed: passed, but not evidence" : plainReason(run.display_reason));
  }
  return run.status === "passed" ? badge("pass", "passed", "solid") : badge("muted", run.status);
 }
 function runListMessage(run) {
- return run.patched || run.status === "passed" && run.display_reason === "resumed; not evidence" ?
+ return run.patched ?
   "patched and resumed, passed · not evidence" : run.message || runMessage(run);
 }
 function runColumns(state) {

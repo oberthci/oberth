@@ -24,10 +24,8 @@ window.OberthStatus = {settings(_h, status) {
  return settingsCard(table);
 }};
 async function runsToday(signal) {
- const query = new URLSearchParams({since: localMidnight()});
- if (upstreamSelection !== null) query.set("upstreams", upstreamSelection.join(","));
- const counts = await get("/api/runs/counts?" + query, signal);
- return {total: counts.queued + counts.running + counts.passed + counts.failed + counts.cancelled, failed: counts.failed};
+ const counts = await readTodayRuns(signal, {upstreams: upstreamSelection?.join(",")});
+ return {total: counts.total ?? sumRunCounts(counts), failed: counts.failed};
 }
 function statusScreen(view) {
  const signal = view.controller.signal;

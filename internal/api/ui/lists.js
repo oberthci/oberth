@@ -58,7 +58,7 @@ const listViews = {
 };
 
 function listScreen(view, kind) {
- const spec = listQueries[kind], layout = listViews[kind], signal = view.controller.signal;
+ const spec = listQueries[kind], layout = listViews[kind], signal = view.controller.signal, reader = listReader(kind);
  const input = h("input", {id: "q", type: "text", "aria-label": spec.label, autocomplete: "off", spellcheck: "false",
   autocapitalize: "none", autocorrect: "off", enterkeyhint: "search"});
  const reset = h("button", {class: "reset", type: "button", onclick: () => setQuery(resetQuery(kind, input.value))}, "Reset");
@@ -101,7 +101,7 @@ function listScreen(view, kind) {
   const wire = page?.suggestions || {};
   const supplied = {label: wire.labels, agent: wire.agents, repo: wire.repos, milestone: page?.milestones?.filter(item => item.parent).map(item => "#" + item.id)};
   const defaults = kind === "runs" ? {branch: ["land/", "fix/", "walk/", "tag"]} : kind === "repos" ? {upstream: upstreamNames || []} : {};
-  for (const key of (kind === "issues" ? ["label", "milestone", "agent", "repo"] : kind === "runs" ? ["repo", "branch", "agent"] : ["upstream"])) {
+  for (const key of (kind === "issues" ? ["label", "milestone", "agent", "repo"] : kind === "runs" ? ["repo", "branch"] : ["upstream"])) {
    const items = supplied[key] ?? defaults[key];
    if (items?.length) groups.push([key, items]);
   }
@@ -160,12 +160,20 @@ function listScreen(view, kind) {
   return true;
  };
  view.requery = () => { input.value = addressQuery(kind); return updateRead(); };
+ view.invalidateList = () => reader.invalidate?.();
+ view.listEvents = (events, gap) => {
+  const relevant = events.filter(event => event.kind?.startsWith("run.") ||
+   (kind === "issues" && event.kind?.startsWith("issue.")) ||
+   (kind !== "runs" && /^(release|promotion|publication)\./.test(event.kind)));
+  if (!gap && !relevant.length) return false;
+  reader.invalidate?.(gap ? undefined : relevant);
+  return true;
+ };
  view.read = async () => {
   const request = view.readController?.signal || signal;
   const state = {raw: input.value, query: parsed()};
-  state.page = await get(listRequest(kind, state.query, history.state?.listPage, upstreamSelection), request);
+  state.page = await reader.read(state.query, history.state?.listPage || {}, upstreamSelection, request);
   if (kind === "repos") state.page = repositoryView(state.page, state.query);
-  if (kind === "runs") state.page.next_before = state.page.next_cursor;
   if (request.aborted || signal.aborted) return;
   page = state.page;
   const items = page[kind === "repos" ? "repositories" : kind] || [];
@@ -177,10 +185,12 @@ function listScreen(view, kind) {
    columns.map(([, , cell, css]) => h("span", {class: "cell" + (css === "r" ? " r" : "")}, cell(item)))));
   const sort = layout.sort[state.query.view] || layout.sort.all || "priority, then recent";
   const paging = page.next_before || page.next_after;
-  const foot = h("div", {class: "foot"}, h("span", {}, "Sorted by " + sort), paging ? listPager(page, items.length, turn, "Pages") :
+  const foot = h("div", {class: "foot"}, h("span", {}, "Sorted by " + sort,
+   page.listLimit ? h("span", {class: "list-limit"}, " · first " + fmt(page.listLimit.size) + " of " + fmt(page.listLimit.total)) : null), paging ? listPager(page, items.length, turn, "Pages") :
    h("span", {class: "num"}, page.total == null ? "" : listPosition(page, items.length)));
   const scrollY = window.scrollY, scrollX = scroller.scrollLeft;
-  replace(rows, [head, ...(display.length ? display : [h("div", {class: "empty"}, layout.empty[state.query.view] || "No " + (kind === "repos" ? "repositories" : kind) + " match these filters.")]), foot], scroller);
+  replace(rows, [head, ...(display.length ? display : [h("div", {class: "empty"}, layout.empty[state.query.view] || "No " + (kind === "repos" ? "repositories" : kind) + " match these filters.")]),
+   page.listNote && h("div", {class: "list-note", role: "status"}, page.listNote), foot], scroller);
   table.hidden = false;
   scroller.scrollLeft = scrollX;
   if (rail) { replace(rail, layout.rail(state, filter, turn), rail); rail.hidden = false; }

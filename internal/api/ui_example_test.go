@@ -56,7 +56,7 @@ func TestUIExampleServer(t *testing.T) {
 	if os.Getenv("OBERTH_UI_INITIAL_READ") != "" {
 		handler = delayInitialRead(handler)
 	}
-	server := &http.Server{Handler: exampleDesignWebRequests(handler), ReadHeaderTimeout: 5 * time.Second}
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() { <-ctx.Done(); _ = server.Close() }()
@@ -64,52 +64,6 @@ func TestUIExampleServer(t *testing.T) {
 	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		t.Fatal(err)
 	}
-}
-
-// The example server still uses the base handlers underneath. Keep their source
-// data available to transport and detail tests while the independent DESIGNAPI
-// branch implements the production list wire. design-web.mjs pins that wire.
-func exampleDesignWebRequests(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		switch {
-		case r.URL.Path == "/api/runs" && q.Has("since") && q.Has("view"):
-			if view := q.Get("view"); view == "failed-today" || view == "passed-today" {
-				q.Set("status", strings.TrimSuffix(view, "-today"))
-				q.Set("view", "all")
-			}
-			q.Del("since")
-			q.Del("agent")
-			if branch := q.Get("branch"); branch != "" {
-				q.Set("ref", "refs/heads/"+branch)
-				q.Del("branch")
-			}
-			for _, repo := range q["repo"] {
-				q.Add("repos", repo)
-			}
-			q.Del("repo")
-		case r.URL.Path == "/api/issues" && q.Get("workspace") == "true":
-			switch q.Get("view") {
-			case "open":
-				q.Set("view", "all")
-			case "in-progress":
-				q.Set("view", "working")
-			}
-			q.Del("agent")
-			if labels := q["label"]; len(labels) > 1 {
-				q.Set("label", labels[0])
-			}
-			if milestones := q["milestones"]; len(milestones) > 1 {
-				q.Set("milestones", strings.Join(milestones, ","))
-			}
-		default:
-			next.ServeHTTP(w, r)
-			return
-		}
-		example := r.Clone(r.Context())
-		example.URL.RawQuery = q.Encode()
-		next.ServeHTTP(w, example)
-	})
 }
 
 // A fixture can deliver the headers and leave the first response body pending
