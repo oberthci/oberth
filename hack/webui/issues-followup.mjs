@@ -12,6 +12,7 @@ export async function issuesFollowup(client,only) {
   window.fetch=(path,options)=>{
    if(new URL(path,location.href).pathname!=='/api/repos')return discoveryFetch(path,options);
    window.discoveryReads++;
+   if(discoveryReads===1&&new URLSearchParams(location.search).get('discovery_probe')==='failed')return Promise.resolve(Response.json({reason:'names unavailable'},{status:500}));
    return new Promise(resolve=>{window.releaseDiscovery=()=>resolve(Response.json({upstreams:[{name:'example'}],repositories:[]}));});
   };
  }
@@ -69,6 +70,15 @@ async function issueDiscovery(client) {
   check(!result.before&&result.after&&result.reads===1&&result.sameRows,'issue rows waited for repository names or were repainted '+JSON.stringify({width,palette,result}));
   results.push({width,palette,...result});
  }
+ // A failed early names read keeps the one later read that fills the chooser.
+ await client.loaded('/issues?view=all&discovery_probe=failed','.issues a.row');
+ const retried=await client.evaluate(`(async()=>{
+  for(let frame=0;frame<60&&!window.releaseDiscovery;frame++)await new Promise(requestAnimationFrame);
+  window.releaseDiscovery?.();
+  for(let frame=0;frame<60&&!document.querySelector('#upstream-options [data-key="example"]');frame++)await new Promise(requestAnimationFrame);
+  return {names:!!document.querySelector('#upstream-options [data-key="example"]'),reads:discoveryReads};
+ })()`);
+ check(retried.names&&retried.reads===2,'failed names read left the upstream chooser empty '+JSON.stringify(retried));
  await client.evaluate('theme("dark")');
  return results;
 }
