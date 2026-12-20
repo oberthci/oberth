@@ -175,9 +175,8 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 	includeRows := f.Workspace && c.PassiveRead
 	agents := page.LeaseAgents
 	if roster := apicontract.ReadAgentRoster(ctx); roster != nil {
-		// Working claims remain in the issue page. The roster observes bridge bookings.
 		includeRows = f.Workspace && c.HTTPRead
-		agents, err = roster(ctx, apicontract.AgentRosterQuery{Scope: scope, Now: now})
+		agents, err = roster(ctx, apicontract.AgentRosterQuery{Scope: scope, Now: now, Claims: page.AgentClaims})
 		if err != nil {
 			return out, err
 		}

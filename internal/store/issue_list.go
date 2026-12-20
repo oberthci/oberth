@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -114,6 +115,14 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 		return page, err
 	}
 	page.LeaseAgents = model.IssueAgents(list.work, now)
+	for id, lock := range list.work {
+		if lock.SessionRef == "" || !lock.Live(now) {
+			continue
+		}
+		if i, ok := slices.BinarySearchFunc(facts, id, func(f issueFact, id int64) int { return cmp.Compare(f.id, id) }); ok {
+			page.AgentClaims = append(page.AgentClaims, stateport.AgentClaim{Issue: id, Upstream: facts[i].upstream, Repo: facts[i].repo, Lock: lock})
+		}
+	}
 	list.delivery = delivery
 	if err = list.readPage(ctx, &page, facts); err != nil {
 		return page, err

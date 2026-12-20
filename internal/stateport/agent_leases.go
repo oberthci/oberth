@@ -17,6 +17,15 @@ type AgentLease struct {
 	Vendor  string
 	Scope   []string
 	Issue   int64
+	// SessionRef links claims to this booking's server-owned session generation.
+	SessionRef string `json:",omitempty"`
+}
+
+// AgentClaim is a scoped issue claim before claims are grouped by display label.
+type AgentClaim struct {
+	Issue          int64
+	Upstream, Repo string
+	Lock           model.IssueLock
 }
 
 // AgentLeaseObservation supplies the current issue scope beside the booking.

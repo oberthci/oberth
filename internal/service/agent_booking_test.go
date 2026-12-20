@@ -43,6 +43,119 @@ func TestStdioAgentLeaseRegistrationAndRoster(t *testing.T) {
 	second.close(t)
 }
 
+func TestStdioAgentLeaseSharedBridgeRoster(t *testing.T) {
+	p, server, auth := agentBookingServer(t)
+	handler := server.Handler()
+	reader := bookingCaller()
+	reader.Actor.Scope = []string{"origin", "mirror"}
+	p.f.store.Actors[reader.Actor.Fingerprint] = reader.Actor
+	auth.Set(reader, nil)
+	first := createTask(t, p, "origin", "first claim")
+	second := createTask(t, p, "origin", "second claim")
+	third := createTask(t, p, "origin", "another claim for the second helper")
+	t.Setenv("OBERTH_AGENT", "helper-a")
+	t.Setenv("OBERTH_ISSUE", strconv.FormatInt(first.ID, 10))
+	peer := startBookingBridge(t, handler, "anthropic", true)
+	assertSharedBridgeRoster(t, handler, map[string][]int64{"helper-a": {first.ID}})
+	claimThroughBooking(t, peer, first.ID, "helper-a")
+	claimThroughBooking(t, peer, second.ID, "helper-b")
+	claimThroughBooking(t, peer, third.ID, "helper-b")
+	unbooked := createTask(t, p, "origin", "unbooked claim")
+	other := &leaseMCP{t: t, p: p, server: server}
+	other.call("issue_lock", apicontract.IssueLockArgs{ID: unbooked.ID, Agent: "helper-b", Vendor: "claude"})
+	claimThroughReceive(t, p, createTask(t, p, "origin", "parked push").ID)
+	assertSharedBridgeMCP(t, peer)
+	want := map[string][]int64{"helper-a": {first.ID}, "helper-b": {third.ID, second.ID}}
+	assertSharedBridgeRoster(t, handler, want)
+	page := issueBookingWire(t, handler, "/api/issues?workspace=true&upstreams=mirror")
+	if page.Agents.Count != 1 || page.Agents.ByVendor["claude"] != 1 || len(page.Agents.Rows) != 1 ||
+		page.Agents.Rows[0].Agent != "helper-a" || len(page.Agents.Rows[0].Issues) != 0 {
+		t.Fatalf("scoped reader should see the booking without origin claims: %+v", page.Agents)
+	}
+	peer.close(t)
+	assertSharedBridgeRoster(t, handler, want)
+	p.f.offset.Add(int64(stateport.AgentLeaseTTL))
+	assertSharedBridgeRoster(t, handler, map[string][]int64{})
+}
+
+func TestStdioAgentLeaseHelperExpiresWithClaim(t *testing.T) {
+	p, handler, _ := agentBookingAPI(t)
+	issue := createTask(t, p, "origin", "expiring claim")
+	t.Setenv("OBERTH_AGENT", "coordinator")
+	t.Setenv("OBERTH_ISSUE", "")
+	peer := startBookingBridge(t, handler, "anthropic", false)
+	claimThroughBooking(t, peer, issue.ID, "helper")
+	assertSharedBridgeRoster(t, handler, map[string][]int64{"coordinator": nil, "helper": {issue.ID}})
+	for range 6 {
+		p.f.offset.Add(int64(10 * time.Minute))
+		if reply := peer.call(t, "ping", nil); reply["error"] != nil {
+			t.Fatalf("ping failed: %s", reply["error"])
+		}
+	}
+	assertSharedBridgeRoster(t, handler, map[string][]int64{"coordinator": nil})
+	peer.close(t)
+}
+
+func claimThroughReceive(t *testing.T, p *peopleFixture, issue int64) {
+	t.Helper()
+	actor := bookingCaller().Actor
+	actor.Scope = []string{"origin", ":push"}
+	ref := fmt.Sprintf("refs/heads/fix/%d-work", issue)
+	received := model.CIRequest{ReceiveID: "parked-push", Repo: repository, Ref: ref, Actor: actor, ObjectSHA: head, Trigger: model.TriggerBranch}
+	batch := stateport.BatchAcceptance{ReceiveID: received.ReceiveID, Repository: repository, Actor: actor, ClaimAgent: "push-helper", Received: []model.CIRequest{received}}
+	if _, err := p.state.AcceptBatch(t.Context(), batch); err != nil {
+		t.Fatal(err)
+	}
+	lines, err := p.state.ReceiveClaims(t.Context(), batch.ReceiveID)
+	if err != nil || !reflect.DeepEqual(lines, []string{fmt.Sprintf("#%d claimed for 60m", issue)}) {
+		t.Fatalf("parked push failed to claim: %v (%v)", lines, err)
+	}
+}
+
+func assertSharedBridgeMCP(t *testing.T, peer *bookingBridge) {
+	t.Helper()
+	reply := peer.call(t, "tools/call", map[string]any{"name": "issue_list", "arguments": apicontract.IssueListArgs{Workspace: true}})
+	var result struct{ StructuredContent apicontract.IssuePage }
+	if err := json.Unmarshal(reply["result"], &result); err != nil || result.StructuredContent.Agents == nil {
+		t.Fatalf("issue_list failed: %s (%v)", reply["error"], err)
+	}
+	if agents := result.StructuredContent.Agents; agents.Count != 2 || !reflect.DeepEqual(agents.ByVendor, map[string]int{"claude": 2}) || len(agents.Rows) != 0 {
+		t.Errorf("MCP roster summary %+v, want two Claude agents and compact output", agents)
+	}
+	if got := result.StructuredContent.Counts.Working; got != 5 {
+		t.Errorf("Working count %d, want five claims", got)
+	}
+}
+
+func claimThroughBooking(t *testing.T, peer *bookingBridge, id int64, label string) {
+	t.Helper()
+	reply := peer.call(t, "tools/call", map[string]any{
+		"name": "issue_lock", "arguments": apicontract.IssueLockArgs{ID: id, Agent: label, Host: "node", Vendor: "claude"},
+	})
+	var result struct {
+		StructuredContent model.IssueLock
+		IsError           bool
+	}
+	if err := json.Unmarshal(reply["result"], &result); err != nil || result.IsError || result.StructuredContent.Agent != label {
+		t.Fatalf("issue_lock failed for %s: %s %s (%v)", label, reply["result"], reply["error"], err)
+	}
+}
+
+func assertSharedBridgeRoster(t *testing.T, handler http.Handler, want map[string][]int64) {
+	t.Helper()
+	page := issueBookingWire(t, handler, "/api/issues?workspace=true&view=working&limit=1")
+	got := map[string][]int64{}
+	for _, row := range page.Agents.Rows {
+		if row.State != "connected" || row.Vendor != "claude" {
+			t.Fatalf("wrong connection or vendor: %+v", row)
+		}
+		got[row.Agent] = row.Issues
+	}
+	if !reflect.DeepEqual(got, want) || len(page.Agents.Rows) != len(want) || page.Agents.Count != len(want) || page.Agents.ByVendor["claude"] != len(want) {
+		t.Fatalf("HTTP roster %v, count %d, by_vendor %v, want %v", got, page.Agents.Count, page.Agents.ByVendor, want)
+	}
+}
+
 func TestStdioAgentLeaseBookingLabel(t *testing.T) {
 	for _, tc := range []struct {
 		name, label, want string

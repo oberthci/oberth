@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -59,7 +60,7 @@ func (s *Server) bookAgentLease(ctx context.Context, req rpcRequest, c apicontra
 	if s.config.AgentLeases == nil || !agentLeaseEligible(c) {
 		return nil
 	}
-	booking := stateport.AgentLease{Scope: c.Actor.Scope}
+	booking := stateport.AgentLease{Scope: c.Actor.Scope, SessionRef: c.LeaseSession}
 	if json.Unmarshal(req.Metadata().Meta[apicontract.AgentBookingMeta], &booking.Issue) != nil || booking.Issue < 0 {
 		return nil
 	}
@@ -111,21 +112,50 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 	if err != nil {
 		return nil, err
 	}
+	sessions := map[string]stateport.AgentLeaseObservation{}
 	for _, v := range leases {
 		if row, ok := bookedAgent(v, q); ok {
 			out[v.Key] = row
+			if v.SessionRef != "" {
+				sessions[v.SessionRef] = v
+			}
 		}
 	}
+	addBookedHelpers(out, sessions, q)
 	return out, nil
 }
 
+func addBookedHelpers(rows map[string]model.OnlineAgent, sessions map[string]stateport.AgentLeaseObservation, q apicontract.AgentRosterQuery) {
+	for _, claim := range q.Claims {
+		v, booked := sessions[claim.Lock.SessionRef]
+		if !booked || claim.Lock.Owner != v.Label.Owner || !claim.Lock.Live(q.Now) {
+			continue
+		}
+		label := claim.Lock.Session().AgentLabel()
+		if label == v.Label.Agent || !q.Scope.IncludesIssue(claim.Upstream, claim.Repo) || !bookingIssueScope(v).IncludesIssue(claim.Upstream, claim.Repo) {
+			continue
+		}
+		key := v.Key + "\x00" + label
+		row, ok := rows[key]
+		if !ok {
+			row = rows[v.Key]
+			row.Agent, row.Issues = label, nil
+		}
+		row.Issues = append(row.Issues, claim.Issue)
+		rows[key] = row
+	}
+	for _, row := range rows {
+		slices.SortFunc(row.Issues, func(a, b int64) int { return cmp.Compare(b, a) })
+	}
+}
+
 func bookedAgent(v stateport.AgentLeaseObservation, q apicontract.AgentRosterQuery) (model.OnlineAgent, bool) {
-	booker := repositoryBookingScope((actor.Actor{Scope: v.Scope}).RepositoryGrant())
-	if booker != nil && len(booker) == 0 || !presenceOverlap(actor.Actor{Scope: q.Scope.Upstreams}, actor.Actor{Scope: booker}) {
+	booker := bookingIssueScope(v)
+	if booker.Upstreams != nil && len(booker.Upstreams) == 0 || !presenceOverlap(actor.Actor{Scope: q.Scope.Upstreams}, actor.Actor{Scope: booker.Upstreams}) {
 		return model.OnlineAgent{}, false
 	}
 	var issues []int64
-	if v.Issue != 0 && q.Scope.IncludesIssue(v.Upstream, v.Repo) && (stateport.IssueScope{Upstreams: booker}).IncludesIssue(v.Upstream, v.Repo) {
+	if v.Issue != 0 && q.Scope.IncludesIssue(v.Upstream, v.Repo) && booker.IncludesIssue(v.Upstream, v.Repo) {
 		issues = []int64{v.Issue}
 	}
 	if q.Issue != 0 && !slices.Contains(issues, q.Issue) {
@@ -133,6 +163,10 @@ func bookedAgent(v stateport.AgentLeaseObservation, q apicontract.AgentRosterQue
 	}
 	return model.OnlineAgent{State: "connected", Agent: v.Label.Agent, Host: v.Label.Host, Vendor: v.Vendor,
 		Issues: issues, StartedAt: v.Started, LastSeen: v.Action.At, LastAction: &v.Action}, true
+}
+
+func bookingIssueScope(v stateport.AgentLeaseObservation) stateport.IssueScope {
+	return stateport.IssueScope{Upstreams: repositoryBookingScope((actor.Actor{Scope: v.Scope}).RepositoryGrant())}
 }
 
 func repositoryBookingScope(scope []string) []string {

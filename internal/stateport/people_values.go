@@ -78,6 +78,7 @@ func (s IssueScope) IncludesIssue(upstream, repo string) bool {
 // its cursor when the page is empty.
 type IssuePage struct {
 	LeaseAgents        map[string]model.OnlineAgent
+	AgentClaims        []AgentClaim
 	DeliveryIncomplete bool
 	Finished           *model.IssueFinished
 	Workspace          *model.IssueWorkspace
