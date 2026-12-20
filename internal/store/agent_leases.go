@@ -165,9 +165,11 @@ func (s *Store) RecordLeaseRunRead(ctx context.Context, owner, action, run strin
 }
 
 func (s *Store) LiveAgentLeases(ctx context.Context, now time.Time) ([]stateport.AgentLeaseObservation, error) {
-	rows, err := s.readers.QueryContext(ctx, `SELECT l.id,l.bridge_id,json_remove(l.value,'$.Members'),coalesce(i.upstream,''),coalesce(i.repo,'')
- FROM agent_leases l LEFT JOIN issues i ON i.id=json_extract(l.value,'$.Issue') WHERE l.expires_at>?
- AND (l.bridge_id='' OR EXISTS(SELECT 1 FROM agent_leases b WHERE b.id=l.bridge_id AND b.expires_at>?))`, now.UnixNano(), now.UnixNano())
+	rows, err := s.readers.QueryContext(ctx, `SELECT l.id,l.bridge_id,json_remove(l.value,'$.Members'),coalesce(i.upstream,''),coalesce(i.repo,''),
+ min(l.expires_at,coalesce(b.expires_at,l.expires_at))
+ FROM agent_leases l LEFT JOIN agent_leases b ON l.bridge_id<>'' AND b.id=l.bridge_id
+ LEFT JOIN issues i ON i.id=json_extract(l.value,'$.Issue') WHERE l.expires_at>?
+ AND (l.bridge_id='' OR b.expires_at>?)`, now.UnixNano(), now.UnixNano())
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -175,12 +177,14 @@ func (s *Store) LiveAgentLeases(ctx context.Context, now time.Time) ([]stateport
 	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
 		var lease stateport.AgentLeaseObservation
 		var raw string
-		if err := rows.Scan(&lease.Key, &lease.Bridge, &raw, &lease.Upstream, &lease.Repo); err != nil {
+		var expiry int64
+		if err := rows.Scan(&lease.Key, &lease.Bridge, &raw, &lease.Upstream, &lease.Repo, &expiry); err != nil {
 			return databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(raw), &lease.AgentLease); err != nil {
 			return databaseError(err)
 		}
+		lease.ExpiresAt = time.Unix(0, expiry)
 		out = append(out, lease)
 		return nil
 	})

@@ -38,10 +38,11 @@ type AgentClaim struct {
 	Lock           model.IssueLock
 }
 
-// AgentLeaseObservation supplies the current issue scope beside the booking.
+// AgentLeaseObservation supplies the current issue scope and effective expiry beside the booking.
 type AgentLeaseObservation struct {
 	AgentLease
 	Upstream, Repo string
+	ExpiresAt      time.Time
 }
 
 type AgentLeases interface {

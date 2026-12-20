@@ -35,8 +35,9 @@ const fixture = `
   if (url.pathname === "/api/issues/77") return reply(issue());
   if (url.pathname === "/api/issues") {
    const row = issue(), active = row.view === "in-progress";
-   return reply({issues: !active && url.searchParams.get("view") === "in-progress" ? [] : [row], counts:{views:{open:1,"in-progress":Number(active),idle:Number(!active)}},
-    agents:{count:Number(active)}, total:1});
+   const issues = location.pathname === "/status" ? [{id:78}] : !active && url.searchParams.get("view") === "in-progress" ? [] : [row];
+   const agents = active ? {count:1,next_expiry_s:(claimEnd - start - elapsed)/1000} : {count:0};
+   return reply({issues, counts:{views:{open:1,"in-progress":Number(active),idle:Number(!active)}}, agents, total:1});
   }
   if (url.pathname === "/api/runs") return reply({runs:[], counts:{views:{"passed-today":0, "failed-today":Number(day && elapsed < 40_000)}}});
   if (url.pathname === "/api/runs/22222222" && query.has("hold")) return Promise.resolve(baseFetch(input, options)).then(async response => {

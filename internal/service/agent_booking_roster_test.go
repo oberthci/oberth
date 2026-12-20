@@ -83,6 +83,68 @@ func TestRosterCountsClaimsWithoutALease(t *testing.T) {
 	assertSharedBridgeRoster(t, handler, map[string][]int64{})
 }
 
+func TestIssueListReportsNextScopedAgentExpiry(t *testing.T) {
+	p, handler, _ := agentBookingAPI(t)
+	hidden := createTask(t, p, "mirror", "out of scope")
+	leaseClaim(t, p, adminCaller(), apicontract.IssueLockArgs{ID: hidden.ID, Agent: "hidden"})
+	p.f.offset.Add(int64(time.Second))
+	claimed := createTask(t, p, "origin", "off the first page")
+	claimThroughReceive(t, p, claimed.ID)
+	p.f.offset.Add(int64(2 * time.Second))
+	first := createTask(t, p, "origin", "shown on the first page")
+	leaseClaim(t, p, bookingCaller(), apicontract.IssueLockArgs{ID: first.ID, Agent: "visible"})
+	p.f.offset.Add(int64(model.IssueLeaseDuration - 3250*time.Millisecond))
+
+	check := func(count int, seconds float64) {
+		t.Helper()
+		var page struct {
+			Agents struct {
+				Count       int      `json:"count"`
+				NextExpiryS *float64 `json:"next_expiry_s"`
+			} `json:"agents"`
+			Issues []model.Issue `json:"issues"`
+		}
+		bookingRead(t, handler, "/api/issues?view=open&limit=1&upstreams=origin", &page)
+		if count > 0 && (len(page.Issues) != 1 || page.Issues[0].ID != first.ID) {
+			t.Fatalf("want only issue %d on the first page: %v", first.ID, page.Issues)
+		}
+		if page.Agents.Count != count {
+			t.Fatalf("agents = %d, want %d", page.Agents.Count, count)
+		}
+		got := page.Agents.NextExpiryS
+		if seconds == 0 {
+			if got != nil {
+				t.Fatalf("next expiry = %g seconds, want field omitted", *got)
+			}
+			return
+		}
+		if got == nil {
+			t.Fatalf("next expiry omitted, want %g seconds", seconds)
+		}
+		if *got != seconds {
+			t.Fatalf("next expiry = %g seconds, want %g", *got, seconds)
+		}
+	}
+	check(2, 1.25)
+
+	now := p.f.c.Now()
+	start := now.Add(-stateport.AgentLeaseTTL + 500*time.Millisecond)
+	lease := stateport.AgentLease{ID: "booking", Key: "booking", Started: start,
+		Scope: []string{"origin"}, Vendor: "other", Source: "git",
+		Label:  model.IssueSession{Owner: bookingCaller().Actor.Identity, Agent: "booked"},
+		Action: model.AgentAction{Operation: "push", At: start}, KeepUntil: now.Add(750 * time.Millisecond)}
+	if accepted, err := p.state.BookAgentLease(t.Context(), lease.Key, lease, ""); err != nil || !accepted {
+		t.Fatalf("booking failed: accepted=%t error=%v", accepted, err)
+	}
+	check(3, 0.75)
+	p.f.offset.Add(int64(750 * time.Millisecond))
+	check(2, 0.5)
+	p.f.offset.Add(int64(500 * time.Millisecond))
+	check(1, 2)
+	p.f.offset.Add(int64(2 * time.Second))
+	check(0, 0)
+}
+
 func bookingIssueWire(t *testing.T, handler http.Handler, id int64) model.Issue {
 	t.Helper()
 	r := httptest.NewRequest("GET", fmt.Sprintf("/api/issues/%d", id), nil)
