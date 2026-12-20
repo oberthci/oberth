@@ -11,7 +11,7 @@ import (
 )
 
 func TestIssuePriorityMCPAndREST(t *testing.T) {
-	web := &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Counts: model.IssueCounts{Open: 6, High: 1, Medium: 2, Low: 3}}}
+	web := &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Counts: model.IssueCounts{Views: map[string]int{"open": 6}, Priorities: map[string]int{"high": 1, "medium": 2, "low": 3}}}}
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Views.Issues.Handler = web })
 	for _, priority := range []string{"high", "medium", "low"} {
 		create := map[string]any{"title": "Priority sample", "body": "Description", "priority": priority}
@@ -28,7 +28,7 @@ func TestIssuePriorityMCPAndREST(t *testing.T) {
 		reply := request(f, "GET", "/api/issues?priority="+priority, nil)
 		assertSuccess(t, reply)
 		var page apicontract.IssuePage
-		if err := json.Unmarshal(reply.Body.Bytes(), &page); err != nil || page.Counts.High != 1 || page.Counts.Medium != 2 || page.Counts.Low != 3 {
+		if err := json.Unmarshal(reply.Body.Bytes(), &page); err != nil || page.Counts.Priorities["high"] != 1 || page.Counts.Priorities["medium"] != 2 || page.Counts.Priorities["low"] != 3 {
 			t.Fatal("REST counts lost", reply.Body.String(), err)
 		}
 	}

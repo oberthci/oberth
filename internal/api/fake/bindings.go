@@ -23,7 +23,10 @@ func bindRun(b *apicontract.Bindings) {
 	b.RunCheck.Handler = &Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{Findings: []apicontract.Finding{}, Checks: []apicontract.Check{}}}
 	b.RunGet.Handler = &Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{}}
 	b.RunPatch.Handler = &Handler[apicontract.RunPatchArgs, apicontract.RunPatch]{Value: apicontract.RunPatch{Available: true, Files: []string{}}}
-	b.RunList.Handler = &Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: apicontract.RunPage{Runs: []apicontract.RunRecord{}}}
+	_, emptyRuns := stateport.SelectRunList(stateport.RunListFilter{}, nil, 0, nil)
+	b.RunList.Handler = &Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: apicontract.RunPage{
+		Runs: []apicontract.RunRecord{}, Counts: emptyRuns.Counts, Suggestions: emptyRuns.Suggestions,
+	}}
 	b.RunLogs.Handler = &Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Value: apicontract.LogResult{}}
 	b.CommitStatus.Handler = &Handler[apicontract.StatusArgs, stepmodel.RunSummary]{Value: stepmodel.RunSummary{}}
 	b.CommitWait.Handler = &Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{}}
@@ -97,7 +100,10 @@ func bindIssue(b *apicontract.Bindings) {
 	b.IssueDelete.Handler = &Handler[apicontract.IssueDeleteArgs, apicontract.IssueResult]{Value: apicontract.IssueResult{}}
 	b.IssueGet.Handler = &Handler[apicontract.IssueGetArgs, model.Issue]{Value: model.Issue{}}
 	b.IssueGetMany.Handler = &Handler[apicontract.IssueGetManyArgs, apicontract.IssueManyResult]{Value: apicontract.IssueManyResult{Issues: []apicontract.IssueResult{}}}
-	b.IssueList.Handler = &Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Issues: []model.Issue{}}}
+	issues := apicontract.IssuePage{Issues: []model.Issue{}, Suggestions: model.NewIssueSuggestionSet().Values()}
+	issues.Counts.CountIssue(model.IssueViewOpen, 0)
+	issues.Counts.CountPriority("", "", 0)
+	b.IssueList.Handler = &Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: issues}
 	b.IssueLock.Handler = &Handler[apicontract.IssueLockArgs, model.IssueLock]{Value: model.IssueLock{}}
 	b.IssueReopen.Handler = &Handler[apicontract.IssueReopenArgs, apicontract.IssueResult]{Value: apicontract.IssueResult{}}
 	b.IssueUpdate.Handler = &Handler[apicontract.IssueUpdateArgs, apicontract.IssueResult]{Value: apicontract.IssueResult{}}

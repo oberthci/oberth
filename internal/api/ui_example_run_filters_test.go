@@ -34,7 +34,10 @@ func exampleCountsExtended(q apicontract.UpstreamViewArgs) bool {
 	return len(q.Repos) > 0 || q.ByRepo || q.Latest || q.Held || q.Since != "" || q.Until != "" || q.Repo != "" || q.Ref != "" || q.Query != ""
 }
 func exampleCountsFilter(q apicontract.UpstreamViewArgs, runs []apicontract.RunRecord) (apicontract.RunListArgs, []apicontract.RunRecord) {
-	filter := apicontract.RunListArgs{Repo: append(slices.Clone(q.Repos), q.Repo), Ref: q.Ref, Since: q.Since, Latest: q.Latest, Query: q.Query}
+	filter := apicontract.RunListArgs{Repo: q.Repos, Ref: q.Ref, Since: q.Since, Latest: q.Latest, Query: q.Query}
+	if q.Repo != "" {
+		filter.Repo = []string{q.Repo}
+	}
 	if q.Held {
 		filter.View = "held"
 	}

@@ -244,7 +244,7 @@ func TestPushClaimRunLivenessAndMergedEnd(t *testing.T) {
 	if got.Lock == nil || !got.Lock.Live(now) || !got.Lock.RunLive {
 		t.Fatal("queued run did not keep push claim", got)
 	}
-	// The same delivered promotion evidence that drives the Merged view ends the claim.
+	// The same delivered promotion evidence that ends the claim ends the claim.
 	p := model.Promotion{ID: "merged", Repo: v.Repo, SourceRef: b.Received[0].Ref, TargetRef: "refs/heads/main", ResultSHA: "merged-result", Status: model.PromotionPassed}
 	seedIssuePromotion(t, s, p)
 	seedIssuePublication(t, s, model.Publication{ID: "merged-pub", Repo: p.Repo, PromotionID: p.ID, Ref: p.TargetRef, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered})

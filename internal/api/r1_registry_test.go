@@ -94,14 +94,14 @@ func TestRepositorySyntaxStopsBeforeService(t *testing.T) {
 	f := setup(t, nil)
 	h := f.bindings.RunList.Handler.(*fake.Handler[apicontract.RunListArgs, apicontract.RunPage])
 	for _, repo := range []string{"../widget", "origin//widget", "/widget", "a/b/c/d"} {
-		if w := rpc(f, "run_list", map[string]any{"repo": repo}); !strings.Contains(w.Body.String(), `"isError":true`) {
+		if w := rpc(f, "run_list", map[string]any{"repo": []string{repo}}); !strings.Contains(w.Body.String(), `"isError":true`) {
 			t.Fatalf("accepted repo %q", repo)
 		}
 	}
 	if inputs, _, _ := h.Observed(); len(inputs) != 0 {
 		t.Fatal("invalid repository reached service")
 	}
-	assertSuccess(t, rpc(f, "run_list", map[string]any{"repo": "origin/team/widget"}))
+	assertSuccess(t, rpc(f, "run_list", map[string]any{"repo": []string{"origin/team/widget"}}))
 }
 func TestServiceOwnsCombinationsAndCompleteResults(t *testing.T) {
 	f := setup(t, nil)
