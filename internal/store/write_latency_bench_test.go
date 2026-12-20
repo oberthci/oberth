@@ -18,7 +18,8 @@ import (
 func BenchmarkStoreWriteLatency(b *testing.B) {
 	for _, kind := range []string{"audit", "progress", "timing"} {
 		b.Run(kind, func(b *testing.B) {
-			s, err := Create(b.Context(), filepath.Join(b.TempDir(), "state.sqlite"), DefaultOptions(time.Now))
+			options := DefaultOptions(time.Now) //nolint:forbidigo // The histogram measures real commit time.
+			s, err := Create(b.Context(), filepath.Join(b.TempDir(), "state.sqlite"), options)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -54,7 +55,7 @@ func latencyWrite(b *testing.B, s *Store, kind string) func() (int, error) {
 		p := stateport.Progress{Steps: make([]stepmodel.RunStep, steps)}
 		for i := range p.Steps {
 			path := fmt.Sprintf("step-%02d", i)
-			p.Steps[i] = stepmodel.RunStep{Path: path, Name: path, Status: stepmodel.StepRunning, StartedAt: new(time.Now().UTC())}
+			p.Steps[i] = stepmodel.RunStep{Path: path, Name: path, Status: stepmodel.StepRunning, StartedAt: new(s.options.Clock().UTC())}
 		}
 		return func() (int, error) {
 			// Change the observed report on every write, avoiding the no-op path.
@@ -68,7 +69,7 @@ func latencyWrite(b *testing.B, s *Store, kind string) func() (int, error) {
 	}
 	value := stepmodel.NativeTiming{WorkflowUID: "workflow", Process: "process"}
 	for i := range 12 {
-		value.Sources = append(value.Sources, stepmodel.NativeCoverage{Source: fmt.Sprintf("source-%02d", i), Epoch: 1, Healthy: true, LastTrusted: new(time.Now().UTC())})
+		value.Sources = append(value.Sources, stepmodel.NativeCoverage{Source: fmt.Sprintf("source-%02d", i), Epoch: 1, Healthy: true, LastTrusted: new(s.options.Clock().UTC())})
 	}
 	batch := stateport.NativeTimingBatch{RunID: id, Workflow: value, Steps: make(map[string]stepmodel.NativeTiming, steps)}
 	return func() (int, error) {
