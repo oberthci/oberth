@@ -177,7 +177,7 @@ func (e *Executor) upstreamRetryReply(ctx context.Context, w *wf.Workflow, err e
 	}
 	// A lost acknowledgement is success only after the receipt and pause clear.
 	latest, readErr := e.config.Workflows.Get(ctx, w.Name, meta.GetOptions{})
-	if readErr == nil && latest.UID == w.UID && latest.Spec.Shutdown == "" && latest.Annotations[upstreamRetryAnnotation] == "" && (latest.Spec.Suspend == nil || !*latest.Spec.Suspend || pausedOnlyByHold(latest)) {
+	if readErr == nil && latest.UID == w.UID && latest.Spec.Shutdown == "" && heldRunEnd(latest) == "" && latest.Annotations[upstreamRetryAnnotation] == "" && (latest.Spec.Suspend == nil || !*latest.Spec.Suspend || pausedOnlyByHold(latest)) {
 		return nil
 	}
 	return pendingUpstream(err)

@@ -15,6 +15,10 @@ func TestPushResumeRetriesRetiredLockWaiter(t *testing.T) {
 	w.Finalizers = nil
 	w.Status.Phase, w.Status.FinishedAt = wf.WorkflowFailed, meta.NewTime(f.e.config.Now())
 	f.node("paused", wf.NodeFailed, nil)
+	// Argo's ReleaseAll clears a waiter's lock status when the Workflow ends.
+	waiter := w.Status.Nodes["sibling"]
+	waiter.SynchronizationStatus = nil
+	w.Status.Nodes[waiter.ID] = waiter
 	plan := f.plan
 	for _, path := range []string{"cleanup", "lock-dependent", "onExit"} {
 		plan.Entries = append(plan.Entries, admissioncontract.PlanEntry{Path: path, Name: path, Template: "leaf"})

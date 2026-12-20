@@ -118,8 +118,17 @@ func (s heldPass) holdAttempt(w *wf.Workflow, key holdPauseKey) (model.LiveHold,
 	return model.LiveHold{}, pod == nil || string(pod.UID) == key.UID
 }
 
+// A release decides the hold; it is not a refusal to offer it.
 func refusedHold(h model.LiveHold) bool {
-	return h.State == "held" && !h.AvailabilityUnknown && !h.Actionable && !h.ResumePending()
+	releasing := h.Reason == model.HoldReleasePendingReason || h.Reason == model.HoldReleasedReason
+	return h.State == "held" && !h.AvailabilityUnknown && !h.Actionable && !h.ResumePending() && !releasing
+}
+
+// An attended hold that expires before eligibility spends no assist. A release
+// or a rerun accepted between observations still decides it.
+func assistDecided(w *wf.Workflow, n wf.NodeStatus, uid string) bool {
+	r := nativeHoldResult(w, n, uid)
+	return r != nil && (r.Result != nil || r.Reason == reasonHoldReleased)
 }
 
 // Only provisional Workflow members can leave without an assist outcome.
@@ -148,11 +157,8 @@ func (s heldPass) reconcileReceiptWait(w *wf.Workflow, member pausedHold) (pause
 		if !n.Fulfilled() {
 			return member, true
 		}
-		// An explicit rerun can be accepted between observations. If it was,
-		// its own final receipt records an assist.
-		r := nativeHoldResult(w, n, member.UID)
 		member.AwaitingReceipt = false
-		return member, r != nil && r.Result != nil
+		return member, assistDecided(w, n, member.UID)
 	}
 	if !h.AvailabilityUnknown && (h.Actionable || h.State == "rerunning") {
 		member.AwaitingReceipt = false
@@ -165,8 +171,13 @@ func (s heldPass) pruneHoldAttendance(t *tracking, w *wf.Workflow, owned []pause
 		h, same := s.holdAttempt(w, key)
 		n, exists := w.Status.Nodes[key.Node]
 		transferred := slices.ContainsFunc(owned, func(member pausedHold) bool { return member.holdPauseKey == key })
-		endedBeforeEligibility := saved != holdAttended && (n.Phase.Completed() || h.State == "closed" && !h.AvailabilityUnknown)
-		if transferred || !same || !exists || refusedHold(h) || endedBeforeEligibility {
+		switch {
+		case transferred || !same || !exists || refusedHold(h):
+			delete(t.holdListened, key)
+		case saved == holdAttended || !n.Fulfilled():
+		case saved == holdReserved && assistDecided(w, n, key.UID):
+			t.holdListened[key] = holdAttended
+		default:
 			delete(t.holdListened, key)
 		}
 	}
@@ -208,7 +219,7 @@ func (s heldPass) attendanceCandidates(t *tracking, members []pausedHold) ([]mod
 }
 
 func verifiedHoldCandidate(t *tracking, h model.LiveHold) bool {
-	return h.BoundTo(t.binding.RunID) && h.State == "held" && !refusedHold(h)
+	return h.BoundTo(t.binding.RunID) && h.State == "held" && (h.Actionable || h.ResumePending())
 }
 
 func saveHoldBatchAttendance(t *tracking, candidates []model.LiveHold, attended bool) {
