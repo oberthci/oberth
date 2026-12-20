@@ -709,6 +709,7 @@ class HoldNamespaceGate(unittest.TestCase):
                       '  printf "%s\\n" "--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (1.00s)"\n'
                       '  exit 0 ;; esac\n'
                       'case "$*" in\n'
+                      '  "test -count=1 ./hack/guards -run ^Test(ShortFixtureClocks|TrackedFixturesKeepShortClocksAfterStartup)$") exit 0 ;;\n'
                       '  "test -count=1 -timeout=120s ./pkg/argoworkflow -run ^Test(Documentation|ReleaseExample|OwnWorkflowsSubmitAdmission)")\n'
                       + examples + '  ;; esac\n'
                       'if [ "$1" = test ]; then\n'

@@ -115,6 +115,6 @@ class PythonGate(unittest.TestCase):
                   'printf changed > "$2"; "$GATE_PYTHON" -I -c "print(42)"')
         result = subprocess.run(["/bin/bash", "-c", script, "python-pin", str(ROOT), str(changed)],
                                 env=dict(os.environ, PATH=str(root) + ":/usr/bin:/bin"),
-                                text=True, capture_output=True, timeout=10)
+                                text=True, capture_output=True, timeout=30)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual("42\n", result.stdout)

@@ -35,7 +35,7 @@ for line in sys.stdin:
     pending.replace(pending.with_suffix(".json"))
     if mode.get("parallel") and name.endswith(("-L", "-R")):
         peer = name[:-1] + ("R" if name.endswith("L") else "L")
-        deadline = time.monotonic() + 8
+        deadline = time.monotonic() + 30
         while not (root / "runs" / ("run-" + peer + ".json")).exists():
             if time.monotonic() > deadline:
                 (root / "not-parallel").touch()

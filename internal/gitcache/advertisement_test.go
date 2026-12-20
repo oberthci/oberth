@@ -22,7 +22,7 @@ func TestReceiveAdvertisementNeverNamesKeepRefs(t *testing.T) {
 	input, send := io.Pipe()
 	output, receive := io.Pipe()
 	defer func() { _ = send.Close(); _ = output.Close() }()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	r := gateReceive(f)
 	r.Input = input

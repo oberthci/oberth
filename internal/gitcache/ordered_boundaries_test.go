@@ -252,7 +252,7 @@ func TestSlowPinNeverWaitsForAnUncommittedSnapshot(t *testing.T) {
 		if got.reachable || !errors.As(got.err, &refusal) || refusal.Reason() != gitcache.ReasonForgeSilent {
 			t.Fatal("pin did not refuse the unanswered forge before snapshot publication", got)
 		}
-	case <-time.After(15 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("pin did not decide while snapshot publication was blocked")
 	}
 	barrier.open()

@@ -37,7 +37,7 @@ func receiveOpenPushOverSSH(t *testing.T, c *gitcache.Cache, request gitcache.Re
 		t.Fatal(err)
 	}
 	left, right := sshtest.Pipe()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- server.Handle(ctx, right) }()

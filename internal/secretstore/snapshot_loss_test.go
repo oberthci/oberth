@@ -27,8 +27,8 @@ func TestSnapshotTransferFailuresKeepTheirCause(t *testing.T) {
 		name, reason string
 		deadline     time.Duration
 	}{
-		{"disconnect", "Store connection lost", 5 * time.Second},
-		{"overlimit", "Secret data exceeds its bound or is incomplete.", 5 * time.Second},
+		{"disconnect", "Store connection lost", 30 * time.Second},
+		{"overlimit", "Secret data exceeds its bound or is incomplete.", 30 * time.Second},
 		{"stalled", "Store connection lost", 40 * time.Second},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {

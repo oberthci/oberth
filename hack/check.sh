@@ -97,6 +97,7 @@ lint() {
 }
 guards() {
     local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0
+    check_one short-clocks run go test -count=1 ./hack/guards -run '^Test(ShortFixtureClocks|TrackedFixturesKeepShortClocksAfterStartup)$'
     check_one guards run python3 -I hack/guards/run.py "$@"
     (
         local -a config=(GIT_CONFIG_COUNT=0)

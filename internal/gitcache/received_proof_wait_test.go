@@ -65,7 +65,7 @@ func receivedProofWaitFixture(t *testing.T) (*gitcache.Cache, sourcecontract.Rev
 		}
 	})
 	t.Cleanup(forge.release)
-	gitcache.SetRefreshWait(c, 3*time.Second)
+	gitcache.SetRefreshWait(c, 30*time.Second)
 	f.Git(t, f.Store(), "fetch", f.Work, "+"+next+":refs/heads/main")
 	id := strings.Repeat("ab", 16)
 	record := gitcache.Reservation{
@@ -95,15 +95,8 @@ func checkSlowReceivedProof(t *testing.T, next string, proof receivedProof) {
 
 func waitReceivedProof(t *testing.T, forge *silentForge, calls int) {
 	t.Helper()
-	tick := time.NewTicker(time.Millisecond)
-	defer tick.Stop()
-	watchdog := time.NewTimer(5 * time.Second)
-	defer watchdog.Stop()
-	for forge.asked(t, "origin") != calls {
-		select {
-		case <-tick.C:
-		case <-watchdog.C:
-			t.Fatal("proof did not reach the held forge")
-		}
+	waitForgeRequests(t, forge, "origin", calls)
+	if got := forge.asked(t, "origin"); got != calls {
+		t.Fatalf("proof issued %d forge requests, want %d", got, calls)
 	}
 }

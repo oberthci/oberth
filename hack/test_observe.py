@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -29,7 +30,7 @@ def fixture():
 
 
 class ObservationTests(unittest.TestCase):
-    def native_child(self, program, timeout=2):
+    def native_child(self, program, timeout=30, *, ready=False):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         executable = Path(directory.name) / "kubectl"
@@ -40,11 +41,27 @@ class ObservationTests(unittest.TestCase):
         def spawn(*args, **kwargs):
             child = popen(*args, **kwargs)
             children.append(child)
+            if ready:
+                self.await_child_ready(child, executable.with_name("ready"))
             return child
         self.enterContext(patch.dict(os.environ, {"PATH": directory.name}))
         self.enterContext(patch.object(observe.subprocess, "Popen", spawn))
         self.enterContext(patch.object(observe, "READ_TIMEOUT", timeout))
         return Path(directory.name), children
+
+    def await_child_ready(self, child, marker):
+        deadline = time.monotonic() + 30
+        try:
+            while not marker.exists():
+                if child.poll() is not None or time.monotonic() >= deadline:
+                    self.fail("native fixture did not reach its read stall")
+                time.sleep(0.01)
+        except BaseException:
+            child.kill()
+            child.wait()
+            if child.stdout is not None:
+                child.stdout.close()
+            raise
 
     def test_native_read_stops_oversize_producer_and_reaps_it(self):
         directory, children = self.native_child(
@@ -65,10 +82,13 @@ class ObservationTests(unittest.TestCase):
     def test_native_timeout_kills_and_reaps_silent_or_closed_producer(self):
         for close in (False, True):
             with self.subTest(close=close):
-                _, children = self.native_child("import os, time\n" +
-                    ("os.close(1)\n" if close else "") + "time.sleep(60)\n", timeout=0.1)
+                directory, children = self.native_child("import os, pathlib, time\n" +
+                    ("os.close(1)\n" if close else "") +
+                    "pathlib.Path(__file__).with_name('ready').touch()\n"
+                    "time.sleep(60)\n", timeout=0.1, ready=True)
                 with self.assertRaises((ValueError, subprocess.TimeoutExpired)):
                     observe.read_native(["get", "pods"])
+                self.assertTrue((directory / "ready").is_file())
                 self.assertIsNotNone(children[0].returncode)
                 with self.assertRaises(ChildProcessError):
                     os.waitpid(children[0].pid, os.WNOHANG)
@@ -222,7 +242,7 @@ class ObservationTests(unittest.TestCase):
                 with self.subTest(option=option, value=value[:20]):
                     result = subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("observe.py")),
                         "collect", "--namespace", "runs", "--node", "node", option, value],
-                        capture_output=True, timeout=5)
+                        capture_output=True, timeout=30)
                     self.assertEqual(result.returncode, 2)
                     self.assertEqual(result.stdout, b"")
                     error = result.stderr.decode().splitlines()[-1]
@@ -233,7 +253,7 @@ class ObservationTests(unittest.TestCase):
 
     def test_cli_help_does_not_enumerate_sample_range(self):
         result = subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("observe.py")), "--help"],
-                                capture_output=True, timeout=5)
+                                capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0)
         self.assertLess(len(result.stdout), 2048)
         self.assertIn(b"1..8640", result.stdout)

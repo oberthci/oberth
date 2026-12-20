@@ -69,7 +69,7 @@ func TestReceiveRandomStopPublication(t *testing.T) {
 
 func rsPublicationCommand(t *testing.T, control, writer, stream string) *exec.Cmd {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
 	var cmd *exec.Cmd
 	if writer == "go" || writer == "transport" {

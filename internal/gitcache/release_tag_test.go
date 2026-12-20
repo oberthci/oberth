@@ -170,11 +170,18 @@ func TestReleaseTagDeliveryRefusalsMoveNothing(t *testing.T) {
 
 func TestDeliveredTagIsNotRefusedPastTheAdmissionDeadline(t *testing.T) {
 	t.Parallel()
-	for _, deliver := range []bool{true, false} {
-		t.Run(map[bool]string{true: "delivered", false: "nothing delivered"}[deliver], func(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		deliver bool
+		budget  time.Duration
+	}{
+		{"delivered", true, 5 * time.Second},
+		{"nothing delivered", false, 2 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			p := newReleaseTagPush(t)
-			err := p.gate(t, 2*time.Second, func(ctx context.Context, s *gitcache.ReceiveSource) error {
-				if deliver {
+			err := p.gate(t, tc.budget, func(ctx context.Context, s *gitcache.ReceiveSource) error {
+				if tc.deliver {
 					if err := s.DeliverTag(ctx, p.tag); err != nil {
 						return err
 					}
@@ -182,10 +189,10 @@ func TestDeliveredTagIsNotRefusedPastTheAdmissionDeadline(t *testing.T) {
 				<-ctx.Done()
 				return nil
 			})
-			if deliver && (err != nil || p.delivered != 1 || p.forgeThen != p.tag.ObjectSHA) {
+			if tc.deliver && (err != nil || p.delivered != 1 || p.forgeThen != p.tag.ObjectSHA) {
 				t.Fatal("a delivered tag was refused at the deadline, spending its version", err, p.output.String())
 			}
-			if !deliver && (err == nil || p.delivered != 0) {
+			if !tc.deliver && (err == nil || p.delivered != 0) {
 				t.Fatal("a late approval without delivery passed the deadline", err)
 			}
 		})

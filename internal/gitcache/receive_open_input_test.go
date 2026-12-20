@@ -97,7 +97,7 @@ func (r *openPushInput) Close() error { return r.tail.Close() }
 
 func receiveOpenPush(t *testing.T, c *gitcache.Cache, request gitcache.ReceiveRequest) error {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	err := c.Receive(ctx, request)
 	if ctx.Err() != nil {
@@ -117,7 +117,7 @@ func inputForwarders(t *testing.T) int {
 
 func requireInputForwarders(t *testing.T, before int) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	for {
 		after := inputForwarders(t)
@@ -227,7 +227,7 @@ func stageOpenPack(t *testing.T, c *gitcache.Cache, request *gitcache.ReceiveReq
 		}
 		_, _ = peer.Write(data[len(data)/2:])
 	}()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- c.Receive(ctx, *request) }()

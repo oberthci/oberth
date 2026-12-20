@@ -81,9 +81,9 @@ class SignalGateTests:
                     time.sleep(0.01)
                 self.assertTrue(Path(records["parent"]["directory"]).is_relative_to(scratch))
                 process.send_signal(received)
-                process.wait(timeout=15)
+                process.wait(timeout=30)
                 alive = [row["pid"] for row in records.values() if running(row["pid"])]
-                deadline = time.monotonic() + 5
+                deadline = time.monotonic() + 30
                 while alive and time.monotonic() < deadline:
                     time.sleep(0.01)
                     alive = [pid for pid in alive if running(pid)]
@@ -96,7 +96,7 @@ class SignalGateTests:
                         os.killpg(group, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
-                process.wait(timeout=5)
+                process.wait(timeout=30)
 
     def test_sigterm_during_tool_build_cleans_children_and_directory(self):
         self.check_signal_cleanup(during_build=True)

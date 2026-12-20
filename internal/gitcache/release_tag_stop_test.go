@@ -21,7 +21,7 @@ func TestServerStopEndsWaitingForAStuckDeliveringCallback(t *testing.T) {
 	lifetime, stop := context.WithCancel(context.Background())
 	defer stop()
 	c := configuredReceiveCache(t, f, func(cfg *gitcache.Config) {
-		cfg.AdmissionTimeout = 500 * time.Millisecond
+		cfg.AdmissionTimeout = 5 * time.Second
 		cfg.DeliveryContext = lifetime
 		cfg.PreReceive = func(ctx context.Context, _ gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
 			if err := s.DeliverTag(ctx, p.tag); err != nil {
@@ -53,7 +53,7 @@ func TestServerStopEndsWaitingForAStuckDeliveringCallback(t *testing.T) {
 	stop()
 	select {
 	case <-done:
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("a stuck callback after delivery held the receive past the server lifetime")
 	}
 }

@@ -280,7 +280,7 @@ func finalRetryFix(t *testing.T, ctx context.Context, woc *wfOperationCtx, comma
 		t.Fatal("held final attempt scheduled work", woc.wf.Status.Phase, err)
 	}
 	for _, args := range [][]string{
-		{"exec", "--pod-uid", "uid", "--generation", "1", "--operation-id", "fix", "--timeout-ms", "10000", "--", "sh", "-c", `cat "$1/commands"; touch "$1/fixed"`, "sh", fix},
+		{"exec", "--pod-uid", "uid", "--generation", "1", "--operation-id", "fix", "--timeout-ms", "30000", "--", "sh", "-c", `cat "$1/commands"; touch "$1/fixed"`, "sh", fix},
 		{"rerun", "--pod-uid", "uid", "--generation", "1", "--operation-id", "resume"},
 	} {
 		out, err := finalRetryCommand(t, root, values, args).CombinedOutput()

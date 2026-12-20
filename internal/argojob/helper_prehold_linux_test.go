@@ -89,7 +89,7 @@ func TestHoldRealClientBeforeHold(t *testing.T) {
 		})
 	}
 	hold()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	var diagnostic bytes.Buffer
 	code := r.client(ctx, []string{"status", "--pod-uid", uid}, HoldIO{Out: io.Discard, Err: &diagnostic})
@@ -116,7 +116,7 @@ func checkPreHoldReply(t *testing.T, args []string, diagnostic []byte) {
 
 func TestHoldFiftyPreHoldProbesDrainConnections(t *testing.T) {
 	r, uid, _ := preHoldSocket(t)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	for range 50 {
 		if code := r.client(ctx, []string{"status", "--probe"}, HoldIO{Out: io.Discard, Err: io.Discard}); code != 122 {

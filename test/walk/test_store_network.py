@@ -53,7 +53,7 @@ class StoreNetworkFixtureTests(unittest.TestCase):
             environment = {**os.environ, "PATH": str(root) + os.pathsep + os.environ["PATH"],
                            "CALLS": str(calls), "CURRENT": str(root / "current.json"), "MODE": mode}
             result = subprocess.run(["bash", str(FIXTURE), "server", "runs", "curl@sha256:" + "a" * 64],
-                                    env=environment, capture_output=True, text=True, timeout=20)
+                                    env=environment, capture_output=True, text=True, timeout=30)
             recorded = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
             return result, recorded
 

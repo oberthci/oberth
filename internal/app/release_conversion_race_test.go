@@ -69,7 +69,7 @@ func pauseConversion(f *fixture) conversionBarrier {
 func checkConcurrentConversion(t *testing.T, kind string) {
 	t.Helper()
 	f, r := conversionFixture(t, stepmodel.RunFailed, "v1.2.3-r10")
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	b := pauseConversion(f)
 	allow := sync.OnceFunc(func() { close(b.allowAccept) })

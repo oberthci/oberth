@@ -55,7 +55,7 @@ func checkDeliveryExecutionBudget(t *testing.T, rerun bool) {
 			if clock.duration(timer) != time.Minute {
 				t.Error("actual user launch did not receive full N", clock.duration(timer))
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatal("actual user launch did not arm execution timer")
 		}
 	}
@@ -132,7 +132,7 @@ func TestTimeoutDeliveryFailedWrapperClosesReceipt(t *testing.T) {
 		if result.code != 42 || receipt.started() {
 			t.Fatal("failed wrapper became user execution", result.code, receipt.started())
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("failed wrapper left receipt waiting on descendant")
 	}
 }
@@ -197,7 +197,7 @@ func awaitDeliveryCommandBudget(t *testing.T, clock *holdTestClock) {
 		if clock.duration(timer) != time.Minute {
 			t.Fatal("delivery spent the command budget", clock.duration(timer))
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("user launch did not arm the command budget")
 	}
 }

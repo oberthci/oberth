@@ -13,15 +13,24 @@ import (
 // answeredThenRefreshed lets the pipeline forge answer a pin of its head
 // (the answer is kept), then moves the forge with move, refreshes the cache
 // from it, and holds every later head read of that forge past the head wait.
+func seedKeptAnswer(t *testing.T, x *pinFixture, commit string) {
+	t.Helper()
+	restore := gitcache.SetHeadWait(x.c, 30*time.Second)
+	defer restore()
+	gitcache.SetRefreshWait(x.c, 30*time.Second)
+	defer gitcache.SetRefreshWait(x.c, 3*time.Second)
+	if _, reachable, err := x.c.Pin(t.Context(), sourcecontract.Revision{Repository: pinnedPipeline, Commit: commit}); err != nil || !reachable {
+		t.Fatal("the answering forge did not decide", reachable, err)
+	}
+}
+
 func answeredThenRefreshed(t *testing.T, move func(*pinFixture)) *pinFixture {
 	t.Helper()
 	x := newPinFixture(t)
 	x.start(t)
 	x.forge.arm(t, "none")
+	seedKeptAnswer(t, x, x.pipeline.Commit)
 	gitcache.SetHeadWait(x.c, 300*time.Millisecond)
-	if _, reachable, err := x.c.Pin(t.Context(), sourcecontract.Revision{Repository: pinnedPipeline, Commit: x.pipeline.Commit}); err != nil || !reachable {
-		t.Fatal("the answering forge did not decide", reachable, err)
-	}
 	move(x)
 	x.mu.Lock()
 	x.now = x.now.Add(gitcache.RefreshInterval)
@@ -76,12 +85,10 @@ func TestDeliveryForgetsTheKeptAnswer(t *testing.T) {
 	x := newPinFixture(t)
 	x.start(t)
 	x.forge.arm(t, "none")
-	gitcache.SetHeadWait(x.c, 300*time.Millisecond)
 	f := x.pipeline
 	previous := f.Commit
-	if _, reachable, err := x.c.Pin(t.Context(), sourcecontract.Revision{Repository: pinnedPipeline, Commit: previous}); err != nil || !reachable {
-		t.Fatal("the answering forge did not decide", reachable, err)
-	}
+	seedKeptAnswer(t, x, previous)
+	gitcache.SetHeadWait(x.c, 300*time.Millisecond)
 	f.Write(t, "delivered", []byte("a commit Oberth delivers"))
 	delivered := f.CommitFile(t, "delivered")
 	store := filepath.Join(x.f.Root, "cache", "origin", "team", "pipeline.git")

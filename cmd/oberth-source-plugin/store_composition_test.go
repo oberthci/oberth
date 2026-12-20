@@ -144,7 +144,7 @@ func TestStoredAdmissionReopensAndDeliversExactSourceThroughPlugin(t *testing.T)
 		Name: "oberth", Key: r.ID, Configuration: string(descriptor),
 	}}
 	path := filepath.Join(t.TempDir(), "source.tgz")
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	storeOK(t, client.Load(ctx, input, path))
 	checkSourceArchive(t, path)

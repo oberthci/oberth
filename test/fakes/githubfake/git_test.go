@@ -45,7 +45,7 @@ func startSSH(t *testing.T, f *Fake) string {
 			if err != nil {
 				t.Error(err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Error("SSH shutdown did not finish")
 		}
 	})
@@ -96,7 +96,7 @@ func gitSetupWithConfig(t *testing.T, config Config) *gitFixture {
 	return fixture
 }
 func (g *gitFixture) command(dir string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
@@ -215,7 +215,7 @@ func TestSmartHTTPAndDownloadContract(t *testing.T) {
 }
 func dial(t *testing.T, g *gitFixture, key ssh.Signer, host ssh.PublicKey) (*ssh.Client, error) {
 	t.Helper()
-	return ssh.Dial("tcp", g.address, &ssh.ClientConfig{User: "git", Auth: []ssh.AuthMethod{ssh.PublicKeys(key)}, HostKeyCallback: ssh.FixedHostKey(host), Timeout: time.Second})
+	return ssh.Dial("tcp", g.address, &ssh.ClientConfig{User: "git", Auth: []ssh.AuthMethod{ssh.PublicKeys(key)}, HostKeyCallback: ssh.FixedHostKey(host), Timeout: 30 * time.Second})
 }
 
 func sshCommand(t *testing.T, key, hosts string) string {

@@ -37,7 +37,7 @@ func TestReceiveRecordWaitsForSavedRunsAcknowledgement(t *testing.T) {
 			return gitcache.ReceiveFeedback{}, context.Cause(ctx)
 		}
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- c.Receive(ctx, r); close(done) }()

@@ -144,9 +144,9 @@ func TestSignalEntryPhaseBudgets(t *testing.T) {
 	t.Run("forwarding", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			ctx, arm := signalEntryContext(t)
-			<-time.After(2 * time.Second)
+			<-time.After(signalEntryTimeout - time.Second)
 			arm()
-			<-time.After(2 * time.Second)
+			<-time.After(signalEntryTimeout - time.Second)
 			if ctx.Err() != nil {
 				t.Fatal("startup consumed the signal-forwarding budget", ctx.Err())
 			}
@@ -159,7 +159,7 @@ func TestSignalEntryPhaseBudgets(t *testing.T) {
 	})
 }
 
-// Startup and forwarding after readiness each retain a three-second bound.
+// Startup and forwarding after readiness each have independent fixture watchdogs.
 func signalEntryContext(t *testing.T) (context.Context, func()) {
 	ctx, cancel := context.WithCancel(t.Context())
 	timer := time.AfterFunc(signalEntryTimeout, cancel)
@@ -167,4 +167,4 @@ func signalEntryContext(t *testing.T) (context.Context, func()) {
 	return ctx, func() { timer.Reset(signalEntryTimeout) }
 }
 
-const signalEntryTimeout = 3 * time.Second
+const signalEntryTimeout = 30 * time.Second

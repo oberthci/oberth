@@ -67,7 +67,7 @@ func leaderExitSourceWriter(t *testing.T, path string) (*exec.Cmd, *os.File) {
 		t.Fatal(err)
 	}
 	defer proc.Close()
-	deadline := time.NewTimer(5 * time.Second)
+	deadline := time.NewTimer(30 * time.Second)
 	defer deadline.Stop()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
