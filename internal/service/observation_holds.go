@@ -282,7 +282,7 @@ func (s *Service) accountUnendedHold(ctx context.Context, e *holdEvaluation, h m
 	if !slices.ContainsFunc(e.live, func(current model.HeldNotice) bool {
 		return current.ContinuationKey() == h.ContinuationKey()
 	}) {
-		recorded, err := s.holdResumeRecorded(ctx, e.Run, h)
+		recorded, err := s.holdResumeRecorded(ctx, e.Run, h, false)
 		if err != nil {
 			return false, err
 		}

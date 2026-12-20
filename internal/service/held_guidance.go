@@ -95,16 +95,19 @@ func (s *Service) unendedLiveHolds(ctx context.Context, r stateport.Run, holds [
 	current := make([]model.LiveHold, 0, len(holds))
 	for i, h := range holds {
 		if h.Generation > 0 && !h.AvailabilityUnknown {
-			_, ended, err := s.holdEndRecord(ctx, r, h.HeldNotice)
+			_, hide, err := s.holdEndRecord(ctx, r, h.HeldNotice)
+			if err == nil && !hide && !h.ResumeRecorded() {
+				hide, err = s.holdResumeRecorded(ctx, r, h.HeldNotice, true)
+			}
 			if err != nil {
-				s.c.OnError(fmt.Errorf("read hold end for run %s: %w", r.ID, err))
+				s.c.OnError(fmt.Errorf("read hold availability for run %s: %w", r.ID, err))
 				for _, unknown := range holds[i:] {
 					unknown.AvailabilityUnknown, unknown.Actionable = true, false
 					current = append(current, unknown)
 				}
 				return current
 			}
-			if ended {
+			if hide {
 				continue
 			}
 		}
