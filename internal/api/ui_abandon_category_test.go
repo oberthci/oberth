@@ -63,9 +63,9 @@ for(const label of ['Rerun','Promote']){
 func TestUIHoldCountdownExplainsClock(t *testing.T) {
 	runUIActionContract(t, `
 for(const reason of ['notice window','assist window','server wait, 4h cap','4h hold cap','native deadline']){
- const view=reset(),region=regionFor(view,{step:'build',remaining_seconds:151,remaining_ms:150001,clock_reason:reason});
+ const view=reset(),region=regionFor(view,{step:'build',actionable:true,remaining_seconds:151,remaining_ms:150001,clock_reason:reason,end:'2126-01-01T10:15:00Z'});
  const shown=text(region);
- assert(shown.includes('151s left')&&shown.includes(reason),'countdown lost its clock: '+shown);
+ assert(shown.includes('closes by itself')&&!shown.includes('151s left')&&!shown.includes(reason),'absolute close replaced by a countdown: '+shown);
  assert(calls.length===0,'listing picked up hold');
 }`)
 }
@@ -77,9 +77,9 @@ for(const hold of [
  {step:'build',remaining_seconds:1793,clock_reason:'assist window'},
  {step:'build',remaining_seconds:0,clock_reason:'native deadline'}
 ]) {
- const view=reset(),region=regionFor(view,hold);
+ const view=reset(),region=regionFor(view,{...hold,actionable:true});
  const shown=text(region);
- assert(shown.includes(hold.remaining_seconds+'s left')&&shown.includes(hold.clock_reason),'web countdown differs: '+shown);
+ assert(shown.includes('now')&&!shown.includes('closes by itself')&&!shown.includes(hold.clock_reason),'absent close time was guessed: '+shown);
  assert(calls.length===0,'listing picked up hold');
 }
 `)

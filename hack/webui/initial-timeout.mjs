@@ -7,7 +7,7 @@ const pages=[
  ['repositories','/repos?q=is:all','/api/repos','.repos-table a.row'],
  ['run','/runs/22222222','/api/runs/22222222','.run-head h1'],
  ['issue','/issues/42?tab=activity','/api/issues/42','.issue-head h1'],
- ['status','/status','/api/runs/counts','.server-facts .kv'],
+ ['status','/status','/api/runs','.server-facts .kv'],
 ];
 
 export async function initialTimeout() {

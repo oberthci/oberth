@@ -6,8 +6,8 @@ export const controls=[
   "only": "log-pane",
   "name": "failed-step-cause",
   "file": "run.js",
-  "from": "diagnosis ? h(\"p\", {}, diagnosis) : null, ",
-  "to": "",
+  "from": "[reason, assist, diagnosis, ...detail]",
+  "to": "[reason, assist, ...detail]",
   "failure": "failed step lost its cause or remedy"
  },
  {

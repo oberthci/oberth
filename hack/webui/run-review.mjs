@@ -62,7 +62,7 @@ export async function runReview(client) {
   await client.evaluate(`(async()=>{reviewScene='long';reviewPlanReads=[];await route();})()`);
   const plan=await client.evaluate(`({selected:screen.selected,reads:reviewPlanReads,notice:!!document.querySelector('.run-notice')})`),selected=plan.selected;check(selected==='p201','failed step past page 100 was not selected '+selected);
   check(!plan.notice,'paged failed step repeated a run-level cause');
-  check(JSON.stringify(plan.reads)===JSON.stringify([{view:'dashboard',limit:'100'},{view:'failed',limit:'1'}]),'failure selection read undisplayed plan pages '+JSON.stringify(plan));
+  check(JSON.stringify(plan.reads)===JSON.stringify([{view:'full',limit:'100'},{view:'failed',limit:'1'}]),'failure selection read undisplayed plan pages '+JSON.stringify(plan));
   const manual=await client.evaluate(`(async()=>{document.querySelector('.steps [data-key="p0"]').click();await screen.read();return {selected:screen.selected,reads:reviewPlanReads};})()`);
   check(manual.selected==='p0'&&manual.reads.length===3,'long-plan refresh overrode a manual step selection '+JSON.stringify(manual));
   const guidance=await client.evaluate(`(()=>{
@@ -72,7 +72,7 @@ export async function runReview(client) {
     step.status=status;
     const hold={step:'held',pod_uid:'uid',hold_generation:7,actionable,availability_unknown:unknown,seconds_after_open:120,remaining_seconds:120},view={run,holds:[hold],controller:new AbortController()},probe=h('section',{},runHeader(run,h('div')),h('div',{class:'loghead'},stepHeader(step,view)));main.append(probe);
     const primary=probe.querySelector('.log-tools .primary'),text=probe.textContent,reason=probe.querySelector('.step-reason').textContent;
-    results.push({actionable,unknown,offered:!!primary,disabled:primary?.disabled,label:primary?.textContent,held:(text.match(/held for a fix/gi)||[]).length,invites:reason.includes('or resume from here'),visible:reason.includes(unknown?'hold availability unknown':!actionable?'cannot resume':'120s left')});probe.remove();
+    results.push({actionable,unknown,offered:!!primary,disabled:primary?.disabled,label:primary?.textContent,held:(text.match(/held for a fix/gi)||[]).length,invites:reason.includes('or resume from here'),visible:reason.includes(unknown?'hold availability unknown':!actionable?'cannot resume':'now')});probe.remove();
    }
    return results;
   })()`);

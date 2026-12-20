@@ -22,7 +22,7 @@ func (s *Service) PrepareRunGet(ctx context.Context, c apicontract.Caller, q api
 	if q.View == "failed" || q.View == "running" || q.View == "steps" {
 		stepView = q.View
 	}
-	call, err := s.prepareRunGet(ctx, c.Actor, runQuery{StepView: stepView, ID: q.ID, Offset: q.StepOffset, Limit: q.StepLimit, Helpers: q.View == "full", AssistAfter: q.AssistAfter, AssistLimit: q.AssistLimit})
+	call, err := s.prepareRunGet(ctx, c.Actor, runQuery{StepView: stepView, ID: q.ID, Offset: q.StepOffset, Limit: q.StepLimit, Full: q.View == "full", AssistAfter: q.AssistAfter, AssistLimit: q.AssistLimit})
 	return call, err
 }
 func (s *Service) PrepareRunList(ctx context.Context, c apicontract.Caller, q apicontract.RunListArgs) (apicontract.Call[apicontract.RunPage], error) {

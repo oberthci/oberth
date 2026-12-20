@@ -1,13 +1,13 @@
 import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
-import {applyTarget,nodeTest,runsDirectly,testFailed} from './removal-controls.mjs';
+import {applyTarget,eachControl,nodeTest,runsDirectly,testFailed} from './removal-controls.mjs';
 
 export const controlRoot=new URL('./',import.meta.url);
 export const controls=[
  {name:'generic-scrollers',file:'page-overflow.mjs',from:"||['auto','scroll'].includes(document.defaultView.getComputedStyle(node).overflowX)",to:'',failure:'page overflow catches arbitrary visible scrollers inside main'},
 ];
-if(runsDirectly(import.meta.url))for(const control of controls){
+if(runsDirectly(import.meta.url))await eachControl(controls,async control=>{
  const source=new URL(control.file,controlRoot),original=await readFile(source,'utf8');
  const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','page-overflow-unit-control');
  await mkdir(root,{recursive:true});
@@ -20,4 +20,4 @@ if(runsDirectly(import.meta.url))for(const control of controls){
  assert.equal(await readFile(source,'utf8'),original,'source unchanged');
  await writeFile(resolve(root,'results.json'),JSON.stringify({name:control.name,exit:result.status,assertion:control.failure,sourceUnchanged:true},null,2)+'\n');
  console.log('Removal control passed: '+control.name);
-}
+});

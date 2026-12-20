@@ -169,10 +169,11 @@ func TestLogWaitsForFinishedStepOutputStillBeingCopied(t *testing.T) {
 // single container of a run whose step has no plan path.
 func TestLogSelectsTheStepNameRunGetLists(t *testing.T) {
 	b := fake.Bindings()
-	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunFailed, Steps: []stepmodel.RunStep{
+	get := &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunFailed, Steps: []stepmodel.RunStep{
 		{Path: "", Name: "main", Status: stepmodel.StepFailed, Attempts: []stepmodel.StepAttempt{{NodeID: "run-main"}}},
 		{Path: "other", Name: "other", Status: stepmodel.StepPassed},
 	}}}}
+	b.RunGet.Handler = get
 	logs := &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{}
 	logs.Run = func(context.Context) (apicontract.LogResult, error) {
 		inputs, _, _ := logs.Observed()
@@ -185,6 +186,9 @@ func TestLogSelectsTheStepNameRunGetLists(t *testing.T) {
 	app, out, diagnostic := fixture(t, b)
 	if code := app.run(t.Context(), []string{"log", "run", "main"}); code != 0 || !strings.HasPrefix(out.String(), "== main ==\nfailing step output\n") {
 		t.Fatal("listed step name refused", code, out.String(), diagnostic.String())
+	}
+	if reads, _, _ := get.Observed(); len(reads) != 1 || reads[0].View != "full" {
+		t.Fatalf("log command needs the full attempt data: %+v", reads)
 	}
 	if _, _, calls := logs.Observed(); calls != 1 {
 		t.Fatal("another step was read", calls)

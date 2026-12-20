@@ -384,10 +384,6 @@ type bookingTransport struct {
 }
 
 func (rt bookingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.Body == nil {
-		req = req.Clone(req.Context())
-		req.Body = http.NoBody
-	}
 	defer req.Body.Close()
 	w := httptest.NewRecorder()
 	if rt.dropEnd && req.Header.Get("Mcp-Method") == apicontract.SessionEndMethod {

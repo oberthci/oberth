@@ -12,7 +12,7 @@ function runListBadge(run) {
 }
 function runListMessage(run) {
  if (listRunResumed(run)) return (run.patched ? "patched and resumed" : "resumed") + ", passed · not evidence";
- return run.message || runMessage(run);
+ return runMessage(run);
 }
 function runColumns(state) {
  return [
@@ -72,6 +72,19 @@ function fitRunIssues(group) {
   else placePopover(list, more);
  }
 }
+async function runHoldPage(id, signal) {
+ const holds = await call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}));
+ const ends = [...(holds.hold_ends || [])];
+ // The hold journal returns up to 32 endings per page, oldest first.
+ let page = holds;
+ while (page.hold_ends?.length === 32 && page.hold_end_cursor && !signal.aborted) {
+  const cursor = page.hold_end_cursor;
+  page = await call("run_hold_list", {id, hold_end_cursor: cursor}, signal).catch(() => null);
+  if (!page || !(page.hold_end_cursor > cursor)) break;
+  ends.push(...(page.hold_ends || []));
+ }
+ return {...holds, hold_ends: ends};
+}
 function runScreen(view, id) {
  const signal = view.controller.signal, path = "/api/runs/" + encodeURIComponent(id), query = new URLSearchParams(location.search);
  view.filter = {run_ids: [id]};
@@ -84,14 +97,14 @@ function runScreen(view, id) {
  signal.addEventListener("abort", () => issueFit.disconnect(), {once: true});
  main.append(header, h("div", {class: "run-workspace"}, steps, pane));
  view.read = async () => {
-  const run = await get(path + "?" + params({view: "dashboard", step_limit: 100, step_offset: view.offset}), signal);
+  const run = await get(path + "?" + params({view: "full", step_limit: 100, step_offset: view.offset}), signal);
   if (signal.aborted) return;
   if (!visibleRepo(run.repo)) { issueFit.disconnect(); view.logs?.abort(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
-  const holds = await call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}));
+  const holds = await runHoldPage(id, signal);
   if (signal.aborted) return;
   const title = [shortIssueRepo(run.repo), refName(run.ref), runHeld(run) ? "held for a fix" : run.status].join(" ");
   document.title = [title, "oberth"].join(" · ");
-  view.run = run; view.holds = holds.holds; view.holdsUnknown = holds.unknown;
+  view.run = run; view.holds = holds.holds; view.holdsUnknown = holds.unknown; view.holdEnds = holds.hold_ends;
   const openList = header.querySelector(".run-issue-list:popover-open");
   const scrollTop = openList?.scrollTop, focused = openList?.contains(document.activeElement) && document.activeElement.href;
   replace(header, runHeader(run, runActions(view, run)));

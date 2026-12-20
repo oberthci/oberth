@@ -164,7 +164,14 @@ function refreshTimes() {
  const now = Date.now();
  document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
  document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
+ tickHold(now);
  fitStepClocks();
+}
+// The held time of the header moves with "now": two clocks in one box must not disagree.
+function tickHold(now) {
+ if (document.hidden) return;
+ document.querySelectorAll(".hold-timeline").forEach(node => node.updateClock?.(now));
+ document.querySelectorAll(".hold-duration-facts [data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }
 // A qualified pass keeps its word and uses the neutral colour.
@@ -264,6 +271,7 @@ async function route(inPlace = false) {
  readUpstreamURL();
  updateReloadLinks();
  const parts = location.pathname.split("/").filter(Boolean);
+ const discover = () => view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal);
  const title = {issues: "issues", runs: "runs", repos: "repositories", status: "status"}[parts[0]];
  document.title = parts.length === 1 && title ? ["oberth", title].join(" · ") : "Oberth";
  document.querySelectorAll("nav a").forEach(link => { if (link.pathname === "/" + parts[0]) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
@@ -272,21 +280,30 @@ async function route(inPlace = false) {
   else if (parts[0] === "runs" && parts[1]) runScreen(view, parts[1]);
   else if (parts[0] === "issues" && parts[1]) issueScreen(view, parts[1]);
   else if (parts[0] === "status") statusScreen(view);
-  if (view.listInput && upstreamNames === null && upstreamSelection?.length > upstreamListLimit) {
-   await (view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal));
-  }
+  if (view.listInput && upstreamNames === null && upstreamSelection?.length > upstreamListLimit) await discover();
   if (view.controller.signal.aborted) return;
-  await refresh(view);
+  const reading = refresh(view);
+  // The Issues workspace carries its own facets. Only a repository qualifier needs the catalog to resolve first.
+  const catalog = parts[0] === "issues" && view.listInput && upstreamNames === null ? Promise.allSettled([discover()]) : null;
+  await reading;
   if (view.controller.signal.aborted) return;
   if (view.filter) live(view);
-  if (!view.controller.signal.aborted && upstreamNames === null) await (view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal));
- } catch (error) {
-  if (view.controller.signal.aborted) return;
-  if (loadTimedOut(error)) { if (!view.readSucceeded) showInitialTimeout(view); return; }
-  if (!trouble(error)) { if (!view.readFailure?.(error)) view.readError = showError(error); return; }
-  await waitRetry(error.retry ?? 5000, view.controller.signal);
-  if (!view.controller.signal.aborted) route();
- }
+  if (catalog) {
+   const [result] = await catalog;
+   if (result.status === "rejected") throw result.reason;
+  } else if (!view.controller.signal.aborted && upstreamNames === null) await discover();
+ } catch (error) { await routeFailed(view, error, discover); }
+}
+async function routeFailed(view, error, discover) {
+ const signal = view.controller.signal;
+ if (signal.aborted) return;
+ if (loadTimedOut(error)) { if (!view.readSucceeded) showInitialTimeout(view); return; }
+ if (!trouble(error)) { if (!view.readFailure?.(error)) view.readError = showError(error); return; }
+ await waitRetry(error.retry ?? 5000, signal);
+ if (signal.aborted) return;
+ // A page that is shown stays: only the upstream names are still missing.
+ if (!view.readSucceeded) return route();
+ try { await discover(); } catch (again) { await routeFailed(view, again, discover); }
 }
 function chooseStep(view, step, path, pane, scroll) {
  view.logStep = step; view.logUsage = null; view.logSources = null; view.logNotice = ""; view.logAttempt = Math.max(0, (step.attempts?.length || 0) - 1); view.logAttemptPicked = false;
@@ -443,6 +460,7 @@ function readStatus() {
 }
 // A bounded, single status read detects a silent server even during an idle event wait.
 setInterval(readStatus, 2000);
+setInterval(() => tickHold(Date.now()), 1000);
 document.addEventListener("visibilitychange", () => { if (document.hidden) connection.reading?.abort(); else readStatus(); });
 document.querySelectorAll("#server .reload, #upgrade a").forEach(link => link.addEventListener("click", event => { event.preventDefault(); location.reload(); }));
 if (stored("oberth.token")) readStatus();

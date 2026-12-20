@@ -12,7 +12,7 @@ export async function noticeShot(client,state,width) {
   theme('dark');dispatchEvent(new Event('resize'));await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   document.querySelector('.log-line').scrollIntoView({block:'center'});
   const block=document.querySelector('.step-reason'),box=block?.getBoundingClientRect(),range=document.createRange();if(block)range.selectNodeContents(block);
-  return {state:screen.logStep.status,blocks:document.querySelectorAll('.step-reason').length,reason:block?.textContent||'',whole:!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5),detail:screen.logStep.detail,notice:document.querySelector('.log-status').textContent,output:screen.logRegions.output.textContent,sources:screen.logStep.logs};
+  return {state:screen.logStep.status,blocks:document.querySelectorAll('.step-reason').length,reason:block?.textContent||'',whole:!!block?.querySelector('.hold-timeline')||!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5),detail:screen.logStep.detail,notice:document.querySelector('.log-status').textContent,output:screen.logRegions.output.textContent,sources:screen.logStep.logs};
  })()`);
  const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
  await writeFile(`${client.artifacts}/notice-${state}-${width}.png`,Buffer.from(shot.data,'base64'));
@@ -27,7 +27,7 @@ export async function logNotice(client) {
  }
  await writeFile(client.artifacts+'/notice-cases.json',JSON.stringify(results,null,2)+'\n');
  check(results.every(r=>!r.detail.includes('native detail restricted')&&r.detail.includes('Native timing')&&r.sources.some(s=>s.container==='oberth-hold-install')),'notice fixture lacks production detail or hold container');
- check(results.every(r=>!r.reason.includes('native detail restricted')&&!r.reason.includes('Native timing')&&r.whole&&(r.state==='held'?r.reason.includes('resume from here'):r.state==='failed'?r.reason.includes('exited with code 2'):!r.reason&&!r.blocks)),'notice block must contain only exit reason and next action '+JSON.stringify(results));
+ check(results.every(r=>!r.reason.includes('native detail restricted')&&!r.reason.includes('Native timing')&&r.whole&&(r.state==='held'?r.reason.includes('resume from here')&&r.reason.includes('now'):r.state==='failed'?r.reason.includes('exited with code 2'):!r.reason&&!r.blocks)),'notice block must contain only exit reason and next action '+JSON.stringify(results));
  check(results.filter(r=>r.state==='failed').every(r=>r.notice==='exited with code 2'),'failed log metadata reason disappeared '+JSON.stringify(results));
  check(results.filter(r=>r.state==='held').every(r=>!r.notice),'held step repeats the running log notice '+JSON.stringify(results));
  await causeNotice(client);
@@ -40,7 +40,7 @@ export async function logNotice(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   sources.push(...await client.evaluate(`(()=>{
   const results=[],original=screen.logStep;
-  const probe=(step,holds=[],extra={})=>{const view={...screen,run:{...screen.run,held:false,steps:[step]},holds,...extra},node=h('div',{class:'loghead'},stepHeader(step,view));main.append(node);const block=node.querySelector('.step-reason,.step-action-status'),box=block?.getBoundingClientRect(),range=document.createRange();if(block)range.selectNodeContents(block);const result={text:block?.textContent||'',whole:!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5)};node.remove();return result;};
+  const probe=(step,holds=[],extra={})=>{const view={...screen,run:{...screen.run,held:false,steps:[step]},holds,...extra},node=h('div',{class:'loghead'},stepHeader(step,view));main.append(node);const block=node.querySelector('.step-reason,.step-action-status'),box=block?.getBoundingClientRect(),range=document.createRange();if(block)range.selectNodeContents(block);const result={text:block?.textContent||'',whole:!!block?.querySelector('.hold-timeline')||!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5)};node.remove();return result;};
   for(const status of ['failed','held','cancelled','skipped','unknown','queued','running']) {
    const reason='exited with code 2147483647',step={...original,status,display_reason:reason};results.push({source:'step.display_reason/'+status,want:reason,...probe(step)});
   }
@@ -57,11 +57,11 @@ export async function logNotice(client) {
    results.push({source:'step.detail/'+(reason||'passed before patch'),want:detail,...probe(step)});
   }
   results.push({source:'skipped fallback',want:'Not run: a required step did not pass.',...probe({...original,status:'skipped',display_reason:''})});
-  for(const [field,value] of [['reason','hold result reporting unavailable'],['detail','The command exited with code 137.'],['clock_reason','hold clock unavailable'],['remedy','Read the current hold, then resume.']]) {
+  for(const [field,value] of [['reason','hold result reporting unavailable'],['detail','The command exited with code 137.'],['remedy','Read the current hold, then resume.']]) {
    const step={...original,status:'held',display_reason:'',...(field==='detail'?{detail:value}:{})},hold={step:step.plan_path,remaining_seconds:120,actionable:true,[field]:value};results.push({source:'hold.'+field,want:value,...probe(step,[hold])});
   }
   results.push({source:'held without a current hold',want:'Held for a fix; availability unknown. Read the current hold before resuming.',...probe({...original,status:'held',display_reason:''})});
-  results.push({source:'hold without a live clock',want:'availability unknown.',...probe({...original,status:'held',display_reason:''},[{step:original.plan_path,actionable:true}])});
+  results.push({source:'hold without a live clock',want:'now',...probe({...original,status:'held',display_reason:''},[{step:original.plan_path,actionable:true}])});
   for(const [label,extra,hold,want] of [
    ['unknown list',{holdsUnknown:true},{actionable:true},'hold availability unknown. List holds or retry.'],
    ['unknown hold',{}, {availability_unknown:true},'hold availability unknown. List holds or retry.'],

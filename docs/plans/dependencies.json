@@ -1845,7 +1845,8 @@
     ],
     "internal/installer": [
       "internal/argojob/argojobtest",
-      "pkg/argoworkflow/controllertest"
+      "pkg/argoworkflow/controllertest",
+      "internal/testwait"
     ],
     "internal/api": [
       "pkg/argoworkflow/argoworkflowtest",

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -65,6 +66,22 @@ func TestAgentSkillFileByteBudgets(t *testing.T) {
 			t.Errorf("%s: %d bytes exceeds %d", path, len(data), limit)
 		}
 	}
+}
+
+// An agent sees only the description in tools/list: what the tool reads, how to page and what view full adds.
+func TestRunGetDescriptionNamesPurposePagingAndFullView(t *testing.T) {
+	for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
+		if d.Name != "run_get" {
+			continue
+		}
+		for _, text := range []string{"Read run evidence and steps", "next_step_offset", "View full adds step timing, log references and attempt history."} {
+			if !strings.Contains(d.Description, text) {
+				t.Errorf("run_get description %q lacks %q", d.Description, text)
+			}
+		}
+		return
+	}
+	t.Fatal("run_get is missing")
 }
 
 func TestToolResultsOmitDiscoveryCacheHints(t *testing.T) {

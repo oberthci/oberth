@@ -129,7 +129,7 @@ func (a application) runCommand(ctx context.Context, args []string) int {
 		}
 		return a.usage(problems)
 	}
-	return a.remote(ctx, row, input, options)
+	return a.remote(ctx, row, row.withDetailView(input, options.detail), options)
 }
 
 func (a application) remote(ctx context.Context, row command, input []byte, options commonOptions) int {

@@ -51,7 +51,8 @@ func (s *Server) read(name string) endpoint {
 			s.writeError(w, r, err, 0)
 			return
 		}
-		if record, ok := value.(apicontract.RunRecord); ok && r.URL.Query().Get("view") == "dashboard" {
+		view := r.URL.Query().Get("view")
+		if record, ok := value.(apicontract.RunRecord); ok && (view == "dashboard" || view == "full") {
 			value = s.runDashboard(c, record)
 		}
 		s.writeJSON(w, r, jsonReply{200, value, t.meta.OutputBytes})

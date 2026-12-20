@@ -23,14 +23,6 @@ window.OberthStatus = {settings(_h, status) {
  paintSettings(table, status);
  return settingsCard(table);
 }};
-async function runsToday(signal, upstreams) {
- const since = localMidnight();
- const [today, page] = await Promise.all([
-  readList("/api/runs/counts", {since, upstreams}, signal),
-  readList("/api/runs", {view: "failed-today", since, upstreams, limit: 1}, signal)
- ]);
- return {total: today.total, failed: page.counts.views["failed-today"]};
-}
 function statusScreen(view) {
  const signal = view.controller.signal;
  const general = h("div", {class: "server-facts"}), settings = settingsTable(), parts = h("aside", {class: "status-parts"});
@@ -49,7 +41,12 @@ function statusScreen(view) {
  if (query.has("run") || query.has("since")) {
   const selection = holdStatsSelection(location.search), stats = h("div"), summary = h("summary", {}, "Fix-resume");
   const filter = holdStatsFilter(args => { view.statsQuery = args; view.stats = null; refresh(view); });
-  const panel = h("details", {class: "stats-details", ontoggle: () => { if (panel.open) { view.stats = null; refresh(view); } }}, summary, filter, stats);
+  let reveal = query.has("since"), wasOpen = reveal;
+  const panel = h("details", {class: "stats-details", open: reveal ? "" : null, ontoggle: () => {
+   const opened = panel.open && !wasOpen;
+   wasOpen = panel.open;
+   if (opened) { view.stats = null; refresh(view); }
+  }}, summary, filter, stats);
   stack.append(panel);
   view.renderStats = async () => {
    view.stats ||= call("run_hold_stats", view.statsQuery || selection.args, signal).catch(error => {view.stats = null; throw error;});
@@ -59,6 +56,10 @@ function statusScreen(view) {
    const label = view.statsQuery ? "" : " · " + selection.label;
    summary.textContent = "Fix-resume" + label + ": " + countText(totals.window_run_count, "run") + ", " + countText(totals.resumes, "resume");
    stats.replaceChildren(...holdStatsRows(data));
+   if (reveal) {
+    reveal = false;
+    if (panel.open) summary.scrollIntoView({block: "center"});
+   }
   };
  }
  view.read = async () => {
@@ -66,15 +67,17 @@ function statusScreen(view) {
   const upstreams = none ? "" : null;
   const [status, repositories, presence, counts] = await Promise.all([
    get("/api/status", signal), get("/api/repos?names_only=true", signal),
-   readList("/api/issues", {view: "open", limit: 1, upstreams}, signal), runsToday(signal, upstreams)]);
+   readList("/api/issues", {view: "open", limit: 1, upstreams}, signal),
+   readList("/api/runs", {view: "failed-today", since: localMidnight(), upstreams, limit: 1}, signal)]);
   if (signal.aborted) return;
   finishLoading();
-  const online = none ? 0 : presence.agents?.count, services = status.parts || [], bad = services.filter(part => !part.ready);
+  const ended = counts.counts.views;
+  const agents = none ? 0 : presence.agents?.count, services = status.parts || [], bad = services.filter(part => !part.ready);
   const items = [["Version", status.version],
    ["Repositories", [h("a", {class: "acc", href: listURL("repos", "is:all", "upstream:*"), "data-key": "repos"}, fmt(none ? 0 : repositories.repositories.length)), ", " + countText(none ? 0 : (repositories.upstreams || []).length, "upstream")]],
-   ["Runs today", [fmt(counts.total), ", ", h("a", {class: "acc", href: listURL("runs", "is:failed-today", "upstream:*"), "data-key": "runs"}, fmt(counts.failed) + " failed")]],
+   ["Runs today", [fmt(ended["passed-today"]) + " passed, ", h("a", {class: "acc", href: listURL("runs", "is:failed-today", "upstream:*"), "data-key": "runs"}, fmt(ended["failed-today"]) + " failed")]],
    ["Agents", h("a", {class: "acc", href: listURL("issues", "is:open", "pri:high,medium", "upstream:*"), "data-key": "issues"},
-    online == null ? "unknown" : countText(online, "agent"))]];
+    agents == null ? "unknown" : countText(agents, "agent"))]];
   replace(general, [...items.map(([name, value]) => h("div", {class: "kv page-fact"}, h("span", {class: "muted"}, name), h("span", {class: "fact-value"}, value))),
    detail(status.detail, general.querySelector("details")?.open)]);
   paintSettings(settings, status);
