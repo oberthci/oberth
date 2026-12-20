@@ -30,6 +30,7 @@ After pushing, resolve the receipt to its exact run ID.
 Handle holds, resume, then wait with until=held again until terminal.
 If you leave a hold, wait with until=finished.
 Channel: no events_wait; cursor survives outages.
+On "Channel stopped", restore the channel and follow the notice to recover missed facts.
 Otherwise Background Tasks: keep exactly one standing watch per session:
 `events_wait {"own":true,"timeout_s":86400}`. Kinds:
 run.held, run.hold_ended, run.finished, promotion.finished, publication.failed, release.published.

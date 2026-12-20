@@ -132,7 +132,11 @@ func (s *Server) toolResponse(ctx context.Context, reply toolReply, traces ...*D
 	if timedOut(reply.value) {
 		blocks = append(blocks, content{"text", reply.meta.TimeoutGuidance()})
 	}
-	return toolResult{Content: blocks, StructuredContent: json.RawMessage(data)}
+	result := toolResult{Content: blocks, StructuredContent: json.RawMessage(data)}
+	if page, ok := reply.value.(apicontract.EventResult); ok {
+		result.openHoldDeliveries = page.OpenHoldDeliveries
+	}
+	return result
 }
 func (s *Server) toolFailure(ctx context.Context, err error, traces ...*Diagnostic) toolResult {
 	traceOutcome(traces, Failed)

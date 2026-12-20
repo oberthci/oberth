@@ -6,6 +6,11 @@ import (
 	"time"
 )
 
+const (
+	HoldToldChannel = "channel"
+	HoldToldWait    = "wait"
+)
+
 // HoldParticipant is display attribution, never control authority or a lease.
 type HoldParticipant struct {
 	Actor      string               `json:"actor"`
@@ -14,6 +19,7 @@ type HoldParticipant struct {
 	Session    string               `json:"session,omitempty" schema:"-"`
 	At         time.Time            `json:"at,omitzero"`
 	ToldAt     *time.Time           `json:"told_at,omitempty"`
+	ToldVia    []string             `json:"told_via,omitempty"`
 	EndedAt    *time.Time           `json:"ended_at,omitempty"`
 	ExpectS    *int64               `json:"expect_s,omitempty"`
 	ExpectedAt *time.Time           `json:"expected_at,omitempty"`

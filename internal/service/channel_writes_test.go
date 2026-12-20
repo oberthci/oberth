@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -118,6 +120,11 @@ func checkChannelWritesNoTaskRowsPerFact(t *testing.T, pushOnly bool) {
 	}
 	awaitMeasuredRead(t, meter, peer)
 	peer.catchUp(t)
+	q := channelHoldAction(t, db, notice)
+	p := requireToldPaths(t, db, q, "channel")
+	who.Agent, who.Host, who.LeaseSession = p.Label, p.Host, p.Session
+	equalHoldGaps(t, f.s.RecordHoldDelivery(t.Context(), who, []model.HeldNotice{notice}, at()), nil)
+	requireToldPaths(t, db, q, "channel,wait")
 	if meter.inserts.Load() != 0 || meter.updates.Load() != 0 || meter.maximum.Load() != 1 {
 		t.Fatal("channel multiplied server writes or watches", meter.inserts.Load(), meter.updates.Load(), meter.maximum.Load())
 	}
@@ -126,6 +133,27 @@ func checkChannelWritesNoTaskRowsPerFact(t *testing.T, pushOnly bool) {
 		t.Fatal("channel left a live subscription")
 	}
 	t.Logf("4 facts (1 isolated + 3 in one batch), an unrelated-write wake and explicit catch-up: observation INSERT attempts=%d UPDATE attempts=%d; maximum live watches=%d; retained-task cap=1024", meter.inserts.Load(), meter.updates.Load(), meter.maximum.Load())
+}
+
+func channelHoldAction(t *testing.T, db *store.Store, notice model.HeldNotice) stateport.HoldAction {
+	t.Helper()
+	r, err := db.Run(t.Context(), notice.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stateport.HoldAction{RunID: r.ID, NodeID: notice.NodeID, PodUID: notice.PodUID, Cycle: &stateport.AssistCycleChange{Generation: notice.Generation, NativeUID: r.Origin.NativeUID()}}
+}
+
+func requireToldPaths(t *testing.T, db *store.Store, q stateport.HoldAction, want string) model.HoldParticipant {
+	t.Helper()
+	people, err := db.HoldParticipants(t.Context(), q)
+	if err != nil || len(people) != 1 {
+		t.Fatalf("expected one delivery record, got %d (%v)", len(people), err)
+	}
+	if actual := strings.Join(people[0].ToldVia, ","); people[0].ToldAt == nil || actual != want {
+		t.Fatalf("expected delivery paths %s, got %s", want, actual)
+	}
+	return people[0]
 }
 
 func fillChannelTaskQuota(t *testing.T, db *store.Store) {

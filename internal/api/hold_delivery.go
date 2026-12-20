@@ -15,6 +15,14 @@ type holdDeliveryRecorder interface {
 	RecordHoldDelivery(context.Context, apicontract.Caller, []model.HeldNotice, time.Time) error
 }
 
+func holdObservationCaller(c apicontract.Caller, req rpcRequest) apicontract.Caller {
+	c.PassiveRead = observerRequest(req)
+	if name, _ := req.RoutingName(); req.Method == "tools/call" && name == "events_wait" {
+		_ = json.Unmarshal(req.Metadata().Meta[apicontract.ChannelWatchMeta], &c.ChannelWatch)
+	}
+	return c
+}
+
 func (s *Server) writeJSONBody(w http.ResponseWriter, r *http.Request, body []byte, reply jsonReply) {
 	n, err := w.Write(body)
 	if err != nil || n != len(body) || reply.status != 200 {
@@ -36,7 +44,7 @@ func (s *Server) holdAnswerWritten(r *http.Request, result any) {
 	if !ok {
 		return
 	}
-	notices, events := deliveredHoldFacts(result)
+	notices, events := deliveredHoldFacts(result, c.ChannelWatch)
 	if len(notices) == 0 && len(events) == 0 {
 		return
 	}
@@ -54,12 +62,15 @@ func (s *Server) holdAnswerWritten(r *http.Request, result any) {
 	}
 }
 
-func deliveredHoldFacts(result any) ([]model.HeldNotice, []model.AgentEvent) {
+func deliveredHoldFacts(result any, channel bool) ([]model.HeldNotice, []model.AgentEvent) {
 	raw, err := json.Marshal(result)
 	if err != nil {
 		return nil, nil
 	}
 	var notices []model.HeldNotice
+	if tool, ok := result.(toolResult); ok && channel {
+		notices = append(notices, tool.openHoldDeliveries...)
+	}
 	var events []model.AgentEvent
 	// A tool response and a Task result use at most two nested result envelopes.
 	for range 3 {

@@ -84,7 +84,10 @@ func (b *bridge) stopChannel(err error) {
 	}
 	b.channelErr = err
 	b.mu.Unlock()
-	notice := channelNotice{Content: "Channel stopped; read run state", Meta: map[string]string{"kind": "channel_stopped"}}
+	notice := channelNotice{
+		Content: "Channel stopped. Restart it, then use channel_catch_up with the last received event_id.",
+		Meta:    map[string]string{"kind": "channel_stopped"},
+	}
 	data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": notice})
 	_ = b.emit(b.backgroundCtx, data)
 	b.cancel()

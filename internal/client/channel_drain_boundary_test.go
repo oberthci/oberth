@@ -79,7 +79,7 @@ func testChannelTerminalResponse(t *testing.T, mode string) {
 	b.stopChannel(err)
 	b.stopChannel(err)
 	notices := channelNotices(t, b)
-	if len(notices) != 1 || notices[0].Content != "Channel stopped; read run state" {
+	if len(notices) != 1 || notices[0].Content != "Channel stopped. Restart it, then use channel_catch_up with the last received event_id." {
 		t.Fatal("stop notice changed", notices)
 	}
 }
@@ -95,7 +95,7 @@ func TestChannelBusyLockStopsWithOneNotice(t *testing.T) {
 	stopped.stopChannel(err)
 	stopped.stopChannel(err)
 	notices := channelNotices(t, stopped)
-	if len(notices) != 1 || notices[0].Content != "Channel stopped; read run state" {
+	if len(notices) != 1 || notices[0].Content != "Channel stopped. Restart it, then use channel_catch_up with the last received event_id." {
 		t.Fatal("busy stop notice changed", notices)
 	}
 }

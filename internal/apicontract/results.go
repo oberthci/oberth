@@ -327,6 +327,8 @@ type EventResult struct {
 	model.EventPage
 	OpenHolds []model.AgentEvent `json:"open_holds,omitempty"`
 	TimedOut  bool               `json:"timed_out"`
+	// OpenHoldDeliveries carries native identity only as far as the answer writer.
+	OpenHoldDeliveries []model.HeldNotice `json:"-"`
 }
 type Uplink struct {
 	Identity    string     `json:"identity"`

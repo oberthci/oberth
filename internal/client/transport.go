@@ -110,7 +110,7 @@ func (c *Client) attributedBody(ctx context.Context, method string, body []byte)
 	if ctx.Value(footerPollKey{}) == true {
 		session = ""
 	}
-	wire.Params = attributedParams(wire.Params, session)
+	wire.Params = attributedParams(ctx, wire.Params, session)
 	body, _ = json.Marshal(wire)
 	return body, nil
 }

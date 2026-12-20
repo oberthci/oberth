@@ -35,20 +35,30 @@ func (w refusedHoldWriter) Write(p []byte) (int, error) { return 0, io.ErrClosed
 func TestHoldNoticeReceiptRequiresSuccessfulAnswerWrite(t *testing.T) {
 	for _, mode := range []string{"agent", "browser", "failed-write"} {
 		t.Run(mode, func(t *testing.T) {
-			checkHoldNoticeReceipt(t, mode)
+			checkHoldNoticeReceipt(t, mode, false)
 		})
+	}
+}
+
+func TestOpenHoldReceiptRequiresSuccessfulChannelAnswer(t *testing.T) {
+	for _, mode := range []string{"agent", "browser", "failed-write", "ordinary"} {
+		t.Run(mode, func(t *testing.T) { checkHoldNoticeReceipt(t, mode, true) })
 	}
 }
 
 var _ http.ResponseWriter = refusedHoldWriter{}
 
-func checkHoldNoticeReceipt(t *testing.T, mode string) {
+func checkHoldNoticeReceipt(t *testing.T, mode string, startup bool) {
 	t.Helper()
 	spy := &holdDeliverySpy{}
 	h := model.HeldNotice{RunID: "12345678", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1}
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		c.Observations = spy
-		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{HeldNotices: []model.HeldNotice{h}}}
+		if startup {
+			b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{OpenHoldDeliveries: []model.HeldNotice{h}}}
+		} else {
+			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{HeldNotices: []model.HeldNotice{h}}}
+		}
 	})
 	meta := apicontract.ClientMetadata()
 	meta[apicontract.LeaseSessionMeta] = json.RawMessage(`"bridge-session-0001"`)
@@ -57,7 +67,14 @@ func checkHoldNoticeReceipt(t *testing.T, mode string) {
 	if mode == "browser" {
 		meta[apicontract.ObserverMeta] = json.RawMessage(`true`)
 	}
-	params, _ := json.Marshal(map[string]any{"name": "run_wait", "arguments": map[string]any{"id": "12345678", "until": "held"}, "_meta": meta})
+	name, args := "run_wait", map[string]any{"id": "12345678", "until": "held"}
+	if startup {
+		name, args = "events_wait", map[string]any{"own": true, "snapshot": true}
+		if mode != "ordinary" {
+			meta[apicontract.ChannelWatchMeta] = json.RawMessage(`true`)
+		}
+	}
+	params, _ := json.Marshal(map[string]any{"name": name, "arguments": args, "_meta": meta})
 	wire, _ := json.Marshal(apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params})
 	r := httptest.NewRequest("POST", "/mcp", bytes.NewReader(wire))
 	r.Header.Set("Authorization", "Bearer valid")
@@ -81,7 +98,7 @@ func checkHoldNoticeReceipt(t *testing.T, mode string) {
 		}
 		return
 	}
-	if len(spy.notices) != 1 || spy.notices[0] != h || spy.caller.Agent != "lane" || spy.caller.Host != "box" || spy.caller.LeaseSession == "" {
+	if len(spy.notices) != 1 || spy.notices[0] != h || spy.caller.Agent != "lane" || spy.caller.Host != "box" || spy.caller.LeaseSession == "" || spy.caller.ChannelWatch != startup {
 		t.Fatal(spy)
 	}
 }

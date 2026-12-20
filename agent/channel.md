@@ -47,12 +47,14 @@ range once and keeps watching retained and new facts.
 Use its channel_catch_up command to read retained facts; pruned facts need current-state inspection.
 While stdin stays open, connection outages resume reads from the saved cursor, preserving sequence
 numbers and facts recorded during the outage. Session exit cancels the watch. An access refusal,
-changed profile, unknown hold state or busy cursor lock stops with
-"Channel stopped; read run state".
-An unknown hold state saves no startup cursor; known holds survive pruned or later journal entries.
+changed profile or busy cursor lock can end the watch with this notice:
+"Channel stopped. Restart it, then use channel_catch_up with the last received event_id."
+Resolve the cause before restarting, and use event ID 0 if you received no fact.
 The selected uplink profile keeps the private cursor and sequence in `channel.json`. One channel
 may use a profile at a time. Catch-up reads authorize again and do not move the push cursor.
 The own filter selects an identity, not a session. Sessions sharing that identity each see its
 facts.
+Hold records list delivery paths in `told_via`. Channel records count server replies to the bridge.
+Wait records count server replies to a wait. Neither confirms the agent saw the notice.
 Channel reads create no retained MCP Tasks and write no observation rows, including on unrelated
 wakes.
