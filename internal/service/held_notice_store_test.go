@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -89,6 +90,59 @@ func TestBImmutableHeldEventRealStore(t *testing.T) {
 		t.Fatal("restart changed immutable event", replayed)
 	}
 }
+
+func TestIssueActivityKeepsEachHoldStart(t *testing.T) {
+	f, state, hold := observationHoldFixture(t)
+	run, err := state.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := hold.HeldSince
+	second := first.Add(time.Minute)
+	for i, start := range []time.Time{first, second} {
+		hold.Generation, hold.HeldSince = int64(i+1), start
+		if err := f.s.ObserveHold(t.Context(), hold); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if err := f.s.Held(t.Context(), hold.HeldNotice); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	rows, err := state.IssueActivity(t.Context(), stateport.IssueActivityQuery{
+		IssueBranch: stateport.IssueBranch{Repo: run.Repo, Ref: run.Ref}, Since: first, Until: at(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertIssueHoldStarts(t, rows, first, second)
+	assertHoldStatsStartTimes(t, f, first, second)
+}
+
+func assertIssueHoldStarts(t *testing.T, rows []model.IssueActivity, first, second time.Time) {
+	t.Helper()
+	var starts []time.Time
+	for _, row := range rows {
+		if row.RunID == runID && row.Kind == "hold" && row.Summary == "Waiting for a fix" {
+			starts = append(starts, row.Time)
+		}
+	}
+	if len(starts) != 2 || !starts[0].Equal(second) || !starts[1].Equal(first) {
+		t.Fatal("issue activity must have one row per generation at its own start", rows)
+	}
+}
+
+func assertHoldStatsStartTimes(t *testing.T, f *fixture, first, second time.Time) {
+	t.Helper()
+	f.offset.Store(int64(3 * time.Minute))
+	call, err := f.s.PrepareRunHoldStats(t.Context(), holdWorker(), apicontract.RunHoldStatsArgs{ID: runID})
+	stats, err := execute(t.Context(), call, err)
+	if err != nil || len(stats.Holds) != 2 || stats.Holds[0].Generation != 1 || !stats.Holds[0].OfferedAt.Equal(first) || stats.Holds[1].Generation != 2 || !stats.Holds[1].OfferedAt.Equal(second) {
+		t.Fatal("hold statistics use the wrong generation's start", stats.Holds, err)
+	}
+}
+
 func TestBRefusedNoticeDoesNotBlockFinalResult(t *testing.T) {
 	t.Parallel()
 	f, state, path, h := realNoticeFixture(t)

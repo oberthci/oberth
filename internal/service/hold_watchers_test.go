@@ -26,7 +26,7 @@ func TestHoldTaskWatcherSurvivesServiceRestart(t *testing.T) {
 	}
 	f.restart(t)
 	page := participationPage(t, t.Context(), f)
-	if page.Holds[0].HoldReason != "held; agent waiting; ends 12:20 UTC" {
+	if page.Holds[0].HoldReason != "held; agent waiting" {
 		t.Fatal(page)
 	}
 	if _, err = f.s.ReadTask(t.Context(), holdWorker(), task.TaskID, true); err != nil {

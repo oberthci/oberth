@@ -77,7 +77,7 @@ func (s *Service) presentHoldParticipants(ctx context.Context, r stateport.Run, 
 		if err != nil {
 			return err
 		}
-		h.HoldReason = model.HoldReason(s.c.Now(), h.End, people, waiting)
+		h.HoldReason = model.HoldReason(s.c.Now(), people, waiting)
 	}
 	return nil
 }

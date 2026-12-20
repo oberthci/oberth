@@ -53,10 +53,28 @@ func TestManualIssueChangesEmitIssueUpdated(t *testing.T) {
 	if err != nil || page.TimedOut || len(page.Events) != 3 {
 		t.Fatal("issue changes did not reach waiter", page, err)
 	}
-	for _, e := range page.Events {
-		if e.Kind != string(model.EventIssueUpdated) || e.RunID != "" || e.Summary != "issue updated" {
+	want := []string{"issue created", "issue updated", "issue updated"}
+	for i, e := range page.Events {
+		if e.Kind != string(model.EventIssueUpdated) || e.RunID != "" || e.Summary != want[i] {
 			t.Fatal("issue announced as another fact", e)
 		}
+	}
+	assertIssueCreationActivity(t, p, issue.ID)
+}
+
+func assertIssueCreationActivity(t *testing.T, p *peopleFixture, id int64) {
+	t.Helper()
+	get, err := p.f.s.PrepareIssueGet(t.Context(), adminCaller(), apicontract.IssueGetArgs{ID: id, Activity: "all"})
+	got, err := execute(t.Context(), get, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	summaries := map[string]int{}
+	for _, row := range got.Activity {
+		summaries[row.Summary]++
+	}
+	if summaries["issue created"] != 1 || summaries["issue updated"] != 1 || summaries["Progress note"] != 1 {
+		t.Fatal("issue activity did not distinguish creation, editing and appending", got.Activity)
 	}
 }
 

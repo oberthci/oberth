@@ -962,3 +962,4 @@ webui:narrow-viewport-unit-controls.mjs:control:header-widths # #2641 its decidi
 webui:narrow-viewport-unit-controls.mjs:control:full-header-widths # #2641 its deciding check went with the old header; narrow-viewport.mjs measures the header of both detail pages.
 webui:web-texts-controls.mjs:control:upstream # #2641 moves to upstream-noun in status-facts-controls.mjs.
 webui:test:a rejected control restores the incoming fixture selection # #2641 a red control no longer stops the file; `a red control is reported, the rest still run and the file fails` checks the same restored selection after two red controls.
+go:internal/model:TestHoldParticipationEndTimeIsUTC # #2641 the sentence names no clock time any more; TestHoldReasonNamesNoClockTime pins that, TestHoldParticipationStatesAndReadOnlyBrowser the fields.

@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
@@ -76,8 +75,6 @@ func (s *Service) watchHeldEvent(ctx context.Context, a actor.Actor, event model
 		if reason := h.FixedBlockReason(); reason != "" {
 			summary += ": " + reason
 		}
-	} else if !h.OpenBy.IsZero() {
-		summary += "; open by " + h.OpenBy.UTC().Format(time.RFC3339)
 	}
 	data, _ := json.Marshal(model.HeldNotice{Step: s.watchStep(ctx, a, event, h.Step), NodeID: watchIdentifier(h.NodeID), HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, HoldDeadline: h.HoldDeadline, Actionable: h.Actionable, Reason: h.FixedBlockReason()})
 	return summary, data

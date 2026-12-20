@@ -72,7 +72,7 @@ func (o *holdOwner) receiptLocked(r holdRequest) holdFrame {
 	return o.heldReply(r, f)
 }
 func (o *holdOwner) statusFrame(id string) holdFrame {
-	f := holdFrame{StdinLimit: model.MaxHoldStdin, Generation: o.generation, OperationID: id, HeldSince: o.since, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.remainingLocked().Milliseconds()), TTLPaused: !o.pausedAt.IsZero(), OriginalExit: o.originalExit, CommandDurationMS: o.commandDuration.Milliseconds()}
+	f := holdFrame{StdinLimit: model.MaxHoldStdin, Generation: o.generation, OperationID: id, HeldSince: o.heldSince, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.remainingLocked().Milliseconds()), TTLPaused: !o.pausedAt.IsZero(), OriginalExit: o.originalExit, CommandDurationMS: o.commandDuration.Milliseconds()}
 	if o.patchOnly() {
 		f.Reason = patchOnlyHoldReason
 	}
@@ -209,6 +209,7 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 		return true
 	}
 	o.generation++
+	o.heldSince = o.runtime.now()
 	o.gitRestoreFailed = false
 	saveTerminalResult(o.runtime.root, o.terminalResultLocked())
 	o.publishStatusLocked(true)
