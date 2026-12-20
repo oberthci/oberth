@@ -28,11 +28,12 @@ type AgentLeaseObservation struct {
 }
 
 type AgentLeases interface {
-	// BookAgentLease returns false when capacity or the bridge lifetime prevents registration.
-	BookAgentLease(context.Context, string, AgentLease) (bool, error)
+	// BookAgentLease checks the parent digest for children and returns false when
+	// capacity or the bridge lifetime prevents registration.
+	BookAgentLease(context.Context, string, AgentLease, string) (bool, error)
 	AgentLeaseByToken(context.Context, string, time.Time) (AgentLease, error)
 	RenewAgentLease(context.Context, AgentLease, model.AgentAction) error
-	EndAgentLease(context.Context, AgentLease) error
+	EndAgentLease(context.Context, AgentLease) (bool, error)
 	LiveAgentLeases(context.Context, time.Time) ([]AgentLeaseObservation, error)
 	RecordLeaseRunRead(context.Context, string, string, string) error
 }

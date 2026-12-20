@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/store"
 )
 
 func TestIssueDeleteCarriesHolderSessionCLIAndMCP(t *testing.T) {
@@ -20,7 +23,14 @@ func TestIssueDeleteCarriesHolderSessionCLIAndMCP(t *testing.T) {
 	if len(inputs) != 1 || inputs[0].Agent != "lane" || inputs[0].Host != "node" {
 		t.Fatal(inputs)
 	}
-	a, diag = boundMCPApplication(t, b)
+	leases, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(fake.NewClock().Now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = leases.Close() })
+	caller := apicontract.Caller{Actor: actor.Actor{Identity: "operator", Kind: "agent"}, CredentialID: "credential"}
+	a, _, diag = fixtureAgentLeases(t, b, caller, leases)
+	a = withMCPProfile(t, a)
 	enc, dec := mcpPeer(t, a, []string{"mcp", "--profile", "pinned"})
 	if err := enc.Encode(modernMCPFrame(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "issue_delete", "arguments": map[string]any{"id": 1, "agent": "spoof", "host": "spoof"}}})); err != nil {
 		t.Fatal(err)
@@ -29,8 +39,11 @@ func TestIssueDeleteCarriesHolderSessionCLIAndMCP(t *testing.T) {
 	if err := dec.Decode(&reply); err != nil {
 		t.Fatal(err, diag.String())
 	}
-	inputs, _, _ = handler.Observed()
+	inputs, callers, _ := handler.Observed()
 	if len(inputs) != 2 || inputs[1].Agent != "lane" || inputs[1].Host == "" || inputs[1].Host == "spoof" {
 		t.Fatal(string(reply), inputs)
+	}
+	if callers[1].AgentLease.ID == "" || callers[1].Agent != "lane" {
+		t.Fatal("first tool call did not use the locally declared lease identity")
 	}
 }

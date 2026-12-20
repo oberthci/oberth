@@ -89,7 +89,7 @@ func (s *Server) bookAgentLease(w http.ResponseWriter, r *http.Request, req rpcR
 	booking.ID, booking.TokenDigest = rand.Text(), apicontract.SecretDigest(token)
 	booking.Started = s.config.Runtime.Now()
 	booking.Action = model.AgentAction{Operation: req.Method, At: booking.Started}
-	accepted, err := s.config.AgentLeases.BookAgentLease(ctx, key, booking)
+	accepted, err := s.config.AgentLeases.BookAgentLease(ctx, key, booking, c.AgentLease.TokenDigest)
 	if err != nil {
 		s.config.FailureLog.WarnContext(ctx, "Agent lease registration failed")
 		problem := publicerr.New(publicerr.Unavailable, "Agent booking unavailable.", "Initialize again after storage recovers.", nil)

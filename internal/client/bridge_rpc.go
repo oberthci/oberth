@@ -20,11 +20,6 @@ func (b *bridge) handle(ctx context.Context, req rpcRequest, hostInfo json.RawMe
 		return
 	}
 	req = bridgeRequest(req, hostInfo)
-	ctx, err := b.selectBridgeLease(ctx, req, hostInfo)
-	if err != nil {
-		b.rpcError(req.ID, -32000, err)
-		return
-	}
 	if req.Method == "tools/call" && len(req.ID) > 0 {
 		b.tool(ctx, req)
 		return

@@ -80,6 +80,13 @@ func (r MCPRequest) Version() string {
 	return version
 }
 
+// Observer reports whether the MCP request declares background observation.
+func (r MCPRequest) Observer() bool {
+	var observer bool
+	_ = json.Unmarshal(r.Metadata().Meta[ObserverMeta], &observer)
+	return observer
+}
+
 func (r MCPRequest) ValidMetadata() bool {
 	var params MCPParams
 	if json.Unmarshal(r.Params, &params) != nil {

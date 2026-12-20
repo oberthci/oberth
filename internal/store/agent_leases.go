@@ -44,7 +44,7 @@ func migrateScopedAgentLeases(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-func (s *Store) BookAgentLease(ctx context.Context, key string, lease stateport.AgentLease) (bool, error) {
+func (s *Store) BookAgentLease(ctx context.Context, key string, lease stateport.AgentLease, parentDigest string) (bool, error) {
 	var accepted bool
 	err := s.observe(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM agent_leases WHERE expires_at<=?`, lease.Action.At.UnixNano()); err != nil {
@@ -53,16 +53,24 @@ func (s *Store) BookAgentLease(ctx context.Context, key string, lease stateport.
 		expires := lease.Action.At.Add(stateport.AgentLeaseTTL).UnixNano()
 		result, err := tx.ExecContext(ctx, `INSERT INTO agent_leases(id,owner,expires_at,value,bridge_id,token_digest)
  SELECT ?,?,?,?,?,nullif(?,'') WHERE
- (?='' OR EXISTS(SELECT 1 FROM agent_leases WHERE id=? AND bridge_id='' AND expires_at>?)) AND (
- (SELECT count(*) FROM agent_leases WHERE owner=?)<? AND (SELECT count(*) FROM agent_leases)<?)
- ON CONFLICT(id) DO NOTHING`, key, lease.Label.Owner, expires, encode(lease), lease.Bridge, lease.TokenDigest,
-			lease.Bridge, lease.Bridge, lease.Action.At.UnixNano(), lease.Label.Owner, agentLeaseUplinkLimit, stateport.IssueSessionLimit)
+ (?='' OR EXISTS(SELECT 1 FROM agent_leases WHERE id=? AND token_digest=? AND bridge_id='' AND expires_at>?)) AND (
+ EXISTS(SELECT 1 FROM agent_leases WHERE id=?) OR
+ ((SELECT count(*) FROM agent_leases WHERE owner=?)<? AND (SELECT count(*) FROM agent_leases)<?))
+ ON CONFLICT(id) DO UPDATE SET value=excluded.value, token_digest=excluded.token_digest, expires_at=excluded.expires_at`,
+			key, lease.Label.Owner, expires, encode(lease), lease.Bridge, lease.TokenDigest,
+			lease.Bridge, lease.Bridge, parentDigest, lease.Action.At.UnixNano(), key, lease.Label.Owner,
+			agentLeaseUplinkLimit, stateport.IssueSessionLimit)
 		if err != nil {
 			return databaseError(err)
 		}
 		count, err := result.RowsAffected()
 		accepted = count == 1
-		if err == nil && accepted && lease.Bridge != "" {
+		if err != nil || !accepted {
+			return databaseError(err)
+		}
+		if lease.Bridge == "" {
+			_, err = tx.ExecContext(ctx, `DELETE FROM agent_leases WHERE bridge_id=?`, key)
+		} else {
 			_, err = tx.ExecContext(ctx, `UPDATE agent_leases SET expires_at=max(expires_at,?) WHERE id=?`, expires, lease.Bridge)
 		}
 		return databaseError(err)
@@ -112,12 +120,19 @@ func (s *Store) RenewAgentLease(ctx context.Context, lease stateport.AgentLease,
 	})
 }
 
-func (s *Store) EndAgentLease(ctx context.Context, lease stateport.AgentLease) error {
-	return s.observe(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `WITH closing AS MATERIALIZED (SELECT id FROM agent_leases WHERE id=? AND token_digest=?)
+func (s *Store) EndAgentLease(ctx context.Context, lease stateport.AgentLease) (bool, error) {
+	var ended bool
+	err := s.observe(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `WITH closing AS MATERIALIZED (SELECT id FROM agent_leases WHERE id=? AND token_digest=?)
  DELETE FROM agent_leases WHERE id IN closing OR bridge_id IN closing`, lease.Key, lease.TokenDigest)
+		if err != nil {
+			return databaseError(err)
+		}
+		count, err := result.RowsAffected()
+		ended = count != 0
 		return databaseError(err)
 	})
+	return ended && err == nil, err
 }
 
 func (s *Store) RecordLeaseRunRead(ctx context.Context, owner, action, run string) error {

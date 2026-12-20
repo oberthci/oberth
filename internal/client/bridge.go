@@ -52,8 +52,6 @@ type bridge struct {
 	channelErr     error
 	channelHolds   map[channelHoldIdentity]bool
 	hostInfo       json.RawMessage
-	childMu        sync.Mutex
-	children       map[string]bridgeLease
 }
 
 // Bridge speaks newline JSON-RPC until EOF or cancellation, then joins requests.

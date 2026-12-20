@@ -70,10 +70,48 @@ func (c *Client) request(ctx context.Context, body []byte) (*http.Response, erro
 }
 
 func (c *Client) send(ctx context.Context, method string, body []byte, headers http.Header) (*http.Response, error) {
-	body, err := c.attributedBody(ctx, method, body)
-	if err != nil {
-		return nil, err
+	if method != http.MethodPost {
+		return c.sendHTTP(ctx, method, body, headers, "")
 	}
+	var wire rpcRequest
+	if json.Unmarshal(body, &wire) != nil {
+		return nil, failure("reply", nil)
+	}
+	if c.bookAgent {
+		return c.sendBridgeRPC(ctx, wire, headers)
+	}
+	return c.sendWire(ctx, method, wire, headers, bridgeLease{}, false)
+}
+
+func (c *Client) sendWire(ctx context.Context, method string, wire rpcRequest, headers http.Header, lease bridgeLease, book bool) (*http.Response, error) {
+	session := c.leaseSession
+	if ctx.Value(footerPollKey{}) == true {
+		session = ""
+	}
+	var booking *int64
+	label := os.Getenv("OBERTH_AGENT")
+	if c.bookAgent {
+		label = c.bridgeAgent
+		if lease.child {
+			label = lease.label
+		}
+		if book {
+			booking = &c.bookingIssue
+		}
+		if lease.token == "" {
+			lease.token = apicontract.AgentLeaseRegister
+		}
+	}
+	wire.Params = attributedParams(wire.Params, session, label, booking)
+	body, _ := json.Marshal(wire)
+	wireHeaders := wire.Headers()
+	for name, values := range headers {
+		wireHeaders[name] = values
+	}
+	return c.sendHTTP(ctx, method, body, wireHeaders, lease.token)
+}
+
+func (c *Client) sendHTTP(ctx context.Context, method string, body []byte, headers http.Header, token string) (*http.Response, error) {
 	if len(body) > apicontract.RequestBytes {
 		return nil, failure("request_size", nil)
 	}
@@ -83,54 +121,13 @@ func (c *Client) send(ctx context.Context, method string, body []byte, headers h
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	if method == http.MethodPost {
-		var wire apicontract.MCPRequest
-		if json.Unmarshal(body, &wire) != nil {
-			return nil, failure("reply", nil)
-		}
-		for name, values := range wire.Headers() {
-			req.Header[name] = values
-		}
-	}
 	for name, values := range headers {
 		req.Header[name] = append([]string(nil), values...)
 	}
-	token, booking := c.bridgeLeaseRequest(ctx, req)
-	resp, err := c.authenticatedRequest(req)
-	if err == nil && resp.StatusCode == http.StatusOK && booking {
-		c.recordBridgeLease(ctx, token, resp.Header)
+	if token != "" {
+		req.Header.Set(apicontract.AgentLeaseHeader, token)
 	}
-	return resp, err
-}
-
-func (c *Client) attributedBody(ctx context.Context, method string, body []byte) ([]byte, error) {
-	if method != http.MethodPost {
-		return body, nil
-	}
-	var wire apicontract.MCPRequest
-	if err := json.Unmarshal(body, &wire); err != nil {
-		return nil, err
-	}
-	session := c.leaseSession
-	// Background footer reads do not refresh a bridge's issue lease generation.
-	if ctx.Value(footerPollKey{}) == true {
-		session = ""
-	}
-	var booking *int64
-	label := os.Getenv("OBERTH_AGENT")
-	if c.bookAgent {
-		label = c.bridgeAgent
-		selection, _ := ctx.Value(bridgeLeaseKey{}).(bridgeLeaseSelection)
-		if selection.label != "" {
-			label = selection.label
-		}
-		if session != "" && wire.Method == "server/discover" && (selection.booking != nil || c.bridgeLease.Load() == nil) {
-			booking = &c.bookingIssue
-		}
-	}
-	wire.Params = attributedParams(wire.Params, session, label, booking)
-	body, _ = json.Marshal(wire)
-	return body, nil
+	return c.authenticatedRequest(req)
 }
 
 func (c *Client) authenticatedRequest(req *http.Request) (*http.Response, error) {

@@ -21,6 +21,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 type testTransport func(*http.Request) (*http.Response, error)
@@ -38,17 +39,26 @@ func fixture(t *testing.T, bindings apicontract.Bindings) (application, *bytes.B
 
 func fixtureCaller(t *testing.T, bindings apicontract.Bindings, caller apicontract.Caller) (application, *bytes.Buffer, *bytes.Buffer) {
 	t.Helper()
+	return fixtureAgentLeases(t, bindings, caller, nil)
+}
+
+func fixtureAgentLeases(t *testing.T, bindings apicontract.Bindings, caller apicontract.Caller, leases stateport.AgentLeases) (application, *bytes.Buffer, *bytes.Buffer) {
+	t.Helper()
 	clock := fake.NewClock()
 	registry, err := api.Builtin(bindings)
 	if err != nil {
 		t.Fatal(err)
 	}
 	auth := fake.NewAuth(caller)
-	s, err := api.New(api.Config{Observations: fake.NewObservations(bindings, clock.Now, clock.Nonce), Registry: registry, Auth: auth, Classify: publicerr.Classify, Runtime: clock.Runtime(), FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	s, err := api.New(api.Config{AgentLeases: leases, Observations: fake.NewObservations(bindings, clock.Now, clock.Nonce), Registry: registry, Auth: auth, Classify: publicerr.Classify, Runtime: clock.Runtime(), FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.BeginDrain)
+	handler := s.Handler()
+	if leases == nil {
+		handler = fake.BridgeLeaseHandler(handler)
+	}
 	dir := t.TempDir()
 	if err = os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
@@ -68,7 +78,7 @@ func fixtureCaller(t *testing.T, bindings apicontract.Bindings, caller apicontra
 		return ""
 	}, config: client.Config{Now: clock.Now, Transport: testTransport(func(r *http.Request) (*http.Response, error) {
 		w := response{httptest.NewRecorder()}
-		s.Handler().ServeHTTP(w, r)
+		handler.ServeHTTP(w, r)
 		return w.Result(), nil
 	})}}
 	return app, out, diagnostic

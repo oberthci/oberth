@@ -33,7 +33,7 @@ type Client struct {
 	leaseSession        string
 	bookAgent           bool
 	bridgeAgent         string
-	bridgeLease         atomic.Pointer[bridgeLease]
+	bridgeLeases        bridgeLeases
 	bookingIssue        int64
 	issueAccount        string
 	diagnostic          io.Writer
@@ -96,6 +96,9 @@ func (c *Client) Close() {
 
 // endLease sends one close notice after the bridge has joined its requests.
 func (c *Client) endLease(ctx context.Context) {
+	if c.bookAgent && c.bridgeLeases.get("").token == "" {
+		return
+	}
 	params, _ := apicontract.WithClientMetadata(nil)
 	c.endSession(ctx, rpcRequest{JSONRPC: "2.0", Method: apicontract.SessionEndMethod, Params: params})
 }

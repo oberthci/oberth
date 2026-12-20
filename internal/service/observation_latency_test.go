@@ -175,13 +175,17 @@ type latencyTrace struct {
 
 func latencyExchange(t *testing.T, handler http.Handler, trace latencyTrace) (http.RoundTripper, func(apicontract.MCPRequest) json.RawMessage) {
 	t.Helper()
+	handler = apifake.BridgeLeaseHandler(handler)
 	rt := reviewAddressTransport(func(r *http.Request) (*http.Response, error) {
 		var req apicontract.MCPRequest
 		raw, _ := io.ReadAll(r.Body)
 		_ = r.Body.Close()
 		r.Body = io.NopCloser(bytes.NewReader(raw))
 		_ = json.Unmarshal(raw, &req)
-		(*trace.requests)++
+		// Discovery is bridge setup, outside the Task polling budget.
+		if req.Method != "server/discover" {
+			(*trace.requests)++
+		}
 		t.Logf("upstream %s at %s", req.Method, trace.since())
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
