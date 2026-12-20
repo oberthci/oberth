@@ -27,7 +27,7 @@ func TestAssistStatsOneRunEqualsItsHoldRecord(t *testing.T) {
 	record, err := s.HoldCounts(t.Context(), r.ID)
 	requireOK(t, err)
 	c := one.Totals
-	answer := model.HoldCounts{Offered: c.HoldsOffered, Opened: c.HoldsOpened, ExecPatchOrResume: c.HoldsWithExecPatchOrResume, Resumed: c.HoldsResumed, Failed: c.HoldsFailed, Passed: c.HoldsPassed}
+	answer := model.HoldCounts{Offered: c.HoldsOffered, Opened: c.HoldsOpened, ExecPatchOrResume: c.HoldsWithExecPatchOrResume, PatchOrResume: c.HoldsWithPatchOrResume, Resumed: c.HoldsResumed, Failed: c.HoldsFailed, Passed: c.HoldsPassed}
 	if record == nil {
 		t.Fatal("missing hold counts for", r.ID)
 	}

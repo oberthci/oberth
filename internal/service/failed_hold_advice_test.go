@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -71,8 +72,8 @@ func (f *fixture) requireExpiredHoldAdvice(t *testing.T, db *store.Store, h mode
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := model.HoldCounts{Offered: 1, Opened: opened}
-	if got.HoldCounts == nil || *got.HoldCounts != want || !strings.HasPrefix(got.Advisory, "Hold ended without a resume. ") {
+	want := model.HoldCounts{Offered: 1, Opened: opened, StepEnds: map[string]string{h.Step: stepmodel.HoldExpired}}
+	if got.HoldCounts == nil || !reflect.DeepEqual(*got.HoldCounts, want) || !strings.HasPrefix(got.Advisory, "Hold ended without a resume. ") {
 		t.Fatalf("hold counts=%+v want=%+v, advice=%q", got.HoldCounts, want, got.Advisory)
 	}
 	if got.AssistanceExclusion.Reason == "" {

@@ -93,7 +93,11 @@ func checkTaskHoldReadinessSource(t *testing.T, source, reason string) {
 	f.restart(t)
 	h.Actionable, h.Reason = true, ""
 	f.holds.setLive(runID, []model.LiveHold{h})
-	requireObservationHold(t, readObservation(t, f, task.TaskID), h.Notice())
+	retained := readObservation(t, f, task.TaskID)
+	if retained.Operation != "run_wait" {
+		t.Fatal("retained observation lost the original wait operation", retained.Operation)
+	}
+	requireObservationHold(t, retained, h.Notice())
 	requireObservationDeliveries(t, db, task.TaskID, 1)
 	next := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: task.TaskID})
 	if got := readObservation(t, f, next.TaskID); got.Status != "working" {

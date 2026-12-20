@@ -344,7 +344,7 @@ func encodeObservationResult(value any) (json.RawMessage, bool, error) {
 }
 
 func observationTask(v stateport.ObservationRecord) apicontract.Task {
-	task := apicontract.Task{TaskID: v.ID, Status: v.Status, StatusMessage: observationPhrase(v.Status), CreatedAt: v.Created, LastUpdatedAt: v.Updated, TTLMS: v.Expires.Sub(v.Created).Milliseconds(), PollIntervalMS: apicontract.TaskPollInterval.Milliseconds()}
+	task := apicontract.Task{Operation: v.Tool, TaskID: v.ID, Status: v.Status, StatusMessage: observationPhrase(v.Status), CreatedAt: v.Created, LastUpdatedAt: v.Updated, TTLMS: v.Expires.Sub(v.Created).Milliseconds(), PollIntervalMS: apicontract.TaskPollInterval.Milliseconds()}
 	switch v.Status {
 	case "completed":
 		task.Result = v.Result

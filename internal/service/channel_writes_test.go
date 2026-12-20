@@ -101,7 +101,7 @@ func checkChannelWritesNoTaskRowsPerFact(t *testing.T, pushOnly bool) {
 		server.Handler().ServeHTTP(w, r)
 		return w.Result(), nil
 	})
-	peer := measuredChannelPeer(t, rt, f.c.Now)
+	peer := measuredChannelPeer(t, rt, f.c.Now, nil)
 	awaitMeasuredRead(t, meter, peer)
 	first := awaitMeasuredQuery(t, meter, peer, 0)
 	unrelated := stateport.EventWrite{Event: model.AgentEvent{Kind: "run.updated", Repo: repository, RunID: runID, At: at()}, Dedupe: "channel-unrelated"}
@@ -188,7 +188,7 @@ type channelMeterPeer struct {
 	config  client.BridgeConfig
 }
 
-func measuredChannelPeer(t *testing.T, rt http.RoundTripper, now func() time.Time) channelMeterPeer {
+func measuredChannelPeer(t *testing.T, rt http.RoundTripper, now func() time.Time, wrapHost func(io.Writer) io.Writer) channelMeterPeer {
 	t.Helper()
 	base := t.TempDir()
 	if err := os.Chmod(base, 0700); err != nil {
@@ -203,16 +203,20 @@ func measuredChannelPeer(t *testing.T, rt http.RoundTripper, now func() time.Tim
 			t.Fatal(err)
 		}
 	}
-	return runMeasuredChannelPeer(t, client.BridgeConfig{Base: base, Profile: "measured", Channel: true, Config: client.Config{Transport: rt, Now: now, Wait: func(context.Context, time.Duration) error { return fmt.Errorf("unexpected read retry") }}})
+	return runMeasuredChannelPeer(t, client.BridgeConfig{Base: base, Profile: "measured", Channel: true, Config: client.Config{Transport: rt, Now: now, Wait: func(context.Context, time.Duration) error { return fmt.Errorf("unexpected read retry") }}}, wrapHost)
 }
 
-func runMeasuredChannelPeer(t *testing.T, config client.BridgeConfig) channelMeterPeer {
+func runMeasuredChannelPeer(t *testing.T, config client.BridgeConfig, wrapHost func(io.Writer) io.Writer) channelMeterPeer {
 	t.Helper()
 	in, input := io.Pipe()
 	output, out := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := client.Bridge(t.Context(), in, out, config)
+		var host io.Writer = out
+		if wrapHost != nil {
+			host = wrapHost(out)
+		}
+		err := client.Bridge(t.Context(), in, host, config)
 		done <- err
 		close(done)
 		_ = in.CloseWithError(err)

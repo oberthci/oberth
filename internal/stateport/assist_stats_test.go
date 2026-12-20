@@ -83,7 +83,7 @@ func TestAssistStatsExcludeRecoveredStepsFromFailures(t *testing.T) {
 	}
 	released := f.Cycles[4]
 	f.Audits = []AssistStatsAudit{{HoldAudit: HoldAudit{
-		Kind: "cycle", NodeID: released.NodeID, PodUID: released.PodUID,
+		Kind: "cycle", Step: released.Step, NodeID: released.NodeID, PodUID: released.PodUID,
 		Cycle: &AssistCycleChange{Operation: "abandon_ack", NativeUID: released.NativeUID, Generation: released.Generation},
 	}}}
 	c, repos := aggregateStats(t, []AssistStatsRun{f})
@@ -94,7 +94,7 @@ func TestAssistStatsExcludeRecoveredStepsFromFailures(t *testing.T) {
 		t.Fatalf("repository failure totals differ: %+v", repos)
 	}
 	f.Run.Steps = f.Run.Steps[:1]
-	f.Cycles = f.Cycles[:2]
+	f.Cycles, f.Audits = f.Cycles[:2], nil
 	c, _ = aggregateStats(t, []AssistStatsRun{f})
 	if c.FailedSteps != 0 || c.AssistedFailedRuns != 0 {
 		t.Fatalf("run with only a green resumed step still has failures: %+v", c)

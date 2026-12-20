@@ -178,6 +178,10 @@ func (s *Server) discoveryResult(enrollment bool) any {
 }
 
 func (s *Server) rpcCaller(ctx context.Context, req rpcRequest, c apicontract.Caller) (apicontract.Caller, error) {
+	if name := clientName(req); model.ValidHoldClientName(name) {
+		c.ClientName = name
+	}
+	c.HoldDelivery = holdDeliveryType(s.rpcOperation(req))
 	if vendor, agent := presenceVendor(req, c); agent {
 		c.AgentVendor = vendor
 	}

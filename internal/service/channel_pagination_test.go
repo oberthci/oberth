@@ -46,7 +46,7 @@ func TestChannelOneLossAcrossPagesWithConcurrentArrival(t *testing.T) {
 		t.Fatal(err)
 	}
 	offline := p.tip(t)
-	restarted := runMeasuredChannelPeer(t, p.peer.config)
+	restarted := runMeasuredChannelPeer(t, p.peer.config, nil)
 	summary := readGapTestNotice(t, restarted, "history_summary", [2]int64{offline, int64(len(ids) + 3)})
 	checkGapSummary(t, summary.Content, 1, ids[len(ids)-1])
 	checkPagedGapCatchUp(t, restarted, p)
@@ -57,7 +57,7 @@ func TestChannelOneLossAcrossPagesWithConcurrentArrival(t *testing.T) {
 	}
 	p.prune(t)
 	latest := p.tip(t)
-	final := runMeasuredChannelPeer(t, p.peer.config)
+	final := runMeasuredChannelPeer(t, p.peer.config, nil)
 	summary = readGapTestNotice(t, final, "history_summary", [2]int64{latest, int64(len(ids) + 4)})
 	checkGapSummary(t, summary.Content, 1, previous)
 	final.stop()
@@ -71,7 +71,7 @@ func newPagedGapFixture(t *testing.T) *pagedGapFixture {
 	who.CredentialID = "paged-gap-proof"
 	p := &pagedGapFixture{db: db, between: make(chan struct{}), ready: make(chan struct{}), paused: make(chan struct{}), resume: make(chan struct{}), resumeLive: make(chan struct{})}
 	p.handler = serviceHTTPServer(t, f, apifake.NewAuth(who)).Handler()
-	p.peer = measuredChannelPeer(t, reviewAddressTransport(p.serve), f.c.Now)
+	p.peer = measuredChannelPeer(t, reviewAddressTransport(p.serve), f.c.Now, nil)
 	<-p.ready
 	if err := f.s.Held(t.Context(), notice); err != nil {
 		t.Fatal(err)

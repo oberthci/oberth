@@ -64,7 +64,7 @@ interventions stays ordinary evidence. An assisted run is never promotion eviden
 counts attempted interventions, including no-exec resume and unknown dispatch; refusals without
 rerun dispatch count zero. Binary files use the same path and size checks. Never print secrets,
 credential files or the environment during assistance. Passed before patch is stale. Changed
-artifact inputs refuse resume.
+artifact inputs refuse resume. See [fix-resume statistics](dev/fix-resume-stats.md).
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Cancel:
 `oberth run cancel <run>`; purge: `oberth run purge --id <run> --what logs --reason <reason>`. Saved
 patches use at most 2,200 MiB, with the old file during atomic replacement; saves keep 8 MiB and an

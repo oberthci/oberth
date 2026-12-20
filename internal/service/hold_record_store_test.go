@@ -92,3 +92,64 @@ func assertHoldRecordExpiryCounts(t *testing.T, c model.AssistStatsCounts, reaso
 		t.Fatal(c.ExpiredHoldReasons)
 	}
 }
+
+func TestHoldStatsClaimMarkAndDeliveryPersist(t *testing.T) {
+	f, db, h := observationHoldFixture(t)
+	h.RemainingMS = 1200000
+	h.HeldSince = f.c.Now().Add(-time.Minute)
+	f.holds.setLive(runID, []model.LiveHold{h})
+	c := holdWorker()
+	c.ClientName, c.Agent = "example-client", "repair"
+	for _, delivery := range []string{"wait", "notice", "channel", "wait"} {
+		c.HoldDelivery = delivery
+		if err := f.s.RecordHoldDelivery(t.Context(), c, []model.HeldNotice{h.HeldNotice}, f.c.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claim, err := f.s.PrepareRunHoldClaim(t.Context(), c, apicontract.RunHoldClaimArgs{ID: runID, Step: h.Step, HoldGeneration: h.Generation, Planted: true})
+	if _, err = execute(t.Context(), claim, err); err != nil {
+		t.Fatal(err)
+	}
+	f.offset.Store(int64(2 * time.Minute))
+	assertMarkedHoldStats(t, f, c, h.HeldSince)
+	counts, err := db.HoldCounts(t.Context(), runID)
+	if err != nil || counts == nil || counts.Offered != 1 || counts.Opened != 1 {
+		t.Fatal(counts, err)
+	}
+}
+
+func assertMarkedHoldStats(t *testing.T, f *fixture, c apicontract.Caller, offered time.Time) {
+	t.Helper()
+	q := apicontract.RunHoldStatsArgs{ID: runID[:8], Since: f.c.Now().Add(-time.Hour).Format(time.RFC3339), Until: f.c.Now().Format(time.RFC3339)}
+	call, err := f.s.PrepareRunHoldStats(t.Context(), c, q)
+	got, err := execute(t.Context(), call, err)
+	if err != nil || got.RunID != runID || got.Totals.WindowRunCount != 1 || got.Totals.HoldsOffered != 1 || len(got.Holds) != 1 {
+		t.Fatal(got, err)
+	}
+	assertMarkedHoldActions(t, got.Holds[0], offered)
+	q.ExcludePlanted = true
+	call, err = f.s.PrepareRunHoldStats(t.Context(), c, q)
+	got, err = execute(t.Context(), call, err)
+	if err != nil || got.Totals.PlantedHoldsExcluded != 1 || got.Totals.HoldsOffered != 0 || got.Totals.HoldsOpened != 0 || len(got.Holds) != 0 {
+		t.Fatal(got, err)
+	}
+}
+
+func assertMarkedHoldActions(t *testing.T, h model.AssistStatsHold, offered time.Time) {
+	t.Helper()
+	if !h.Planted || !h.OfferedAt.Equal(offered) || h.FirstClaimAt.IsZero() || !h.FirstClaimAt.Equal(h.OpenedAt) || len(h.Actions) != 4 {
+		t.Fatal(h)
+	}
+	deliveries := map[string]bool{}
+	for _, action := range h.Actions {
+		if action.ClientName != "example-client" || action.Agent != "repair" {
+			t.Fatal(action)
+		}
+		if action.Action == "told" {
+			deliveries[action.Delivery] = true
+		}
+	}
+	if want := map[string]bool{"wait": true, "notice": true, "channel": true}; !reflect.DeepEqual(deliveries, want) {
+		t.Fatal(deliveries)
+	}
+}

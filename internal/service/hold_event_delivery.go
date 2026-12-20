@@ -16,6 +16,9 @@ func (s *Service) RecordHoldEventDelivery(ctx context.Context, c apicontract.Cal
 	if c.PassiveRead {
 		return nil
 	}
+	if c.HoldDelivery == "" {
+		c.HoldDelivery = "notice"
+	}
 	for _, e := range events {
 		if e.Kind != string(model.EventRunHeld) || e.ID < 1 {
 			continue
@@ -40,11 +43,24 @@ func (s *Service) deliveredEventNotice(ctx context.Context, c apicontract.Caller
 	if err != nil {
 		return h, false, err
 	}
+	if !validRunID(e.RunID) {
+		return h, false, nil
+	}
 	r, err := s.resolveRun(ctx, a, runQuery{ID: e.RunID})
+	if isMissing(err) {
+		return h, false, nil
+	}
 	if err != nil {
 		return h, false, err
 	}
-	page, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHeld}, After: e.ID - 1, Limit: 1, InitialHistory: true})
+	if r.ID != e.RunID {
+		return h, false, nil
+	}
+	filter := stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHeld}, After: e.ID - 1, Limit: 1, InitialHistory: true}
+	if c.HoldDelivery == "channel" {
+		filter.Actor = a.Identity
+	}
+	page, err := s.c.Events.Events(ctx, filter)
 	if err != nil {
 		return h, false, err
 	}
@@ -53,4 +69,27 @@ func (s *Service) deliveredEventNotice(ctx context.Context, c apicontract.Caller
 	}
 	ok := json.Unmarshal(page.Events[0].Data, &h) == nil && h.RunID == r.ID
 	return h, ok, nil
+}
+
+func (s *Service) channelHoldReceipts(c apicontract.Caller, q apicontract.EventsWaitArgs, call apicontract.Call[apicontract.EventResult]) (apicontract.Call[apicontract.EventResult], error) {
+	if len(q.ChannelHoldReceipts) == 0 {
+		return call, nil
+	}
+	if !q.Own || c.PassiveRead || len(q.ChannelHoldReceipts) > 200 {
+		return nil, bad("channel_hold_receipts")
+	}
+	events := make([]model.AgentEvent, 0, len(q.ChannelHoldReceipts))
+	for _, receipt := range q.ChannelHoldReceipts {
+		if receipt.ID < 1 || receipt.RunID == "" {
+			return nil, bad("channel_hold_receipts")
+		}
+		events = append(events, model.AgentEvent{ID: receipt.ID, Kind: string(model.EventRunHeld), RunID: receipt.RunID})
+	}
+	c.HoldDelivery = "channel"
+	return func(ctx context.Context) (apicontract.EventResult, error) {
+		if err := s.RecordHoldEventDelivery(ctx, c, events, s.c.Now().UTC()); err != nil {
+			return apicontract.EventResult{}, err
+		}
+		return call(ctx)
+	}, nil
 }

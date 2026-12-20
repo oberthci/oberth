@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // RunHoldCounts uses the same offer and attempt rules as the stats cohort.
@@ -18,24 +17,19 @@ func RunHoldCounts(ctx context.Context, f AssistStatsRun) (model.HoldCounts, err
 	if err = a.offers(ctx, f, holds, receipts); err != nil {
 		return model.HoldCounts{}, err
 	}
-	resumes, err := a.cycleAudits(ctx, f, receipts)
+	resumes, err := a.cycleAudits(ctx, f)
 	if err != nil {
 		return model.HoldCounts{}, err
 	}
-	passed, failed := 0, 0
-	for _, c := range f.Cycles {
-		if _, ok := resumes[statsKey(c)]; !ok {
-			continue
-		}
-		switch receipts.outcome(c) {
-		case stepmodel.HoldResumedPassed:
-			passed++
-		case stepmodel.HoldResumedFailed:
-			failed++
-		}
-		delete(resumes, statsKey(c))
+	if err = a.resumedCycles(ctx, f, resumes, nil, receipts); err != nil {
+		return model.HoldCounts{}, err
 	}
-	return model.HoldCounts{Offered: a.counts.HoldsOffered, Opened: a.counts.HoldsOpened, StepEnds: recordedStepEnds(f, receipts), ExecPatchOrResume: a.counts.HoldsWithExecPatchOrResume, Resumed: a.counts.HoldsResumed, Passed: passed, Failed: failed}, nil
+	c := a.counts
+	return model.HoldCounts{
+		Offered: c.HoldsOffered, Opened: c.HoldsOpened, ExecPatchOrResume: c.HoldsWithExecPatchOrResume,
+		PatchOrResume: c.HoldsWithPatchOrResume, Resumed: c.HoldsResumed, Passed: c.HoldsPassed,
+		Failed: c.HoldsFailed, StepEnds: recordedStepEnds(f, receipts),
+	}, nil
 }
 
 // Keep the journal ending only when it describes the latest recorded hold.
@@ -45,7 +39,10 @@ func recordedStepEnds(f AssistStatsRun, receipts holdEndReceipts) map[string]str
 	for _, c := range f.Cycles {
 		latest[c.Step] = c
 	}
-	ends := map[string]string{}
+	var ends map[string]string
+	if len(latest) > 0 || len(f.HoldEnds) > 0 {
+		ends = make(map[string]string, len(latest))
+	}
 	for step, c := range latest {
 		ends[step] = receipts.outcome(c)
 	}

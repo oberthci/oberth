@@ -28,7 +28,7 @@ func TestChannelRealRetentionGapRecoveryAndRestart(t *testing.T) {
 		server.Handler().ServeHTTP(w, r)
 		return w.Result(), nil
 	})
-	peer := measuredChannelPeer(t, rt, f.c.Now)
+	peer := measuredChannelPeer(t, rt, f.c.Now, nil)
 	readGapTestNotice(t, peer, "history_summary", [2]int64{first.ID, 1})
 	peer.stop()
 	notice.PodUID, notice.Generation = "offline-pod", notice.Generation+1
@@ -41,7 +41,7 @@ func TestChannelRealRetentionGapRecoveryAndRestart(t *testing.T) {
 	}
 	recordGapTestHold(t, f, &notice, "retained-node")
 	retained := heldEvent(t, db)
-	resumed := runMeasuredChannelPeer(t, peer.config)
+	resumed := runMeasuredChannelPeer(t, peer.config, nil)
 	summary := readGapTestNotice(t, resumed, "history_summary", [2]int64{retained.ID, 2})
 	checkGapSummary(t, summary.Content, 1, first.ID)
 	checkGapTestCatchUp(t, resumed, first.ID, retained.ID)
@@ -51,7 +51,7 @@ func TestChannelRealRetentionGapRecoveryAndRestart(t *testing.T) {
 	resumed.stop()
 	recordGapTestHold(t, f, &notice, "restart-node")
 	newest := latestGapTestHold(t, db)
-	restarted := runMeasuredChannelPeer(t, peer.config)
+	restarted := runMeasuredChannelPeer(t, peer.config, nil)
 	summary = readGapTestNotice(t, restarted, "history_summary", [2]int64{newest.ID, 4})
 	checkGapSummary(t, summary.Content, 1, live.ID)
 	restarted.stop()

@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
+	"encoding/json"
 	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -20,18 +20,27 @@ func (s *Store) RefuseHold(ctx context.Context, a stateport.Action, q stateport.
 		if err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE id=?`, q.RunID).Scan(&id); err != nil {
 			return databaseError(err)
 		}
-		return s.recentHoldRefusal(ctx, tx, a.Actor, q)
+		return s.foldHoldRefusal(ctx, tx, a.Actor, q, v)
 	})
 }
 
-// The partial index bounds repeat detection to one run's last minute, even when
-// unrelated repositories or old refusals have a large audit history.
-func (s *Store) recentHoldRefusal(ctx context.Context, tx *sql.Tx, actor string, q stateport.HoldRefusal) error {
-	// Widen the RFC3339Nano bound one second for fractional lexical edges;
-	// the exact age check below enforces the 60-second window.
+func (s *Store) foldHoldRefusal(ctx context.Context, tx *sql.Tx, actor string, q stateport.HoldRefusal, v stateport.HoldAudit) error {
+	fold, err := s.recentHoldRefusal(ctx, tx, actor, q)
+	if err != nil || !fold.ReasonSeen {
+		return err
+	}
+	if fold.AttemptSeen {
+		return unchanged{}
+	}
+	v.FoldedRefusal = true
+	return auditOnlyMutation{v}
+}
+
+// The partial index bounds repeat detection to one run's last minute.
+// Native reports are deduplicated for the lifetime of that generation.
+func (s *Store) recentHoldRefusal(ctx context.Context, tx *sql.Tx, actor string, q stateport.HoldRefusal) (stateport.HoldRefusalFold, error) {
 	now := s.options.Clock().UTC()
-	var raw string
-	err := tx.QueryRowContext(ctx, `SELECT created_at FROM audit INDEXED BY assist_refusal_time
+	rows, err := tx.QueryContext(ctx, `SELECT created_at,details FROM audit INDEXED BY assist_refusal_time
  WHERE resource_type='run' AND action='run.assist' AND json_extract(details,'$.RefusalReason') IS NOT NULL
  AND resource_id=? AND (? OR created_at>=?) AND (? OR actor=?)
  AND json_extract(details,'$.RefusalReason')=? AND json_extract(details,'$.Step')=?
@@ -39,20 +48,30 @@ func (s *Store) recentHoldRefusal(ctx context.Context, tx *sql.Tx, actor string,
  AND coalesce(json_extract(details,'$.Cycle.Generation'),0)=?
  AND coalesce(json_extract(details,'$.Cycle.NativeUID'),'')=?
  AND coalesce(json_extract(details,'$.Reported'),0)=?
- ORDER BY id DESC LIMIT 1`, q.RunID, q.Reported, now.Add(-61*time.Second).Format(timestampFormat), q.Reported, actor,
-		q.Reason, q.Step, q.NodeID, q.PodUID, q.Generation, q.NativeUID, q.Reported).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
+ ORDER BY id DESC`, q.RunID, q.Reported, now.Add(-61*time.Second).Format(timestampFormat), q.Reported, actor,
+		q.Reason, q.Step, q.NodeID, q.PodUID, q.Generation, q.NativeUID, q.Reported)
+	var fold stateport.HoldRefusalFold
 	if err != nil {
-		return databaseError(err)
+		return fold, databaseError(err)
 	}
-	at, err := time.Parse(time.RFC3339Nano, raw)
-	if err != nil {
-		return undecodable(auditRecord, err)
+	defer rows.Close()
+	for rows.Next() {
+		var raw, details string
+		var audit stateport.HoldAudit
+		if err := rows.Scan(&raw, &details); err != nil {
+			return fold, databaseError(err)
+		}
+		at, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			return fold, undecodable(auditRecord, err)
+		}
+		if err = json.Unmarshal([]byte(details), &audit); err != nil {
+			return fold, undecodable(auditRecord, err)
+		}
+		fold.Observe(q, audit, now.Sub(at))
+		if fold.ReasonSeen && fold.AttemptSeen {
+			break
+		}
 	}
-	if age := now.Sub(at); q.Reported || age >= 0 && age < time.Minute {
-		return unchanged{}
-	}
-	return nil
+	return fold, databaseError(rows.Err())
 }

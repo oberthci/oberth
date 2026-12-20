@@ -12,7 +12,7 @@ async function context(){
 }
 test('Status upstream and fix-resume counters agree for zero, one, several and thousands',async()=>{
  for(const count of [0,1,2,1234]){
-  const box=await context(),suffix=count===1?'':'s',totals={run_count:count,resumes:count,resumed_passed_runs:count,steps_continued:count,patches_captured:0};
+  const box=await context(),suffix=count===1?'':'s',totals={window_run_count:count,run_count:count,resumes:count,resumed_passed_runs:count,steps_continued:count,patches_captured:0};
   box.get=async path=>path.startsWith('/api/status')?{version:'1'}:path.startsWith('/api/repos')?{repositories:[{}],upstreams:Array(count).fill({})}:{};
   box.runsToday=async()=>({total:count,failed:count});box.call=async()=>({totals});box.holdStatsRows=()=>[];
   box.pageFact=(name,value)=>h('div',{},name,h('span',{},value));box.pageSide=()=>null;

@@ -9,7 +9,9 @@ import (
 func ObserveHoldRecord(record *model.HoldRecord, a HoldAudit, at time.Time, actor string) {
 	observeHoldClock(record, a)
 	if a.RefusalReason != "" {
-		observeHoldRefusal(record, a, at, actor)
+		if !a.FoldedRefusal {
+			observeHoldRefusal(record, a, at, actor)
+		}
 		return
 	}
 	if a.Cycle == nil {

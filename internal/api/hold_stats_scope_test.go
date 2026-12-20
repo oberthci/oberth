@@ -20,8 +20,8 @@ func TestHoldStatsRunAndRangeHTTPAndMCP(t *testing.T) {
 	assertSuccess(t, rpc(f, "run_hold_stats", map[string]any{"run": "abcdef12"}))
 	assertSuccess(t, rpc(f, "run_hold_stats", map[string]any{"since": span}))
 	inputs, _, calls := h.Observed()
-	// Both transports fill the declared default window; run replaces it in the service.
-	want := []apicontract.RunHoldStatsArgs{{Since: "24h", Run: "abcdef12"}, {Since: span}, {Since: "24h", Run: "abcdef12"}, {Since: span}}
+	// The service supplies the default window after interpreting the selector.
+	want := []apicontract.RunHoldStatsArgs{{Run: "abcdef12"}, {Since: span}, {Run: "abcdef12"}, {Since: span}}
 	if calls != len(want) || len(inputs) != len(want) {
 		t.Fatal(inputs, calls)
 	}
