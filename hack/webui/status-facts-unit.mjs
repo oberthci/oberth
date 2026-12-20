@@ -24,7 +24,7 @@ async function context() {
    if(path.startsWith('/api/runs/counts')) return {total:15};
    if(path.startsWith('/api/runs?')) return {counts:{views:{'failed-today':3}}};
    if(path.startsWith('/api/repos')) return {repositories:[{}],upstreams:[{},{}]};
-   if(path.startsWith('/api/issues')) return {agents:{count:1}};
+   if(path.startsWith('/api/issues')) return {agents:{count:3,rows:[{issues:[1,2]},{issues:[]},{issues:null}]}};
    throw Error(path);
   }};
  vm.createContext(box);
@@ -55,7 +55,8 @@ test('Status shows counted agents and repositories, configuration sources and th
  const {box}=await context(),view={controller:new AbortController()};
  box.statusScreen(view);await view.read();
  const nodes=walk(box.main);
- assert.equal(nodes.find(n=>n.attrs['data-key']==='issues').textContent,'1 agent online');
+ // Roster issue associations can be a booking hint before the agent claims an issue.
+ assert.equal(nodes.find(n=>n.attrs['data-key']==='issues').textContent,'3 agents');
  assert.equal(nodes.find(n=>n.children[0]?.textContent==='Repositories').children[1].textContent,'1, 2 upstreams');
  assert.deepEqual(nodes.filter(n=>n.attrs.class==='cfg cfgrow').map(row=>row.children[0].textContent),['first','second']);
  assert.equal(nodes.find(n=>n.attrs.class==='part-remedy').textContent,'Open the store log.');

@@ -149,6 +149,7 @@ function refreshTimes() {
  const now = Date.now();
  document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
  document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
+ if (!document.hidden) document.querySelectorAll(".hold-timeline").forEach(node => node.updateClock?.(now));
  fitStepClocks();
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }
