@@ -52,6 +52,7 @@ type HoldStore interface {
 	HoldRecord(context.Context, stateport.HoldAction) (model.HoldRecord, error)
 	HoldCounts(context.Context, string) (*model.HoldCounts, error)
 	AssistHistory(context.Context, string, int64, int) (model.AssistHistory, error)
+	AssistPatchHead(context.Context, string) (model.AssistCycle, error)
 	AssistCycle(context.Context, stateport.HoldAction) (model.AssistCycle, error)
 	OpenAssistCycle(context.Context, string, string) (model.AssistCycle, error)
 	Assist(context.Context, stateport.Action, stateport.HoldAction) error

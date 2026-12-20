@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -125,36 +126,78 @@ func TestNativeTimingCommitKeepsConcurrentSourceBreak(t *testing.T) {
 }
 
 func TestFinishedTimingCoverageTracksObservationGaps(t *testing.T) {
-	for _, gap := range []bool{false, true} {
-		t.Run(map[bool]string{false: "complete", true: "watch gap"}[gap], func(t *testing.T) {
-			e, tr, m, w := timingFixture(t)
-			at := e.config.Now()
-			e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 1, Sequence: 1, At: at, Healthy: true, Synced: true, Object: w})
-			if gap {
-				e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 2, Sequence: 2, At: at.Add(time.Second)})
-			}
-			node := w.Status.Nodes["n"]
-			node.StartedAt, node.FinishedAt, node.Phase = meta.NewTime(at), meta.NewTime(at.Add(2*time.Second)), wf.NodeSucceeded
-			w.Status.Nodes["n"] = node
-			w.Status.Phase, w.Status.FinishedAt = wf.WorkflowSucceeded, node.FinishedAt
-			pod := &core.Pod{ObjectMeta: meta.ObjectMeta{
-				Name: "pod", Namespace: w.Namespace, UID: "pod-one", CreationTimestamp: meta.NewTime(at),
-				Labels:          map[string]string{"workflows.argoproj.io/workflow": w.Name},
-				Annotations:     map[string]string{"workflows.argoproj.io/node-id": "n", "workflows.argoproj.io/node-name": node.Name},
-				OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}},
-			}, Status: core.PodStatus{Phase: core.PodSucceeded, ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{
-				Terminated: &core.ContainerStateTerminated{StartedAt: node.StartedAt, FinishedAt: node.FinishedAt},
-			}}}}}
-			e.timings.receive(argowatch.NativeObservation{Source: "pod", Epoch: 1, Sequence: 3, At: node.FinishedAt.Time, Healthy: true, Synced: true, Object: pod})
-			e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 2, Sequence: 4, At: node.FinishedAt.Time, Healthy: true, Synced: true, Object: w})
-			e.config.Now = func() time.Time { return node.FinishedAt.Add(time.Second) }
-			if err := e.sealTiming(t.Context(), tr); err != nil {
-				t.Fatal(err)
-			}
-			got := m.writes[len(m.writes)-1]
-			if got.Workflow.Incomplete != gap || got.Steps["build"].Incomplete != gap {
-				t.Fatalf("coverage: workflow=%+v step=%+v, want gap=%v", got.Workflow, got.Steps["build"], gap)
-			}
-		})
+	for _, mode := range []string{"complete", "watch gap", "already running"} {
+		t.Run(mode, func(t *testing.T) { checkFinishedTimingCoverage(t, mode) })
+	}
+}
+
+func checkFinishedTimingCoverage(t *testing.T, mode string) {
+	t.Helper()
+	e, tr, m, w := timingFixture(t)
+	at := e.config.Now()
+	if mode == "already running" {
+		node := w.Status.Nodes["n"]
+		node.Phase, node.StartedAt = wf.NodeRunning, meta.NewTime(at.Add(-time.Second))
+		w.Status.Nodes["n"] = node
+	}
+	e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 1, Sequence: 1, At: at, Healthy: true, Synced: true, Object: w})
+	if mode == "watch gap" {
+		e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 2, Sequence: 2, At: at.Add(time.Second)})
+	}
+	node := w.Status.Nodes["n"]
+	if node.StartedAt.IsZero() {
+		node.StartedAt = meta.NewTime(at)
+	}
+	node.FinishedAt, node.Phase = meta.NewTime(at.Add(2*time.Second)), wf.NodeSucceeded
+	w.Status.Nodes["n"] = node
+	w.Status.Phase, w.Status.FinishedAt = wf.WorkflowSucceeded, node.FinishedAt
+	pod := &core.Pod{ObjectMeta: meta.ObjectMeta{
+		Name: "pod", Namespace: w.Namespace, UID: "pod-one", CreationTimestamp: meta.NewTime(at),
+		Labels:          map[string]string{"workflows.argoproj.io/workflow": w.Name},
+		Annotations:     map[string]string{"workflows.argoproj.io/node-id": "n", "workflows.argoproj.io/node-name": node.Name},
+		OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}},
+	}, Status: core.PodStatus{Phase: core.PodSucceeded, ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{
+		Terminated: &core.ContainerStateTerminated{StartedAt: node.StartedAt, FinishedAt: node.FinishedAt},
+	}}}}}
+	e.timings.receive(argowatch.NativeObservation{Source: "pod", Epoch: 1, Sequence: 3, At: node.FinishedAt.Time, Healthy: true, Synced: true, Object: pod})
+	e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 2, Sequence: 4, At: node.FinishedAt.Time, Healthy: true, Synced: true, Object: w})
+	e.config.Now = func() time.Time { return node.FinishedAt.Add(time.Second) }
+	if err := e.flushTiming(t.Context(), tr, true); err != nil {
+		t.Fatal(err)
+	}
+	checkTimingCoverage(t, m.writes[len(m.writes)-1], mode)
+	e.timings.receive(argowatch.NativeObservation{Source: "pod", Epoch: 1, Sequence: 5, At: e.config.Now(), Healthy: true, Synced: true, Object: pod, Deleted: true})
+	if err := e.sealTiming(t.Context(), tr); err != nil {
+		t.Fatal(err)
+	}
+	got := m.writes[len(m.writes)-1].Workflow
+	if got.Incomplete != (mode != "complete") {
+		t.Fatalf("Pod removal changed workflow coverage: %+v", got)
+	}
+	if mode == "already running" && !slices.ContainsFunc(got.Gaps, func(g stepmodel.NativeObservationGap) bool { return g.Source == "workflow" && g.Until != nil }) {
+		t.Fatalf("Pod removal lost the initial workflow gap: %+v", got)
+	}
+}
+
+func checkTimingCoverage(t *testing.T, got stateport.NativeTimingBatch, mode string) {
+	t.Helper()
+	if got.Workflow.Incomplete != (mode != "complete") || got.Steps["build"].Incomplete != (mode == "watch gap") {
+		t.Fatalf("coverage: workflow=%+v step=%+v", got.Workflow, got.Steps["build"])
+	}
+}
+
+func TestTimingObservedDoesNotAllocate(t *testing.T) {
+	e, tr, _, _ := timingFixture(t)
+	owner := e.timings.owners[tr.binding.Workflow.Name]
+	value := stepmodel.NativeTiming{Cutoff: new(e.config.Now()), Sources: []stepmodel.NativeCoverage{{Source: "workflow"}}}
+	owner.workflow, owner.finished = value, true
+	owner.setRow("build", value)
+	owner.dirty["build"] = true
+	if allocs := testing.AllocsPerRun(100, func() {
+		if !owner.observed() {
+			t.Fatal("complete timing reported as incomplete")
+		}
+	}); allocs != 0 {
+		t.Fatalf("observed allocated %g times per call", allocs)
 	}
 }

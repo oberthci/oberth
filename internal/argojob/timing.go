@@ -117,9 +117,9 @@ func (e *Executor) flushTiming(ctx context.Context, t *tracking, fence bool) err
 
 func (t *timingOwner) batch() stateport.NativeTimingBatch {
 	b := stateport.NativeTimingBatch{RunID: t.binding.RunID, Workflow: t.workflow.Clone(), Steps: map[string]stepmodel.NativeTiming{}}
-	b.Workflow.Incomplete = !t.finished || len(t.steps) == 0 || len(t.pendingPods) > 0 || !timingObserved(b.Workflow)
+	b.Workflow.Incomplete = !t.workflowObserved()
 	for key, step := range t.steps {
-		incomplete := !timingObserved(step) || slices.ContainsFunc(step.Attempts, unfinishedTimingAttempt)
+		incomplete := !stepTimingObserved(step)
 		b.Workflow.Incomplete = b.Workflow.Incomplete || incomplete
 		if t.dirty[key] {
 			step.Incomplete = incomplete
@@ -134,7 +134,25 @@ func (t *timingOwner) batch() stateport.NativeTimingBatch {
 
 // observed says that the end of every attempt and of the run is known. Later
 // deletions and watch breaks, such as Pod collection, take nothing from it.
-func (t *timingOwner) observed() bool { return !t.batch().Workflow.Incomplete }
+func (t *timingOwner) observed() bool {
+	if !t.workflowObserved() {
+		return false
+	}
+	for _, step := range t.steps {
+		if !stepTimingObserved(step) {
+			return false
+		}
+	}
+	return true
+}
+
+func (t *timingOwner) workflowObserved() bool {
+	return t.finished && len(t.steps) > 0 && len(t.pendingPods) == 0 && timingObserved(t.workflow)
+}
+
+func stepTimingObserved(step stepmodel.NativeTiming) bool {
+	return timingObserved(step) && !slices.ContainsFunc(step.Attempts, unfinishedTimingAttempt)
+}
 
 func timingObserved(value stepmodel.NativeTiming) bool {
 	return value.Cutoff != nil && len(value.Sources) > 0 &&

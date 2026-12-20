@@ -7,6 +7,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -83,20 +84,38 @@ func (s *Service) watchHeldEvent(ctx context.Context, a actor.Actor, event model
 }
 
 func (s *Service) watchFinished(ctx context.Context, a actor.Actor, e *model.AgentEvent) stepmodel.RunStatus {
-	r, err := s.resolveRun(ctx, a, runQuery{ID: e.RunID})
-	if err != nil || r.Repo != e.Repo {
+	if !validRunID(e.RunID) || !a.CanTouchRepository(e.Repo) {
 		return ""
 	}
-	switch r.Status {
-	case stepmodel.RunFailed:
-		e.Summary = "Run " + e.RunID + " failed"
-	case stepmodel.RunCancelled:
-		e.Summary = "Run " + e.RunID + " cancelled"
-	case stepmodel.RunPassed:
-		e.Summary = "Run " + e.RunID + " passed"
+	// The page already carries the canonical repository and full run identity.
+	r, err := s.c.Runs.LookupRun(ctx, []string{e.Repo}, e.RunID)
+	if err != nil || r.Repo != e.Repo || r.ID != e.RunID {
+		return ""
 	}
-	if v, err := s.view(ctx, a, r); err == nil {
-		e.NextCommand = v.Next
+	if terminal(r.Status) {
+		e.Summary = "Run " + e.RunID + " " + string(r.Status)
+		if next := s.finishedEventAdvice(ctx, a, r); next != nil {
+			e.NextCommand = next
+		}
 	}
 	return r.Status
+}
+
+func (s *Service) finishedEventAdvice(ctx context.Context, a actor.Actor, r stateport.Run) *stepmodel.NextStep {
+	var v stepmodel.RunSummary
+	if r.Status == stepmodel.RunPassed {
+		v = summary(stepmodel.RunSummary{Status: r.Status, DisplayReason: r.DisplayReason, Diagnostic: r.Diagnostic}, a.Admin, r.Origin.NativeUID())
+		evidenceReason(&v, r.Origin)
+	}
+	if r.FinishedAt != nil && (r.Origin.AssistRequested || r.Origin.Assisted) && holdToolPolicy(a, r) == nil {
+		head, err := s.c.HoldStore.AssistPatchHead(ctx, r.ID)
+		if err != nil {
+			return nil
+		}
+		v.AssistPatch = &stepmodel.AssistPatch{PatchDigest: head.Patch.Digest, State: head.Patch.State}
+	}
+	// Late-failure advice needs only the starts of the failed steps.
+	r.Steps = nil
+	permissions := s.nextAuthority(ctx, a, r, v)
+	return runNext(r, v, holdSnapshot{}, permissions)
 }

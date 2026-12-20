@@ -4,8 +4,8 @@
 .agent.offline .host { color: var(--muted); }
 .workspace { --workspace-gap: var(--space-4); display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: var(--workspace-gap); align-items: start; }
 .issue-list { min-width: 0; }
-.work:is(.working,.in-progress) { color: var(--accent); }
-.work.merged, .work.released { color: var(--merged); }
+.work.in-progress { color: var(--accent); }
+.work.released { color: var(--merged); }
 .work.closed, .work.online { color: var(--passed); }
 .work.open { color: var(--fg); }
 .work:is(.closed, .released, .open, .online) .mark { background: currentColor; }

@@ -53,6 +53,22 @@ if [[ -z ${CI_PREPARED:-} ]]; then
         exit 1
     fi
 fi
+# The upstreams lane also exercises the real service's scoped issue fixture.
+needs_service=true
+for arg in "$@"; do
+    case "$arg" in
+        --only=upstreams|--shard=1) ;;
+        --only=*|--shard=0) needs_service=false ;;
+    esac
+done
+if [[ $needs_service == true && -z ${OBERTH_UI_SERVICE_BINARY:-} ]]; then
+    printf 'compile upstream service fixture' > "$OBERTH_UI_STEP_FILE"
+    export OBERTH_UI_SERVICE_BINARY="$OBERTH_UI_ARTIFACTS/service.test"
+    if ! timeout --signal=KILL 600s go test -c -p="${CHECK_P:-1}" -buildvcs=false -o "$OBERTH_UI_SERVICE_BINARY" ./internal/service; then
+        printf 'ui-browser: FAIL (compile upstream service fixture)\n' >&2
+        exit 1
+    fi
+fi
 printf 'launch browser' > "$OBERTH_UI_STEP_FILE"
 # One hard-kill limit for the full browser lane, not per group. Concurrent runs
 # measured 348s on 4 cores and 465s on 2 cores; 720s is about 1.5x the worst run

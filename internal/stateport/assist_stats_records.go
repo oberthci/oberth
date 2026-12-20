@@ -99,6 +99,8 @@ func (r statsHoldRecord) outcomeCause(category, passCause, reason string) string
 	switch r.Outcome {
 	case stepmodel.HoldResumedPassed:
 		return cmp.Or(passCause, "unknown")
+	case stepmodel.HoldResumedFailed:
+		return stepmodel.ReasonResumedFailed
 	case stepmodel.HoldReleased:
 		return releaseCause(category)
 	case stepmodel.HoldExpired:

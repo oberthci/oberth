@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import {step} from './cdp.mjs';
 import {waitForWebPage} from './web-protection-fixture.mjs';
+import {runDurationProtection} from './run-detail-protection.mjs';
 
-export async function heldRunProtection(client) {
+export async function runViews(client) {
+ await runDurationProtection(client);
  step('held run reasons and disjoint Held and Running counts');
  const repo = 'origin/team/api', reason = 'test failed: exit 2';
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source: `{
@@ -43,6 +45,7 @@ export async function heldRunProtection(client) {
   await click('Running');
   await state('Running');
   assert.deepEqual(await rows(), ['live-example']);
+  return {held: 1, running: 1};
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: injection.identifier});
  }

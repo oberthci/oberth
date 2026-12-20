@@ -4,6 +4,7 @@ import {deliverWebEvent, observeWebPage, waitForWebPage} from './web-protection-
 
 const settled = '!screen.filterPending && !screen.reading';
 const issueRows = `Array.from(document.querySelectorAll('.issues-table a.row'), row => row.dataset.key)`;
+const runRows = `Array.from(document.querySelectorAll('.runs-table a.row'), row => row.dataset.key)`;
 const activityRows = `Array.from(document.querySelectorAll('.issue-event'), row => row.textContent)`;
 const change = text => `{
  const field = document.querySelector('#q');
@@ -17,13 +18,45 @@ async function typingReadBudget(client, kind) {
  await waitForWebPage(client, 'initial ' + kind + ' read', settled);
  const mark = client.requests.length;
  const text = 'abcdefghij';
- await client.evaluate(`for (let i = 1; i <= 10; i++) ${change(`'${text}'.slice(0, i)`)}`);
+ // Advance the filter timer in separate 40 ms steps without relying on host scheduling.
+ await client.evaluate(`(async () => {
+  const set = window.setTimeout, clear = window.clearTimeout;
+  let now = 0, id = 0, capture = false;
+  const timers = new Map();
+  window.setTimeout = (task, delay, ...args) => {
+   if (!capture || delay === 300) return set(task, delay, ...args);
+   timers.set(--id, {task, at: now + delay});
+   return id;
+  };
+  window.clearTimeout = key => key < 0 ? timers.delete(key) : clear(key);
+  const advance = async elapsed => {
+   now += elapsed;
+   for (const [key, timer] of timers) if (timer.at <= now) {
+    timers.delete(key);
+    timer.task();
+    await screen.reading;
+   }
+  };
+  try {
+   for (let i = 1; i <= 10; i++) {
+    capture = true;
+    ${change(`'${text}'.slice(0, i)`)}
+    capture = false;
+    await advance(40);
+   }
+   await advance(1000);
+  } finally { window.setTimeout = set; window.clearTimeout = clear; }
+ })()`);
  await waitForWebPage(client, kind + ' typing settles', settled);
- const reads = client.requests.slice(mark).filter(request => request.path === '/api/' + kind || kind === 'runs' && request.path === '/api/runs/counts');
+ const dataReads = start => client.requests.slice(start).filter(request => request.path === '/api/' + kind || kind === 'runs' && request.path === '/api/runs/counts');
+ const reads = dataReads(mark), budget = kind === 'runs' ? 3 : 2;
  const page = reads.find(request => request.path === '/api/' + kind);
  // One load of Runs is the rows, all counts and the counts since midnight.
- assert.ok(page && reads.length <= (kind === 'runs' ? 3 : 2), kind + ' ten letters made ' + reads.length + ' reads');
+ assert.ok(page && reads.length <= budget, kind + ' ten letters made ' + reads.length + ' reads');
  assert.equal(new URL(page.url).searchParams.get('query'), text);
+ const afterTyping = client.requests.length;
+ await deliverWebEvent(client, kind === 'runs' ? 'run.finished' : 'issue.updated');
+ assert.equal(dataReads(afterTyping).length, budget, kind + ' event must keep the list read budget');
 }
 
 export async function listLoadingProtection(client) {
@@ -32,9 +65,90 @@ export async function listLoadingProtection(client) {
   await typingReadBudget(client, 'issues');
   await issueListState(client);
   await typingReadBudget(client, 'runs');
+  await obsoleteRunRead(client);
+  await runReadInvalidatedByEvent(client);
+  await runReadsUnderSteadyEvents(client);
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: injection.identifier});
  }
+}
+
+async function obsoleteRunRead(client) {
+ step('a late Runs answer cannot replace a newer query');
+ await client.loaded('/runs', '.runs-table a.row');
+ await waitForWebPage(client, 'initial run rows', settled);
+ await client.evaluate(`{
+  const native = window.fetch;
+  window.fetch = (path, options) => {
+   const url = new URL(path, location.href), query = url.searchParams.get('query');
+   if (url.pathname !== '/api/runs' || !['older', 'newer'].includes(query)) return native(path, options);
+   const answer = new Response(JSON.stringify({total: 1, runs: [{
+    id: 'run-' + query, repo: 'origin/team/api', ref: 'refs/heads/main', status: 'passed'
+   }]}));
+   if (query === 'newer') return Promise.resolve(answer);
+   return new Promise(resolve => {
+    window.staleRunRead = screen.reading;
+    window.releaseRunRead = () => resolve(answer);
+   });
+  };
+ }`);
+ await client.evaluate(change('"older"'));
+ await waitForWebPage(client, 'old Runs answer is held', '!!window.releaseRunRead');
+ await client.evaluate(change('"newer"'));
+ await waitForWebPage(client, 'newer Runs query rendered', `${settled} && ${runRows}[0] === 'run-newer'`);
+ await client.evaluate('releaseRunRead(); staleRunRead');
+ assert.deepEqual(await client.evaluate(runRows), ['run-newer'], 'late run response replaced the newer query');
+}
+
+async function runReadInvalidatedByEvent(client) {
+ step('a Runs answer that predates a live event cannot paint');
+ await client.loaded('/runs', '.runs-table a.row');
+ await waitForWebPage(client, 'initial run rows and live subscription', `${settled} && !!webEvents.send`);
+ await client.evaluate(`{
+  const native = window.fetch;
+  const paints = window.runPaints = [];
+  const observer = new MutationObserver(() => paints.push(${runRows}[0]));
+  observer.observe(document.querySelector('.runs-table'), {subtree: true, childList: true});
+  window.fetch = (path, options) => {
+   if (new URL(path, location.href).pathname !== '/api/runs') return native(path, options);
+   const answer = id => new Response(JSON.stringify({total: 1, runs: [{
+    id, repo: 'origin/team/api', ref: 'refs/heads/main', status: 'passed'
+   }]}));
+   if (window.releaseEventRunRead) return Promise.resolve(answer('run-current'));
+   return new Promise(resolve => { window.releaseEventRunRead = () => resolve(answer('run-stale')); });
+  };
+  void refresh(screen);
+ }`);
+ await waitForWebPage(client, 'Runs read held before the event', '!!window.releaseEventRunRead');
+ const cursor = await client.evaluate('webEvents.emit("run.finished")');
+ await waitForWebPage(client, 'event marks the in-flight Runs read dirty', `screen.cursor === ${cursor} && screen.dirty`);
+ await client.evaluate('releaseEventRunRead(); screen.reading');
+ await waitForWebPage(client, 'the new Runs snapshot paints', `${settled} && ${runRows}[0] === 'run-current'`);
+ assert.ok(!(await client.evaluate('runPaints')).includes('run-stale'), 'a Runs snapshot made obsolete by a live event painted');
+}
+
+async function runReadsUnderSteadyEvents(client) {
+ step('an event during every Runs read cannot stop a new filter');
+ await client.loaded('/runs', '.runs-table a.row');
+ await waitForWebPage(client, 'initial run rows and live subscription', `${settled} && !!webEvents.send`);
+ await client.evaluate(`{
+  const native = window.fetch;
+  window.steadyReads = 0;
+  window.fetch = async (path, options) => {
+   const url = new URL(path, location.href);
+   if (url.pathname !== '/api/runs' || url.searchParams.get('query') !== 'steady') return native(path, options);
+   const read = ++steadyReads;
+   while (!webEvents.send) await new Promise(requestAnimationFrame);
+   const cursor = webEvents.emit('run.updated');
+   while (screen.cursor !== cursor) await new Promise(requestAnimationFrame);
+   return new Response(JSON.stringify({total: 1, runs: [{
+    id: 'steady-' + read, repo: 'origin/team/api', ref: 'refs/heads/main', status: 'passed'
+   }]}));
+  };
+ }`);
+ await client.evaluate(change('"steady"'));
+ await waitForWebPage(client, 'four reads under steady events', 'steadyReads >= 4');
+ assert.match((await client.evaluate(runRows))[0] || '', /^steady-/, 'steady events kept the Runs filter from painting');
 }
 
 async function issueListState(client) {

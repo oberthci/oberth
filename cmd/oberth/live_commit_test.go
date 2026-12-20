@@ -27,6 +27,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -97,6 +98,19 @@ func TestLiveCommitCLIAndMCPRecordServerPatch(t *testing.T) {
 			}
 			f.verifyRestartedPatch(t)
 		})
+	}
+}
+
+func TestLiveCommitResumeLogNamesStagedCommit(t *testing.T) {
+	f := newLiveFixFixture(t, false)
+	f.park(t)
+	f.priorOverlay(t)
+	f.resume(t, "CLI")
+	body, _, err := f.o.c.logs.Read(t.Context(), f.run.ID, runlog.ReadRequest{
+		Selector: runlog.Selector{Step: f.hold.Step}, Filter: runlog.Filter{Limit: 100},
+	})
+	if err != nil || !bytes.Contains(body, []byte("- resume commit: "+liveFixSHA+"\n")) || bytes.Contains(body, []byte("patch sha256 ")) {
+		t.Fatalf("commit resume log: %s (%v)", body, err)
 	}
 }
 
@@ -201,6 +215,7 @@ func newLiveFixFixture(t *testing.T, laterSecret bool) *liveFixFixture {
 	o := f.o
 	config, workflow := prepareHoldWorkflow(t, f.deliveryFixture, io.Discard, liveFixWorkflow(laterSecret))
 	configurePatchChannels(t, &config, workflow, o.c.clock.Now)
+	config.Logs = o.c.logs
 	if laterSecret {
 		bindLiveFixDAG(workflow, config.Pods.(*argofake.Pods))
 	}

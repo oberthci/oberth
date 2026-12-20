@@ -58,6 +58,7 @@ func (o *holdOwner) terminalResultLocked() holdTerminalResult {
 	}
 	if o.rerun != nil {
 		result.OriginalExit = 0
+		result.CPU = nil
 	}
 	return result
 }

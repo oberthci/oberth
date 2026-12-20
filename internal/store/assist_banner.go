@@ -38,7 +38,7 @@ func (s *Store) AssistBanner(ctx context.Context, q stateport.HoldAction) (model
 	}
 	slices.SortFunc(audits, func(a, b stateport.HoldAudit) int { return cmp.Compare(a.ID, b.ID) })
 	audits = slices.CompactFunc(audits, func(a, b stateport.HoldAudit) bool { return a.ID == b.ID })
-	return c, stateport.AssistBanner(c, audits), nil
+	return c, stateport.AssistBanner(c, audits, q.Cycle.FixSHA), nil
 }
 
 const assistBannerIdentitySQL = `SELECT id,details,actor FROM audit WHERE resource_type='run' AND resource_id=?1

@@ -11,7 +11,12 @@ func (e *Executor) retainAssist(ctx context.Context, q HoldResumeRequest, w *wf.
 	if e.config.Logs == nil {
 		return nil
 	}
-	cycle, banner, err := e.config.Runs.AssistBanner(ctx, patchCycleQuery(q))
+	query := patchCycleQuery(q)
+	if q.commitPatch != nil {
+		// The helper has staged the commit and has not accepted dispatch yet.
+		query.Cycle.FixSHA = q.commitPatch.FixSHA
+	}
+	cycle, banner, err := e.config.Runs.AssistBanner(ctx, query)
 	if err != nil {
 		return err
 	}

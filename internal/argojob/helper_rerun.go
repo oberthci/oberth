@@ -157,6 +157,8 @@ func (o *holdOwner) startAuthored(ctx context.Context, request holdRequest) {
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = o.runtime.streams.In, o.runtime.streams.Out, o.runtime.streams.Err
+	cpuPath := o.runtime.cpuStatPath
+	cpuStart, cpuKnown := readCPUStat(cpuPath)
 	if err := cmd.Start(); err != nil {
 		receipt.close()
 		o.completed <- holdCommandResult{request: request, code: 127, infrastructure: true}
@@ -171,6 +173,7 @@ func (o *holdOwner) startAuthored(ctx context.Context, request holdRequest) {
 		defer receipt.close()
 		result := <-completion
 		result.request, result.infrastructure = request, !receipt.started()
+		result.cpu = commandCPUUsage(cpuPath, cpuStart, cpuKnown && !result.infrastructure && result.cleanupErr == nil && ctx.Err() == nil, result.duration)
 		close(done)
 		o.completed <- result
 	}()
@@ -178,6 +181,7 @@ func (o *holdOwner) startAuthored(ctx context.Context, request holdRequest) {
 func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult) bool {
 	o.mu.Lock()
 	defer o.unlock()
+	o.runtime.cpu = addCommandCPU(o.runtime.cpu, result.cpu)
 	if o.abandonedLocked() {
 		o.active, o.rerun = nil, nil
 		return true

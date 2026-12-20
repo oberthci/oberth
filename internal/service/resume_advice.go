@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
@@ -16,15 +17,20 @@ func (s *Service) failurePushPermissions(ctx context.Context, a actor.Actor, r s
 	if !p.failurePush || p.savedPatch || p.newer != "" || !pushResumable(a, r, s.c.Now()) {
 		return
 	}
+	midpoint, ok := lateFailureMidpoint(r)
+	if !ok {
+		return
+	}
+	starts := stepmodel.FailedStepStarts(r.Steps)
 	if len(r.Steps) == 0 {
-		// A wait carries a summary. Missing optional timing evidence defaults to a full run.
-		steps, err := s.c.Runs.Steps(ctx, r.ID)
+		// A wait or event has only the run summary.
+		var err error
+		starts, err = s.c.Runs.FailedStepStarts(ctx, r.ID)
 		if err != nil {
 			return
 		}
-		r.Steps = steps
 	}
-	p.resumePush = lateFailure(r) && checkResumeBranch(r, func() (string, error) {
+	p.resumePush = lateFailure(starts, midpoint, *r.FinishedAt) && checkResumeBranch(r, func() (string, error) {
 		return s.adviceDefaultBranch(ctx, r.Repo)
 	}) == nil && s.adviceLatestRun(ctx, r.Repo, r.Ref) == r.ID
 }
@@ -81,24 +87,22 @@ func failedRunAdvicePrefix(origin model.RunOrigin, counts *model.HoldCounts) str
 	}
 }
 
-// A retry is worthwhile only when the first failed step started in the
-// second half and there is observed passed work to carry.
-func lateFailure(r stateport.Run) bool {
+// Read failure timings only when the run has passed work to carry and a
+// complete interval in which the midpoint can be calculated.
+func lateFailureMidpoint(r stateport.Run) (time.Time, bool) {
 	if !r.Exact || r.Passed == 0 || r.StartedAt == nil || r.FinishedAt == nil || !r.FinishedAt.After(*r.StartedAt) {
-		return false
+		return time.Time{}, false
 	}
-	midpoint := r.StartedAt.Add(r.FinishedAt.Sub(*r.StartedAt) / 2)
-	sawFailure := false
-	for _, step := range r.Steps {
-		if step.Status != stepmodel.StepFailed {
-			continue
-		}
-		if step.StartedAt == nil || !step.StartedAt.After(midpoint) || !step.StartedAt.Before(*r.FinishedAt) {
+	return r.StartedAt.Add(r.FinishedAt.Sub(*r.StartedAt) / 2), true
+}
+
+func lateFailure(starts []*time.Time, midpoint, finished time.Time) bool {
+	for _, start := range starts {
+		if start == nil || !start.After(midpoint) || !start.Before(finished) {
 			return false
 		}
-		sawFailure = true
 	}
-	return sawFailure
+	return len(starts) > 0
 }
 
 // Latest selection is independent of page cursors/status and includes assisted

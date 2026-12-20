@@ -894,3 +894,21 @@ go:internal/argojob:TestDeliberateHeldLogPicksUpAssistWindow # TestHeldLogDoesNo
 go:internal/argojob:TestNoticeTimesBeforeAndAfterLogPickup # TestNoticeTimesBeforeAndAfterClaim checks both clocks around the explicit opening action.
 go:internal/service:TestHeldLogReadOpensOnlyForPusher # TestHeldLogReadLeavesNoticeWindow checks the unchanged window for the same four reader roles.
 go:internal/service:TestHoldClaimsAreConcurrentDisplayOnly # TestHoldClaimsRetainBothParticipants preserves independent claim records and checks the estimate deadline without launching work.
+
+webui:function:holderPriority # #2641 issue-holder.mjs. Layout A uses a scrolling, fixed-width table. listRows checks its aligned one-line columns and issueHolder checks the Agent field.
+webui:function:holderPriorityFixture # #2641 issue-holder.mjs. The scrollable list no longer trades its Agent column against title width. issueHolder supplies an API-bound identity.
+webui:function:holderReadable # #2641 issue-holder.mjs. issueHolder checks list identities and issueTabs checks full detail facts at narrow widths.
+webui:function:holderBoundaryFixture # #2641 issue-holder.mjs. The removed workspace tabs used this fixture. issueHolder uses API-bound identities in Layout A.
+webui:issue-lease-controls.mjs:control:name-ellipsis # #2641. Layout A's list ellipsis retains the full Agent in its title. issueHolder checks that disclosure at phone and desktop widths.
+webui:issue-lease-controls.mjs:control:detail-height # #2641. issueTabs checks the whole detail values through the current page-fact layout.
+webui:issue-lease-controls.mjs:control:name-cap # #2641. Layout A's list ellipsis retains the full Agent in its title. issueHolder checks that disclosure.
+webui:issue-lease-controls.mjs:control:age-spaces # #2641. The list Agent column has no age suffix. Idle has its own Worked and Idle for columns.
+webui:issue-lease-controls.mjs:control:previous-space # #2641. Layout A uses a Last agent column for Idle and Closed and leaves the was prefix to detail facts.
+webui:issue-views-controls.mjs:control:list-title # #2641. The old issue-views lane and selector are gone. designWeb checks the Layout A toolbar and card geometry.
+webui:issue-r2-controls.mjs:control:milestone-title-size # #2641. The old separate milestone table is gone. designWeb checks the Layout A milestone rail.
+webui:issue-r2-controls.mjs:control:milestone-title-surface # #2641. The old milestone strip is gone. designWeb checks the Layout A milestone rail.
+webui:status-pills-controls.mjs:control:wrench # #2641. The old status-pills lane is gone. runMessages and list-filter-unit check the current assisted-pass treatment.
+webui:status-pills-controls.mjs:control:accessible-reason # #2641. runMessages and list-filter-unit check the current neutral passed badge and its explanation.
+webui:status-pills-controls.mjs:control:tooltip # #2641. status-glossary-unit and renderedStatusExplanation cover current tooltip copy.
+webui:function:heldRunProtection # #2641 restored shard merge. Its held-run counts run under runViews on the original shard.
+webui:function:runDetailProtection # #2641 restored shard merge. Its assertions are shared by pagesDesign, runReview and runMessages on their original shards.
