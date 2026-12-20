@@ -1,4 +1,5 @@
 """Validate the closed policy vocabulary before source inspection."""
+from io import BytesIO
 import json
 import re
 import subprocess
@@ -70,20 +71,45 @@ def retired(data):
         assert set(entry["checks"]) <= {"retired_vocabulary","leftovers"}, ("exemptions.checks", entry["checks"])
 
 
+def pinned_sets(revisions):
+    if not revisions:
+        return {}
+    paths = [rev.encode()+b":docs/plans/dependencies.json" for rev in revisions]
+    headers = subprocess.check_output(["git", "cat-file", "--batch-check"],
+                                      input=b"\n".join(paths)+b"\n").splitlines()
+    blobs = {}
+    for rev, path, header in zip(revisions, paths, headers, strict=True):
+        if header == path+b" missing":
+            blobs[rev] = None  # Older revisions had no dependency policy.
+            continue
+        oid, kind, _ = header.split()
+        if kind != b"blob":
+            raise ValueError(f"{rev}: dependency policy is not a file")
+        blobs[rev] = oid
+    object_ids = list(dict.fromkeys(oid for oid in blobs.values() if oid is not None))
+    decoded = {None: set()}
+    if object_ids:
+        data = BytesIO(subprocess.check_output(["git", "cat-file", "--batch"],
+                                              input=b"\n".join(object_ids)+b"\n"))
+        for expected in object_ids:
+            oid, kind, size = data.readline().split()
+            if oid != expected or kind != b"blob":
+                raise ValueError("Unexpected dependency policy object")
+            decoded[oid] = set(json.loads(data.read(int(size)))["shared"])
+            if data.read(1) != b"\n":
+                raise ValueError("Incomplete dependency policy object")
+    return {rev: decoded[oid] for rev, oid in blobs.items()}
+
 def changes(ref):
     """Keep pin decisions isolated from implementation and visible in gate output."""
     def git(*args):
         return subprocess.check_output(["git", *args], text=True)
-    def pinned(revision):
-        shown = subprocess.run(["git", "show", revision+":docs/plans/dependencies.json"], capture_output=True, text=True)
-        if shown.returncode:
-            return set()  # history from before the plan data existed pins nothing
-        return set(json.loads(shown.stdout)["shared"])
+    graph = [row.split() for row in git("rev-list", "--reverse", "--parents", "main.."+ref).splitlines()]
+    pinned = pinned_sets(list(dict.fromkeys(rev for row in graph for rev in row)))
     errors = []
-    for commit in git("rev-list", "--reverse", "main.."+ref).split():
-        after = pinned(commit)
-        parents = git("rev-parse", commit+"^@").split()
-        inherited = [pinned(parent) for parent in parents]
+    for commit, *parents in graph:
+        after = pinned[commit]
+        inherited = [pinned[parent] for parent in parents]
         if after in inherited:
             continue
         for parent, before in zip(parents, inherited):

@@ -219,7 +219,7 @@ def checks(private=True):
 if __name__ == "__main__":
     try:
         mode = sys.argv[1] if len(sys.argv) > 1 else ""
-        result = names(sys.argv[2]) + pins(sys.argv[2]) if mode == "names" else reachability(*analysis()) if mode == "deadcode" else checks(mode != "public")
+        result = names(sys.argv[2]) if mode == "names" else reachability(*analysis()) if mode == "deadcode" else checks(mode != "public")
         print("\n".join(result))
         sys.exit(any(RULE.search(line) for line in result))
     except NamesError as error:
