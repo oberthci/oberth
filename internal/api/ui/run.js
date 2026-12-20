@@ -321,6 +321,8 @@ function fitStepHeader(line) {
   ["without-tools", "without-duration"] : ["without-duration", "without-tools"];
  const classes = ["without-pod", "without-start", "without-attempt", ...secondary, "without-status", "name-floor", "without-action"];
  const tools = line.querySelector(".log-tools"), more = line.nextElementSibling, first = more.querySelector(".primary");
+ // Moving a control takes its focus away; the person keeps it.
+ const active = line.parentElement.contains(document.activeElement) ? document.activeElement : null;
  line.classList.remove(...classes);
  if (first) tools.prepend(first);
  tools.append(...more.children);
@@ -331,6 +333,7 @@ function fitStepHeader(line) {
   if (value === "without-tools") more.append(...[...tools.children].slice(1));
   if (value === "without-action") more.prepend(...tools.children);
  }
+ if (active?.isConnected && document.activeElement !== active) active.focus({preventScroll: true});
 }
 function stepHeaderClipped(line) {
  const range = document.createRange();

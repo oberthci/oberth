@@ -13,5 +13,7 @@ export const controls = inLane('relative-times', [
   failure:'midnight reads only the runs of today and preserves focus'},
  {name:'hold-deadline',file:'run-views.js',from:'setPageExpiry(view, "holds", Math.min(...holds.holds.map(hold => holdClockEnd(hold, observed)).filter(Number.isFinite)), readExpiredHolds);',to:'',
   failure:'hold deadline rereads holds once'},
+ {name:'moved-focus',file:'run.js',from:' if (active?.isConnected && document.activeElement !== active) active.focus({preventScroll: true});',to:'',
+  failure:'hold deadline rereads holds once'},
 ]);
 if (runsDirectly(import.meta.url)) await runSelectedControls(controls);
