@@ -40,16 +40,16 @@ type HeldNotice struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
-// Fixed reasons for holds the server will not repair in place.
-const (
-	HoldSecretStepReason = "secret step follows"
-	HoldDeadlineReason   = "native deadline too soon"
-)
+// HoldSecretStepReason is a repair refusal when a secret route requires push authority.
+const HoldSecretStepReason = "secret step follows"
+
+// HoldDeadlineReason is the notice reason when the native deadline blocks repair.
+const HoldDeadlineReason = "native deadline too soon"
 
 // Blocked reports an offered hold the server refuses to repair; Reason names why.
 func (h HeldNotice) Blocked() bool { return !h.Actionable && h.Reason != "" }
 
-// FixedBlockReason is the server-owned refusal vocabulary allowed in notifications.
+// FixedBlockReason projects fixed reasons from hold event data, including stored notices.
 func (h HeldNotice) FixedBlockReason() string {
 	if h.Blocked() {
 		switch h.Reason {

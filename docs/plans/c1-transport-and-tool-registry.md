@@ -342,7 +342,7 @@ It uses the [hold history vocabulary](../pipelines.md#ordering-retries-and-deadl
 Grey marks an open hold or pending resume result, yellow a passing resume, and red the other known ends.
 The wrench stays empty without an assistance mark.
 The browser uses the existing message and step header and shows current failures beside passes.
-`TestUIStepAssistanceMarks` and the assisted-steps browser check guard all states and alignment.
+`TestUIStepRailAssistanceMarks` and the assisted-steps browser check guard all states and alignment.
 `TestAssistPatchTransportSurface`, `TestAssistDisplayCountStepsActors` and
 `TestAssistMessageBounds` guard the surface and complete bounded messages.
 
