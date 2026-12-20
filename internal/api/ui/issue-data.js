@@ -1,6 +1,7 @@
 "use strict";
 // Translate issue facts at the HTTP boundary. Missing evidence stays absent.
 const issueListTitle = issue => issue.short_title || issue.title;
+const issueReleased = "Released; issue closed";
 const vendorName = {claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", other: "Other"};
 function workspaceAgent(value) {
  if (!value) return null;
@@ -15,8 +16,8 @@ function workspaceIssue(issue) {
  if (assignment && presence) assignment.online = presence.status === "online";
  return {...issue, assignment,
   code: {repo: issue.repo, branch: issue.branch, delivery: ["merged", "released"].includes(issue.delivery) ? releasedText(issue) || issue.delivery : null},
-  status: issue.view,
-  activityRows: activity.map(row => ({at: row.time, kind: row.kind, what: row.kind === "mcp" ? "last call" : (row.kind === "holder" ? row.summary.replace(/^[^:]+:/, "Agent:") : row.summary) + (row.release_tag && row.summary === "Released; issue closed" ? " · " + releaseVersion(row.release_tag) : ""), result: row.status,
+  status: issueListState(issue.view),
+  activityRows: activity.map(row => ({at: row.time, kind: row.kind, what: row.kind === "mcp" ? "last call" : (row.kind === "holder" ? row.summary.replace(/^[^:]+:/, "Agent:") : row.summary) + (row.release_tag && row.summary === issueReleased ? " · " + releaseVersion(row.release_tag) : ""), result: row.summary === issueReleased ? "closed" : row.status,
    agent: row.actor ? row.actor === issue.lock?.owner ? assignment : workspaceAgent({owner: row.actor}) : null,
    calls: row.kind === "mcp" ? row.calls : null, href: row.run_id ? "/runs/" + encodeURIComponent(row.run_id) : null}))};
 }
@@ -35,9 +36,14 @@ async function readWorkspaceIssue(id, signal) { return workspaceIssue(await get(
 const issueListPageSize = 50;
 const openIssueLimit = 200;
 const openIssueOrder = ["in-progress", "idle", "todo"];
-const issueListStates = {working: "in-progress", idle: "idle", review: "idle", blocked: "idle", merged: "idle", backlog: "todo", closed: "closed"};
+const issueListStates = {working: "in-progress", review: "idle", waiting: "idle", blocked: "idle", merged: "idle", backlog: "todo"};
+const currentIssueState = view => Object.hasOwn(issueListStates, view) ? issueListStates[view] : view;
+const issueListState = view => {
+ const state = currentIssueState(view);
+ return Object.hasOwn(issueBadges, state) ? state : "todo";
+};
 function listIssue(issue) {
- const view = issueListStates[issue.view] || "todo", worker = issue.last_worker || issue.lock;
+ const view = issueListState(issue.view), worker = issue.last_worker || issue.lock;
  const started = Date.parse(worker?.acquired_at), expiry = Date.parse(worker?.expires_at);
  const left = worker?.ended_at || (expiry <= Date.now() ? worker.expires_at : issue.updated_at);
  const worked = (Date.parse(left) - started) / 1000;
@@ -72,7 +78,7 @@ function issueBrowserPage(open, query, cursor, parents, panel) {
   const repo = issue.repo;
   return values("agent").every(agent => identity.includes(agent)) &&
    values("label").every(label => issue.labels?.some(value => value.toLowerCase().includes(label))) &&
-   values("repo").every(name => repo && (name === repo || name === shortIssueRepo(repo)));
+   values("repo").every(name => repo && matchesRepository(name, repo));
  });
  const viewMatches = issue => query.view === "open" || query.view === issue.view;
  const views = {open: 0, "in-progress": 0, idle: 0, todo: 0, backlog: 0, closed: 0};
@@ -121,19 +127,79 @@ async function loadOpenIssues(args, workspace, signal) {
 function closedIssueFilters(args, query) {
  const priorities = issuePrioritiesFor(query);
  return {...args, view: "closed", state: "closed", priority: priorityNames.filter(value => priorities.has(value)).join(","),
-  milestones: issueMilestoneIDs(query), label: query.values("label").at(-1), repo: query.values("repo").at(-1)};
+  milestones: issueMilestoneIDs(query), label: query.values("label").at(-1)};
 }
-async function readClosedIssues(filters, workspace, query, cursor, signal) {
+const noClosedRows = {issues: [], total: 0, offset: 0};
+async function readClosedPage(filters, signal) {
+ try { return await readList("/api/issues", filters, signal); }
+ catch (error) {
+  if (filters.repo && error.status === 404) return null;
+  throw error;
+ }
+}
+async function readClosedRepo(filters, signal) {
+ const base = {...filters, milestone_limit: 50, milestone_before: null, milestone_after: null};
+ const page = await readClosedPage(base, signal);
+ if (!page?.workspace?.before) return page;
+ const milestones = new Map((page.workspace.milestones || []).map(item => [item.id, item]));
+ const seen = new Set();
+ for (let before = page.workspace.before; before && !seen.has(before);) {
+  seen.add(before);
+  const next = await readClosedPage({...base, limit: 1, before: null, after: null, milestone_before: before}, signal);
+  for (const item of next?.workspace?.milestones || []) milestones.set(item.id, item);
+  before = next?.workspace?.before;
+ }
+ return {...page, workspace: {...page.workspace, milestones: [...milestones.values()]}};
+}
+function mergeClosedMilestones(pages, workspace) {
+ const all = new Map();
+ let unassigned = 0;
+ for (const page of pages) {
+  unassigned += page.workspace?.unassigned?.closed || 0;
+  for (const item of page.workspace?.milestones || []) {
+   const previous = all.get(item.id)?.counts;
+   all.set(item.id, {...item, counts: {
+    open: (previous?.open || 0) + (item.counts?.open || 0),
+    closed: (previous?.closed || 0) + (item.counts?.closed || 0)
+   }});
+  }
+ }
+ const ordered = [...all.values()].sort((a, b) => Number(!a.due) - Number(!b.due) ||
+  (a.due || "").localeCompare(b.due || "") || b.counts.open - a.counts.open || b.id - a.id);
+ const cursor = workspace.milestone_before || workspace.milestone_after;
+ const position = cursor ? ordered.findIndex(item => item.id === Number(cursor)) : -1;
+ if (cursor && position < 0) return {total: ordered.length, milestones: [], unassigned: {closed: unassigned}};
+ const size = workspace.milestone_limit;
+ const start = workspace.milestone_after ? Math.max(0, position - size) : position + 1;
+ const end = workspace.milestone_after ? position : start + size;
+ const milestones = ordered.slice(start, end);
+ return {milestones, offset: start, total: ordered.length, unassigned: {closed: unassigned},
+  before: end < ordered.length ? milestones.at(-1)?.id : null, after: start ? milestones[0]?.id : null};
+}
+function mergeClosedIssuePages(pages, cursor, workspace) {
+ // The released API pages by descending issue ID. Each per-repo read has
+ // enough rows to choose one global page, including when paging back.
+ const rows = pages.flatMap(page => page.issues || []).sort((a, b) => b.id - a.id);
+ const issues = cursor.after ? rows.slice(-issueListPageSize) : rows.slice(0, issueListPageSize);
+ const total = pages.reduce((sum, page) => sum + page.total, 0);
+ const skipped = issues.length ? rows.findIndex(issue => issue.id === issues[0].id) : 0;
+ const offset = pages.reduce((sum, page) => sum + page.offset, skipped);
+ return {issues, total, offset, next_before: offset + issues.length < total ? issues.at(-1)?.id : null,
+  next_after: offset ? issues[0]?.id : null, workspace: mergeClosedMilestones(pages, workspace)};
+}
+async function readClosedIssues(filters, workspace, query, cursor, signal, repos) {
  const ignored = [query.values("agent").length ? "Agent filtering" : null, query.values("label").length > 1 ? "multiple label filters" : null,
   query.values("repo").length > 1 ? "multiple repository filters" : null].filter(Boolean);
- const result = await readList("/api/issues", {...filters, priority: filters.priority || null, ...workspace, limit: issueListPageSize,
-  before: cursor.before, after: cursor.after}, signal);
- return {issues: filters.priority ? (result.issues || []).map(listIssue) : [], offset: result.offset,
-  total: filters.priority ? result.total : 0, next_before: filters.priority ? result.next_before : null,
-  next_after: filters.priority ? result.next_after : null, panel: result.workspace || {},
+ const base = {...filters, ...workspace, limit: issueListPageSize, before: cursor.before, after: cursor.after};
+ const readRepo = repos.length > 1 ? readClosedRepo : readClosedPage;
+ const pages = await Promise.all(repos.map(repo => readRepo({...base, repo}, signal)));
+ const available = pages.filter(Boolean);
+ if (!available.length) return {...noClosedRows, emptyText: emptyRepositoryList("issues", query.values("repo").at(-1))};
+ const result = repos.length === 1 ? available[0] : mergeClosedIssuePages(available, cursor, workspace);
+ return {...result, issues: (result.issues || []).map(listIssue), panel: result.workspace || {},
   listNote: ignored.length ? "Unavailable for Closed: " + ignored.join(", ") + "." : ""};
 }
-function issueListReader() {
+function issueListReader(catalog) {
  let open, panel, closedCount, scope, hierarchy = new Map(), missing = new Set();
  async function read(query, cursor, selected, signal) {
   const cached = entry => entry?.ready || (entry && !entry.signal.aborted);
@@ -158,20 +224,35 @@ function issueListReader() {
    panel = entry(panelKey, readList("/api/issues", {...args, ...workspace, view: "all", limit: 1}, signal).then(page => page.workspace || {}));
   }
   const readPanel = panel;
-  const filters = closedIssueFilters(args, query);
-  const countKey = JSON.stringify(filters);
-  if (query.view !== "closed" && filters.priority && (closedCount?.key !== countKey || !cached(closedCount))) {
-   closedCount = entry(countKey, readOpen.result.then(() =>
-    readList("/api/issues", {...filters, limit: 1}, signal).then(page => page.total, error => {
-     if (error.status === 400 || error.status === 404) return 0;
-     throw error;
-    })));
-  }
-  const readCount = closedCount;
+  let readCount;
   try {
-   const closed = query.view === "closed" ? readClosedIssues(filters, workspace, query, cursor, signal) : null;
-   const [snapshot, milestones, closedPage, totalClosed] = await Promise.all([
-    readOpen.result, readPanel.result, closed, closed || !filters.priority ? 0 : readCount.result]);
+   // Reuse the open snapshot while resolving the Closed transport's single-repo selector.
+   const resolveClosed = async () => {
+    const filters = closedIssueFilters(args, query), repo = query.values("repo").at(-1);
+    if (!filters.priority) return {filters, repos: [], count: 0};
+    if (repo === undefined) return {filters, repos: [undefined]};
+    const {names, unknown} = await repositorySelection([repo], catalog, upstreams);
+    return {filters, repos: names, count: unknown === undefined ? undefined : 0, unknown};
+   };
+   const selection = resolveClosed();
+   const closed = query.view === "closed" ? selection.then(({filters, repos, unknown}) => {
+    signal.throwIfAborted();
+    if (repos.length) return readClosedIssues(filters, workspace, query, cursor, signal, repos);
+    return {...noClosedRows, emptyText: unknown === undefined ? undefined : emptyRepositoryList("issues", unknown)};
+   }) : null;
+   const [snapshot, milestones, {filters, repos, count}, closedPage] = await Promise.all([readOpen.result, readPanel.result, selection, closed]);
+   signal.throwIfAborted();
+   const countKey = JSON.stringify([filters, repos]);
+   readCount = closedCount;
+   if (!closedPage && count === undefined && repos.length === 1 && (readCount?.key !== countKey || !cached(readCount))) {
+    const total = readClosedPage({...filters, repo: repos[0], limit: 1}, signal).then(page => page?.total ?? 0, error => {
+     if (error.status === 400) return 0;
+     throw error;
+    });
+    readCount = entry(countKey, total);
+    if (open === readOpen) closedCount = readCount;
+   }
+   const totalClosed = closedPage?.total ?? count ?? (readCount?.key === countKey ? await readCount.result : null);
    signal.throwIfAborted();
    for (const item of milestones.milestones || []) hierarchy.set(item.id, item.milestones?.[0]);
    if (!closedPage && (issueMilestoneIDs(query).some(Boolean) || milestones.milestones?.some(item => !item.milestones?.length))) {
@@ -187,13 +268,14 @@ function issueListReader() {
     }
    }
    const page = issueBrowserPage(snapshot, query, cursor, hierarchy, milestones);
-   page.counts.views.closed = closedPage?.total ?? totalClosed;
+   page.counts.views.closed = totalClosed;
    if (!closedPage) return page;
-   closedCount = entry(countKey, Promise.resolve(closedPage.total));
+   if (open === readOpen) closedCount = entry(countKey, Promise.resolve(closedPage.total));
+   const closedPanel = closedPage.panel || milestones;
    return {...page, ...closedPage, listLimit: null,
     counts: {views: page.counts.views},
-    unassignedCount: closedPage.panel.unassigned?.closed || 0,
-    ...milestoneListPage(closedPage.panel, item => item.counts?.closed || 0)};
+    unassignedCount: closedPage.panel?.unassigned?.closed || 0,
+    ...milestoneListPage(closedPanel, item => closedPage.panel ? item.counts?.closed || 0 : 0)};
   } catch (error) {
    if (open === readOpen) open = null;
    if (panel === readPanel) panel = null;

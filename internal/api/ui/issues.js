@@ -6,11 +6,11 @@ function span(milliseconds, up) {
  if (seconds < 3600) return round(seconds / 60) + "m";
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
-const issueStatusName = {"in-progress": "In progress", todo: "Not started", review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog", released: "Merged", closed: "Closed"};
-function workChip(word) {
- const view = word === "released" ? "merged" : word === "waiting" ? "blocked" : word;
- return h("span", {class: "state work " + view, title: statusGlossary[view] || issueStatusName[view] || view},
-  h("span", {class: "mark " + view, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[view] || view));
+function workChip(word, explanation = null) {
+ const view = currentIssueState(word);
+ const label = Object.hasOwn(issueBadges, view) ? issueBadges[view][1] : view;
+ return h("span", {class: "state work " + view, title: explanation || statusGlossary[word] || label},
+  h("span", {class: "mark " + view, "aria-hidden": "true"}), h("span", {class: "status-word"}, label));
 }
 function issueHolderLive(issue, now) {
  const lock = issue.lock;
@@ -84,7 +84,7 @@ function issueScreen(view, id) {
   else body.append(issueActivity(issue, query));
   region.replaceChildren(h("div", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title)),
    h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
-    pageSide("This issue", [pageFact("Priority", issue.priority), pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
+    pageSide("This issue", [pageFact("Priority", issue.priority), pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status, statusGlossary[issue.view])),
      issue.work_status === "waiting" ? h("p", {class:"fact-reason"}, issue.waiting_reason || "no reason given") : null,
      issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", h("span", {class: "short-title"}, issue.short_title)) : null,
      pageFact("Agent", issueAgentFact(issue, now)), ...issueBookingFacts(issue), ...milestoneFacts,

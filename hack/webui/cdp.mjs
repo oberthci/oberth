@@ -59,7 +59,7 @@ export async function launch(options = {}) {
  const artifacts = options.artifacts || process.env.OBERTH_UI_ARTIFACTS;
  await mkdir(artifacts, {recursive:true});
  const token = options.token || 'ui-example-credential';
- const server = spawn(process.env.OBERTH_UI_BINARY, ['-test.run=^TestUIExampleServer$', '-test.v'], {
+ const server = spawn(options.binary || process.env.OBERTH_UI_BINARY, ['-test.run=^TestUIExampleServer$', '-test.v'], {
   env:{...process.env,...options.env,OBERTH_UI_EXAMPLE:'127.0.0.1:0',OBERTH_UI_TOKEN:token},stdio:['ignore','pipe','pipe'],
  });
  const serverExit = once(server,'exit');

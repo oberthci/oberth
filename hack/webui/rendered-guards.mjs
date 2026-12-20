@@ -3,14 +3,16 @@ import {step} from './cdp.mjs';
 
 export async function renderedStatusExplanation(client) {
  step('issue status chip exposes its explanation');
- await client.loaded('/issues/2', '.issue-head');
- const name = await client.evaluate(`(() => {
-  const row = Array.from(document.querySelectorAll('.page-fact')).find(item => item.firstChild.textContent === 'Status');
-  const chip = row?.querySelector('.state');
-  return {label: chip?.textContent.trim(), explanation: chip?.title};
- })()`);
- assert.equal(name.label, 'Review');
- assert.match(name.explanation, /reviewer.*check/i, 'the Review chip needs an explanation');
+ for (const [id,label,explanation] of [[71,'In progress',/In progress/],[2,'Idle',/reviewer.*check/i]]) {
+  await client.loaded('/issues/' + id, '.issue-head');
+  const name = await client.evaluate(`(() => {
+   const row = Array.from(document.querySelectorAll('.page-fact')).find(item => item.firstChild.textContent === 'Status');
+   const chip = row?.querySelector('.state');
+   return {label: chip?.textContent.trim(), explanation: chip?.title};
+  })()`);
+  assert.equal(name.label, label, 'issue detail uses the list state wording');
+  assert.match(name.explanation, explanation, 'issue status chip needs an explanation');
+ }
 }
 
 export async function renderedTextContrast(client, context) {
