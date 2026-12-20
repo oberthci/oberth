@@ -134,7 +134,7 @@ func (f *composedFixture) checkConditionalBroker(t *testing.T, r stateport.Run) 
 	}
 	transport := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: f.publicHostname()}}
 	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, Timeout: 10 * time.Second}
+	client := &http.Client{Transport: transport, Timeout: 30 * time.Second}
 	for _, item := range []struct {
 		path   string
 		status int

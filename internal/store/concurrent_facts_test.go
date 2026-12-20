@@ -160,6 +160,11 @@ func conflictError(err error) bool {
 
 func TestSecondWriterBudgets(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, secondWriterBudgets)
+}
+
+func secondWriterBudgets(t *testing.T) {
+	t.Helper()
 	stores := pairedStores(t)
 	s, second := stores[0], stores[1]
 	second.options.BusyTimeout = 80 * time.Millisecond
@@ -167,7 +172,7 @@ func TestSecondWriterBudgets(t *testing.T) {
 	requireOK(t, err)
 	defer func() { requireOK(t, held.Rollback()) }()
 	for _, deadline := range []time.Duration{0, 20 * time.Millisecond} {
-		ctx, cancel := context.WithTimeout(t.Context(), 400*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		if deadline > 0 {
 			var innerCancel context.CancelFunc
 			ctx, innerCancel = context.WithTimeout(ctx, deadline)

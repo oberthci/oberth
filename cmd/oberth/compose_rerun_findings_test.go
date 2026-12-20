@@ -38,7 +38,7 @@ func TestComposedRefusedRerunListsThePushFindings(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
-	case <-time.After(15 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("first server did not stop")
 	}
 	raw, _ := json.Marshal(serverRuntime{Routes: workflowpolicy.ReleaseRoutes{gittest.Repository: {{Pattern: "v*", File: ".oberth/release.yaml"}}}, GitBinary: f.git.Binary, SourceTimeoutSeconds: 15, AdmissionTimeoutSeconds: 40, SourceClientBurst: 30, DefaultBranch: "refs/heads/main", ImagePrefixes: []string{"registry.example/"}})

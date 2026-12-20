@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	apifake "github.com/oberthci/oberth/internal/api/fake"
@@ -22,8 +25,17 @@ import (
 
 func TestBusyIdentityPollsAndPromotesWithoutRetainedTasks(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, checkBusyIdentityPollsAndPromotes)
+}
+
+func checkBusyIdentityPollsAndPromotes(t *testing.T) {
+	t.Helper()
 	f := busyObservationFixture(t)
-	remote := quotaHTTPClient(t, f, workerCaller())
+	c := workerCaller()
+	c.CredentialID = "credential"
+	server := serviceHTTPServer(t, f, apifake.NewAuth(c))
+	host := startQuotaPipeServer(t, server.Handler())
+	remote := quotaClient(t, host.URL, host.Client().Transport)
 	for range 4 {
 		run := quotaCall[apicontract.RunRecord](t, remote, "run_get", apicontract.RunGetArgs{ID: runID})
 		if run.ID != runID {
@@ -83,15 +95,75 @@ func quotaHTTPClient(t *testing.T, f *fixture, c apicontract.Caller) *client.Cli
 	server := serviceHTTPServer(t, f, apifake.NewAuth(c))
 	host := httptest.NewTLSServer(server.Handler())
 	t.Cleanup(host.Close)
-	remote, err := client.New(client.Config{Wait: func(context.Context, time.Duration) error { t.Fatal("unexpected read retry"); return nil }, Options: client.Options{URL: host.URL}, Transport: reviewAddressTransport(func(r *http.Request) (*http.Response, error) {
+	return quotaClient(t, host.URL, host.Client().Transport)
+}
+
+func quotaClient(t *testing.T, address string, transport http.RoundTripper) *client.Client {
+	t.Helper()
+	remote, err := client.New(client.Config{Wait: func(context.Context, time.Duration) error { t.Fatal("unexpected read retry"); return nil }, Options: client.Options{URL: address}, Transport: reviewAddressTransport(func(r *http.Request) (*http.Response, error) {
 		r.Header.Set("Authorization", "Bearer valid")
-		return host.Client().Transport.RoundTrip(r)
+		return transport.RoundTrip(r)
 	})})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(remote.Close)
 	return remote
+}
+
+// Use an in-memory listener so virtual time can advance with both HTTP ends
+// blocked, while the actual TLS, streaming and client transports still run.
+func startQuotaPipeServer(t *testing.T, handler http.Handler) *httptest.Server {
+	t.Helper()
+	host := httptest.NewUnstartedServer(handler)
+	if err := host.Listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	listener := &quotaPipeListener{pending: make(chan net.Conn), closed: make(chan struct{})}
+	host.Listener = listener
+	host.StartTLS()
+	host.Client().Transport.(*http.Transport).DialContext = listener.dial
+	t.Cleanup(host.Close)
+	return host
+}
+
+type quotaPipeListener struct {
+	pending chan net.Conn
+	closed  chan struct{}
+	stop    sync.Once
+}
+
+func (l *quotaPipeListener) Accept() (net.Conn, error) {
+	select {
+	case peer := <-l.pending:
+		return peer, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *quotaPipeListener) Close() error {
+	l.stop.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *quotaPipeListener) Addr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 443}
+}
+
+func (l *quotaPipeListener) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+	client, peer := net.Pipe()
+	err := net.ErrClosed
+	select {
+	case l.pending <- peer:
+		return client, nil
+	case <-ctx.Done():
+		err = ctx.Err()
+	case <-l.closed:
+	}
+	_ = client.Close()
+	_ = peer.Close()
+	return nil, err
 }
 
 func quotaCall[O any](t *testing.T, remote *client.Client, name string, args any) O {

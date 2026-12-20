@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/api/fake"
@@ -17,35 +18,37 @@ import (
 )
 
 func TestBridgeFooterEOFStopsRefresh(t *testing.T) {
-	bindings := fake.Bindings()
-	started := make(chan struct{})
-	bindings.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Run: func(ctx context.Context) (apicontract.RunPage, error) {
-		close(started)
-		<-ctx.Done()
-		return apicontract.RunPage{}, ctx.Err()
-	}}
-	p := newBridgePeer(t, bridgeProfile(t, streamingTransport(server(t, bindings))))
-	p.discover()
-	footerReply(t, p, "footer")
-	deadline := time.NewTimer(time.Second)
-	defer deadline.Stop()
-	select {
-	case <-started:
-	case <-deadline.C:
-		t.Fatal("footer refresh did not start")
-	}
-	if err := p.input.Close(); err != nil {
-		t.Fatal(err)
-	}
-	deadline.Reset(time.Second)
-	select {
-	case err := <-p.done:
-		if err != nil {
+	synctest.Test(t, func(t *testing.T) {
+		bindings := fake.Bindings()
+		started := make(chan struct{})
+		bindings.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Run: func(ctx context.Context) (apicontract.RunPage, error) {
+			close(started)
+			<-ctx.Done()
+			return apicontract.RunPage{}, ctx.Err()
+		}}
+		p := newBridgePeer(t, bridgeProfile(t, handlerTransport(server(t, bindings))))
+		p.discover()
+		footerReply(t, p, "footer")
+		deadline := time.NewTimer(time.Second)
+		defer deadline.Stop()
+		select {
+		case <-started:
+		case <-deadline.C:
+			t.Fatal("footer refresh did not start")
+		}
+		if err := p.input.Close(); err != nil {
 			t.Fatal(err)
 		}
-	case <-deadline.C:
-		t.Fatal("EOF did not cancel the footer refresh within one second")
-	}
+		deadline.Reset(time.Second)
+		select {
+		case err := <-p.done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-deadline.C:
+			t.Fatal("EOF did not cancel the footer refresh within one second")
+		}
+	})
 }
 
 func footerPage(now time.Time) apicontract.RunPage {
@@ -88,41 +91,43 @@ func footerReply(t *testing.T, p *bridgePeer, id string) string {
 }
 
 func TestBridgeFooterSlowListReadBudget(t *testing.T) {
-	bindings := fake.Bindings()
-	started, release := make(chan struct{}), make(chan struct{})
-	defer close(release)
-	list := &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Run: func(ctx context.Context) (apicontract.RunPage, error) {
-		close(started)
+	synctest.Test(t, func(t *testing.T) {
+		bindings := fake.Bindings()
+		started, release := make(chan struct{}), make(chan struct{})
+		defer close(release)
+		list := &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Run: func(ctx context.Context) (apicontract.RunPage, error) {
+			close(started)
+			select {
+			case <-release:
+				return footerPage(fake.NewClock().Now()), nil
+			case <-ctx.Done():
+				return apicontract.RunPage{}, ctx.Err()
+			}
+		}}
+		bindings.RunList.Handler = list
+		p := newBridgePeer(t, bridgeProfile(t, handlerTransport(server(t, bindings))))
+		p.discover()
+		if text := footerReply(t, p, "first"); !strings.Contains(text, "Oberth: reading runs") {
+			t.Fatalf("blocked list did not show a placeholder: %s", text)
+		}
+		deadline := time.NewTimer(time.Second)
+		defer deadline.Stop()
 		select {
-		case <-release:
-			return footerPage(fake.NewClock().Now()), nil
-		case <-ctx.Done():
-			return apicontract.RunPage{}, ctx.Err()
+		case <-started:
+		case <-deadline.C:
+			t.Fatal("footer refresh did not start")
 		}
-	}}
-	bindings.RunList.Handler = list
-	p := newBridgePeer(t, bridgeProfile(t, streamingTransport(server(t, bindings))))
-	p.discover()
-	if text := footerReply(t, p, "first"); !strings.Contains(text, "Oberth: reading runs") {
-		t.Fatalf("blocked list did not show a placeholder: %s", text)
-	}
-	deadline := time.NewTimer(time.Second)
-	defer deadline.Stop()
-	select {
-	case <-started:
-	case <-deadline.C:
-		t.Fatal("footer refresh did not start")
-	}
-	p.send("ping", "ping", nil)
-	if data := p.frame(); !strings.Contains(string(data), `"id":"ping"`) {
-		t.Fatalf("a blocked footer list stopped other traffic: %s", data)
-	}
-	for i := range 3 {
-		if text := footerReply(t, p, fmt.Sprint(i)); !strings.Contains(text, "Oberth: reading runs") {
-			t.Fatalf("pending list lost its placeholder: %s", text)
+		p.send("ping", "ping", nil)
+		if data := p.frame(); !strings.Contains(string(data), `"id":"ping"`) {
+			t.Fatalf("a blocked footer list stopped other traffic: %s", data)
 		}
-	}
-	assertFooterCalls(t, list, 1)
+		for i := range 3 {
+			if text := footerReply(t, p, fmt.Sprint(i)); !strings.Contains(text, "Oberth: reading runs") {
+				t.Fatalf("pending list lost its placeholder: %s", text)
+			}
+		}
+		assertFooterCalls(t, list, 1)
+	})
 }
 
 // Codex picks a statusline provider from a tool's entrypoint and reads its resource about

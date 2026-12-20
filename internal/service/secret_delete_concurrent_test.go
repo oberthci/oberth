@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -13,6 +14,11 @@ import (
 
 func TestSecretRevokeWaitsForInFlightPut(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, secretRevokeWaitsForInFlightPut)
+}
+
+func secretRevokeWaitsForInFlightPut(t *testing.T) {
+	t.Helper()
 	p := people(t)
 	f := attachRevokeStore(t, p)
 	q := secretTarget()
@@ -55,6 +61,11 @@ func TestSecretRevokeWaitsForInFlightPut(t *testing.T) {
 
 func TestSecretPutWaitsForInFlightRevoke(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, secretPutWaitsForInFlightRevoke)
+}
+
+func secretPutWaitsForInFlightRevoke(t *testing.T) {
+	t.Helper()
 	p := people(t)
 	f := attachRevokeStore(t, p)
 	q := secretTarget()
@@ -89,7 +100,7 @@ func TestSecretPutWaitsForInFlightRevoke(t *testing.T) {
 
 func awaitSecretBoundary(t *testing.T, entered <-chan struct{}) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	select {
 	case <-entered:
@@ -100,7 +111,7 @@ func awaitSecretBoundary(t *testing.T, entered <-chan struct{}) {
 
 func awaitSecretCompletion(t *testing.T, done <-chan error) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	select {
 	case err := <-done:

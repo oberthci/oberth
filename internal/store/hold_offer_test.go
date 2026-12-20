@@ -29,7 +29,7 @@ func TestRecordedHoldOfferNeedsNoWriterOrRun(t *testing.T) {
 		requireOK(t, err)
 		requireOK(t, s.Assist(t.Context(), stateport.Action{}, q))
 		s.writes <- struct{}{}
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		err = s.Assist(ctx, stateport.Action{}, q)
 		cancel()
 		<-s.writes

@@ -36,9 +36,12 @@ func TestDefaultGrantUsesLiveForgeProofAcrossSlowHandshakes(t *testing.T) {
 	c := newGrantForge(t, f)
 	s := app.Scope{Mode: admissioncontract.ModeInspect, Preparation: nativebinding.Preparation{Repository: gittest.Repository, File: ".oberth/build.yaml", Ref: sourcecontract.Ref{Name: "refs/heads/main", CommitSHA: tip, ObjectSHA: tip}}}
 	g := stateport.GrantChange{Kind: stateport.GrantStorePath, Repository: s.Repository, File: s.File, Step: "build", Path: "ci/private", DefaultBranchOnly: true}
+	readProof := c.DefaultAncestor
 	a, err := app.NewAuthority(app.AuthorityConfig{Namespace: "runs", ArgoNamespace: "argo", ServerNamespace: "oberth",
 		Templates:     func(context.Context, string) (*wf.WorkflowTemplate, error) { return nil, nil },
-		EnsureAccount: func(context.Context, string) error { return nil }, DefaultAncestor: c.DefaultAncestor, Grants: func(context.Context, []string) (stateport.AuthoritySnapshot, error) {
+		EnsureAccount: func(context.Context, string) error { return nil }, DefaultAncestor: func(ctx context.Context, at sourcecontract.Revision) (sourcecontract.Ref, bool, error) {
+			return readProof(ctx, at)
+		}, Grants: func(context.Context, []string) (stateport.AuthoritySnapshot, error) {
 			return stateport.AuthoritySnapshot{Grants: []stateport.GrantChange{g, g}}, nil
 		}})
 	if err != nil {
@@ -52,11 +55,15 @@ func TestDefaultGrantUsesLiveForgeProofAcrossSlowHandshakes(t *testing.T) {
 				t.Fatal(err)
 			}
 			before, _ := os.ReadFile(log)
-			ctx := t.Context()
+			ctx, expire := context.WithCancel(t.Context())
+			defer expire()
 			if i == 2 {
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithTimeout(ctx, 200*time.Millisecond)
-				defer cancel()
+				readProof = func(ctx context.Context, at sourcecontract.Revision) (sourcecontract.Ref, bool, error) {
+					// The caller's budget ends when authority reaches the proof.
+					expire()
+					return c.DefaultAncestor(ctx, at)
+				}
+				defer func() { readProof = c.DefaultAncestor }()
 			}
 			q, _, err := a.Load(ctx, s)
 			if len(q.Grants) != 0 && q.Grants[0].State == admissioncontract.StateVerified {

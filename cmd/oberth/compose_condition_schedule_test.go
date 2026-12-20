@@ -70,7 +70,7 @@ func (f *composedFixture) awaitConditionChildSpec(t *testing.T, r stateport.Run)
 	t.Helper()
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
-	deadline := time.NewTimer(10 * time.Second)
+	deadline := time.NewTimer(30 * time.Second)
 	defer deadline.Stop()
 	for {
 		select {

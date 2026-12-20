@@ -5,12 +5,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,6 +25,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/schedule"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // However often schedules are listed, a waiting entry costs the forge one
@@ -74,6 +77,7 @@ func TestScheduleListAsksTheForgeOncePerInterval(t *testing.T) {
 func TestScheduleLookChangesNothingWhenTheForgeDoesNotAnswer(t *testing.T) {
 	t.Parallel()
 	f := composeFixture(t, composeBinary(t))
+	timeout := controlScheduleLook(f)
 	f.prepareCommit(t)
 	f.prepareAdministrator(t)
 	f.git.Write(t, ".oberth/build.yaml", []byte(strings.ReplaceAll(starterWorkflow(), containerimage.Utility, "oberth.ci/build:1")))
@@ -90,24 +94,31 @@ func TestScheduleLookChangesNothingWhenTheForgeDoesNotAnswer(t *testing.T) {
 	refusing.PublicKeyCallback = func(ssh.ConnMetadata, ssh.PublicKey) (*ssh.Permissions, error) {
 		return nil, errors.New("forge is not serving Git")
 	}
+	stalled := make(chan struct{})
+	var stall sync.Once
 	silent.PublicKeyCallback = func(ssh.ConnMetadata, ssh.PublicKey) (*ssh.Permissions, error) {
+		stall.Do(func() { close(stalled) })
 		<-t.Context().Done()
 		return nil, t.Context().Err()
 	}
-	for name, forge := range map[string]*ssh.ServerConfig{"refusing": &refusing, "silent": &silent} {
-		f.forge.config.Store(forge)
+	for _, trial := range []struct {
+		name  string
+		forge *ssh.ServerConfig
+		stall <-chan struct{}
+	}{{"refusing", &refusing, nil}, {"silent", &silent, stalled}} {
+		f.forge.config.Store(trial.forge)
 		gittest.ExpireRefresh(t, f.cacheStore())
-		started := time.Now() //nolint:forbidigo // The read budget is wall time on a real socket.
-		if reason := f.scheduleReason(t, "weekly"); reason != "schedule branch not found" {
-			t.Fatal(name, "forge changed the entry", reason)
+		reason := readWithScheduleLook(t, timeout, trial.stall, func() string { return f.scheduleReason(t, "weekly") })
+		if reason != "schedule branch not found" {
+			t.Fatal(trial.name, "forge changed the entry", reason)
 		}
-		if took := time.Since(started); took > 8*time.Second { //nolint:forbidigo // As above.
-			t.Fatal(name, "list waited for the forge", took)
+		if !scheduleLooked(t, f.cacheStore()) {
+			t.Fatal(trial.name, "list skipped the forge look")
 		}
 		app, _, diagnostic := f.revokeApplication(t)
 		args := []string{"schedule", "trigger", "--repo", gittest.Repository, "--entry", "weekly", "--reason", "look"}
 		if code := app.run(t.Context(), args); code != 1 || !strings.Contains(diagnostic.String(), "Schedule not admitted: schedule branch not found.") || !strings.Contains(diagnostic.String(), "git push oberth <branch>") {
-			t.Fatal(name, "trigger lost the entry's reason", code, diagnostic.String())
+			t.Fatal(trial.name, "trigger lost the entry's reason", code, diagnostic.String())
 		}
 	}
 }
@@ -118,6 +129,7 @@ func TestScheduleLookChangesNothingWhenTheForgeDoesNotAnswer(t *testing.T) {
 func TestScheduleListOfManyWaitingRepositoriesAnswersWhenTheForgeDoesNot(t *testing.T) {
 	t.Parallel()
 	f := composeFixture(t, composeBinary(t))
+	timeout := controlScheduleLook(f)
 	f.prepareCommit(t)
 	f.prepareAdministrator(t)
 	f.git.Write(t, ".oberth/build.yaml", []byte(strings.ReplaceAll(starterWorkflow(), containerimage.Utility, "oberth.ci/build:1")))
@@ -148,7 +160,10 @@ func TestScheduleListOfManyWaitingRepositoriesAnswersWhenTheForgeDoesNot(t *test
 	}
 	silent := *f.forge.config.Load()
 	silent.NoClientAuth = false
+	stalled := make(chan struct{})
+	var stall sync.Once
 	silent.PublicKeyCallback = func(ssh.ConnMetadata, ssh.PublicKey) (*ssh.Permissions, error) {
+		stall.Do(func() { close(stalled) })
 		<-t.Context().Done()
 		return nil, t.Context().Err()
 	}
@@ -156,11 +171,113 @@ func TestScheduleListOfManyWaitingRepositoriesAnswersWhenTheForgeDoesNot(t *test
 	for _, repo := range repositories {
 		gittest.ExpireRefresh(t, filepath.Join(filepath.Dir(f.config.DatabaseFile), "git", repo+".git"))
 	}
-	started := time.Now() //nolint:forbidigo // The read budget is wall time on a real socket.
-	waiting := f.waitingRepositories(t)
-	if took := time.Since(started); took > 8*time.Second || len(waiting) != 3 { //nolint:forbidigo // As above.
-		t.Fatal("the list did not answer inside its budget with every entry as it was", took, waiting)
+	waiting := readWithScheduleLook(t, timeout, stalled, func() []string { return f.waitingRepositories(t) })
+	if len(waiting) != 3 {
+		t.Fatal("the list did not return every entry as it was", waiting)
 	}
+	looks := 0
+	for _, repo := range repositories {
+		if scheduleLooked(t, filepath.Join(filepath.Dir(f.config.DatabaseFile), "git", repo+".git")) {
+			looks++
+		}
+	}
+	if looks != 1 {
+		t.Fatal("one stalled forge look must consume the shared list budget", looks)
+	}
+}
+
+type scheduleLookTrial struct {
+	calls atomic.Int32
+	start chan scheduleLookStarted
+}
+
+type scheduleLookStarted struct {
+	duration time.Duration
+	expire   context.CancelCauseFunc
+}
+
+type scheduleLookTestContext struct{ context.Context }
+
+func (c scheduleLookTestContext) Err() error { return context.Cause(c.Context) }
+
+func controlScheduleLook(f *composedFixture) *atomic.Pointer[scheduleLookTrial] {
+	active := new(atomic.Pointer[scheduleLookTrial])
+	live := f.deps.timeout
+	f.deps.timeout = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+		trial := active.Load()
+		if trial == nil {
+			return live(ctx, d)
+		}
+		look, cancel := context.WithCancelCause(ctx)
+		if trial.calls.Add(1) == 1 {
+			trial.start <- scheduleLookStarted{d, cancel}
+		}
+		return scheduleLookTestContext{look}, func() { cancel(context.Canceled) }
+	}
+	return active
+}
+
+func readWithScheduleLook[T any](t *testing.T, active *atomic.Pointer[scheduleLookTrial], stalled <-chan struct{}, read func() T) T {
+	t.Helper()
+	trial := &scheduleLookTrial{start: make(chan scheduleLookStarted, 1)}
+	active.Store(trial)
+	defer active.Store(nil)
+	watch, stop := testwait.Context(t)
+	defer stop()
+	reply := make(chan T, 1)
+	go func() { defer close(reply); reply <- read() }()
+	var started scheduleLookStarted
+	select {
+	case started = <-trial.start:
+	case <-watch.Done():
+		t.Fatal("schedule list never opened the forge look budget")
+	}
+	defer started.expire(context.Canceled)
+	if started.duration <= 0 || started.duration > 8*time.Second {
+		t.Fatal("schedule look budget is outside the read margin", started.duration)
+	}
+	if stalled != nil {
+		awaitStalledScheduleLook(t, watch, stalled, reply)
+		started.expire(context.DeadlineExceeded)
+	}
+	select {
+	case result, ok := <-reply:
+		if !ok || trial.calls.Load() != 1 {
+			t.Fatal("schedule list did not finish under one forge look budget", trial.calls.Load())
+		}
+		return result
+	case <-watch.Done():
+		t.Fatal("schedule list did not return after the forge look")
+		var zero T
+		return zero
+	}
+}
+
+func awaitStalledScheduleLook[T any](t *testing.T, watch context.Context, stalled <-chan struct{}, reply <-chan T) {
+	t.Helper()
+	select {
+	case <-stalled:
+	case <-reply:
+		t.Fatal("schedule list returned before the silent forge was reached")
+	case <-watch.Done():
+		t.Fatal("schedule list never reached the silent forge")
+	}
+	select {
+	case <-reply:
+		t.Fatal("schedule list returned before the stalled look expired")
+	default:
+	}
+}
+
+func scheduleLooked(t *testing.T, store string) bool {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(store, "oberth-looked")); err != nil {
+		if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return false
+	}
+	return true
 }
 
 // waitingRepositories lists every schedule and returns the repositories whose

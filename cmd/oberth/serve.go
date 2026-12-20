@@ -99,7 +99,7 @@ func serve(ctx context.Context, cfg serverConfig, deps serverDependencies, diagn
 	stopStartup := context.AfterFunc(ctx, life.abortStart)
 	defer stopStartup()
 	h := &health{clock: deps.clock, validLeaf: inputs.identity.valid, leafExpiry: inputs.identity.expiry, completed: deps.clock.Now(), readySignal: make(chan struct{}), sampleReady: make(chan struct{})}
-	c := &composition{lifecycle: life, config: cfg, clock: deps.clock, issueDeliveryBudget: deps.issueDeliveryBudget, runtime: transportRuntime(deps.clock), health: h, diagnostic: diagnostic, settings: inputs.settings, identity: inputs.identity, hostKey: inputs.host}
+	c := &composition{lifecycle: life, config: cfg, clock: deps.clock, issueDeliveryBudget: deps.issueDeliveryBudget, scheduleListTimeout: deps.timeout, runtime: transportRuntime(deps.clock), health: h, diagnostic: diagnostic, settings: inputs.settings, identity: inputs.identity, hostKey: inputs.host}
 	s := newServing(c, life, deps)
 	defer func() { resultErr = errors.Join(resultErr, s.close(ctx)) }()
 	if err = s.construct(ctx, inputs.admin); err != nil {

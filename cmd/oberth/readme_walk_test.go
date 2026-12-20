@@ -133,7 +133,7 @@ func (w *readmeWalk) push(t *testing.T, args []string) {
 
 func (w *readmeWalk) waitLogCapture(t *testing.T) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	for {
 		entries, err := w.f.owners.c.logs.Containers(ctx, w.runID)

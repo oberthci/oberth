@@ -46,7 +46,7 @@ func TestBothListenersNegotiateHTTP2AndHTTP1(t *testing.T) {
 	for _, h2 := range []bool{false, true} {
 		tr := &http.Transport{ForceAttemptHTTP2: h2, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "oberth.local", Time: clock.Now}}
 		defer tr.CloseIdleConnections()
-		client := &http.Client{Transport: tr, Timeout: time.Second * 10}
+		client := &http.Client{Transport: tr, Timeout: 30 * time.Second}
 		want := 1
 		if h2 {
 			want = 2

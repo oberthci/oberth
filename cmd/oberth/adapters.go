@@ -68,6 +68,7 @@ type composition struct {
 	diagnostic     io.Writer
 
 	issueDeliveryBudget time.Duration
+	scheduleListTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 // Each constructor fills its owner's ports; an absent constructor refuses startup.

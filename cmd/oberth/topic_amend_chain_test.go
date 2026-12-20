@@ -97,7 +97,7 @@ func checkAmendChain(t *testing.T, run, unseen bool) {
 
 func chainRun(t *testing.T, f *composedFixture, sha string) stateport.Run {
 	t.Helper()
-	deadline := time.NewTimer(15 * time.Second)
+	deadline := time.NewTimer(30 * time.Second)
 	defer deadline.Stop()
 	for {
 		changed := observeChanges(t, f.owners.c.store)

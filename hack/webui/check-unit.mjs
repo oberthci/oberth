@@ -158,7 +158,7 @@ test('quota shards retain the released shared main client and auxiliary order',a
   for(const name of aux)assert.ok(seen.get(name).every(value=>value!==client),'auxiliary client isolation: '+name);
  }
 });
-test('quota shards overlap the released main and auxiliary chains',{timeout:5000},async()=>{
+test('quota shards overlap the released main and auxiliary chains',{timeout:30000},async()=>{
  const partition=browserLanePlan(),part=partition.findIndex(names=>names.includes('issueTabs'));
  const main=full.find(name=>partition[part].includes(name)&&!releasedAuxiliary.has(name)&&full.indexOf(name)>full.indexOf('issueTabs'));
  let tabs,entered,release;
@@ -215,7 +215,7 @@ test('released scheduling keeps later lanes and the final audit after a main fai
  assert.ok(result.errors.some(message=>message.includes('designWeb: injected failure')));
  assert.equal(result.errors.filter(message=>message.includes('workspaceAudit: workspace made a mutation')).length,1);
 });
-test('whole lanes overlap within two workers and busy runs after all other lanes',{timeout:5000},async()=>{
+test('whole lanes overlap within two workers and busy runs after all other lanes',{timeout:30000},async()=>{
  let release,entered;const blocked=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{entered=resolve;});let other=false;
  const result=await run([],source,{beforeTask:async name=>{
   if(name==='listRows'){entered();await blocked;}

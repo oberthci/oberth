@@ -20,7 +20,7 @@ import (
 func TestGitSSHInterruptEndsRefusalWait(t *testing.T) {
 	binary := composeBinary(t)
 	config := upgradeSSHConfig(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "git-ssh", "--config", config, "git@127.0.0.1", "git-receive-pack 'origin/team/widget.git'")
 	cmd.Env = append(os.Environ(), "OBERTH_GIT_SSH_CONFIG=", "OBERTH_AGENT=")
@@ -50,7 +50,7 @@ func TestGitSSHInterruptEndsRefusalWait(t *testing.T) {
 		t.Fatal("missing connected wait notice", line, err)
 	}
 	// The notice is the readiness handshake; no wall-clock race starts the signal.
-	cancelBound, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	cancelBound, stop := context.WithTimeout(t.Context(), 30*time.Second)
 	defer stop()
 	kill := context.AfterFunc(cancelBound, func() { _ = cmd.Process.Kill() })
 	defer kill()

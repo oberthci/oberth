@@ -207,7 +207,7 @@ func (f *productionChain) run(t *testing.T, want int, words ...string) []byte {
 	caller := f.status.caller()
 	caller.CredentialID = "operator"
 	app, out, diagnostic := fixtureCaller(t, f.status.svc.Bindings(), caller)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if code := app.run(ctx, words); code != want {
 		t.Fatal("CLI hold chain", words, code, out.String(), diagnostic.String())

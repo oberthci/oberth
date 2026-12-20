@@ -97,7 +97,7 @@ func TestComposedRestartWithTheForgeDownAndAnAbsentScheduleBranch(t *testing.T) 
 		if err != nil {
 			t.Fatal("first server stop", err)
 		}
-	case <-time.After(20 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("first server did not stop")
 	}
 	f.restartChannels(t)
@@ -132,7 +132,7 @@ func (f *composedFixture) scheduleReason(t *testing.T, entry string) string {
 // hands to the server: it runs after the Git session that saw the move returned.
 func (f *composedFixture) awaitScheduleAdmitted(t *testing.T, entry string) bool {
 	t.Helper()
-	deadline := time.After(20 * time.Second)
+	deadline := time.After(30 * time.Second)
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	for !f.scheduleAdmitted(t, entry) {

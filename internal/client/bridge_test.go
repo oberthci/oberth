@@ -29,12 +29,12 @@ func TestBridgeNoProfile(t *testing.T) {
 }
 
 func TestBridgeConcurrentRequests(t *testing.T) {
-	entered, cancelled := make(chan struct{}), make(chan struct{})
+	entered, ended := make(chan struct{}), make(chan error, 1)
 	b := fake.Bindings()
 	b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Run: func(ctx context.Context) (apicontract.EventResult, error) {
 		close(entered)
 		<-ctx.Done()
-		close(cancelled)
+		ended <- ctx.Err()
 		return apicontract.EventResult{}, ctx.Err()
 	}}
 	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run1", Status: stepmodel.RunFailed}}}
@@ -53,7 +53,7 @@ func TestBridgeConcurrentRequests(t *testing.T) {
 	p.send("poll", "tasks/get", map[string]any{"taskId": created.Result.TaskID})
 	select {
 	case <-entered:
-	case <-time.After(2 * time.Second):
+	case <-time.After(bridgeFixtureTimeout):
 		t.Fatal("long wait never reached the server")
 	}
 	p.tool("fast", "run_get", map[string]any{"id": "run1"}, nil)
@@ -62,8 +62,12 @@ func TestBridgeConcurrentRequests(t *testing.T) {
 	}
 	p.send(nil, "notifications/cancelled", map[string]any{"requestId": "poll"})
 	select {
-	case <-cancelled:
-	case <-time.After(2 * time.Second):
+	case err := <-ended:
+		// The server ends an uncancelled wait itself after ten seconds.
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal("matching HTTP request not cancelled", err)
+		}
+	case <-time.After(bridgeFixtureTimeout):
 		t.Fatal("matching HTTP request not cancelled")
 	}
 	p.send("fence", "ping", nil)

@@ -19,40 +19,45 @@ func TestIssueImportCleanupAfterWriterTimeout(t *testing.T) {
 		rows int64
 	}{{"staging", 128}, {"publication", 2000}} {
 		t.Run(point.name, func(t *testing.T) {
-			s := testStore(t)
-			s.options.BusyTimeout = 60 * time.Millisecond
-			other := s.writer
-			probe := &importBatchProbe{}
-			probeImportBatches(t, s, probe)
-			var held *sql.Tx
-			var once sync.Once
-			probe.afterCommit = func() (err error) {
-				if probe.records.Load() >= point.rows {
-					once.Do(func() { held, err = other.BeginTx(t.Context(), nil) })
-				}
-				return err
-			}
-			// Acquire the real main-database lock after a committed staging batch,
-			// and retain it until import (including cleanup) has returned.
-			_, failure := s.ImportIssues(t.Context(), importAdmin(), importReleaseBatch(2000))
-			if held == nil {
-				t.Fatal("competing writer was not acquired")
-			}
-			requireOK(t, held.Rollback())
-			if failure == nil {
-				t.Fatal("contended import unexpectedly succeeded")
-			}
-			n, audits, seq := issueImportRows(t, s)
-			if n != 0 || audits != 0 || seq != 0 {
-				t.Fatal("failed import changed live state", n, audits, seq)
-			}
-			stages := importStageCount(t, s)
-			assertImportBatchRetry(t, s, importReleaseBatch(2000))
-			afterRetry := importStageCount(t, s)
-			if stages != 0 || afterRetry != 0 {
-				t.Fatalf("failed import retained private staging: before retry=%d after successful retry/replay=%d", stages, afterRetry)
-			}
+			synctest.Test(t, func(t *testing.T) { checkImportCleanupAfterWriterTimeout(t, point.rows) })
 		})
+	}
+}
+
+func checkImportCleanupAfterWriterTimeout(t *testing.T, rows int64) {
+	t.Helper()
+	s := testStore(t)
+	s.options.BusyTimeout = 60 * time.Millisecond
+	other := s.writer
+	probe := &importBatchProbe{}
+	probeImportBatches(t, s, probe)
+	var held *sql.Tx
+	var once sync.Once
+	probe.afterCommit = func() (err error) {
+		if probe.records.Load() >= rows {
+			once.Do(func() { held, err = other.BeginTx(t.Context(), nil) })
+		}
+		return err
+	}
+	// Acquire the real main-database lock after a committed staging batch,
+	// and retain it until import (including cleanup) has returned.
+	_, failure := s.ImportIssues(t.Context(), importAdmin(), importReleaseBatch(2000))
+	if held == nil {
+		t.Fatal("competing writer was not acquired")
+	}
+	requireOK(t, held.Rollback())
+	if failure == nil {
+		t.Fatal("contended import unexpectedly succeeded")
+	}
+	n, audits, seq := issueImportRows(t, s)
+	if n != 0 || audits != 0 || seq != 0 {
+		t.Fatal("failed import changed live state", n, audits, seq)
+	}
+	stages := importStageCount(t, s)
+	assertImportBatchRetry(t, s, importReleaseBatch(2000))
+	afterRetry := importStageCount(t, s)
+	if stages != 0 || afterRetry != 0 {
+		t.Fatalf("failed import retained private staging: before retry=%d after successful retry/replay=%d", stages, afterRetry)
 	}
 }
 

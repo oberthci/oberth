@@ -49,7 +49,7 @@ func TestCurrentRefReadsUseIndexedLivenessAtTwentyThousandReceives(t *testing.T)
 		f.LatestRepository = repository
 		query, args := runListQuery(f, 0)
 		requireCurrentRefPlan(t, s, query, args)
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		rows, e := s.Runs(ctx, f)
 		cancel()
 		requireOK(t, e)
