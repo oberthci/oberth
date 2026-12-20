@@ -23,6 +23,7 @@ func (b *bridge) acceptHost(parent context.Context, req rpcRequest) bool {
 		return false
 	}
 	b.hostInfo = init.ClientInfo
+	b.changes.initialize()
 	discovery := bridgeRequest(rpcRequest{JSONRPC: "2.0", ID: req.ID, Method: "server/discover"}, b.hostInfo)
 	ctx, cancel := context.WithTimeout(WithoutReconnect(parent), 5*time.Second)
 	defer cancel()
@@ -48,8 +49,8 @@ func (b *bridge) acceptHost(parent context.Context, req rpcRequest) bool {
 	} else {
 		b.rpcResult(req, map[string]any{
 			"protocolVersion": apicontract.ProtocolVersion,
-			"serverInfo":      reply.Result.Meta["io.modelcontextprotocol/serverInfo"],
-			"capabilities":    map[string]any{"tools": map[string]any{}, "resources": map[string]any{}},
+			"serverInfo":      reply.Result.Meta[serverInfoMeta],
+			"capabilities":    map[string]any{"tools": toolsCapability(), "resources": map[string]any{}},
 			"instructions":    reply.Result.Instructions,
 		})
 	}

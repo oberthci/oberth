@@ -47,7 +47,7 @@ func TestBridgeHostUsesLiveServerInstructionsForAnyVersion(t *testing.T) {
 				if json.Unmarshal(data, &reply) != nil || reply.Error != nil || reply.Result.Instructions != text || reply.Result.ProtocolVersion != apicontract.ProtocolVersion {
 					t.Fatalf("initialize did not forward discovery: %s", data)
 				}
-				if reply.Result.ServerInfo.Name != "Oberth" || reply.Result.ServerInfo.Version != "example-build" || !reflect.DeepEqual(reply.Result.Capabilities, map[string]json.RawMessage{"tools": json.RawMessage(`{}`), "resources": json.RawMessage(`{}`)}) {
+				if reply.Result.ServerInfo.Name != "Oberth" || reply.Result.ServerInfo.Version != "example-build" || !reflect.DeepEqual(reply.Result.Capabilities, map[string]json.RawMessage{"tools": json.RawMessage(`{"listChanged":true}`), "resources": json.RawMessage(`{}`)}) {
 					t.Fatalf("blocking host metadata changed: %s", data)
 				}
 			}
