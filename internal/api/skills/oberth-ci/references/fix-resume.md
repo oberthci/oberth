@@ -19,7 +19,8 @@ Consent does not bind a previously displayed Pod UID. Pod-only consent:
 do not dispatch against a replacement; obtain a current-step decision first.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run:
-Review step/argv/timeout. Use a sibling temporary file and mv.
+Review step/argv/timeout; mv a sibling temp file over read-only source.
+Generators: cat f > f.tmp && mv f.tmp f.
 Git status, diff, log and show are allowed. Holds deny/undo Git writes.
 Commit outside the hold.
 `oberth run hold exec 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
