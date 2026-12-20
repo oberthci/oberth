@@ -20,7 +20,7 @@ type slowProbeResumeRead struct {
 	read bool
 }
 
-func (r *slowProbeResumeRead) HoldEndRecorded(ctx context.Context, _ stateport.HoldAction) (bool, error) {
+func (r *slowProbeResumeRead) HoldEndRecorded(ctx context.Context, _ stateport.HoldEndQuery) (bool, error) {
 	r.read = true
 	<-ctx.Done()
 	return false, ctx.Err()

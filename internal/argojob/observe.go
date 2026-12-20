@@ -17,7 +17,7 @@ import (
 // Runs is the durable owner's binding and recovery surface.
 type Runs interface {
 	HoldRelease(context.Context, stateport.HoldAction) (string, error)
-	HoldEndRecorded(context.Context, stateport.HoldAction) (bool, error)
+	HoldEndRecorded(context.Context, stateport.HoldEndQuery) (bool, error)
 	AssistBanner(context.Context, stateport.HoldAction) (model.AssistCycle, string, error)
 	OpenAssistCycle(context.Context, string, string) (model.AssistCycle, error)
 	AssistPatchHead(context.Context, string) (model.AssistCycle, error)
@@ -355,7 +355,7 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 		return &nativeReadError{err}
 	}
 	e.timingSnapshot(t, o.workflow, pods)
-	holdsReady, holdError := e.reportHolds(ctx, t, o.workflow, pods)
+	holdsReady, holdError := e.reportHolds(ctx, t, holdDiscoveryGraph{workflow: o.workflow, storage: workflowNodeStorage(w)}, pods)
 	holdReportDiagnostic(&o, holdError)
 	var terminalError error
 	if (t.final != nil || terminalWorkflow(w)) && !t.completed && holdsReady {

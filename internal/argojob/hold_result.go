@@ -82,13 +82,13 @@ func saveTerminalResult(root string, result holdTerminalResult) {
 	}
 }
 
-func readHoldResult(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveHold) {
+func readHoldResult(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveHold) *holdTerminalResult {
 	if timingRestart(p, "main") != 0 {
-		return
+		return nil
 	}
 	result := nativeHoldResult(w, n, string(p.UID))
 	if result == nil {
-		return
+		return nil
 	}
 	h.Generation = result.Generation
 	h.ClockReason = holdEnding(projectionInput{w: w}, n, p, result.Reason)
@@ -101,6 +101,7 @@ func readHoldResult(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveH
 	if result.Result != nil {
 		h.Results = []model.HoldResult{*result.Result}
 	}
+	return result
 }
 
 func nativeHoldResult(w *wf.Workflow, n wf.NodeStatus, uid string) *holdTerminalResult {

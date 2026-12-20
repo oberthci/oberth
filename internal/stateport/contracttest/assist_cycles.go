@@ -35,6 +35,7 @@ func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"refused_preflight":     checkCycleRefusedPreflight,
 		"resume_reservation":    checkResumeReservation,
 		"resume_intent":         checkResumeIntent,
+		"completed_resume":      checkCompletedResume,
 		"unchanged_observe":     checkCycleUnchangedObserve,
 		"bounded_history":       checkCycleBoundedHistory,
 		"history_read_path":     checkCycleHistoryReadPath,

@@ -3,23 +3,86 @@ package argojob
 import (
 	"context"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	core "k8s.io/api/core/v1"
 )
 
-// A workflow stop or an action on this helper attempt explains a still-Running main.
-// All reads share the probe's deadline; unreadable records do not imply an action.
-func (e *Executor) recordedProbeEnd(ctx context.Context, candidate holdObservation) bool {
-	if e.config.Runs == nil {
+type probeMainEnd struct {
+	pod        *core.Pod
+	terminated bool
+	kind       holdProbeFailureKind
+}
+
+func (e *Executor) recordedProbeEnd(ctx context.Context, attempt holdProbe, main probeMainEnd) probeEndEvidence {
+	w, ok := e.config.Cache.Workflow(attempt.observation.workflow)
+	if !ok || (attempt.graph.workflow != nil && attempt.graph.workflow.UID != w.UID) {
+		return probeEndUnknown
+	}
+	if main.terminated && w.Spec.Shutdown != "" {
+		return probeEndConfirmed
+	}
+	if w.UID == "" || !controlledBy(w, main.pod) {
+		return probeEndUnknown
+	}
+	return e.boundProbeEnd(ctx, attempt, w, main)
+}
+
+func (e *Executor) boundProbeEnd(ctx context.Context, attempt holdProbe, w *wf.Workflow, main probeMainEnd) probeEndEvidence {
+	h := attempt.observation.hold
+	if main.terminated && h.Generation > 0 || probeTerminalEnd(attempt, w, main.pod, main.terminated) {
+		return probeEndConfirmed
+	}
+	// An action cannot explain a cold deadline with a Running or missing Pod.
+	coldDeadline := main.kind == holdProbeDeadline && !main.terminated && h.Generation == 0
+	if !coldDeadline && e.recordedProbeAction(ctx, attempt, string(w.UID), main.terminated) {
+		return probeEndConfirmed
+	}
+	if main.kind == holdProbeDeadline && attempt.graph.storage.changedIn(w) {
+		return probeEndGraphChanged
+	}
+	return probeEndUnknown
+}
+
+// Leave the newly published graph for the next discovery to expand.
+func (s holdNodeStorage) changedIn(w *wf.Workflow) bool {
+	fresh := workflowNodeStorage(w)
+	return len(w.Status.Nodes) == 0 && fresh != (holdNodeStorage{}) && fresh != s
+}
+
+func probeTerminalEnd(attempt holdProbe, fresh *wf.Workflow, pod *core.Pod, terminated bool) bool {
+	h := attempt.observation.hold
+	// Use the discovery snapshot for compressed or offloaded nodes. The
+	// informer may also have an inline receipt published during exec.
+	return probeTerminalReceipt(attempt.graph.workflow, pod, h, terminated) || probeTerminalReceipt(fresh, pod, h, terminated)
+}
+
+func probeTerminalReceipt(w *wf.Workflow, pod *core.Pod, h model.LiveHold, terminated bool) bool {
+	if w == nil {
 		return false
 	}
-	w, ok := e.config.Cache.Workflow(candidate.workflow)
-	if !ok || w.UID == "" {
+	n := w.Status.Nodes[h.NodeID]
+	if !n.Phase.Completed() || !holdBindingMatches(w, n, pod, h) {
 		return false
 	}
-	h := candidate.hold
+	var result model.LiveHold
+	receipt := readHoldResult(w, n, pod, &result)
+	if receipt == nil || h.Generation > 0 && result.Generation != h.Generation {
+		return false
+	}
+	return terminated || result.State == "expired" || receipt.Outcome == "passed"
+}
+
+// All durable reads share the original probe deadline.
+func (e *Executor) recordedProbeAction(ctx context.Context, attempt holdProbe, workflowUID string, terminated bool) bool {
+	if e.config.Runs == nil || ctx.Err() != nil {
+		return false
+	}
+	h := attempt.observation.hold
 	r, err := e.config.Runs.Run(ctx, h.RunID)
-	if err != nil || r.Origin.NativeUID() != string(w.UID) {
+	if err != nil || r.Origin.NativeUID() != workflowUID {
 		return false
 	}
 	if r.Status == stepmodel.RunCancelled {
@@ -29,10 +92,14 @@ func (e *Executor) recordedProbeEnd(ctx context.Context, candidate holdObservati
 	if err != nil || stopping {
 		return stopping
 	}
-	if h.Generation < 1 {
+	if h.Generation < 1 && !terminated {
 		return false
 	}
-	q := stateport.HoldAction{RunID: r.ID, NodeID: h.NodeID, PodUID: h.PodUID, Cycle: &stateport.AssistCycleChange{NativeUID: string(w.UID), Generation: h.Generation, RestartCount: h.RestartCount}}
+	// An observed rerun needs a completion to corroborate its resume intent.
+	q := stateport.HoldEndQuery{
+		RunID: r.ID, NodeID: h.NodeID, PodUID: h.PodUID, NativeUID: workflowUID,
+		Generation: h.Generation, RestartCount: h.RestartCount, ResumeObserved: attempt.observation.logRerunning,
+	}
 	recorded, err := e.config.Runs.HoldEndRecorded(ctx, q)
 	return err == nil && recorded
 }
