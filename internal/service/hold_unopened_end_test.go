@@ -29,32 +29,32 @@ func TestCancelUnopenedHoldDuringRelease(t *testing.T) {
 			if offerFirst {
 				mode = "after-offer"
 			}
-			t.Run(backend+"/"+mode, func(t *testing.T) {
-				f, h := unopenedHoldFixture(t, backend)
-				if offerFirst {
-					observeEndingHold(t, f, h)
-				}
-				f.holds.Stop = func(ctx context.Context, _ stateport.Run, _ model.LiveHold) error {
-					for range 2 {
-						r, err := f.c.Runs.Run(ctx, runID)
-						if err != nil {
-							return err
-						}
-						if _, err := f.c.Runs.Cancel(ctx, stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: r.ID, Revision: r.Revision}); err != nil {
-							return err
-						}
-					}
-					f.holds.setLive(runID, nil)
-					return nil
-				}
-				err := releaseEnding(t, f, apicontract.RunHoldReleaseArgs{ID: runID, Step: h.Step, Category: "logs"})
-				requireCode(t, err, publicerr.Conflict)
-				checkPendingReleaseEnd(t, f, "cancelled", false)
-				if view := readHoldRun(t, f); view.HoldCounts == nil || view.HoldCounts.Opened != 0 || len(view.AssistCycles) != 0 {
-					t.Fatal("cancellation registered an opening", view.HoldCounts, view.AssistCycles)
-				}
-			})
+			t.Run(backend+"/"+mode, func(t *testing.T) { checkCancelUnopenedHoldDuringRelease(t, backend, offerFirst) })
 		}
+	}
+}
+
+func checkCancelUnopenedHoldDuringRelease(t *testing.T, backend string, offerFirst bool) {
+	t.Helper()
+	f, h := unopenedHoldFixture(t, backend)
+	if offerFirst {
+		observeEndingHold(t, f, h)
+	}
+	f.holds.Stop = func(ctx context.Context, _ stateport.Run, _ model.LiveHold) error {
+		for range 2 {
+			if err := cancelEndingRun(ctx, f); err != nil {
+				t.Errorf("cancel while stopping: %v", err)
+				return err
+			}
+		}
+		f.holds.setLive(runID, nil)
+		return nil
+	}
+	err := releaseEnding(t, f, apicontract.RunHoldReleaseArgs{ID: runID, Step: h.Step, Category: "logs"})
+	requireCode(t, err, publicerr.Conflict)
+	checkPendingReleaseEnd(t, f, "cancelled", false)
+	if view := readHoldRun(t, f); view.HoldCounts == nil || view.HoldCounts.Opened != 0 || len(view.AssistCycles) != 0 {
+		t.Fatal("cancellation registered an opening", view.HoldCounts, view.AssistCycles)
 	}
 }
 
@@ -107,13 +107,18 @@ func endUnopenedHold(t *testing.T, f *fixture, h model.LiveHold, want string) {
 		observeEndingHold(t, f, h)
 		return
 	}
-	r, err := f.c.Runs.Run(t.Context(), runID)
+	if err := cancelEndingRun(t.Context(), f); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func cancelEndingRun(ctx context.Context, f *fixture) error {
+	r, err := f.c.Runs.Run(ctx, runID)
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
-	if _, err := f.c.Runs.Cancel(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: r.ID, Revision: r.Revision}); err != nil {
-		t.Fatal(err)
-	}
+	_, err = f.c.Runs.Cancel(ctx, stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: r.ID, Revision: r.Revision})
+	return err
 }
 
 func observeEndingHold(t *testing.T, f *fixture, h model.LiveHold) {

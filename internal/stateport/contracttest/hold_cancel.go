@@ -3,6 +3,7 @@ package contracttest
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -238,7 +239,7 @@ func checkPendingCancellationReceipts(t *testing.T, f RunFixture, r stateport.Ru
 		}
 		pods[end.PodUID]++
 	}
-	if len(pods) != 4 || pods["claimed"] != 1 || pods["unclaimed"] != 1 || pods["intent-first"] != 1 || pods["intent-only"] != 1 {
+	if want := map[string]int{"claimed": 1, "unclaimed": 1, "intent-first": 1, "intent-only": 1}; !maps.Equal(pods, want) {
 		t.Error("cancellation lost or duplicated a pending release", pods)
 	}
 	stats, err := f.Port.(interface {
