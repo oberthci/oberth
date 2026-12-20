@@ -25,9 +25,8 @@ func TestPendingReleaseThenHoldEnds(t *testing.T) {
 				}
 				failHoldStop(t, f, h)
 				f.offset.Store(int64(time.Minute))
-				h.State = outcome
 				f.holds.setLive(runID, nil)
-				observeLaterHoldOutcome(t, f, db, h)
+				observeHoldOutcome(t, f, db, h, outcome)
 				checkPendingReleaseEnd(t, f, outcome, claimed)
 			})
 		}

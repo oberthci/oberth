@@ -112,7 +112,7 @@ func checkChannelWatchArgs(t *testing.T, q apicontract.EventsWaitArgs) {
 func TestChannelPushVocabulary(t *testing.T) {
 	for kind, want := range map[string]string{
 		"run.held":           "Run invented-run held; event 12",
-		"run.hold_ended":     "Run invented-run hold ended; event 12",
+		"run.hold_ended":     "Run invented-run step unknown hold ended; event 12",
 		"run.finished":       "Run invented-run finished; event 12",
 		"promotion.finished": "Promotion invented-promotion finished; event 12",
 		"publication.failed": "Publication for run invented-run failed; event 12",

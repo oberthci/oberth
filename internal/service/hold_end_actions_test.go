@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 )
 
 func TestHoldEndActionsNotifyEventAndTaskWatchers(t *testing.T) {
-	for _, outcome := range []string{"released", "resumed", "expired"} {
+	for _, outcome := range []string{"released", "resumed, passed", "expired"} {
 		t.Run(outcome, func(t *testing.T) { checkHoldEndAction(t, outcome) })
 	}
 }
@@ -51,10 +52,11 @@ func checkHoldEndAction(t *testing.T, outcome string) {
 
 func endHoldForWatcher(t *testing.T, f *fixture, h model.LiveHold, outcome string) {
 	t.Helper()
-	if outcome == "resumed" {
+	if result, ok := strings.CutPrefix(outcome, "resumed, "); ok {
 		if err := resumeHoldAction(t.Context(), f, h, adminCaller()); err != nil {
 			t.Fatal(err)
 		}
+		observeResult(t, f, h, result)
 		return
 	}
 	endHoldAction(t, f, h, outcome)
@@ -79,6 +81,9 @@ func endHoldAction(t *testing.T, f *fixture, h model.LiveHold, outcome string) {
 	if err := resumeHoldAction(t.Context(), f, h, holdWorker()); err != nil {
 		t.Fatal(err)
 	}
+	if result, ok := strings.CutPrefix(outcome, "resumed, "); ok {
+		observeResult(t, f, h, result)
+	}
 }
 
 func resumeHoldAction(ctx context.Context, f *fixture, h model.LiveHold, c apicontract.Caller) error {
@@ -86,7 +91,11 @@ func resumeHoldAction(ctx context.Context, f *fixture, h model.LiveHold, c apico
 		if _, err := q.BeforeResume(ctx); err != nil {
 			return err
 		}
-		return q.BeforeDispatch(ctx)
+		if err := q.BeforeDispatch(ctx); err != nil {
+			return err
+		}
+		f.holds.rerun(h)
+		return nil
 	}
 	call, err := f.s.PrepareRunResume(ctx, c, apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation})
 	_, err = execute(ctx, call, err)
@@ -113,7 +122,7 @@ func TestUnknownResumeDispatchDoesNotAnnounceHoldEnd(t *testing.T) {
 	}
 }
 
-func TestPodLossPreservesAcknowledgedResume(t *testing.T) {
+func TestPodLossAfterResumeNamesItsCause(t *testing.T) {
 	f, db, h := observationHoldFixture(t)
 	if err := resumeHoldAction(t.Context(), f, h, holdWorker()); err != nil {
 		t.Fatal(err)
@@ -127,8 +136,8 @@ func TestPodLossPreservesAcknowledgedResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := readSiblingWait(t, f, adminCaller(), apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1})
-	if len(out.HoldEnds) != 1 || out.HoldEnds[0].Outcome != "resumed" || out.HoldEnds[0].Reason != "" {
-		t.Fatal("loss replaced acknowledged resume", out.HoldEnds)
+	if len(out.HoldEnds) != 1 || out.HoldEnds[0].Outcome != "failed" || out.HoldEnds[0].Reason != stepmodel.HoldLossPodGone {
+		t.Fatal("the resumed step's loss has no cause", out.HoldEnds)
 	}
 }
 
@@ -154,10 +163,10 @@ func assertHoldActionTimes(t *testing.T, end model.HoldEnd, now time.Time) {
 			t.Fatal("claim first time lost", p)
 		}
 	}
-	if end.Outcome == "released" || end.Outcome == "resumed" {
+	if action, _, _ := strings.Cut(end.Outcome, ","); action == "released" || action == "resumed" {
 		found := false
 		for _, p := range end.Participants {
-			found = found || p.Actions[end.Outcome].Equal(now)
+			found = found || p.Actions[action].Equal(now)
 		}
 		if !found {
 			t.Fatal("ending action lost", end)

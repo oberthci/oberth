@@ -52,7 +52,7 @@ func (f AssistStatsRun) statsHoldRecords(holds []model.AssistCycle, outcomes sta
 }
 
 func statsHoldOutcome(c model.AssistCycle, receipts holdEndReceipts) string {
-	if outcome := receipts.outcome(c); outcome != "" {
+	if outcome := receipts.counted(c); outcome != "" {
 		return outcome
 	}
 	switch c.Outcome {

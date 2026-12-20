@@ -4,12 +4,11 @@ import (
 	"encoding/json"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-func TestSiblingHelperReceivesResumeOnDirectWait(t *testing.T) {
+func TestHelpersReceiveResumeResultOnceOnDirectWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f, _, h := observationHoldFixture(t)
 		resumer, sibling := holdWorker(), holdWorker()
@@ -17,19 +16,15 @@ func TestSiblingHelperReceivesResumeOnDirectWait(t *testing.T) {
 		if err := resumeHoldAction(t.Context(), f, h, resumer); err != nil {
 			t.Fatal(err)
 		}
-		q := apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1}
-		out := readSiblingWait(t, f, resumer, q)
-		if !out.TimedOut || out.HasHoldNotice() {
-			t.Fatal("resumer was notified", out)
-		}
-		out = readSiblingWait(t, f, sibling, q)
-		if out.TimedOut || len(out.HoldEnds) != 1 || out.HoldEnds[0].Outcome != "resumed" || len(out.HeldNotices) != 0 {
-			t.Fatal("sibling did not receive exactly one end", out)
-		}
-		q.AfterHolds, q.HoldEndCursor = out.AfterHolds, out.HoldEndCursor
-		out = readSiblingWait(t, f, sibling, q)
-		if !out.TimedOut || out.HasHoldNotice() {
-			t.Fatal("sibling was notified twice", out)
+		observeResult(t, f, h, "passed")
+		for _, c := range []apicontract.Caller{resumer, sibling} {
+			q := apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1}
+			out := readSiblingWait(t, f, c, q)
+			requireOneHoldEnd(t, out, "resumed, passed")
+			q.AfterHolds, q.HoldEndCursor = out.AfterHolds, out.HoldEndCursor
+			if out = readSiblingWait(t, f, c, q); !out.TimedOut || out.HasHoldNotice() {
+				t.Fatal("helper was notified twice", out)
+			}
 		}
 	})
 }
@@ -44,28 +39,20 @@ func readSiblingWait(t *testing.T, f *fixture, c apicontract.Caller, q apicontra
 	return out
 }
 
-func TestSiblingHelperReceivesResumeOnTask(t *testing.T) {
+func TestHelpersReceiveResumeResultOnceOnTask(t *testing.T) {
 	f, _, h := observationHoldFixture(t)
 	resumer, sibling := holdWorker(), holdWorker()
 	sibling.Agent = "sibling"
 	if err := resumeHoldAction(t.Context(), f, h, resumer); err != nil {
 		t.Fatal(err)
 	}
-	own := readSiblingTask(t, f, resumer, "")
-	if own.Status != "working" {
-		t.Fatal("resumer's Task completed on its own resume", own)
-	}
-	next := readSiblingTask(t, f, sibling, "")
-	out := observationPayload[apicontract.WaitResult](t, next)
-	if out.TimedOut || len(out.HoldEnds) != 1 || out.HoldEnds[0].Outcome != "resumed" || len(out.HeldNotices) != 0 {
-		t.Fatal("sibling did not receive exactly one end", out)
-	}
-	if replay := readSiblingTask(t, f, sibling, next.TaskID); replay.Status != "working" {
-		t.Fatal("sibling was notified twice", replay)
-	}
-	f.offset.Store(int64(2 * time.Second))
-	if finished := readObservation(t, f, own.TaskID); observationPayload[apicontract.WaitResult](t, finished).HasHoldNotice() {
-		t.Fatal("resumer's timed-out Task contained a hold", finished)
+	observeResult(t, f, h, "passed")
+	for _, c := range []apicontract.Caller{resumer, sibling} {
+		next := readSiblingTask(t, f, c, "")
+		requireOneHoldEnd(t, observationPayload[apicontract.WaitResult](t, next), "resumed, passed")
+		if replay := readSiblingTask(t, f, c, next.TaskID); replay.Status != "working" {
+			t.Fatal("helper was notified twice", replay)
+		}
 	}
 }
 

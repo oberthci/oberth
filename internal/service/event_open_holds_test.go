@@ -77,14 +77,14 @@ func TestEventSnapshotGrantsNoHoldAuthority(t *testing.T) {
 	if err := json.Unmarshal(out.OpenHolds[0].Data, &h); err != nil {
 		t.Fatal(err)
 	}
-	if h.PodUID != "" || h.Generation != 0 || h.FirstCommand != nil {
-		t.Fatal("snapshot exposed repair bindings", h)
+	live := fixtureHold(runID)
+	if h.PodUID != live.PodUID || h.Generation != live.Generation || h.FirstCommand != nil {
+		t.Fatal("snapshot names another hold or carries a command", h)
 	}
-	call, err := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: out.OpenHolds[0].RunID, PodUID: h.PodUID, HoldGeneration: h.Generation})
-	if err == nil {
-		_, err = call(t.Context())
-	}
-	if err == nil {
-		t.Fatal("snapshot permitted resume without current binding")
+	f.store.mu.Lock()
+	delete(f.store.Actors, caller().Fingerprint)
+	f.store.mu.Unlock()
+	if _, err := f.s.PrepareRunHoldClaim(t.Context(), workerCaller(), apicontract.RunHoldClaimArgs{ID: runID, Step: h.Step, HoldGeneration: h.Generation}); err == nil {
+		t.Fatal("the facts of a snapshot granted a claim")
 	}
 }

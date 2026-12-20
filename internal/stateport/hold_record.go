@@ -8,6 +8,9 @@ import (
 // ObserveHoldRecord consumes audits in journal order, within one native binding.
 func ObserveHoldRecord(record *model.HoldRecord, a HoldAudit, at time.Time, actor string) {
 	observeHoldClock(record, a)
+	if dispatched, decides := a.resumeDispatch(); decides {
+		record.Dispatched = dispatched
+	}
 	if a.RefusalReason != "" {
 		if !a.FoldedRefusal {
 			observeHoldRefusal(record, a, at, actor)
@@ -18,6 +21,25 @@ func ObserveHoldRecord(record *model.HoldRecord, a HoldAudit, at time.Time, acto
 		return
 	}
 	observeHoldAction(record, a, at, actor)
+}
+
+// resumeDispatch reads the last word on a hold's resume: it went out, it was
+// refused after that, its reply was lost, or its rerun was seen after all.
+func (a HoldAudit) resumeDispatch() (dispatched, decides bool) {
+	if a.Cycle == nil || a.Kind != "cycle" {
+		return false, false
+	}
+	switch a.Cycle.Operation {
+	case "resume":
+		return true, true
+	case "resume_refused":
+		return false, true
+	case "checkpoint":
+		return false, a.Cycle.Cause == "dispatch_unknown" && a.Cycle.ExecID == ""
+	case "observe":
+		return true, a.Cycle.Cause == "dispatch_unknown"
+	}
+	return false, false
 }
 
 func observeHoldAction(record *model.HoldRecord, a HoldAudit, at time.Time, actor string) {

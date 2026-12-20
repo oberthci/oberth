@@ -16,6 +16,9 @@ func (s *Service) ObserveHold(ctx context.Context, h model.LiveHold) error {
 	}
 	defer release()
 	if h.LossCause != "" {
+		if err := s.reconcileReceipt(ctx, h); err != nil {
+			return err
+		}
 		if err := s.c.HoldStore.RecordHoldLoss(ctx, h); err != nil {
 			return err
 		}

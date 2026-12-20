@@ -18,15 +18,15 @@ import (
 func (s *Service) watchHoldEnd(ctx context.Context, a actor.Actor, e model.AgentEvent) (string, json.RawMessage) {
 	var end model.HoldEnd
 	_ = json.Unmarshal(e.Data, &end)
+	heldAgain := end.HeldAgain
 	outcome := stateport.HoldReceiptOutcome(end)
 	if r, err := s.resolveRun(ctx, a, runQuery{ID: e.RunID}); err == nil && r.Repo == e.Repo && end.RunID == r.ID {
 		s.projectHoldEnd(ctx, r, &end)
 		outcome = end.Outcome
 	}
 	end.Step = admissioncontract.StepIdentifier(end.Step)
-	outcome = cmp.Or(outcome, "ended")
 	step := cmp.Or(end.Step, "unknown")
-	line := "Run " + e.RunID + " step " + step + " hold " + outcome
+	line := "Run " + e.RunID + " step " + step + " hold " + cmp.Or(outcome, "ended")
 	line += watchHoldEndReason(outcome, end)
 	labels := []string{}
 	for _, p := range end.Participants {
@@ -40,11 +40,22 @@ func (s *Service) watchHoldEnd(ctx context.Context, a actor.Actor, e model.Agent
 	if len(labels) > 0 {
 		line += "; " + strings.Join(labels, ", ")
 	}
-	var data json.RawMessage
-	if end.Step != "" {
-		data, _ = json.Marshal(map[string]string{"step": end.Step})
+	return line, watchHoldEndData(end, outcome, heldAgain)
+}
+
+func watchHoldEndData(end model.HoldEnd, outcome string, heldAgain bool) json.RawMessage {
+	fact := model.HoldEndFact{Step: end.Step, Result: outcome, HeldAgain: heldAgain}
+	if outcome == string(stepmodel.StepFailed) && stepmodel.HoldLossReason(end.Reason) {
+		fact.Reason = end.Reason
 	}
-	return line, data
+	if end.Generation > 0 {
+		fact.NodeID, fact.PodUID, fact.Generation = watchIdentifier(end.NodeID), watchIdentifier(end.PodUID), end.Generation
+	}
+	if fact == (model.HoldEndFact{}) {
+		return nil
+	}
+	data, _ := json.Marshal(fact)
+	return data
 }
 
 func watchHoldEndReason(outcome string, end model.HoldEnd) string {

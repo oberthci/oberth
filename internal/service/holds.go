@@ -280,7 +280,7 @@ func (s *Service) readRunHoldList(ctx context.Context, current actor.Actor, r st
 	if err != nil {
 		return apicontract.HoldPage{}, err
 	}
-	ends, cursor, historyErr := s.readHoldEnds(ctx, r, after, nil)
+	ends, cursor, historyErr := s.readHoldEnds(ctx, r, after)
 	if historyErr != nil {
 		s.c.OnError(historyErr)
 	}

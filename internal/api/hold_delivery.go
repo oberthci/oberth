@@ -100,7 +100,8 @@ func deliveredHoldFacts(result any, channel bool) ([]model.HeldNotice, []model.A
 		for _, e := range wire.Structured.Events {
 			if h, ok := deliveredHeldEvent(e); ok {
 				notices = append(notices, h)
-			} else if e.Kind == string(model.EventRunHeld) && e.ID > 0 {
+			} else if !channel && e.Kind == string(model.EventRunHeld) && e.ID > 0 {
+				// A channel sends its own receipt after the push.
 				events = append(events, e)
 			}
 		}

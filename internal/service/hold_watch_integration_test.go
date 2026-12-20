@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ import (
 )
 
 func TestRVStackHoldEndStandingLine(t *testing.T) {
-	for _, outcome := range []string{"released", "resumed", "expired", "cancelled"} {
+	for _, outcome := range []string{"released", "resumed, passed", "expired", "cancelled"} {
 		t.Run(outcome, func(t *testing.T) {
 			checkHoldEndStandingLine(t, outcome)
 		})
@@ -58,7 +59,8 @@ func checkHoldEndStandingLine(t *testing.T, outcome string) {
 			t.Fatalf("missing %q: summary=%q next=%q", word, e.Summary, eventTestText(e.NextCommand))
 		}
 	}
-	if string(e.Data) != `{"step":"build"}` || !strings.Contains(eventTestText(e.NextCommand), "run_get") || strings.Contains(e.Summary, "source change") {
+	want := fmt.Sprintf(`{"step":"build","node_id":"native-node","pod_uid":"native-pod-uid","hold_generation":1,"result":%q}`, outcome)
+	if string(e.Data) != want || !strings.Contains(eventTestText(e.NextCommand), "run_get") || strings.Contains(e.Summary, "source change") {
 		t.Fatal("unsafe or incomplete watch projection", e)
 	}
 }
@@ -293,7 +295,7 @@ func TestUnmatchedResumeReceiptDoesNotAnnounceHoldEnd(t *testing.T) {
 	}
 }
 
-// Standing reads carry only the channel's approved node/time fields. In
+// Standing reads carry only the channel's approved identity and time fields. In
 // particular, the absent RunID keeps receipt recovery on the private journal path.
 func assertStandingHoldData(t *testing.T, body []byte) {
 	t.Helper()
@@ -320,11 +322,11 @@ func assertStandingHoldData(t *testing.T, body []byte) {
 	if err := json.Unmarshal(tool.StructuredContent.Events[0].Data, &h); err != nil {
 		t.Fatal(err)
 	}
-	want, err := json.Marshal(model.HeldNotice{Step: "build", NodeID: h.NodeID, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, Actionable: h.Actionable, Reason: h.Reason})
+	want, err := json.Marshal(model.HeldNotice{Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", Generation: 1, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, Actionable: h.Actionable, Reason: h.Reason})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(tool.StructuredContent.Events) != 1 || !bytes.Equal(tool.StructuredContent.Events[0].Data, want) {
-		t.Fatal("standing read leaked fields outside the safe step/node/time projection", tool.StructuredContent)
+		t.Fatal("standing read leaked fields outside the safe projection", tool.StructuredContent)
 	}
 }

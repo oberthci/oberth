@@ -166,9 +166,7 @@ func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (obser
 	out.state, out.result.Run = r, &current
 	out.holds, out.unusableHold, err = waitHolds(r, o, live)
 	if err == nil && o.until == "held" {
-		out.result.HoldEnds, err = s.waitHoldEnds(ctx, o, &out.holds)
-		out.holds = slices.DeleteFunc(out.holds, func(h model.HeldNotice) bool { return holdEndContains(out.result.HoldEnds, h) })
-		out.result.HeldNotices = out.holds
+		err = s.waitHoldEnds(ctx, o, &out)
 	}
 	return out, err
 }
@@ -267,22 +265,17 @@ func waitHoldsReady(until string, current, initial []model.HeldNotice) bool {
 	}
 }
 
-func (s *Service) waitHoldEnds(ctx context.Context, o *waitOptions, offered *[]model.HeldNotice) ([]model.HoldEnd, error) {
-	reader := holdReader(ctx, o.actor.Identity)
-	ends, cursor, err := s.readHoldEnds(ctx, o.run, o.endCursor, func(end model.HoldEnd) bool {
-		if !resumedBy(end, reader) {
-			return false
-		}
-		// The receipt can arrive after this wait's live snapshot.
-		*offered = slices.DeleteFunc(*offered, func(h model.HeldNotice) bool {
-			return h.ContinuationKey() == end.ContinuationKey()
-		})
-		return true
-	})
-	if err != nil && len(*offered) > 0 {
+func (s *Service) waitHoldEnds(ctx context.Context, o *waitOptions, out *observedWait) error {
+	ends, cursor, err := s.readHoldEnds(ctx, o.run, o.endCursor)
+	if err != nil && len(out.holds) > 0 {
 		s.c.OnError(err)
-		return nil, nil
+		ends, cursor, err = nil, o.endCursor, nil
 	}
 	o.endCursor = cursor
-	return ends, err
+	out.holds = slices.DeleteFunc(out.holds, func(h model.HeldNotice) bool {
+		// An end or a resume can arrive after this wait's live snapshot.
+		return holdEndContains(ends, h) || h.Actionable && s.journalHoldAvailability(ctx, o.run, h).Reason == model.HoldResumeRecordedReason
+	})
+	out.result.HoldEnds, out.result.HeldNotices = ends, out.holds
+	return err
 }
