@@ -43,3 +43,10 @@ func EvidenceTimes(c *Cache, repo string) (time.Time, time.Time, uint64, uint64)
 	s := c.answers.stores[p]
 	return s.answer.proof.at, s.snapshot.proof.at, s.generation, s.serial
 }
+
+// SupersedeEvidence ends every outstanding proof of repo, as a structural
+// change of its store does.
+func SupersedeEvidence(c *Cache, repo string) {
+	p, _ := c.path(repo)
+	c.forgetEvidence(p)
+}

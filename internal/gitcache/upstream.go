@@ -74,10 +74,7 @@ func (c *Cache) RemoteRef(ctx context.Context, repo, ref string) (gitport.Ref, e
 	if err != nil {
 		return gitport.Ref{}, err
 	}
-	if err := c.refresh(ctx, repo, false); err != nil {
-		return gitport.Ref{}, err
-	}
-	r, err := c.remote(ctx, repo)
+	r, err := c.liveRemote(ctx, repo)
 	if err != nil {
 		return gitport.Ref{}, err
 	}

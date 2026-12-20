@@ -30,7 +30,6 @@ func (c *Cache) policyHead(ctx context.Context, repo string, r Remote) (gitport.
 
 func (c *Cache) policyProof(ctx context.Context, p string, r Remote) outcome {
 	// All observations share the existing refresh wait, capped by the request.
-	// If supersession spends that wait, report its cause as a refresh outage.
 	wait, cancel := context.WithTimeout(ctx, c.budgets.refreshWait)
 	defer cancel()
 	for {
@@ -38,15 +37,47 @@ func (c *Cache) policyProof(ctx context.Context, p string, r Remote) outcome {
 		if !errors.Is(result.err, errEvidenceSuperseded) {
 			return result
 		}
-		if wait.Err() != nil {
-			return outcome{err: unavailable("refresh", context.Cause(wait))}
+		if err := c.readAgain(wait, r, result.err); err != nil {
+			return outcome{err: err}
 		}
-		current, err := c.lookupRegistration(wait, r.repository)
-		if wait.Err() != nil {
-			return outcome{err: unavailable("refresh", context.Cause(wait))}
+	}
+}
+
+// readAgain returns nil when a live read of r that ended in superseded, an
+// error of superseded evidence, may run again: within wait and while r is
+// still registered. A spent wait is a refresh outage with the wait's cause.
+func (c *Cache) readAgain(wait context.Context, r Remote, superseded error) error {
+	current, err := c.lookupRegistration(wait, r.repository)
+	if wait.Err() != nil {
+		return unavailable("refresh", context.Cause(wait))
+	}
+	if err != nil || current.registration != r.registration || forgeIdentity(current) != forgeIdentity(r) {
+		return superseded
+	}
+	return nil
+}
+
+// liveRemote refreshes repo before a live head read and returns its
+// registration. A publication can supersede that refresh as well as the head
+// read after it, so a superseded refresh runs again within one refresh wait.
+func (c *Cache) liveRemote(ctx context.Context, repo string) (Remote, error) {
+	wait, cancel := context.WithTimeout(ctx, c.budgets.refreshWait)
+	defer cancel()
+	r, err := c.remote(wait, repo)
+	if err != nil {
+		return r, err
+	}
+	for {
+		updates, err := c.refreshQuietly(wait, repo, false)
+		if err == nil {
+			c.changed(ctx, repo, updates)
+			return c.remote(ctx, repo)
 		}
-		if err != nil || current.registration != r.registration || forgeIdentity(current) != forgeIdentity(r) {
-			return outcome{err: result.err}
+		if !errors.Is(err, errEvidenceSuperseded) {
+			return Remote{}, err
+		}
+		if err = c.readAgain(wait, r, err); err != nil {
+			return Remote{}, err
 		}
 	}
 }
