@@ -18,6 +18,8 @@ func TestRefusedReadsDoNotConsumeAssistCapacity(t *testing.T) {
 		r := original.Clone()
 		r.ID, r.Origin.AssistRequested = fmt.Sprintf("ordinary-%d", i), false
 		runs.SeedRun(r)
+		r, err := runs.Run(t.Context(), r.ID)
+		compositionOK(t, err)
 		before := runs.Audits()
 		b := f.request.Binding
 		b.RunID = r.ID
