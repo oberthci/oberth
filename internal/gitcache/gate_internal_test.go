@@ -57,6 +57,33 @@ func TestGateHonorsEarlierCallerAdmissionDeadline(t *testing.T) {
 	})
 }
 
+// The socket gate hands the caller's own deadline to admission.
+func TestGatePassesCallerDeadlineToAdmission(t *testing.T) {
+	c, session, quarantine := gateFixture(t)
+	c.config.AdmissionTimeout = time.Hour
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	expected, _ := ctx.Deadline()
+	var calls atomic.Int32
+	c.config.PreReceive = func(admission context.Context, _ ReceiveEvent, _ *ReceiveSource) error {
+		calls.Add(1)
+		if deadline, ok := admission.Deadline(); !ok || !deadline.Equal(expected) {
+			t.Error("caller deadline did not reach admission")
+		}
+		return nil
+	}
+	gate, err := c.startGate(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.close()
+	t.Setenv("OBERTH_RECEIVE_GATE", gate.address)
+	t.Setenv("GIT_OBJECT_DIRECTORY", quarantine)
+	if err = callGate(ctx); err != nil || calls.Load() != 1 {
+		t.Fatal("admission was not asked once", err, calls.Load())
+	}
+}
+
 func gateFixture(t *testing.T) (*Cache, gateSession, string) {
 	contracttest.NativeProcess(t)
 	t.Helper()
