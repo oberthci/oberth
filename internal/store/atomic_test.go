@@ -35,7 +35,8 @@ func checkAtomicFacts(t *testing.T, facts []atomicFact) {
 			}
 			execute(t, s.writer, `DROP TRIGGER reject_event`)
 			requireOK(t, write(action))
-			page, err := s.Events(t.Context(), stateport.EventFilter{Limit: 500})
+			// A fact that ends a run also writes its run.finished; count the action's own events.
+			page, err := s.Events(t.Context(), stateport.EventFilter{Limit: 500, Kinds: []model.EventKind{model.EventRunUpdated}})
 			requireOK(t, err)
 			if len(page.Events) != 2 {
 				t.Fatal("fact did not commit its two events", page)

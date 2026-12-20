@@ -90,7 +90,8 @@ export async function factExpiry(client) {
      return {early, hidden, found, focus, reads, quiet:fixture.reads.length-before-reads, countdown, open:!details.isConnected || details.open};
     })()`);
     check(result.early === 0 && result.hidden === (width === 390 ? 0 : 1) && result.found &&
-     result.focus && result.reads === 1 && result.quiet === 0 && result.open,
+     // A page that becomes visible is read once whole; on Status that reads both agents and runs.
+     result.focus && result.reads === (width === 390 && path === '/status' ? 2 : 1) && result.quiet === 0 && result.open,
      'one claim expiry read preserves the current controls ' + JSON.stringify({path,width,result}));
     if (result.countdown) check(result.countdown[0] !== result.countdown[1] || result.countdown[1].includes('1m left'), 'holder countdown disappeared');
     results.push({path,width,...result});

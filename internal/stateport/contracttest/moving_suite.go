@@ -130,7 +130,8 @@ func checkMovingRelease(t *testing.T, f RunFixture) {
 	if got.Release == nil || *got.Release != receipt {
 		t.Fatal("release receipt lost", got)
 	}
-	events, err := p.Events(t.Context(), stateport.EventFilter{Repositories: []string{r.Repo}, Limit: 200})
+	// Ending the fixture run may write its run.finished first.
+	events, err := p.Events(t.Context(), stateport.EventFilter{Repositories: []string{r.Repo}, Limit: 200, Kinds: []model.EventKind{model.EventReleasePublished}})
 	mustRun(t, err)
 	if len(events.Events) != 1 || events.Events[0].Kind != string(model.EventReleasePublished) {
 		t.Fatal("release event lost", events)

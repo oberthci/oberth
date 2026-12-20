@@ -164,6 +164,9 @@ func TestDeletionOnlyCancelsActiveRunsOnItsRef(t *testing.T) {
 	requireOK(t, err)
 	wantEvents := map[string]bool{r.ID: true, "second-main": true}
 	for _, event := range page.Events {
+		if event.RunID == passed.ID && event.Summary == "run passed" {
+			continue // its own end, before the deletion
+		}
 		if !wantEvents[event.RunID] || event.Ref != r.Ref || event.Repo != r.Repo || event.Summary != stateport.ReasonBranchDeleted {
 			t.Fatalf("unexpected run completion: %+v", event)
 		}

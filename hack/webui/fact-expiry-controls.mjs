@@ -3,7 +3,7 @@ import {inLane,runSelectedControls,runsDirectly} from './removal-controls.mjs';
 export const controls = inLane('relative-times', [
  {name:'claim-deadline',file:'lists.js',from:'setPageExpiry(view, "list", Math.min(...claims.filter(Number.isFinite)));',to:'',
   failure:'one claim expiry read preserves the current controls'},
- {name:'hidden-deadline',file:'app.js',from:'view.filter || view.dirty ? refresh(view) : refreshTimes()',to:'view.filter || view.dirty ? refresh(view) : undefined',
+ {name:'hidden-deadline',file:'app.js',from:'else { const view = screen; await refresh(view); if (view.filter) live(view); }',to:'else { const view = screen; if (view.filter) live(view); }',
   failure:'one claim expiry read preserves the current controls'},
  {name:'countdown',file:'app.js',from:'refreshCountdowns(performance.now());',to:'',
   failure:'countdown did not use the page clock'},
