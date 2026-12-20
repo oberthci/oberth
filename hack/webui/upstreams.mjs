@@ -1,4 +1,5 @@
 import {check,deadline} from './cdp.mjs';
+import {issueUpstreams} from './issue-upstreams.mjs';
 import {hiddenUpstreamDetails} from './upstream-protection.mjs';
 import {upstreamMenuProtection} from './upstream-menu-protection.mjs';
 
@@ -23,5 +24,8 @@ export async function upstreams(client) {
  await ready();
  await value('document.querySelector("#upstream-toggle").click(); document.querySelector("#upstream-options .hrow button").click(); screen.reading');
  check(await value("localStorage.getItem('oberth.upstreams')===null"),'All clears the stored subset');
- return {scope:'mirror',details:await hiddenUpstreamDetails(client),menu:await upstreamMenuProtection(client)};
+ const binary=process.env.OBERTH_UI_SERVICE_BINARY;
+ check(binary,'the upstreams lane needs the service example server');
+ const scopedIssue=await issueUpstreams({binary,artifacts:client.artifacts+'/scoped-issue'});
+ return {scope:'mirror',scopedIssue,details:await hiddenUpstreamDetails(client),menu:await upstreamMenuProtection(client)};
 }

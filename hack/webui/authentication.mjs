@@ -91,7 +91,11 @@ async function certificateSignin(client){
    return {stored:localStorage.getItem('oberth.token')!==null,requests,header:document.querySelector('header').getBoundingClientRect().height>0,form:!signin.hidden,mainHidden:main.hidden,text:main.textContent};
   }finally{screen.controller.abort();window.fetch=original;localStorage.setItem('oberth.token',stored);}
  })()`);
- check(!result.stored&&result.requests.length===1&&!result.requests[0].authorization,'certificate sign-in did not make its normal request without a stored bearer');
+ const queries=result.requests.map(({path})=>new URL(path,client.origin).searchParams);
+ const lists=queries.filter(query=>query.has('recent_runs'));
+ const discovery=queries.filter(query=>query.has('names_only'));
+ check(!result.stored&&lists.length===1&&discovery.length<=1&&lists.length+discovery.length===queries.length&&
+  result.requests.every(request=>!request.authorization),'certificate sign-in did not make its normal request without a stored bearer');
  check(result.header&&!result.form&&!result.mainHidden&&result.text.includes('No repositories match these filters.'),'certificate-accepted answer did not show the application');
  return result;
 }

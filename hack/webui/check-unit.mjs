@@ -35,6 +35,7 @@ const selections={
  'log-pane':['logPane'],
  'milestone-segments':['milestoneSegments'],
  'notice-hold':['noticeHold'],
+ pages:['pagesDesign'],
  'panel-state':['panelState'],
  'parallel':['parallel'],
  'progress':['progress'],
@@ -45,6 +46,7 @@ const selections={
  'run-messages':['runMessages'],
  'run-reasons':['runReasons'],
  'run-review':['runReview'],
+ 'run-views':['runViews'],
  'narrow-viewport':['narrowViewport'],
  'stable-header':['stableHeader'],
  'busy-thread-pool':['busyThreadPool'],
@@ -60,16 +62,19 @@ const full=[
  'ruleChecks',
  'vendorGlyphs',
  'runReview',
+ 'pagesDesign',
  'runReasons',
  'runDesignA',
  'narrowViewport',
  'noticeHold',
+ 'issueHolder',
  'issueTabs',
  'relativeTimes',
  'issueFollowup',
  'milestoneSegments',
  'uiNits',
  'runMessages',
+ 'runViews',
  'issuesFollowup',
  'holdStats',
  'holdRelease',
@@ -313,8 +318,7 @@ test('unknown browser checks are refused without dispatch or artifacts',async()=
 });
 test('browser check module inventory',async()=>{
  const root=new URL('.',import.meta.url),reached=new Set();
- // issue-upstreams.mjs is a standalone entry point of TestIssueUpstreamViewerBrowser.
- const pending=['check.mjs','issue-upstreams.mjs','workspace-fixture-unit.mjs'].map(name=>new URL(name,root));
+ const pending=['check.mjs','workspace-fixture-unit.mjs'].map(name=>new URL(name,root));
  while(pending.length){
   const file=pending.pop();if(reached.has(file.href))continue;reached.add(file.href);
   const text=await readFile(file,'utf8');
@@ -328,6 +332,16 @@ test('browser check module inventory',async()=>{
  for(const match of source.matchAll(/^import \{([^}]+)\} from '(\.\/[^']+)';$/gm)){
   if(['./cdp.mjs','./suite-lanes.mjs','./lane-queue.mjs','./browser-workers.mjs'].includes(match[2]))continue;
   for(const name of match[1].split(',').map(name=>name.trim()))if(name!=='assertWorkspaceReads')assert.ok(dispatched.has(name),'undispatched browser check: '+name);
+ }
+});
+test('browser removal controls target lanes in the shard inventory',async()=>{
+ const root=new URL('.',import.meta.url);
+ const fullLanes=new Set(browserLanePlan().flat());
+ for (const file of (await readdir(root)).filter(name=>name.endsWith('-controls.mjs'))) {
+  const text=await readFile(new URL(file,root),'utf8');
+  for (const [,lane] of text.matchAll(/(?:["']?only["']?\s*:\s*|inLane\(\s*)["']([a-z-]+)["']/g)) {
+   assert.ok(selections[lane]?.every(name=>fullLanes.has(name)),file+' targets an unsharded browser check: '+lane);
+  }
  }
 });
 test('inventory guard refuses unregistered and imported but undispatched modules',async()=>{
@@ -401,6 +415,8 @@ test('weighted UI halves execute the complete browser corpus exactly once',async
  const estimates=halves.map(names=>browserLanes.filter(lane=>names.includes(lane.name)).reduce((sum,lane)=>sum+lane.seconds*lane.calls,0));
  assert.ok(Math.max(...estimates)<600,'node-weighted UI halves must fit their unchanged budget: '+estimates);
  assert.notEqual(halves.findIndex(names=>names.includes('listRows')),halves.findIndex(names=>names.includes('issueTabs')),'the two longest UI lanes must be separated');
+ for(const name of ['listRows','runMessages','runViews'])assert.ok(halves[0].includes(name),name+' stays in its original shard');
+ for(const name of ['captures','issueFollowup','pagesDesign','upstreams'])assert.ok(halves[1].includes(name),name+' stays in its original shard');
  for(let index=0;index<2;index++) {
   const result=await run(['--shard='+index]);assert.deepEqual(result.errors,[]);
   assert.deepEqual([...result.calls].sort(),full.filter(name=>halves[index].includes(name)).sort());

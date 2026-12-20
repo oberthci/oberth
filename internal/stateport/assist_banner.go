@@ -1,10 +1,12 @@
 package stateport
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"unicode"
 
+	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/model"
 )
 
@@ -25,7 +27,7 @@ func assistLine(value string, limit int) string {
 }
 
 // AssistBanner renders recorded metadata using audit IDs for command references.
-func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
+func AssistBanner(c model.AssistCycle, audits []HoldAudit, stagedCommit string) string {
 	audits = cycleAudits(c, audits)
 	omitted := len(audits) > MaxAssistLogAudits
 	note, failed := "", "unknown (exit code not recorded)"
@@ -47,7 +49,11 @@ func AssistBanner(c model.AssistCycle, audits []HoldAudit) string {
 	if omitted || count > 16 {
 		b.WriteString("- exec: additional audit entries omitted\n")
 	}
-	fmt.Fprintf(&b, "- changed: %d files; patch sha256 %s\n", len(c.Patch.Files), c.Patch.Digest)
+	if commit := cmp.Or(c.FixSHA, stagedCommit); gitoid.Valid(commit) {
+		fmt.Fprintf(&b, "- resume commit: %s\n", commit)
+	} else if c.Patch.Digest != "" {
+		fmt.Fprintf(&b, "- changed: %d files; patch sha256 %s\n", len(c.Patch.Files), c.Patch.Digest)
+	}
 	if note != "" {
 		fmt.Fprintf(&b, "operator note: %s\n", AssistNote(note))
 	}

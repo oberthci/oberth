@@ -10,6 +10,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+var errChannelBusy = errors.New("channel lock is held")
+
 type channelCursor struct {
 	EventID    int64  `json:"event_id"`
 	Sequence   uint64 `json:"sequence"`
@@ -46,7 +48,7 @@ func openChannelDisk(config BridgeConfig) (*channelDisk, error) {
 	disk := &channelDisk{path: filepath.Join(dir, "channel.json"), lock: lock}
 	if !lockChannelCursor(lock) {
 		disk.close()
-		return nil, failure("channel_busy", nil)
+		return nil, failure("channel_busy", errChannelBusy)
 	}
 
 	data, err := ReadPrivate(disk.path)
@@ -99,6 +101,10 @@ func (b *bridge) stopChannel(err error) {
 	notice := channelNotice{
 		Content: "Channel stopped. Restart it, then use channel_catch_up with the last received event_id.",
 		Meta:    map[string]string{"kind": "channel_stopped"},
+	}
+	if errors.Is(err, errChannelBusy) {
+		problem := failure("channel_busy", nil)
+		notice.Content = problem.Reason() + " " + problem.Remedy()
 	}
 	data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": notice})
 	_ = b.emit(b.backgroundCtx, data)

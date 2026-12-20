@@ -16,6 +16,8 @@ import {behavior} from './behavior.mjs';
 import {parallel} from './parallel.mjs';
 import {captures} from './captures.mjs';
 import {runMessages} from './run-messages.mjs';
+import {runViews} from './held-run-protection.mjs';
+import {pagesDesign} from './run-detail-protection.mjs';
 import {runReasons} from './run-reasons.mjs';
 import {runHeader} from './run-header.mjs';
 import {runReview} from './run-review.mjs';
@@ -158,6 +160,7 @@ try {
   'milestone-segments',
   'narrow-viewport',
   'notice-hold',
+  'pages',
   'panel-state',
   'parallel',
   'progress',
@@ -168,6 +171,7 @@ try {
   'run-messages',
   'run-reasons',
   'run-review',
+  'run-views',
   'stable-header',
   'starting-run',
   'ui-nits',
@@ -182,17 +186,20 @@ try {
  if(!only||only==='rule-checks')result.ruleChecks=await checked('ruleChecks',client=>ruleChecks(client));
  if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',client=>vendorGlyphs(client));
  if(!only||only==='run-review')result.runReview=await checked('runReview',client=>runReview(client));
+ if(!only||only==='pages')result.pagesDesign=await checked('pagesDesign',client=>pagesDesign(client));
  if(!only||only==='run-reasons')result.runReasons=await checked('runReasons',client=>runReasons(client));
  if(only==='parallel')result.parallel=await checked('parallel',client=>parallel(client));
  if(!only||only==='run-design-a')result.runDesignA=await checked('runDesignA',client=>runDesignA(client));
  if(!only||only==='narrow-viewport')result.narrowViewport=await checked('narrowViewport',client=>narrowViewport(client));
  if(!only||only==='notice-hold')result.noticeHold=await checked('noticeHold',()=>noticeHold());
+ if(!only||only==='issue-holder')result.issueHolder=await checked('issueHolder',client=>issueHolder(client));
  if(!only||only==='issue-tabs')result.issueTabs=await checked('issueTabs',client=>issueTabs(client));
  if(!only||only==='relative-times')result.relativeTimes=await checked("relativeTimes", client=>relativeTimes(client));
  if(!only||only==='issue-followup')result.issueFollowup=await checked("issueFollowup", client=>issueFollowup(client));
  if(!only||only==='milestone-segments')result.milestoneSegments=await checked("milestoneSegments", client=>milestoneSegments(client));
  if(!only||only==='ui-nits')result.uiNits=await checked("uiNits", client=>uiNits(client));
  if(!only||only==='run-messages')result.runMessages=await checked("runMessages", client=>runMessages(client));
+ if(!only||only==='run-views')result.runViews=await checked('runViews',client=>runViews(client));
  if(!only||only==='issues-followup')result.issuesFollowup=await checked("issuesFollowup", client=>issuesFollowup(client));
  if(!only||only==='hold-stats'||only==='ui-nits')result.holdStats=await checked("holdStats", client=>holdStats(client));
  if(!only||only==='hold-release')result.holdRelease=await checked('holdRelease',()=>holdRelease());
@@ -218,7 +225,6 @@ try {
  if(!only||only==='liveness')result.liveness=await checked("liveness", client=>liveness(client));
  if(only==='run-header')result.runHeader=await checked("runHeader", client=>runHeader(client));
  if(only==='captures')result.captures=await checked("captures", client=>captures(client));
- if(only==='issue-holder')result.issueHolder=await checked("issueHolder", client=>issueHolder(client));
  if(!only)result.behavior=await checked("behavior", client=>behavior(client));
  if(!only){step('selected workflow views');result.selectedWorkflow=await checked("selectedWorkflow", client=>selectedWorkflow(client));}
  if(!process.argv.includes('--behavior-only')&&!only){step('effective settings');result.settings=await checked("statusSettings", client=>statusSettings(client));step('compact run header');result.runHeader=await checked("runHeader", client=>runHeader(client));step('parallel plan groups');result.parallel=await checked("parallel", client=>parallel(client));step('browser captures and assertions');result.captures=await checked("captures", client=>captures(client));}

@@ -38,6 +38,17 @@ type RunStep struct {
 	Logs                    []LogSelector     `json:"logs,omitzero"`
 }
 
+// FailedStepStarts preserves missing times so retry advice can require every failure's start.
+func FailedStepStarts(steps []RunStep) []*time.Time {
+	var starts []*time.Time
+	for _, step := range steps {
+		if step.Status == StepFailed {
+			starts = append(starts, step.StartedAt)
+		}
+	}
+	return starts
+}
+
 // Started reports a step that ran or failed in any attempt: a step that is
 // only pending or queued, waiting for a lock, a node or its containers, has
 // not, nor has a step that was skipped or never reached.

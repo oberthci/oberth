@@ -30,6 +30,30 @@ func TestSavedNativeProjectionSurvivesReopen(t *testing.T) {
 	}
 }
 
+func TestFailedStepStartsReadsSavedProjection(t *testing.T) {
+	for _, status := range []stepmodel.StepStatus{stepmodel.StepPassed, stepmodel.StepFailed} {
+		t.Run(string(status), func(t *testing.T) {
+			s, r := assistFixture(t)
+			starts, err := s.FailedStepStarts(t.Context(), r.ID)
+			requireOK(t, err)
+			if len(starts) != 0 {
+				t.Fatal("an unobserved run gained failed step timings", starts)
+			}
+			start := time.Date(2026, 11, 27, 0, 0, 0, 123, time.UTC)
+			steps := []stepmodel.RunStep{
+				{Path: "build", Status: status, StartedAt: &start},
+				{Path: "test", Status: stepmodel.StepFailed},
+			}
+			requireOK(t, s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: steps}))
+			starts, err = s.FailedStepStarts(t.Context(), r.ID)
+			requireOK(t, err)
+			if want := stepmodel.FailedStepStarts(steps); !reflect.DeepEqual(starts, want) {
+				t.Fatalf("failed starts: %v, want %v", starts, want)
+			}
+		})
+	}
+}
+
 func TestSavedSchedulingDeadlineSurvivesReopen(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)

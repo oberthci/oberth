@@ -38,8 +38,8 @@ func (m Maintenance) rollback(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	if r.Options.Schema != r.TargetSchema {
-		return m.schemaRecovery("rollback-schema", nil, r)
+	if refusal := m.rollbackSchemaRefusal(r); refusal != nil {
+		return refusal
 	}
 	rollbackStep(ctx, "verify cluster", "cluster "+r.Context, false)
 	uid, err := m.Engine.Cluster.UID(ctx)
@@ -279,6 +279,13 @@ func rollbackReleaseProblem(err error, version string) error {
 	return &public
 }
 
+func (m Maintenance) rollbackSchemaRefusal(r Record) *Problem {
+	if r.Options.Schema == r.TargetSchema {
+		return nil
+	}
+	return m.schemaRecovery("rollback-schema", nil, r)
+}
+
 // RollbackReview shows the saved transition without contacting or changing the installation.
 func (m Maintenance) RollbackReview() ([]string, error) {
 	r, err := m.readRecord()
@@ -296,8 +303,8 @@ func (m Maintenance) RollbackReview() ([]string, error) {
 		"Backup: " + r.BackupPath,
 		r.backupScopeReview(),
 	}
-	if recovery := schemaRecoveryReview(r); len(recovery) > 0 {
-		return append(lines, recovery...), nil
+	if refusal := m.rollbackSchemaRefusal(r); refusal != nil {
+		return append(lines, schemaRecoveryReview(r)...), refusal
 	}
 	if r.State != "done" {
 		lines = append(lines, strings.Split(maintenanceNotice, "\n")...)

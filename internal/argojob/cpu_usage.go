@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -47,12 +48,29 @@ func readCPUStat(path string) (uint64, bool) {
 }
 
 func (r *holdRuntime) finishCPUUsage(start uint64, known, canceled bool, uid string) {
-	end, finished := readCPUStat(r.cpuStatPath)
-	if !known || !finished || end < start || r.commandDuration <= 0 || canceled {
-		return
+	r.cpu = commandCPUUsage(r.cpuStatPath, start, known && !canceled, r.commandDuration)
+	if r.cpu != nil {
+		saveTerminalResult(r.root, holdTerminalResult{PodUID: uid, CPU: r.cpu})
 	}
-	r.cpu = &stepmodel.CPUUsage{CPUSeconds: float64(end-start) / 1e6, WallSeconds: r.commandDuration.Seconds()}
-	saveTerminalResult(r.root, holdTerminalResult{PodUID: uid, CPU: r.cpu})
+}
+
+func commandCPUUsage(path string, start uint64, known bool, duration time.Duration) *stepmodel.CPUUsage {
+	if !known || duration <= 0 {
+		return nil
+	}
+	end, finished := readCPUStat(path)
+	if !finished || end < start {
+		return nil
+	}
+	return &stepmodel.CPUUsage{CPUSeconds: float64(end-start) / 1e6, WallSeconds: duration.Seconds()}
+}
+
+// An unavailable sample makes the container's command total unavailable.
+func addCommandCPU(total, next *stepmodel.CPUUsage) *stepmodel.CPUUsage {
+	if total == nil || next == nil {
+		return nil
+	}
+	return &stepmodel.CPUUsage{CPUSeconds: total.CPUSeconds + next.CPUSeconds, WallSeconds: total.WallSeconds + next.WallSeconds}
 }
 
 // Only the declared wrapper output may supply a sample.

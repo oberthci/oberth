@@ -71,6 +71,18 @@ func TestAssistBannerUsesRecordedAudit(t *testing.T) {
 	}
 }
 
+func TestAssistBannerNamesResumeCommit(t *testing.T) {
+	s, r := assistFixture(t)
+	q := cycleIntent(r, "build", 1)
+	cycleWriteForTest(t, s, "operator", q)
+	// The source has been staged and the banner is saved before dispatch.
+	q.Cycle.FixSHA = strings.Repeat("b", 40)
+	_, banner, err := s.AssistBanner(t.Context(), q)
+	if err != nil || !strings.Contains(banner, "- resume commit: "+q.Cycle.FixSHA+"\n") || strings.Contains(banner, "patch sha256") {
+		t.Fatalf("commit resume banner: %s (%v)", banner, err)
+	}
+}
+
 func TestAssistBannerBoundsExecs(t *testing.T) {
 	s, r := assistFixture(t)
 	q := cycleIntent(r, "build", 1)

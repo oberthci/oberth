@@ -5,6 +5,14 @@ export function designWebFixture(data) {
  const fetchNative = window.fetch;
  const reply = value => new Response(JSON.stringify(value), {headers:{'Content-Type':'application/json'}});
  const page = (rows, q, key, size) => {
+  if (data.strictRepos && key === 'issues') {
+   const before = Number(q.get('before')), after = Number(q.get('after'));
+   const matching = rows.filter(row => before ? row.id < before : !after || row.id > after);
+   const visible = after ? matching.slice(-size) : matching.slice(0,size);
+   const offset = rows.filter(row => row.id > (visible[0]?.id ?? (before ? before - 1 : after))).length;
+   return {[key]:visible, offset, total:rows.length, before:offset+visible.length<rows.length ? visible.at(-1)?.id : undefined,
+    after:offset ? visible[0]?.id : undefined};
+  }
   const position = direction => rows.findIndex(row => String(row.id) === q.get(direction));
   const offset = q.has('before') ? position('before') + 1 : q.has('after') ? Math.max(0,position('after') - size) : 0;
   const visible = rows.slice(offset,offset+size), older = offset+size < rows.length;
@@ -40,6 +48,13 @@ export function designWebFixture(data) {
   const kind = pathname.slice(5);
   if (!Object.hasOwn(data.lists, kind)) return fetchNative(path, options);
   window.designReads.push([kind, [...q]]);
+  if (data.strictRepos && ['issues','runs'].includes(kind)) {
+   for (const selector of [...q.getAll('repos'), ...q.getAll('repo')]) {
+    const matches = data.catalog.repositories.filter(({repo}) => repo === selector || repo.split('/').at(-1) === selector);
+    if (matches.length !== 1) return Promise.resolve(new Response(JSON.stringify({reason:matches.length ? 'Repository name is ambiguous.' : 'state record was not found'}),
+     {status:matches.length ? 400 : 404}));
+   }
+  }
   const sample = data.lists[kind], view = q.get('view'), words = (q.get('query') || '').toLowerCase();
   const size = Number(q.get('limit')) || 50;
   if (kind === 'repos') return Promise.resolve(reply({repositories:sample.repositories.filter(repo => !repo.archived || q.get('archived') === 'include')}));
@@ -66,7 +81,8 @@ export function designWebFixture(data) {
   const out = page(rows,q,'issues',size);
   const counts = {closed:sample.closedTotal??sample.issues.filter(row=>row.view==='closed').length,
    high:rows.filter(row=>row.priority==='high').length,medium:rows.filter(row=>row.priority==='medium').length,low:rows.filter(row=>row.priority==='low').length};
-  const milestones = sample.milestones.filter(item => item.state === (q.get('milestone_state') || 'open'));
+  const milestones = sample.milestones.filter(item => item.state === (q.get('milestone_state') || 'open') &&
+   (!data.strictRepos || !q.has('repo') || !item.repo || item.repo === q.get('repo')));
   const panelArgs = new URLSearchParams();
   for (const key of ['before','after']) if (q.has('milestone_'+key)) panelArgs.set(key,q.get('milestone_'+key));
   const workspace = q.has('workspace') ? page(milestones,panelArgs,'milestones',Number(q.get('milestone_limit'))) : undefined;
@@ -180,11 +196,65 @@ async function loadingAndRetry(client) {
  await read('window.rejectClosed(); screen.reading');
  assert.equal(await read('document.querySelector(".list-feedback p").textContent'),'Closed list was refused.');
  assert.equal(await read('document.querySelector(".list-card .scroll").hidden'),true);
+ assert.equal(await read('document.querySelector(".issues-rail").hidden'),true,'Closed failure must clear the previous tab’s milestone rail');
  await read('document.querySelector(".list-feedback button").click(); screen.reading');
  assert.equal(await read('document.querySelector(".list-card .scroll").hidden'),false);
  assert.equal(await read('document.querySelector(".issues-table .ttl").textContent'),'Closed sample 0');
 }
+async function closedRepositoryAndPriority(client) {
+ const read = expression => client.evaluate(expression);
+ const load = async (path, selector = '.list-table .thead') => {
+  await client.loaded(path, selector);
+  await read('screen.reading');
+ };
+ await load('/issues?q=is%3Aclosed+pri%3Anone');
+ assert.equal(await read('document.querySelectorAll(".issues-table a.row").length'),0);
+ assert.ok(await read('[...document.querySelectorAll(".issues-rail .msr > :last-child")].every(cell => cell.textContent === "0")'),
+  'Closed with no priorities must zero its milestone counts');
+
+ await load('/issues?q=is%3Aopen+repo%3Aapi', '.issues-table a.row');
+ assert.ok(await read('document.querySelectorAll(".issues-table a.row").length') > 1, 'short repository matches Open across upstreams');
+ await load('/issues?q=is%3Aclosed+repo%3AAPI');
+ assert.deepEqual(await read('[...document.querySelectorAll(".issues-table a.row")].slice(0,2).map(row => row.dataset.key)'), ['901','900'],
+  'short Closed repository must include both upstreams in page order');
+ assert.equal(await read(`document.querySelector('.issues-rail [data-key="28"] .b')?.textContent`),'4','Closed rail sums a milestone shared by both upstreams');
+ await read('document.querySelector(".issues-rail [data-key=milestone_before]").click(); screen.reading');
+ assert.equal(await read(`document.querySelector('.issues-rail [data-key="72"] .b')?.textContent`),'3','Closed rail pages to a milestone exclusive to the second upstream');
+ await read('document.querySelector(".issues-rail [data-key=milestone_after]").click(); screen.reading');
+ await read('document.querySelector(".issues-table [data-key=before]").click(); screen.reading');
+ assert.equal(await read('document.querySelector(".issues-table .foot .num").textContent'), '51–52 of 52');
+ await read('document.querySelector(".issues-table [data-key=after]").click(); screen.reading');
+ assert.equal(await read('document.querySelector(".issues-table .foot .num").textContent'), '1–50 of 52');
+
+ for (const [path, noun, view] of [['issues','issues','closed'], ['runs','runs','all']]) {
+  await load('/' + path + '?q=is%3A' + view, '.list-table .row');
+  for (const repo of ['', 'origin/team/', 'DoesNotExist']) {
+   await read(`{ const input = document.querySelector('#q'); input.value = ${JSON.stringify('is:' + view + ' repo:' + repo)};
+    input.dispatchEvent(new Event('input')); }`);
+   await deadline('unknown repository displays an empty list', () => read(`new Promise(resolve => {
+    const done = () => !screen.filterPending && !screen.reading ? resolve() : requestAnimationFrame(done); done();
+   })`));
+   assert.deepEqual(await read(`({
+    empty: document.querySelector('.list-table .empty')?.textContent,
+    rows: document.querySelectorAll('.list-table .row').length,
+    error: !document.querySelector('.list-feedback').hidden || !!document.querySelector('#notice button')
+   })`), {empty: 'No ' + noun + ' match repo:' + repo + '.', rows: 0, error: false},
+   'unknown repository must be an ordinary empty list');
+  }
+ }
+}
+
 export async function designWeb(client) {
+ const filters = designWebData();
+ const mirror = {repo:'mirror/team/api'};
+ filters.catalog.repositories.push(mirror);
+ const closed = filters.lists.issues.issues.find(row => row.view === 'closed');
+ filters.lists.issues.issues.unshift({...closed, id:901, ...mirror}, {...closed, view:'working', id:902, ...mirror});
+ filters.lists.issues.milestones.unshift({id:72,title:'Mirror-only milestone',state:'open',counts:{closed:3,open:12},...mirror});
+ filters.strictRepos = true;
+ const focused = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:'('+designWebFixture+')('+JSON.stringify(filters)+')'});
+ try { await closedRepositoryAndPriority(client); }
+ finally { await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier:focused.identifier}); }
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:'('+designWebFixture+')('+JSON.stringify(designWebData())+')'});
  const read = expression => client.evaluate(expression);
  const settled = () => read('screen.reading');
