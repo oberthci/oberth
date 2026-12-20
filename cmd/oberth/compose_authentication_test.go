@@ -29,7 +29,8 @@ import (
 
 func (f *composedFixture) certificateAccess(t *testing.T, certificate tls.Certificate, allowed bool) {
 	t.Helper()
-	c, err := client.New(client.Config{Options: client.Options{URL: f.config.Public.URL}, Now: f.deps.clock.Now, Transport: f.client(f.config.Listen.HTTPS, certificate).Transport})
+	c, err := client.New(client.Config{Options: client.Options{URL: f.config.Public.URL}, Now: f.deps.clock.Now, Transport: f.client(f.config.Listen.HTTPS, certificate).Transport,
+		CommandLease: client.NewCommandLease(func(string) string { return "" })})
 	if err != nil {
 		t.Fatal(err)
 	}

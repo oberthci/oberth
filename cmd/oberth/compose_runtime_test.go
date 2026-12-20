@@ -279,7 +279,8 @@ func (f *composedFixture) profileClient(t *testing.T, dir string) *client.Client
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := client.New(client.Config{Options: client.Options{URL: f.config.Public.URL}, Now: f.deps.clock.Now, Transport: f.client(f.config.Listen.HTTPS, cert).Transport})
+	c, err := client.New(client.Config{Options: client.Options{URL: f.config.Public.URL}, Now: f.deps.clock.Now, Transport: f.client(f.config.Listen.HTTPS, cert).Transport,
+		CommandLease: client.NewCommandLease(func(string) string { return "" })})
 	if err != nil {
 		t.Fatal(err)
 	}
