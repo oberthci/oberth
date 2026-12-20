@@ -48,29 +48,27 @@ oberth run hold list <run>
 oberth run resume <run> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
 oberth run wait <run>
 ```
-Usable holds print resume. `Next hold:` skips known generations with notices in text mode.
-Held logs end without `--follow`. Notice: 300s (assist.notice_ttl_seconds). Claim, exec, patch,
-resume or pusher log grants 1800s TTL. Exec stdin: 65536 bytes/60s max. Older helpers refuse before
-recording inspection. Exec needn't wait for siblings. Read-only source: write a sibling file and mv.
+Usable holds print resume. `Next hold:` skips known generations with notices in text mode. Held logs
+end without `--follow`. Notice: 300s (assist.notice_ttl_seconds). Claim, exec, patch, resume or
+pusher log grants 1800s TTL. Exec stdin: 65536 bytes/60s max. Old helpers refuse before recording
+inspection. Exec skips sibling waits. For read-only source, write a sibling file and mv.
 `oberth run hold release <run> --step <step> --category outside-container`. Holds use Pod/run
-capacity for TTL. H=min(notice+assist, 4h). Pod budget N+H, command N. Init/source delivery may last
-N+H but cannot start the user command late. Timeout holds: patch-only (no exec); explicit resume
-resets N. Workflow deadlines/cancellation win. Fix live in the held step; resume to learn whether
-the fix works; then commit the fix and push unassisted. At the last hold before final resume, save
-the complete combined patch with run_patch. Check sha256 against the final run_get patch_digest;
-apply and verify at base_commit C. Show the complete patch to the person for review before
-committing. Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no
-interventions stays ordinary evidence. An assisted run is never promotion evidence. assist_count
-counts attempted interventions, including no-exec resume and unknown dispatch; refusals without
-rerun dispatch count zero. Binary files use the same path and size checks. Never print secrets,
-credential files or the environment during assistance. Passed before patch is stale. Changed
-artifact inputs refuse resume.
-[Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Cancel:
-`oberth run cancel <run>`; purge: `oberth run purge --id <run> --what logs --reason <reason>`. Saved
-patches use at most 2,200 MiB, with the old file during atomic replacement; saves keep 8 MiB and an
-inode free for state writes. Pressure removes only oldest ended patches with no unfinished
-operation. Before rollback to v0.30.51, export needed patches and copy the state volume: its startup
-drops patch files above 16 MiB and it refuses new repairs above 64 MiB stored.
+capacity for TTL. H=min(notice+assist, 4h). Pod budget N+H, command N. Init/source may take N+H
+but can't start user command late. Timeout holds: patch-only (no exec); explicit resume resets N.
+Workflow deadlines/cancellation win. Fix live in the held step; resume to learn whether the fix
+works; then commit the fix and push unassisted. At the last hold before final resume, save the
+complete combined patch with run_patch. Check sha256 against the final run_get patch_digest; apply
+and verify at base_commit C. Show the complete patch to the person for review before committing.
+Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no interventions
+stays ordinary evidence. An assisted run is never promotion evidence. assist_count counts attempted
+interventions, including no-exec resume and unknown dispatch; refusals without rerun dispatch count
+zero. Binary files use the same path and size checks. Never print secrets, credential files or the
+environment during assistance. Passed before patch is stale. Changed artifact inputs refuse resume.
+[Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`.
+Purge: `oberth run purge --id <run> --what logs --reason <reason>`. Saved patches cap at 2,200 MiB
+incl. old file during atomic replacement. Saves reserve 8 MiB/an inode for state writes. Pressure
+evicts only oldest ended patches without unfinished operations. Before v0.30.51 rollback, export
+needed patches and copy state volume. Startup drops patches >16 MiB, refuses repairs >64 MiB stored.
 ## Browser access
 Light Dracula by day is the default. The Theme button saves a light or dark choice.
 Keep `public.url` directly reachable with end-to-end mTLS for CLI, MCP and uplinks. Browser proxies:
@@ -95,18 +93,16 @@ Revocation cannot retract copied data. Issue bodies are plain text. An administr
 issue with `oberth issue close <id> --reason '<why>'`. Views use claims, live runs and delivery.
 Only review and waiting are authored; waiting requires a reason. Clear work_status to end a handoff.
 ## Issue work leases
-`OBERTH_AGENT` sets the CLI/bridge label ([lanes](dev/LANES.md)). A call's `agent` wins.
-Push uses `-o oberth.agent=lane`. Labels default to the owner and grant no access.
-Agents online counts [live stdio bookings](agents.md#run-many-agents), even without claims.
-Push `fix/<n>[-<n>...]-slug` claims open issues you may edit. Merged or deleted branches can relink
-without takeover. With upstream access, a manual issue there gets the pushed repo if none was set.
-Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
-8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat.
-Review/waiting/close, release, deletion or a proven `fix/` merge by leading ID ends the claim (slug optional).
-New work after an end gets a new claim.
-Issue bridge generations survive restart and idle out in 1h. EOF/INT/TERM/HUP asks to close.
-Leases limit status/close/delete to holders. Admins need reasons. Appends label authors.
-See [issue notes](dev/LANES.md#notes).
+CLI/bridge label: `OBERTH_AGENT` ([lanes](dev/LANES.md)); call `agent` wins. Push uses
+`-o oberth.agent=lane`. Labels default to owner, grant no access. Agents online counts [live stdio
+bookings](agents.md#run-many-agents) even without claims. Push `fix/<n>[-<n>...]-slug` claims open
+issues you may edit. Merged/deleted branches can relink without takeover. With upstream access,
+manual issues there get the pushed repo if unset. Holder writes/fix pushes renew 1h. Queued/running/
+held/lock-waiting runs keep claims live. 8 scoped `--repos`/`--branches` mappings (`repo:branch`
+elsewhere). Reads never renew; no heartbeat. Review/waiting/close, release, deletion or proven
+`fix/` merge by leading ID (slug optional) ends the claim. New work gets a new claim. Issue bridge
+generations survive restart, idle out in 1h. EOF/INT/TERM/HUP asks to close. Only holders can change
+status, close or delete. Admins need reasons. Appends label authors. [Notes](dev/LANES.md#notes).
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
 Receipts name claim/refusal; issue answers warn at ≤15m or ended. `issue.leased`/`issue.released`:
 leases; `issue.updated`: edits. Ended claims are Idle; untouched work stays Backlog.
@@ -181,14 +177,13 @@ more pages before waiting, skip handled IDs, and resume after the saved cursor o
 gap, reread current run/repository state and resume from the returned cursor. `run.updated` asks
 observers to reread progress; it authorizes no action. Incomplete history is no permanent snapshot.
 ## Retention and publication
-Sealed patches last 24h after finish, even without resume dispatch, across collection/loss/restart.
-Until wall-clock expiry, local Git retains full source history, including deleted files/secrets.
-No Git byte cap. Reads enforce current authority/secrets and stop at expiry. Cleanup: hourly Git GC,
-10-min patch sweep; failures/clock reversal/other refs delay deletion. Backups omit patches/cache.
-Events: 30 days; progress: 24h or newest 10,000, whichever removes first. Terminal/hold/publication
-retention stays; timeouts/retention cancel no work. Logs: 64 MiB/run. Purged/cut/running/empty
-output differ: read reason/detail. Stream end does not prove completion. `oberth log <run>` follows
-output/reports observed result; refusals keep remedies. Recheck after reconnects/removal.
-`oberth publication list --repo <repo>` shows deliveries. Pending/failed rows form the outbox apart
-from push recovery. `oberth publication retry` retries; `oberth publication abandon` abandons;
-help names ID/reason. Publication follows delivery of the admitted tag, tested commit and receipt.
+Sealed patches last 24h after finish across collection/loss/restart, even without resume dispatch.
+Local Git keeps full source history incl. deleted files/secrets to wall-clock expiry, no byte cap.
+Reads enforce current authority/secrets until expiry. Hourly Git GC, 10-min patch sweep. Failures,
+clock reversal or other refs delay deletion. Backups omit patches/cache. Events: 30 days. Progress:
+24h or newest 10,000, whichever removes first. Terminal/hold/publication retention stays. Timeouts/
+retention cancel no work. Logs: 64 MiB/run. Purged/cut/running/empty: read reason/detail. Stream end
+doesn't prove completion. `oberth log <run>` follows output/reports observed result; refusals keep
+remedies. Recheck after reconnects/removal. Pending/failed outbox is apart from push recovery.
+Delivery: `oberth publication list --repo <repo>`. `oberth publication retry` / `oberth publication
+abandon` (help: ID/reason). Publication follows delivery of admitted tag, tested commit and receipt.

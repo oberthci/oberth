@@ -5,33 +5,34 @@ conservative. Later checkouts get edits. Facts survive restarts; RF stays unprov
 
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
 Execs share a generation cycle. Competing resume adds zero. A refusal after acceptance counts
-zero when no rerun was dispatched: refused after accept, no dispatch. Read dispatch receipts. Show steps, actors, ends, causes. Assist opt-in with all steps passing and no
-interventions stays ordinary evidence. Never rely on zero assist_count alone. Recovered steps
+zero when no rerun was dispatched: refused after accept, no dispatch. Read dispatch receipts.
+Show steps, actors, ends, causes. Assist opt-in with all steps passing and no interventions stays
+ordinary evidence. Never rely on zero assist_count alone. Recovered steps
 leave failed totals. run_get assistance_exclusion freezes cause and step; promotion refusals name
 both. Upgrades freeze causes. Missing facts show hold state unknown and (unknown) step. Native
-receipts decide ends: `released`, `expired`, `cancelled`, `resumed, passed` or `resumed, failed`. `resumed`
-awaits the result. Opened counts claim, look, exec or resume. Only recorded expiry proves hold
+receipts decide ends: `released`, `expired`, `cancelled`, `resumed, passed` or `resumed, failed`.
+`resumed` awaits result. Opened counts claim, look, exec or resume. Only recorded expiry proves hold
 expired. Receipt errors add a hold-report warning in run_get detail; evidence settling and patch
 cleanup continue.
 
-Resume with pending/running siblings once receipts settle. Sibling activity pauses idle TTL up to four
-hours from first failure. Native deadlines keep counting and allow arming. Resume needs
+Resume with pending/running siblings once receipts settle. Sibling activity pauses idle TTL up to
+four hours from first failure. Native deadlines keep counting and allow arming. Resume needs
 one second plus command duration before the earliest deadline or refuses with "native deadline too
 soon". Accepted reruns keep native deadlines; later failures end assist. assist.notice_ttl_seconds
-(300s, max TTL). Claim/exec/run_patch/resume/the pusher's log read grants
-assist.default_ttl_seconds (default 1800s) to default offers; -o oberth.assist=1 uses
-assist.ttl_seconds (default 1800 seconds). No renewal. run_hold_list: remaining_seconds is time
-left. open_by: unopened end; seconds_after_open: open budget. Read clock reason.
+(300s, max TTL). Claim/exec/run_patch/resume/pusher log read grants
+assist.default_ttl_seconds (shipped as 1800 seconds) to default offers; -o oberth.assist=1 uses
+assist.ttl_seconds (default 1800 seconds). No renewal. run_hold_list: remaining_seconds is remaining
+time. open_by: unopened end; seconds_after_open: open budget. Read clock reason.
 "hold processes remain" means a complete nonempty scan; retry after exit or abandon.
 "hold scan unavailable; retry resume" means an incomplete scan; retry, check procfs if persistent.
 Arming rejects consumed outputs.result, unresolved output paths and unsupported globals. Literal
-outputs.result text is allowed. Private input digests reject edited copies. Shared writers and secret readers arm patch-only:
-no exec or filesystem export. For "shared storage", mount it read-only (readOnly: true) or use a
-per-run claim. Other guards allow exec. Patch-only: diff in patch; omit to rerun. Secret steps,
-held ones too, need push right on the run's ref. Max 1 MiB JSON-RPC request with
-escaping/metadata. Only submitted edits enter run_patch. Holds use run capacity; helpers need
-64 MiB (measured 47–52 MiB), plus exec memory. Pod/sidecars/mounts/run claims stay allocated;
-CPU/memory/storage charges continue. No extra claim/cache copy.
+outputs.result text is allowed. Private input digests reject edited copies. Shared writers and
+secret readers arm patch-only: no exec or filesystem export. For "shared storage", mount it
+read-only (readOnly: true) or use a per-run claim. Other guards allow exec. Patch-only: diff in
+patch; omit to rerun. Secret steps, held ones too, need push right on the run's ref. Max 1 MiB
+JSON-RPC request with escaping/metadata. Only submitted edits enter run_patch. Holds use run
+capacity; helpers need 64 MiB (measured 47–52 MiB), plus exec memory. Pod/sidecars/mounts/run
+claims stay allocated; CPU/memory/storage charges continue. No extra claim/cache copy.
 Overlay: 256 files; 5 MiB/file, 7 MiB total; diff 4 MiB; helper 14 MiB.
 Outputs upload on main exit. Patches cover /work/src except declared outputs; source input copies
 can be captured. Optional/overlapping/remountable/secret/unknown inputs refuse.
