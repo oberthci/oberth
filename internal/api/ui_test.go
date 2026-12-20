@@ -205,9 +205,9 @@ func TestUITruncationKeepsDisclosure(t *testing.T) {
 func TestUILiveObservationUsesEvents(t *testing.T) {
 	_, js, _ := uiSources(t)
 	// The display clock, bounded probe and loading delay do not poll run data.
-	if strings.Count(js, "setInterval(") != 3 || strings.Count(js, "setTimeout(") != 4 ||
+	if strings.Count(js, "setInterval(") != 2 || strings.Count(js, "setTimeout(") != 5 ||
 		!strings.Contains(js, "setInterval(readStatus, 2000)") || !strings.Contains(js, "setInterval(() => tickHold(Date.now()), 1000)") || !strings.Contains(js, "setTimeout(finish, milliseconds)") ||
-		!strings.Contains(js, "setTimeout(show, 300)") {
+		!strings.Contains(js, "setTimeout(show, 300)") || !strings.Contains(js, "setTimeout(refreshTimes,") {
 		t.Fatal("unexpected polling timer")
 	}
 	if strings.Contains(js, "http-equiv") || !strings.Contains(js, `call("events_wait"`) {

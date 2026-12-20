@@ -1,6 +1,8 @@
 import {inLane,runSelectedControls,runsDirectly} from './removal-controls.mjs';
 
 export const controls = inLane('relative-times', [
+ {name:'fixed-page-tick',file:'app.js',from:'const wake = Math.min(limit, ...Array.from(expiries?.values() || [], ({at}) => at));',to:'const wake = limit;',
+  failure:'one claim expiry read preserves the current controls {"path":"/issues?q=is:open"'},
  {name:'claim-deadline',file:'lists.js',from:'setPageExpiry(view, "list", Math.min(...claims.filter(Number.isFinite)));',to:'',
   failure:'one claim expiry read preserves the current controls'},
  {name:'hidden-deadline',file:'app.js',from:'else { const view = screen; await refresh(view); if (view.filter) live(view); }',to:'else { const view = screen; if (view.filter) live(view); }',

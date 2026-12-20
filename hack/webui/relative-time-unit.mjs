@@ -16,15 +16,15 @@ const h = (tag, attrs = {}, ...children) => ({tag, attrs, children: children.fla
  get textContent() {return this.children.map(node => typeof node === 'object' ? node.textContent : node).join('');},
  set textContent(value) {this.children = [value];},
  get dateTime() {return this.attrs.datetime;}, set title(value) {this.attrs.title = value;}});
-const box = {Date: ViewerDate, h, performance, screen: undefined, refreshExpired: () => {}, document: {querySelectorAll: selector => nodes.filter(node => selector === 'time[datetime]' ? node.tag === 'time' : selector === '[data-start]' ? node.dataset.start : selector === '.recent[data-at]' ? node.dataset.at : false)},
- setInterval: (fn, ms) => timers.push({fn, ms})};
+const box = {Date: ViewerDate, h, performance: {now: () => 0}, screen: undefined, refreshExpired: () => {}, document: {querySelectorAll: selector => nodes.filter(node => selector === 'time[datetime]' ? node.tag === 'time' : selector === '[data-start]' ? node.dataset.start : selector === '.recent[data-at]' ? node.dataset.at : false)},
+ setTimeout: (fn, ms) => {const timer = {fn, ms}; timers.push(timer); return timer;},
+ clearTimeout: timer => {const index = timers.indexOf(timer); if (index >= 0) timers.splice(index, 1);}};
 box.fitStepClocks=()=>{};box.statusGlossary={};box.statusInfo = () => null;box.tabGlossary = () => null;
 vm.createContext(box);
 vm.runInContext(source.slice(source.indexOf('function pager('),source.indexOf('function params(')),box);
 vm.runInContext(source.slice(source.indexOf('function time('), source.indexOf('function refName(')), box);
 // Load the actual display timer as well; its fake callback never waits on wall time.
-const timer = source.match(/^setInterval\([^\n]+/m);
-vm.runInContext(timer[0], box);
+vm.runInContext(source.match(/^armPageClock\(\);$/m)[0], box);
 test('relative age boundaries floor, clamp future skew, and switch to local dates at 30 days', () => {
  for (const [ms, expected] of [[-60000,'just now'],[0,'just now'],[999,'just now'],[1000,'just now'],[59000,'just now'],[59999,'just now'],
   [60000,'1m ago'],[59*60000,'59m ago'],[3599999,'59m ago'],[3600000,'1h 0m ago'],[7500000,'2h 5m ago'],[86399999,'23h 59m ago'],

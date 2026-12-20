@@ -10,7 +10,7 @@ function context() {
  vm.runInContext(pageRead,box);
  vm.runInContext(app.slice(app.indexOf('function updateReloadLinks('),app.indexOf('function waitRetry(')),box);
  vm.runInContext(app.slice(app.indexOf('function reached('),app.indexOf('// One Reconnecting notice')),box);
- box.fitTabs=()=>{};box.main={};return box;
+ box.fitTabs=()=>{};box.armPageClock=()=>{};box.main={};return box;
 }
 test('recovery re-reads the current empty or previously painted screen exactly once without an event',async()=>{
  for(const state of ['reconnecting','unreachable']) for(const succeeded of [false,true]) {

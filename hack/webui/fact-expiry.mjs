@@ -5,15 +5,42 @@ const fixture = `
  const day = query.has("midnight"), start = day ? +new Date(2026, 10, 16, 23, 59, 20) : Date.parse("2026-11-16T19:00:00Z");
  const claimEnd = start + 40_000;
  const skew = Number(query.get("skew")) * 3_600_000;
- let elapsed = 0, claimed = !query.has("unclaimed"), pending, cursor = 0, holdStep;
+ let elapsed = 0, claimed = !query.has("unclaimed"), pending, waiting, cursor = 0, holdStep;
  const eventOnly = query.has("unclaimed");
  Date.now = () => start + elapsed + skew;
  performance.now = () => elapsed;
+ const timers = new Map(), nativeTimeout = setTimeout, nativeClear = clearTimeout;
+ let timerID = 0;
+ window.setTimeout = (run, delay, ...args) => {
+  if (run.name !== "refreshTimes") return nativeTimeout(run, delay, ...args);
+  const id = --timerID;
+  timers.set(id, {at:elapsed + delay, run});
+  return id;
+ };
+ window.clearTimeout = id => id < 0 ? timers.delete(id) : nativeClear(id);
  const reads = [];
+ const eventReady = () => pending ? Promise.resolve() : new Promise(resolve => { waiting = resolve; });
  window.expiryFixture = {
-  reads, async tick(ms) { elapsed += ms; await refreshTimes(); },
+  reads, async tick(ms) {
+   const end = elapsed + ms;
+   while (timers.size) {
+    const [id, timer] = timers.entries().next().value;
+    if (timer.at > end) break;
+    elapsed = timer.at;
+    timers.delete(id);
+    await timer.run();
+    await screen.reading;
+   }
+   elapsed = end;
+  },
   becameVisible() { delete document.hidden; document.dispatchEvent(new Event("visibilitychange")); return screen.reading; },
-  emit(kind, issueID, deliver) { claimed ||= deliver; pending?.({id: ++cursor, kind, issue_id: issueID, repo:"origin/team/app", ref:"refs/heads/main"}); }
+  async emit(kind, issueID, deliver) {
+   await eventReady();
+   const respond = pending; pending = null;
+   claimed ||= deliver;
+   respond({id: ++cursor, kind, issue_id: issueID, repo:"origin/team/app", ref:"refs/heads/main"});
+   await eventReady();
+  }
  };
  const issue = () => {
   const end = new Date(claimEnd).toISOString(), active = !day && claimed && (eventOnly || start + elapsed < claimEnd);
@@ -29,6 +56,7 @@ const fixture = `
   const url = new URL(input, location.href);
   if (url.pathname === "/api/events/wait") return new Promise((resolve, reject) => {
    pending = event => resolve(Response.json({events:[event], next_after_id:cursor}));
+   waiting?.(); waiting = null;
    options.signal.addEventListener("abort", () => {pending = null; reject(options.signal.reason);}, {once:true});
   });
   const reply = value => { reads.push(url.pathname); return Promise.resolve(Response.json(value)); };
@@ -82,7 +110,7 @@ export async function factExpiry(client) {
      await fixture.tick(30_000);
      const early = fixture.reads.length - before, countdown = holder ? [old, holder.textContent] : null;
      if (${width} === 390) Object.defineProperty(document,"hidden",{configurable:true,value:true});
-     await fixture.tick(30_000);
+     await fixture.tick(${width} === 390 ? 30_000 : 10_500);
      const hidden = fixture.reads.length - before;
      if (${width} === 390) await fixture.becameVisible();
      const found = main.textContent.includes(${JSON.stringify(expected)});
@@ -112,8 +140,7 @@ export async function factExpiry(client) {
    await screen.reading;
    const fixture = expiryFixture, before = fixture.reads.length;
    for (const [kind,id,claim] of [["issue.leased",99,false],["issue.leased",77,true],["issue.updated",77,true]]) {
-    fixture.emit(kind,id,claim);
-    await new Promise(resolve => requestAnimationFrame(resolve));
+    await fixture.emit(kind,id,claim);
     await screen.reading;
    }
    return {reads:fixture.reads.length-before, claimed:main.textContent.includes("In progress")};

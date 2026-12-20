@@ -65,9 +65,9 @@ export async function pagesDesign(client) {
 export async function runDurationProtection(client) {
  step('running duration follows the clock');
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source: `{
-  const native = window.setInterval;
-  window.setInterval = (callback, delay, ...args) => {
-   if (delay === 30000) window.tickRunDuration = () => callback(...args);
+  const native = window.setTimeout;
+  window.setTimeout = (callback, delay, ...args) => {
+   if (callback.name === "refreshTimes") window.tickRunDuration = () => callback(...args);
    return native(callback, delay, ...args);
   };
  }`});
@@ -75,9 +75,9 @@ export async function runDurationProtection(client) {
   await client.loaded('/runs/33333333', '.run-duration [data-start]');
   const clock = await client.evaluate(`(() => {
    const cell = document.querySelector('.run-duration [data-start]');
-   const before = cell.textContent, now = Date.now();
-   Date.now = () => now + 60000;
-   tickRunDuration();
+   const before = cell.textContent, clockNow = Date.now, later = clockNow() + 60000;
+   Date.now = () => later;
+   try { tickRunDuration(); } finally { Date.now = clockNow; }
    return {before, after: cell.textContent};
   })()`);
   assert.notEqual(clock.after, clock.before, 'running duration did not advance after one minute');
