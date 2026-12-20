@@ -25,6 +25,7 @@ func (o *serverOwners) scheduleConfig() {
 		return o.wiring.PrepareSchedule(ctx, app.Request{RepositoryID: p.Repository.ID, Repository: p.Repository.Qualified, Ref: p.Revision, Trigger: model.TriggerSchedule, ScheduleEntry: p.Entry.Name, Actor: actor.Actor{Identity: "schedule", AuthMethod: "system"}})
 	}}
 }
+
 // startupSchedules reconciles every repository's schedules once the server
 // reports ready, under the server's lifetime: a first clone, a slow forge or
 // unreadable schedule Git can neither delay nor fail the start. As with a ref
