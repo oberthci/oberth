@@ -3,9 +3,33 @@ import {check,deadline,pause} from './cdp.mjs';
 // Hold one snapshot while events arrive, then observe the latest page after release.
 export async function eventReads(client) {
  await detailRefusals(client);
+ await refusedThenVisible(client);
  const results=[];
  for(const path of ["/runs", "/runs/33333333"])results.push({path,...await viewEvents(client,path)});
  return results;
+}
+
+async function refusedThenVisible(client) {
+ const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:`
+  const visibleFetch=fetch;
+  window.lateIssue={reads:0,wait:null,visible:false};
+  window.fetch=(path,options)=>{
+   const url=new URL(path,location.href);
+   if(url.pathname==='/api/events/wait')return new Promise(resolve=>{lateIssue.wait=events=>{lateIssue.wait=null;resolve(Response.json({events,next_after_id:1}));};});
+   if(url.pathname!=='/api/issues/77')return visibleFetch(path,options);
+   lateIssue.reads++;
+   return Promise.resolve(lateIssue.visible ? Response.json({id:77,title:'Now visible',body:'Text',kind:'manual',state:'open',view:'todo',priority:'medium',occurrences:1}) :
+    Response.json({reason:'The requested item is unavailable.'},{status:404}));
+  };
+ `});
+ const ready = (name, value) => deadline(name, () => client.evaluate(`new Promise(resolve=>{const tick=()=>(${value})?resolve():requestAnimationFrame(tick);tick();})`));
+ try {
+  await client.loaded('/issues/77','#notice p');
+  await ready('a refused issue waits for events','lateIssue.wait');
+  await client.evaluate('lateIssue.visible=true;lateIssue.wait([{id:1,kind:"issue.updated",issue_id:77}])');
+  await ready('a refused issue appears after its event','document.querySelector(".issue h1")?.textContent.includes("Now visible")');
+  check(await client.evaluate('!notice.textContent&&lateIssue.reads===2'),'the refusal leaves the page with one more read');
+ } finally { await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier}); }
 }
 
 async function detailRefusals(client) {
@@ -36,7 +60,7 @@ async function detailRefusals(client) {
     contentEdge:main.getBoundingClientRect().left+parseFloat(getComputedStyle(main).paddingLeft)
    })`);
    const paragraphs = ['The requested item is unavailable.', ...(expected ? [expected] : [])];
-   check(JSON.stringify(result.paragraphs)===JSON.stringify(paragraphs)&&!result.markup&&!result.waits&&result.left===result.contentEdge,
+   check(JSON.stringify(result.paragraphs)===JSON.stringify(paragraphs)&&!result.markup&&result.waits<=1&&result.left===result.contentEdge,
     'one escaped refusal with the page margin '+JSON.stringify({view,kind,result}));
   }
   await client.loaded('/issues/missing?remedy=structured','#notice p');

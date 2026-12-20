@@ -200,7 +200,7 @@ function waitRetry(milliseconds, signal) {
  });
 }
 async function live(view) {
- if (view.waiting || document.hidden || view.controller.signal.aborted || (!view.readSucceeded && view.readError)) return;
+ if (view.waiting || document.hidden || view.controller.signal.aborted) return;
  view.waiting = new AbortController();
  const stop = () => view.waiting?.abort();
  view.controller.signal.addEventListener("abort", stop, {once: true});
@@ -219,11 +219,13 @@ async function live(view) {
     if (signal.aborted) break;
     // Connection trouble is retried quietly (the header light shows it); a refusal is shown.
     view.liveError?.remove();
-    if (!trouble(error)) {
+    // A page that was refused shows its own refusal. It asks again slowly.
+    const refused = !trouble(error) && !view.readSucceeded && view.readError;
+    if (!trouble(error) && !refused) {
      view.liveError = showError(error, h("div"));
      view.liveError.append(empty(copy.live)); notice.append(view.liveError);
     }
-    await waitRetry(Math.max(readSpacing, error.retry ?? readSpacing), signal);
+    await waitRetry(Math.max(refused ? initialReadTimeout : readSpacing, error.retry ?? readSpacing), signal);
     if (!signal.aborted) await refresh(view);
    }
   }
