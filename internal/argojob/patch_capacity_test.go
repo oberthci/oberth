@@ -18,7 +18,7 @@ func TestRefusedReadsDoNotConsumeAssistCapacity(t *testing.T) {
 		r := original.Clone()
 		r.ID, r.Origin.AssistRequested = fmt.Sprintf("ordinary-%d", i), false
 		runs.SeedRun(r)
-		r, err := runs.Run(t.Context(), r.ID)
+		stored, err := runs.Run(t.Context(), r.ID)
 		compositionOK(t, err)
 		before := runs.Audits()
 		b := f.request.Binding
@@ -28,7 +28,7 @@ func TestRefusedReadsDoNotConsumeAssistCapacity(t *testing.T) {
 		}
 		after, err := runs.Run(t.Context(), r.ID)
 		compositionOK(t, err)
-		if !reflect.DeepEqual(r, after) || !reflect.DeepEqual(before, runs.Audits()) {
+		if !reflect.DeepEqual(stored, after) || !reflect.DeepEqual(before, runs.Audits()) {
 			t.Fatal("refused read changed run")
 		}
 	}
