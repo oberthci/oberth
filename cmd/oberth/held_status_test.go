@@ -20,6 +20,7 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 	argofake "github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -219,12 +220,13 @@ func (f *heldStatusFixture) pickUp(t *testing.T) {
 	if err := f.owner.c.logs.Track(t.Context(), f.run.ID, []runlog.ContainerLog{entry}); err != nil {
 		t.Fatal(err)
 	}
-	read, err := f.svc.PrepareRunLogs(t.Context(), f.pusher(), apicontract.RunLogsArgs{ID: f.run.ID, Step: h.Step, NodeID: h.NodeID, Tail: new(true)})
+	claim, err := f.svc.PrepareRunHoldClaim(t.Context(), f.pusher(), apicontract.RunHoldClaimArgs{ID: f.run.ID, Step: h.Step, HoldGeneration: h.Generation})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = read(liveLogContext(t)); err != nil {
-		t.Fatal("fixture could not read held-step log", err)
+	// The claim is recorded before the helper answers; some fixture Pods only answer status.
+	if _, err = claim(t.Context()); err != nil && publicerr.Classify(err).Code() != publicerr.Unavailable {
+		t.Fatal("fixture could not claim the held step", err)
 	}
 	history, err := f.owner.c.store.AssistHistory(t.Context(), f.run.ID, 0, 50)
 	if err != nil || len(history.Cycles) != 1 || history.Count != 1 || history.Cycles[0].Actor != f.pusher().Actor.Identity {

@@ -21,7 +21,7 @@ func TestWholeRunLogHeldWithoutFollowEnds(t *testing.T) {
 	if code := app.run(t.Context(), []string{"log", f.run.ID}); code != 0 || waits != 0 || diagnostic.Len() != 0 {
 		t.Fatal(code, waits, out.String(), diagnostic.String())
 	}
-	for _, part := range []string{pods.text, "held for a fix; inspect with oberth run get " + f.run.ID} {
+	for _, part := range []string{pods.text, "held; not opened yet, 1 min left; inspect with oberth run get " + f.run.ID} {
 		if strings.Count(out.String(), part) != 1 {
 			t.Fatal("held tail or next command lost", part, out.String())
 		}
