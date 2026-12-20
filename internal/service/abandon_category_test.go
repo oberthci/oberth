@@ -74,6 +74,14 @@ func TestAbandonCategoriesAuditedAndCounted(t *testing.T) {
 			if !reflect.DeepEqual(got.Totals.ReleaseReasons, want) || !reflect.DeepEqual(got.Repositories[0].ReleaseReasons, want) {
 				t.Fatal("abandon stats missing", got)
 			}
+			// The default view folds the free text of "other" into one row.
+			stats, err = f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{})
+			if got, err = execute(t.Context(), stats, err); err != nil {
+				t.Fatal(err)
+			}
+			if want[0].Reason = category; !reflect.DeepEqual(got.Totals.ReleaseReasons, want) {
+				t.Fatal("summary release reasons", got.Totals.ReleaseReasons)
+			}
 		})
 	}
 }
