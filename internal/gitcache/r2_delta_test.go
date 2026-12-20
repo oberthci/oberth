@@ -155,6 +155,25 @@ func TestDeltaKilledKeepPreservesLiveQuarantine(t *testing.T) {
 	}
 }
 
+// callerDeadline is a context whose deadline passes when the test closes
+// passed. It announces no time in advance, as Deadline may, and nothing in the
+// receive path asks for one.
+type callerDeadline struct {
+	context.Context
+	passed chan struct{}
+}
+
+func (c callerDeadline) Done() <-chan struct{} { return c.passed }
+
+func (c callerDeadline) Err() error {
+	select {
+	case <-c.passed:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
+
 func TestDeltaNonReturningAdmissionDeadline(t *testing.T) {
 	t.Parallel()
 	f := gittest.New(t)
@@ -172,8 +191,11 @@ func TestDeltaNonReturningAdmissionDeadline(t *testing.T) {
 	if e := c.Init(t.Context(), gittest.Repository); e != nil {
 		t.Fatal(e)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 750*time.Millisecond)
-	defer cancel()
+	// Several Git processes run before the callback. The deadline passes only
+	// once it is entered, so a loaded host cannot spend it on them.
+	ctx := callerDeadline{Context: t.Context(), passed: make(chan struct{})}
+	expire := sync.OnceFunc(func() { close(ctx.passed) })
+	defer expire()
 	done := make(chan error, 1)
 	go func() {
 		done <- c.Receive(ctx,
@@ -193,8 +215,10 @@ func TestDeltaNonReturningAdmissionDeadline(t *testing.T) {
 	case <-entered:
 	case e := <-done:
 		t.Fatal("callback not reached", e)
+	case <-time.After(30 * time.Second):
+		t.Fatal("callback not reached in 30 seconds")
 	}
-	<-ctx.Done()
+	expire()
 	start := (clock.RealClock{}).Now()
 	returned := false
 	select {
