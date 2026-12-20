@@ -22,7 +22,7 @@ export function fixtureCursorPage(rows, q, size, prefix = '') {
  return {visible, offset, total:rows.length, before:offset+visible.length<rows.length ? visible.at(-1)?.id : undefined,
   after:offset ? visible[0]?.id : undefined};
 }
-export function fixtureIssuePage(sample, q, paginate, countIssues) {
+export function fixtureIssuePage(sample, q, paginate, webPriorities) {
  const inScope = row => !q.has('upstreams') || q.get('upstreams').split(',').includes(row.upstream || row.repo?.split('/')[0]);
  const rows = sample.issues.filter(inScope);
  const words = (q.get('query') || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -39,15 +39,17 @@ export function fixtureIssuePage(sample, q, paginate, countIssues) {
  const ids = q.get('unassigned') === 'true' ? [0] : q.getAll('milestones').map(Number);
  const view = q.get('view') || 'open';
  const inView = (row, selected) => selected === 'open' ? ['in-progress','idle','todo'].includes(row.view) : row.view === selected;
- const priority = row => !q.has('priority') || q.get('priority').split(',').includes(row.priority) || row.view === 'backlog';
+ const priorityFor = tab => q.get('priority') || (webPriorities && ['open','idle','closed'].includes(tab) ? 'high,medium' : '');
+ const priority = (row, tab) => !priorityFor(tab) || priorityFor(tab).split(',').includes(row.priority) || row.view === 'backlog';
  const selection = base.filter(row=>!ids.length || ids.some(id=>inMilestone(row,id)));
- const counts = countIssues(selection.filter(priority), row=>row.view);
+ const countTab = tab => selection.filter(row=>inView(row,tab) && priority(row,tab === 'todo' ? 'open' : tab)).length;
+ const counts = {views:Object.fromEntries(['open','in-progress','idle','todo','backlog','closed'].map(tab=>[tab,countTab(tab)]))};
  const priorityRows = selection.filter(row=>inView(row,view === 'backlog' ? 'open' : view));
  counts.priorities = Object.fromEntries(['high','medium','low'].map(name=>[name,priorityRows.filter(row=>row.priority===name).length]));
  const matching = q.get('matching_milestones') === 'true';
- const picked = (matching ? selection : base).filter(row=>inView(row,view) && priority(row));
+ const picked = (matching ? selection : base).filter(row=>inView(row,view) && priority(row,view));
  const changeTime = view === 'idle' ? 'idle_since' : 'updated_at';
- const sorted = selection.filter(row=>inView(row,view) && priority(row)).sort((a,b) => view === 'closed' ?
+ const sorted = selection.filter(row=>inView(row,view) && priority(row,view)).sort((a,b) => view === 'closed' ?
   Date.parse(b.closed_at)-Date.parse(a.closed_at) || b.id-a.id :
   ['in-progress','idle','todo','backlog'].indexOf(a.view)-['in-progress','idle','todo','backlog'].indexOf(b.view) ||
   ['high','medium','low','backlog'].indexOf(a.priority)-['high','medium','low','backlog'].indexOf(b.priority) ||
@@ -58,6 +60,8 @@ export function fixtureIssuePage(sample, q, paginate, countIssues) {
   repos:[...new Set(rows.map(row=>row.repo).filter(Boolean))]};
  const result = {issues:page.visible.map(row=>({...row,body:''})), counts, suggestions,
   total:page.total, offset:page.offset, next_before:page.before, next_after:page.after};
+ if (webPriorities) result.priority_selection = {selected:priorityFor(view),
+  low_hidden:view !== 'backlog' && priorityFor(view) && !priorityFor(view).split(',').includes('low') ? counts.priorities.low : 0};
  if (q.get('workspace') !== 'true') return result;
  const milestones = sample.milestones.filter(item=>inScope(item) && item.state===(q.get('milestone_state') || 'open')).map(item=>{
   const members = rows.filter(row=>inMilestone(row,item.id));
@@ -117,7 +121,7 @@ export function workspaceInjection(fixture) {
    const summary=issue.milestone_summary||m;
    return new Response(JSON.stringify({...wire(issue),milestone_summary:issue.milestone_summary_reason||!summary?null:wire(summary)}));
   }
-  const page=fixtureIssuePage({...data,issues:data.issues.map(wire)},q,paginate,fixtureIssueCounts);
+  const page=fixtureIssuePage({...data,issues:data.issues.map(wire)},q,paginate,options?.headers?.['Oberth-Web-Priority-Defaults'] === 'true');
   return new Response(JSON.stringify({...page,agents:{...data.agents,rows:q.get('workspace')==='true'?data.agents.rows:undefined}}));
  };`;
 }

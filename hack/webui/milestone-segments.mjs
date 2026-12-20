@@ -51,10 +51,10 @@ export async function milestoneSegments(client) {
   check(JSON.stringify(second)===JSON.stringify([[315,'',false],[316,'',false]]),'children without an on-page parent have no branch signs');
   await client.evaluate('document.querySelector(".issues-rail [data-key=milestone_after]").click(); screen.reading');
   check(JSON.stringify(await tree())===JSON.stringify(first),'newer milestone page restores the same tree');
-  check(await client.evaluate('document.querySelector(".issues-rail .foot > span").textContent') === '1 milestone left out','server omitted count is visible');
+  check(await client.evaluate('document.querySelector(".issues-rail .foot > span").textContent.endsWith("1 milestone left out")'),'server omitted count is visible');
   await client.loaded('/issues?q=is:open+milestone:%23101','.issues-rail .pbar');
   check(JSON.stringify(await tree())===JSON.stringify([[parent,'',false],[101,'└',true]]),'the selected child and its parent share one matching issue');
-  check(await client.evaluate('document.querySelector(".issues-rail .foot > span").textContent') === '21 milestones left out','omitted count follows the list filter');
+  check(await client.evaluate('document.querySelector(".issues-rail .foot > span").textContent.endsWith("21 milestones left out")'),'omitted count follows the list filter');
   await client.loaded('/issues?q=is:closed','.issues-rail [data-key=none]');
   for(const width of [390,1280,1480])for(const palette of ['light','dark']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});

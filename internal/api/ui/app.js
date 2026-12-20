@@ -91,8 +91,8 @@ async function exchange(path, options = {}) {
 const unavailable = status => [502, 503, 504].includes(status);
 const trouble = error => !error.reason || unavailable(error.status);
 function retryAfter(value) { return /^\d+$/.test(value || "") ? Number(value) * 1000 : 5000; }
-async function get(path, signal) {
- const page = await (await exchange(path, {signal})).json();
+async function get(path, signal, headers) {
+ const page = await (await exchange(path, {signal, headers})).json();
  if (!signal?.aborted && path.startsWith("/api/repos?")) {
   const query = new URLSearchParams(path.split("?")[1]);
   if (!query.has("repo") && (query.has("names_only") || query.has("recent_runs"))) discoverUpstreams(page);

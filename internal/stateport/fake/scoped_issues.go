@@ -95,7 +95,7 @@ func (m *runMemory) issuePage(set []model.Issue, q model.IssueFilter, now time.T
 		if !m.issueInSet(v, q) {
 			continue
 		}
-		addIssueFacetCounts(&page.Counts, v, priorityFilter, priority)
+		addIssueFacetCounts(&page.Counts, v, q, priorityFilter)
 		if priority && inView {
 			keys = append(keys, v.ListOrder())
 			selected[v.ID] = v
@@ -115,10 +115,8 @@ func (m *runMemory) issuePage(set []model.Issue, q model.IssueFilter, now time.T
 	return page
 }
 
-func addIssueFacetCounts(counts *model.IssueCounts, v model.Issue, priorityFilter model.IssueFilter, priority bool) {
-	if priority {
-		counts.CountIssue(v.View, 1)
-	}
+func addIssueFacetCounts(counts *model.IssueCounts, v model.Issue, q, priorityFilter model.IssueFilter) {
+	q.CountListIssue(counts, v.View, v.Priority)
 	if issueSelected(v, priorityFilter) {
 		counts.CountSelectedPriority(v.Priority, 1)
 	}

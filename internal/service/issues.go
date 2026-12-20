@@ -122,6 +122,7 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		q.Repo = r.Canonical
 	}
 	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Label: q.Label, Labels: slices.Clone(q.Labels), Agent: q.Agent, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
+	f.WebPriorityDefaults = c.WebIssuePriorities
 	f.MilestoneState, f.MatchingMilestones = q.MilestoneState, q.Workspace && q.MatchingMilestones && q.WorkspaceMilestone == 0
 	f.MilestoneQuery, f.MilestoneLimit, f.MilestoneBefore, f.MilestoneAfter = q.MilestoneQuery, q.MilestoneLimit, q.MilestoneBefore, q.MilestoneAfter
 	f.Unassigned = q.Unassigned
@@ -163,7 +164,7 @@ func selectedIssueScope(a actor.Actor, selected []string) stateport.IssueScope {
 func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f model.IssueFilter, c apicontract.Caller) (apicontract.IssuePage, error) {
 	page, err := s.c.People.Issues.ScopedIssues(ctx, scope, f)
 	out := apicontract.IssuePage{Issues: []model.Issue{}, Counts: page.Counts, Suggestions: page.Suggestions,
-		Total: page.Total, Offset: page.Offset, Workspace: page.Workspace}
+		Total: page.Total, Offset: page.Offset, Workspace: page.Workspace, PrioritySelection: f.PrioritySelection(page.Counts)}
 	if err != nil {
 		return out, err
 	}

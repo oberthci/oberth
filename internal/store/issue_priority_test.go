@@ -84,3 +84,5 @@ func assertPriorityMigrationRollback(t *testing.T, db *sql.DB, before string, er
 		t.Fatal("rollback changed source")
 	}
 }
+
+func TestIssueTabPriorities(t *testing.T) { contracttest.IssueTabPriorities(t, testStore(t)) }

@@ -64,14 +64,22 @@ func issueViewRank(view string) int {
 
 // CountIssue counts the disjoint row view and its membership of the open view.
 func (c *IssueCounts) CountIssue(view string, n int) {
+	c.countView(view, n)
+	if issueViewRank(view) < 3 {
+		c.countOpen(n)
+	}
+}
+
+func (c *IssueCounts) countOpen(n int) {
+	c.countView(IssueViewOpen, n)
+	c.Open += n
+}
+
+func (c *IssueCounts) countView(view string, n int) {
 	if c.Views == nil {
 		c.Views = map[string]int{IssueViewOpen: 0, IssueViewInProgress: 0, IssueViewIdle: 0, IssueViewTodo: 0, IssueViewBacklog: 0, IssueViewClosed: 0}
 	}
 	c.Views[view] += n
-	if issueViewRank(view) < 3 {
-		c.Open += n
-		c.Views[IssueViewOpen] += n
-	}
 	switch view {
 	case IssueViewIdle:
 		c.Idle += n

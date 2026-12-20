@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/api"
 	apifake "github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 )
 
 func TestIssuePanelMatchesListBeforePaging(t *testing.T) {
@@ -56,11 +57,14 @@ func checkPanelCounts(t *testing.T, page apicontract.IssuePage, want []panelCoun
 	}
 }
 
-func readIssuePanel(t *testing.T, server *api.Server, query string) apicontract.IssuePage {
+func readIssuePanel(t *testing.T, server *api.Server, query string, web ...bool) apicontract.IssuePage {
 	t.Helper()
 	var page apicontract.IssuePage
 	request := httptest.NewRequest("GET", "/api/issues?"+query, nil)
 	request.Header.Set("Authorization", "Bearer valid")
+	if len(web) != 0 && web[0] {
+		request.Header.Set("Oberth-Web-Priority-Defaults", "true")
+	}
 	response := httptest.NewRecorder()
 	server.Handler().ServeHTTP(response, request)
 	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil || response.Code != 200 {
@@ -101,4 +105,51 @@ func TestIssueListShowsLiveLeaseAgents(t *testing.T) {
 	check("second-reviewer")
 	second.close(t)
 	check()
+}
+
+func TestIssueWebPriorityRead(t *testing.T) {
+	p := people(t)
+	root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Example milestone", Kind: "milestone", Upstream: "origin"})
+	createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Visible task", Upstream: "origin", Milestones: []int64{root.ID}})
+	createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Low task", Upstream: "origin", Priority: new("low")})
+	who := milestoneHTTPCaller(false)
+	who.CredentialID = "test-credential"
+	server := serviceHTTPServer(t, p.f, apifake.NewAuth(who))
+	const dashboard = "view=open&workspace=true&matching_milestones=true"
+	for _, tc := range []struct {
+		query string
+		want  dashboardPriority
+	}{
+		{dashboard, dashboardPriority{selection: model.IssuePrioritySelection{Selected: "high,medium", LowHidden: 1}, assigned: 1}},
+		{dashboard + "&priority=low", dashboardPriority{selection: model.IssuePrioritySelection{Selected: "low"}, unassigned: 1, omitted: 1}},
+	} {
+		checkDashboardPriority(t, readIssuePanel(t, server, tc.query, true), tc.want)
+	}
+	rest := readIssuePanel(t, server, dashboard)
+	tool, ids := listIssueIDs(t, p, apicontract.IssueListArgs{View: "open"})
+	if rest.Total != 2 || len(ids) != 2 || rest.PrioritySelection != nil || tool.PrioritySelection != nil {
+		t.Fatalf("unfiltered HTTP and tool reads: HTTP=%d tool=%v", rest.Total, ids)
+	}
+}
+
+type dashboardPriority struct {
+	selection                     model.IssuePrioritySelection
+	assigned, unassigned, omitted int
+}
+
+func checkDashboardPriority(t *testing.T, page apicontract.IssuePage, want dashboardPriority) {
+	t.Helper()
+	if page.Total != 1 || len(page.Issues) != 1 || page.Counts.Views["open"] != 1 || page.Counts.Priorities["low"] != 1 {
+		t.Errorf("web issue rows and counts: %+v", page)
+	}
+	if page.PrioritySelection == nil || *page.PrioritySelection != want.selection {
+		t.Errorf("priority control has %+v, want %+v", page.PrioritySelection, want.selection)
+	}
+	assigned := 0
+	for _, row := range *page.Milestones {
+		assigned += row.Count
+	}
+	if assigned != want.assigned || *page.UnassignedCount != want.unassigned || *page.MilestonesOmitted != want.omitted {
+		t.Errorf("milestone panel counts assigned=%d unassigned=%d omitted=%d", assigned, *page.UnassignedCount, *page.MilestonesOmitted)
+	}
 }

@@ -76,6 +76,7 @@ func (s *Server) readView(t Tool) endpoint {
 	return func(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {
 		c.PassiveRead = true
 		c.HTTPRead = true
+		c.WebIssuePriorities = t.meta.Name == "issue_list" && r.Header.Get("Oberth-Web-Priority-Defaults") == "true"
 		if !t.bound || metricsOnly(c) {
 			s.writeError(w, r, refusal("forbidden"), 403)
 			return

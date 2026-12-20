@@ -113,7 +113,7 @@ func workspaceModels(typ reflect.Type, out map[string]reflect.Type) {
 	out[typ.Name()] = typ
 	for i := 0; i < typ.NumField(); i++ {
 		f := typ.Field(i)
-		if f.Anonymous || f.Tag.Get("json") != "-" {
+		if f.Anonymous || f.Tag.Get("json") != "-" && !webIssuePageField(typ, f) {
 			workspaceModels(f.Type, out)
 		}
 	}
@@ -124,11 +124,15 @@ func ownWorkspaceFields(typ reflect.Type) []string {
 	for i := 0; i < typ.NumField(); i++ {
 		f := typ.Field(i)
 		name := strings.Split(f.Tag.Get("json"), ",")[0]
-		if !f.Anonymous && name != "" && name != "-" {
+		if !f.Anonymous && name != "" && name != "-" && !webIssuePageField(typ, f) {
 			fields = append(fields, name)
 		}
 	}
 	return fields
+}
+
+func webIssuePageField(t reflect.Type, f reflect.StructField) bool {
+	return t == reflect.TypeFor[apicontract.IssuePage]() && f.Tag.Get("schema") == "-"
 }
 
 func checkWorkspaceInputs(t *testing.T) {

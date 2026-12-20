@@ -95,6 +95,8 @@ type IssueFilter struct {
 	Before int64     `json:"before,omitempty"`
 	After  int64     `json:"after,omitempty"`
 	Limit  int       `json:"limit,omitempty"`
+
+	WebPriorityDefaults bool `json:"-"`
 }
 
 // MilestoneIDs selects existing scopes; an empty selection means every scope.

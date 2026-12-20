@@ -34,12 +34,12 @@ async function readWorkspaceIssue(id, signal) { return workspaceIssue(await get(
 
 async function readIssuesList(query, cursor, upstreams, signal, catalog) {
  const values = query.values;
- const priorities = issuePriorities(query);
+ const headers = {"Oberth-Web-Priority-Defaults": "true"};
  const named = values("milestone"), milestones = named.flatMap(value => value === "none" ? [0] : /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? [value] : []);
  const repo = values("repo").at(-1);
  const fields = {
   upstreams, view: query.view, limit: 50, before: cursor.before, after: cursor.after,
-  priority: priorities.length < priorityNames.length || query.fields.has("pri") ? priorities.join(",") || "none" : null,
+  priority: query.fields.has("pri") ? issuePriorities(query).join(",") || "none" : null,
   label: values("label"), agent: values("agent").at(-1), repo,
   milestones: milestones.length === 1 && milestones[0] === 0 ? [] : milestones,
   unassigned: milestones.length === 1 && milestones[0] === 0 || null,
@@ -54,12 +54,12 @@ async function readIssuesList(query, cursor, upstreams, signal, catalog) {
   counts: {views: {open: 0, "in-progress": 0, idle: 0, backlog: 0, closed: 0}, priorities: {high: 0, medium: 0, low: 0}}};
  const unmatched = selection.unknown !== undefined ? ["repo", selection.unknown] : named.length && !milestones.length ? ["milestone", named.at(-1)] : null;
  if (upstreams === "" || unmatched) {
-  await readList("/api/issues", {...fields, upstreams: "", repo: null}, signal);
-  return {...empty, emptyText: unmatched ? emptyMatch("issues", ...unmatched) : undefined};
+  const {priority_selection} = await readList("/api/issues", {...fields, upstreams: "", repo: null}, signal, headers);
+  return {...empty, priority_selection: priority_selection && {...priority_selection, low_hidden: 0}, emptyText: unmatched ? emptyMatch("issues", ...unmatched) : undefined};
  }
  // Issues take one repository: the server names the remedy for a shared short name.
  if (selection.names.length === 1) fields.repo = selection.names[0];
- try { return await readList("/api/issues", fields, signal); }
+ try { return await readList("/api/issues", fields, signal, headers); }
  catch (error) {
   if (repo && error.status === 404) return {...empty, emptyText: emptyMatch("issues", "repo", repo)};
   throw error;

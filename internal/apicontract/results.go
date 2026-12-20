@@ -227,6 +227,8 @@ type IssuePage struct {
 	NextBefore          int64                  `json:"next_before,omitempty"`
 	NextAfter           int64                  `json:"next_after,omitempty"`
 	Workspace           *IssueWorkspace        `json:"-"`
+
+	PrioritySelection *model.IssuePrioritySelection `json:"priority_selection,omitempty" schema:"-"`
 }
 
 type IssueResult struct {

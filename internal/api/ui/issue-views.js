@@ -5,9 +5,7 @@ const issueBadges = {
 };
 const issueStateBadge = view => Object.hasOwn(issueBadges, view) ? issueBadges[view] : ["muted", view];
 const priorityNames = ["high", "medium", "low"];
-const defaultIssuePriorities = view => ["open", "idle"].includes(view) ? priorityNames.slice(0, 2) : priorityNames;
 function issuePriorities(query) {
- if (!query.fields.has("pri")) return defaultIssuePriorities(query.view);
  const values = query.values("pri").flatMap(value => value.split(","));
  return priorityNames.filter(name => values.includes(name));
 }
@@ -84,9 +82,9 @@ function milestoneRail(state, filter, turn) {
    h("span", {class: "msname" + (child ? " child" : "")}, child && h("span", {class: "tree", "aria-hidden": "true"}, fork), cellText(item.short_title || item.title, "", item.title)),
    progressBar("pbar", done, total), h("span", {class: "r num muted small"}, done == null || total == null ? "" : done + "/" + total), facetCount(count));
  });
- entries.push(railButton(state, "milestone", "none", "none", "Issues without a milestone", filter,
+ if (page.unassigned_count > 0) entries.push(railButton(state, "milestone", "none", "none", "Issues without a milestone", filter,
   h("span", {class: "ell muted no-milestone"}, "No milestone"), h("span"), h("span"), facetCount(page.unassigned_count)));
  return [sectionHeading("Milestones", {open: "open", "in-progress": "in prog."}[state.query.view] || state.query.view), ...entries,
-  h("div", {class: "foot"}, h("span", {}, page.milestones_omitted == null ? "" : countText(page.milestones_omitted, "milestone") + " left out"), h("a", {class: "acc milestone-archive", href: listURL("issues", changeQualifier(state.raw, "milestones", archived ? [] : ["closed"]).trim()), "data-key": "archive"}, archived ? "Active" : "Archived")),
+  h("div", {class: "foot"}, h("span", {}, "Click to filter · again to clear", page.milestones_omitted > 0 ? " · " + countText(page.milestones_omitted, "milestone") + " left out" : ""), h("a", {class: "acc milestone-archive", href: listURL("issues", changeQualifier(state.raw, "milestones", archived ? [] : ["closed"]).trim()), "data-key": "archive"}, archived ? "Active" : "Archived")),
   scope.next_after || scope.next_before ? listPager(scope, milestones.length, turn, "Milestone pages", "milestone_") : null];
 }

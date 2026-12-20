@@ -46,7 +46,7 @@ test('controls edit one qualifier and keep unrelated query text', () => {
  assert.equal(box.changeQualifier(q,'pri',['high,medium']),'is:idle pri:high,medium milestone:#7 fix label:stable ');
  assert.equal(box.changeQualifier(q,'milestone',[]),'is:idle priority:low fix label:stable ');
  assert.equal(box.changeQualifier(q,'label',['ready & safe'],true),'is:idle priority:low milestone:#7 fix label:stable label:"ready & safe" ');
- assert.equal(box.resetQuery('issues',q),'is:idle pri:high,medium ');
+ assert.equal(box.resetQuery('issues',q),'is:idle ');
  const branch = new URL(box.issueRunURL('origin/team/api','refs/tags/Spring 1'),'http://example.test');
  assert.equal(branch.pathname,'/runs');
  assert.deepEqual([...branch.searchParams],[['q','repo:origin/team/api branch:"refs/tags/Spring 1"']]);
@@ -54,15 +54,22 @@ test('controls edit one qualifier and keep unrelated query text', () => {
  assert.equal(parsed('runs',branch.searchParams.get('q')).values('branch')[0],'refs/tags/Spring 1');
 });
 
-test('default priorities follow each issue tab and a copied query preserves explicit filters', async () => {
+test('issue tabs leave the priority default to the server and preserve every explicit filter', async () => {
  const requests = [];
- box.get = async path => { requests.push(params(path)); return {issues:[]}; };
+ box.get = async (path, _signal, headers) => { requests.push({query:params(path), headers}); return {issues:[]}; };
  const read = raw => box.readIssuesList(parsed('issues',raw),{},null,new AbortController().signal,async()=>[]);
- const progress = box.changeListView('issues','is:open pri:high,medium label:ready','in-progress');
- assert.equal(progress.trim(),'is:in-progress label:ready');
- for (const raw of [progress,'is:idle','is:open','is:in-progress pri:low']) await read(raw);
- assert.deepEqual(requests.map(request=>request.get('priority')),[null,'high,medium','high,medium','low']);
- assert.equal(box.changeListView('issues','is:in-progress pri:low','open').trim(),'is:open pri:low');
+ const source = 'is:open pri:high,medium label:ready';
+ for (const view of ['open','in-progress','idle','backlog','closed']) {
+  await read('is:'+view);
+  await read(box.changeListView(source,view));
+ }
+ for (let i=0; i<requests.length; i+=2) {
+  assert.equal(requests[i].query.get('priority'),null);
+  assert.equal(requests[i+1].query.get('priority'),'high,medium');
+  assert.equal(requests[i].headers['Oberth-Web-Priority-Defaults'],'true');
+  assert.equal(requests[i+1].headers['Oberth-Web-Priority-Defaults'],'true');
+ }
+ assert.equal(box.addressQuery('issues',new URL('http://example.test/issues')).trim(),'is:open');
  assert.equal(box.resetQuery('issues','is:in-progress pri:low').trim(),'is:in-progress');
 });
 

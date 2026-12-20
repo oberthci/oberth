@@ -189,9 +189,7 @@ func (l issueList) pageOrder(counts *model.IssueCounts) ([]model.IssueListOrder,
 		}
 		view := l.views[v.id]
 		if counts != nil {
-			if l.filter.IncludesViewPriority(view, v.priority) {
-				counts.CountIssue(view, 1)
-			}
+			l.filter.CountListIssue(counts, view, v.priority)
 			if priority.MatchesState(v.state) && priority.MatchesView(view) {
 				counts.CountSelectedPriority(v.priority, 1)
 			}
