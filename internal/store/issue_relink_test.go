@@ -37,7 +37,7 @@ func TestPushRelinksEndedBranchForSecondRound(t *testing.T) {
 			next.Received[0].Ref = fmt.Sprintf("refs/heads/fix/%d-second", v.ID)
 			acceptClaim(t, s, next, fmt.Sprintf("#%d claimed for 60m", v.ID))
 			got := relinkIssue(t, s, v.ID)
-			if got.Branch != next.Received[0].Ref || got.WorkspaceView(now) != "working" || got.Lock == nil || !got.Lock.Live(now) || got.Title != v.Title {
+			if got.Branch != next.Received[0].Ref || got.WorkspaceView(now) != model.IssueViewInProgress || got.Lock == nil || !got.Lock.Live(now) || got.Title != v.Title {
 				t.Fatalf("second round did not become working: %+v", got)
 			}
 			again, err := s.IssueActivity(t.Context(), stateport.IssueActivityQuery{IssueBranch: stateport.IssueBranch{Repo: v.Repo, Ref: ref}, Since: now.Add(-time.Hour), Until: now.Add(time.Hour)})
@@ -88,7 +88,7 @@ func TestPushRelinkKeepsLiveForeignClaim(t *testing.T) {
 }
 
 func TestPushRefusalReceiptsNameCauseAndCommand(t *testing.T) {
-	for _, tc := range []struct{ mode, want string }{{"closed", "closed; oberth issue reopen"}, {"review", "in review; oberth issue update"}, {"waiting", "waiting; oberth issue update"}, {"branch", "branch differs; oberth issue get"}} {
+	for _, tc := range []struct{ mode, want string }{{"closed", "closed; oberth issue reopen"}, {"branch", "branch differs; oberth issue get"}} {
 		t.Run(tc.mode, func(t *testing.T) {
 			s := testStore(t)
 			atomicRepository(t, s)
@@ -233,7 +233,7 @@ func TestPushRelinksMergedBranchAfterExplicitReopen(t *testing.T) {
 	second.Received[0].Ref = fmt.Sprintf("refs/heads/fix/%d-next", v.ID)
 	acceptClaim(t, s, second, fmt.Sprintf("#%d claimed for 60m", v.ID))
 	got := relinkIssue(t, s, v.ID)
-	if got.Branch != second.Received[0].Ref || got.WorkspaceView(now) != "working" {
+	if got.Branch != second.Received[0].Ref || got.WorkspaceView(now) != model.IssueViewInProgress {
 		t.Fatal(got)
 	}
 }

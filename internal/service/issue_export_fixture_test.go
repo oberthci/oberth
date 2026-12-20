@@ -161,11 +161,33 @@ func readExportedFiles(t *testing.T, root string, fixture exportedFixture) []api
 		}
 		// This frozen exporter fixture predates derived state. Prepare current
 		// input explicitly in the test; product decoding rejects the old words.
-		current := strings.ReplaceAll(string(raw), `"work_status":"todo"`, `"work_status":""`)
-		current = strings.ReplaceAll(current, `"work_status":"active"`, `"work_status":""`)
+		current := dropFrozenIssueWorkFields(t, raw)
 		files = append(files, apicontract.IssueImportArgs{JSONL: current, Upstream: "origin"})
 	}
 	return files
+}
+
+func dropFrozenIssueWorkFields(t *testing.T, raw []byte) string {
+	t.Helper()
+	lines := strings.Split(string(raw), "\n")
+	for i, line := range lines {
+		if i == 0 || line == "" {
+			continue
+		}
+		var issue map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(line), &issue); err != nil {
+			t.Fatal(err)
+		}
+		for _, field := range []string{"work_status", "waiting_reason", "waiting_detail"} {
+			delete(issue, field)
+		}
+		current, err := json.Marshal(issue)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines[i] = string(current)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func checkExportedIssue(t *testing.T, p *peopleFixture, want exportedIssue) {
@@ -257,7 +279,7 @@ func checkShortenedExports(t *testing.T, p *peopleFixture, fixture exportedFixtu
 	for _, loss := range fixture.Shortened {
 		issue, history := readExportedHistory(t, p, loss.ID)
 		raw, err := json.Marshal(issue.Content())
-		if err != nil || len(raw) != loss.KeptBytes-18+len(`,"priority":"medium"`) || loss.KeptBytes > model.IssueBytes || loss.OriginalBytes <= model.IssueBytes {
+		if err != nil || len(raw) != loss.KeptBytes-18-len(`,"work_status":""`)+len(`,"priority":"medium"`) || loss.KeptBytes > model.IssueBytes || loss.OriginalBytes <= model.IssueBytes {
 			t.Fatal("exporter's complete issue measurement differs from product", loss.ID, len(raw), loss, err)
 		}
 		if len(history)+loss.EntriesDropped != loss.OriginalHistoryEntries {

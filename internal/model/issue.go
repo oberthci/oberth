@@ -18,7 +18,7 @@ const (
 
 func (v IssueKind) Valid() bool { return v == IssueManual || v == IssueCI || v == IssueMilestone }
 
-// IssueState is the durable open/closed state, separate from work status.
+// IssueState is the durable open/closed state, separate from observed list views.
 type IssueState string
 
 const (
@@ -152,7 +152,6 @@ type IssueCounts struct {
 	Views       map[string]int `json:"views,omitempty"`
 	Agents      int            `json:"-"`
 	LeaseAgents []string       `json:"-"`
-	Working     int            `json:"-"`
 	Open        int            `json:"-"`
 	Closed      int            `json:"-"`
 	Idle        int            `json:"-"`

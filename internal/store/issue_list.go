@@ -17,9 +17,9 @@ import (
 // first; an upstream's repository-less issues follow its repositories.
 func (s *Store) Issues(ctx context.Context, scope []string, filter model.IssueFilter) ([]model.Issue, error) {
 	if filter.View == "" && filter.State == "" {
- filter.State = "all"
- }
- page, err := s.issuePage(ctx, repositoryIssueScope(scope), filter)
+		filter.State = "all"
+	}
+	page, err := s.issuePage(ctx, repositoryIssueScope(scope), filter)
 	return page.Issues, err
 }
 
@@ -95,10 +95,15 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	defer func() { _ = tx.Rollback() }()
 	now := s.options.Clock()
 	list := issueList{tx: tx, filter: f, in: scope.in, now: now}
-	list.set, list.args = issueSet(scope.sql, scope.args, f)
 	facts, err := s.snapshotFacts(ctx, tx)
 	if err != nil {
 		return page, databaseError(err)
+	}
+	if search := newIssueSearch(f, scope); search != nil {
+		if err := search.readMatches(ctx, tx, facts); err != nil {
+			return page, err
+		}
+		list.searchMatches = search.matches
 	}
 	err = list.observeWorkspace(ctx, s, scope, facts)
 	if err != nil {
@@ -193,6 +198,9 @@ func (l issueList) readRows(ctx context.Context, ids []int64) ([]model.Issue, er
 		}
 		v.RunAgent, v.RunLive = l.running[v.ID]
 		v.View = l.views[v.ID]
+		if err := readClosedBy(ctx, l.tx, &v); err != nil {
+			return nil, err
+		}
 		v.ObserveListWork()
 		out = append(out, v)
 	}
@@ -213,7 +221,7 @@ func orderIDs(keys []model.IssueListOrder) []int64 {
 func (l issueList) pageOrder(counts *model.IssueCounts) ([]model.IssueListOrder, error) {
 	keys := []model.IssueListOrder{}
 	if counts != nil {
-		counts.CountIssue(model.IssueViewOpen, "", 0)
+		counts.CountIssue(model.IssueViewOpen, 0)
 		counts.CountPriority("", "", 0)
 	}
 	for i := range l.facts {
@@ -228,7 +236,7 @@ func (l issueList) pageOrder(counts *model.IssueCounts) ([]model.IssueListOrder,
 		view := l.views[v.id]
 		if counts != nil {
 			if l.filter.IncludesViewPriority(view, v.priority) {
-				counts.CountIssue(view, "", 1)
+				counts.CountIssue(view, 1)
 			}
 			if l.prioritySelects(v) {
 				counts.CountPriority("", v.priority, 1)
@@ -239,7 +247,7 @@ func (l issueList) pageOrder(counts *model.IssueCounts) ([]model.IssueListOrder,
 		}
 		keys = append(keys, model.IssueListOrder{ID: v.id, View: view, Priority: v.priority, Changed: v.changed, Closed: v.closed})
 	}
-	slices.SortFunc(keys, model.IssueListOrder.Compare)
+	slices.SortFunc(keys, l.filter.CompareListOrder)
 	return keys, nil
 }
 

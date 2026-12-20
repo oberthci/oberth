@@ -26,7 +26,7 @@ func CheckIssueBudget(v Issue) error {
 func (v Issue) Content() Issue {
 	v.Next = nil
 	v.Lock, v.LastWorker = nil, nil
-	v.View = ""
+	v.View, v.ClosedBy = "", ""
 	v.RunLive = false
 	v.RunAgent, v.Agent, v.Host = "", "", ""
 	v.LeaseExpiresAt, v.IdleSince = nil, nil

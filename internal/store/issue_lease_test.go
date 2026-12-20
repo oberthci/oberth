@@ -107,7 +107,7 @@ func TestIssueLeaseRunLivenessReadOnlyAndPaging(t *testing.T) {
 	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "in-progress", Workspace: true, State: "open", Limit: 1})
 	requireOK(t, err)
 	assertLeaseRunPage(t, page, r.ID)
-	if page.Workspace.Counts.Working != 2 {
+	if page.Workspace.Counts.Views[model.IssueViewInProgress] != 2 {
 		t.Fatal("workspace working count", page.Workspace)
 	}
 	got, err := s.ScopedIssue(t.Context(), scope, two.ID)
@@ -164,7 +164,7 @@ func requireLockRun(t *testing.T, lock, want model.IssueLock, why string) {
 // The listed issue is the session's sibling: the run keeps it live without
 // showing on it; the session's agent row still names the run (#2614).
 func assertLeaseRunPage(t *testing.T, page stateport.IssuePage, run string) {
-	if page.Total != 2 || len(page.Issues) != 1 || page.Counts.Working != 2 || page.Issues[0].Lock == nil || !page.Issues[0].Lock.RunLive || page.Issues[0].Lock.RunID != "" {
+	if page.Total != 2 || len(page.Issues) != 1 || page.Counts.Views[model.IssueViewInProgress] != 2 || page.Issues[0].Lock == nil || !page.Issues[0].Lock.RunLive || page.Issues[0].Lock.RunID != "" {
 		t.Fatal("live run did not keep set working before paging", page)
 	}
 	for _, row := range page.LeaseAgents {
@@ -284,7 +284,7 @@ func TestIssueLeaseWorkspaceDistinctAgentsAndStaleDelay(t *testing.T) {
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
 	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{Workspace: true, Limit: 20})
 	requireOK(t, err)
-	if page.Workspace.Counts.Working != 2 || page.Workspace.Counts.Agents != 1 || len(page.LeaseAgents) != 1 {
+	if page.Workspace.Counts.Views[model.IssueViewInProgress] != 2 || page.Workspace.Counts.Agents != 1 || len(page.LeaseAgents) != 1 {
 		t.Fatal("set counted as multiple agents", page.Workspace)
 	}
 	checkMilestoneLeaseAgents(t, page.Workspace, root.ID)
@@ -328,7 +328,7 @@ func mappedIssueLease(t *testing.T, s *Store, mapping leaseRunMapping) (statepor
 
 func checkMilestoneLeaseAgents(t *testing.T, workspace *model.IssueWorkspace, root int64) {
 	for _, m := range workspace.Milestones {
-		if m.ID == root && (m.Counts.Working != 2 || m.Counts.Agents != 1) {
+		if m.ID == root && (m.Counts.Views[model.IssueViewInProgress] != 2 || m.Counts.Agents != 1) {
 			t.Fatal("parent double counted agent", m)
 		}
 	}

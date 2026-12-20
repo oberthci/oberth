@@ -61,7 +61,7 @@ func TestIssueEvidenceBatchAndRepositoryAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page.Issues) != 3 || page.Issues[0].Delivery != "" || page.Issues[1].Delivery != "none" {
+	if len(page.Issues) != 3 || page.Issues[0].Delivery != "" || page.Issues[1].Delivery != "" {
 		t.Fatal(page)
 	}
 	checkIssueEvidenceReads(t, p, spy, []model.Issue{first, hidden})

@@ -178,7 +178,7 @@ func TestListFilterCopySizeMeasurement(t *testing.T) {
 	}
 	for _, f := range []model.IssueFilter{{Query: "needletext", Label: "ready"}, {Query: "needletext", Milestone: 3000}, {Query: "needletext", Milestone: 3001, Label: "ready"}, {Query: "needletext", Milestones: []int64{3000, 3001}, Label: "ready"}} {
 		f.State = "open"
-		f.View = "all"
+		f.View = model.IssueViewOpen
 		f.Limit = 50
 		f.Workspace = true
 		start := time.Now() //nolint:forbidigo // Measure actual query cost without a wall-clock assertion.

@@ -53,20 +53,3 @@ func TestIssueListPagesBothWaysWithPosition(t *testing.T) {
 	_, err := p.f.s.PrepareIssueList(t.Context(), workerCaller(), apicontract.IssueListArgs{Before: ids[1], After: ids[3]})
 	requireCode(t, err, publicerr.InvalidInput)
 }
-
-func assertIssueReadView(t *testing.T, p *peopleFixture, id int64, want string) {
-	t.Helper()
-	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: id})
-	issue, err := execute(t.Context(), get, err)
-	if err != nil || issue.View != want {
-		t.Fatal("detail view differs", issue.View, want, err)
-	}
-	many, err := p.f.s.PrepareIssueGetMany(t.Context(), workerCaller(), apicontract.IssueGetManyArgs{IDs: []int64{id}})
-	page, err := execute(t.Context(), many, err)
-	if err != nil || len(page.Issues) != 1 {
-		t.Fatal(page, err)
-	}
-	if page.Issues[0].Issue == nil || page.Issues[0].Issue.View != want {
-		t.Fatal("get-many view differs", page)
-	}
-}

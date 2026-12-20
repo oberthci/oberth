@@ -39,13 +39,13 @@ func TestLandedUnrelatedBranchPreservesClaim(t *testing.T) {
 			if before.RunLive || !after.RunLive {
 				t.Fatal("newly accepted source run must become visible")
 			}
-			before.RunLive = after.RunLive
+			before.RunLive, before.RunAgent = after.RunLive, after.RunAgent
 			if !reflect.DeepEqual(before, after) || !after.Lock.Live(now) {
 				t.Fatal("landing unrelated to a named fix claim changed the issue", before, after)
 			}
 			page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{View: "in-progress", Limit: 20})
 			requireOK(t, err)
-			if page.Total != 0 || page.Counts.Working != 0 || len(page.LeaseAgents) != 1 || independentHead(t, s.readers) != head {
+			if page.Total != 1 || page.Counts.Views[model.IssueViewInProgress] != 1 || len(page.LeaseAgents) != 1 || independentHead(t, s.readers) != head {
 				t.Fatal("landing changed working claims or observation wrote", page)
 			}
 		})
@@ -106,7 +106,7 @@ func assertNamedClaimMergeEnd(t *testing.T, s *Store, v model.Issue, branch stri
 	}
 	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{View: "in-progress", Limit: 20})
 	requireOK(t, err)
-	if page.Total != 0 || len(page.LeaseAgents) != 0 || independentHead(t, s.readers) != head {
+	if page.Total != 1 || len(page.LeaseAgents) != 0 || independentHead(t, s.readers) != head {
 		t.Fatal("merged claim still counted or observation wrote", page)
 	}
 }
@@ -164,7 +164,7 @@ func checkClaimLandingEvidence(t *testing.T, receiptFirst, foreign bool) {
 	}
 	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{View: "in-progress", Limit: 20})
 	requireOK(t, err)
-	if (page.Total == 1) != foreign || independentHead(t, s.readers) != head {
+	if page.Total != 1 || (len(page.LeaseAgents) == 1) != foreign || independentHead(t, s.readers) != head {
 		t.Fatal("working selection differs or observation wrote", page)
 	}
 	b.ReceiveID, b.Received[0].ReceiveID = "after-landing", "after-landing"

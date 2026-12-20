@@ -44,7 +44,7 @@ func checkIssueLeaseSession(t *testing.T, real bool) {
 	p.f.offset.Add(int64(40 * time.Minute))
 	list, err := p.f.s.PrepareIssueList(t.Context(), c, apicontract.IssueListArgs{View: "in-progress"})
 	page, err := execute(t.Context(), list, err)
-	if err != nil || page.Total != 2 || page.Counts.Working != 2 {
+	if err != nil || page.Total != 2 || page.Counts.Views[model.IssueViewInProgress] != 2 {
 		t.Fatal("set renewal not visible", page, err)
 	}
 	checkExpiredIssueLease(t, p, two.ID)
@@ -91,7 +91,7 @@ func TestIssueLeaseCoordinatorReleaseAndOverride(t *testing.T) {
 				p.f.c.People.Issues = p.f.store.native
 				p.f.restart(t)
 			}
-			for _, status := range []string{"review", "waiting", "closed", "holder-close", "break", "same-review", "session"} {
+			for _, status := range []string{"review", "waiting", "closed", "holder-close", "break", "reacquired", "session"} {
 				t.Run(status, func(t *testing.T) {
 					// Cases stay serial: status variants use one store and lease session.
 					checkCoordinatorRelease(t, p, status)
@@ -171,13 +171,13 @@ func (c coordinatorLeaseCase) release(t *testing.T, status string) {
 		}
 	case "break":
 		leaseClaim(t, p, adminCaller(), apicontract.IssueLockArgs{ID: v.ID, Release: true, Takeover: true, Reason: "coordinator break"})
-	case "same-review":
+	case "reacquired":
 		leaseClaim(t, p, holder, apicontract.IssueLockArgs{ID: v.ID, Agent: "lane", Host: "node", Release: true})
 		leaseClaim(t, p, holder, apicontract.IssueLockArgs{ID: v.ID, Agent: "lane", Host: "node"})
 		leaseClaim(t, p, holder, apicontract.IssueLockArgs{ID: v.ID, Agent: "lane", Host: "node", Release: true})
 	case "session":
 		ctx := stateport.WithSessionEnds(t.Context(), fixedLeaseEnd{p.f.c.Now()})
-		call, err := p.f.s.PrepareIssueUpdate(ctx, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Title: new("Updated after session end")})
+		call, err := p.f.s.PrepareIssueLock(ctx, holder, apicontract.IssueLockArgs{ID: v.ID, Agent: "lane", Host: "node", Release: true})
 		_, err = execute(ctx, call, err)
 		if err != nil {
 			t.Fatal("ended session still fenced", err)
@@ -292,7 +292,7 @@ func TestIssueLeaseSameLabelsCannotCrossIdentity(t *testing.T) {
 				_, err = execute(t.Context(), call, err)
 				requireCode(t, err, publicerr.Conflict)
 			}
-			call, err := p.f.s.PrepareIssueUpdate(t.Context(), intruder, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane", Host: "node"})
+			call, err := p.f.s.PrepareIssueClose(t.Context(), intruder, apicontract.IssueCloseArgs{ID: v.ID})
 			_, err = execute(t.Context(), call, err)
 			requireCode(t, err, publicerr.Conflict)
 			before := leaseRead(t, p, holder, v.ID)

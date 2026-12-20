@@ -22,7 +22,10 @@ func TestAssistStatsPreviousReleaseHoldEnd(t *testing.T) {
 	tx, err := s.writer.BeginTx(t.Context(), nil)
 	requireOK(t, err)
 	// Return the current fixture to schema 28 before reopening it.
-	_, err = tx.ExecContext(t.Context(), `ALTER TABLE assist_cycles DROP COLUMN fix_sha; DROP TABLE agent_leases; DROP TRIGGER payload_list_ref_insert; DROP TABLE payload_list_refs;`)
+	_, err = tx.ExecContext(t.Context(), `ALTER TABLE assist_cycles DROP COLUMN fix_sha; DROP TABLE agent_leases; DROP TRIGGER payload_list_ref_insert; DROP TABLE payload_list_refs;
+DROP INDEX issue_event; DROP INDEX issue_close_audit;
+ALTER TABLE issues DROP COLUMN priority;
+ALTER TABLE issues ADD COLUMN priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('high','medium','low'));`)
 	requireOK(t, err)
 	requireOK(t, migrateObservationAccounting(t.Context(), tx))
 	requireOK(t, checkLayout(t.Context(), tx, baseline28))

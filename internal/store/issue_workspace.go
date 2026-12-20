@@ -83,7 +83,7 @@ func (l issueList) countWorkspaceFact(group *model.MilestoneProgress, f issueFac
 		group.Counts = &model.IssueCounts{}
 	}
 	view := l.views[f.id]
-	group.Counts.CountIssue(view, "", 1)
+	group.Counts.CountIssue(view, 1)
 	group.Counts.CountPriority(view, f.priority, 1)
 	if lock, ok := l.work[f.id]; ok && view == model.IssueViewInProgress && lock.Live(now) {
 		group.Counts.AddAgent(lock.Session().AgentKey())
@@ -189,30 +189,34 @@ func (l issueList) milestoneFacets(facts []issueFact) (map[int64]model.IssueMile
 		if !l.in(f) || f.kind == string(model.IssueMilestone) {
 			continue
 		}
-		agent := l.running[f.id]
+		agent := ""
 		if worker, ok := l.locks[f.id]; ok {
 			agent = model.IssueWorkerLabel(&worker)
 		}
-		suggestions.Add(f.state, f.repo, agent, f.labels)
+		suggestions.Add(l.views[f.id], f.repo, f.labels, agent, l.running[f.id])
 		listed, known := l.lists(f, l.in)
 		if !known {
 			return nil, model.IssueSuggestions{}, undecodable(issueRecord, nil)
 		}
 		matched := listed && l.selects(f) && l.filter.IncludesViewPriority(l.views[f.id], f.priority)
-		for id := range l.membershipScopes(*f) {
-			facet, visible := facets[id]
-			if !visible {
-				continue
-			}
-			facet.Total++
-			if f.state == string(model.IssueClosed) {
-				facet.Done++
-			}
-			if matched {
-				facet.Count++
-			}
-			facets[id] = facet
-		}
+		countMilestoneFacets(facets, l.membershipScopes(*f), f.state == string(model.IssueClosed), matched)
 	}
 	return facets, suggestions.Values(), nil
+}
+
+func countMilestoneFacets(facets map[int64]model.IssueMilestoneCount, scopes map[int64]bool, closed, matched bool) {
+	for id := range scopes {
+		facet, visible := facets[id]
+		if !visible {
+			continue
+		}
+		facet.Total++
+		if closed {
+			facet.Done++
+		}
+		if matched {
+			facet.Count++
+		}
+		facets[id] = facet
+	}
 }

@@ -47,7 +47,7 @@ func IssueEventActivity(e model.AgentEvent) []model.IssueActivity {
 	if len(rows) == 0 {
 		rows = []model.IssueActivity{{Time: e.At, Kind: "issue", Summary: e.Summary}}
 	}
-	return slices.DeleteFunc(rows, func(row model.IssueActivity) bool { return row.Kind == "work-status" })
+	return rows
 }
 
 func (a Action) issueChanges(before, after model.Issue, e model.AgentEvent) []model.IssueActivity {

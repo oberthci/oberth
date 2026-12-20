@@ -1,7 +1,6 @@
 package stateport
 
 import (
-	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -47,7 +46,6 @@ type RunListPage struct {
 type RunListCandidate struct {
 	Run
 	PatchActors []string
-	Patched     bool
 }
 
 func (f RunListFilter) matches(r RunListCandidate) bool {
@@ -65,15 +63,13 @@ func (f RunListFilter) matches(r RunListCandidate) bool {
 	return model.ListWordsMatch(f.Words, r.Repo, r.Ref, r.DisplayReason, r.Detail, r.ID, commit)
 }
 
-func (f RunListFilter) matchesView(view string) bool {
-	return f.View == "" || f.View == "all" || f.View == view
+func (f RunListFilter) matchesView(view string, held bool) bool {
+	return f.View == "" || f.View == "all" || f.View == "held" && held || f.View == view
 }
 
 func (f RunListFilter) runView(r Run, held bool) string {
 	switch {
-	case held:
-		return "held"
-	case r.Status == stepmodel.RunQueued || r.Status == stepmodel.RunRunning:
+	case !held && (r.Status == stepmodel.RunQueued || r.Status == stepmodel.RunRunning):
 		return "running"
 	case !f.TodaySince.IsZero() && r.FinishedAt != nil && !r.FinishedAt.Before(f.TodaySince):
 		switch r.Status {
@@ -87,6 +83,7 @@ func (f RunListFilter) runView(r Run, held bool) string {
 }
 
 // SelectRunList counts from the same authorized candidates it places in the page.
+// Candidates are ordered by descending sequence.
 // The live hold predicate is evaluated once per matching candidate.
 func SelectRunList(f RunListFilter, candidates []RunListCandidate, cursor int64, held func(Run) bool) ([]int64, RunListPage) {
 	page := RunListPage{Counts: RunListCounts{
@@ -95,29 +92,19 @@ func SelectRunList(f RunListFilter, candidates []RunListCandidate, cursor int64,
 	}}
 	selected := []int64{}
 	repos, agents := map[string]bool{}, map[string]bool{}
-	slices.SortFunc(candidates, func(a, b RunListCandidate) int { return cmp.Compare(b.Sequence, a.Sequence) })
 	for _, row := range candidates {
 		repos[row.Repo] = true
-		if row.Origin.Actor != "" {
-			agents[row.Origin.Actor] = true
-		}
-		for _, patcher := range row.PatchActors {
-			if patcher != "" {
-				agents[patcher] = true
-			}
-		}
+		addRunListAgents(agents, row)
 		if !f.matches(row) {
 			continue
 		}
-		view := f.runView(row.Run, held(row.Run))
+		hold := held(row.Run)
+		view := f.runView(row.Run, hold)
 		inRepo := f.SelectedRepos == nil || slices.Contains(f.SelectedRepos, row.Repo)
 		if inRepo {
-			page.Counts.Views["all"]++
-			if view != "" {
-				page.Counts.Views[view]++
-			}
+			countRunListViews(page.Counts.Views, view, hold)
 		}
-		if f.matchesView(view) {
+		if f.matchesView(view, hold) {
 			page.Counts.Repositories[row.Repo]++
 			if inRepo {
 				selected = append(selected, row.Sequence)
@@ -129,6 +116,27 @@ func SelectRunList(f RunListFilter, candidates []RunListCandidate, cursor int64,
 	start, end := runListWindow(selected, cursor, f.Limit, f.Newer)
 	page.Offset = start
 	return selected[start:end], page
+}
+
+func countRunListViews(counts map[string]int, view string, held bool) {
+	counts["all"]++
+	if view != "" {
+		counts[view]++
+	}
+	if held {
+		counts["held"]++
+	}
+}
+
+func addRunListAgents(agents map[string]bool, row RunListCandidate) {
+	if row.Origin.Actor != "" {
+		agents[row.Origin.Actor] = true
+	}
+	for _, patcher := range row.PatchActors {
+		if patcher != "" {
+			agents[patcher] = true
+		}
+	}
 }
 
 func runListWindow(sequences []int64, cursor int64, limit int, newer bool) (int, int) {

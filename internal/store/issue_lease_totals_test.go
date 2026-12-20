@@ -32,8 +32,7 @@ func TestIssueLeaseDeliveredFactExpiry(t *testing.T) {
 		now = start.Add(elapsed)
 		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, f)
 		requireOK(t, err)
-		want := model.IssueCounts{Closed: 1, Views: map[string]int{"closed": 1}}
-		if page.Total != 0 || !reflect.DeepEqual(page.Counts, want) || !reflect.DeepEqual(page.Workspace.Counts, want) || len(page.Issues) != 0 {
+		if page.Total != 0 || page.Counts.Views["closed"] != 1 || page.Workspace.Counts.Views["closed"] != 1 || len(page.Issues) != 0 {
 			t.Fatalf("release closure at %s: %+v", elapsed, page)
 		}
 	}

@@ -7,25 +7,14 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func TestIssueWorkspaceViewsPartitionAndScan(t *testing.T) {
 	s := testStore(t)
-	now := s.options.Clock().UTC()
-	want := map[string]int{"open": 0, "in-progress": 0, "idle": 0, "todo": 0, "backlog": 0, "closed": 0}
-	for _, status := range []string{"medium", "backlog"} {
-		for _, claim := range []string{"live", "ended", "expired", "recent", "never"} {
-			for _, migrated := range []bool{false, true} {
-				view := seedViewFixture(t, s, viewClaimFixture{status: status, claim: claim, migrated: migrated}, now)
-				want[view]++
-				if (model.IssueFilter{}).MatchesView(view) {
-					want["open"]++
-				}
-			}
-		}
-	}
+	want := seedIssueViewCounts(t, s)
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
 	total := 0
 	for _, view := range []string{"in-progress", "idle", "backlog"} {
@@ -53,6 +42,24 @@ func TestIssueWorkspaceViewsPartitionAndScan(t *testing.T) {
 	if total+page.Counts.Views["todo"] != page.Counts.Open {
 		t.Fatalf("partition=%d all=%d", total, page.Counts.Open)
 	}
+}
+
+func seedIssueViewCounts(t *testing.T, s *Store) map[string]int {
+	t.Helper()
+	now := s.options.Clock().UTC()
+	want := map[string]int{"open": 0, "in-progress": 0, "idle": 0, "todo": 0, "backlog": 0, "closed": 0}
+	for _, status := range []string{"medium", "backlog"} {
+		for _, claim := range []string{"live", "ended", "expired", "recent", "never"} {
+			for _, migrated := range []bool{false, true} {
+				view := seedViewFixture(t, s, viewClaimFixture{status: status, claim: claim, migrated: migrated}, now)
+				want[view]++
+				if (model.IssueFilter{}).MatchesView(view) {
+					want["open"]++
+				}
+			}
+		}
+	}
+	return want
 }
 
 type viewClaimFixture struct {
@@ -346,16 +353,11 @@ func TestIssueReleaseEndsClaimWithEvent(t *testing.T) {
 	}
 }
 
-func TestIssueOpenReleasedMergedCounts(t *testing.T) {
+func TestIssueRetiredViewsAreRefused(t *testing.T) {
 	s := testStore(t)
-	now := s.options.Clock()
-	for _, status := range []string{"merged", "released", ""} {
-		seedViewFixture(t, s, viewClaimFixture{status: status, claim: "never"}, now)
-	}
-	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "merged", State: "open", Workspace: true, Limit: 200})
-	requireOK(t, err)
-	if page.Total != 2 || len(page.Issues) != 2 || page.Counts.Views["merged"] != 2 || page.Workspace.Counts.Views["merged"] != 2 {
-		t.Fatalf("landed+released must be merged: %+v", page)
+	for _, view := range []string{"working", "review", "blocked", "merged"} {
+		_, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{View: view, Limit: 50})
+		requireCode(t, err, publicerr.InvalidInput)
 	}
 }
 
@@ -381,12 +383,12 @@ func TestIssueExistingMigratedLeaseExcludedFromIdle(t *testing.T) {
 	requireOK(t, fresh.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor}))
 	after, err := fresh.Issue(t.Context(), issue.ID)
 	requireOK(t, err)
-	if after.Lock == nil || after.Lock.Migrated || after.WorkspaceView(now) != "working" || after.Revision != issue.Revision || !after.UpdatedAt.Equal(issue.UpdatedAt) {
+	if after.Lock == nil || after.Lock.Migrated || after.WorkspaceView(now) != model.IssueViewInProgress || after.Revision != issue.Revision || !after.UpdatedAt.Equal(issue.UpdatedAt) {
 		t.Fatal("fresh claim must replace migrated history without editing authored facts", after)
 	}
 	page, err := fresh.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "idle", State: "open", Limit: 50})
 	requireOK(t, err)
-	if page.Total != 0 || page.Counts.Working != 1 || page.Counts.Idle != 0 {
+	if page.Total != 0 || page.Counts.Views[model.IssueViewInProgress] != 1 || page.Counts.Idle != 0 {
 		t.Fatal("reclaimed migrated issue must leave Idle immediately", page)
 	}
 }

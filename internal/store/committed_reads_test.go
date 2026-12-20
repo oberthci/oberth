@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func TestCommittedRunReadsReuseFactsAndStayFresh(t *testing.T) {
@@ -156,5 +158,40 @@ func TestCommittedRunPageEstimateRejectsOversizedPayload(t *testing.T) {
 	requireOK(t, err)
 	if len(rows) == 0 || len(s.runPages.values) != 0 {
 		t.Fatal("oversized run page was retained")
+	}
+}
+
+// A commit during live hold observation must not mix a cached durable mark
+// with rows projected from the newer generation.
+func TestRunListFacetsKeepOneDurableGeneration(t *testing.T) {
+	s := testStore(t)
+	r, _ := accepted(t, s, "facet-cache")
+	ctx := t.Context()
+	filter := stateport.RunListFilter{RunFilter: stateport.RunFilter{Limit: 50}, TodaySince: s.options.Clock().Add(-time.Hour)}
+	read := func(held func(stateport.Run) bool) stateport.RunListPage {
+		page, err := s.ReadRunList(ctx, filter, held)
+		requireOK(t, err)
+		return page
+	}
+	warm := read(func(stateport.Run) bool { return false })
+	if warm.Total != 1 || warm.Counts.Views["running"] != 1 {
+		t.Fatal("could not warm broad facets and row page", warm)
+	}
+	updated := false
+	page := read(func(stateport.Run) bool {
+		if !updated {
+			updated = true
+			requireOK(t, s.Finish(ctx, stateport.Action{Actor: "operator"}, stateport.RunUpdate{
+				ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed,
+			}))
+		}
+		return false
+	})
+	if page.Total != 1 || page.Counts.Views["passed-today"] != 1 || page.Runs[0].Status != stepmodel.RunPassed {
+		t.Fatal("rows and facets did not rejoin the committed generation", page)
+	}
+	held := read(func(stateport.Run) bool { return true })
+	if held.Counts.Views["held"] != 1 || held.Counts.Views["passed-today"] != 1 {
+		t.Fatal("warm durable facts hid a live hold change", held.Counts)
 	}
 }

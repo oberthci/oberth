@@ -21,8 +21,8 @@ func NewIssueSuggestionSet() IssueSuggestionSet {
 	return IssueSuggestionSet{labels: map[string]int{}, agents: map[string]bool{}, repos: map[string]bool{}}
 }
 
-func (s IssueSuggestionSet) Add(state, repo, agent string, labels []string) {
-	if state == string(IssueOpen) {
+func (s IssueSuggestionSet) Add(view, repo string, labels []string, agents ...string) {
+	if issueViewRank(view) < 3 {
 		for _, label := range labels {
 			s.labels[label]++
 		}
@@ -30,8 +30,10 @@ func (s IssueSuggestionSet) Add(state, repo, agent string, labels []string) {
 	if repo != "" {
 		s.repos[repo] = true
 	}
-	if agent != "" {
-		s.agents[agent] = true
+	for _, agent := range agents {
+		if agent != "" {
+			s.agents[agent] = true
+		}
 	}
 }
 

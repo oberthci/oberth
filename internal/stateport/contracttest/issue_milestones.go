@@ -149,7 +149,7 @@ func checkMilestoneKinds(t *testing.T, p MilestonePort, root model.Issue) {
 	} {
 		page, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, query)
 		mustRun(t, err)
-		if len(page.Issues) != 2 || page.Total != 2 || page.Counts.Open != 2 || page.Counts.Backlog != 2 {
+		if len(page.Issues) != 2 || page.Total != 2 || page.Counts.Open != 2 || page.Counts.Views[model.IssueViewTodo] != 2 {
 			t.Fatal("milestone kind changed issue totals", query, page)
 		}
 		for _, row := range page.Issues {

@@ -55,6 +55,15 @@ func (a IssueListOrder) Compare(b IssueListOrder) int {
 	return cmp.Compare(b.ID, a.ID)
 }
 
+// CompareListOrder preserves the all-state catalogue's ID order. The
+// named views order rows by their workspace facts.
+func (f IssueFilter) CompareListOrder(a, b IssueListOrder) int {
+	if f.View == "" && f.State == "all" {
+		return cmp.Compare(b.ID, a.ID)
+	}
+	return a.Compare(b)
+}
+
 // IssueListWindow returns the bounds around an anchor in the selected order.
 func IssueListWindow(ids []int64, f IssueFilter) (int, int) {
 	if f.After > 0 {
@@ -107,8 +116,9 @@ func (v *Issue) ObserveListWork() {
 	if v.View == IssueViewClosed && v.ClosedBy == "" {
 		v.ClosedBy = v.Closer
 	}
+
 	lock := v.Lock
-	if lock == nil {
+	if lock == nil && v.View != IssueViewInProgress {
 		lock = v.LastWorker
 	}
 	if lock == nil {

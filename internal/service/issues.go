@@ -198,26 +198,6 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 	return out, nil
 }
 
-func fillMilestoneList(out *apicontract.IssuePage, page stateport.IssuePage) {
-	workspace := page.Workspace
-	if workspace == nil {
-		return
-	}
-	rows := make([]apicontract.IssueMilestoneRow, 0, len(workspace.Milestones))
-	for _, m := range workspace.Milestones {
-		row := apicontract.IssueMilestoneRow{ID: m.ID, Title: m.Title, ShortTitle: m.ShortTitle, State: m.State, Due: m.Due,
-			IssueMilestoneCount: page.MilestoneCounts[m.ID]}
-		if len(m.Milestones) != 0 {
-			row.Parent = new(m.Milestones[0])
-		}
-		rows = append(rows, row)
-	}
-	out.Milestones = &rows
-	out.MilestonesOffset, out.MilestonesTotal = &workspace.Offset, &workspace.Total
-	out.MilestoneNextBefore, out.MilestoneNextAfter = workspace.Before, workspace.After
-	out.UnassignedCount = new(page.MilestoneCounts[0].Count)
-}
-
 func (s *Service) PrepareIssueCreate(ctx context.Context, c apicontract.Caller, q apicontract.IssueCreateArgs) (apicontract.Call[apicontract.IssueResult], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_create")
 	if e != nil {

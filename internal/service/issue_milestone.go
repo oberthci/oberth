@@ -167,3 +167,23 @@ func issuePriority(value *string) *model.IssuePriority {
 	}
 	return new(model.IssuePriority(*value))
 }
+
+func fillMilestoneList(out *apicontract.IssuePage, page stateport.IssuePage) {
+	workspace := page.Workspace
+	if workspace == nil {
+		return
+	}
+	rows := make([]apicontract.IssueMilestoneRow, 0, len(workspace.Milestones))
+	for _, m := range workspace.Milestones {
+		row := apicontract.IssueMilestoneRow{ID: m.ID, Title: m.Title, ShortTitle: m.ShortTitle, State: m.State, Due: m.Due,
+			IssueMilestoneCount: page.MilestoneCounts[m.ID]}
+		if len(m.Milestones) != 0 {
+			row.Parent = new(m.Milestones[0])
+		}
+		rows = append(rows, row)
+	}
+	out.Milestones = &rows
+	out.MilestonesOffset, out.MilestonesTotal = &workspace.Offset, &workspace.Total
+	out.MilestoneNextBefore, out.MilestoneNextAfter = workspace.Before, workspace.After
+	out.UnassignedCount = new(page.MilestoneCounts[0].Count)
+}

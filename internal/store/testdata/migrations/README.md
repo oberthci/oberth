@@ -71,3 +71,9 @@ and child bookings. The 32-to-33 step adds nullable `assist_cycles.fix_sha`.
 Earlier cycles keep NULL. A commit-backed dispatch seals its fix SHA and the
 patch link with the existing assist audit. The previous writer refuses the
 upgraded database.
+
+`schema33` pins the public schema 33 writer, including an issue whose original
+priority and authored waiting fields were set through the old update action.
+Schema 34 adds the backlog priority and removes the authored work and waiting
+fields and their retired activity entries. Issue IDs, native state, memberships, priorities, claims and delivery evidence
+are preserved. Restore a verified schema 33 backup to return to its writer.

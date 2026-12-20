@@ -74,7 +74,7 @@ func validIssueListSelectors(q model.IssueFilter) bool {
 
 func (m *runMemory) issuePage(set []model.Issue, q model.IssueFilter, now time.Time) stateport.IssuePage {
 	page := stateport.IssuePage{Issues: []model.Issue{}, MilestoneCounts: map[int64]model.IssueMilestoneCount{0: {}}}
-	page.Counts.CountIssue(model.IssueViewOpen, "", 0)
+	page.Counts.CountIssue(model.IssueViewOpen, 0)
 	page.Counts.CountPriority("", "", 0)
 	suggestions := model.NewIssueSuggestionSet()
 	priorityFilter := q
@@ -93,33 +93,18 @@ func (m *runMemory) issuePage(set []model.Issue, q model.IssueFilter, now time.T
 		v.ObserveListWork()
 		inView := issueSelected(v, q)
 		priority := q.IncludesViewPriority(v.View, v.Priority)
-		if v.Kind != model.IssueMilestone {
-			worker := v.Lock
-			if worker == nil {
-				worker = v.LastWorker
-			}
-			label := v.RunAgent
-			if worker != nil {
-				label = model.IssueWorkerLabel(worker)
-			}
-			suggestions.Add(string(v.State), v.Repo, label, v.Labels)
-		}
+		addIssueSuggestions(suggestions, v)
 		m.countIssueFacets(page.MilestoneCounts, v, q, inView && priority)
 		if !m.issueInSet(v, q) {
 			continue
 		}
-		if priority {
-			page.Counts.CountIssue(v.View, "", 1)
-		}
-		if issueSelected(v, priorityFilter) {
-			page.Counts.CountPriority("", v.Priority, 1)
-		}
+		addIssueFacetCounts(&page.Counts, v, priorityFilter, priority)
 		if priority && inView {
 			keys = append(keys, v.ListOrder())
 			selected[v.ID] = v
 		}
 	}
-	slices.SortFunc(keys, model.IssueListOrder.Compare)
+	slices.SortFunc(keys, q.CompareListOrder)
 	ids := make([]int64, len(keys))
 	for i, key := range keys {
 		ids[i] = key.ID
@@ -133,13 +118,37 @@ func (m *runMemory) issuePage(set []model.Issue, q model.IssueFilter, now time.T
 	return page
 }
 
+func addIssueFacetCounts(counts *model.IssueCounts, v model.Issue, priorityFilter model.IssueFilter, priority bool) {
+	if priority {
+		counts.CountIssue(v.View, 1)
+	}
+	if issueSelected(v, priorityFilter) {
+		counts.CountPriority("", v.Priority, 1)
+	}
+}
+
+func addIssueSuggestions(suggestions model.IssueSuggestionSet, v model.Issue) {
+	if v.Kind == model.IssueMilestone {
+		return
+	}
+	worker := v.Lock
+	if worker == nil {
+		worker = v.LastWorker
+	}
+	label := ""
+	if worker != nil {
+		label = model.IssueWorkerLabel(worker)
+	}
+	suggestions.Add(v.View, v.Repo, v.Labels, label, v.RunAgent)
+}
+
 func (m *runMemory) countIssueFacets(facets map[int64]model.IssueMilestoneCount, v model.Issue, q model.IssueFilter, selected bool) {
 	if v.Kind == model.IssueMilestone {
 		return
 	}
 	match := selected && m.issueInSet(v, q.ForMilestoneCounts())
 	for id, facet := range facets {
-		if !(id == 0 && len(v.Milestones) == 0 || id != 0 && m.inMilestone(v, id)) {
+		if id == 0 && len(v.Milestones) != 0 || id != 0 && !m.inMilestone(v, id) {
 			continue
 		}
 		facet.Total++
@@ -153,14 +162,10 @@ func (m *runMemory) countIssueFacets(facets map[int64]model.IssueMilestoneCount,
 	}
 }
 
-func issueWorking(v model.Issue) bool {
-	return v.View == model.IssueViewInProgress
-}
-
 func countIssue(c *model.IssueCounts, v model.Issue, now time.Time) {
-	c.CountIssue(v.View, v.Delivery, 1)
+	c.CountIssue(v.View, 1)
 	c.CountPriority(v.View, v.Priority, 1)
-	if issueWorking(v) && v.Lock != nil && v.Lock.Live(now) {
+	if v.View == model.IssueViewInProgress && v.Lock != nil && v.Lock.Live(now) {
 		c.AddAgent(v.Lock.Session().AgentKey())
 	}
 }
@@ -170,10 +175,10 @@ func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueSco
 	out.Milestones = m.workspaceMilestones(scope, q.WorkspaceMilestone)
 	for _, v := range m.issues {
 		v = m.withIssueWork(ctx, v, scope, now)
+		v.View = v.WorkspaceView(now)
 		if !m.workspaceIssue(v, scope, q) {
 			continue
 		}
-		v.View = v.WorkspaceView(now)
 		countIssue(&out.Counts, v, now)
 		if len(v.Milestones) == 0 {
 			countIssue(&out.Unassigned, v, now)
@@ -197,7 +202,7 @@ func (m *runMemory) countMilestoneProgress(out *model.IssueWorkspace, v model.Is
 }
 
 func (m *runMemory) workspaceIssue(v model.Issue, scope stateport.IssueScope, q model.IssueFilter) bool {
-	return issueInScope(v, scope) && q.IncludesPriority(v.Priority) && m.issueInSet(v, q.ForMilestoneCounts()) && (q.WorkspaceMilestone == 0 || m.inMilestone(v, q.WorkspaceMilestone))
+	return issueInScope(v, scope) && q.IncludesViewPriority(v.View, v.Priority) && m.issueInSet(v, q.ForMilestoneCounts()) && (q.WorkspaceMilestone == 0 || m.inMilestone(v, q.WorkspaceMilestone))
 }
 
 func (m *runMemory) withIssueDelivery(v model.Issue, scope stateport.IssueScope) model.Issue {

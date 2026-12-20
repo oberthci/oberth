@@ -71,8 +71,8 @@ func assertIssueDisplayAuthority(t *testing.T, p *peopleFixture, q apicontract.I
 	call, err := p.f.s.PrepareIssueLock(t.Context(), adminCaller(), q)
 	_, err = execute(t.Context(), call, err)
 	requireCode(t, err, publicerr.Conflict)
-	update, err := p.f.s.PrepareIssueUpdate(t.Context(), adminCaller(), apicontract.IssueUpdateArgs{ID: q.ID})
-	_, err = execute(t.Context(), update, err)
+	close, err := p.f.s.PrepareIssueClose(t.Context(), adminCaller(), apicontract.IssueCloseArgs{ID: q.ID})
+	_, err = execute(t.Context(), close, err)
 	requireCode(t, err, publicerr.Conflict)
 	// Claiming an administrator-looking host/vendor still grants no scope.
 	registerIssueUpstream(t, p, "private")

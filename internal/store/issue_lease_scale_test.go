@@ -40,8 +40,8 @@ func TestIssueLeaseIndexedHistoryScale(t *testing.T) {
 		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{upstream}}, model.IssueFilter{Limit: 50, Workspace: true})
 		requireOK(t, err)
 		// Released schema-18 locks stay in history without joining the current-work scan.
-		if len(page.Issues) > 50 || page.Counts.Working != 0 {
-			t.Fatal("bounded page/current counts", len(page.Issues), page.Counts.Working)
+		if len(page.Issues) > 50 || page.Counts.Views[model.IssueViewInProgress] != 0 {
+			t.Fatal("bounded page/current counts", len(page.Issues), page.Counts.Views[model.IssueViewInProgress])
 		}
 	})
 }

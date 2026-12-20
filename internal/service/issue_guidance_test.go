@@ -1,25 +1,13 @@
 package service_test
 
 import (
-	"context"
 	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
-	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 )
-
-type unavailableDeliveryStore struct{ service.IssueStore }
-
-func (s unavailableDeliveryStore) IssueDelivery(ctx context.Context, scope stateport.IssueScope, ids []int64) (map[int64]string, error) {
-	delivery, err := s.IssueStore.IssueDelivery(ctx, scope, ids)
-	for id := range delivery {
-		delivery[id] = "unknown"
-	}
-	return delivery, err
-}
 
 func requireIssueNextCall(t *testing.T, err error, reason, next string) {
 	t.Helper()

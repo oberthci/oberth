@@ -72,7 +72,7 @@ func issueScopeReads(t *testing.T, p *peopleFixture) {
 // private upstream's nor the installation-wide one; the administrator all three.
 func assertScopedIssueCounts(t *testing.T, p *peopleFixture, uplink apicontract.IssuePage) {
 	t.Helper()
-	if !reflect.DeepEqual(uplink.Counts, backlogCounts(1)) || uplink.Total != 1 || uplink.Offset != 0 {
+	if !reflect.DeepEqual(uplink.Counts, todoCounts(1)) || uplink.Total != 1 || uplink.Offset != 0 {
 		t.Fatal("counts reached beyond the caller's scope", uplink.Counts, uplink.Total, uplink.Offset)
 	}
 	call, e := p.f.s.PrepareIssueList(t.Context(), adminCaller(), apicontract.IssueListArgs{Limit: 1})
@@ -90,8 +90,8 @@ func issueCASAndLock(t *testing.T, p *peopleFixture) {
 		t.Fatal(e)
 	}
 	assertIssueReadDoesNotExtend(t, p, v, lock)
-	update, e := p.f.s.PrepareIssueUpdate(ctx, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Title: new("edited")})
-	if _, e = execute(ctx, update, e); e == nil {
+	close, e := p.f.s.PrepareIssueClose(ctx, adminCaller(), apicontract.IssueCloseArgs{ID: v.ID})
+	if _, e = execute(ctx, close, e); e == nil {
 		t.Fatal("foreign lock bypassed")
 	}
 	appendCall, e := p.f.s.PrepareIssueAppend(ctx, workerCaller(), apicontract.IssueAppendArgs{ID: v.ID, Text: " + note"})
@@ -99,7 +99,7 @@ func issueCASAndLock(t *testing.T, p *peopleFixture) {
 	if e != nil || changed.Issue.Body != "original\n\n[worker]\n + note" || changed.AppendedBytes != 7 {
 		t.Fatal(changed, e)
 	}
-	update, e = p.f.s.PrepareIssueUpdate(ctx, workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, ExpectedRevision: &v.Revision, Title: new("stale")})
+	update, e := p.f.s.PrepareIssueUpdate(ctx, workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, ExpectedRevision: &v.Revision, Title: new("stale")})
 	if _, e = execute(ctx, update, e); e == nil {
 		t.Fatal("stale revision accepted")
 	}

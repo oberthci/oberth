@@ -120,7 +120,7 @@ func TestIssueTotalsTable(t *testing.T) {
 	}
 	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Limit: 2, Before: 7})
 	requireOK(t, err)
-	if want := (model.IssueCounts{Medium: 6, Open: 6, Closed: 1, Backlog: 6, Views: map[string]int{"backlog": 6, "closed": 1}}); !reflect.DeepEqual(page.Counts, want) {
+	if page.Counts.Views["open"] != 6 || page.Counts.Views["todo"] != 6 || page.Counts.Views["closed"] != 1 || page.Counts.Priorities["medium"] != 6 {
 		t.Fatal("stale boundary or JSON types counted wrong", page.Counts)
 	}
 }
@@ -294,7 +294,7 @@ func TestIssueTotalsConcurrentWriters(t *testing.T) {
 	writers.Wait()
 }
 
-// churnIssues changes work statuses until stop; writer 0 also deletes issues
+// churnIssues changes priorities until stop; writer 0 also deletes issues
 // and imports them again under the same ID and revision.
 func churnIssues(t *testing.T, s *Store, w int, stop <-chan struct{}) {
 	for i := 0; ; i++ {
@@ -351,7 +351,7 @@ func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 	requireOK(t, err)
 	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{Limit: 5})
 	requireOK(t, err)
-	if page.Counts.Backlog == 0 {
+	if page.Counts.Priorities["high"] != 1 {
 		t.Fatal("restored issue write not counted", page.Counts)
 	}
 	requireOK(t, s.Close())

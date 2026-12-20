@@ -58,7 +58,7 @@ type IssueListArgs struct {
 	Milestones         []int64  `json:"milestones,omitempty" desc:"Milestone IDs and their children together." maxItems:"4096" sensitive:"false" position:"0"`
 	View               string   `json:"view,omitempty" desc:"open (default), in-progress, idle, backlog or closed." sensitive:"false" position:"0"`
 	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"Read progress for this milestone." min:"0" sensitive:"false" position:"0"`
-	Workspace          bool     `json:"workspace,omitempty" desc:"Add progress; omit milestone rows." sensitive:"false" position:"0"`
+	Workspace          bool     `json:"workspace,omitempty" desc:"Include the milestone panel and its counts." sensitive:"false" position:"0"`
 	Unassigned         bool     `json:"unassigned,omitempty" desc:"Issues with no milestone set." sensitive:"false" position:"0"`
 	Upstreams          []string `json:"upstreams,omitempty" desc:"Upstreams; absent authorized, [] none." maxItems:"32" sensitive:"false" position:"0"`
 	Milestone          int64    `json:"milestone,omitempty" desc:"Milestone and all its children." min:"0" sensitive:"false" position:"0"`

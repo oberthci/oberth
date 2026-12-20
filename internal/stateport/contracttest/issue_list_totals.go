@@ -76,6 +76,7 @@ func checkIssueListCounts(t *testing.T, f AdministrationFixture) {
 		{"backlog ignores priority", model.IssueFilter{View: model.IssueViewBacklog, Priority: "high"}, []int64{r.backlog}},
 		{"closed", model.IssueFilter{View: model.IssueViewClosed}, []int64{r.closed}},
 		{"priority", model.IssueFilter{Priority: "high,medium"}, []int64{r.idle, r.todo}},
+		{"empty priority selection", model.IssueFilter{Priority: "none"}, nil},
 		{"milestones", model.IssueFilter{Milestones: []int64{r.root}}, []int64{r.live, r.idle}},
 		{"unassigned", model.IssueFilter{Milestones: []int64{0}}, []int64{r.todo}},
 		{"label", model.IssueFilter{Labels: []string{"TURE-re", "rity-a"}}, []int64{r.live}},
@@ -94,6 +95,23 @@ func checkIssueListCounts(t *testing.T, f AdministrationFixture) {
 		})
 	}
 	checkIssueFacetCounts(t, f, r)
+	checkEmptyIssuePriority(t, f)
+}
+
+func checkEmptyIssuePriority(t *testing.T, f AdministrationFixture) {
+	t.Helper()
+	none := listIssues(t, f, model.IssueFilter{Priority: "none"})
+	if none.Total != 0 || none.Counts.Views[model.IssueViewOpen] != 0 || none.Counts.Priorities["high"] != 2 {
+		t.Fatal("empty priority selection removed its independent facets", none)
+	}
+	backlog := listIssues(t, f, model.IssueFilter{View: model.IssueViewBacklog, Priority: "none"})
+	if backlog.Total != 1 || backlog.Counts.Views[model.IssueViewBacklog] != 1 || backlog.Counts.Priorities["high"] != 2 {
+		t.Fatal("backlog did not retain open priority facets", backlog)
+	}
+	closed := listIssues(t, f, model.IssueFilter{View: model.IssueViewClosed})
+	if len(closed.Issues) != 1 || closed.Issues[0].ClosedBy != "operator" || closed.Issues[0].ClosedAt == nil {
+		t.Fatal("closed row lost native closing facts", closed)
+	}
 }
 
 func checkIssueFacetCounts(t *testing.T, f AdministrationFixture, r issueListFixture) {

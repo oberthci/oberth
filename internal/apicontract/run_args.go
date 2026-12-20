@@ -32,7 +32,7 @@ type RunListArgs struct {
 	Agent     string   `json:"agent,omitempty" desc:"Identity that pushed or patched the run." sensitive:"false" position:"0"`
 	Status    string   `json:"status,omitempty" desc:"Run state; a pass does not prove delivery." sensitive:"false" position:"0"`
 	Upstreams []string `json:"upstreams,omitempty" desc:"Visible upstreams before paging; omit for all." maxItems:"32" sensitive:"false" position:"0"`
-	View      string   `json:"view,omitempty" desc:"all, running, held, failed-today or passed-today." default:"all" sensitive:"false" position:"0"`
+	View      string   `json:"view,omitempty" desc:"all, running, held, failed-today or passed-today; running excludes open cycles." default:"all" sensitive:"false" position:"0"`
 }
 
 type RunLogsArgs struct {

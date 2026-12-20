@@ -37,7 +37,7 @@ func TestIssueAllActivityScopeAndDelivery(t *testing.T) {
 			t.Fatal("not newest first", rows)
 		}
 	}
-	for _, key := range []string{"work-status:review", "delivery:merged", "delivery:released"} {
+	for _, key := range []string{"issue:", "delivery:merged", "delivery:released"} {
 		if !kinds[key] {
 			t.Fatal("missing recorded history", key, rows)
 		}

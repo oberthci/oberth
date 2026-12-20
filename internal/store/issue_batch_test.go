@@ -164,13 +164,13 @@ func checkIssueBatch(t *testing.T, s *Store, issues []model.Issue, want string) 
 		if v.ID == issues[2].ID {
 			w = "none"
 		}
-		if v.Delivery != w {
-			t.Fatalf("issue %d delivery %q want %q", v.ID, v.Delivery, w)
+		if v.Delivery != "" {
+			t.Fatalf("issue %d list includes delivery %q", v.ID, v.Delivery)
 		}
 		d, err := s.IssueDelivery(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, []int64{v.ID})
 		requireOK(t, err)
 		if d[v.ID] != w {
-			t.Fatal("detail/list disagree", d, v)
+			t.Fatal("wrong detail delivery", d, v)
 		}
 		if v.State != model.IssueOpen || v.ClosedAt != nil {
 			t.Fatal("delivery closed issue", v)

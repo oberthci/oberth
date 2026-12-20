@@ -11,7 +11,8 @@ import (
 
 func (m *runMemory) withIssueWork(ctx context.Context, v model.Issue, scope stateport.IssueScope, now time.Time) model.Issue {
 	v = v.Clone()
-	v.RunLive = m.issueRunLive(v, scope)
+	v.RunAgent, v.RunLive = m.issueRunActor(v, scope)
+	m.readClosedBy(&v)
 	if v.Lock == nil {
 		return v
 	}
@@ -88,20 +89,51 @@ func issueLeaseEvidence(run stateport.Run) model.IssueLeaseRun {
 	return r
 }
 
-func (m *runMemory) issueRunLive(v model.Issue, scope stateport.IssueScope) bool {
+func (m *runMemory) issueRunActor(v model.Issue, scope stateport.IssueScope) (string, bool) {
 	code := model.Issue{Repo: v.Repo, Upstream: strings.SplitN(v.Repo, "/", 2)[0]}
+	var latest stateport.Run
 	if v.State == model.IssueOpen && issueInScope(code, scope) {
 		for _, run := range m.runs {
 			r := issueLeaseEvidence(run)
-			if r.Repo != v.Repo || !slices.Contains([]string{"queued", "running", "held", "lock_wait"}, r.State) {
+			if run.Sequence <= latest.Sequence || r.Repo != v.Repo || !slices.Contains([]string{"queued", "running", "held", "lock_wait"}, r.State) {
 				continue
 			}
 			ids, _ := model.FixBranchIssues(r.Ref)
 			if v.Branch != "" && r.Ref == model.IssueCodeRef(v.Branch) || slices.Contains(ids, v.ID) {
-				return true
+				latest = run
 			}
 		}
 	}
 
-	return false
+	return latest.Origin.Actor, latest.Sequence != 0
+}
+
+func (m *runMemory) readClosedBy(v *model.Issue) {
+	if v.State != model.IssueClosed || v.ClosedAt == nil || v.ClosedBy != "" {
+		return
+	}
+	if v.Closer != "" {
+		v.ClosedBy = v.Closer
+		return
+	}
+	if v.Kind == model.IssueCI {
+		v.ClosedBy = "system"
+		return
+	}
+	v.ClosedBy = m.releaseCloser(v)
+}
+
+func (m *runMemory) releaseCloser(v *model.Issue) string {
+	for i := len(m.events) - 1; i >= 0; i-- {
+		e := m.events[i]
+		if e.Kind == string(model.EventIssueUpdated) && e.IssueID == v.ID && e.Repo == v.Repo &&
+			e.Upstream == v.Upstream && e.At.Equal(*v.ClosedAt) && e.Summary == "Released; issue closed" {
+			for _, row := range stateport.IssueEventActivity(e) {
+				if row.Kind == "delivery" {
+					return row.Actor
+				}
+			}
+		}
+	}
+	return ""
 }

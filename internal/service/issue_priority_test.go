@@ -48,7 +48,7 @@ func checkIssuePriorityService(t *testing.T, real bool) {
 func checkPriorityPaging(t *testing.T, p *peopleFixture, rows []model.Issue) {
 	t.Helper()
 	page, ids := listIssueIDs(t, p, apicontract.IssueListArgs{Priority: "high,medium", Limit: 1})
-	if !slices.Equal(ids, []int64{rows[1].ID}) || page.Counts.High != 1 || page.Counts.Medium != 1 || page.Counts.Low != 0 || page.Total != 2 || page.NextBefore == 0 {
+	if !slices.Equal(ids, []int64{rows[1].ID}) || page.Counts.Priorities["high"] != 1 || page.Counts.Priorities["medium"] != 1 || page.Counts.Priorities["low"] != 1 || page.Total != 2 || page.NextBefore == 0 {
 		t.Fatal("priority paging/counts", page)
 	}
 	_, ids = listIssueIDs(t, p, apicontract.IssueListArgs{Priority: "high,medium", Limit: 1, Before: page.NextBefore})
@@ -118,11 +118,11 @@ func TestIssuePriorityRESTService(t *testing.T) {
 		t.Fatal("REST update", second)
 	}
 	page := readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), "&priority=high,medium")
-	if len(page.Issues) != 1 || page.Issues[0].ID != first.ID || page.Counts.Medium != 1 || page.Counts.Low != 0 {
+	if len(page.Issues) != 1 || page.Issues[0].ID != first.ID || page.Counts.Priorities["medium"] != 1 || page.Counts.Priorities["low"] != 1 {
 		t.Fatal("REST priority page", page)
 	}
 	page = readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), "&priority=low")
-	if len(page.Issues) != 1 || page.Issues[0].ID != second.ID || page.Counts.Low != 1 {
+	if len(page.Issues) != 1 || page.Issues[0].ID != second.ID || page.Counts.Priorities["low"] != 1 {
 		t.Fatal("REST low page", page)
 	}
 }

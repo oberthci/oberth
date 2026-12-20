@@ -101,28 +101,12 @@ func queryObject(r *http.Request, schema apicontract.Schema) ([]byte, error) {
 	properties, _ := schema["properties"].(apicontract.Schema)
 	for k, values := range query {
 		prop, ok := properties[k].(apicontract.Schema)
-		if ok && (k == "repos" || k == "repo" || k == "label") && prop["type"] == "array" {
-			obj[k] = values
-			continue
-		}
-		if ok && k == "milestones" && prop["type"] == "array" {
-			ids := []any{}
-			for _, value := range values {
-				parts, err := queryArray(value, prop)
-				if err != nil {
-					return nil, argumentError(k)
-				}
-				ids = append(ids, parts...)
-			}
-			obj[k] = ids
-			continue
-		}
-		if !ok || len(values) != 1 {
+		if !ok {
 			return nil, argumentError(k)
 		}
-		value, err := queryValue(values[0], prop)
+		value, err := queryArgument(k, values, prop)
 		if err != nil {
-			return nil, argumentError(k)
+			return nil, err
 		}
 		obj[k] = value
 	}
@@ -138,6 +122,37 @@ func queryObject(r *http.Request, schema apicontract.Schema) ([]byte, error) {
 	}
 	return json.Marshal(obj)
 }
+func queryArgument(name string, values []string, prop apicontract.Schema) (any, error) {
+	if prop["type"] == "array" {
+		switch name {
+		case "repos", "repo", "label":
+			return values, nil
+		case "milestones":
+			return queryMilestones(name, values, prop)
+		}
+	}
+	if len(values) != 1 {
+		return nil, argumentError(name)
+	}
+	value, err := queryValue(values[0], prop)
+	if err != nil {
+		return nil, argumentError(name)
+	}
+	return value, nil
+}
+
+func queryMilestones(name string, values []string, prop apicontract.Schema) ([]any, error) {
+	ids := []any{}
+	for _, value := range values {
+		parts, err := queryArray(value, prop)
+		if err != nil {
+			return nil, argumentError(name)
+		}
+		ids = append(ids, parts...)
+	}
+	return ids, nil
+}
+
 func queryValue(value string, schema apicontract.Schema) (any, error) {
 	if variants, ok := schema["anyOf"].([]apicontract.Schema); ok {
 		schema = variants[0]

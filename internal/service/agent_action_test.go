@@ -37,9 +37,9 @@ func TestAgentActionsPublicAPIAndScopedRoster(t *testing.T) {
 
 func assertUnbookedClaim(t *testing.T, server *api.Server, id int64) {
 	t.Helper()
-	page := issueBookingWire(t, server.Handler(), "/api/issues?workspace=true&view=working")
-	if page.Agents.Count != 0 || len(page.Agents.Rows) != 0 || page.Counts.Working != 1 || len(page.Issues) != 1 || page.Issues[0].ID != id || page.Issues[0].Lock == nil {
-		t.Fatalf("push alone must leave a working claim and an empty booking roster: %+v", page)
+	page := issueBookingWire(t, server.Handler(), "/api/issues?workspace=true&view=in-progress")
+	if page.Agents.Count != 0 || len(page.Agents.Rows) != 0 || page.Counts.Views["in-progress"] != 1 || len(page.Issues) != 1 || page.Issues[0].ID != id || page.Issues[0].Lock == nil {
+		t.Fatalf("push alone must leave an in-progress claim and an empty booking roster: %+v", page)
 	}
 }
 

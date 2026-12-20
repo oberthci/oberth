@@ -57,7 +57,7 @@ func TestIssueAuthoredFactsAndRemovedFields(t *testing.T) {
 func TestIssueCountsMatchViews(t *testing.T) {
 	c := IssueCounts{}
 	for _, view := range []string{IssueViewInProgress, IssueViewIdle, IssueViewTodo, IssueViewBacklog, IssueViewClosed} {
-		c.CountIssue(view, "", 1)
+		c.CountIssue(view, 1)
 		if c.Views[view] != 1 {
 			t.Fatalf("%s count=%d", view, c.Views[view])
 		}

@@ -38,9 +38,7 @@ func TestMCPMultipleMilestonesAndClientEdits(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &page); err != nil {
 		t.Fatal(err)
 	}
-	if page.Total != 1 || !slices.Equal(page.Issues[0].Milestones, got.Milestones) || page.Workspace.Counts.Open != 1 {
-		t.Fatal(page)
-	}
+	assertMultipleMilestoneWire(t, page, got.Milestones)
 	if err := remote.Invoke(t.Context(), "issue_update", apicontract.IssueUpdateArgs{ID: issue.ID, Milestones: []int64{}}, &changed); err != nil {
 		t.Fatal(err)
 	}
@@ -60,14 +58,14 @@ func TestMilestonePanelHTTPAndMCPCursors(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &first); err != nil {
 		t.Fatal(err)
 	}
-	w := first.Workspace
-	if first.Total != 1 || w.Total != 5 || len(w.Milestones) != 2 || w.Before == 0 || w.After != 0 {
+	w := *first.Milestones
+	if first.Total != 1 || *first.MilestonesTotal != 5 || len(w) != 2 || first.MilestoneNextBefore == 0 || first.MilestoneNextAfter != 0 {
 		t.Fatal(first)
 	}
-	next := readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), fmt.Sprintf("&workspace=true&milestone_query=PANEL&milestone_limit=2&milestone_before=%d", w.Before))
+	next := readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), fmt.Sprintf("&workspace=true&milestone_query=PANEL&milestone_limit=2&milestone_before=%d", first.MilestoneNextBefore))
 	checkPanelHTTPOlder(t, first, next)
-	back := workspaceRead(t, p, apicontract.IssueListArgs{MilestoneQuery: "PANEL", MilestoneLimit: 2, MilestoneAfter: next.Workspace.After})
-	if back.Workspace.Offset != 0 || back.Workspace.Milestones[0].ID != w.Milestones[0].ID {
+	back := workspaceRead(t, p, apicontract.IssueListArgs{MilestoneQuery: "PANEL", MilestoneLimit: 2, MilestoneAfter: next.MilestoneNextAfter})
+	if *back.MilestonesOffset != 0 || (*back.Milestones)[0].ID != w[0].ID {
 		t.Fatal(back)
 	}
 
@@ -111,7 +109,7 @@ func TestMilestonePanelQueryAndBounds(t *testing.T) {
 
 func checkPanelHTTPOlder(t *testing.T, first, next apicontract.IssuePage) {
 	t.Helper()
-	if next.Total != 1 || next.Workspace.Offset != 2 || next.Workspace.Milestones[0].ID == first.Workspace.Milestones[0].ID || next.Workspace.After == 0 {
+	if next.Total != 1 || *next.MilestonesOffset != 2 || (*next.Milestones)[0].ID == (*first.Milestones)[0].ID || next.MilestoneNextAfter == 0 {
 		t.Fatal(next)
 	}
 }
@@ -130,13 +128,11 @@ func TestMilestonePanelStateAndStatusWindow(t *testing.T) {
 				t.Fatal(next)
 			}
 			archived := readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), "&workspace=true&milestone_state=closed&milestone_limit=1")
-			if archived.Workspace.Total != 3 || archived.Workspace.Milestones[0].State != "closed" {
+			if *archived.MilestonesTotal != 3 || (*archived.Milestones)[0].State != "closed" {
 				t.Fatal(archived)
 			}
-			empty := workspaceRead(t, p, apicontract.IssueListArgs{MilestoneState: "open", View: "review"})
-			if empty.Workspace.Total != 0 {
-				t.Fatal(empty)
-			}
+			idle := workspaceRead(t, p, apicontract.IssueListArgs{MilestoneState: "open", View: "idle"})
+			assertIdleMilestoneWire(t, idle)
 		})
 	}
 }
@@ -157,5 +153,20 @@ func seedPanelStates(t *testing.T, p *peopleFixture) {
 				t.Fatal(err)
 			}
 		}
+	}
+}
+
+func assertMultipleMilestoneWire(t *testing.T, page apicontract.IssuePage, links []int64) {
+	t.Helper()
+	if page.Total != 1 || !slices.Equal(page.Issues[0].Milestones, links) ||
+		page.Counts.Views["open"] != 1 || page.Milestones == nil || len(*page.Milestones) != 2 {
+		t.Fatal(page)
+	}
+}
+
+func assertIdleMilestoneWire(t *testing.T, page apicontract.IssuePage) {
+	t.Helper()
+	if page.Total != 0 || *page.MilestonesTotal != 2 {
+		t.Fatal(page)
 	}
 }

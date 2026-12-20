@@ -99,6 +99,10 @@ func TestObservationAccountingSchema26Rollback(t *testing.T) {
 
 func migrationTableRows(t *testing.T, db *sql.DB, name string) []string {
 	t.Helper()
+	if name == "issues" {
+		return backupSelectedRows(t, db, name,
+			"id,revision,upstream,repo,state,CASE WHEN json_valid(value) THEN json_remove(value,'$.work_status','$.waiting_reason','$.waiting_detail') ELSE value END")
+	}
 	if name == "assist_cycles" {
 		return backupSelectedRows(t, db, name, strings.TrimSuffix(assistCycleColumns, ",fix_sha"))
 	}

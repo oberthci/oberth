@@ -86,7 +86,7 @@ func TestIssueLeaseWritesDoNotRefreshAuthoredFacts(t *testing.T) {
 	}
 	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Limit: 10, View: "in-progress", Workspace: true})
 	requireOK(t, err)
-	if page.Total != 1 || page.Counts.Working != 1 || page.Workspace.Counts.Working != 1 || page.Issues[0].Body != "edited" {
+	if page.Total != 1 || page.Counts.Views[model.IssueViewInProgress] != 1 || page.Workspace.Counts.Views[model.IssueViewInProgress] != 1 || page.Issues[0].Body != "edited" {
 		t.Fatal("lease changes or authored edit left stale facts", page)
 	}
 }
@@ -114,7 +114,7 @@ func TestIssueLeasePageReadsWithWriterHeld(t *testing.T) {
 	for range 2 {
 		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{Limit: 10, View: "in-progress", Workspace: true})
 		requireOK(t, err)
-		if len(page.Issues) != 1 || page.Issues[0].Lock.Agent != a.Actor || page.Counts.Working != 1 {
+		if len(page.Issues) != 1 || page.Issues[0].Lock.Agent != a.Actor || page.Counts.Views[model.IssueViewInProgress] != 1 {
 			t.Fatal("page did not use committed lease snapshot", page)
 		}
 		got, err := s.ScopedIssue(t.Context(), stateport.IssueScope{Global: true}, issue.ID)

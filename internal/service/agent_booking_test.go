@@ -97,7 +97,7 @@ func assertBookingLabelRefusal(t *testing.T, reply map[string]json.RawMessage) {
 
 func assertBookedRows(t *testing.T, handler http.Handler, issue, other model.Issue) {
 	t.Helper()
-	page := issueBookingWire(t, handler, "/api/issues?workspace=true&limit=1&view=working")
+	page := issueBookingWire(t, handler, "/api/issues?workspace=true&limit=1&view=in-progress")
 	if page.Agents.Count != 2 || len(page.Agents.Rows) != 2 || !reflect.DeepEqual(page.Agents.ByVendor, map[string]int{"claude": 1, "chatgpt": 1}) || len(page.Issues) != 0 {
 		t.Fatalf("expected two bookings under one label and uplink, with no claims: %+v", page)
 	}

@@ -39,7 +39,7 @@ func priorityRows(t *testing.T, p MilestonePort, a stateport.Action) []model.Iss
 
 func checkPriorityPages(t *testing.T, p MilestonePort, rows []model.Issue) {
 	t.Helper()
-	for _, value := range []string{"", "high,medium", "low"} {
+	for _, value := range []string{"", "high,medium", "low", "none"} {
 		q := model.IssueFilter{Priority: value, State: "open", Limit: 10}
 		page, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, q)
 		mustRun(t, err)
@@ -49,7 +49,7 @@ func checkPriorityPages(t *testing.T, p MilestonePort, rows []model.Issue) {
 				want++
 			}
 		}
-		if page.Total != want || len(page.Issues) != want || page.Counts.Open != want || page.Counts.High+page.Counts.Medium+page.Counts.Low != want {
+		if page.Total != want || len(page.Issues) != want || page.Counts.Open != want || page.Counts.High+page.Counts.Medium+page.Counts.Low != len(rows) {
 			t.Fatal("priority page/count mismatch", value, page)
 		}
 		for _, row := range page.Issues {
@@ -73,7 +73,7 @@ func checkPriorityEdits(t *testing.T, p MilestonePort, a stateport.Action, rows 
 		t.Fatal("body edit reset priority")
 	}
 	mustRun(t, p.CloseIssue(t.Context(), a, stateport.IssueClose{ID: changed.ID, Revision: changed.Revision}))
-	page, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{State: "all", Limit: 10})
+	page, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: model.IssueViewOpen, Limit: 10})
 	mustRun(t, err)
 	if page.Counts.Open != 2 || page.Counts.Closed != 1 || page.Counts.High != 1 || page.Counts.Medium != 1 || page.Counts.Low != 0 {
 		t.Fatal("closed priority counted as open", page.Counts)
@@ -91,7 +91,7 @@ func checkPriorityScope(t *testing.T, p MilestonePort, a stateport.Action) {
 	mustRun(t, err)
 	page, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Priority: "high", Limit: 10})
 	mustRun(t, err)
-	if page.Total != 2 || page.Counts.High != 1 {
+	if page.Total != 1 || page.Counts.High != 1 {
 		t.Fatal("priority escaped authorized scope", hidden.ID, page)
 	}
 }

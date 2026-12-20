@@ -20,14 +20,14 @@ func TestCLIIssueRetiredFlagsRefused(t *testing.T) {
 }
 
 func TestCLIIssueViewWords(t *testing.T) {
-	page := apicontract.IssuePage{Issues: []model.Issue{}, Total: 7}
-	for i, view := range []string{"working", "review", "blocked", "idle", "merged", "backlog", "closed"} {
+	page := apicontract.IssuePage{Issues: []model.Issue{}, Total: 5}
+	for i, view := range []string{"in-progress", "idle", "todo", "backlog", "closed"} {
 		issue := model.Issue{ID: int64(i + 1), Title: "word parity", View: view, State: model.IssueOpen}
 		if view == "closed" {
 			issue.State = model.IssueClosed
 		}
 		page.Issues = append(page.Issues, issue)
-		page.Counts.CountIssue(view, "", 1)
+		page.Counts.CountIssue(view, 1)
 	}
 	b := fake.Bindings()
 	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: page}
@@ -35,7 +35,7 @@ func TestCLIIssueViewWords(t *testing.T) {
 	if code := app.run(t.Context(), []string{"issue", "list"}); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
-	for _, view := range []string{"working", "review", "blocked", "idle", "merged", "backlog", "closed"} {
+	for _, view := range []string{"in-progress", "idle", "todo", "backlog", "closed"} {
 		if !strings.Contains(out.String(), view) {
 			t.Fatal("missing web view word", view, out.String())
 		}
@@ -54,7 +54,7 @@ func TestCLIIssueViewWords(t *testing.T) {
 			t.Fatal("row view differs from web", line, want)
 		}
 	}
-	for _, retired := range []string{"todo", "active", "waiting", "landed", "stale"} {
+	for _, retired := range []string{"working", "review", "blocked", "merged", "active", "waiting", "landed", "stale"} {
 		if strings.Contains(out.String(), retired) {
 			t.Fatal("CLI printed retired word", retired, out.String())
 		}

@@ -20,11 +20,14 @@ func (cache *generationReads[T]) readCommitted(ctx context.Context, s *Store, se
 		return zero, err
 	}
 	generation := s.eventGeneration.Load()
-	key := encode(struct {
+	return cache.read(ctx, generation, committedReadKey(selection, generation), read)
+}
+
+func committedReadKey(selection string, generation uint64) string {
+	return encode(struct {
 		Selection  string
 		Generation uint64
 	}{selection, generation})
-	return cache.read(ctx, generation, key, read)
 }
 
 func (s *Store) sharedRunPage(ctx context.Context, filter stateport.RunFilter) ([]stateport.Run, error) {
@@ -33,9 +36,13 @@ func (s *Store) sharedRunPage(ctx context.Context, filter stateport.RunFilter) (
 	if err != nil {
 		return nil, err
 	}
+	return cloneRunPage(rows), nil
+}
+
+func cloneRunPage(rows []stateport.Run) []stateport.Run {
 	result := make([]stateport.Run, len(rows))
 	for i := range rows {
 		result[i] = rows[i].Clone()
 	}
-	return result, nil
+	return result
 }

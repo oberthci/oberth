@@ -33,16 +33,14 @@ func TestIssueListLeadsWithCountsAndContinuesBothWays(t *testing.T) {
 	}
 }
 
-func TestIssueListTextShowsWorkspaceAndUnknownDelivery(t *testing.T) {
+func TestIssueListTextShowsMilestoneProgress(t *testing.T) {
 	b := fake.Bindings()
 	long := strings.Repeat("a long milestone title ", 5) + "end"
-	page := apicontract.IssuePage{DeliveryIncomplete: true, Counts: model.IssueCounts{Open: 3, DeliveryIncomplete: true}, Issues: []model.Issue{}, Workspace: &apicontract.IssueWorkspace{
-		Milestones: []apicontract.IssueMilestone{
-			{Issue: model.Issue{ID: 7, Title: long, Due: "2026-12-20"}, Counts: &model.IssueCounts{Open: 2, Closed: 5, Merged: 4}},
-			{Issue: model.Issue{ID: 8, Title: "next"}, Counts: &model.IssueCounts{Open: 1, DeliveryIncomplete: true}},
-		},
-		Unassigned: model.IssueCounts{Open: 1, DeliveryIncomplete: true},
-	}}
+	milestones := []apicontract.IssueMilestoneRow{
+		{ID: 7, Title: long, Due: "2026-12-20", IssueMilestoneCount: model.IssueMilestoneCount{Done: 5, Total: 7, Count: 2}},
+		{ID: 8, Title: "next", IssueMilestoneCount: model.IssueMilestoneCount{Total: 1, Count: 1}},
+	}
+	page := apicontract.IssuePage{Issues: []model.Issue{}, Milestones: &milestones, UnassignedCount: new(1)}
 	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: page}
 	app, out, diagnostic := fixture(t, b)
 	if code := app.run(t.Context(), []string{"issue", "list", "--workspace"}); code != 0 {
@@ -50,12 +48,11 @@ func TestIssueListTextShowsWorkspaceAndUnknownDelivery(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
 	want := []string{
-		"delivery unknown: evidence was not read in time; read again",
-		"milestone #7 " + long + " (due 2026-12-20): 2 open, 5 closed, 4 merged, 0 released",
-		"milestone #8 next: 1 open, 0 closed, delivery unknown",
-		"unassigned: 1 open, 0 closed, delivery unknown",
+		"milestone #7 " + long + " 5/7 done",
+		"milestone #8 next 0/1 done",
+		"1 unassigned",
 	}
-	if len(lines) < 5 || strings.Join(lines[1:5], "|") != strings.Join(want, "|") {
-		t.Fatalf("workspace rows or delivery notice missing:\n%s", out.String())
+	if len(lines) < 4 || strings.Join(lines[1:4], "|") != strings.Join(want, "|") {
+		t.Fatalf("workspace progress missing:\n%s", out.String())
 	}
 }

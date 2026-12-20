@@ -22,7 +22,7 @@ const legacyIssueFactColumns = `SELECT id, revision, upstream, repo, state, prio
  ` + issueMembershipJSON + `,
  CASE WHEN ok THEN coalesce(json_extract(value,'$.labels'),'[]') END,
  CASE WHEN ok THEN json_extract(value,'$.closed_at') END,
- CASE WHEN ok THEN substr(json_extract(value,'$.title'),1,1024) END,
+ CASE WHEN ok THEN json_extract(value,'$.title') END,
  CASE WHEN ok THEN json_extract(value,'$.short_title') END
 FROM (SELECT id, revision, upstream, repo, state, priority, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
@@ -62,8 +62,8 @@ func readLegacyIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issue
 		f.updatedAt, _ = updated.(string)
 		f.releasedIn, _ = releasedIn.(string)
 		f.closedAt, _ = closed.(string)
- f.title, _ = title.(string)
- f.shortTitle, _ = shortTitle.(string)
+		f.title, _ = title.(string)
+		f.shortTitle, _ = shortTitle.(string)
 		f.changed, _ = time.Parse(time.RFC3339Nano, f.updatedAt)
 		f.closed, _ = time.Parse(time.RFC3339Nano, f.closedAt)
 		labelJSON, _ := labels.(string)

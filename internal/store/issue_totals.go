@@ -14,8 +14,8 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// issueFact is what list totals read from one issue revision. Work status and
-// kind keep only JSON strings; delivery timestamps use database precision.
+// issueFact is what list totals read from one issue revision.
+// Delivery timestamps use database precision.
 type issueFact struct {
 	id, revision                int64
 	upstream, repo, state       string
@@ -29,7 +29,7 @@ type issueFact struct {
 	updated, floor              sql.NullFloat64
 	malformed                   bool
 	labels                      []string
- title, shortTitle string
+	title, shortTitle           string
 	labelsKnown                 bool
 }
 
@@ -57,7 +57,7 @@ const issueFactColumns = `SELECT id, revision, upstream, repo, state, priority, 
  ` + issueMembershipJSON + `,
  CASE WHEN ok THEN coalesce(json_extract(value,'$.labels'),'[]') END,
  CASE WHEN ok THEN json_extract(value,'$.closed_at') END,
- CASE WHEN ok THEN substr(json_extract(value,'$.title'),1,1024) END,
+ CASE WHEN ok THEN json_extract(value,'$.title') END,
  CASE WHEN ok THEN json_extract(value,'$.short_title') END
 FROM (SELECT id, revision, upstream, repo, state, priority, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
@@ -104,8 +104,8 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 		f.updatedAt, _ = updated.(string)
 		f.releasedIn, _ = releasedIn.(string)
 		f.closedAt, _ = closed.(string)
- f.title, _ = title.(string)
- f.shortTitle, _ = shortTitle.(string)
+		f.title, _ = title.(string)
+		f.shortTitle, _ = shortTitle.(string)
 		f.changed, _ = time.Parse(time.RFC3339Nano, f.updatedAt)
 		f.closed, _ = time.Parse(time.RFC3339Nano, f.closedAt)
 		labelJSON, _ := labels.(string)
@@ -238,7 +238,7 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 	if v.malformed {
 		return false, false
 	}
-	if !l.filter.IncludesKind(model.IssueKind(v.kind)) || l.filter.Query != "" && !l.searchMatches[v.id] {
+	if !l.filter.IncludesKind(model.IssueKind(v.kind)) || l.searchMatches != nil && !l.searchMatches[v.id] {
 		return false, true
 	}
 	return l.metadataMatches(v)

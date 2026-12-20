@@ -117,8 +117,8 @@ func assertSharedBridgeMCP(t *testing.T, peer *bookingBridge) {
 	if agents := result.StructuredContent.Agents; agents.Count != 2 || !reflect.DeepEqual(agents.ByVendor, map[string]int{"claude": 2}) || len(agents.Rows) != 0 {
 		t.Errorf("MCP roster summary %+v, want two Claude agents and compact output", agents)
 	}
-	if got := result.StructuredContent.Counts.Working; got != 5 {
-		t.Errorf("Working count %d, want five claims", got)
+	if got := result.StructuredContent.Counts.Views["in-progress"]; got != 5 {
+		t.Errorf("In-progress count %d, want five claims", got)
 	}
 }
 
@@ -138,7 +138,7 @@ func claimThroughBooking(t *testing.T, peer *bookingBridge, id int64, label stri
 
 func assertSharedBridgeRoster(t *testing.T, handler http.Handler, want map[string][]int64) {
 	t.Helper()
-	page := issueBookingWire(t, handler, "/api/issues?workspace=true&view=working&limit=1")
+	page := issueBookingWire(t, handler, "/api/issues?workspace=true&view=in-progress&limit=1")
 	got := map[string][]int64{}
 	for _, row := range page.Agents.Rows {
 		if row.State != "connected" || row.Vendor != "claude" {

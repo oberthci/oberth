@@ -31,12 +31,13 @@ func checkCIIssueBudget(t *testing.T, f RunFixture) {
 	if !issue.Release(issue.UpdatedAt) {
 		t.Fatal("fixture did not release its lease")
 	}
-	raw, _ := json.Marshal(issue)
+	mustRun(t, p.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor, Release: true}))
+	raw, _ := json.Marshal(issue.Content())
 	_, err := p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, Title: new(strings.Repeat("x", model.IssueBytes-len(raw)+len(issue.Title)))})
 	mustRun(t, err)
 	released := readNativeIssue(t, p, red.Repo)
 	if released.Lock != nil || released.LastWorker == nil {
-		t.Fatal("review did not release worker")
+		t.Fatal("explicit release lost worker history")
 	}
 	green := acceptOneRun(t, f, RunCase{ID: "ci-budget-green"})
 	mustRun(t, f.Port.Finish(t.Context(), a, stateport.RunUpdate{ID: green.ID, Revision: green.Revision, Status: stepmodel.RunPassed, ProjectCI: true}))
@@ -58,7 +59,7 @@ func readNativeIssue(t *testing.T, p ciIssuePort, repo string) model.Issue {
 	if len(rows) != 1 {
 		t.Fatal("native issue missing")
 	}
-	raw, err := json.Marshal(rows[0])
+	raw, err := json.Marshal(rows[0].Content())
 	if err != nil || len(raw) > model.IssueBytes {
 		t.Fatal("native projection is unreadable", len(raw), err)
 	}

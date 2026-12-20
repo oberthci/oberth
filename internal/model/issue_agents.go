@@ -40,7 +40,7 @@ type OnlineAgent struct {
 	SessionRefs []string `json:"-"`
 }
 
-// IssueAgents groups the same observed claims used by the Working view.
+// IssueAgents groups the same observed claims used by the in-progress view.
 // It runs before issue filters and pagination, inside the scoped snapshot.
 func IssueAgents(work map[int64]IssueLock, now time.Time) map[string]OnlineAgent {
 	out := map[string]OnlineAgent{}

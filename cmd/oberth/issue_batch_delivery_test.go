@@ -73,7 +73,7 @@ func TestIssueBatchDeliveryCLIWebMCP(t *testing.T) {
 		}
 		var cli apicontract.IssuePage
 		serverReadOK(t, json.Unmarshal(out.Bytes(), &cli))
-		assertBatchPage(t, cli, issues, want)
+		assertBatchPage(t, cli, issues)
 		req := httptest.NewRequest(http.MethodGet, "/api/issues?repo="+repo, nil)
 		req.Header.Set("Authorization", "Bearer valid")
 		reply := httptest.NewRecorder()
@@ -83,7 +83,7 @@ func TestIssueBatchDeliveryCLIWebMCP(t *testing.T) {
 		}
 		var web apicontract.IssuePage
 		serverReadOK(t, json.Unmarshal(reply.Body.Bytes(), &web))
-		assertBatchPage(t, web, issues, want)
+		assertBatchPage(t, web, issues)
 		wire := inlinePatchWire(t, "issue_list", apicontract.IssueListArgs{Repo: repo}, json.RawMessage(`1`))
 		req = httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(wire))
 		req.Header.Set("Authorization", "Bearer valid")
@@ -101,7 +101,7 @@ func TestIssueBatchDeliveryCLIWebMCP(t *testing.T) {
 		}
 		var mcp apicontract.IssuePage
 		serverReadOK(t, json.Unmarshal(payload, &mcp))
-		assertBatchPage(t, mcp, issues, want)
+		assertBatchPage(t, mcp, issues)
 		out.Reset()
 		if app.run(t.Context(), []string{"issue", "get", fmt.Sprint(issues[1].ID), "--json"}) != 0 {
 			t.Fatal(diagnostic.String())
@@ -133,18 +133,14 @@ func TestIssueBatchDeliveryCLIWebMCP(t *testing.T) {
 	check("released")
 }
 
-func assertBatchPage(t *testing.T, page apicontract.IssuePage, issues []model.Issue, want string) {
+func assertBatchPage(t *testing.T, page apicontract.IssuePage, issues []model.Issue) {
 	t.Helper()
-	if len(page.Issues) != 3 {
-		t.Fatalf("batch rows=%d", len(page.Issues))
+	if len(page.Issues) != len(issues) || page.Counts.Views["open"] != len(issues) {
+		t.Fatalf("batch rows=%d counts=%+v", len(page.Issues), page.Counts)
 	}
 	for _, v := range page.Issues {
-		w := want
-		if v.ID == issues[2].ID {
-			w = "none"
-		}
-		if v.Delivery != w || v.State != model.IssueOpen {
-			t.Fatalf("issue %d delivery=%q state=%q want=%q/open", v.ID, v.Delivery, v.State, w)
+		if v.Delivery != "" || v.State != model.IssueOpen {
+			t.Fatalf("issue %d delivery=%q state=%q", v.ID, v.Delivery, v.State)
 		}
 	}
 }

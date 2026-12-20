@@ -3,7 +3,6 @@ package api_test
 import (
 	"encoding/json"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -124,11 +123,13 @@ func workspaceValue(typ reflect.Type) reflect.Value {
 	return v
 }
 
-func TestWorkspaceIncompleteCountsMatchMCPSchema(t *testing.T) {
-	counts := model.IssueCounts{DeliveryIncomplete: true, Open: 1}
-	page := apicontract.IssuePage{DeliveryIncomplete: true, Issues: []model.Issue{}, Counts: counts,
-		Workspace: &model.IssueWorkspace{Counts: counts, Unassigned: counts,
-			Milestones: []model.MilestoneProgress{{Counts: &counts}}}}
+func TestWorkspaceFacetsMatchMCPSchema(t *testing.T) {
+	counts := model.IssueCounts{Views: map[string]int{"open": 1}, Priorities: map[string]int{"medium": 1}}
+	milestones := []apicontract.IssueMilestoneRow{{ID: 7, State: model.IssueOpen,
+		IssueMilestoneCount: model.IssueMilestoneCount{Done: 2, Total: 3, Count: 1}}}
+	page := apicontract.IssuePage{Issues: []model.Issue{}, Counts: counts, Milestones: &milestones,
+		MilestonesOffset: new(0), MilestonesTotal: new(1), UnassignedCount: new(0),
+		Suggestions: model.NewIssueSuggestionSet().Values()}
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
 		b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: page}
 	})
@@ -145,11 +146,6 @@ func TestWorkspaceIncompleteCountsMatchMCPSchema(t *testing.T) {
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &wire); err != nil {
 		t.Fatal(err)
-	}
-	for _, field := range []string{"merged", "released"} {
-		if strings.Count(string(wire.Result.Content), `"`+field+`":null`) != 4 {
-			t.Fatal("unknown counts became numbers", string(wire.Result.Content))
-		}
 	}
 	for _, tool := range listTools(t, r, admin()) {
 		if tool.Name != "issue_list" {

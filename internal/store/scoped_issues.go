@@ -62,7 +62,8 @@ func (s *Store) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id 
 		return v, err
 	}
 	v.RunAgent, v.RunLive = running[id]
-	return v, nil
+	err = readClosedBy(ctx, tx, &v)
+	return v, err
 }
 
 // IssueDelivery observes the visible branches among ids against one evidence

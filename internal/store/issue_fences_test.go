@@ -14,8 +14,7 @@ func TestLiveIssueLockRefusesForeignEditAndAcquire(t *testing.T) {
 	issue := manualIssue(t, s)
 	requireOK(t, s.ChangeIssueLock(t.Context(), stateport.Action{Actor: "owner"}, stateport.IssueLockRequest{ID: issue.ID, Owner: "owner"}))
 	foreign := stateport.Action{Actor: "other"}
-	_, err := s.UpdateIssue(t.Context(), foreign, model.IssuePatch{ID: issue.ID, ExpectedRevision: &issue.Revision})
-	requireCode(t, err, publicerr.Conflict)
+	requireCode(t, s.CloseIssue(t.Context(), foreign, stateport.IssueClose{ID: issue.ID, Revision: issue.Revision}), publicerr.Conflict)
 	requireCode(t, s.ChangeIssueLock(t.Context(), foreign, stateport.IssueLockRequest{ID: issue.ID, Owner: foreign.Actor}), publicerr.Conflict)
 	got, err := s.Issue(t.Context(), issue.ID)
 	requireOK(t, err)

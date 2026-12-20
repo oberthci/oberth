@@ -93,7 +93,6 @@ func (c *IssueCounts) Add(v IssueCounts) {
 	for _, key := range v.LeaseAgents {
 		c.AddAgent(key)
 	}
-	c.Working += v.Working
 	c.Open += v.Open
 	c.Closed += v.Closed
 	c.Idle += v.Idle

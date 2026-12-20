@@ -15,7 +15,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/client"
@@ -261,19 +260,10 @@ func upgradeIssueValue(t *testing.T, value any, historical bool) string {
 		t.Fatal(err)
 	}
 	fields["priority"] = json.RawMessage(cmp.Or(string(fields["priority"]), `"medium"`))
+	for _, field := range []string{"work_status", "waiting_reason", "waiting_detail"} {
+		delete(fields, field)
+	}
 	if historical {
-		var status, reason string
-		if err := json.Unmarshal(fields["work_status"], &status); err != nil {
-			t.Fatal(err)
-		}
-		if raw := fields["waiting_reason"]; raw != nil {
-			if err := json.Unmarshal(raw, &reason); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if status == "todo" || status == "active" || status == "waiting" && strings.TrimSpace(reason) == "" {
-			fields["work_status"] = json.RawMessage(`""`)
-		}
 		delete(fields, "stale")
 		delete(fields, "stale_active")
 	}

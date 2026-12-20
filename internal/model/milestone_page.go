@@ -13,13 +13,9 @@ func (w *IssueWorkspace) PageMilestones(f IssueFilter) {
 		slices.SortFunc(w.Milestones, func(a, b MilestoneProgress) int { return cmp.Compare(b.ID, a.ID) })
 		return
 	}
-	view := f.View
-	if f.MilestoneState == "closed" {
-		view = "closed"
-	}
 	query := strings.ToLower(f.MilestoneQuery)
 	rows := slices.DeleteFunc(w.Milestones, func(m MilestoneProgress) bool {
-		if f.MilestoneState != "" && (string(m.State) != f.MilestoneState || f.MilestoneState != "closed" && milestoneViewCount(m.Counts, view) == 0) {
+		if f.MilestoneState != "" && string(m.State) != f.MilestoneState {
 			return true
 		}
 		return !strings.Contains(strings.ToLower(m.Title), query) && !strings.Contains(strings.ToLower(m.ShortTitle), query)
@@ -91,14 +87,4 @@ func milestoneBounds(rows []MilestoneProgress, f IssueFilter) (int, int) {
 	}
 
 	return start, end
-}
-
-func milestoneViewCount(c *IssueCounts, view string) int {
-	if view == "closed" {
-		return c.Closed
-	}
-	if view == IssueViewOpen || view == "" {
-		return c.Open
-	}
-	return c.Views[view]
 }

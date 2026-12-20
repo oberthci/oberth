@@ -87,7 +87,7 @@ func TestIssueAllActivityIncludesNotesStatusAndLockWithinScope(t *testing.T) {
 			t.Fatal(row)
 		}
 	}
-	for _, kind := range []string{"title", "note", "holder"} {
+	for _, kind := range []string{"issue", "note", "holder"} {
 		if !kinds[kind] {
 			t.Fatal("missing issue history", kind, got.Activity)
 		}

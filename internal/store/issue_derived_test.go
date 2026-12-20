@@ -32,7 +32,7 @@ func TestIssueDerivedLiveRunScopeAndAuthority(t *testing.T) {
 	requireOK(t, err)
 	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "in-progress", Limit: 20})
 	requireOK(t, err)
-	if page.Total != 1 || page.Counts.Working != 1 {
+	if page.Total != 1 || page.Counts.Views[model.IssueViewInProgress] != 1 {
 		t.Fatal("edit changed the live view", page)
 	}
 	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID})
@@ -75,7 +75,7 @@ func checkDerivedRunViews(t *testing.T, s *Store, scope stateport.IssueScope) {
 		if view == "open" || view == "in-progress" {
 			want = 1
 		}
-		if !slices.Equal([]int{page.Total, len(page.Issues), page.Counts.Working, page.Counts.Views["in-progress"], page.Workspace.Counts.Working}, []int{want, want, 1, 1, 1}) {
+		if !slices.Equal([]int{page.Total, len(page.Issues), page.Counts.Views[model.IssueViewInProgress], page.Counts.Views["in-progress"], page.Workspace.Counts.Views[model.IssueViewInProgress]}, []int{want, want, 1, 1, 1}) {
 			t.Fatalf("%s: %+v", view, page)
 		}
 		if len(page.LeaseAgents) != 0 || page.Workspace.Counts.Agents != 0 {
@@ -96,7 +96,7 @@ func checkDerivedReadOnly(t *testing.T, s *Store, id int64, before stateport.Aud
 	}
 	hidden, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{}}, model.IssueFilter{Limit: 20})
 	requireOK(t, err)
-	if hidden.Total != 0 || hidden.Counts.Working != 0 {
+	if hidden.Total != 0 || hidden.Counts.Views[model.IssueViewInProgress] != 0 {
 		t.Fatal("run escaped scope", hidden)
 	}
 	if independentHead(t, s.readers) != before {
@@ -118,7 +118,7 @@ func TestIssueLiveTagRunWithoutClaim(t *testing.T) {
 	acceptIssueTagRun(t, s, input, "tag-retry")
 	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "in-progress", Kind: model.IssueCI, Limit: 20})
 	requireOK(t, err)
-	if page.Total != 1 || page.Counts.Working != 1 || page.Issues[0].Lock != nil {
+	if page.Total != 1 || page.Counts.Views[model.IssueViewInProgress] != 1 || page.Issues[0].Lock != nil {
 		t.Fatal("live tag run did not derive Working without claim authority", page)
 	}
 	detail, err := s.ScopedIssue(t.Context(), scope, before.Issues[0].ID)

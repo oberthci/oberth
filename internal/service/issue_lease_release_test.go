@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ func checkReleasedBridge(t *testing.T, real bool, operation string) {
 	ctx := stateport.WithSessionEnds(t.Context(), openLeaseBridge{})
 	call, err := p.f.s.PrepareIssueList(ctx, holder, apicontract.IssueListArgs{State: "all", View: "in-progress", Workspace: true})
 	page, err := execute(ctx, call, err)
-	if err != nil || page.Total != 0 || page.Counts.Working != 0 {
+	if err != nil || page.Total != 0 || page.Counts.Views[model.IssueViewInProgress] != 0 {
 		t.Fatal("released bridge returned working work", page, err)
 	}
 	get, err := p.f.s.PrepareIssueGet(ctx, holder, apicontract.IssueGetArgs{ID: v.ID})

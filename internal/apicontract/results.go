@@ -196,11 +196,7 @@ type GrantPage struct {
 type IssueMilestone = model.MilestoneProgress
 type IssueWorkspace = model.IssueWorkspace
 
-// IssuePage is one page of issue metadata, newest first. Counts covers every
-// visible issue matching the repository, kind and query; Total the issues
-// matching the whole filter, of which Offset precede this page. NextBefore
-// continues to older issues and NextAfter to newer ones, each only when
-// there are some.
+// IssueMilestoneRow carries panel progress and the count under the issue filters.
 type IssueMilestoneRow struct {
 	ID         int64            `json:"id"`
 	Title      string           `json:"title"`
@@ -211,6 +207,8 @@ type IssueMilestoneRow struct {
 	model.IssueMilestoneCount
 }
 
+// IssuePage uses the selected view order. Counts remove each facet's filter.
+// Offset is the number of matching rows ahead of this page.
 type IssuePage struct {
 	Milestones          *[]IssueMilestoneRow   `json:"milestones,omitempty"`
 	MilestonesOffset    *int                   `json:"milestones_offset,omitempty"`

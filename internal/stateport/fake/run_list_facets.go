@@ -1,8 +1,12 @@
 package fake
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"slices"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -57,11 +61,35 @@ func (f *Runs) runListCandidates(ctx context.Context, q stateport.RunListFilter)
 		candidate := stateport.RunListCandidate{Run: r}
 		for _, cycle := range r.Assistance.Cycles {
 			if cycle.Patch.State == "sealed" || cycle.FixSHA != "" {
-				candidate.PatchActors = append(candidate.PatchActors, cycle.Actor)
-				candidate.Patched = candidate.Patched || cycle.FixSHA != "" || cycle.Outcome == "passed" || cycle.Outcome == "resumed"
+				candidate.PatchActors = append(candidate.PatchActors, f.data.patchingActor(cycle))
+				candidate.Patched = true
 			}
 		}
 		out = append(out, candidate)
 	}
+	slices.SortFunc(out, func(a, b stateport.RunListCandidate) int { return cmp.Compare(b.Sequence, a.Sequence) })
 	return out, cursor, nil
+}
+
+func (m *runMemory) patchingActor(c model.AssistCycle) string {
+	for i := len(m.audits) - 1; i >= 0; i-- {
+		row := m.audits[i]
+		var audit stateport.HoldAudit
+		if row.ResourceID != c.RunID || row.Action != "run.assist" ||
+			json.Unmarshal([]byte(row.Details), &audit) != nil || audit.Cycle == nil {
+			continue
+		}
+		if recordedCyclePatch(audit, c) {
+			return row.Actor
+		}
+	}
+	return c.Actor
+}
+
+func recordedCyclePatch(audit stateport.HoldAudit, c model.AssistCycle) bool {
+	if audit.NodeID != c.NodeID || audit.PodUID != c.PodUID || audit.Cycle.NativeUID != c.NativeUID || audit.Cycle.Generation != c.Generation {
+		return false
+	}
+	p := audit.Cycle.Patch
+	return c.Patch.State == "sealed" && p != nil && p.Digest == c.Patch.Digest || c.FixSHA != "" && audit.Cycle.FixSHA == c.FixSHA
 }

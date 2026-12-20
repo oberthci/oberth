@@ -14,11 +14,11 @@ import (
 
 func TestIssueDeliveryActivityAndPresenceInCLI(t *testing.T) {
 	b := fake.Bindings()
-	issue := model.Issue{ID: 1, Title: "Branch work", Repo: "origin/team/repo", Branch: "topic", Delivery: "released", View: "merged"}
+	issue := model.Issue{ID: 1, Title: "Branch work", Repo: "origin/team/repo", Branch: "topic", Delivery: "released", View: "closed"}
 	issue.Activity = []model.IssueActivity{{Time: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC), Kind: "mcp", Summary: "last call 1s ago", Status: "online", Actor: "worker", Calls: 8}}
 	get := &fake.Handler[apicontract.IssueGetArgs, model.Issue]{Value: issue}
 	b.IssueGet.Handler = get
-	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Issues: []model.Issue{issue}, Total: 1, Finished: &apicontract.IssueFinished{Count: 1}, Agents: &model.AgentsOnline{Count: 1, ByVendor: map[string]int{"other": 1}}}}
+	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Issues: []model.Issue{issue}, Total: 1, Agents: &model.AgentsOnline{Count: 1, ByVendor: map[string]int{"other": 1}}}}
 	app, out, diagnostic := fixture(t, b)
 	if code := app.run(t.Context(), []string{"issue", "get", "1", "--activity", "24h"}); code != 0 {
 		t.Fatal(diagnostic.String())
@@ -34,7 +34,7 @@ func TestIssueDeliveryActivityAndPresenceInCLI(t *testing.T) {
 	if strings.Contains(out.String(), "agents / by actor") {
 		t.Fatal("presence disclosed actor identities", out.String())
 	}
-	for _, want := range []string{"merged", "agents / count: 1", "agents / by vendor / other: 1", "finished / count: 1"} {
+	for _, want := range []string{"closed", "agents / count: 1", "agents / by vendor / other: 1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(want, out.String())
 		}

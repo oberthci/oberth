@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"reflect"
 
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -15,8 +16,27 @@ func (s *Store) ReadRunList(ctx context.Context, f stateport.RunListFilter, held
 	if !stateport.ValidRunListView(f.View) {
 		return stateport.RunListPage{}, refuse(invalid, nil)
 	}
-	// Hold observers use the ordinary read pool. Keep their reads independent
-	// from the connection pinning this list's durable selection.
+	if err := s.refreshReadGeneration(ctx); err != nil {
+		return stateport.RunListPage{}, err
+	}
+	generation := s.eventGeneration.Load()
+	page, err := s.readRunList(ctx, f, held, generation)
+	if err != nil {
+		return page, err
+	}
+	if err := s.refreshReadGeneration(ctx); err != nil {
+		return stateport.RunListPage{}, err
+	}
+	if s.eventGeneration.Load() != generation {
+		// A commit can land between observing the generation and opening
+		// the read transaction. Under churn, use one pinned SQLite snapshot.
+		return s.readRunList(ctx, f, held, 0)
+	}
+	return page, nil
+}
+
+func (s *Store) readRunList(ctx context.Context, f stateport.RunListFilter, held func(stateport.Run) bool, generation uint64) (stateport.RunListPage, error) {
+	// Hold observers use the ordinary read pool.
 	tx, err := s.auditReaders.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return stateport.RunListPage{}, databaseError(err)
@@ -26,7 +46,7 @@ func (s *Store) ReadRunList(ctx context.Context, f stateport.RunListFilter, held
 	if err != nil {
 		return stateport.RunListPage{}, err
 	}
-	candidates, err := readRunListCandidates(ctx, tx, f)
+	candidates, err := s.runListCandidates(ctx, tx, f.RunFilter, generation)
 	if err != nil {
 		return stateport.RunListPage{}, err
 	}
@@ -34,23 +54,64 @@ func (s *Store) ReadRunList(ctx context.Context, f stateport.RunListFilter, held
 	if len(seqs) == 0 {
 		return page, nil
 	}
-	selection := `SELECT value AS page_sequence FROM json_each(?)`
-	args := []any{encode(seqs)}
-	if reuseRunFirstPage(f.RunFilter) && f.SelectedRepos == nil {
-		page.Runs, _, err = s.readRunRows(ctx, tx, selection, args)
-	} else {
-		page.Runs, _, err = readHistoryRows(ctx, tx, runHistoryQuery(selection, false), args)
+	page.Runs, err = s.runListRows(ctx, tx, listRunSelection(f, seqs), generation)
+	if err != nil {
+		return page, err
 	}
-	patched := make(map[int64]bool, len(page.Runs))
-	for _, c := range candidates {
-		if c.Patched || c.Origin.Resumed() {
-			patched[c.Sequence] = true
+	markPatchedPasses(page.Runs, candidates)
+	return page, nil
+}
+
+func markPatchedPasses(rows []stateport.Run, candidates []stateport.RunListCandidate) {
+	at := 0
+	for i := range rows {
+		for at < len(candidates) && candidates[at].Sequence > rows[i].Sequence {
+			at++
+		}
+		if at < len(candidates) && candidates[at].Sequence == rows[i].Sequence {
+			rows[i].Patched = candidates[at].Patched || candidates[at].Origin.Resumed()
 		}
 	}
-	for i := range page.Runs {
-		page.Runs[i].Patched = patched[page.Runs[i].Sequence]
+}
+
+type runFacetPageSelection struct {
+	key, sequences string
+	reuseRows      bool
+}
+
+func listRunSelection(f stateport.RunListFilter, seqs []int64) runFacetPageSelection {
+	values := encode(seqs)
+	scope := runFacetPageSelection{key: "list:" + values, sequences: values}
+	all := f.View == "" || f.View == "all"
+	if all && f.SelectedRepos == nil && f.Branch == "" && f.Agent == "" && f.Words == "" && reuseRunFirstPage(f.RunFilter) {
+		scope.key = encode(f.RunFilter)
+		scope.reuseRows = true
 	}
-	return page, err
+	return scope
+}
+
+func (s *Store) runListRows(ctx context.Context, tx *sql.Tx, scope runFacetPageSelection, generation uint64) ([]stateport.Run, error) {
+	key := committedReadKey(scope.key, generation)
+	if generation != 0 {
+		if rows, ok := s.runPages.load(generation, key); ok {
+			return cloneRunPage(rows), nil
+		}
+	}
+	const selection = `SELECT value AS page_sequence FROM json_each(?)`
+	args := []any{scope.sequences}
+	var runs []stateport.Run
+	var size int
+	var err error
+	if scope.reuseRows {
+		runs, size, err = s.readRunRows(ctx, tx, selection, args)
+	} else {
+		runs, size, err = readHistoryRows(ctx, tx, runHistoryQuery(selection, false), args)
+	}
+	if err == nil && generation != 0 {
+		size += cap(runs) * int(reflect.TypeFor[stateport.Run]().Size())
+		s.runPages.retain(generation, key, cloneRunPage(runs), size)
+	}
+	return runs, err
 }
 
 func listRunCursor(ctx context.Context, tx *sql.Tx, f stateport.RunListFilter) (int64, error) {
@@ -64,33 +125,63 @@ func listRunCursor(ctx context.Context, tx *sql.Tx, f stateport.RunListFilter) (
 	return runCursor(ctx, tx, scope)
 }
 
-func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunListFilter) ([]stateport.RunListCandidate, error) {
-	predicate, args := runPredicate(f.RunFilter)
-	const patchActors = `(SELECT json_group_array(DISTINCT actor) FROM assist_cycles WHERE run_id=runs.id AND (patch_state='sealed' OR fix_sha != ''))`
-	const patched = `EXISTS(SELECT 1 FROM assist_cycles WHERE run_id=runs.id AND (fix_sha != '' OR (patch_state='sealed' AND outcome IN ('passed','resumed'))))`
+func (s *Store) runListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilter, generation uint64) ([]stateport.RunListCandidate, error) {
+	f.Before, f.Cursor, f.Limit, f.Newer = 0, "", 0, false
+	key := committedReadKey(encode(f), generation)
+	if generation != 0 {
+		if rows, ok := s.runFacts.load(generation, key); ok {
+			return rows, nil
+		}
+	}
+	rows, size, err := readRunListCandidates(ctx, tx, f)
+	if err == nil && generation != 0 {
+		s.runFacts.retain(generation, key, rows, size)
+	}
+	return rows, err
+}
+
+func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilter) ([]stateport.RunListCandidate, int, error) {
+	predicate, args := runPredicate(f)
+	const patchApplied = `(patch_state='sealed' OR fix_sha != '')`
+	const patchActors = `(SELECT json_group_array(DISTINCT coalesce((
+ SELECT a.actor FROM audit a INDEXED BY assist_audit_cycle
+ WHERE a.resource_type='run' AND a.action='run.assist' AND a.resource_id=c.run_id
+   AND json_extract(a.details,'$.NodeID')=c.node_id AND json_extract(a.details,'$.PodUID')=c.pod_uid
+   AND json_extract(a.details,'$.Cycle.Generation')=c.hold_generation
+   AND json_extract(a.details,'$.Cycle.NativeUID')=c.native_uid
+   AND ((c.patch_state='sealed' AND json_extract(a.details,'$.Cycle.Patch.Digest')=c.patch_digest)
+     OR (c.fix_sha != '' AND json_extract(a.details,'$.Cycle.FixSHA')=c.fix_sha))
+ ORDER BY a.id DESC LIMIT 1),c.actor))
+ FROM assist_cycles c WHERE c.run_id=runs.id AND ` + patchApplied + `)`
+	const patched = `EXISTS(SELECT 1 FROM assist_cycles WHERE run_id=runs.id AND ` + patchApplied + `)`
+	// Walking runs in sequence order keeps the compact columns contiguous
+	// even when repositories are interleaved in the on-disk history.
 	rows, err := tx.QueryContext(ctx, `SELECT sequence,summary,origin,`+patchActors+`,`+patched+`
- FROM runs JOIN repositories ON repositories.id=runs.repo_id WHERE `+predicate, args...)
+ FROM runs CROSS JOIN repositories ON repositories.id=runs.repo_id WHERE `+predicate+` ORDER BY sequence DESC`, args...)
 	if err != nil {
-		return nil, databaseError(err)
+		return nil, 0, databaseError(err)
 	}
 	defer rows.Close()
 	candidates := []stateport.RunListCandidate{}
+	size := 0
 	for rows.Next() {
 		var row stateport.RunListCandidate
-		var summary, origin, patches string
+		var summary, origin, patches sql.RawBytes
 		if err := rows.Scan(&row.Sequence, &summary, &origin, &patches, &row.Patched); err != nil {
-			return nil, databaseError(err)
+			return nil, 0, databaseError(err)
 		}
-		if err := json.Unmarshal([]byte(summary), &row.RunSummary); err != nil {
-			return nil, undecodable(runRecord, err)
+		if err := json.Unmarshal(summary, &row.RunSummary); err != nil {
+			return nil, 0, undecodable(runRecord, err)
 		}
-		if err := json.Unmarshal([]byte(origin), &row.Origin); err != nil {
-			return nil, undecodable(runRecord, err)
+		if err := json.Unmarshal(origin, &row.Origin); err != nil {
+			return nil, 0, undecodable(runRecord, err)
 		}
-		if err := json.Unmarshal([]byte(patches), &row.PatchActors); err != nil {
-			return nil, databaseError(err)
+		if err := json.Unmarshal(patches, &row.PatchActors); err != nil {
+			return nil, 0, undecodable(runRecord, err)
 		}
+		size += 4 * (len(summary) + len(origin) + len(patches))
 		candidates = append(candidates, row)
 	}
-	return candidates, databaseError(rows.Err())
+	size += cap(candidates) * int(reflect.TypeFor[stateport.RunListCandidate]().Size())
+	return candidates, size, databaseError(rows.Err())
 }

@@ -91,9 +91,9 @@ func (f *Runs) Issues(ctx context.Context, scope []string, q model.IssueFilter) 
 		}
 	}
 	if q.View == "" && q.State == "" {
- q.State = "all"
- }
- return f.data.issuePage(set, q, f.clock()).Issues, nil
+		q.State = "all"
+	}
+	return f.data.issuePage(set, q, f.clock()).Issues, nil
 }
 func issueVisible(v model.Issue, scope []string) bool {
 	if scope == nil {

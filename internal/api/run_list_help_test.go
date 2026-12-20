@@ -19,17 +19,17 @@ func TestRunListSchemaNamesViewsAndLiveHolds(t *testing.T) {
 			continue
 		}
 		properties := tool.InputSchema["properties"].(apicontract.Schema)
-		if properties["query"].(apicontract.Schema)["description"] != "Filter run ID, commit, repository and branch; case insensitive." {
+		if properties["query"].(apicontract.Schema)["description"] != "All words in repo, branch, message, run ID or commit." {
 			t.Fatal("query guidance differs across callers")
 		}
 		view := properties["view"].(apicontract.Schema)
 		description := view["description"].(string)
-		for _, want := range []string{"all/history/running/held", "open cycles"} {
+		for _, want := range []string{"all, running, held, failed-today or passed-today", "open cycles"} {
 			if !strings.Contains(description, want) {
 				t.Errorf("run_list view schema omits %q: %s", want, description)
 			}
 		}
-		if view["type"] != "string" || view["default"] != "all" || len(properties) != 15 {
+		if view["type"] != "string" || view["default"] != "all" || len(properties) != 16 {
 			t.Fatal("run_list input shape changed", tool.InputSchema)
 		}
 		return

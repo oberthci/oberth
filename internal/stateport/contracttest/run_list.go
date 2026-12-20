@@ -2,9 +2,11 @@ package contracttest
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -62,13 +64,24 @@ func checkRunListFacets(t *testing.T, f RunFixture) {
 			}
 		})
 	}
+	checkRunListFacetIndependence(t, base, read, [2]string{main, other})
+	checkRunListFacetPages(t, base, read, [4]stateport.Run{held, running, passed, failed})
+}
+
+func checkRunListFacetIndependence(t *testing.T, base stateport.RunListFilter, read func(stateport.RunListFilter) stateport.RunListPage, repos [2]string) {
+	t.Helper()
 	q := base
-	q.View, q.SelectedRepos = "held", []string{other}
+	q.View, q.SelectedRepos = "held", repos[1:]
 	page := read(q)
-	if page.Total != 0 || page.Counts.Repositories[main] != 1 || page.Counts.Views["all"] != 1 || page.Counts.Views["passed-today"] != 1 {
+	if page.Total != 0 || page.Counts.Repositories[repos[0]] != 1 || page.Counts.Views["all"] != 1 || page.Counts.Views["passed-today"] != 1 {
 		t.Fatal("a run facet filtered itself", page.Counts)
 	}
-	q = base
+}
+
+func checkRunListFacetPages(t *testing.T, base stateport.RunListFilter, read func(stateport.RunListFilter) stateport.RunListPage, rows [4]stateport.Run) {
+	t.Helper()
+	held, running, passed, failed := rows[0], rows[1], rows[2], rows[3]
+	q := base
 	q.Limit = 2
 	first := read(q)
 	q.Cursor = running.ID
@@ -94,4 +107,33 @@ func runListIDs(page stateport.RunListPage) []string {
 		ids = append(ids, r.ID)
 	}
 	return ids
+}
+
+func checkRunListPatchingActor(t *testing.T, f RunFixture) {
+	r := assistCycleRun(t, f)
+	q := cycleIntent(r, "build", 1)
+	r = writeCycle(t, f, "first-operator", q)
+	filter := stateport.RunListFilter{RunFilter: stateport.RunFilter{Limit: 50}, Agent: "patcher"}
+	read := func() stateport.RunListPage {
+		page, err := f.Port.ReadRunList(t.Context(), filter, func(stateport.Run) bool { return false })
+		mustRun(t, err)
+		return page
+	}
+	if page := read(); page.Total != 0 {
+		t.Fatal("patch actor appeared before any patch", page)
+	}
+	q.Argv, q.TimeoutS, q.Cycle.Operation = nil, 0, "checkpoint"
+	q.Cycle.BeforeDigest, q.Cycle.AfterDigest = strings.Repeat("a", 64), strings.Repeat("b", 64)
+	q.Cycle.Patch = &model.AssistPatch{State: "sealed", Digest: strings.Repeat("c", 64), Files: []string{"fixture.txt"}}
+	writeCycle(t, f, "patcher", q)
+	r = writeCycle(t, f, "observer", cycleResult(q, "passed"))
+	mustRun(t, f.Port.Finish(t.Context(), stateport.Action{Actor: "observer"},
+		stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
+	if page := read(); page.Total != 1 || !page.Runs[0].Patched || !slices.Contains(page.Suggestions.Agents, "patcher") {
+		t.Fatal("sealed patch did not identify its actor and pass", page)
+	}
+	filter.Agent = "first-operator"
+	if page := read(); page.Total != 0 {
+		t.Fatal("first operator was incorrectly credited for the patch", page)
+	}
 }

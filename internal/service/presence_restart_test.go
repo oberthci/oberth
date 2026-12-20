@@ -48,8 +48,8 @@ func renewedPresenceBridge(t *testing.T) (*leaseMCP, model.Issue) {
 func assertPresenceWorking(t *testing.T, m *leaseMCP, want int) {
 	t.Helper()
 	page := presenceHTTPPage(t, m)
-	if page.Agents == nil || page.Agents.Count != want || page.Counts.Working != want || len(page.Issues) != want {
-		t.Fatalf("working claim count: agents=%+v working=%d rows=%d want=%d", page.Agents, page.Counts.Working, len(page.Issues), want)
+	if page.Agents == nil || page.Agents.Count != want || page.Counts.Views[model.IssueViewInProgress] != want || len(page.Issues) != want {
+		t.Fatalf("working claim count: agents=%+v working=%d rows=%d want=%d", page.Agents, page.Counts.Views[model.IssueViewInProgress], len(page.Issues), want)
 	}
 }
 

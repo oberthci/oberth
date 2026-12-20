@@ -295,7 +295,7 @@ func migrationIssueStates(number int, issues []model.Issue) []model.Issue {
 	}
 	if number >= 24 {
 		for i := range issues {
-			issues[i].Priority = model.IssueMedium
+			issues[i].Priority = issues[i].Priority.Default()
 		}
 	}
 	return issues

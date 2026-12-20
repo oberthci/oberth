@@ -16,7 +16,7 @@ import (
 func randomTotalsFilter(r *rand.Rand, last int64) model.IssueFilter {
 	f := model.IssueFilter{Limit: 1 + r.IntN(5), State: []string{"", "all", "open", "closed"}[r.IntN(4)]}
 	if r.IntN(3) == 0 {
-		f.Priority = string(totalsStatus(r.IntN(4)))
+		f.Priority = []string{"high", "medium", "low", "none"}[r.IntN(4)]
 	}
 	if r.IntN(4) == 0 {
 		f.Kind = []model.IssueKind{model.IssueManual, model.IssueCI}[r.IntN(2)]
@@ -73,7 +73,7 @@ func (w *randomIssues) step(other *Store) {
 		requireOK(w.t, w.writer.ChangeIssueLock(w.t.Context(), importAdmin(), stateport.IssueLockRequest{ID: id, Owner: "administrator"}))
 	case op == 7:
 		_, err := w.raw.ExecContext(w.t.Context(), `UPDATE issues SET revision=revision+1, priority=?, value=json_set(value,'$.kind',?) WHERE id=?`,
-			[]any{"active", 7, nil, "todo"}[w.r.IntN(4)], []any{"ci", "manual", 3}[w.r.IntN(3)], id)
+			[]string{"high", "medium", "low", "backlog"}[w.r.IntN(4)], []any{"ci", "manual", 3}[w.r.IntN(3)], id)
 		requireOK(w.t, err)
 		delete(w.live, id) // its record may no longer decode, so only lists see it
 	default:

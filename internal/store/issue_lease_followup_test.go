@@ -91,7 +91,7 @@ func TestIssueLeaseSameLabelsKeepOwnerSetsSeparate(t *testing.T) {
 	}
 	page, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "in-progress", Workspace: true, Limit: 20})
 	requireOK(t, err)
-	if page.Total != 1 || page.Workspace.Counts.Working != 1 {
+	if page.Total != 1 || page.Workspace.Counts.Views[model.IssueViewInProgress] != 1 {
 		t.Fatal("working set crossed owner", page)
 	}
 }

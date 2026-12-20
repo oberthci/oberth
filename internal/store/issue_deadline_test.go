@@ -10,7 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func TestIssueLockStopsBlockingEditsAtExpiry(t *testing.T) {
+func TestIssueLockStopsBlockingCloseAtExpiry(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name   string
@@ -29,14 +29,12 @@ func TestIssueLockStopsBlockingEditsAtExpiry(t *testing.T) {
 			requireOK(t, err)
 			now := before.Lock.ExpiresAt.Add(tc.offset)
 			s.options.Clock = func() time.Time { return now }
-			got, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "other"}, model.IssuePatch{
-				ID: issue.ID, ExpectedRevision: &issue.Revision, Title: new("updated"),
-			})
+			err = s.CloseIssue(t.Context(), stateport.Action{Actor: "other"}, stateport.IssueClose{ID: issue.ID, Revision: issue.Revision})
 			if tc.locked {
 				if err == nil || !strings.Contains(err.Error(), "held by owner") {
 					t.Fatalf("edit before expiry: %v", err)
 				}
-				got, err = s.Issue(t.Context(), issue.ID)
+				got, err := s.Issue(t.Context(), issue.ID)
 				requireOK(t, err)
 				if !reflect.DeepEqual(got, before) {
 					t.Fatal("locked edit changed the issue")
@@ -46,8 +44,8 @@ func TestIssueLockStopsBlockingEditsAtExpiry(t *testing.T) {
 			requireOK(t, err)
 			stored, err := s.Issue(t.Context(), issue.ID)
 			requireOK(t, err)
-			if !reflect.DeepEqual(got, stored) || got.Title != "updated" || got.Revision != issue.Revision+1 || !got.UpdatedAt.Equal(now) {
-				t.Fatalf("expired lock still blocked the edit: %#v", got)
+			if stored.Title != issue.Title || stored.State != model.IssueClosed || stored.Revision != issue.Revision+1 || !stored.UpdatedAt.Equal(now) {
+				t.Fatalf("expired lock still blocked the close: %#v", stored)
 			}
 		})
 	}

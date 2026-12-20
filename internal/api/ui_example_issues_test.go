@@ -127,7 +127,7 @@ func examplePage(page *apicontract.IssuePage, selected []model.Issue, q apicontr
 }
 
 func exampleCount(c *model.IssueCounts, v model.Issue) {
-	c.CountIssue(v.WorkspaceView(browserNow()), v.Delivery, 1)
+	c.CountIssue(v.WorkspaceView(browserNow()), 1)
 	c.CountPriority(v.WorkspaceView(browserNow()), v.Priority, 1)
 	if v.Lock != nil && v.Lock.Live(browserNow()) {
 		c.AddAgent(v.Lock.Session().AgentKey())

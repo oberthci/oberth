@@ -985,11 +985,6 @@
         "Position": 0
       },
       {
-        "Name": "working",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
         "Name": "workspace_milestone",
         "Sensitive": false,
         "Position": 0
