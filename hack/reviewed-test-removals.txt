@@ -398,3 +398,4 @@ go:cmd/oberth:TestComposedPushRecordsAgentLastAction # #2621 renamed TestCompose
 go:internal/apicontract:TestIssuePresenceGuidanceCountsClaimants # #2621 renamed TestIssuePresenceGuidanceCountsBookings; issue_list still separates agents, claims and recent activity.
 go:internal/service:TestFromStepQueuedAssistStaysPickedUp # #2625 renamed TestFromStepQueuedAssistShowsResume; the queued step shows the resume in the new words.
 go:internal/store:TestSchema29MigratesTo32 # Extended the same fixture and assertions through schema 33 in TestSchema29MigratesTo33.
+go:internal/service:TestIssueBrowserNodeCapabilities # BUILD2499R2 review P3-1: the upstream viewer browser test exercises the actual Node DevTools pipes.

@@ -15,24 +15,34 @@ timed() {
     local name=$1 started=$SECONDS result=0
     shift
     "$@" || result=$?
-    printf 'check-clock: stage=%s wall=%ss status=%s\n' "$name" "$((SECONDS-started))" "$result" >> "$CHECK_ARTIFACTS/prepare.clock"
+    printf 'check-clock: stage=%s wall=%ss status=%s\n' "$name" "$((SECONDS-started))" "$result" | tee -a "$CHECK_ARTIFACTS/prepare.clock"
     return "$result"
+}
+verify_base_index() {
+    local sum
+    sum=$(sha256sum < "$RELEASE_BASE/index.json") || return
+    if [[ sha256:${sum%% *} != "$(<.oberth/pins/base-image.digest)" ]]; then
+        printf 'Prepared base index does not match the source pin.\n' >&2
+        return 1
+    fi
 }
 timed tools gate_tools go
 export CI_PREPARED=$stage
-export OBERTH_CLI="$stage/oberth" OBERTH_TEST_GIT="$stage/git"
+export OBERTH_CLI="$stage/oberth"
 timed source python3 -B -I hack/ci_artifacts.py --record "$stage"
 case $kind in
     go)
+        # prepare-base verified the layout. This pin check binds the run's base to this checkout.
+        timed base-index verify_base_index
         fixture_args=(stage "$stage/git-fixtures")
         if [[ -f .oberth/cold-cache ]]; then fixture_args+=(--cold); fi
         timed git-fixtures python3 -B -I hack/git_fixtures.py "${fixture_args[@]}"
         export OBERTH_TEST_GIT="$stage/git-fixtures/2.56.0/bin/git"
-        timed base-image bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$stage/base-git"
-        mv "$stage/base-git/git" "$stage/git"
-        rmdir "$stage/base-git"
         timed product go build -p=1 -o "$stage/oberth" ./cmd/oberth
         timed race-compile python3 -B -I hack/check_go.py --ci-shard prepare
+        if [[ -f $CHECK_ARTIFACTS/go-packages.clock ]]; then
+            awk '/^check-clock: stage=prepare-(packages|controller|native-compile) /' "$CHECK_ARTIFACTS/go-packages.clock"
+        fi
         ;;
     browser) timed browser-compile python3 -B -I hack/check_go.py --ci-shard prepare-browser ;;
     *) echo 'Unknown CI compilation kind.' >&2; exit 2 ;;

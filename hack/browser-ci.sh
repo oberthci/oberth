@@ -22,7 +22,6 @@ unset CI_PRODUCT
 source hack/ci-inputs.sh
 ci_inputs
 command -v node >/dev/null || { echo 'Pinned Node executable is missing.' >&2; exit 1; }
-node -e 'if (Number(process.versions.node.split(".")[0]) < 22 || typeof WebSocket !== "function") process.exit(1)' || { echo 'Node requires version 22 and WebSocket.' >&2; exit 1; }
 # The executor ships Chrome; expose the existing Chromium command contract.
 browser=$(command -v google-chrome-stable) || { echo 'Pinned browser executable is missing.' >&2; exit 1; }
 [[ -x $browser ]] || { echo 'Pinned browser executable is missing.' >&2; exit 1; }

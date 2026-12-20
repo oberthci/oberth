@@ -5,6 +5,7 @@ package gitcache_test
 import (
 	"bytes"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -41,6 +42,7 @@ type rsFixture struct {
 	base    *gittest.Fixture
 	commits [3]string
 	packs   rsPacks
+	refs    map[string]string
 }
 
 func rsNewFixture(t *testing.T) rsFixture {
@@ -73,6 +75,7 @@ func rsNewFixture(t *testing.T) rsFixture {
 	for _, ref := range []string{"topic", "old"} {
 		fixture.base.Git(t, fixture.base.Store(), "update-ref", "refs/heads/"+ref, fixture.base.Commit)
 	}
+	fixture.refs = rsRefs(t, fixture.base)
 	return fixture
 }
 
@@ -136,7 +139,11 @@ func TestReceiveRandomStopFixtureCopies(t *testing.T) {
 	first.Git(t, first.Bare, "update-ref", "-d", "refs/heads/main")
 	first.Git(t, first.Store(), "update-ref", "-d", "refs/heads/topic")
 	first.Write(t, "next.txt", []byte("scenario-only\n"))
+	second.Git(t, second.Store(), "pack-refs", "--all")
 	for _, other := range []*gittest.Fixture{second, fixture.base} {
+		if got := rsRefs(t, other); !maps.Equal(got, fixture.refs) {
+			t.Fatalf("starting refs changed: got %v, want %v", got, fixture.refs)
+		}
 		if got := other.Git(t, other.Store(), "rev-parse", "refs/heads/topic", "refs/heads/old", "refs/heads/main"); got != strings.Repeat(other.Commit+"\n", 2)+other.Commit {
 			t.Fatal("a scenario changed another initialized cache", got)
 		}

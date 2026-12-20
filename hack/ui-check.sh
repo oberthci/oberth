@@ -12,10 +12,6 @@ fi
 source hack/gate-tools.sh
 source hack/webui/suite-budget.sh
 gate_tools go || exit 1
-node_major=$(node -p 'process.versions.node.split(".")[0]')
-if ((node_major < 22)); then
-    export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--experimental-websocket"
-fi
 export GOTMPDIR="${GOTMPDIR:-$HOME/.cache/go-tmp}"
 export TMPDIR="${TMPDIR:-$GOTMPDIR}"
 export GOMAXPROCS=2

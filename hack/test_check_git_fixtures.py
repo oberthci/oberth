@@ -121,8 +121,7 @@ class PreparedGit(unittest.TestCase):
     def handoff(self):
         output = self.temporary / 'compiled'
         output.mkdir()
-        for name in ('oberth', 'git'):
-            (output / name).write_bytes(b'opaque qualified runtime')
+        (output / 'oberth').write_bytes(b'opaque qualified runtime')
         for relative in git_fixtures.paths():
             target = output / 'git-fixtures' / relative
             target.parent.mkdir(parents=True, exist_ok=True)
