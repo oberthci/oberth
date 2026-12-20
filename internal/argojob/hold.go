@@ -386,35 +386,12 @@ func (e *Executor) reportEndedHolds(ctx context.Context, t *tracking, w *wf.Work
 	pending := false
 	pass := terminalHoldScan{tracking: t, workflow: w, remaining: terminalHoldLookupAllowance}
 	for _, n := range terminalHoldNodes(t, w) {
-		key := terminalHoldIdentity(n)
-		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: t.binding.RunID, Step: nodePath(w, n), NodeID: n.ID}, State: "unknown"}
-		if t.terminalHoldChecks[key].lostReported {
-			h.State = "lost"
-			result = errors.Join(result, e.reportLostHold(ctx, t, key, h))
-			continue
-		}
 		if err := ctx.Err(); err != nil {
 			return !e.terminalHoldsChecked(t, w, pods), errors.Join(result, err)
 		}
-		p := boundPod(w, n, pods)
-		var deferred bool
-		var err error
-		if p == nil {
-			p, deferred, err = e.terminalHoldPod(ctx, &pass, n)
-		}
+		deferred, err := e.reportEndedHold(ctx, &pass, n, boundPod(w, n, pods))
 		pending = pending || deferred
 		result = errors.Join(result, err)
-		if deferred || err != nil {
-			continue
-		}
-		if p == nil {
-			h.State = "lost"
-			result = errors.Join(result, e.reportLostHold(ctx, t, key, h))
-			continue
-		}
-		h.PodUID, h.PodName = string(p.UID), p.Name
-		readHoldResult(w, n, p, &h)
-		result = errors.Join(result, e.config.Reporter.HoldResult(ctx, h))
 	}
 	if pending {
 		e.queue.AddAfter(w.Name, terminalHoldPassInterval)

@@ -79,11 +79,11 @@ The single run cap is Argo `parallelism`; [CPU sizing](../hack/capacity/README.m
 [Native priority classes](../hack/README.md#native-ordering) are advisory: any repository may choose
 one; they never preempt. `podPriorityClassName: oberth-run-<tier>` resolves per installation.
 
-Holds end as **released**, **expired**, **cancelled**, **resumed, passed** or **resumed, failed**.
-**Resumed** awaits a result. **Opened** means a claim, look, exec or resume. Claims count actions.
-Notice applies before opening, assist after. Only server waits pause idle time within the 4h cap.
-The cap starts at first failure. Native deadlines run on. Both windows extend only the armed Pod.
-The held Pod keeps CPU. Allow the longest step deadline, both windows and time for late starts.
+Holds end as **released**, **expired**, **cancelled**, **resumed, passed**, **resumed, failed** or
+**failed** (hold lost). **Resumed** awaits a result. **Opened** means a claim, look, exec or resume.
+Claims count actions. Notice applies before opening, assist after. Only server waits pause idle time
+within the 4h cap from the first failure. Native deadlines run on. Both windows extend only the
+armed Pod, which keeps its CPU. Allow the longest step deadline, both windows and late starts.
 Offline `validate` uses 5m/30m. Live `check` uses server windows with assist on. This is advice.
 ## Cache and outputs
 Even existing claims such as `build-cache` need an administrator grant. Copy the refusal's command:

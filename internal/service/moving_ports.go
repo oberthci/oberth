@@ -41,6 +41,7 @@ type MovingGit interface {
 }
 
 type HoldStore interface {
+	RecordHoldLoss(context.Context, model.LiveHold) error
 	HoldParticipants(context.Context, stateport.HoldAction) ([]model.HoldParticipant, error)
 	TellHold(context.Context, stateport.Action, stateport.HoldAction) error
 	HoldRelease(context.Context, stateport.HoldAction) (string, error)

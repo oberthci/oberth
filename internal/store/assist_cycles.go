@@ -79,6 +79,9 @@ func (s *Store) openAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) (
 	if !c.OpensCycle() || c.FixSHA != "" {
 		return cycle, refuse(conflict, nil)
 	}
+	if outcome, err := holdOfferOutcome(ctx, tx, q); err != nil && !errors.Is(err, sql.ErrNoRows) || outcome == "lost" {
+		return cycle, refuse(conflict, err)
+	}
 	var generation int64
 	err := tx.QueryRowContext(ctx, `SELECT coalesce(max(hold_generation),0) FROM assist_cycles WHERE run_id=? AND node_id=? AND pod_uid=?`, q.RunID, q.NodeID, q.PodUID).Scan(&generation)
 	if err != nil {

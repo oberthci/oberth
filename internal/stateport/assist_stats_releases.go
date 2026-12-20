@@ -50,14 +50,14 @@ func (f AssistStatsRun) statsReleases(ctx context.Context, receipts holdEndRecei
 		releases[key] = r
 	}
 	for key, end := range receipts.ends {
-		if HoldEnding("", end.Outcome, false) == stepmodel.HoldReleased {
+		if HoldEnding("", end, false) == stepmodel.HoldReleased {
 			r := releases[key]
 			r.endCategory, r.endReason = end.Category, end.Reason
 			releases[key] = r
 		}
 	}
 	for key, r := range releases {
-		r.ended = HoldEnding("", receipts.ends[key].Outcome, receipts.acknowledgements[key]) == stepmodel.HoldReleased
+		r.ended = HoldEnding("", receipts.ends[key], receipts.acknowledgements[key]) == stepmodel.HoldReleased
 		releases[key] = r
 	}
 	return releases, ctx.Err()

@@ -15,6 +15,13 @@ func (s *Service) ObserveHold(ctx context.Context, h model.LiveHold) error {
 		return err
 	}
 	defer release()
+	if h.LossCause != "" {
+		if err := s.c.HoldStore.RecordHoldLoss(ctx, h); err != nil {
+			return err
+		}
+		// A hold that had ended before, or was never offered, records no loss.
+		// Its receipt still closes a resumed cycle and proves the offer below.
+	}
 	if err := s.ReconcileHold(ctx, h); err != nil {
 		return err
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -17,16 +18,16 @@ import (
 func (s *Service) watchHoldEnd(ctx context.Context, a actor.Actor, e model.AgentEvent) (string, json.RawMessage) {
 	var end model.HoldEnd
 	_ = json.Unmarshal(e.Data, &end)
+	outcome := stateport.HoldReceiptOutcome(end)
 	if r, err := s.resolveRun(ctx, a, runQuery{ID: e.RunID}); err == nil && r.Repo == e.Repo && end.RunID == r.ID {
 		s.projectHoldEnd(ctx, r, &end)
+		outcome = end.Outcome
 	}
 	end.Step = admissioncontract.StepIdentifier(end.Step)
-	outcome := cmp.Or(stepmodel.HoldEndOutcome(end.Outcome), "ended")
+	outcome = cmp.Or(outcome, "ended")
 	step := cmp.Or(end.Step, "unknown")
 	line := "Run " + e.RunID + " step " + step + " hold " + outcome
-	if outcome == stepmodel.HoldReleased && end.Category != "" {
-		line += "; category " + watchIdentifier(end.Category)
-	}
+	line += watchHoldEndReason(outcome, end)
 	labels := []string{}
 	for _, p := range end.Participants {
 		if len(labels) == 8 {
@@ -44,6 +45,16 @@ func (s *Service) watchHoldEnd(ctx context.Context, a actor.Actor, e model.Agent
 		data, _ = json.Marshal(map[string]string{"step": end.Step})
 	}
 	return line, data
+}
+
+func watchHoldEndReason(outcome string, end model.HoldEnd) string {
+	if outcome == stepmodel.HoldReleased && end.Category != "" {
+		return "; category " + watchIdentifier(end.Category)
+	}
+	if outcome == string(stepmodel.StepFailed) && stepmodel.HoldLossReason(end.Reason) {
+		return "; " + end.Reason
+	}
+	return ""
 }
 
 func (s *Service) watchStep(ctx context.Context, a actor.Actor, e model.AgentEvent, step string) string {

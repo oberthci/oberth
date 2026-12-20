@@ -83,7 +83,7 @@ func acknowledgeRelease(ctx context.Context, tx *sql.Tx, q stateport.HoldAction)
  AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=?
  AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=?
  AND json_extract(details,'$.Step')=? AND json_extract(details,'$.Kind')='offer'
- AND json_extract(details,'$.Cycle.Outcome')='canceled')`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID, q.Step).Scan(&cancelled)
+ AND json_extract(details,'$.Cycle.Outcome') IN ('canceled','lost'))`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID, q.Step).Scan(&cancelled)
 	if err != nil {
 		return databaseError(err)
 	}

@@ -15,6 +15,9 @@ import (
 
 const holdResultPath = holdState + "/result.json"
 
+// holdSignalReason starts the receipt of a helper that a signal stopped.
+const holdSignalReason = "signal: "
+
 // A native output preserves the final receipt after the helper socket closes,
 // without replacing the authored command's termination message or outputs.
 type holdTerminalResult struct {
@@ -84,10 +87,14 @@ func saveTerminalResult(root string, result holdTerminalResult) {
 }
 
 func readHoldResult(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveHold) *holdTerminalResult {
-	if timingRestart(p, "main") != 0 {
-		return nil
+	uid := h.PodUID
+	if p != nil {
+		if timingRestart(p, "main") != 0 {
+			return nil
+		}
+		uid = string(p.UID)
 	}
-	result := nativeHoldResult(w, n, string(p.UID))
+	result := nativeHoldResult(w, n, uid)
 	if result == nil {
 		return nil
 	}

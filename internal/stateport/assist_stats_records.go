@@ -41,7 +41,7 @@ func (f AssistStatsRun) statsHoldRecords(holds []model.AssistCycle, outcomes sta
 		release := outcomes.releases[key]
 		applyStatsRelease(record, release, includeActions)
 		category, _ := release.reason()
-		record.Cause = record.outcomeCause(category, outcomes.passCauses[key])
+		record.Cause = record.outcomeCause(category, outcomes.passCauses[key], outcomes.receipts.matchingEnd(c).Reason)
 		slices.SortStableFunc(record.Actions, func(a, b model.AssistStatsHoldAction) int { return a.At.Compare(b.At) })
 		out = append(out, record.AssistStatsHold)
 	}
@@ -95,7 +95,7 @@ func isStatsHoldAction(a AssistStatsAudit) bool {
 	return false
 }
 
-func (r statsHoldRecord) outcomeCause(category, passCause string) string {
+func (r statsHoldRecord) outcomeCause(category, passCause, reason string) string {
 	switch r.Outcome {
 	case stepmodel.HoldResumedPassed:
 		return cmp.Or(passCause, "unknown")
@@ -108,6 +108,8 @@ func (r statsHoldRecord) outcomeCause(category, passCause string) string {
 		return "expired unclaimed"
 	case stepmodel.HoldCancelled:
 		return "run cancelled"
+	case string(stepmodel.StepFailed):
+		return reason
 	case "lost":
 		return "hold lost"
 	}

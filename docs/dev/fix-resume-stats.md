@@ -52,5 +52,6 @@ A release recorded with category `needs-design` has cause **released: needs
 design**. Category `outside-container` means **released: cannot be fixed in a
 hold** and category `refused` means **refused**. The server also reports
 **fixed by patch**, **expired unclaimed**, **expired claimed**, **run cancelled**
-and **hold lost** from cycle evidence. An unchanged passing resume marked
-`flake:true` records **flake resumed**. Missing causes are **unknown**.
+and **hold lost** from cycle evidence. A hold that Kubernetes shows as lost has the
+outcome **failed** and names why, for example **hold lost: out of memory**. An unchanged
+passing resume marked `flake:true` records **flake resumed**. Missing causes are **unknown**.

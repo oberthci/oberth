@@ -5,6 +5,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func (s *Service) runAssistDetail(ctx context.Context, r stateport.Run, h model.AssistHistory) (string, error) {
@@ -20,6 +21,12 @@ func (s *Service) runAssistDetail(ctx context.Context, r stateport.Run, h model.
 func (s *Service) assistDetail(ctx context.Context, r stateport.Run, c model.AssistCycle) (string, error) {
 	patched := c.Patch.State == "sealed" && c.Patch.Size > 0
 	switch c.Outcome {
+	case "lost":
+		receipt, err := s.cycleEndReceipt(ctx, r, c)
+		if stateport.HoldReceiptOutcome(receipt) == string(stepmodel.StepFailed) {
+			return holdLossDetail(receipt.Reason), nil
+		}
+		return "", err
 	case "abandoned":
 		return s.releasedAssistDetail(ctx, r, c, patched)
 	case "passed", "failed":
@@ -55,4 +62,8 @@ func (s *Service) releasedAssistDetail(ctx context.Context, r stateport.Run, c m
 		return "held, claimed by " + record.ClaimedBy + ", released without a patch", nil
 	}
 	return "held, released without a patch", nil
+}
+
+func holdLossDetail(cause string) string {
+	return string(stepmodel.StepFailed) + " · " + cause
 }

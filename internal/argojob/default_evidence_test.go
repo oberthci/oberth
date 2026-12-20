@@ -161,12 +161,17 @@ func assertDefaultEvidenceFinish(t *testing.T, s *store.Store, id, mode string) 
 
 func defaultEvidenceAdmission(t *testing.T) *admissioncontract.PreparedAdmission {
 	t.Helper()
+	return defaultEvidenceAdmissionForRun(t, "default-fast-pass")
+}
+
+func defaultEvidenceAdmissionForRun(t *testing.T, id string) *admissioncontract.PreparedAdmission {
+	t.Helper()
 	r := requestForProgress()
 	document, err := json.Marshal(fixtureWorkflow("container"))
 	compositionOK(t, err)
 	pipeline := account(t, identityname.PipelineCI, "")
 	blob := strings.Repeat("b", 40)
-	q := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: r.Repo, RunID: "default-fast-pass", Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: *r.CommitSHA, Trigger: r.Trigger, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
+	q := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: r.Repo, RunID: id, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: *r.CommitSHA, Trigger: r.Trigger, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: r.Repo, Commit: *r.CommitSHA}, ObjectSHA: r.ObjectSHA, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: pipeline}}
 	e := newTestExecutor(t, argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}, Pods: &nativefake.Pods{}, SecretStore: runtimeconfig.SecretDelivery{BrokerAddress: "https://source.example", BrokerServerName: "source", BrokerCAPEM: "public-ca"}})

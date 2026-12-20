@@ -6,6 +6,7 @@ const cases=[
  {id:'assist-released',status:'failed',mark:'released',passed:30,failed:1,text:'held, claimed by repair-agent, released without a patch',listText:'released, no patch'},
  {id:'assist-passed',status:'passed',mark:'resumed, passed',passed:31,failed:0,text:'patched and resumed, passed'},
  {id:'assist-failed',status:'failed',mark:'resumed, failed',passed:30,failed:2,text:'patched and resumed, failed again'},
+ {id:'assist-lost',status:'failed',mark:'failed',passed:30,failed:2,text:'failed · hold lost: out of memory',reason:'exited with code 1'},
 ];
 
 export async function assistMessages(client, assert=true) {
@@ -19,7 +20,7 @@ export async function assistMessages(client, assert=true) {
    const response=await assistFetch(item?template+url.search:path,options);
    if(!item&&url.pathname!=='/api/runs')return response;
    const body=await response.json();
-   if(item) Object.assign(body,assistFields(item),{steps:[{plan_path:'x-test',name:'test',status:item.status,assist_state:item.mark,assist_detail:item.text,
+   if(item) Object.assign(body,assistFields(item),{steps:[{plan_path:'x-test',name:'test',status:item.status,assist_state:item.mark,assist_detail:item.text,display_reason:item.reason,
     attempts:item.status==='passed'?[{node_id:'first',status:'failed'},{node_id:'second',status:'passed'}]:[]},{plan_path:'sibling',name:'package',status:'running'}]});
    else body.runs=assistCases.map(item=>({...body.runs[0],...assistFields(item),ref:'refs/heads/'+item.id}));
    return new Response(JSON.stringify(body),{status:response.status,headers:response.headers});
@@ -51,6 +52,7 @@ export async function assistMessages(client, assert=true) {
     })()`);
     if(assert) {
      check(detail.mark===item.text&&detail.aria===item.text&&detail.header.includes(item.text)&&detail.neutral===(item.status==='passed'),'step header or assist mark lost the recorded outcome '+JSON.stringify({width,item,detail}));
+     if(item.reason)check(detail.header.includes(item.reason)&&!detail.header.includes('gave up'),'hold loss obscured the authored exit or showed gave up '+JSON.stringify(detail));
      const failed=item.failed?', '+item.failed+' failed':'';
      check(detail.progress===item.passed+'/42 steps passed'+failed&&detail.visible,'running header shows the wrong current failed count '+JSON.stringify({width,item,detail}));
      check(detail.row===36&&detail.line===42&&!detail.overflow,'assistance wrapped a row or overflowed the page '+JSON.stringify({width,item,detail}));

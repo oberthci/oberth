@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func assistSummary(run map[string]any) string {
@@ -55,7 +57,7 @@ func renderAssistFacts(out io.Writer, run map[string]any, detail bool) error {
 		if rows, ok := run["assist_cycles"].([]any); ok {
 			for _, row := range rows {
 				c := row.(map[string]any)
-				if err := writeWrapped(out, fmt.Sprint(c["sequence"])+" · "+assistStep(c["step"])+" · "+publicText(c["actor"])+" · "+publicText(c["outcome"])); err != nil {
+				if err := writeWrapped(out, assistCycleLine(c)); err != nil {
 					return err
 				}
 			}
@@ -111,4 +113,22 @@ func renderUnarmedSteps(out io.Writer, value map[string]any) error {
 		rows = append(rows, []string{name, publicText(step["reason"])})
 	}
 	return renderTable(out, rows)
+}
+
+func assistCycleLine(c map[string]any) string {
+	line := fmt.Sprint(c["sequence"]) + " · " + assistStep(c["step"]) + " · " + publicText(c["actor"]) + " · " + publicText(c["outcome"])
+	if cause := publicText(c["cause"]); stepmodel.HoldLossReason(cause) {
+		line += " · " + cause
+	}
+	return line
+}
+
+func stepAssistText(step map[string]any) string {
+	outcome := publicText(step["assist_state"])
+	if outcome == string(stepmodel.StepFailed) {
+		if detail := publicText(step["assist_detail"]); detail != "" {
+			return detail
+		}
+	}
+	return outcome
 }
