@@ -30,9 +30,10 @@ test('page loading preserves the default bound and forwards explicit step owners
   {bound:null,paints:true,timeout:null},
  ]){
   let commit,paint,done=false,failure;
-  const calls=[],dumps=[];
+  const calls=[],dumps=[],late=[];
   const loaded=vm.runInNewContext(body+'\nloaded',{
-   deadline,check:assert.ok,diagnosticURL:()=>'/runs',
+   deadline,check:assert.ok,diagnosticURL:()=>'/runs',fatal:new Promise(noop),
+   setTimeout,clearTimeout,console:{error:line=>late.push(line)},
    loadDiagnostics:async({phase})=>{dumps.push(phase);return {phase};},
    nextEvent:async method=>calls.push(method),cdp:async method=>{
     calls.push(method);
@@ -45,6 +46,12 @@ test('page loading preserves the default bound and forwards explicit step owners
   t.mock.timers.tick(5000);
   await new Promise(setImmediate);
   assert.equal(Boolean(failure),bound===5000);
+  // A default load reports its late document once and keeps waiting for it.
+  const reported=bound===undefined?['ui-browser: no document after 5 s from /runs '+JSON.stringify({phase:'navigate'})]:[];
+  t.mock.timers.tick(60000);
+  await new Promise(setImmediate);
+  assert.deepEqual(late,reported);
+  assert.deepEqual(dumps.splice(0),bound===null?[]:['navigate']);
   commit();
   await new Promise(setImmediate);
   assert.equal(done,false);
@@ -57,9 +64,23 @@ test('page loading preserves the default bound and forwards explicit step owners
   paint?.();
   await result;
   assert.equal(done,!timeout);
-  assert.deepEqual(dumps,timeout?[timeout]:[]);
+  assert.deepEqual(late,reported);
+  assert.deepEqual(dumps,timeout&&bound===undefined?[timeout]:[]);
   if(timeout)assert.equal(failure.message,'load /runs timed out '+JSON.stringify({phase:timeout}));
  }
+});
+
+test('a refused or interrupted navigation names its cause',async()=>{
+ const {readFile}=await import('node:fs/promises'),{default:vm}=await import('node:vm');
+ const {deadline}=await import('./cdp.mjs');
+ const source=await readFile(new URL('./cdp.mjs',import.meta.url),'utf8');
+ const body=source.slice(source.indexOf('  async function loaded('),source.indexOf('  async function close(){'));
+ const load=(reply,fatal)=>vm.runInNewContext(body+'\nloaded',{
+  deadline,check:assert.ok,diagnosticURL:()=>'/runs',loadDiagnostics:async()=>({}),fatal,setTimeout,clearTimeout,
+  nextEvent:()=>new Promise(()=>{}),cdp:()=>reply,performance,events:[],requestTimes:new WeakMap(),origin:'http://fixture.example',
+ })('/runs','.row');
+ await assert.rejects(load(Promise.resolve({errorText:'net::ERR_CONNECTION_RESET'}),new Promise(()=>{})),/could not navigate to \/runs: net::ERR_CONNECTION_RESET/);
+ await assert.rejects(load(new Promise(()=>{}),Promise.reject(new Error('unexpected beforeunload dialog'))),/unexpected beforeunload dialog/);
 });
 
 const browser=kill=>({exitCode:null,signalCode:null,kill:kill||(()=>true)});
@@ -175,7 +196,7 @@ test('holdRelease waits for the selected log beyond five seconds under the suite
  const page=new Promise(resolve=>{pageReady=resolve;}),log=new Promise(resolve=>{logReady=resolve;});
  const calls=[],client={cdp:async method=>calls.push(method)};
  client.loaded=vm.runInNewContext(loader+'\nloaded',{
-  performance,events:[],deadline,check:assert.ok,diagnosticURL:()=>'/runs',origin:'http://fixture.example',fontSet:null,
+  performance,events:[],deadline,check:assert.ok,diagnosticURL:()=>'/runs',fatal:new Promise(()=>{}),origin:'http://fixture.example',fontSet:null,
   nextEvent:method=>{assert.equal(method,'Page.loadEventFired');return page;},cdp:client.cdp,
   evaluate:async expression=>{
    if(expression.includes('new MutationObserver')){assert.ok(expression.includes('".log-line"'),'still requires selected log');return log;}

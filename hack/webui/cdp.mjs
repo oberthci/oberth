@@ -141,13 +141,25 @@ export async function launch(options = {}) {
    let phase='navigate',ready;
    const navigate=async()=>{
     ready=nextEvent('Page.loadEventFired');
-    const result=await cdp('Page.navigate',{url:origin+path});
-    check(!result?.errorText&&!result?.isDownload,'browser could not navigate to '+url);
+    const result=await Promise.race([cdp('Page.navigate',{url:origin+path}),fatal]);
+    check(!result?.errorText&&!result?.isDownload,'browser could not navigate to '+url+': '+(result?.errorText||'download'));
+   };
+   const diagnose=snapshot=>loadDiagnostics({
+    snapshot,events,firstEvent,requestTimes,origin,selector,phase,started,now:performance.now(),loopStart,
+   });
+   // The wait for a late document goes on, so report it once here: the suite limit kills
+   // this process without a dump, and a load that passes later must still show the delay.
+   const reportLate=async()=>{
+    const context=await diagnose(async()=>{throw new Error('no document yet');});
+    console.error('ui-browser: no document after 5 s from '+url+' '+JSON.stringify(context));
    };
    try {
     // Page.navigate resolves when the document commits. The browser step owns
     // the wait for that response; the ordinary five seconds measure page readiness.
-    if(milliseconds===undefined)await deadline('navigate '+url,navigate,null);
+    if(milliseconds===undefined){
+     const late=setTimeout(reportLate,5000);
+     try{await deadline('navigate '+url,navigate,null);}finally{clearTimeout(late);}
+    }
     await deadline('load '+url,async()=>{
      if(milliseconds!==undefined)await navigate();
      phase='document load';await ready;
@@ -156,10 +168,7 @@ export async function launch(options = {}) {
      phase='apply fonts';if(fontSet)await applyFontSet({cdp,evaluate},fontSet);
     },milliseconds);
    }catch(error){
-    const context=await loadDiagnostics({
-     snapshot:expression=>deadline('collect page load diagnostics',()=>evaluate(expression),1000),
-     events,firstEvent,requestTimes,origin,selector,phase,started,now:performance.now(),loopStart,
-    });
+    const context=await diagnose(expression=>deadline('collect page load diagnostics',()=>evaluate(expression),1000));
     throw new Error(error.message+' '+JSON.stringify(context),{cause:error});
    }
   }

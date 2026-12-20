@@ -245,7 +245,9 @@ runtime dependency. The checker drives the browser over its DevTools pipe
 without `chromium` on PATH it prints `ui-browser: SKIPPED` with the reason.
 Example server compilation has a 600-second limit. Browser checks have a
 720-second hard limit (`OBERTH_UI_LIMIT`) and a 600-second completion budget.
-Each page load has a five-second limit; failures identify the stalled step.
+A page has five seconds to become ready after its document arrives; failures
+identify the stalled step. A document that takes longer than five seconds to
+arrive is reported once, and only the suite limit ends that wait.
 Artifacts default to the ignored `.cache/webui/` directory; set
 `OBERTH_UI_ARTIFACTS` to choose another destination.
 When the browser exists, missing checker tooling or any failed assertion
