@@ -1,6 +1,6 @@
 # CI without MCP Tasks
 
-If MCP and CLI differ, compare `oberth system status` with MCP identity.
+MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
 Use verified CLI/profile from setup.
 An assisted push is consent for exec and resume in that run.
@@ -18,7 +18,7 @@ Follow the receipt's `next:`. Wait again after resume.
 Next: `oberth run wait <run> --until held --after-holds '[]'`; copy its printed keys.
 `oberth run hold list <run>` shows actionable, detail and remedy, including blocked holds.
 Held waits require resume readiness. Follow remedies. Use step names exactly as listed.
-Read failure: `oberth log <run> <step> --tail --pattern <pattern>`.
+Failure: `oberth log <run> <step> --tail --pattern <pattern>`.
 Held logs offer exec or patch. `oberth log <run> <step> --follow` waits. Tails suggest a search.
 Default offers: pusher/administrator.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
