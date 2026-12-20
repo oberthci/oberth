@@ -127,6 +127,9 @@ function readTodayRuns(signal, args = {}, since = localMidnight()) {
  return readList("/api/runs/counts", {...args, since}, signal);
 }
 async function readRunsList(query, cursor, upstreams, signal) {
+ const views = {all: 0, running: 0, held: 0, "failed-today": 0, "passed-today": 0};
+ const repositories = Object.create(null);
+ if (upstreams === "") return {runs: [], offset: 0, total: 0, counts: {views, repositories}};
  const text = query.text.join(" ");
  const base = {upstreams, query: text || null};
  const repos = [...new Set(query.values("repo"))];
@@ -143,8 +146,6 @@ async function readRunsList(query, cursor, upstreams, signal) {
  const held = runCountMap(all.views?.held), grouped = runCountMap(all.repositories);
  const failed = runCountMap(today?.repositories ?? all.views?.failed), passed = runCountMap(today?.repositories ?? all.views?.passed);
  const selected = name => !repos.length || repos.some(repo => repo === name || (!repo.includes("/") && repo === shortIssueRepo(name)));
- const views = {all: 0, running: 0, held: 0, "failed-today": 0, "passed-today": 0};
- const repositories = Object.create(null);
  for (const [name, counts] of grouped) {
   const holding = held.get(name);
   const stats = {all: sumRunCounts(counts), running: Math.max(0, activeRunCount(counts) - activeRunCount(holding)),
