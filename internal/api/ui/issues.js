@@ -11,23 +11,33 @@ function workChip(word, explanation = null) {
  return h("span", {class: "state work " + word, title: explanation || statusGlossary[word] || label},
   h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, label));
 }
+function issueLeaseCountdown(issue, now = Date.now(), observed = performance.now()) {
+ const lock = issue.lock;
+ if (lock?.ended_at) return;
+ if (lock?.seconds_left > 0) return observed + lock.seconds_left * 1000;
+ const left = Date.parse(issue.lease_expires_at || lock?.expires_at) - now;
+ if (left > 0) return observed + left;
+}
+function issueLeaseEnd(issue, now, observed) {
+ if (!issue.lock?.run_live) return issueLeaseCountdown(issue, now, observed);
+}
 function issueHolderLive(issue, now) {
  const lock = issue.lock;
- return !!lock && !lock.ended_at && (lock.run_live || Date.parse(lock.expires_at) > now);
+ return !!lock && !lock.ended_at && (lock.run_live || lock.seconds_left > 0 || Date.parse(lock.expires_at) > now);
 }
-function holder(issue, now) {
+function holder(issue, now, end) {
  const lock = issue.lock || issue.last_worker;
  if (!lock) return h("span", {class: "agent holder none"}, "—");
  const name = lock.agent || lock.owner || lock.host || "—", label = name + (lock.host && (lock.agent || lock.owner) ? "@" + lock.host : "");
  const live = issueHolderLive(issue, now);
- const minutes = Math.ceil((Date.parse(lock.expires_at) - now) / 60000);
- const left = lock.run_id && lock.run_live ? "live run" : minutes > 0 ? minutes + "m left" : "";
+ const leftMS = Math.max(0, end === undefined ? Date.parse(lock.expires_at) - now : end - performance.now());
+ const left = lock.run_id && lock.run_live ? "live run" : leftMS > 0 ? countdownText("holder", leftMS) : "";
  const age = span(now - Date.parse(issue.idle_since || lock.ended_at || lock.expires_at));
- const title = [live ? label : "was " + label + ", " + age, lock.account, ...(live ? ["unverified", lock.run_id, lock.run_state, left] : [])].filter(Boolean).join(" · ");
- const cell = h("span", {class: "agent holder" + (live ? "" : " muted"), title}, vendorGlyph(lock.vendor || "other"),
+ const title = [live ? label : "was " + label + ", " + age, lock.account, ...(live ? ["unverified", lock.run_id, lock.run_state] : [])].filter(Boolean).join(" · ");
+ const cell = h("span", {class: "agent holder" + (live ? "" : " muted"), title: live && left ? title + " · " + left : title}, vendorGlyph(lock.vendor || "other"),
   h("span", {class: "holder-name"}, (live ? "" : "was ") + name,
    lock.host && (lock.agent || lock.owner) ? h("span", {class: "holder-host"}, "@" + lock.host) : null),
-  h("span", {class: "holder-age muted"}, live ? (left ? " · " + left : "") : ", " + age));
+  h("span", {class: "holder-age muted", "data-countdown": end, "data-countdown-kind": end === undefined ? null : "holder", "data-holder-title": end === undefined ? null : title}, live ? (left ? " · " + left : "") : ", " + age));
  return cell;
 }
 const shortIssueRepo = repo => repo.split("/").at(-1);
@@ -97,17 +107,21 @@ function issueScreen(view, id) {
  view.eventsChanged = (events, gap) => gap || events.some(event => issueIDs.has(event.issue_id) ||
   (branch && event.repo === repo && event.ref && refName(event.ref) === branch));
  main.append(h("a", {class: "back", href: issueBackURL()}, "< Issues"), region);
- view.read = async () => {
+ let memberships;
+ const read = async (expiry = false) => {
   const issue = await readWorkspaceIssue(id, signal);
   if (signal.aborted) return;
-  if (!visibleIssue(issue)) { painter.clear(); return; }
+  if (!visibleIssue(issue)) { setPageExpiry(view, "issue"); painter.clear(); return; }
+  const previous = view.latestIssue;
   view.latestIssue = issue;
   issueIDs = new Set([issue.id, ...(issue.milestones || [])]);
   repo = issue.repo;
   branch = issue.branch ? refName(issue.branch) : null;
   const now = Date.now(), query = new URLSearchParams(location.search), tab = ["description", "activity"].includes(query.get("tab")) ? query.get("tab") : "description";
-  const memberships = await Promise.all((issue.milestones || []).map((id, index) => issue.milestone_summary?.id === id ? {...issue.milestone_summary, milestone_summary: issue.milestone_summary} : index < 20 ? readWorkspaceIssue(id, signal).catch(() => ({id})) : {id}));
+  const observed = performance.now(), end = issueLeaseCountdown(issue, now, observed);
+  if (!expiry || JSON.stringify(previous?.milestones) !== JSON.stringify(issue.milestones)) memberships = await Promise.all((issue.milestones || []).map((id, index) => issue.milestone_summary?.id === id ? {...issue.milestone_summary, milestone_summary: issue.milestone_summary} : index < 20 ? readWorkspaceIssue(id, signal).catch(() => ({id})) : {id}));
   if (signal.aborted) return;
+  setPageExpiry(view, "issue", issueLeaseEnd(issue, now, observed), () => read(true));
   const milestoneFacts = memberships.map(m => pageFact("Milestone", h("span", {class: "detail-milestone"},
    h("a", {href: issueMilestoneURL(m.id), title: m.title}, m.title ? issueListTitle(m) : "Milestone #" + m.id), m.milestone_summary?.counts ? h("span", {}, milestoneCount(m.milestone_summary.counts)) : null)));
   if (!milestoneFacts.length) {
@@ -128,7 +142,7 @@ function issueScreen(view, id) {
    h("div", {class: "issue-list list-panel"}, tabs, body),
     pageSide("This issue", [pageFact("Priority", issuePriority(view, issue)), pageFact("Status", workChip(issue.view, statusGlossary[issue.view])),
      issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", h("span", {class: "short-title"}, issue.short_title)) : null,
-     pageFact("Agent", issueAgentFact(issue, now)), ...issueBookingFacts(issue), ...milestoneFacts,
+     pageFact("Agent", issueAgentFact(issue, now, issue.lock?.run_id && issue.lock.run_live ? undefined : end)), ...issueBookingFacts(issue), ...milestoneFacts,
      issue.milestone_summary_reason ? h("p", {class:"fact-reason"}, issue.milestone_summary_reason) : null,
      pageFact("Code", codeValue),
      code.delivery ? pageFact("Delivery", h("span", {class: releasedText(issue) ? "release-version" : "delivery"}, code.delivery)) : null,
@@ -136,6 +150,7 @@ function issueScreen(view, id) {
      pageFact("Source", (issue.kind === "ci" ? "CI" : issue.kind) + ", " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
      pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])]);
  };
+ view.read = read;
 }
 
 function issuePriority(view, issue) {
@@ -168,8 +183,8 @@ function issuePriority(view, issue) {
  }}, [...priorityNames, "backlog"].map(priority => h("option", {value: priority, selected: priority === issue.priority ? "" : null}, priority)));
 }
 
-function issueAgentFact(issue, now) {
- const agent = holder(issue, now);
+function issueAgentFact(issue, now, end) {
+ const agent = holder(issue, now, end);
  const presence = workspaceAgents(issue.agents);
  return presence?.online ? [agent, h("span", {title: agentVendors(presence)}, " · " + countText(presence.online, "agent"))] : agent;
 }

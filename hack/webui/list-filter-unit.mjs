@@ -8,11 +8,13 @@ const h = (tag, attrs = {}, ...children) => ({
 });
 const render = value => value == null ? '' : typeof value === 'object' ? value.children.map(render).join('') : String(value);
 const within = (value, css) => value.attrs?.class === css ? value : value.children?.map(child => within(child, css)).find(Boolean);
-const box = vm.createContext({h, URL, URLSearchParams, Date, shortIssueRepo:name=>name.split('/').at(-1),
+const box = vm.createContext({h, URL, URLSearchParams, Date, performance, shortIssueRepo:name=>name.split('/').at(-1),
  issueListTitle:issue=>issue.short_title || issue.title, time:value=>value, span:(ms)=>ms/60_000+'m',
  upstreamOf:repo=>repo.split('/')[0], upstreamSelection:null, upstreamListLimit:32});
-vm.runInContext((await uiSource('app.js')).match(/^function refName.*$/m)[0],box);
-for (const name of ['list-filter.js','issue-data.js','issue-views.js','run-views.js','lists.js']) vm.runInContext(await uiSource(name),box);
+const app = await uiSource('app.js');
+vm.runInContext(app.match(/^function refName.*$/m)[0],box);
+vm.runInContext(app.slice(app.indexOf('function countdownText('), app.indexOf('function refreshCountdowns(')), box);
+for (const name of ['list-filter.js','issue-data.js','issue-views.js','issues.js','run-views.js','lists.js']) vm.runInContext(await uiSource(name),box);
 vm.runInContext('Object.assign(globalThis,{issueNumber,issueRunURL})',box);
 const parsed = (kind, raw) => box.readListQuery(kind, raw);
 const params = path => new URL(path, 'http://example.test').searchParams;

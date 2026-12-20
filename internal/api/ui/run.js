@@ -273,7 +273,11 @@ function stepHeader(step, view = {}) {
   }});
    release.classList.add("hold-release"); tools.append(release);
   }
-  tools.append(button("Raw", () => rawStepLog(view)), button("Copy", async () => { try { await navigator.clipboard.writeText(view.logRegions?.output.textContent || ""); } catch { showError({reason: "Copy was refused.", remedy: "Select and copy the log text."}); } }));
+  tools.append(h("button", {type: "button", "data-key": "raw", onclick: () => rawStepLog(view)}, "Raw"),
+   h("button", {type: "button", "data-key": "copy", onclick: async () => {
+    try { await navigator.clipboard.writeText(view.logRegions?.output.textContent || ""); }
+    catch { showError({reason: "Copy was refused.", remedy: "Select and copy the log text."}); }
+   }}, "Copy"));
  }
  const liveStatus = heldAt == null ? null : [
   h("span", {class: "hold-duration-facts"}, runTime ? "ran " + runTime + " · " : "", "held ", clock({started_at: live.held_since})),

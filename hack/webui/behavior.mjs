@@ -48,24 +48,28 @@ async function hidden(client){
  await client.evaluate(`Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'))`);
  await pause(1100);
  const visible=await client.evaluate(`(()=>{const result={reads:uiHidden.reads,waits:uiHidden.waits};screen.controller.abort();window.fetch=uiHidden.original;delete document.hidden;return result;})()`);
- check(visible.reads===1&&visible.waits===1,'visible tab did not resume with one read and wait');
+ check(visible.reads===0&&visible.waits===1,'visible tab did not resume its wait without an unneeded read');
  return {quiet,visible};
 }
 async function idleAndRecovery(client){
  await client.loaded('/runs','.runs-table a.row');await pause(20);
  const idle=await client.evaluate(`(async()=>{
-  const original=fetch,view=screen;let waits=0,reads=0;
+  const original=fetch,view=screen;let waits=0,reads=0,armed;
+  const waiting = new Promise(resolve => {armed = resolve;});
   window.fetch=async(path,options)=>{
    if(path.startsWith('/api/runs?'))reads++;
    if(path!=='/api/events/wait')return original(path,options);
    waits++;
    if(waits<=3){await new Promise(resolve=>setTimeout(resolve,200));return new Response(JSON.stringify({events:[],next_after_id:17,timed_out:true}));}
-   return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}));
+   return new Promise((_,reject)=>{
+    options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});
+    armed();
+   });
   };
-  try{view.waiting.abort();await new Promise(resolve=>setTimeout(resolve,3800));return {reads,waits,cursor:view.cursor};}
+  try{view.waiting.abort();await waiting;return {reads,waits,cursor:view.cursor};}
   finally{view.controller.abort();window.fetch=original;}
  })()`);
- check(idle.reads===0&&idle.waits===4&&idle.cursor===17,'empty timeouts triggered a read or lost the cursor');
+ check(idle.reads===0&&idle.waits===4&&idle.cursor===17,'empty timeouts triggered a read or lost the cursor '+JSON.stringify(idle));
  await client.loaded('/runs','.runs-table a.row');await pause(20);
  await client.evaluate(`(()=>{
   const original=fetch,view=screen;window.uiRecovery={original,waits:0};
