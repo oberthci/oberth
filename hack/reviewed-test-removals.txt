@@ -1033,3 +1033,4 @@ go:internal/service:TestSiblingHelperReceivesResumeOnDirectWait # #2648 TestHelp
 go:internal/service:TestSiblingHelperReceivesResumeOnTask # #2648 TestHelpersReceiveResumeResultOnceOnTask checks resumer and sibling.
 go:internal/service:TestTaskHeldWaitTakesListCursorAndSkipsOwnResume # #2648 nothing is skipped any more: TestTaskHeldWaitTakesListCursor.
 go:cmd/oberth:TestHeldWaitSkipsOwnResumeAndTakesListCursor # #2648 TestHeldWaitReturnsOwnResumeResultAndTakesListCursor pins the result and continuation through CLI and MCP.
+go:pkg/argoworkflow:TestBuildLintStorageIsIsolated # #2499 the lint analysis cache is seeded and saved like the Go cache: TestBuildLintUsesRunCacheAndPodScratch checks the mounts and scratch, TestOwnCacheSeedsSeparateReadersAndWriters refuses secret steps that write the published cache.
