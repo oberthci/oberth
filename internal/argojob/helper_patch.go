@@ -124,12 +124,11 @@ func (o *holdOwner) unseal() {
 		o.stopped = make(chan struct{})
 	}
 }
+
+// Only these read the tree beside a running inspection. Capture and apply stop
+// it first; a refused resume must still undo its patch and free the hold.
 func patchWaitsForInspection(op string) bool {
-	switch op {
-	case "capture", "apply", "capture-result":
-		return false
-	}
-	return true
+	return op == "preview" || op == "rehydrate"
 }
 
 func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *holdStream) {

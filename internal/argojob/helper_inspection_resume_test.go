@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
@@ -85,6 +86,28 @@ func TestSubmittedResumeStopsSourceInspection(t *testing.T) {
 		t.Fatal(frame)
 	}
 	checkSubmittedFiles(t, root, map[string]string{"a": "fixed\n", "b": "C b\n"})
+}
+
+// Another caller's exec can start between a refused resume and its revert.
+func TestRefusedResumeRevertsDuringInspection(t *testing.T) {
+	f := newPatchFixture(t)
+	h, root := f.hold(t, "a", f.base, nil)
+	change := assistpatch.Change{Before: assistpatch.File{Data: []byte("C a\n")}.Stamp(), File: assistpatch.File{Data: []byte("fixed\n")}}
+	if err := f.e.applyHeldPatch(t.Context(), h, assistpatch.Capture{Changes: map[string]assistpatch.Change{"a": change}}); err != nil {
+		t.Fatal(err)
+	}
+	checkSubmittedFiles(t, root, map[string]string{"a": "fixed\n"})
+	socket := filepath.Join(f.pods.runtimes["a"].root, "hold.sock")
+	_, next := sendHold(t, socket, holdRequest{Version: holdProtocol, UID: h.PodUID, Generation: 1, OperationID: "inspect", Op: "exec", Argv: []string{"sh", "-c", "printf ready; exec sleep 60"}})
+	if frame := next(); frame.Type != "out" {
+		t.Fatal(frame)
+	}
+	if err := f.e.patchRPC(t.Context(), h, "revert", nil); err != nil {
+		t.Fatal("running exec kept a refused patch in the held tree", err)
+	}
+	checkSubmittedFiles(t, root, map[string]string{"a": "C a\n"})
+	_, err := f.e.readHoldPreview(t.Context(), h)
+	checkInspectionBusy(t, err)
 }
 
 func TestCaptureRestoresRunningInspectionGit(t *testing.T) {
