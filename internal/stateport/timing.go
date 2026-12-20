@@ -5,7 +5,7 @@ import "github.com/oberthci/oberth/internal/stepmodel"
 const (
 	NativeTimingBatchLimit = 8
 	NativeTimingKeys       = 2048
-	NativeTimingBytes      = 2048
+	NativeTimingBytes      = 8 << 10 // Four attempts and eight causes with production names.
 	NativeDetailBytes      = 16 << 10
 	NativeDictionaryBytes  = 256 << 10
 )

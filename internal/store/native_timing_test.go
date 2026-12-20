@@ -133,7 +133,7 @@ func TestNativeTimingBoundsKeysAndDictionaryPerRun(t *testing.T) {
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM native_timing WHERE run_id=? AND kind='step'`, r.ID).Scan(&count))
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT sum(length(CAST(value AS BLOB))+length(path)),max(length(CAST(value AS BLOB))+length(path)) FROM native_timing WHERE run_id=? AND kind!='detail'`, r.ID).Scan(&total, &largest))
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT sum(length(CAST(value AS BLOB))+length(path)) FROM native_timing WHERE run_id=? AND kind='detail'`, r.ID).Scan(&dictionary))
-	if count != stateport.NativeTimingKeys || largest > stateport.NativeTimingBytes || dictionary > stateport.NativeDictionaryBytes || total+dictionary > 4458496 {
+	if count != stateport.NativeTimingKeys || largest > stateport.NativeTimingBytes || dictionary > stateport.NativeDictionaryBytes || total+dictionary > (stateport.NativeTimingKeys+1)*stateport.NativeTimingBytes+stateport.NativeDictionaryBytes {
 		t.Fatal("receipt storage escaped per-run limits", count, total, largest, dictionary)
 	}
 	workflow, err := s.WorkflowTiming(t.Context(), r.ID)
