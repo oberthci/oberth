@@ -46,7 +46,7 @@ function declaration(selector,property){
  return values.at(-1).slice(property.length+1).trim();
 }
 
-const normal=['fg','fg2','muted','dim','accent','passed','failed','running','assist','merged','review'];
+const normal=['fg','fg2','muted','dim','accent','passed','failed','running','assist','merged'];
 const surfaces=['bg','panel','panel2','strip','row-hover'];
 const headerInk=['fg','muted','accent','passed','failed','running'].map(name=>'header-'+name);
 const terminalInk=['tfg','tmuted','taccent','tassist','tfailed'];
@@ -55,7 +55,7 @@ test('shared restyle palette matches the selected design',()=>{
   bg:['#eceef5','#151821'],panel:['#ffffff','#202430'],panel2:['#f7f8fb','#262b39'],
   fg:['#1f2233','#f0f2f8'],muted:['#475066','#b4bdd2'],dim:['#3c475f','#a0abc6'],
   accent:['#6630c4','#c6a9ff'],passed:['#076c43','#7bddac'],failed:['#c01c3d','#ff929f'],
-  running:['#7a4d00','#f0ce7a'],assist:['#7a4d00','#f0ce7a'],merged:['#006a96','#88cee8'],review:['#a42188','#e9a1db'],
+  running:['#7a4d00','#f0ce7a'],assist:['#7a4d00','#f0ce7a'],merged:['#006a96','#88cee8'],
   line:['#dce0ea','#3c4355'],'inner-line':['#edf0f5','#303647'],'window-edge':['#e2e5ed','#373e50'],
   strip:['#f7f8fb','#262b39'],'strip-line':['#e2e5ed','#373e50'],'strip-dim':['#475066','#b4bdd2'],
   'row-hover':['#f0edfa','#2c3043'],selected:['#eae3f8','#3d3456'],'selected-mark':['#6630c4','#c6a9ff'],
@@ -111,7 +111,7 @@ test('history bars meet 3:1 in both themes and failed has a darker lightness',()
 });
 test('semantic badge rules share fills and borders across themes and run identity',()=>{
  const expected=[['.state:is(.passed, .closed, .online)','fill-passed'],['.state.failed','fill-failed'],['.state:is(.running, .held, .idle)','fill-running'],['.state.in-progress','fill-in-progress'],['.state:is(.merged, .released)','fill-merged']];
- for(const [selector,fill] of expected)assert.ok(css.includes(selector+' { '+(selector==='.state.review'?'color: var(--review); ':selector==='.state.blocked'?'color: var(--failed); ':'')+'--state-fill: var(--'+fill+');'),selector);
+ for(const [selector,fill] of expected)assert.ok(css.includes(selector+' { '+'--state-fill: var(--'+fill+');'),selector);
  assert.match(css,/\.state \{[^}]*border: 1px solid var\(--badge-border\);[^}]*background: var\(--state-fill\);/);
  assert.doesNotMatch(css,/\[data-theme="(?:light|dark)"\] \.state/);
  assert.doesNotMatch(css,/\.run-identity \.state \{[^}]*(?:background|border):/);

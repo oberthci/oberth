@@ -109,13 +109,13 @@ test('a successful live response cannot clear a failed page read notice',async()
 test('issue detail refresh uses one issue request including milestone summary',async()=>{
  const box=await context(),v=view(),calls=[];
  box.document.createDocumentFragment=()=>node('fragment');box.refName=String;box.milestoneBar=()=>null;
- box.get=async path=>{calls.push(path);return {id:42,title:'Task identity',body:'Only the body',repo:'origin/team/api',branch:'refs/heads/fix/42',state:'open',kind:'manual',view:'todo',milestones:[7],milestone_summary:{id:7,title:'Release plan',counts:{open:3,closed:2,views:{open:3,closed:2,todo:3}}},labels:['regression'],occurrences:1};};
+ box.get=async path=>{calls.push(path);return {id:42,title:'Task identity',body:'Only the body',repo:'origin/team/api',branch:'refs/heads/fix/42',state:'open',kind:'manual',view:'todo',milestones:[7],milestone_summary:{id:7,title:'Release plan',counts:{views:{open:3,closed:2,todo:3,backlog:1}}},labels:['regression'],occurrences:1};};
  vm.runInContext(await source('milestones.js'),box);
  box.issueScreen(v,42);
  for(let refresh=0;refresh<2;refresh++){
   calls.length=0;await v.read();
   assert.deepEqual(calls,['/api/issues/42?activity=all']);
-  assert.match(box.main.textContent,/Release plan/);assert.match(box.main.textContent,/2\/5/);
+  assert.match(box.main.textContent,/Release plan/);assert.match(box.main.textContent,/2\/6/);
   assert.doesNotMatch(JSON.stringify(box.main),/issue-fields/);
  }
 });

@@ -12,7 +12,7 @@ export function fixtureIssueCounts(rows, classify = fixtureIssueView) {
   views[view]++;
   if (['in-progress','idle','todo'].includes(view)) views.open++;
  }
- return {views, open:views.open, closed:views.closed};
+ return {views};
 }
 export function fixtureCursorPage(rows, q, size, prefix = '') {
  const cursor = q.get(prefix+'before') || q.get(prefix+'after');

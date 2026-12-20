@@ -253,8 +253,11 @@ async function emptyUpstream(client) {
    assert.equal(await read(`document.querySelector('.server-facts [data-key="repos"]').textContent`),'0');
    assert.equal(await read(`document.querySelector('.server-facts [data-key="issues"]').textContent`),'0 agents online');
   } else assert.equal(await read('document.querySelectorAll(".list-table a.row").length'),0,kind+' None must hide all rows');
-  if (kind!=='repos') assert.ok(await read(`designReads.filter(([key])=>${JSON.stringify(kind==='status'?['runs','issues','counts']:[kind])}.includes(key))
-    .every(([,args])=>args.some(([key,value])=>key==="upstreams"&&value===""))`),kind+' None must send an empty upstream selector');
+  if (kind!=='repos') {
+   const used = await read(`designReads.filter(([key])=>${JSON.stringify(kind==='status'?['runs','issues','counts']:[kind])}.includes(key))
+    .map(([,args])=>args.find(([key])=>key==="upstreams")?.[1])`);
+   assert.deepEqual(used,kind==='status'?['','','']:[''],kind+' None must send an empty upstream selector');
+  }
  }
  await read('localStorage.removeItem("oberth.upstreams")');
 }

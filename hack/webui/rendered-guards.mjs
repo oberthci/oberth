@@ -3,7 +3,7 @@ import {step} from './cdp.mjs';
 
 export async function renderedStatusExplanation(client) {
  step('issue status chip exposes its explanation');
- for (const [id,label,explanation] of [[71,'In progress',/In progress/],[2,'Idle',/reviewer.*check/i]]) {
+ for (const [id,label,explanation] of [[71,'In progress',/In progress/],[70,'Idle',/started, then left/i]]) {
   await client.loaded('/issues/' + id, '.issue-head');
   const name = await client.evaluate(`(() => {
    const row = Array.from(document.querySelectorAll('.page-fact')).find(item => item.firstChild.textContent === 'Status');

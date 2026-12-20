@@ -35,7 +35,7 @@ test('Activity page 3 identifies the latest 50 window and offers branch history,
 
 test('milestone detail renders its own summary title and progress',async()=>{
  const box=await context();box.milestoneCount=()=>"1/2";
- box.readWorkspaceIssue=async()=>box.workspaceIssue({id:42,title:'Plan',kind:'milestone',milestone_summary:{id:42,title:'Plan',counts:{open:1,closed:1}}});
+ box.readWorkspaceIssue=async()=>box.workspaceIssue({id:42,title:'Plan',kind:'milestone',milestone_summary:{id:42,title:'Plan',counts:{views:{open:1,closed:1}}}});
  const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
  const fact=walk(box.main).find(n=>n.attrs.class==='row ms-row page-fact'&&n.children[0]?.textContent==='Milestone');
  assert.match(fact.textContent,/Plan1\/2/);assert.equal(walk(fact).find(n=>n.tag==='a').attrs.href,'/issues?q=milestone%3A%2342');
@@ -70,7 +70,7 @@ test('Activity names the active Agent while leaving authored summaries and actor
 
 test('detail lists every milestone membership as a separate linked fact',async()=>{
  const box=await context();box.milestoneCount=()=>"1/2";
- box.readWorkspaceIssue=async id=>box.workspaceIssue(id===42?{id:42,title:'Shared task',kind:'manual',milestones:[7,8]}:{id,title:id===7?'Release readiness':'Service reliability',kind:'milestone',milestone_summary:{counts:{open:1,closed:1}}});
+ box.readWorkspaceIssue=async id=>box.workspaceIssue(id===42?{id:42,title:'Shared task',kind:'manual',milestones:[7,8]}:{id,title:id===7?'Release readiness':'Service reliability',kind:'milestone',milestone_summary:{counts:{views:{open:1,closed:1}}}});
  const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
  const nodes=walk(box.main),links=nodes.filter(n=>n.tag==='a'&&n.attrs.href?.startsWith('/issues?q=milestone%3A%23'));
  assert.deepEqual(links.map(n=>n.textContent),['Release readiness','Service reliability']);
@@ -83,7 +83,7 @@ test('unavailable memberships preserve the issue and readable sibling milestones
   box.readWorkspaceIssue=async id=>{
    if(id===42)return box.workspaceIssue({id:42,title:'Visible task',body:'Work remains readable',kind:'manual',milestones:[7,8]});
    if(id===7)throw Object.assign(new Error('Milestone unavailable'),{status});
-   return box.workspaceIssue({id:8,title:'Readable plan',kind:'milestone',milestone_summary:{counts:{open:1,closed:1}}});
+   return box.workspaceIssue({id:8,title:'Readable plan',kind:'milestone',milestone_summary:{counts:{views:{open:1,closed:1}}}});
   };
   const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
   assert.match(box.main.textContent,/Visible task/);assert.match(box.main.textContent,/Milestone #7/);assert.match(box.main.textContent,/Readable plan/);

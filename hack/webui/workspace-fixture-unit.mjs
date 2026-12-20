@@ -15,7 +15,7 @@ test('workspace and title fixtures derive disjoint view counts from their eviden
   const keys=['in-progress','idle','todo','backlog','closed'];
   for (const key of keys) assert.equal(data.counts.views[key],data.issues.filter(row=>fixture.fixtureIssueView(row)===key).length);
   assert.equal(keys.reduce((all,key)=>all+data.counts.views[key],0),data.issues.length);
-  assert.equal(data.counts.open+data.counts.views.backlog+data.counts.closed,data.issues.length);
+  assert.equal(data.counts.views.open+data.counts.views.backlog+data.counts.views.closed,data.issues.length);
   assert.ok(data.milestones.every(m=>Object.hasOwn(m,'counts')));
  }
 });

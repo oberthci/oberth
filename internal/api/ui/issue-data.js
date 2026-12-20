@@ -47,19 +47,16 @@ async function readIssuesList(query, cursor, upstreams, signal, catalog) {
   milestone_state: values("milestones").includes("closed") ? "closed" : "open",
   milestone_before: cursor.milestone_before, milestone_after: cursor.milestone_after
  };
+ const selection = upstreams === "" || repo === undefined ? {names: []} : await repositorySelection([repo], catalog, upstreams);
  // The server preserves installation-wide issues even under an empty upstream scope.
- // The picker’s explicit None hides those issues as well.
- const empty = {issues: [], total: 0, offset: 0, unassigned_count: 0};
- if (upstreams === "") {
-  await readList("/api/issues", {...fields, repo: null}, signal);
-  return {...empty, counts: {views: {open: 0, "in-progress": 0, idle: 0, backlog: 0, closed: 0}, priorities: {high: 0, medium: 0, low: 0}}};
+ // The picker's explicit None hides those issues as well.
+ const empty = {issues: [], total: 0, offset: 0, unassigned_count: 0,
+  counts: {views: {open: 0, "in-progress": 0, idle: 0, backlog: 0, closed: 0}, priorities: {high: 0, medium: 0, low: 0}}};
+ if (upstreams === "" || selection.unknown !== undefined) {
+  await readList("/api/issues", {...fields, upstreams: "", repo: null}, signal);
+  return {...empty, emptyText: selection.unknown === undefined ? undefined : emptyRepositoryList("issues", selection.unknown)};
  }
- if (repo !== undefined) {
-  const {names, unknown} = await repositorySelection([repo], catalog, upstreams);
-  if (unknown !== undefined) return {...empty, emptyText: emptyRepositoryList("issues", unknown)};
-  // The issue list accepts one selector. Let the server report an ambiguous short name.
-  if (names.length === 1) fields.repo = names[0];
- }
+ if (selection.names.length) fields.repo = selection.names[0];
  try { return await readList("/api/issues", fields, signal); }
  catch (error) {
   if (repo && error.status === 404) return {...empty, emptyText: emptyRepositoryList("issues", repo)};

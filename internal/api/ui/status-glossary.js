@@ -1,6 +1,8 @@
 "use strict";
 // One meaning for every pill; execution verdicts that already explain themselves stay plain.
 const statusGlossary = {
+ "in-progress": "In progress. An agent holds a lease or has a live run.",
+ idle: "Started, then left. Finish these first.",
  merged: "On main or released. Close it when done.",
  held: "Paused for a fix. An agent can repair it and resume the run.",
  "held for a fix": "Paused for a fix. An agent can repair it and resume the run.",

@@ -122,7 +122,7 @@ async function repositorySelection(words, catalog, upstreams) {
   for (const word of words) {
    const matches = repos.filter(name => matchesRepository(word, name));
    if (!matches.length) return {names: [], unknown: word};
-   for (const name of matches) names.add(name);
+   names.add(matches.length === 1 ? matches[0] : word);
   }
   return {names: [...names]};
  };

@@ -67,8 +67,7 @@ async function retryPage(client,name,path,content) {
  await deadline('reload '+name,()=>reloaded);
  await deadline('render after retry '+name,()=>waitFor(client,content));
  const after=await client.evaluate('({url:location.href,notice:notice.textContent,count:initialReadRequests})');
- const reads = name === 'issues' ? 3 : 1;
- check(after.url===before.url&&!after.notice&&after.count===reads,'retry must load the same page once on '+name+' '+JSON.stringify(after));
+ check(after.url===before.url&&!after.notice&&after.count===1,'retry must load the same page once on '+name+' '+JSON.stringify(after));
  return {name,...failed,recovered:true};
 }
 

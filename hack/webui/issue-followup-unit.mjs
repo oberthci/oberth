@@ -9,7 +9,7 @@ async function context(){const box={URLSearchParams,document:{createDocumentFrag
 test('detail uses milestone context from the issue without an aggregate read',async()=>{
  for(const milestone of [undefined,7]) {
   const box=await context();let calls=0;
-  box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'backlog',code:{},milestone,milestone_summary:milestone?{id:7,title:'Plan',counts:{open:1,closed:0,views:{backlog:1}}}:null,activityRows:[],occurrences:1});
+  box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',view:'todo',code:{},milestones:milestone?[milestone]:[],milestone_summary:milestone?{id:7,title:'Plan',counts:{views:{open:1,closed:0,todo:1}}}:null,activityRows:[],occurrences:1});
   box.readIssuePage=async()=>{calls++;throw Error('aggregate must not be read');};
   const view={controller:new AbortController()};box.issueScreen(view,1);await view.read();
   assert.equal(calls,0);assert.match(JSON.stringify(box.main),/Ready issue/);if(milestone){assert.match(JSON.stringify(box.main),/Plan/);assert.match(JSON.stringify(box.main),/0\/1/,'detail fraction reads the server views');}
@@ -21,7 +21,7 @@ test('unused upstream helper functions have no surviving definitions',async()=>{
 
 test('unlinked detail preserves released zero-aggregate first paint',async()=>{
  const box=await context();let reads=0;
- box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'backlog',code:{},activityRows:[],occurrences:1});
+ box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',view:'todo',code:{},activityRows:[],occurrences:1});
  box.readIssuePage=()=>{reads++;return new Promise(()=>{});};
  const view={controller:new AbortController()};box.issueScreen(view,1);view.read();await new Promise(setImmediate);
  assert.equal(reads,0,'unlinked detail must not read workspace');assert.match(JSON.stringify(box.main),/Ready issue/);
@@ -37,7 +37,7 @@ test('detail Agent preserves live lease fields and the previous worker on the sh
  for(const live of [true,false]){
   const box=await context(),lock={agent:'lane-2',owner:'shared',host:'builder',run_id:'22222222abcdef',run_state:'held',run_live:true,expires_at:'2026-11-16T20:20:00Z'};
   box.vendorGlyph=()=>node('svg');box.span=()=> '2m';
-  box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'backlog',code:{},activityRows:[],occurrences:1,...(live?{lock}:{last_worker:lock})});
+  box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',view:'todo',code:{},activityRows:[],occurrences:1,...(live?{lock}:{last_worker:lock})});
   const view={controller:new AbortController()};box.issueScreen(view,1);await view.read();
   const text=JSON.stringify(box.main);assert.match(text,/lane-2@builder/);
   if(live){assert.match(text,/22222222abcdef/);assert.match(text,/held/);assert.match(text,/live run/);}else assert.match(text,/was lane-2@builder, 2m/);

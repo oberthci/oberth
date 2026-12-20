@@ -99,8 +99,9 @@ function issueScreen(view, id) {
 function issuePriority(view, issue) {
  if (issue.state === "closed" || !issue.revision) return issue.priority;
  const signal = view.controller.signal;
- return h("select", {"aria-label": "Priority", disabled: view.prioritySaving ? "" : null, onchange: async event => {
+ return h("select", {"aria-label": "Priority", onchange: async event => {
   const select = event.target;
+  if (view.prioritySaving) { select.value = issue.priority; return; }
   const args = {id: issue.id, priority: select.value, expected_revision: issue.revision};
   view.prioritySaving = select.disabled = true;
   try {

@@ -105,6 +105,15 @@ test('one run read forwards literal branch, agent, repeated repositories and loc
  for (const key of ['runs','counts','suggestions','total','offset','next_after']) assert.equal(page[key],response[key]);
 });
 
+test('an ambiguous short name is left for the server to resolve', async () => {
+ const requests = [];
+ box.get = async path => { requests.push(params(path)); return {runs:[],total:0}; };
+ const signal = new AbortController().signal;
+ const catalog = async () => ['origin/team/api','mirror/team/api'];
+ await box.readRunsList(parsed('runs','repo:api'),{},null,signal,catalog);
+ await box.readRunsList(parsed('runs','repo:api'),{},'mirror',signal,catalog);
+ assert.deepEqual(requests.map(request=>request.getAll('repo')),[['api'],['mirror/team/api']]);
+});
 test('empty scope is sent to both list endpoints even for an all-upstreams copied link', async () => {
  const signal = new AbortController().signal, requests = [];
  box.get = async path => {
@@ -127,8 +136,7 @@ test('a repository registered after the page opened is found, with one catalog r
  const signal = new AbortController().signal;
  box.get = async path => {
   if (path.startsWith('/api/repos?')) { catalogs++; return {repositories:names.map(repo=>({repo}))}; }
-  if (path.startsWith('/api/runs/counts')) return {repositories:names.map(repo=>({repo,counts:{passed:3}}))};
-  return {runs:[{id:'run',repo:params(path).get('repos'),status:'passed'}],total:1};
+  return {runs:[{id:'run',repo:params(path).get('repo'),status:'passed'}],total:1,offset:0,counts:{views:{all:1},repositories:{}},suggestions:{}};
  };
  vm.runInContext('listRepositoryNames = undefined',box);
  const reader = box.listReader('runs',box.listCatalog(signal));

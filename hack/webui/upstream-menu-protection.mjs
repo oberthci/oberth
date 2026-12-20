@@ -103,7 +103,7 @@ export async function upstreamMenuProtection(client) {
    if (chosen?.split(',').length > 32) return Response.json({reason: 'Too many upstreams', remedy: 'Choose fewer.'}, {status: 400});
    const selected = issues.filter(issue => !issue.upstream || chosen === null || chosen.split(',').includes(issue.upstream));
    const before = Number(query.get('before')), limit = Number(query.get('limit'));
-   const offset = before ? selected.findIndex(issue => issue.id < before) : 0;
+   const offset = before ? selected.findIndex(issue => issue.id === before) + 1 : 0;
    const page = selected.slice(offset, offset + limit);
    const counts = {views:{open:selected.length,'in-progress':0,idle:0,todo:selected.length,backlog:0,closed:0},
     priorities:{medium:selected.length,high:0,low:0}};
