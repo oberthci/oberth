@@ -60,6 +60,12 @@ class CompiledChecks(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(output):
             return check_go.main(), output.getvalue()
 
+    def corrupt(self, binary):
+        # Linux can refuse writes to a program for a moment after it exits.
+        raw = binary.read_bytes()
+        binary.unlink()
+        binary.write_bytes(raw + b'changed')
+
     def python(self, name, program, cwd=None, capture=False):
         return self.runner.run(name, [check_go.sys.executable, '-I', '-c', program], self.base, cwd, capture)[0]
 
@@ -311,8 +317,7 @@ func main() {
                 raw = binary.read_bytes()
                 for corrupt in (True, False):
                     if corrupt:
-                        binary.chmod(0o755)
-                        binary.write_bytes(raw + b'changed')
+                        self.corrupt(binary)
                     else:
                         binary.unlink()
                     env = dict(self.base, GOTMPDIR=str(self.logs / (name + '-' + str(corrupt))))
@@ -558,10 +563,7 @@ func TestFallback(t *testing.T) { if os.Getenv("OBERTH_CONTROLLER_TEST") == "" |
     def test_corrupt_binary_fails_before_execution(self):
         prepared = self.prepare()
         relative = next(row['binary'] for row in prepared['packages'].values())
-        binary = self.output / relative
-        binary.chmod(0o755)
-        with binary.open('ab') as stream:
-            stream.write(b'changed')
+        self.corrupt(self.output / relative)
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'artifact digest differs'):
             for i in range(2):
                 check_go.run_ci_shard(self.runner, self.base, 'support-' + str(i))
