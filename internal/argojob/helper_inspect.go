@@ -20,6 +20,8 @@ type inspection struct {
 	stopped     <-chan struct{}
 	err         error
 	git         *assistpatch.GitCheckpoint
+	cleanup     func(context.Context) error
+	gitRefusal  string
 }
 
 func startInspection(argv []string, input string) (*inspection, error) {

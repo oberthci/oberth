@@ -1,12 +1,11 @@
 # CI without MCP Tasks
 
-MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
+If MCP and CLI differ, compare `oberth system status` with MCP identity.
 
-Use setup's verified absolute CLI/profile.
+Use verified CLI/profile from setup.
 An assisted push is consent for exec and resume in that run.
 Ask again before commit, push or promote; reuse consent for the same concrete action.
-Wait: `oberth run wait <run>`.
-Reattach unfinished waits on timeout.
+Background `oberth run wait <run>`; reattach on timeout.
 Exit 1: failed/cancelled run.
 
 Live repair:
@@ -15,31 +14,32 @@ Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep claims.
 OBERTH_AGENT sets oberth.agent; review/waiting/close, release, deletion or merge ends claims.
 Assistance is on for eligible branch runs by default; -o oberth.assist=0 opts out.
 Without oberth.run/oberth.resume, pushes park. Use the receipt's exact run ID.
-Follow the receipt's `next:` through the repair. Wait again after resume.
+Follow the receipt's `next:`. Wait again after resume.
 Next: `oberth run wait <run> --until held --after-holds '[]'`; copy its printed keys.
 `oberth run hold list <run>` shows actionable, detail and remedy, including blocked holds.
-Held waits require resume readiness; siblings may run. Follow remedies. Use step names exactly as
-listed, never templates.
+Held waits require resume readiness. Follow remedies. Use step names exactly as listed.
 Read failure: `oberth log <run> <step> --tail --pattern <pattern>`.
 Held logs offer exec or patch. `oberth log <run> <step> --follow` waits. Tails suggest a search.
 Default offers: pusher/administrator.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse assisted push consent; review the current step, argv and timeout:
 `oberth run hold exec <run> --step <step> --argv '["pwd"]'`.
-`oberth run hold exec <run> --stdin`: 65536 bytes/60s max; MCP string; older helpers refuse input.
-Write a sibling temporary file and mv over the source. Never change mounts or replay uncertain exec.
-Step identity/mounts; commands can change outputs.
+`oberth run hold exec <run> --stdin`: 65536 bytes/60s max; MCP string; older helpers refuse.
+Mv a sibling temporary file over source. Never change mounts or replay uncertain exec.
+Step identity/mounts; outputs can change.
 Never print secrets, credential files or the environment during assistance; accept all refusals.
-Resume saved command:
+Resume:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
-Repeat: read a fresh hold list for pod_uid/hold_generation.
-Failure reholds the run and Pod.
+Repeat: fresh hold list for pod_uid/hold_generation.
+Failure reholds run and Pod.
 Holds deny or undo Git writes. Status, diff, log and show are allowed.
+Source holds: one exec at a time; patch reads refuse during exec. Exec stops its group;
+Git rollback also stops processes started by that exec and returns a refusal.
 Never commit or push between live fixes.
-Capture/resume stop held-container processes, including exec, restore the delivered
-git index and remove stale .git/index.lock. Other .git changes refuse resume.
-Check exit_code: exit 1 means failed/refused inspection; lost exec replies are unknown.
-A zero inspection exit never resumes the original command or proves its fix.
+Capture/resume stop held-container processes, including exec, undo exec Git edits,
+restore the delivered index, remove stale .git/index.lock. Other .git edits refuse resume.
+Read exit_code: 1 means failed/refused inspection; lost replies are unknown.
+A zero inspection exit never resumes the original command or proves a fix.
 Do not abandon before resuming.
 Release never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
@@ -51,9 +51,9 @@ Running/pending siblings permit resume; old checkouts do not validate the final 
 Only server waits pause idle time, capped at 4h from first failure.
 Under 60s left skips the offer. Resume needs command duration plus 1s.
 Lists cap time by the earliest native deadline. Short holds refuse "native deadline too soon".
-Reruns honor native deadlines. Failures after expiry end assistance.
-Exec ignores sibling receipt lag; bounded status reads.
-Wait for native receipts before resume. Resume explicitly. Fixes/restarts keep the TTL and cap.
+Reruns honor native deadlines; failures after expiry end assistance.
+Exec skips sibling receipt lag; bounded status reads.
+Wait for native receipts. Resume explicitly; fixes/restarts keep TTL and cap.
 Resolve uncertain resume by generation and receipt.
 
 At the last hold before final resume, keep the complete combined patch inline:

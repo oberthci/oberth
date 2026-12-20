@@ -8,6 +8,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -107,7 +108,7 @@ func (e *Executor) applyHeldPatch(ctx context.Context, h model.LiveHold, c assis
 	f, _, ok := holdReply(diagnostic.body.Bytes())
 	matched := ok && f.Generation == h.Generation && f.OperationID == id
 	if matched && f.Type == "refused" {
-		return appliedPatchRefusal(f.Reason)
+		return appliedPatchRefusal(f)
 	}
 	if err != nil || !matched || f.Type != "exit" {
 		return e.appliedPatchResult(ctx, h, id)
@@ -115,11 +116,14 @@ func (e *Executor) applyHeldPatch(ctx context.Context, h model.LiveHold, c assis
 	return nil
 }
 
-func appliedPatchRefusal(reason string) error {
-	if reason == assistpatch.CaptureReason {
+func appliedPatchRefusal(frame holdFrame) error {
+	if refusal := inspectionGitError(frame.Refusal); refusal != nil {
+		return refusal
+	}
+	if frame.Reason == assistpatch.CaptureReason {
 		return assistpatch.CaptureUnavailable()
 	}
-	return assistpatch.Refuse(reason)
+	return assistpatch.Refuse(frame.Reason)
 }
 
 func (e *Executor) appliedPatchResult(ctx context.Context, h model.LiveHold, id string) error {
@@ -157,9 +161,17 @@ func (e *Executor) matchSubmittedCapture(ctx context.Context, q HoldResumeReques
 	if err != nil {
 		return err
 	}
-	if err := e.patchRPC(ctx, q.Hold, "preview", &in.capture); err != nil {
+	captured, err := e.readSubmittedCapture(ctx, q.Hold, &in.capture)
+	matched := false
+	defer func() {
+		if captured && !matched {
+			_ = e.patchRPC(ctx, q.Hold, "unseal", nil)
+		}
+	}()
+	if err != nil {
 		return err
 	}
+
 	// The submission is only its own contribution. Independent edits must
 	// still participate in the complete sealed chain/digest/size check below.
 	for p, change := range submitted.Changes {
@@ -171,7 +183,19 @@ func (e *Executor) matchSubmittedCapture(ctx context.Context, q HoldResumeReques
 			return assistpatch.Refuse("sealed source changed")
 		}
 	}
-	return e.matchSealedCapture(ctx, q, r, in)
+	err = e.matchSealedCapture(ctx, q, r, in)
+	matched = err == nil
+	return err
+}
+
+// A sealed submission retry normally previews. A running inspection must be
+// stopped for resume, so capture and retain the same generation's freeze.
+func (e *Executor) readSubmittedCapture(ctx context.Context, h model.LiveHold, capture *assistpatch.Capture) (bool, error) {
+	err := e.patchRPC(ctx, h, "preview", capture)
+	if err == nil || publicerr.Classify(err).ID != gitInspectionBusy {
+		return false, err
+	}
+	return true, e.patchRPC(ctx, h, "capture", capture)
 }
 
 func submittedMatchesFold(c assistpatch.Capture, next assistpatch.State, base map[string]assistpatch.File) bool {

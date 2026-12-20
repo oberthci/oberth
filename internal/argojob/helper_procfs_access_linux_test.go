@@ -100,9 +100,9 @@ func checkProtectedProcfsPeer(t *testing.T, proc *os.File) {
 		}
 	}
 	pid := cmd.Process.Pid
-	state, parent, err := holdProcessStat(proc, pid)
-	if err != nil || state == "" || parent != os.Getpid() {
-		t.Fatal("non-dumpable peer stat denied or misidentified", state, parent, err)
+	record, err := holdProcessStat(proc, pid)
+	if err != nil || record.state == "" || record.parent != os.Getpid() {
+		t.Fatal("non-dumpable peer stat denied or misidentified", record, err)
 	}
 	live, err := holdLiveTasks(t.Context(), proc, pid)
 	if err != nil || !live {
@@ -131,7 +131,7 @@ func checkDeniedProcfsRecord(t *testing.T, proc *os.File) {
 	}
 	runtime.KeepAlive(program)
 	runtime.KeepAlive(filter)
-	_, _, err := holdProcessStat(proc, os.Getpid())
+	_, err := holdProcessStat(proc, os.Getpid())
 	path := fmt.Sprintf("open /proc/%d/stat (euid=%d):", os.Getpid(), os.Geteuid())
 	if !errors.Is(err, unix.EACCES) || !strings.Contains(fmt.Sprint(err), path) {
 		t.Fatal("real procfs denial lost path, helper identity or errno", err)

@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -88,14 +89,71 @@ func allowsHoldGitCommand(args []string) bool {
 	case "status", "grep", "blame", "describe", "cat-file",
 		"rev-parse", "rev-list", "ls-files", "ls-tree", "show-ref", "for-each-ref",
 		"merge-base", "name-rev", "shortlog",
-		"check-ignore", "check-attr", "help", "version":
+		"check-ignore", "check-attr", "help", "version", "ls-remote":
 		return true
 	case "hash-object":
 		return !holdGitOption(args[1:], "-w")
-	case "branch":
-		return len(args) == 1 || len(args) == 2 && args[1] == "--show-current"
+	case "branch", "remote", "tag":
+		return allowsHoldGitListing(args)
+	case "config", "symbolic-ref", "worktree":
+		return allowsHoldGitQuery(args)
+	case "reflog", "stash", "format-patch":
+		return allowsHoldGitHistory(args)
 	case "apply":
 		return allowsHoldGitApply(args[1:])
+	}
+	return false
+}
+
+// These queries are also safe in source-free holds, where there is no Git checkpoint.
+func allowsHoldGitListing(args []string) bool {
+	if len(args) == 1 {
+		return true
+	}
+	if len(args) != 2 {
+		return args[0] == "remote" && len(args) == 3 && args[1] == "get-url"
+	}
+	switch args[0] {
+	case "branch":
+		return slices.Contains([]string{"--show-current", "-a", "--all", "-r", "--remotes", "-l", "--list"}, args[1])
+	case "remote":
+		return slices.Contains([]string{"-v", "--verbose"}, args[1])
+	case "tag":
+		return slices.Contains([]string{"-l", "--list"}, args[1])
+	}
+	return false
+}
+
+func allowsHoldGitQuery(args []string) bool {
+	switch len(args) {
+	case 2:
+		switch args[0] {
+		case "config":
+			return slices.Contains([]string{"-l", "--list"}, args[1])
+		case "symbolic-ref":
+			return !strings.HasPrefix(args[1], "-")
+		case "worktree":
+			return args[1] == "list"
+		}
+	case 3:
+		switch args[0] {
+		case "config":
+			return slices.Contains([]string{"--get", "--get-all", "--get-regexp", "get"}, args[1])
+		case "symbolic-ref":
+			return slices.Contains([]string{"-q", "--quiet", "--short"}, args[1])
+		}
+	}
+	return false
+}
+
+func allowsHoldGitHistory(args []string) bool {
+	switch args[0] {
+	case "reflog":
+		return len(args) == 1 || args[1] == "show" && !holdGitOption(args[2:], "--output")
+	case "stash":
+		return len(args) >= 2 && slices.Contains([]string{"list", "show"}, args[1]) && !holdGitOption(args[2:], "--output")
+	case "format-patch":
+		return holdGitOption(args[1:], "--stdout") && !holdGitOption(args[1:], "--output-directory") && !holdGitOption(args[1:], "--output")
 	}
 	return false
 }

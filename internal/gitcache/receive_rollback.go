@@ -61,7 +61,8 @@ func (result receiveCompletion) failed() bool { return result.err != nil || !res
 func (result receiveCompletion) refused() bool {
 	var exit *exec.ExitError
 	native := errors.As(result.err, &exit) && exit.ExitCode() > 0
-	return result.gate == nil || result.gate.refused || native
+	var supervisor *gitSupervisorError
+	return result.gate == nil || result.gate.refused || native || errors.As(result.err, &supervisor)
 }
 
 func (c *Cache) rollbackReceiveRefs(ctx context.Context, store string, before map[string]string) error {

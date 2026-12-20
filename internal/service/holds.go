@@ -385,23 +385,24 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 			committed = err == nil
 			return err
 		}})
-		if !committed && err != nil {
-			err = s.recordHoldRefusal(ctx, stateport.Action{Actor: r.actor.Identity}, holdRefusal(lease.run, lease.hold), err)
-		}
-		if committed {
-			cause := ""
-			exit := new(out.ExitCode)
-			if out.ExitCode != 0 {
-				cause = "exec_failed"
-			}
+		if !committed || inspectionRefused(err) {
 			if err != nil {
-				cause, exit = "dispatch_unknown", nil
-				if errors.Is(err, context.DeadlineExceeded) {
-					cause = "exec_timeout"
-				}
+				err = s.recordHoldRefusal(ctx, stateport.Action{Actor: r.actor.Identity}, holdRefusal(lease.run, lease.hold), err)
 			}
-			_ = s.checkpointHold(ctx, r.actor.Identity, lease, stateport.AssistCycleChange{Cause: cause, Exit: exit, ExecID: r.execID, ExecSHA256: (stateport.HoldAction{Argv: q.Argv}).Audit("").ArgvSHA256})
+			return out, err
 		}
+		cause := ""
+		exit := new(out.ExitCode)
+		if out.ExitCode != 0 {
+			cause = "exec_failed"
+		}
+		if err != nil {
+			cause, exit = "dispatch_unknown", nil
+			if errors.Is(err, context.DeadlineExceeded) {
+				cause = "exec_timeout"
+			}
+		}
+		_ = s.checkpointHold(ctx, r.actor.Identity, lease, stateport.AssistCycleChange{Cause: cause, Exit: exit, ExecID: r.execID, ExecSHA256: (stateport.HoldAction{Argv: q.Argv}).Audit("").ArgvSHA256})
 		return out, err
 	}, nil
 }

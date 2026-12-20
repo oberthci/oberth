@@ -13,4 +13,6 @@ func quiesceHoldProcesses(ctx context.Context) error {
 	})
 }
 
-func quiesceHoldInspection(ctx context.Context) error { return quiesceHoldProcesses(ctx) }
+func prepareHoldInspection(context.Context) (func(context.Context) error, error) {
+	return nil, errors.New("container process inspection requires Linux procfs")
+}

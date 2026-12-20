@@ -3,6 +3,7 @@ package gitcache
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 )
 
 const gitSupervisor = "oberth-git-supervisor"
+const supervisorStartFailure = "git supervisor start: "
 
 //nolint:gochecknoinits // The supervisor dispatches before the application or test entry point.
 func init() {
@@ -23,15 +25,40 @@ func init() {
 		return
 	}
 	runtime.LockOSThread()
-	status, err := superviseGit(os.Args)
-	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
+	if len(os.Args) < 4 {
 		syscall.Exit(125)
 	}
+	controlFD, err := strconv.Atoi(os.Args[2])
+	if err != nil || controlFD < 3 {
+		syscall.Exit(125)
+	}
+	unix.CloseOnExec(controlFD + 1)
+	report := os.NewFile(uintptr(controlFD+1), "git supervisor result")
+	gitStatus, err := superviseGit(os.Args, controlFD)
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+	}
+	status := supervisorExitStatus(report, gitStatus, err)
+	_ = report.Close()
 	if status.Signaled() {
 		exitFromGitSignal(status.Signal())
 	}
 	syscall.Exit(status.ExitStatus())
+}
+
+// Deliver cleanup errors separately so the process still exits with Git's status.
+func supervisorExitStatus(report io.Writer, status *syscall.WaitStatus, err error) syscall.WaitStatus {
+	if err != nil {
+		prefix := "git supervisor cleanup: "
+		if status == nil {
+			prefix = supervisorStartFailure
+		}
+		_, _ = fmt.Fprintf(report, "%s%v", prefix, err)
+	}
+	if status == nil {
+		return 125 << 8
+	}
+	return *status
 }
 
 func exitFromGitSignal(sig syscall.Signal) {
@@ -48,16 +75,9 @@ func exitFromGitSignal(sig syscall.Signal) {
 	syscall.Exit(128 + int(sig))
 }
 
-func superviseGit(args []string) (syscall.WaitStatus, error) {
-	if len(args) < 3 {
-		return 0, errors.New("missing supervised command")
-	}
-	controlFD, err := strconv.Atoi(args[2])
-	if err != nil || controlFD < 3 {
-		return 0, errors.New("invalid supervisor descriptor")
-	}
+func superviseGit(args []string, controlFD int) (*syscall.WaitStatus, error) {
 	if err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0); err != nil {
-		return 0, err
+		return nil, err
 	}
 	unix.CloseOnExec(controlFD)
 	control := os.NewFile(uintptr(controlFD), "git supervisor control")
@@ -68,27 +88,14 @@ func superviseGit(args []string) (syscall.WaitStatus, error) {
 	}
 	configureOwnedCommand(cmd)
 	if err := cmd.Start(); err != nil {
-		return 0, err
+		return nil, err
 	}
-	if err := waitSupervisedGit(cmd, control); err != nil {
-		return 0, err
-	}
-	return cmd.ProcessState.Sys().(syscall.WaitStatus), nil
+	return waitSupervisedGit(cmd, control, reapAdoptedGit)
 }
 
 // The unreaped leader pins the group ID until cancellation and cleanup finish.
-func waitSupervisedGit(cmd *exec.Cmd, control *os.File) error {
-	exited := make(chan error, 1)
-	go func() {
-		var info unix.Siginfo
-		for {
-			err := unix.Waitid(unix.P_PID, cmd.Process.Pid, &info, unix.WEXITED|unix.WNOWAIT, nil)
-			if !errors.Is(err, unix.EINTR) {
-				exited <- err
-				return
-			}
-		}
-	}()
+func waitSupervisedGit(cmd *exec.Cmd, control *os.File, reap func() error) (*syscall.WaitStatus, error) {
+	exited := gitExited(cmd)
 	cancelled := make(chan struct{})
 	go func() {
 		var b [1]byte
@@ -103,8 +110,13 @@ func waitSupervisedGit(cmd *exec.Cmd, control *os.File) error {
 		err = <-exited
 	}
 	_ = unix.Kill(-cmd.Process.Pid, unix.SIGKILL)
-	_ = cmd.Wait() // The caller receives the leader's exit status.
-	return errors.Join(err, reapAdoptedGit())
+	waitErr := cmd.Wait()
+	err = errors.Join(err, reap())
+	if cmd.ProcessState == nil {
+		return nil, errors.Join(err, waitErr)
+	}
+	status := cmd.ProcessState.Sys().(syscall.WaitStatus)
+	return &status, err
 }
 
 func reapAdoptedGit() error {
