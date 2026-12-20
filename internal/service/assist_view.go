@@ -98,8 +98,8 @@ func (s *Service) stepAssistance(ctx context.Context, r stateport.Run, h model.A
 	for i := range out.Steps {
 		step := &out.Steps[i]
 		step.AssistCount = h.StepCounts[step.Path]
-		outcome, ok := ends[step.Path]
-		if !ok {
+		outcome := ends[step.Path]
+		if outcome == "" {
 			outcome = stateport.HoldEnding(h.StepOutcomes[step.Path], "", false)
 		}
 		step.AssistState = stepAssistState(*step, outcome, active)

@@ -244,3 +244,37 @@ func TestResumeWithoutDispatchHasNoEnding(t *testing.T) {
 		t.Error("no dispatch counted as resume")
 	}
 }
+
+// Commit cancellation after the counts snapshot and before the cycle page.
+type cancelAfterHoldCounts struct {
+	service.HoldStore
+	f *fixture
+}
+
+func (s cancelAfterHoldCounts) HoldCounts(ctx context.Context, id string) (*model.HoldCounts, error) {
+	counts, err := s.HoldStore.HoldCounts(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return counts, cancelEndingRun(ctx, s.f)
+}
+
+func TestHoldCancelledBetweenDetailReads(t *testing.T) {
+	for _, backend := range []string{"sqlite", "fake"} {
+		t.Run(backend, func(t *testing.T) {
+			f, h := unopenedHoldFixture(t, backend)
+			observeEndingHold(t, f, h)
+			claimEndingHold(t, f)
+			f.c.HoldStore = cancelAfterHoldCounts{HoldStore: f.c.HoldStore, f: f}
+			f.restart(t)
+			view := readHoldRun(t, f)
+			if view.HoldCounts == nil || len(view.AssistCycles) != 1 {
+				t.Fatal("expected counts and one cycle")
+			}
+			step, cycle := view.Steps[0].AssistState, view.AssistCycles[0].Outcome
+			if step != "cancelled" || cycle != step {
+				t.Errorf("step = %q, cycle = %q, want both cancelled", step, cycle)
+			}
+		})
+	}
+}
