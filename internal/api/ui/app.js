@@ -18,6 +18,20 @@ let screen, serial = 0;
 function stored(key) { try { return localStorage.getItem(key); } catch { return null; } }
 function storeValue(key, value) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* the view still works */ } }
 const readSpacing = 1000, mcpProtocol = "2026-07-28";
+const webLease = globalThis.crypto?.randomUUID?.();
+let webLeaseActive = false;
+function webLeaseHeaders(mode) {
+ return webLease ? {"Oberth-Command-Lease": `${mode} ${webLease}`, "Oberth-Command-Vendor": "web"} : {};
+}
+function closeWebLease() {
+ if (!webLeaseActive) return;
+ webLeaseActive = false;
+ const token = stored("oberth.token");
+ fetch("/api/agent-command/end", {method: "POST", keepalive: true, credentials: "same-origin", redirect: "error",
+  headers: {...webLeaseHeaders("end"), ...(token ? {Authorization: "Bearer " + token} : {})},
+ }).catch(() => {});
+}
+globalThis.window?.addEventListener("pagehide", closeWebLease);
 function h(tag, attrs = {}, ...children) {
  const node = document.createElement(tag);
  for (const [key, value] of Object.entries(attrs)) {
@@ -43,8 +57,9 @@ async function exchange(path, options = {}) {
  let response, value;
  try {
   response = await fetch(path, {...request, credentials: "same-origin", redirect: "error", headers: {
-    Accept: "application/json", ...(stored("oberth.token") ? {Authorization: "Bearer " + stored("oberth.token")} : {}), ...request.headers,
+    Accept: "application/json", ...(stored("oberth.token") ? {Authorization: "Bearer " + stored("oberth.token")} : {}), ...webLeaseHeaders("book"), ...request.headers,
    }});
+  if (response.headers.get("Oberth-Agent-Lease-Id")) webLeaseActive = true;
   const revision = response.headers.get("X-Oberth-UI");
   if (revision && revision !== document.querySelector('meta[name="oberth-ui"]').content) document.querySelector("#upgrade").hidden = false;
   if (!response.ok) { value = await response.json().catch(error => {
@@ -99,7 +114,7 @@ async function call(name, args, signal) {
 signin.querySelector("form").addEventListener("submit", event => {
  event.preventDefault(); storeValue("oberth.token", signin.querySelector("input").value); location.reload();
 });
-document.querySelector("#signout").addEventListener("click", () => { storeValue("oberth.token", null); location.reload(); });
+document.querySelector("#signout").addEventListener("click", () => { closeWebLease(); storeValue("oberth.token", null); location.reload(); });
 function pager(position, newerHref, olderHref, label = "Pages", words = ["Newer", "Older"], olderKey = "ArrowRight") {
  const link = (text, href, key) => href ? h("a", {href, "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);
  return h("div", {class: "pages", role: "group", "aria-label": label}, h("span", {class: "position", title: position}, position), link("< " + words[0], newerHref, "ArrowLeft"), link(words[1] + (olderKey ? " >" : ""), olderHref, olderKey));

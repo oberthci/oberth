@@ -80,6 +80,9 @@ func (c *Client) send(ctx context.Context, method string, body []byte, headers h
 	if c.bookAgent {
 		return c.sendBridgeRPC(ctx, wire, headers)
 	}
+	if c.channelAgent {
+		return c.sendChannelRPC(ctx, wire, headers)
+	}
 	return c.sendWire(ctx, bridgeWire{rpcRequest: wire, headers: headers})
 }
 
@@ -98,13 +101,17 @@ func (c *Client) sendWire(ctx context.Context, wire bridgeWire) (*http.Response,
 	if footer {
 		by.session = ""
 	}
-	if c.bookAgent {
+	if c.bookAgent || c.channelAgent {
 		by.label = c.bridgeAgent
 		if lease.child {
 			by.label = lease.label
 		}
 		if wire.book {
 			by.booking = &c.bookingIssue
+			by.group = c.agentGroup
+			if c.channelAgent {
+				by.source = "channel"
+			}
 		}
 		if footer {
 			by.label = ""
@@ -152,7 +159,7 @@ func (c *Client) authenticatedRequest(req *http.Request) (*http.Response, error)
 	if err := req.Context().Err(); err != nil {
 		return nil, failure(failureClass(err), err)
 	}
-	return c.reconnect(req)
+	return c.sendCommandWork(req)
 }
 
 // Refresh a changed client identity without discarding connections on ordinary reads.

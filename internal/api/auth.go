@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func (s *Server) authenticate(r *http.Request) (apicontract.Caller, error) {
@@ -99,5 +100,13 @@ func bearerToken(r *http.Request, hasCert bool) (string, error) {
 
 func (s *Server) stillAuthorized(r *http.Request, c apicontract.Caller) bool {
 	current, err := s.authenticate(r)
-	return err == nil && current.CredentialID == c.CredentialID && current.AgentLease.ID == c.AgentLease.ID && sameAuthority(c, current)
+	if err != nil || current.CredentialID != c.CredentialID || !sameAuthority(c, current) {
+		return false
+	}
+	if c.AgentLease.Source == "cli" {
+		_, member, _ := strings.Cut(r.Header.Get(apicontract.CommandLeaseHeader), " ")
+		store, ok := s.config.AgentLeases.(stateport.CommandAgentLeases)
+		return ok && store.CommandAgentLeaseLive(r.Context(), c.AgentLease, apicontract.SecretDigest(member), s.config.Runtime.Now())
+	}
+	return current.AgentLease.ID == c.AgentLease.ID
 }

@@ -15,15 +15,15 @@ import (
 func (s *Server) readRoutes() {
 	for name, t := range s.config.Registry.entries {
 		if t.meta.Get != "" {
-			s.mux.HandleFunc("GET "+t.meta.Get, s.private(s.read(name)))
+			s.mux.HandleFunc("GET "+t.meta.Get, s.private(s.leasedEndpoint(name, s.read(name))))
 		}
 		if t.meta.Post != "" {
-			s.mux.HandleFunc("POST "+t.meta.Post, s.private(s.action(name)))
+			s.mux.HandleFunc("POST "+t.meta.Post, s.private(s.leasedEndpoint(name, s.action(name))))
 		}
 	}
 
 	for _, d := range apicontract.ViewDefinitions(s.config.Views) {
-		s.mux.HandleFunc("GET "+d.Get, s.private(s.readView(bindDefinition(d))))
+		s.mux.HandleFunc("GET "+d.Get, s.private(s.leasedEndpoint(d.Name, s.readView(bindDefinition(d)))))
 	}
 }
 func (s *Server) read(name string) endpoint {
@@ -228,7 +228,7 @@ func (s *Server) admin(w http.ResponseWriter, r *http.Request, c apicontract.Cal
 	}
 	for name, t := range s.config.Registry.entries {
 		if t.meta.AdminAction == action {
-			s.action(name)(w, r.WithContext(withLookupTool(r.Context(), name)), c) //nolint:contextcheck // The action derives its budget and drain context from this request.
+			s.leasedEndpoint(name, s.action(name))(w, r.WithContext(withLookupTool(r.Context(), name)), c) //nolint:contextcheck // The action derives its budget and drain context from this request.
 			return
 		}
 	}

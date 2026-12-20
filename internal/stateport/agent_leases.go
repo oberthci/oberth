@@ -56,6 +56,7 @@ type AgentLeases interface {
 
 type CommandAgentLeases interface {
 	CommandAgentLease(context.Context, AgentLease, string, bool) (AgentLease, error)
+	CommandAgentLeaseLive(context.Context, AgentLease, string, time.Time) bool
 	EndCommandAgentLease(context.Context, string, string, time.Time) error
 }
 

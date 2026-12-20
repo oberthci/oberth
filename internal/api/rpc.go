@@ -82,6 +82,14 @@ func (s *Server) mcpCall(w http.ResponseWriter, r *http.Request, c apicontract.C
 	if !s.admitAgentRPC(w, r, req, c) {
 		return
 	}
+	if operation := s.rpcOperation(req); len(req.ID) > 0 && req.Method == "tools/call" && operation != "" {
+		var err error
+		c, err = s.admitWork(w, r, c, operation)
+		if err != nil {
+			s.writeError(w, r, err, 0)
+			return
+		}
+	}
 	c = holdObservationCaller(c, req)
 	c, err := s.rpcCaller(r.Context(), req, c)
 	if err != nil {
@@ -100,7 +108,7 @@ func (s *Server) mcpCall(w http.ResponseWriter, r *http.Request, c apicontract.C
 		c.AgentVendor = vendor
 		s.presence.call(c, presenceHost(req, r.RemoteAddr), vendor, s.config.Runtime.Now())
 	}
-	ctx := context.WithValue(r.Context(), holdDeliveryKey{}, c)
+	ctx := context.WithValue(withAgentLease(r.Context(), c), holdDeliveryKey{}, c)
 	ctx = context.WithValue(ctx, nextFormKey{}, c)
 	s.dispatchRPC(w, r.WithContext(ctx), c, x)
 }
@@ -113,6 +121,10 @@ func (s *Server) admitAgentRPC(w http.ResponseWriter, r *http.Request, req rpcRe
 	}
 	if c.AgentLease.ID == "" {
 		return true
+	}
+	if c.AgentLease.Source == "channel" && !sessionEnding(req) && (req.Method != "tools/call" || s.rpcOperation(req) != "events_wait") {
+		s.writeError(w, r, refusal("forbidden"), http.StatusForbidden)
+		return false
 	}
 	err := s.endOrRenewAgentLease(r.Context(), req, c)
 	if err != nil {
@@ -133,7 +145,7 @@ func (s *Server) endOrRenewAgentLease(ctx context.Context, req rpcRequest, c api
 		}
 		return err
 	}
-	if len(req.ID) > 0 && agentLeaseActivity(req, c) {
+	if len(req.ID) > 0 && (c.AgentLease.Source == "channel" || agentLeaseActivity(req, c)) {
 		return s.renewAgentLease(ctx, c, s.agentRPCOperation(req))
 	}
 	return nil

@@ -12,6 +12,7 @@ type channelPassiveReadKey struct{}
 
 type attribution struct {
 	session, label string
+	group, source  string
 	booking        *int64
 }
 
@@ -43,6 +44,14 @@ func attributedParams(ctx context.Context, raw json.RawMessage, by attribution) 
 	delete(meta, apicontract.AgentBookingMeta)
 	if by.booking != nil {
 		meta[apicontract.AgentBookingMeta], _ = json.Marshal(*by.booking)
+	}
+	delete(meta, apicontract.AgentLeaseGroupMeta)
+	delete(meta, apicontract.AgentLeaseSourceMeta)
+	if by.group != "" {
+		meta[apicontract.AgentLeaseGroupMeta], _ = json.Marshal(by.group)
+	}
+	if by.source != "" {
+		meta[apicontract.AgentLeaseSourceMeta], _ = json.Marshal(by.source)
 	}
 	host, _ := os.Hostname()
 	meta[apicontract.ClientAgentMeta], _ = json.Marshal(by.label)

@@ -85,6 +85,7 @@ func profileBase(env func(string) string, home func() (string, error)) (string, 
 
 func (a application) run(ctx context.Context, args []string) (code int) {
 	a.config.Diagnostic = a.diagnostic
+	a.config.CommandLease = client.NewCommandLease(a.env)
 	if code, ok := a.entry(ctx, args); ok {
 		return code
 	}
@@ -145,7 +146,7 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 		return a.failedDetail(err, options.detail)
 	}
 	session := &flowSession{app: a, ctx: ctx, options: options, remote: remote, resolved: resolved}
-	defer session.close()
+	defer session.finish()
 	paths, err := client.ReserveCredentials(a.base, row.definition, resolved)
 	if err != nil {
 		return a.failedDetail(err, options.detail)

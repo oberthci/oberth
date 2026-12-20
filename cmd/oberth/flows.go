@@ -79,6 +79,13 @@ func (s *flowSession) close() {
 		s.remote.Close()
 	}
 }
+
+func (s *flowSession) finish() {
+	if s.remote != nil {
+		s.remote.EndCommandLease(s.ctx)
+		s.close()
+	}
+}
 func (s *flowSession) connect() error {
 	if s.remote != nil {
 		return nil
@@ -266,7 +273,7 @@ type flowRequest struct {
 
 func (a application) executeFlow(ctx context.Context, command flowCommand, request flowRequest) int {
 	s := &flowSession{app: a, ctx: ctx, options: request.options}
-	defer s.close()
+	defer s.finish()
 	err := command.run(s, request.args)
 	if err != nil {
 		return s.failed(err)
