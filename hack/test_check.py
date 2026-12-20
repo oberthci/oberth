@@ -286,7 +286,7 @@ if program == "go":
         raise SystemExit(0)
     if args[:1] == ["build"]:
         pathlib.Path(args[args.index("-o") + 1]).write_text("product")
-    stage = "examples" if "./pkg/argoworkflow" in args else "product" if "build" in args else "store" if "test" in args else "vet"
+    stage = "short-clocks" if "./hack/guards" in args else "examples" if "./pkg/argoworkflow" in args else "product" if "build" in args else "store" if "test" in args else "vet"
 elif program == "linter":
     if args == ["version", "--short"]:
         print(os.environ.get("PROBE_LINT_VERSION", "2.8.0"))
@@ -632,8 +632,8 @@ class CheckFlow(unittest.TestCase):
         result, events = self.probe()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         stages = [event["stage"] for event in events]
-        self.assertEqual(["parity", "isolation", "plans", "check-tests", "git-inputs", "vet", "vet", "vet", "vet", "lint", "guards", "examples"], stages[:12])
-        self.assertCountEqual(["git-floor", "product", "store", "go", "ui", "ui-units", "docs-symbols", *(["python"] * 5)], stages[12:])
+        self.assertEqual(["parity", "isolation", "plans", "check-tests", "git-inputs", "vet", "vet", "vet", "vet", "lint", "short-clocks", "guards", "examples"], stages[:13])
+        self.assertCountEqual(["git-floor", "product", "store", "go", "ui", "ui-units", "docs-symbols", *(["python"] * 5)], stages[13:])
         self.assertIn(["-I", "-m", "unittest", "discover", "-s", "hack/train", "-p", "test_*.py"],
                       [event["args"] for event in events])
         self.assertIn("check-clock: total=", result.stdout)
