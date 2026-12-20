@@ -41,13 +41,19 @@ func TestHoldProbeRecordedActionStaysOnAttempt(t *testing.T) {
 func probeActionFixture(t *testing.T) (*liveResumeFixture, *argojob.Executor, *bytes.Buffer, *time.Time) {
 	t.Helper()
 	f := liveResume(t)
+	e, logs, now := prepareProbeActionFixture(t, f)
+	return f, e, logs, now
+}
+
+func prepareProbeActionFixture(t *testing.T, f *liveResumeFixture) (*argojob.Executor, *bytes.Buffer, *time.Time) {
+	t.Helper()
 	now := compositionClock()
 	f.config.Now = func() time.Time { return now }
 	logs := &bytes.Buffer{}
 	f.config.Logger = slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-	return f, e, logs, &now
+	return e, logs, &now
 }
 
 func TestHoldProbeInspectionIsNotEndAction(t *testing.T) {

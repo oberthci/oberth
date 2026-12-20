@@ -15,30 +15,28 @@ audit details share digests; unreferenced blobs keep consuming disk without refe
 repeating. Use that remote; refs do not prove CI. Native SSH/HTTPS use Git's errors, with no wait.
 After loss, "Everything up-to-date" proves nothing. Retry refused connections/fetch when ready.
 ## Read a failure
-Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use push/list IDs:
-unique hex prefixes (8+ characters), or full scheduled IDs. Runs list trigger, schedule, rerun
-source, actor and assist use. Run messages, the wrench and step headers explain the assist outcome.
-Running and Fix-resume counts exclude recovered steps. Detail shows Pod, message and exit code.
-Reasons fit 40 characters, refusals 80 and remedies 120. Page incomplete logs. [Pending
-steps](pipelines.md#plans-and-budgets) follow dependency levels. The web rails and CLI/agent `┌│└`
-show parallel groups with visible ends. No duration means unknown. `secret` marks credential intent.
-`Earlier failure lines:` are ordered and deduped within 40 lines/4 KiB, counting omissions.
-Runs may be Argo-queued, waiting, running, passed, failed or cancelled. Holds show live containers.
-Backfill keeps history. Failed archives log and back off to an hour. Finish removes owned Pods after
-log handoff. Unfinished Pods are stopped first; unscheduled, unstarted Pods get never-ran receipts.
-Archive guards give up after 24 hours of failed collection. Workflow TTL: 300 seconds after success,
-24 hours after failure. Archived cancelled runs use TTL zero. Eligible finished log bodies are
-evicted above the 2 GiB budget; indexes and trim receipts remain. See [retention
-settings](install.md#review-and-install) and [Workflow TTL settings](../charts/oberth/values.yaml).
-All bodies count; protected ones stay. Timing expires 30 days after finish during daily maintenance.
-Passing and publication are separate; check publication if a tag has not reached the forge.
+Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use push/list IDs
+(unique hex prefixes, 8+ chars) or full scheduled IDs. Runs list trigger, schedule, rerun source,
+actor and assist use. Run messages, the wrench and step headers explain assist outcomes. Running and
+Fix-resume counts exclude recovered steps. See Pod, message and exit code. Probe races at resume,
+release or expiry log at DEBUG. Show full reasons (40 chars), refusals (80) and remedies (120). Page
+incomplete logs. [Pending steps](pipelines.md#plans-and-budgets) follow dependency levels. Rails and
+CLI/agent `┌│└` bound parallel groups. Absent duration is unknown. `secret` marks credential intent.
+`Earlier failure lines:` stay ordered and deduped within 40 lines/4 KiB, counting omissions. Runs:
+Argo-queued, waiting, running, passed, failed or cancelled. Holds show live containers. Backfill
+keeps history. Failed archives log and back off to 1h, stopping after 24h. Finish stops unfinished
+Pods, records never-ran receipts for unscheduled, unstarted Pods and removes owned Pods after log
+handoff. Workflow TTL: 300s on success, 24h on failure, zero for archived cancellations. Above 2
+GiB, evict eligible finished logs and keep indexes and trim receipts. All bodies count; protected
+ones stay. Daily maintenance expires timing 30 days after finish. See
+[retention](install.md#review-and-install) and [Workflow TTL](../charts/oberth/values.yaml). Passing
+and publication are separate; check publication if a tag is absent from the forge.
 ## Wait, retry and assist
-Failed runs: follow the [run advice](dev/LANES.md#failed-run-advice). Receipts explain fallback.
-Rerun: `oberth run rerun <run>`. `--timeout-s` spans 600s waits plus 30s for summary; MCP calls
-again. Timeout leaves work running (exit 0); failure/refusal/unavailability: 1. Caller interruption
-wins. Follow `next:` from push. Wait up to 24h or until held. Repeat using the hold list.
-Save and review each patch page before resuming. Held exec refuses or undoes Git metadata writes.
-Never commit or push between live fixes. Commit outside the hold.
+[Run advice](dev/LANES.md#failed-run-advice) guides fixes; receipts explain fallback. Rerun with
+`oberth run rerun <run>`. `--timeout-s`: 600s waits + 30s summary; MCP calls again. Timeout leaves
+work running (exit 0); failure/refusal/unavailability exit 1. Caller interruption wins. Follow push
+`next:`. Wait up to 24h or until held. Repeat from hold list. Save and review each patch page before
+resuming. Held exec refuses or undoes Git metadata writes. Never commit or push between live fixes.
 ```sh
 oberth run wait <run>
 oberth log <run> '<step>'
@@ -48,29 +46,27 @@ oberth run hold list <run>
 oberth run resume <run> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
 oberth run wait <run>
 ```
-Usable holds print resume. `Next hold:` skips known generations with notices in text mode.
-Held logs end without `--follow`. Notice: 300s (assist.notice_ttl_seconds). Claim, exec, patch,
-resume or pusher log grants 1800s TTL. Exec stdin: 65536 bytes/60s max. Older helpers refuse before
-recording inspection. Exec needn't wait for siblings. Read-only source: write a sibling file and mv.
+Usable holds print resume. Text `Next hold:` skips known generations with notices. Held logs end
+without `--follow`. Notice: 300s (assist.notice_ttl_seconds). Claim/exec/patch/resume/pusher log
+grants 1800s TTL. Exec stdin: 65536 bytes/60s. Older helpers refuse before recording inspection.
+Exec can run beside siblings. Read-only source: write a sibling file and mv. Release with
 `oberth run hold release <run> --step <step> --category outside-container`. Holds use Pod/run
-capacity for TTL. H=min(notice+assist, 4h). Pod budget N+H, command N. Init/source delivery may last
-N+H but cannot start the user command late. Timeout holds: patch-only (no exec); explicit resume
-resets N. Workflow deadlines/cancellation win. Fix live in the held step; resume to learn whether
-the fix works; then commit the fix and push unassisted. At the last hold before final resume, save
-the complete combined patch with run_patch. Check sha256 against the final run_get patch_digest;
-apply and verify at base_commit C. Show the complete patch to the person for review before
-committing. Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no
-interventions stays ordinary evidence. An assisted run is never promotion evidence. assist_count
-counts attempted interventions, including no-exec resume and unknown dispatch; refusals without
-rerun dispatch count zero. Binary files use the same path and size checks. Never print secrets,
-credential files or the environment during assistance. Passed before patch is stale. Changed
-artifact inputs refuse resume.
-[Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Cancel:
-`oberth run cancel <run>`; purge: `oberth run purge --id <run> --what logs --reason <reason>`. Saved
-patches use at most 2,200 MiB, with the old file during atomic replacement; saves keep 8 MiB and an
-inode free for state writes. Pressure removes only oldest ended patches with no unfinished
-operation. Before rollback to v0.30.51, export needed patches and copy the state volume: its startup
-drops patch files above 16 MiB and it refuses new repairs above 64 MiB stored.
+capacity for TTL. H=min(notice+assist, 4h). Pod budget N+H, command N. Init/source may last N+H
+but cannot start the command late. Timeout holds are patch-only (no exec); explicit resume resets N.
+Workflow deadlines/cancellation win. Fix live in the held step; resume to check the fix. At the last
+hold before final resume, save the complete combined patch with run_patch. Check sha256 against the
+final run_get patch_digest; apply and verify at base_commit C. Show the complete patch to the person
+for review before committing. Outside the hold, make ONE fix commit; RF: -o oberth.run=1. Commit the
+fix and push unassisted. Assist opt-in with all steps passing and no interventions stays ordinary
+evidence. An assisted run is never promotion evidence. assist_count counts attempted interventions,
+including no-exec resume and unknown dispatch; refusals without rerun dispatch count zero. Binary
+files use the same path and size checks. Never print secrets, credential files or the environment
+during assistance. Passed before patch is stale. Changed artifact inputs refuse resume.
+[Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`.
+`oberth run purge --id <run> --what logs --reason <reason>`. Patch cap: 2,200 MiB including the old
+file during replacement. Saves reserve 8 MiB and one inode for state. Pressure evicts only oldest
+ended patches with no unfinished operation. Before rollback to v0.30.51, export patches and copy
+state. Its startup drops patches above 16 MiB and refuses new repairs above 64 MiB stored.
 ## Browser access
 Light Dracula by day is the default. The Theme button saves a light or dark choice.
 Keep `public.url` directly reachable with end-to-end mTLS for CLI, MCP and uplinks. Browser proxies:
@@ -102,11 +98,10 @@ Push `fix/<n>[-<n>...]-slug` claims open issues you may edit. Merged or deleted 
 without takeover. With upstream access, a manual issue there gets the pushed repo if none was set.
 Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
 8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat.
-Review/waiting/close, release, deletion or a proven `fix/` merge by leading ID ends the claim (slug optional).
-New work after an end gets a new claim.
+Review/waiting/close, release, deletion or a proven `fix/` merge by leading ID (slug optional) ends
+the claim. New work after an end gets a new claim.
 Issue bridge generations survive restart and idle out in 1h. EOF/INT/TERM/HUP asks to close.
-Leases limit status/close/delete to holders. Admins need reasons. Appends label authors.
-See [issue notes](dev/LANES.md#notes).
+Holders alone set status/close/delete. Admins cite why. [Appends](dev/LANES.md#notes) tag authors.
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
 Receipts name claim/refusal; issue answers warn at ≤15m or ended. `issue.leased`/`issue.released`:
 leases; `issue.updated`: edits. Ended claims are Idle; untouched work stays Backlog.
