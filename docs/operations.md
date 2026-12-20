@@ -53,7 +53,7 @@ end without `--follow`. Notice: 300s (assist.notice_ttl_seconds). Claim, exec, p
 pusher log grants 1800s TTL. Exec stdin: 65536 bytes/60s max. Old helpers refuse before recording
 inspection. Exec skips sibling waits. For read-only source, write a sibling file and mv.
 `oberth run hold release <run> --step <step> --category outside-container`. Holds use Pod/run
-capacity for TTL. H=min(notice+assist, 4h). Pod budget N+H, command N. Init/source may take N+H
+capacity for TTL. H=min(notice+assist, 4h). Pod: N+H, command: N. Init/source delivery may take N+H
 but can't start user command late. Timeout holds: patch-only (no exec); explicit resume resets N.
 Workflow deadlines/cancellation win. Fix live in the held step; resume to learn whether the fix
 works; then commit the fix and push unassisted. At the last hold before final resume, save the
@@ -66,7 +66,7 @@ zero. Binary files use the same path and size checks. Never print secrets, crede
 environment during assistance. Passed before patch is stale. Changed artifact inputs refuse resume.
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`.
 Purge: `oberth run purge --id <run> --what logs --reason <reason>`. Saved patches cap at 2,200 MiB
-incl. old file during atomic replacement. Saves reserve 8 MiB/an inode for state writes. Pressure
+incl. old file on atomic replacement. Saves reserve 8 MiB and an inode for state writes. Pressure
 evicts only oldest ended patches without unfinished operations. Before v0.30.51 rollback, export
 needed patches and copy state volume. Startup drops patches >16 MiB, refuses repairs >64 MiB stored.
 ## Browser access
