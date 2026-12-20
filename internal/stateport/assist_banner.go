@@ -70,7 +70,7 @@ type assistExec struct {
 	digest   string
 	execID   string
 	argc     int
-	exit     string
+	outcome  string
 	finished bool
 }
 
@@ -79,24 +79,28 @@ func assistExecLines(b *strings.Builder, audits []HoldAudit, omitted bool) int {
 	for _, a := range audits {
 		switch a.Cycle.Operation {
 		case "exec":
-			commands = append(commands, assistExec{auditID: a.ID, digest: a.ArgvSHA256, execID: a.Cycle.ExecID, argc: a.Argc, exit: "unknown"})
+			commands = append(commands, assistExec{auditID: a.ID, digest: a.ArgvSHA256, execID: a.Cycle.ExecID, argc: a.Argc, outcome: "exit unknown"})
 		case "checkpoint":
 			if !omitted || a.Cycle.ExecID != "" {
-				finishAssistExec(commands, *a.Cycle)
+				finishAssistExec(commands, *a.Cycle, "")
+			}
+		case "refusal":
+			if a.Cycle.ExecID != "" && ValidHoldRefusalReason(a.RefusalReason) {
+				finishAssistExec(commands, *a.Cycle, a.RefusalReason)
 			}
 		}
 	}
 	for _, command := range commands[:min(16, len(commands))] {
-		fmt.Fprintf(b, "- exec: [redacted; argc %d; audit %d] -> exit %s\n", command.argc, command.auditID, command.exit)
+		fmt.Fprintf(b, "- exec: [redacted; argc %d; audit %d] -> %s\n", command.argc, command.auditID, command.outcome)
 	}
 	return len(commands)
 }
 
-func finishAssistExec(commands []assistExec, receipt AssistCycleChange) {
+func finishAssistExec(commands []assistExec, receipt AssistCycleChange, refusal string) {
 	match := -1
 	for i := range commands {
 		c := &commands[i]
-		if c.finished || c.execID != receipt.ExecID || c.digest != receipt.ExecSHA256 {
+		if c.finished || c.execID != receipt.ExecID || refusal == "" && c.digest != receipt.ExecSHA256 {
 			continue
 		}
 		if match >= 0 {
@@ -106,8 +110,11 @@ func finishAssistExec(commands []assistExec, receipt AssistCycleChange) {
 	}
 	if match >= 0 {
 		commands[match].finished = true
-		if receipt.Exit != nil {
-			commands[match].exit = fmt.Sprint(*receipt.Exit)
+		switch {
+		case refusal != "":
+			commands[match].outcome = "refused: " + assistLine(refusal, 40)
+		case receipt.Exit != nil:
+			commands[match].outcome = fmt.Sprintf("exit %d", *receipt.Exit)
 		}
 	}
 }

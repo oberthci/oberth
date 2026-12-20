@@ -7,38 +7,12 @@ import (
 
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-const (
-	gitWriteReason       = "Git writes are disabled in holds"
-	gitWriteRemedy       = "Edit files here and commit outside the hold."
-	gitInspectionBusy    = "hold_git_inspection_active"
-	gitCheckpointFailed  = "hold_git_checkpoint_failed"
-	gitChangesUndone     = "hold_git_changes_undone"
-	gitRestorationFailed = "hold_git_restoration_failed"
-)
-
-func inspectionGitError(refusal string) *publicerr.Error {
-	var err *publicerr.Error
-	switch refusal {
-	case gitInspectionBusy:
-		err = publicerr.New(publicerr.Conflict, "source inspection is still running", "Wait for the inspection to finish, then try again.", nil)
-	case gitCheckpointFailed:
-		err = publicerr.New(publicerr.InvalidTransition, "Git metadata could not be protected", model.HoldAbandonRemedy, nil)
-	case gitChangesUndone:
-		err = publicerr.New(publicerr.InvalidTransition, "Git metadata changes were undone", gitWriteRemedy, nil)
-	case gitRestorationFailed:
-		err = publicerr.New(publicerr.InvalidTransition, "Git metadata could not be restored", model.HoldAbandonRemedy, nil)
-	default:
-		return nil
-	}
-	err.ID = refusal
-	return err
-}
+const gitWriteReason = "Git writes are disabled in holds"
 
 func inspectionGitRefusal(r holdRequest, refusal string) holdFrame {
-	err := inspectionGitError(refusal)
+	err := model.HoldGitInspectionError(refusal)
 	return holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Refusal: refusal, Reason: err.Reason(), Remedy: err.Remedy()}
 }
 
@@ -51,20 +25,20 @@ func (o *holdOwner) startHeldInspection(ctx context.Context, r holdRequest) (*in
 	var cleanup func(context.Context) error
 	if o.runtime.env("OBERTH_HOLD_SOURCE") == "1" {
 		if o.gitRestoreFailed {
-			return nil, inspectionGitRefusal(r, gitRestorationFailed)
+			return nil, inspectionGitRefusal(r, model.HoldGitRestorationFailed)
 		}
 		ctx, cancel := context.WithTimeout(ctx, min(o.remainingLocked(), 30*time.Second))
 		defer cancel()
 		var err error
 		checkpoint, err = assistpatch.CheckpointGit(ctx, o.sourceRoot())
 		if err != nil {
-			return nil, inspectionGitRefusal(r, gitCheckpointFailed)
+			return nil, inspectionGitRefusal(r, model.HoldGitCheckpointFailed)
 		}
 		if o.runtime.inspectCleanup != nil {
 			cleanup, err = o.runtime.inspectCleanup(ctx)
 			if err != nil {
 				checkpoint.Close()
-				return nil, inspectionGitRefusal(r, gitCheckpointFailed)
+				return nil, inspectionGitRefusal(r, model.HoldGitCheckpointFailed)
 			}
 		}
 	}
@@ -82,6 +56,7 @@ func (o *holdOwner) startHeldInspection(ctx context.Context, r holdRequest) (*in
 func (o *holdOwner) finishInspection(ctx context.Context, child *inspection, frame holdFrame) holdFrame {
 	pid := child.cmd.Process.Pid
 	_ = syscall.Kill(-pid, syscall.SIGKILL)
+	_ = child.cmd.Process.Kill()
 	o.mu.Lock()
 	defer o.unlock()
 	defer delete(o.children, pid)
@@ -113,9 +88,9 @@ func (o *holdOwner) restoreInspectionGit(ctx context.Context, child *inspection,
 	}
 	if err != nil {
 		o.gitRestoreFailed, o.captureErr = true, err
-		child.gitRefusal = gitRestorationFailed
+		child.gitRefusal = model.HoldGitRestorationFailed
 	} else if changed {
-		child.gitRefusal = gitChangesUndone
+		child.gitRefusal = model.HoldGitChangesUndone
 	}
 }
 
@@ -127,7 +102,7 @@ func (o *holdOwner) restoreStoppedInspections(ctx context.Context) error {
 		o.restoreInspectionGit(ctx, child, nil)
 	}
 	if o.gitRestoreFailed {
-		return inspectionGitError(gitRestorationFailed)
+		return model.HoldGitInspectionError(model.HoldGitRestorationFailed)
 	}
 	return nil
 }

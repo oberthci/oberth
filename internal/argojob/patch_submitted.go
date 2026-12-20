@@ -117,7 +117,7 @@ func (e *Executor) applyHeldPatch(ctx context.Context, h model.LiveHold, c assis
 }
 
 func appliedPatchRefusal(frame holdFrame) error {
-	if refusal := inspectionGitError(frame.Refusal); refusal != nil {
+	if refusal := model.HoldGitInspectionError(frame.Refusal); refusal != nil {
 		return refusal
 	}
 	if frame.Reason == assistpatch.CaptureReason {
@@ -192,7 +192,7 @@ func (e *Executor) matchSubmittedCapture(ctx context.Context, q HoldResumeReques
 // stopped for resume, so capture and retain the same generation's freeze.
 func (e *Executor) readSubmittedCapture(ctx context.Context, h model.LiveHold, capture *assistpatch.Capture) (bool, error) {
 	err := e.patchRPC(ctx, h, "preview", capture)
-	if err == nil || publicerr.Classify(err).ID != gitInspectionBusy {
+	if err == nil || publicerr.Classify(err).ID != model.HoldGitInspectionActive {
 		return false, err
 	}
 	return true, e.patchRPC(ctx, h, "capture", capture)

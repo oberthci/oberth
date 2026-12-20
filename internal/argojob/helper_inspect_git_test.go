@@ -1,9 +1,13 @@
 package argojob
 
 import (
+	"bufio"
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
@@ -72,4 +76,51 @@ func TestSourceInspectionRestoresGitBeforeReply(t *testing.T) {
 	if err != nil || string(patch.Changes["file.txt"].File.Data) != "repair from inspection\n" {
 		t.Fatal("inspection did not preserve the source repair", err, patch.Changes)
 	}
+}
+
+func TestTimedOutInspectionKillsItsCommand(t *testing.T) {
+	runtime, repo := sourceInspectionRuntime(t)
+	checkpoint, err := assistpatch.CheckpointGit(t.Context(), repo.Work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer checkpoint.Close()
+	child, ctx := inspectionWithoutOwnedGroup(t)
+	child.git = checkpoint
+	o := &holdOwner{runtime: runtime}
+	frame := o.finishInspection(ctx, child, holdFrame{Type: "timeout"})
+	if ctx.Err() != nil || frame.Type != "timeout" || o.gitRestoreFailed {
+		t.Fatal("finish did not stop the command and restore Git before the watchdog", frame, ctx.Err())
+	}
+}
+
+func inspectionWithoutOwnedGroup(t *testing.T) (*inspection, context.Context) {
+	t.Helper()
+	// Use a plain child process with no dedicated group as the signal target.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	t.Cleanup(cancel)
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", "echo ready; read line")
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = input.Close() })
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(output).ReadString('\n')
+	child := &inspection{cmd: cmd, done: make(chan struct{})}
+	go func() { child.err = cmd.Wait(); close(child.done) }()
+	t.Cleanup(func() {
+		cancel()
+		<-child.done
+	})
+	if err != nil || line != "ready\n" {
+		t.Fatal("command did not start", line, err)
+	}
+	return child, ctx
 }

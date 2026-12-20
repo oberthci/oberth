@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/testwait"
 	"golang.org/x/sys/unix"
 )
 
@@ -108,27 +109,55 @@ func TestOwnedCommandKeepsGitStatusOnCleanupFailure(t *testing.T) {
 	}
 }
 
-// Runs the script as the supervised Git with a cleanup that fails, and returns
-// its state with what the supervisor reports to the server.
+// The supervisor refuses a /proc of another PID namespace, so its cleanup fails
+// for real when the server runs in a private namespace with the old mount.
+func TestSupervisorReportsGitExitWithCleanupFailure(t *testing.T) {
+	const role = "OBERTH_TEST_FOREIGN_PROC"
+	if os.Getenv(role) == "1" {
+		checkForeignProcCleanup(t)
+		return
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$", "-test.timeout=30s")
+	cmd.Env = append(os.Environ(), role+"=1")
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		Cloneflags:  syscall.CLONE_NEWUSER | syscall.CLONE_NEWPID,
+		UidMappings: []syscall.SysProcIDMap{{HostID: os.Getuid(), Size: 1}},
+		GidMappings: []syscall.SysProcIDMap{{HostID: os.Getgid(), Size: 1}},
+	}
+	if output, err := cmd.CombinedOutput(); err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			testwait.NamespaceUnavailable(t, err)
+		}
+		t.Fatal(string(output), err)
+	}
+}
+
+func checkForeignProcCleanup(t *testing.T) {
+	t.Helper()
+	cmd := exec.Command("python3", "-c", detachedChild+"raise SystemExit(7)\n", "running")
+	configureOwnedCommand(cmd)
+	err := runOwned(t.Context(), cmd)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 7 {
+		t.Fatalf("cleanup failure hid the Git exit: %v", err)
+	}
+	var supervisor *gitSupervisorError
+	if !errors.As(err, &supervisor) || !strings.Contains(supervisor.Error(), "cleanup: git supervisor proc PID namespace mismatch") {
+		t.Fatalf("cleanup failure lost: %v", err)
+	}
+}
+
+// Runs the fixture command and encodes its status alongside a cleanup error.
 func failSupervisorCleanup(t *testing.T, script string, cleanupErr error) (*os.ProcessState, string) {
 	t.Helper()
-	control, cancel, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = control.Close(); _ = cancel.Close() }()
 	cmd := exec.Command("/bin/sh", "-c", script)
-	configureOwnedCommand(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := cmd.Run(); cmd.ProcessState == nil {
 		t.Fatal(err)
-	}
-	status, err := waitSupervisedGit(cmd, control, func() error { return cleanupErr })
-	if !errors.Is(err, cleanupErr) || status == nil {
-		t.Fatalf("cleanup hid Git status: %v, %v", status, err)
 	}
 	want := cmd.ProcessState.Sys().(syscall.WaitStatus)
 	var report bytes.Buffer
-	if got := supervisorExitStatus(&report, status, err); got != want {
+	if got := supervisorExitStatus(&report, &want, cleanupErr); got != want {
 		t.Fatalf("cleanup hid Git status %v: got %v", want, got)
 	}
 	return cmd.ProcessState, report.String()

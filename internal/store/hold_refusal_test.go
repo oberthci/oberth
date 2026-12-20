@@ -93,3 +93,32 @@ func TestAcceptedHoldRefusalAlsoFoldsRepeats(t *testing.T) {
 		t.Fatal("accepted refusal repeat wrote audit or revision")
 	}
 }
+
+func TestHoldRefusalFoldKeepsDistinctInspections(t *testing.T) {
+	s, r := assistFixture(t)
+	a := stateport.Action{Actor: "operator"}
+	intent := cycleIntent(r, "build", 1)
+	for _, id := range []string{"inspect-1", "inspect-2"} {
+		intent.Revision = r.Revision
+		intent.Cycle.ExecID = id
+		r = cycleWriteForTest(t, s, a.Actor, intent)
+	}
+	head := independentHead(t, s.readers)
+	q := stateport.HoldRefusal{
+		RunID: r.ID, Step: intent.Step, Reason: "source inspection is still running",
+		NodeID: intent.NodeID, PodUID: intent.PodUID, NativeUID: intent.Cycle.NativeUID, Generation: 1,
+	}
+	requireOK(t, s.RefuseHold(t.Context(), a, q))
+	for _, id := range []string{"inspect-1", "inspect-1", "inspect-2"} {
+		q.ExecID = id
+		requireOK(t, s.RefuseHold(t.Context(), a, q))
+	}
+	if got := independentHead(t, s.readers); got.ID != head.ID+3 {
+		t.Fatal("folding discarded an individual inspection refusal", got)
+	}
+	_, banner, err := s.AssistBanner(t.Context(), intent)
+	requireOK(t, err)
+	if strings.Count(banner, "-> refused: "+q.Reason+"\n") != 2 {
+		t.Fatal("banner lost the stored refusals", banner)
+	}
+}

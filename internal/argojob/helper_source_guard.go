@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -66,7 +67,7 @@ func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 
 func cleanupRefusal(err error) *holdFrame {
 	e := publicerr.Classify(err)
-	if refusal := inspectionGitError(e.ID); refusal != nil {
+	if refusal := model.HoldGitInspectionError(e.ID); refusal != nil {
 		return &holdFrame{Type: "refused", Refusal: e.ID, Reason: e.Reason(), Remedy: e.Remedy()}
 	}
 	return &holdFrame{Type: "refused", Refusal: "hold_processes_remain", Reason: e.Reason(), Detail: e.Detail, Remedy: e.Remedy()}

@@ -22,7 +22,7 @@ func (f *HoldRefusalFold) Observe(q HoldRefusal, a HoldAudit, age time.Duration)
 		return
 	}
 	f.AttemptSeen = f.AttemptSeen || (a.Cycle.Operation == "resume_refused") == q.Resume &&
-		refusalParticipant(a.Participant) == refusalParticipant(q.Participant)
+		a.Cycle.ExecID == q.ExecID && refusalParticipant(a.Participant) == refusalParticipant(q.Participant)
 }
 
 type refusalSender struct{ label, client string }

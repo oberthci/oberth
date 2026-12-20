@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -96,8 +96,7 @@ func internalResumeRefusalAudits(t *testing.T, rows []model.AuditAction, private
 
 func TestDispatchedInspectionRefusalIsKnown(t *testing.T) {
 	f := heldFixture(t)
-	failure := publicerr.New(publicerr.Conflict, "source inspection is still running", "Wait for the inspection to finish, then try again.", nil)
-	failure.ID = "hold_git_inspection_active"
+	failure := model.HoldGitInspectionError(model.HoldGitInspectionActive)
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
 		if _, err := acceptHeldDispatch(ctx, q); err != nil {
 			return err

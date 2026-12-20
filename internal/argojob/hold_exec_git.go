@@ -110,6 +110,9 @@ func allowsHoldGitListing(args []string) bool {
 	if len(args) == 1 {
 		return true
 	}
+	if args[0] == "branch" && args[1] == "--list" || args[0] == "tag" && slices.Contains([]string{"-l", "--list"}, args[1]) {
+		return holdGitListPatterns(args[2:])
+	}
 	if len(args) != 2 {
 		return args[0] == "remote" && len(args) == 3 && args[1] == "get-url"
 	}
@@ -117,11 +120,21 @@ func allowsHoldGitListing(args []string) bool {
 	case "branch":
 		return slices.Contains([]string{"--show-current", "-a", "--all", "-r", "--remotes", "-l", "--list"}, args[1])
 	case "remote":
-		return slices.Contains([]string{"-v", "--verbose"}, args[1])
-	case "tag":
-		return slices.Contains([]string{"-l", "--list"}, args[1])
+		return slices.Contains([]string{"-v", "--verbose", "show"}, args[1])
 	}
 	return false
+}
+
+func holdGitListPatterns(args []string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return true
+		}
+		if strings.HasPrefix(arg, "-") {
+			return false
+		}
+	}
+	return true
 }
 
 func allowsHoldGitQuery(args []string) bool {
@@ -149,7 +162,7 @@ func allowsHoldGitQuery(args []string) bool {
 func allowsHoldGitHistory(args []string) bool {
 	switch args[0] {
 	case "reflog":
-		return len(args) == 1 || args[1] == "show" && !holdGitOption(args[2:], "--output")
+		return len(args) == 1 || len(args) == 2 && args[1] == "HEAD" || args[1] == "show" && !holdGitOption(args[2:], "--output")
 	case "stash":
 		return len(args) >= 2 && slices.Contains([]string{"list", "show"}, args[1]) && !holdGitOption(args[2:], "--output")
 	case "format-patch":

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
@@ -144,7 +145,7 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 		return
 	}
 	if o.gitInspectionActive() && patchWaitsForInspection(r.Op) {
-		_ = stream.send(inspectionGitRefusal(r, gitInspectionBusy))
+		_ = stream.send(inspectionGitRefusal(r, model.HoldGitInspectionActive))
 		return
 	}
 	if r.Op == "unseal" || r.Op == "revert" {
@@ -197,7 +198,7 @@ func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
 		}
 	}
 	if o.gitRestoreFailed {
-		return nil, inspectionGitError(gitRestorationFailed)
+		return nil, model.HoldGitInspectionError(model.HoldGitRestorationFailed)
 	}
 	if o.snapshot == nil || o.captureErr != nil {
 		return nil, assistpatch.Unavailable()

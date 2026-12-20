@@ -90,11 +90,11 @@ func superviseGit(args []string, controlFD int) (*syscall.WaitStatus, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	return waitSupervisedGit(cmd, control, reapAdoptedGit)
+	return waitSupervisedGit(cmd, control)
 }
 
 // The unreaped leader pins the group ID until cancellation and cleanup finish.
-func waitSupervisedGit(cmd *exec.Cmd, control *os.File, reap func() error) (*syscall.WaitStatus, error) {
+func waitSupervisedGit(cmd *exec.Cmd, control *os.File) (*syscall.WaitStatus, error) {
 	exited := gitExited(cmd)
 	cancelled := make(chan struct{})
 	go func() {
@@ -111,7 +111,7 @@ func waitSupervisedGit(cmd *exec.Cmd, control *os.File, reap func() error) (*sys
 	}
 	_ = unix.Kill(-cmd.Process.Pid, unix.SIGKILL)
 	waitErr := cmd.Wait()
-	err = errors.Join(err, reap())
+	err = errors.Join(err, reapAdoptedGit())
 	if cmd.ProcessState == nil {
 		return nil, errors.Join(err, waitErr)
 	}

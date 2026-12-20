@@ -11,7 +11,6 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -94,29 +93,44 @@ func execAuditRows(t *testing.T, f *fixture) ([]stateport.HoldAudit, []int64) {
 
 func TestKnownInspectionRefusalIsRecorded(t *testing.T) {
 	for id, reason := range map[string]string{
-		"hold_git_inspection_active":  "source inspection is still running",
-		"hold_git_checkpoint_failed":  "Git metadata could not be protected",
-		"hold_git_changes_undone":     "Git metadata changes were undone",
-		"hold_git_restoration_failed": "Git metadata could not be restored",
+		model.HoldGitInspectionActive:  "source inspection is still running",
+		model.HoldGitCheckpointFailed:  "Git metadata could not be protected",
+		model.HoldGitChangesUndone:     "Git metadata changes were undone",
+		model.HoldGitRestorationFailed: "Git metadata could not be restored",
 	} {
 		t.Run(reason, func(t *testing.T) {
 			f := heldFixture(t)
 			f.holds.Execute = func(context.Context, stateport.Run, model.LiveHold, apicontract.RunHoldExecArgs) (apicontract.ExecResult, error) {
-				failure := publicerr.New(publicerr.InvalidTransition, reason, "Retry later.", nil)
-				failure.ID = id
-				return apicontract.ExecResult{}, failure
+				return apicontract.ExecResult{}, model.HoldGitInspectionError(id)
 			}
 			call, err := f.s.PrepareRunHoldExec(t.Context(), workerCaller(), apicontract.RunHoldExecArgs{ID: runID, Argv: []string{"true"}})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := call(t.Context()); err == nil {
-				t.Fatal("expected refusal")
+			for range 2 {
+				if _, err := call(t.Context()); err == nil {
+					t.Fatal("expected refusal")
+				}
 			}
 			r, err := f.store.Run(t.Context(), runID)
-			if err != nil || len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].Cause == "dispatch_unknown" || f.store.Calls()["RefuseHold"] != 1 {
+			if err != nil || len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].Cause == "dispatch_unknown" || f.store.Calls()["RefuseHold"] != 2 {
 				t.Fatal(r.Assistance, f.store.Calls(), err)
 			}
+			assertRefusedExecBanner(t, f, r.Assistance.Cycles[0], reason)
 		})
+	}
+}
+
+func assertRefusedExecBanner(t *testing.T, f *fixture, c model.AssistCycle, reason string) {
+	t.Helper()
+	audits, ids := execAuditRows(t, f)
+	if len(ids) != 2 {
+		t.Fatal("missing exec audit", ids)
+	}
+	banner := stateport.AssistBanner(c, audits)
+	for _, id := range ids {
+		if !strings.Contains(banner, fmt.Sprintf("audit %d] -> refused: %s\n", id, reason)) {
+			t.Fatal("banner lost the recorded refusal", banner)
+		}
 	}
 }

@@ -1,13 +1,18 @@
 package gitcache
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/testwait"
 )
@@ -16,7 +21,16 @@ import (
 // command with hooks pays for a supervisor.
 func TestOnlyHookedGitHasSupervisor(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "git")
-	if err := testwait.WriteExecutable(binary, []byte("#!/bin/sh\nprintf '%s\\n' \"$PPID\" > parent.pid\nexec /usr/bin/git \"$@\"\n"), 0700); err != nil {
+	git, err := exec.LookPath(cmp.Or(os.Getenv("OBERTH_TEST_GIT"), "git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	git, err = filepath.Abs(git)
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\nprintf '%s\\n' \"$PPID\" > parent.pid\nexec '" + strings.ReplaceAll(git, "'", "'\\''") + "' \"$@\"\n"
+	if err := testwait.WriteExecutable(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	c, err := New(t.Context(), Config{Root: t.TempDir(), Scratch: t.TempDir(), Binary: binary})
@@ -72,4 +86,85 @@ func gitParent(t *testing.T, store string, run func(context.Context) error) int 
 		t.Fatal(err)
 	}
 	return parent
+}
+
+func TestDirectGitKeepsExitWhenCanceledDuringOutputDrain(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		script     string
+		cancelLate bool
+		wantExit   int
+	}{
+		{name: "success", script: "printf ready", cancelLate: true},
+		{name: "failure", script: "printf ready; exit 7", cancelLate: true, wantExit: 7},
+		{name: "running", script: "printf ready; read line", wantExit: -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, stop := testwait.Context(t)
+			defer stop()
+			ctx, cancel := context.WithCancelCause(ctx)
+			defer cancel(nil)
+			cause := errors.New("caller canceled")
+			cmd := exec.Command("/bin/sh", "-c", tc.script)
+			configureOwnedCommand(cmd)
+			input, holdOpen, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer input.Close()
+			defer holdOpen.Close()
+			cmd.Stdin = input
+			cmd.Stdout = gitOutputWriter(func(data []byte) (int, error) {
+				if tc.cancelLate {
+					if err := waitForGitExitDuringDrain(ctx, cmd.Process); err != nil {
+						return 0, err
+					}
+				}
+				cancel(cause)
+				return len(data), nil
+			})
+			err = runDirectGit(ctx, cmd)
+			assertDirectGitExit(t, err, tc.wantExit, cause)
+		})
+	}
+}
+
+type gitOutputWriter func([]byte) (int, error)
+
+func (w gitOutputWriter) Write(data []byte) (int, error) { return w(data) }
+
+func waitForGitExitDuringDrain(ctx context.Context, process *os.Process) error {
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		// Cmd.Wait reaps the process before waiting for this writer.
+		if err := process.Signal(syscall.Signal(0)); err != nil {
+			if errors.Is(err, os.ErrProcessDone) {
+				return nil
+			}
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
+func assertDirectGitExit(t *testing.T, err error, wantExit int, cause error) {
+	t.Helper()
+	if errors.Is(err, cause) != (wantExit == -1) {
+		t.Fatal("cancellation cause disagrees with which operation finished first", err)
+	}
+	if wantExit == 0 {
+		if err != nil {
+			t.Fatal("late cancellation changed a successful exit", err)
+		}
+		return
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != wantExit {
+		t.Fatalf("want exit %d, got %v", wantExit, err)
+	}
 }
