@@ -88,6 +88,20 @@ class TextGuards(RepositoryFixture):
         self.assertEqual(len(hits), len(cases), hits)
         self.assertTrue(all("[R19]" in hit and "Retired vocabulary" in hit for hit in hits))
 
+    def test_clean_vocabulary_uses_one_walk_and_keeps_findings_per_rule(self):
+        term = "retired_fixture"
+        self.register([term, term + "!"])
+        config = Path("docs/plans/retired.json")
+        data = json.loads(config.read_text())
+        data["rules"].append(dict(data["rules"][0], id="R20", tokens=[term]))
+        config.write_text(json.dumps(data))
+        with patch.object(GUARDS, "grep", wraps=GUARDS.grep) as scan:
+            self.assertEqual([], GUARDS.vocabulary())
+            self.assertEqual(1, scan.call_count)
+        self.write("bad.txt", term + "!word")
+        rows = GUARDS.vocabulary()
+        self.assertEqual(["R19", "R20"], [GUARDS.RULE.search(row)[1] for row in rows])
+
     def test_default_relative_paths_and_exact_exemption_boundaries(self):
         term = "retired_fixture_token"
         self.register([term])

@@ -117,6 +117,35 @@ class ReachabilityGuards(RepositoryFixture):
         self.assertTrue(any("[DEADCODE]" in row and "hidden" in row for row in rows), rows)
         self.assertEqual(rows, GUARDS.deadcode(self.module, report, shared=True))
 
+    def test_production_proof_keeps_dynamic_calls_and_rejects_test_only_functions(self):
+        self.fixture()
+        self.source("internal/release/release.go", """package release
+type runner interface { run() }
+type worker struct{}
+func (worker) run() { target() }
+func target() {}
+func callback() {}
+func choose() func() { return callback }
+func call(next func()) { next() }
+func invoke(r runner) { r.run() }
+type box[T any] struct { value T }
+func (b box[T]) get() T { return b.value }
+func keep[T any](value T) T { return func() T { return value }() }
+func Run() { call(choose()); invoke(worker{}); _ = keep(box[int]{}).get() }
+""")
+        report, rows = self.analyze()
+        self.assertFalse(any(GUARDS.RULE.search(row) for row in rows), rows)
+        with patch.object(GUARDS, "unreachable", side_effect=AssertionError("clean graph must use the shared proof")):
+            self.assertEqual(rows, GUARDS.deadcode(self.module, report, shared=True))
+
+        self.source("internal/release/testonly.go", "package release\nfunc TestOnly() {}\n")
+        self.write("internal/release/release_test.go", 'package release\nimport "testing"\n'
+                   'func TestRelease(t *testing.T) { TestOnly() }\n')
+        report, rows = self.analyze()
+        self.assertEqual(["TestOnly"], [row.rsplit("Detail: ", 1)[-1]
+                                      for row in rows if "[DEADCODE]" in row])
+        self.assertEqual(rows, GUARDS.deadcode(self.module, report, shared=True))
+
     def test_module_root_library_uses_its_canonical_import_path(self):
         self.fixture()
         self.policy["shared"] = ["."]

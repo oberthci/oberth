@@ -29,25 +29,25 @@ def command(args, data=None, binary=False, env=None, check=False):
     result = subprocess.run(args, input=data, text=not binary, capture_output=True, check=check, env=GO.environment() if args[0] == "go" else env)
     if result.returncode: result.stdout += result.stderr
     return result
-
 def grep(args, data=None, program=("git", "grep")):
     result = command([program[0], "--attr-source="+command(["git", "hash-object", "-t", "tree", os.devnull], binary=True, check=True).stdout.decode().strip(), *program[1:], "--no-textconv", *args], data)
     if result.returncode not in (0, 1): raise ValueError(result.stdout.strip())
     return result.stdout.splitlines()
-
 def text_paths(check):
     data = json.loads(Path("docs/plans/retired.json").read_text())
     return [".", *(":!" + e["path"].rstrip("/") for e in data["exemptions"] if check in e["checks"])]
-
 def hits(args, rule, data=None, program=("git", "grep")):
     return [finding(rule, file, line, term) for file, line, term in (row.split(":", 2) for row in grep(args, data, program))]
 
 def vocabulary():
-    data = json.loads(Path("docs/plans/retired.json").read_text())
-    if any(not r["tokens"] or any(not t or t != t.strip() for t in r["tokens"]) for r in data["rules"]):
+    rules = json.loads(Path("docs/plans/retired.json").read_text())["rules"]
+    if any(not r["tokens"] or any(not t or t != t.strip() for t in r["tokens"]) for r in rules):
         raise ValueError("Retirement tokens must be nonempty exact selectors.")
-    return [hit for rule in data["rules"] for hit in hits(
-        ["-nIwoF", *(v for t in rule["tokens"] for v in ("-e", t)), "--", *text_paths("retired_vocabulary")], rule["id"])]
+    tokens = dict.fromkeys(token for rule in rules for token in rule["tokens"])
+    if rules and grep(["-lIwF", *(v for token in tokens for v in ("-e", token)), "--", *text_paths("retired_vocabulary")]):
+        return [hit for rule in rules for hit in hits(
+            ["-nIwoF", *(v for t in rule["tokens"] for v in ("-e", t)), "--", *text_paths("retired_vocabulary")], rule["id"])]
+    return []
 
 def yaml_documents(inputs):
     result = json.loads(command(["go", "-C", str(ROOT), *GO.args(ROOT, "run", "-p=2", "-buildvcs=false", "./hack/guards", "--yaml")[1:]],
