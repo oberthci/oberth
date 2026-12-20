@@ -50,15 +50,8 @@ func TestWhoamiFileAccessBoundary(t *testing.T) {
 	}
 }
 
-// whoamiProbeSelected reads the test flags; listings and runs without the
-// boundary test skip the build. An unreadable pattern still builds.
+// whoamiProbeSelected uses TestMain's parsed flags to select its executable.
 func whoamiProbeSelected() bool {
-	if !flag.Parsed() {
-		flag.Parse()
-	}
-	if flag.Lookup("test.list").Value.String() != "" {
-		return false
-	}
 	pattern, _, _ := strings.Cut(flag.Lookup("test.run").Value.String(), "/")
 	matched, err := regexp.MatchString(pattern, "TestWhoamiFileAccessBoundary")
 	return matched || err != nil

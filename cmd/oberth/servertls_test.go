@@ -118,6 +118,15 @@ func TestServerMessageCatalogue(t *testing.T) {
 
 func writeAdminKey(t *testing.T, dir, name string) []byte {
 	t.Helper()
+	data := fixtureAdminPublicKey(t)
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func fixtureAdminPublicKey(t *testing.T) []byte {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -126,11 +135,7 @@ func writeAdminKey(t *testing.T, dir, name string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data := ssh.MarshalAuthorizedKey(public)
-	if err = os.WriteFile(filepath.Join(dir, name), data, 0600); err != nil {
-		t.Fatal(err)
-	}
-	return data
+	return ssh.MarshalAuthorizedKey(public)
 }
 
 func installTestAdmin(ctx context.Context, dir string, install func(context.Context, []byte, []byte) error) error {

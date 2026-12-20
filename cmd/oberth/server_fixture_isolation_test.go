@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"testing"
 
@@ -55,5 +56,22 @@ func TestCompositionFixtureFilesLeaveDatabaseCreationToStartup(t *testing.T) {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatal(err)
 		}
+	}
+	other := serverFixtureFiles(t)
+	checkPrivateFixtureKey(t, f.config.Files.SSHHostKey, other.config.Files.SSHHostKey)
+}
+
+func checkPrivateFixtureKey(t *testing.T, first, second string) {
+	t.Helper()
+	original, err := os.ReadFile(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(first, []byte("changed key"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(second)
+	if err != nil || !bytes.Equal(body, original) {
+		t.Fatal("one fixture changed the key in another fixture", err)
 	}
 }

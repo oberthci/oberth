@@ -66,6 +66,8 @@ type heldStatusFixture struct {
 	now                  func() time.Time
 	owner                *serverOwners
 	svc                  *service.Service
+	cliOnce              sync.Once
+	cli                  application
 	run                  stateport.Run
 	config               argojob.Config
 	observed             *argojob.Executor

@@ -9,7 +9,6 @@ import (
 	"github.com/oberthci/oberth/internal/store"
 	purgefixture "github.com/oberthci/oberth/internal/store/storetest"
 	"github.com/oberthci/oberth/internal/storetest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -34,9 +33,9 @@ type purgeDatabase struct {
 
 func newPurgeDatabase(t *testing.T) *purgeDatabase {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "state.sqlite")
+	path := defaultFixtureDatabase.Path(t)
 	options := purgeStoreOptions()
-	s, err := store.Create(t.Context(), path, options)
+	s, err := store.Open(t.Context(), path, options)
 	archiveTestOK(t, err)
 	return purgeDatabaseFixture(t, s, path)
 }
