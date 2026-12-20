@@ -259,7 +259,7 @@ async function route(inPlace = false) {
  } catch (error) {
   if (view.controller.signal.aborted) return;
   if (loadTimedOut(error)) { if (!view.readSucceeded) showInitialTimeout(view); return; }
-  if (!trouble(error)) { showError(error); return; }
+  if (!trouble(error)) { if (!view.readFailure?.(error)) view.readError = showError(error); return; }
   await waitRetry(error.retry ?? 5000, view.controller.signal);
   if (!view.controller.signal.aborted) route();
  }
