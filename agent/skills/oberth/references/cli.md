@@ -5,7 +5,7 @@ MCP and CLI disagree? Compare `oberth system status` with the MCP server identit
 Use setup's verified absolute CLI/profile.
 An assisted push is consent for exec and resume in that run.
 Ask again before commit, push or promote; reuse consent for the same concrete action.
-Background: `oberth run wait <run>`.
+Wait: `oberth run wait <run>`.
 Reattach unfinished waits on timeout.
 Exit 1: failed/cancelled run.
 
@@ -15,13 +15,13 @@ Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep claims.
 OBERTH_AGENT sets oberth.agent; review/waiting/close, release, deletion or merge ends claims.
 Assistance is on for eligible branch runs by default; -o oberth.assist=0 opts out.
 Without oberth.run/oberth.resume, pushes park. Use the receipt's exact run ID.
-Keep finished observation; use `oberth run wait <run> --until held` for holds.
+Follow the receipt's `next:` through the repair. Wait again after resume.
 Next: `oberth run wait <run> --until held --after-holds '[]'`; copy its printed keys.
 `oberth run hold list <run>` shows actionable, detail and remedy, including blocked holds.
 Held waits require resume readiness; siblings may run. Follow remedies. Use step names exactly as
 listed, never templates.
 Read failure: `oberth log <run> <step> --tail --pattern <pattern>`.
-Held logs end; `oberth log <run> <step> --follow` waits. Tails print a failure search.
+Held logs offer exec or patch. `oberth log <run> <step> --follow` waits. Tails suggest a search.
 Default offers: pusher/administrator.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse assisted push consent; review the current step, argv and timeout:

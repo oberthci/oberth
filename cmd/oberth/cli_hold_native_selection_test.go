@@ -8,14 +8,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/stateport"
+	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestCLIHoldExecNextReadsNativeEarlierContribution(t *testing.T) {
 	f, helper := productionHoldChain(t, false, "inline")
-	seedCLIHoldEarlierPatch(t, f)
+	seedCLIHoldEarlierPatch(t, f.status)
 	f.status.config.Pods = unchangedCLIHoldHelper{helper}
 	f.status = heldStatusFor(t, f.status.owner, f.status.config, f.status.run.ID)
 	h := f.listAndWait(t, 1)
@@ -34,11 +37,17 @@ func TestCLIHoldExecNextReadsNativeEarlierContribution(t *testing.T) {
 	_ = cliHoldNext(t, out, "run hold list")
 }
 
-type unchangedCLIHoldHelper struct{ *productionHelper }
+type patchPreviewPods interface {
+	argojob.Pods
+	List(context.Context, meta.ListOptions) (*core.PodList, error)
+	Delete(context.Context, string, meta.DeleteOptions) error
+}
+
+type unchangedCLIHoldHelper struct{ patchPreviewPods }
 
 func (p unchangedCLIHoldHelper) Exec(ctx context.Context, q argojob.ExecRequest) error {
 	if q.Command[1] != "preview" {
-		return p.productionHelper.Exec(ctx, q)
+		return p.patchPreviewPods.Exec(ctx, q)
 	}
 	if err := json.NewEncoder(q.Out).Encode(assistpatch.Capture{}); err != nil {
 		return err
@@ -47,10 +56,10 @@ func (p unchangedCLIHoldHelper) Exec(ctx context.Context, q argojob.ExecRequest)
 	return err
 }
 
-func seedCLIHoldEarlierPatch(t *testing.T, f *productionChain) {
+func seedCLIHoldEarlierPatch(t *testing.T, f *heldStatusFixture) {
 	t.Helper()
-	db := f.status.owner.c.store
-	r, err := db.Run(t.Context(), f.status.run.ID)
+	db := f.owner.c.store
+	r, err := db.Run(t.Context(), f.run.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,9 +75,9 @@ func seedCLIHoldEarlierPatch(t *testing.T, f *productionChain) {
 	if err := db.Assist(t.Context(), stateport.Action{Actor: "operator"}, q); err != nil {
 		t.Fatal(err)
 	}
-	f.status.config.PatchStore = assistpatch.NewCheckpoints(filepath.Join(t.TempDir(), "checkpoints"))
+	f.config.PatchStore = assistpatch.NewCheckpoints(filepath.Join(t.TempDir(), "checkpoints"))
 	rec := assistpatch.Recovery{Manifest: s.Manifest(r.ID, r.Admission.SourceReceipt.Revision.Commit, r.Origin.NativeUID(), q.PodUID), Files: s.Overlay, CheckedDigest: s.Metadata.Digest, ExportParts: map[string]assistpatch.ExportPart{step: {Files: s.Overlay, CheckedDigest: s.Metadata.Digest}}}
-	if err := f.status.config.PatchStore.Save(t.Context(), assistpatch.EmptyChain(), rec); err != nil {
+	if err := f.config.PatchStore.Save(t.Context(), assistpatch.EmptyChain(), rec); err != nil {
 		t.Fatal(err)
 	}
 	r, err = db.Run(t.Context(), r.ID)
@@ -82,4 +91,86 @@ func seedCLIHoldEarlierPatch(t *testing.T, f *productionChain) {
 	if err := db.Assist(t.Context(), stateport.Action{Actor: "operator"}, q); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestCLIHoldExecNextWithSiblingContributions(t *testing.T) {
+	document := strings.Replace(sourceFreeSiblingWorkflow, "      container:", `      inputs:
+        artifacts:
+          - name: source
+            path: /work/src
+            mode: 0755
+            plugin:
+              name: oberth
+              key: '{{workflow.parameters.oberth-source}}'
+              configuration: '{"version":1,"kind":"main"}'
+      container:`, 1)
+	seed, siblings, _ := siblingStatusFixture(t, holdWorkflowFixture{document: document, defaultHold: true})
+	pods := &holdListReleasePods{siblingStatusPods: siblings}
+	pods.other.Status.ContainerStatuses[0].Ready = true
+	seedCLIHoldEarlierPatch(t, seed)
+	config := seed.config
+	config.Pods = unchangedCLIHoldHelper{pods}
+	f := heldStatusFor(t, seed.owner, config, seed.run.ID)
+	f.patchUsesObservation = true
+	observeSecondSibling(t, f, pods)
+
+	raw, diag, code := runAgreementCLI(t, f, []string{"run", "hold", "list", f.run.ID, "--json"})
+	var page apicontract.HoldPage
+	if err := json.Unmarshal([]byte(raw), &page); err != nil || code != 0 || len(page.Holds) != 2 || !page.Holds[0].Actionable || !page.Holds[1].Actionable {
+		t.Fatal("fixture needs two holds", raw, diag, code, err)
+	}
+
+	t.Run("unchanged", func(t *testing.T) {
+		out := inspectSiblingPatch(t, f, "other", 1)
+		if !strings.Contains(out, "step has no patch contribution") || !strings.Contains(out, "combined patch") || strings.Contains(out, "fresh run") {
+			t.Fatal(out)
+		}
+		list := followSiblingPatch(t, f, out, "run hold list", 0)
+		_ = cliHoldNext(t, list, "run resume")
+	})
+	t.Run("contributing", func(t *testing.T) {
+		out := inspectSiblingPatch(t, f, "build", 0)
+		if !strings.Contains(out, "+earlier fix") {
+			t.Fatal(out)
+		}
+		_ = followSiblingPatch(t, f, out, "run hold list", 0)
+	})
+	t.Run("ambiguous", func(t *testing.T) {
+		out, diag, code := runAgreementCLI(t, f, []string{"run", "patch", f.run.ID})
+		if code != 1 || !strings.Contains(diag, "select one held step") {
+			t.Fatal(code, out, diag)
+		}
+		_ = followSiblingPatch(t, f, diag, "run hold list", 0)
+	})
+	if pods.reruns != 0 || pods.Deletes != 0 {
+		t.Fatal("inspection or patch review changed a hold", pods.reruns, pods.Deletes)
+	}
+}
+
+func inspectSiblingPatch(t *testing.T, f *heldStatusFixture, step string, want int) string {
+	t.Helper()
+	out, diag, code := runAgreementCLI(t, f, []string{"run", "hold", "exec", f.run.ID, "--step", step, "--argv", `["pwd"]`})
+	if code != 0 {
+		t.Fatal(out, diag, code)
+	}
+	fields, err := readPrinted(t, cliHoldNext(t, out, "run patch"))
+	if err != nil || fields["step"] != step {
+		t.Fatal(out, fields, err)
+	}
+	return followSiblingPatch(t, f, out, "run patch", want)
+}
+
+func followSiblingPatch(t *testing.T, f *heldStatusFixture, output, path string, want int) string {
+	t.Helper()
+	line := cliHoldNext(t, output, path)
+	words, ok := shellWords(line)
+	if !ok {
+		t.Fatal("invalid next command", line)
+	}
+	out, diag, code := runAgreementCLI(t, f, words[1:])
+	if code != want {
+		t.Fatal(line, code, out, diag)
+	}
+	t.Logf("$ %s\n%s%s", line, out, diag)
+	return out + diag
 }

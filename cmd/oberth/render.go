@@ -178,6 +178,12 @@ func (a application) writeRefusal(refusal refusalMessage, detail bool) error {
 		lines = append(lines, text)
 	}
 	for _, line := range lines {
+		if command, ok := strings.CutPrefix(line, "next: "); ok {
+			if err := renderNext(a.diagnostic, command); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := writeWrapped(a.diagnostic, safeDisplay(line)); err != nil {
 			return err
 		}

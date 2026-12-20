@@ -157,7 +157,7 @@ func boolCount(value bool) int {
 
 func TestRepairDocumentCommands(t *testing.T) {
 	f, _ := productionHoldChain(t, false, "inline")
-	h := f.listAndWait(t, 1)
+	h := prepareRepairLog(t, f)
 	raw, err := os.ReadFile("../../docs/operations.md")
 	if err != nil {
 		t.Fatal(err)
@@ -176,16 +176,16 @@ func TestRepairDocumentCommands(t *testing.T) {
 			commands = append(commands, strings.TrimSpace(line))
 		}
 	}
-	want := []string{"run wait", "run hold list", "run hold exec", "run patch", "run resume", "run wait"}
+	want := []string{"run wait", "log", "run hold exec", "run patch", "run hold list", "run resume", "run wait"}
 	if len(commands) != len(want) {
 		t.Fatal("repair block must cover the whole loop", script)
 	}
 	for i, line := range commands {
 		fields, err := readPrinted(t, line)
-		if err != nil || fields["id"] != f.status.run.ID || !strings.HasPrefix(line, "oberth "+want[i]+" ") {
+		if err != nil || !strings.HasPrefix(line, "oberth "+want[i]+" ") {
 			t.Fatal("documented command failed the CLI parser", line, fields, err)
 		}
-		checkRepairDocumentStep(t, line, fields, h.Step)
+		checkRepairDocumentStep(t, want[i], fields, f.status.run.ID, h.Step)
 		words, ok := shellWords(line)
 		if !ok {
 			t.Fatal("documented command is not shell-copyable", line)
@@ -208,9 +208,29 @@ func finishRepairDocumentRun(t *testing.T, f *productionChain) {
 	}
 }
 
-func checkRepairDocumentStep(t *testing.T, line string, fields map[string]string, step string) {
+func checkRepairDocumentStep(t *testing.T, command string, fields map[string]string, id, step string) {
 	t.Helper()
-	if strings.HasPrefix(line, "oberth run patch ") && fields["step"] != step {
-		t.Fatal("documented patch must select the held step", fields)
+	if command == "log" {
+		if fields["arg0"] != id || fields["arg1"] != step {
+			t.Fatal("documented log must select the held step", fields)
+		}
+		return
+	}
+	if fields["id"] != id {
+		t.Fatal("documented command lost the run", command, fields)
+	}
+	switch command {
+	case "run hold exec", "run resume":
+		if fields["step"] != step {
+			t.Fatal("documented command lost the held step", command, fields)
+		}
+	case "run patch":
+		if fields["step"] != "" {
+			t.Fatal("a single hold must offer the combined patch", fields)
+		}
+	case "run wait":
+		if fields["until"] != "" {
+			t.Fatal("documented wait must use the default target", fields)
+		}
 	}
 }

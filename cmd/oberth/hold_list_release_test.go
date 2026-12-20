@@ -59,17 +59,7 @@ func TestPublicTwoHoldsOneReleased(t *testing.T) {
 	config := seed.config
 	config.Pods = pods
 	f := heldStatusFor(t, seed.owner, config, seed.run.ID)
-	steps, err := f.owner.c.store.Steps(t.Context(), f.run.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	steps = append(steps, stepmodel.RunStep{Path: f.run.Admission.Plan.Entries[1].Path, Name: "other", Status: stepmodel.StepRunning, AttemptCount: 1,
-		Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: f.run.Origin.NativeUID()},
-		Attempts:   []stepmodel.StepAttempt{{NodeID: "other", PodName: pods.other.Name, Status: stepmodel.StepRunning}}})
-	if err := f.owner.c.store.SaveProgress(t.Context(), f.run.ID, stateport.Progress{Steps: steps}); err != nil {
-		t.Fatal(err)
-	}
-	observeReleaseSiblings(t, f)
+	observeSecondSibling(t, f, pods)
 	server := liveLogAPI(t, f.svc.Bindings())
 	var initial apicontract.HoldPage
 	if err := json.Unmarshal(heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID}), &initial); err != nil || len(initial.Holds) != 2 {
@@ -101,6 +91,21 @@ func TestPublicTwoHoldsOneReleased(t *testing.T) {
 			t.Error("exec disagrees with list", h, code, diagnostic)
 		}
 	}
+}
+
+func observeSecondSibling(t *testing.T, f *heldStatusFixture, pods *holdListReleasePods) {
+	t.Helper()
+	steps, err := f.owner.c.store.Steps(t.Context(), f.run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps = append(steps, stepmodel.RunStep{Path: f.run.Admission.Plan.Entries[1].Path, Name: "other", Status: stepmodel.StepRunning, AttemptCount: 1,
+		Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: f.run.Origin.NativeUID()},
+		Attempts:   []stepmodel.StepAttempt{{NodeID: "other", PodName: pods.other.Name, Status: stepmodel.StepRunning}}})
+	if err := f.owner.c.store.SaveProgress(t.Context(), f.run.ID, stateport.Progress{Steps: steps}); err != nil {
+		t.Fatal(err)
+	}
+	observeReleaseSiblings(t, f)
 }
 
 // Establish frozen assistance evidence independently of passive listing.
