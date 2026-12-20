@@ -79,3 +79,55 @@ func TestBridgeRefusedToolDoesNotBookChildLease(t *testing.T) {
 		t.Fatalf("refusal HTTP %d made %d bookings", resp.StatusCode, bookings)
 	}
 }
+
+// A newer server may accept a call that this bridge does not know. The call
+// books nothing, but it keeps its agent label and the lease that agent holds.
+func TestBridgeUnknownToolKeepsAgentAndLease(t *testing.T) {
+	const childToken = "invented-child-lease"
+	var sent []string
+	remote, err := New(Config{Options: Options{URL: "https://fixture.example"}, Transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+		var wire rpcRequest
+		if err := json.NewDecoder(req.Body).Decode(&wire); err != nil {
+			t.Error(err)
+		}
+		token := req.Header.Get(apicontract.AgentLeaseHeader)
+		sent = append(sent, wire.Method+" "+string(wire.Metadata().Meta[apicontract.ClientAgentMeta])+" "+token)
+		status := http.StatusOK
+		if token == "ended" {
+			status = http.StatusUnauthorized
+		}
+		return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}, nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(remote.Close)
+	remote.bookAgent, remote.bridgeAgent = true, "root"
+	remote.bridgeLeases.set("", bridgeLease{token: fake.BridgeLeaseToken, label: "root"})
+	remote.bridgeLeases.set("child", bridgeLease{token: childToken, label: "child", child: true})
+	remote.bridgeLeases.set("late", bridgeLease{token: "ended", label: "late", child: true})
+	for _, tc := range []struct{ agent, want string }{
+		{"", `tools/call "root" ` + fake.BridgeLeaseToken},
+		{"child", `tools/call "child" ` + childToken},
+		{"helper", `tools/call "helper" `},
+		{"late", `tools/call "late" ended|tools/call "late" `},
+	} {
+		sent = nil
+		arguments := `{}`
+		if tc.agent != "" {
+			arguments = `{"agent":"` + tc.agent + `"}`
+		}
+		params, err := apicontract.WithClientMetadata(json.RawMessage(`{"name":"invented_newer_tool","arguments":` + arguments + `}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := remote.sendBridgeRPC(t.Context(), rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: "tools/call", Params: params}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if got := strings.Join(sent, "|"); got != tc.want {
+			t.Errorf("agent %q sent %q, want %q", tc.agent, got, tc.want)
+		}
+	}
+}

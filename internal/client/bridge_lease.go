@@ -67,8 +67,11 @@ func bridgeLeaseLabel(req rpcRequest) (string, error) {
 }
 
 func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http.Header) (*http.Response, error) {
-	if req.Version() != apicontract.ProtocolVersion || !req.ValidMetadata() || !bridgeLeaseMethod(req) {
+	if req.Version() != apicontract.ProtocolVersion || !req.ValidMetadata() {
 		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers})
+	}
+	if !bridgeLeaseMethod(req) {
+		return c.sendUnbookedRPC(ctx, req, headers)
 	}
 	label, err := bridgeLeaseLabel(req)
 	if err != nil {
@@ -95,6 +98,26 @@ func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http
 		c.bridgeLeases.booking.Unlock()
 	}
 	return c.sendLeasedRPC(ctx, req, headers, label)
+}
+
+// A newer server can accept a call this bridge does not know. It books nothing,
+// but the call keeps its own agent and any lease that agent already holds.
+func (c *Client) sendUnbookedRPC(ctx context.Context, req rpcRequest, headers http.Header) (*http.Response, error) {
+	var lease bridgeLease
+	if label, err := bridgeLeaseLabel(req); err == nil {
+		lease = c.bridgeLeases.get(label)
+		if lease.token == "" && label != "" {
+			lease = bridgeLease{label: label, child: true}
+		}
+	}
+	resp, err := c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: lease})
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || lease.token == "" {
+		return resp, err
+	}
+	// An ended lease is refused before dispatch; only the lease is dropped.
+	_ = resp.Body.Close()
+	lease.token = ""
+	return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: lease})
 }
 
 func bridgeLeaseMethod(req rpcRequest) bool {
