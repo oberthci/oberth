@@ -23,7 +23,7 @@ func bindRun(b *apicontract.Bindings) {
 	b.RunCheck.Handler = &Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{Findings: []apicontract.Finding{}, Checks: []apicontract.Check{}}}
 	b.RunGet.Handler = &Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{}}
 	b.RunPatch.Handler = &Handler[apicontract.RunPatchArgs, apicontract.RunPatch]{Value: apicontract.RunPatch{Available: true, Files: []string{}}}
-	_, emptyRuns := stateport.SelectRunList(stateport.RunListFilter{}, nil, 0, nil, nil)
+	_, emptyRuns := stateport.RunListFilter{}.SelectRunList(nil, 0, nil, nil)
 	b.RunList.Handler = &Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: apicontract.RunPage{
 		Runs: []apicontract.RunRecord{}, Counts: emptyRuns.Counts, Suggestions: emptyRuns.Suggestions,
 	}}

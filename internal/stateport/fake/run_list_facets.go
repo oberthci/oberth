@@ -24,7 +24,7 @@ func (f *Runs) ReadRunList(ctx context.Context, q stateport.RunListFilter, held 
 			textMatches[row.Sequence] = true
 		}
 	}
-	chosen, page := stateport.SelectRunList(q, candidates, cursor, textMatches, held)
+	chosen, page := q.SelectRunList(candidates, cursor, textMatches, held)
 	for _, seq := range chosen {
 		i := bySequence[seq]
 		v := rows[i]

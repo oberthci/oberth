@@ -55,7 +55,7 @@ func (s *Store) readRunList(ctx context.Context, f stateport.RunListFilter, held
 	if err != nil {
 		return stateport.RunListPage{}, err
 	}
-	seqs, page := stateport.SelectRunList(f, candidates, cursor, matches, held)
+	seqs, page := f.SelectRunList(candidates, cursor, matches, held)
 	if len(seqs) == 0 {
 		return page, nil
 	}

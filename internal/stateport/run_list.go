@@ -129,7 +129,7 @@ func (f RunListFilter) runView(r RunListCandidate, held bool) string {
 // SelectRunList counts from the same authorized candidates it places in the page.
 // Candidates are ordered by descending sequence.
 // The live hold predicate is evaluated once per matching candidate.
-func SelectRunList(f RunListFilter, candidates []RunListCandidate, cursor int64, textMatches map[int64]bool, held func(Run) bool) ([]int64, RunListPage) {
+func (f RunListFilter) SelectRunList(candidates []RunListCandidate, cursor int64, textMatches map[int64]bool, held func(Run) bool) ([]int64, RunListPage) {
 	page := RunListPage{Counts: RunListCounts{
 		Views:        map[string]int{"all": 0, "running": 0, "held": 0, "failed-today": 0, "passed-today": 0},
 		Repositories: map[string]int{},
