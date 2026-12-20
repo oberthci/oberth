@@ -46,9 +46,8 @@ underscores; first a letter or digit; default: uplink identity). `OBERTH_ISSUE` 
 Tools renew on calls, the channel on reads; CLI and Git book and end leases. An uplink holds 128.
 Sub-leases use `io.oberth/agent` metadata or a call's `agent`. Leases inherit uplink scope.
 See [lease exceptions](security.md#agent-leases). Use scoped keys. Sessions sharing a profile and
-label each need an `OBERTH_AGENT_SESSION` (16–64 ASCII letters, digits, `_` or `-`). One channel
-can use the profile at a time. A second session waits with `run_wait` when the channel says
-"Another channel is using this uplink profile."
+label each need an `OBERTH_AGENT_SESSION` (16–64 ASCII letters, digits, `_` or `-`). A second
+session waits with `run_wait` when the channel says "Another channel is using this uplink profile."
 `oberth uplink add --identity agent --scope '["<upstream/org/repo>"]' --bearer-file <private-file>`.
 Size install/upgrade with `--source-concurrent-runs N` (1..100, default 4) or the chart's
 `sourceDelivery.concurrentRuns`. Source delivery and storage scale independently of admission.
