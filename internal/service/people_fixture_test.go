@@ -50,7 +50,7 @@ var peopleCA = sync.OnceValues(func() (fixtureCA, error) {
 func people(t *testing.T) *peopleFixture {
 	t.Helper()
 	f := setup(t)
-	path := landedRepositoryBaseline(t)
+	path := landedRepositoryBaseline.Path(t)
 	state := openLandedStore(t, f, path)
 	raw, e := peopleCA()
 	if e != nil {
