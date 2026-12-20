@@ -236,6 +236,17 @@ async function backlogPriority(client) {
  assert.equal(await read('document.querySelector(".tab[aria-current=page]").textContent'),'Backlog2','setting backlog updates the facet');
  assert.ok(await read(`document.querySelector('.issues-table [data-key="72"]') !== null`),'the updated issue appears in Backlog');
  await client.loaded('/issues/72','select[aria-label=Priority]');
+ // Another writer saves first: the refusal must leave a page that can save next.
+ await read(`exchange('/api/issues/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:72,priority:'low'})}).then(()=>{})`);
+ await read(`(() => {
+  const select = document.querySelector('select[aria-label=Priority]');
+  select.value = 'high'; select.dispatchEvent(new Event('change'));
+ })()`);
+ await deadline('refused priority reads the issue again',()=>read(`new Promise(resolve=>{
+  const tick=()=>document.querySelector('select[aria-label=Priority]').value==='low'?resolve():requestAnimationFrame(tick);
+  tick();
+ })`));
+ assert.notEqual(await read(`document.querySelector('#notice').textContent`),'','a refused priority keeps its reason on the page');
  await change('medium');
  await client.loaded(path,'.issues-table a.row');
  assert.equal(await read('document.querySelector(".tab[aria-current=page]").textContent'),'Backlog1','clearing backlog updates the facet');

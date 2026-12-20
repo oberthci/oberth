@@ -18,6 +18,8 @@ export const controls=[
   to:'priorities.join(",") || "medium"',failure:'Closed with no priorities must zero its milestone counts'},
  {only:'design-web',name:'unknown-repo-copy',file:'lists.js',from:'page.emptyText || layout.empty',to:'layout.empty',
   failure:'unknown repository must be an ordinary empty list'},
+ {only:'design-web',name:'priority-after-refusal',file:'issues.js',from:'   if (!signal.aborted) showError(error);\n  } finally',
+  to:'   if (!signal.aborted) showError(error);\n   return;\n  } finally',failure:'refused priority reads the issue again timed out'},
  {only:'captures',name:'issue-state-word',file:'issues.js',from:'const label = Object.hasOwn(issueBadges, view)',
   to:'const label = view === "in-progress" ? "Unexpected state" : Object.hasOwn(issueBadges, view)',failure:'issue detail uses the list state wording'},
 ];

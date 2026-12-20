@@ -108,12 +108,12 @@ function issuePriority(view, issue) {
    await exchange("/api/issues/update", {method: "POST", signal, headers: {"Content-Type": "application/json"}, body: JSON.stringify(args)});
   } catch (error) {
    if (!signal.aborted) showError(error);
-   return;
   } finally {
    view.prioritySaving = false;
    select.value = issue.priority;
    select.disabled = false;
   }
+  // Also after a refusal: the next try needs the version that another writer saved.
   if (!signal.aborted) await refresh(view);
  }}, [...priorityNames, "backlog"].map(priority => h("option", {value: priority, selected: priority === issue.priority ? "" : null}, priority)));
 }
