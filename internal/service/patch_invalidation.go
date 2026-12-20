@@ -54,7 +54,7 @@ func (s *Service) patchPasses(ctx context.Context, r stateport.Run) (model.RunOr
 	if err != nil {
 		return o, err
 	}
-	validated := func(path string) bool { return finalPatchValidated(r, final, latest[path], steps) }
+	validated := func(path string) bool { return patchPassValidated(r, final, latest[path], steps) }
 
 	o.PassedBeforePatch = slices.DeleteFunc(slices.Clone(o.PassedBeforePatch), validated)
 	o.PrePatchInFlight = slices.DeleteFunc(slices.Clone(o.PrePatchInFlight), validated)
@@ -93,8 +93,8 @@ func (s *Service) latestPatchCycles(ctx context.Context, r stateport.Run) (map[s
 	}
 }
 
-func finalPatchValidated(r stateport.Run, final model.AssistPatch, c model.AssistCycle, steps []stepmodel.RunStep) bool {
-	if !cycleMatchesFinal(r, final, c) {
+func patchPassValidated(r stateport.Run, final model.AssistPatch, c model.AssistCycle, steps []stepmodel.RunStep) bool {
+	if !cyclePassedAfterPatch(r, final, c) {
 		return false
 	}
 	for _, step := range steps {
@@ -109,9 +109,13 @@ func finalPatchValidated(r stateport.Run, final model.AssistPatch, c model.Assis
 	return false
 }
 
-func cycleMatchesFinal(r stateport.Run, final model.AssistPatch, c model.AssistCycle) bool {
-	if c.RunID != r.ID || c.NativeUID != r.Origin.NativeUID() || c.Outcome != "passed" || c.Patch.State != "sealed" || final.State != "sealed" || final.Digest == "" || c.Patch.Digest != final.Digest {
+func cyclePassedAfterPatch(r stateport.Run, final model.AssistPatch, c model.AssistCycle) bool {
+	if c.RunID != r.ID || c.NativeUID != r.Origin.NativeUID() || c.Outcome != "passed" ||
+		c.Patch.State != "sealed" || c.Patch.Digest == "" || final.State != "sealed" || final.Digest == "" {
 		return false
 	}
-	return true
+	// The store verifies that all sealed links form the chain ending at final.
+	// An earlier link proves this step ran after its own patch, while the
+	// run's assisted exclusion still applies to the combined source.
+	return c.Patch.Digest == final.Digest || c.BeforeDigest != "" && c.AfterDigest != ""
 }

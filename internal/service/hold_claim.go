@@ -118,5 +118,5 @@ func (s *Service) claimedHoldEnd(ctx context.Context, r stateport.Run, h model.L
 		observed = s.holdEnd(current)
 		break
 	}
-	return apicontract.RunHoldClaimResult{End: observed}, nil
+	return apicontract.RunHoldClaimResult{End: observed, OtherOpenHolds: s.openHoldLine(ctx, r, h.HeldNotice, holds)}, nil
 }

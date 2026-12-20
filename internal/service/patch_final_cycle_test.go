@@ -13,7 +13,7 @@ import (
 )
 
 func TestPatchFactsLatestCycleUsesFinalDigest(t *testing.T) {
-	for _, mode := range []string{"final", "older", "failed", "later stale cycle", "other run", "other step", "beyond first page"} {
+	for _, mode := range []string{"final", "older", "verified sibling patch", "failed", "later stale cycle", "other run", "other step", "beyond first page"} {
 		t.Run(mode, func(t *testing.T) { checkLatestPatchCycle(t, mode) })
 	}
 }
@@ -48,7 +48,7 @@ func checkLatestPatchCycle(t *testing.T, mode string) {
 	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "contracts", Status: stepmodel.StepPassed}})
 	call, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, View: "full"})
 	got, err := execute(t.Context(), call, err)
-	stale := mode != "final" && mode != "beyond first page"
+	stale := mode != "final" && mode != "beyond first page" && mode != "verified sibling patch"
 	if err != nil || len(got.Steps) != 1 || strings.Contains(got.Steps[0].Detail, "Passed before patch.") != stale || (len(got.PassedBeforePatch) > 0) != stale {
 		t.Fatal("incorrect patch qualification", got, err)
 	}
@@ -77,6 +77,16 @@ func TestResumeReturnsExportNoteWithoutRefusal(t *testing.T) {
 }
 
 func patchCycleHistory(mode string, cycle model.AssistCycle, history model.AssistHistory) model.AssistHistory {
+	if mode == "verified sibling patch" {
+		cycle.BeforeDigest, cycle.AfterDigest = strings.Repeat("b", 64), strings.Repeat("c", 64)
+		cycle.Patch.Digest = strings.Repeat("d", 64)
+		later := cycle
+		later.BeforeDigest, later.AfterDigest = cycle.AfterDigest, strings.Repeat("e", 64)
+		history.Patch.Version = 4
+		later.Step, later.Sequence, later.Patch = "build", 4, history.Patch
+		history.Cycles = []model.AssistCycle{cycle, later}
+		history.LastSequence = 4
+	}
 	if mode == "later stale cycle" {
 		later := cycle
 		later.Sequence = 4

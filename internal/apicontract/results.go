@@ -132,11 +132,12 @@ type HoldPage struct {
 	HoldEndsUnavailable bool             `json:"hold_ends_unavailable,omitempty"`
 }
 type ExecResult struct {
-	Stdout    string `json:"stdout"`
-	Stderr    string `json:"stderr"`
-	Remedy    string `json:"remedy,omitempty"`
-	ExitCode  int    `json:"exit_code"`
-	Truncated bool   `json:"truncated"`
+	OtherOpenHolds string `json:"other_open_holds,omitempty"`
+	Stdout         string `json:"stdout"`
+	Stderr         string `json:"stderr"`
+	Remedy         string `json:"remedy,omitempty"`
+	ExitCode       int    `json:"exit_code"`
+	Truncated      bool   `json:"truncated"`
 }
 type Finding struct {
 	Advisory bool   `json:"advisory,omitempty"`

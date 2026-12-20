@@ -200,15 +200,12 @@ func cliHoldAwaitVerdict(t *testing.T, f *productionChain, line string) {
 	calls := 0
 	b.RunWait.Handler = apicontract.HandlerFunc[apicontract.RunWaitArgs, apicontract.WaitResult](func(ctx context.Context, c apicontract.Caller, q apicontract.RunWaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
 		calls++
-		if calls > 2 {
+		if calls != 1 {
 			return nil, fmt.Errorf("wait repeated after verdict")
 		}
-		// The first real read observes the resume end. Complete the run only when
-		// the CLI asks for its next observation, proving it did not stop at that end.
-		if calls == 2 {
-			if err := cliHoldFinish(ctx, f); err != nil {
-				return nil, err
-			}
+		// Native completion can arrive before the printed wait is followed.
+		if err := cliHoldFinish(ctx, f); err != nil {
+			return nil, err
 		}
 		return original.Prepare(ctx, c, q)
 	})
@@ -220,7 +217,7 @@ func cliHoldAwaitVerdict(t *testing.T, f *productionChain, line string) {
 		t.Fatal(line)
 	}
 	code := app.run(t.Context(), words[1:])
-	if code != 0 || calls != 2 || !strings.Contains(finished.String(), "passed") || strings.Contains(finished.String(), "Hold ended") {
+	if code != 0 || calls != 1 || !strings.Contains(finished.String(), "passed") || strings.Contains(finished.String(), "Hold ended") {
 		t.Fatal(code, calls, finished.String(), diag.String())
 	}
 	t.Logf("$ %s\n%s", line, finished.String())

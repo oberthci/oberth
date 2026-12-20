@@ -24,6 +24,14 @@ func assistSummary(run map[string]any) string {
 	return ""
 }
 
+func renderOtherOpenHolds(out io.Writer, line string) error {
+	if line != "" {
+		_, err := fmt.Fprintln(out, "Other open holds: "+line)
+		return err
+	}
+	return nil
+}
+
 func renderPatch(out io.Writer, value map[string]any) error {
 	if err := writeWrapped(out, fmt.Sprint("Patch ", value["sha256"], " · ", value["bytes"], " bytes")); err != nil {
 		return err
@@ -32,6 +40,9 @@ func renderPatch(out io.Writer, value map[string]any) error {
 		if err := writeWrapped(out, fmt.Sprint("Continue with --sha256 ", value["sha256"], " --byte-offset ", next)); err != nil {
 			return err
 		}
+	}
+	if err := renderOtherOpenHolds(out, publicText(value["other_open_holds"])); err != nil {
+		return err
 	}
 	_, err := io.WriteString(out, publicText(value["patch"]))
 	return err

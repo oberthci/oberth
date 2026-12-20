@@ -117,7 +117,7 @@ func (s *Service) inheritObservation(ctx context.Context, a actor.Actor, v state
 		return state, nil
 	}
 	if previous.Until == "held" {
-		state.EndCursor = previous.EndCursor
+		state.EndCursor = max(state.EndCursor, previous.EndCursor)
 		state.Cursor, state.Delivered = previous.Cursor, slices.Clone(previous.Delivered)
 		state.Rearmed = slices.Clone(previous.Rearmed)
 		rearmPendingHolds(&state, next.Pending)
@@ -215,7 +215,9 @@ func currentHoldAvailability(notice model.HeldNotice, live []model.HeldNotice) m
 
 func (s *Service) accountJournalHolds(ctx context.Context, e *holdEvaluation, page model.EventPage, pending map[string]bool) (bool, error) {
 	var err error
-	e.Result.HoldEnds, e.State.EndCursor, err = s.readHoldEnds(ctx, e.Run, e.State.EndCursor)
+	e.Result.HoldEnds, e.State.EndCursor, err = s.readHoldEnds(ctx, e.Run, e.State.EndCursor, func(end model.HoldEnd) bool {
+		return resumedBy(end, e.Record.Owner)
+	})
 	if err != nil {
 		return false, err
 	}

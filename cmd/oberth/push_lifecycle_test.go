@@ -112,10 +112,15 @@ func completePushRepair(t *testing.T, server *api.Server, f *heldStatusFixture) 
 	reviewClaimOK(t, f.svc.Finished(t.Context(), service.FinishedRun{RunID: f.run.ID, Status: stepmodel.RunPassed}))
 	var final apicontract.WaitResult
 	reviewClaimOK(t, json.Unmarshal(heldStatusTool(t, server, "run_wait", apicontract.RunWaitArgs{ID: f.run.ID, Until: "held"}), &final))
-	if final.Run == nil || final.Run.Status != stepmodel.RunPassed || len(final.HoldEnds) != 2 {
-		t.Fatal("repaired run did not finish with both hold ends", final)
+	if final.Run == nil || final.Run.Status != stepmodel.RunPassed || final.HasHoldNotice() {
+		t.Fatal("repaired run did not finish quietly for its owner", final)
 	}
-	for _, end := range final.HoldEnds {
+	var history apicontract.HoldPage
+	reviewClaimOK(t, json.Unmarshal(heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID}), &history))
+	if len(history.HoldEnds) != 2 {
+		t.Fatal("hold history lost the owner's repairs", history)
+	}
+	for _, end := range history.HoldEnds {
 		if end.Outcome != "resumed" {
 			t.Fatal("unexpected repair outcome", end)
 		}

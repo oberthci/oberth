@@ -99,6 +99,7 @@ func (s *Service) registerRunObservation(ctx context.Context, a actor.Actor, v *
 	if err := validateHeldContinuation(until, "after_task", after != ""); err != nil {
 		return state, 0, err
 	}
+	state.EndCursor = q.HoldEndCursor
 	v.Repo, v.Target, state.Until = r.Repo, r.ID, until
 	if until == "any" {
 		state.Cursor = page.LatestID

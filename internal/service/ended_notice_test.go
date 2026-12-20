@@ -55,7 +55,7 @@ func receiveHoldActionEnd(t *testing.T, f *fixture, h model.LiveHold, outcome st
 	if len(done) != 0 {
 		t.Fatal("continuation returned before action")
 	}
-	endHoldAction(t, f, h, outcome)
+	endHoldForWatcher(t, f, h, outcome)
 	ended := <-done
 	if ended.err != nil || len(ended.result.HoldEnds) != 1 || len(ended.result.HeldNotices) != 0 {
 		t.Fatal(ended)
@@ -69,7 +69,7 @@ func TestTaskNeverOffersAnEndedGeneration(t *testing.T) {
 		t.Run(outcome, func(t *testing.T) {
 			f, _, h := observationHoldFixture(t)
 			first := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1})
-			endHoldAction(t, f, h, outcome)
+			endHoldForWatcher(t, f, h, outcome)
 			result := observationPayload[apicontract.WaitResult](t, readObservation(t, f, first.TaskID))
 			if len(result.HeldNotices) != 0 || len(result.HoldEnds) != 1 {
 				t.Fatal("ended journal/saved/native notice returned", result)
@@ -117,4 +117,27 @@ func TestEndRecordedDuringSnapshotCannotAlsoBeLive(t *testing.T) {
 	if err != nil || len(out.HoldEnds) != 1 || len(out.HeldNotices) != 0 {
 		t.Fatal("same generation returned live and ended", out, err)
 	}
+}
+
+func TestOwnResumeDuringSnapshotCannotBeLive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, _, h := observationHoldFixture(t)
+		events := f.c.Events
+		pending := true
+		f.c.Events = eventHook{EventStore: events, read: func(ctx context.Context, q stateport.EventFilter) (model.EventPage, error) {
+			if pending && q.Limit == 32 && len(q.Kinds) == 1 && q.Kinds[0] == model.EventRunHoldEnded {
+				pending = false
+				if err := resumeHoldAction(ctx, f, h, holdWorker()); err != nil {
+					return model.EventPage{}, err
+				}
+			}
+			return events.Events(ctx, q)
+		}}
+		f.restart(t)
+		call, err := f.s.PrepareRunWait(t.Context(), holdWorker(), apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1})
+		out, err := execute(t.Context(), call, err)
+		if pending || err != nil || !out.TimedOut || out.HasHoldNotice() {
+			t.Fatal("receipt raced the live hold snapshot", out, err)
+		}
+	})
 }

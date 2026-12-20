@@ -34,7 +34,7 @@ func checkHoldEndAction(t *testing.T, outcome string) {
 	next := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: first.TaskID})
 	standing := createObservation(t, f, "events_wait", apicontract.EventsWaitArgs{RunIDs: []string{runID}, Kinds: []string{string(model.EventRunHoldEnded)}})
 	f.offset.Store(int64(2 * time.Minute))
-	endHoldAction(t, f, h, outcome)
+	endHoldForWatcher(t, f, h, outcome)
 	f.holds.setLive(runID, nil)
 	out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, next.TaskID))
 	if len(out.HoldEnds) != 1 || out.HoldEnds[0].Outcome != outcome || len(out.HoldEnds[0].Participants) == 0 {
@@ -46,6 +46,17 @@ func checkHoldEndAction(t *testing.T, outcome string) {
 	if err != nil || stats.Totals.HoldClaims != 1 || stats.Totals.HoldsEndedOverExpected != 1 {
 		t.Fatal(stats, err)
 	}
+}
+
+func endHoldForWatcher(t *testing.T, f *fixture, h model.LiveHold, outcome string) {
+	t.Helper()
+	if outcome == "resumed" {
+		if err := resumeHoldAction(t.Context(), f, h, adminCaller()); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	endHoldAction(t, f, h, outcome)
 }
 
 func endHoldAction(t *testing.T, f *fixture, h model.LiveHold, outcome string) {
@@ -64,16 +75,21 @@ func endHoldAction(t *testing.T, f *fixture, h model.LiveHold, outcome string) {
 		}
 		return
 	}
+	if err := resumeHoldAction(t.Context(), f, h, holdWorker()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func resumeHoldAction(ctx context.Context, f *fixture, h model.LiveHold, c apicontract.Caller) error {
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
 		if _, err := q.BeforeResume(ctx); err != nil {
 			return err
 		}
 		return q.BeforeDispatch(ctx)
 	}
-	call, err := f.s.PrepareRunResume(t.Context(), holdWorker(), apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation})
-	if _, err = execute(t.Context(), call, err); err != nil {
-		t.Fatal(err)
-	}
+	call, err := f.s.PrepareRunResume(ctx, c, apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation})
+	_, err = execute(ctx, call, err)
+	return err
 }
 
 func TestUnknownResumeDispatchDoesNotAnnounceHoldEnd(t *testing.T) {

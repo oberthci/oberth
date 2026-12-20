@@ -69,7 +69,8 @@ type RunHoldClaimArgs struct {
 }
 
 type RunHoldClaimResult struct {
-	End time.Time `json:"end"`
+	OtherOpenHolds string    `json:"other_open_holds,omitempty"`
+	End            time.Time `json:"end"`
 }
 
 type RunHoldExecArgs struct {
@@ -100,7 +101,7 @@ type RunRerunArgs struct {
 }
 
 type RunWaitArgs struct {
-	HoldEndCursor int64    `json:"hold_end_cursor,omitempty" desc:"Blocking wait: pass returned hold_end_cursor back; Tasks keep their own cursor." min:"0" sensitive:"false" position:"0"`
+	HoldEndCursor int64    `json:"hold_end_cursor,omitempty" desc:"Held wait: start after this hold end; after_task keeps its own cursor." min:"0" sensitive:"false" position:"0"`
 	AfterHolds    []string `json:"after_holds,omitempty" desc:"Blocking held wait: pass returned after_holds back to avoid repeats; Tasks use after_task." maxItems:"256" sensitive:"false" position:"0"`
 	AfterTask     string   `json:"after_task,omitempty" desc:"MCP: continue notices for same run/owner; server taskId (26 A-Z/2-7), not host background ID." sensitive:"false" position:"0"`
 	ID            string   `json:"id,omitempty" desc:"Run ID or 8+ hex prefix." required:"true" sensitive:"false" position:"1"`
@@ -136,8 +137,9 @@ type RunResumeArgs struct {
 }
 
 type ResumeResult struct {
-	Run    string `json:"run"`
-	Cycle  int64  `json:"cycle,omitempty"`
-	Mode   string `json:"mode"`
-	Detail string `json:"detail"`
+	OtherOpenHolds string `json:"other_open_holds,omitempty"`
+	Run            string `json:"run"`
+	Cycle          int64  `json:"cycle,omitempty"`
+	Mode           string `json:"mode"`
+	Detail         string `json:"detail"`
 }

@@ -115,8 +115,17 @@ func endNativeHold(t *testing.T, f *heldStatusFixture, h model.LiveHold, outcome
 // SQLite facts, owned-event projection, MCP and the CLI all run unchanged.
 func useNativeHoldRows(t *testing.T, f *heldStatusFixture, rows []model.LiveHold) {
 	t.Helper()
+	useNativeHoldPort(t, f, func() []model.LiveHold { return rows })
+}
+
+func useNativeHoldPort(t *testing.T, f *heldStatusFixture, rows func() []model.LiveHold) {
+	t.Helper()
 	db := f.owner.c.store
-	holds := contracttest.HoldExecFuncs{ListFunc: func(context.Context, stateport.Run) ([]model.LiveHold, error) { return rows, nil }, AbandonFunc: func(context.Context, stateport.Run, model.LiveHold) error { return nil }, ResumeFunc: func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+	holds := contracttest.HoldExecFuncs{ListFunc: func(context.Context, stateport.Run) ([]model.LiveHold, error) { return rows(), nil }, PatchFunc: func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
+		return apicontract.RunPatch{Available: true, Complete: true}, nil
+	}, ExecFunc: func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldInspection) (apicontract.ExecResult, error) {
+		return apicontract.ExecResult{}, q.BeforeExec(ctx)
+	}, AbandonFunc: func(context.Context, stateport.Run, model.LiveHold) error { return nil }, ResumeFunc: func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
 		if _, err := q.BeforeResume(ctx); err != nil {
 			return err
 		}
