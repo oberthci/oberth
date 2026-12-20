@@ -1004,3 +1004,22 @@ webui:uifinal-controls.mjs:control:Status facts retain font stress # #2641 the n
 webui:uifinal-controls.mjs:control:Status keeps the beside predicate live # #2641 ruleLayout checks label and value side by side; "a page is measured against every rule and the failure names the page" decides it.
 webui:uifinal-controls.mjs:control:header all and none states # #2641 the header button is a mark with a number, not a text; upstreams and upstreams-unit check none, some and all.
 webui:run-actions-controls.mjs:control:entry # #2641 not a control: the name scan read a step name inside a check that ran only with this list; that check is now the unit test "resume, release and rerun send the step name the page shows".
+webui:function:cellOverlap # #2641 no lane called it after the old layout went.
+webui:function:columnAlignment # #2641 no lane called it after the old layout went.
+webui:function:headerButtonPadding # #2641 no lane called it after the old layout went.
+webui:function:headerRoomSweep # #2641 no lane called it after the old layout went.
+webui:function:strayText # #2641 no lane called it after the old layout went.
+webui:function:widerDraw # #2641 no lane called it after the old layout went.
+webui:function:headerRoom # #2641 no lane called it after the old layout went; its only caller was headerRoomSweep.
+webui:function:pageOverflow # #2641 no lane called it after the old layout went; ruleLayout measures page and region overflow (G2) on every page.
+webui:test:header room measures fractional deficits, flex auto space and grid brand space # #2641 tested headerRoom, which no lane called.
+webui:test:page overflow detects a one-pixel excess behind a fitting outer page # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:test:page overflow uses client width with a classic scrollbar # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:test:page overflow catches nested tab scrolling and ignores hidden containers # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:test:page overflow accepts exactly fitting containers # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:test:page overflow catches arbitrary visible scrollers inside main # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:test:page overflow exempts log output only, not ordinary pre scrollers # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:page-overflow-unit-controls.mjs:control:generic-scrollers # #2641 its target pageOverflow had no caller; G2 runs on the pages through ruleLayout.
+webui:test:issue detail checks the narrow panel and its breakpoint in the affected theme # #2641 tested the narrow-viewport width matrix, which no lane drew; narrowViewport measures the issue, run and Status pages at 320, 390, 700, 1000 and 1480px in both themes.
+webui:test:narrow viewport samples coarse interiors and every breakpoint edge # #2641 tested the narrow-viewport width matrix, which no lane drew; narrowViewport measures the issue, run and Status pages at 320, 390, 700, 1000 and 1480px in both themes.
+webui:test:viewport plan bounds repeated matrices and preserves route and fact coverage # #2641 tested the narrow-viewport width matrix, which no lane drew; narrowViewport measures the issue, run and Status pages at 320, 390, 700, 1000 and 1480px in both themes.
