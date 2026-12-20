@@ -97,6 +97,9 @@ FROM ` + source + ` WHERE ` + predicate + `) SELECT sequence AS page_sequence FR
 // Filters belong inside the seek; the cursor belongs outside so an older run
 // cannot replace a group's latest run on the next page.
 func latestRunSelection(f stateport.RunFilter, before int64) (string, []any) {
+	if f.LatestRepository && f.CurrentRefs && strings.HasPrefix(f.Ref, "refs/heads/") {
+		return repositoryBranchSelection(f, before)
+	}
 	predicate, args := runPredicateFor(f, "candidate")
 	groups, ref := "", ""
 	if !f.LatestRepository {
@@ -111,6 +114,44 @@ WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + predicate + ` ORDER B
 	f.Before = before
 	page, args := runPageQuery(query, args, f, "runs.sequence")
 	return page, args
+}
+
+// An exact current branch can acquire a tested result by delivery. Compare
+// the delivery time with the newest direct run's creation time, then load
+// the winning run through the usual history projection.
+func repositoryBranchSelection(f stateport.RunFilter, before int64) (string, []any) {
+	direct, args := runPredicateFor(f, "candidate")
+	promoted := f
+	promoted.Ref, promoted.CurrentRefs = "", false
+	landing, landingArgs := runPredicateFor(promoted, "candidate")
+	args = append(append(args, f.Ref), landingArgs...)
+	query := `WITH results(repo_id, sequence, at, landed) AS (
+ SELECT runs.repo_id,runs.sequence,rtrim(json_extract(runs.summary,'$.created_at'),'Z'),0
+ FROM repositories JOIN runs ON runs.sequence=(
+   SELECT candidate.sequence FROM runs AS candidate
+   WHERE candidate.repo_id=repositories.id AND ` + direct + ` ORDER BY candidate.sequence DESC LIMIT 1
+ )
+ UNION ALL
+ SELECT candidate.repo_id,candidate.sequence,rtrim(json_extract(d.value,'$.updated_at'),'Z'),1
+ FROM publications d
+ JOIN repositories ON repositories.id=d.repo_id
+ JOIN promotions p ON p.repo_id=d.repo_id AND p.id=json_extract(d.value,'$.promotion_id')
+ JOIN runs candidate ON candidate.id=d.run_id AND candidate.repo_id=d.repo_id
+ WHERE d.status='delivered' AND p.status='passed' AND candidate.status='passed'
+ AND json_extract(d.value,'$.ref')=?
+ AND json_extract(d.value,'$.ref')=json_extract(p.value,'$.target_ref')
+ AND json_extract(d.value,'$.object_sha')=json_extract(p.value,'$.result_sha')
+ AND json_extract(d.value,'$.commit_sha')=json_extract(p.value,'$.result_sha')
+ AND NOT EXISTS (SELECT 1 FROM receive_heads h
+   WHERE h.repo_id=d.repo_id AND h.ref=json_extract(d.value,'$.ref') AND h.deleted=1)
+ AND ` + landing + `
+), ranked AS (
+ SELECT sequence,row_number() OVER (PARTITION BY repo_id ORDER BY at DESC,landed,sequence DESC) AS position
+ FROM results
+)
+SELECT sequence AS page_sequence FROM ranked WHERE position=1`
+	f.Before = before
+	return runPageQuery(query, args, f, "sequence")
 }
 
 // Fence page selection before loading any payload. Cast validated UTF-8 BLOBs
