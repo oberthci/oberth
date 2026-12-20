@@ -7,7 +7,7 @@ import (
 )
 
 // Attribution is display metadata. Standalone calls never acquire a bridge lease.
-func bridgeAttributedParams(raw json.RawMessage, session string, booking *int64) json.RawMessage {
+func attributedParams(raw json.RawMessage, session, label string, booking *int64) json.RawMessage {
 	var params map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &params)
 	if params == nil {
@@ -26,7 +26,7 @@ func bridgeAttributedParams(raw json.RawMessage, session string, booking *int64)
 		meta[apicontract.AgentBookingMeta], _ = json.Marshal(*booking)
 	}
 	host, _ := os.Hostname()
-	meta[apicontract.ClientAgentMeta], _ = json.Marshal(os.Getenv("OBERTH_AGENT"))
+	meta[apicontract.ClientAgentMeta], _ = json.Marshal(label)
 	meta[apicontract.ClientHostMeta], _ = json.Marshal(shortIssueHost(host))
 	params["_meta"], _ = json.Marshal(meta)
 	raw, _ = json.Marshal(params)

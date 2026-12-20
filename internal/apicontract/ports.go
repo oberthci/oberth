@@ -2,7 +2,9 @@ package apicontract
 
 import (
 	"context"
+
 	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 // Caller binds a call to live credentials. CredentialID never appears on the wire.
@@ -12,6 +14,7 @@ type Caller struct {
 	PassiveRead  bool
 	HTTPRead     bool
 	LeaseSession string
+	AgentLease   stateport.AgentLease `json:"-"`
 	AgentVendor  string
 	Actor        actor.Actor
 	CredentialID string

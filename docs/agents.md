@@ -46,7 +46,12 @@ Use `--priority` on issue create, update and list; list accepts a comma-separate
 The tools bridge books a 15m lease. Set `OBERTH_AGENT` to 1–24 ASCII letters, digits, dots,
 hyphens or underscores, starting with a letter or digit. An unset label uses the uplink
 identity. Set `OBERTH_ISSUE` to an issue number before launch to link the booking.
-Valid calls renew the lease. Exit ends it. Reconnect after expiry.
+Valid calls renew the lease. Exit ends it and its sub-leases. Reconnect after expiry.
+For a subagent, send its label in MCP request metadata `io.oberth/agent`. The bridge
+uses one lease per label and keeps the uplink credential and lease tokens in its
+HTTPS transport. A lease inherits the uplink's repo scope and cannot renew its certificate.
+Audit records show the lease ID, agent and declared issue. An existing local checkout
+stays readable when a lease ends.
 Keep per-agent scoped profiles and private keys. Join an SSH invite or add a local bearer:
 `oberth uplink add --identity agent --scope '["<upstream/org/repo>"]' --bearer-file <private-file>`.
 Size install/upgrade with `--source-concurrent-runs N` (1..100, default 4) or the chart's

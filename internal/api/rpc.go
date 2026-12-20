@@ -72,26 +72,65 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 	if !s.validateMCP(w, r, req) {
 		return
 	}
+	if !s.admitAgentRPC(w, r, req, c) {
+		return
+	}
 	c, err = s.rpcCaller(r.Context(), req, c)
 	if err != nil {
 		s.writeError(w, r, err, 0)
 		return
 	}
 	c.PassiveRead = observerRequest(req)
-	lease := s.prepareAgentLease(r.Context(), req, c)
 	if len(req.ID) == 0 {
 		w.WriteHeader(202)
 		return
 	}
-	if vendor, agent := presenceVendor(req, c); agent {
+	if c.AgentLease.ID != "" {
+		s.presence.call(c, c.Host, c.AgentVendor, s.config.Runtime.Now())
+	} else if vendor, agent := presenceVendor(req, c); agent {
 		c.AgentVendor = vendor
 		s.presence.call(c, presenceHost(req, r.RemoteAddr), vendor, s.config.Runtime.Now())
 	}
 	ctx := context.WithValue(r.Context(), holdDeliveryKey{}, c)
 	ctx = context.WithValue(ctx, nextFormKey{}, c)
-	ctx = context.WithValue(ctx, agentLeaseCallKey{}, lease)
 	r = r.WithContext(ctx)
 	s.dispatchRPC(w, r, c, rpcExchange{req, resp})
+}
+
+func (s *Server) admitAgentRPC(w http.ResponseWriter, r *http.Request, req rpcRequest, c apicontract.Caller) bool {
+	if s.config.AgentLeases != nil && r.Header.Get(apicontract.AgentLeaseHeader) == apicontract.AgentLeaseRegister &&
+		(req.Method != "server/discover" || len(req.ID) == 0 || observerRequest(req)) {
+		s.writeError(w, r, refusal("auth"), http.StatusUnauthorized)
+		return false
+	}
+	if c.AgentLease.ID == "" {
+		return true
+	}
+	var err error
+	switch {
+	case req.Method == apicontract.SessionEndMethod && len(req.ID) == 0:
+		err = s.config.AgentLeases.EndAgentLease(r.Context(), c.AgentLease)
+	case len(req.ID) > 0:
+		err = s.renewAgentLease(r.Context(), c, s.agentRPCOperation(req))
+	}
+	if err != nil {
+		s.writeError(w, r, err, 0)
+	}
+	return err == nil
+}
+
+func (s *Server) agentRPCOperation(req rpcRequest) string {
+	switch req.Method {
+	case "ping":
+		if decode(req.Params, new(apicontract.MCPParams), apicontract.RequestBytes) != nil {
+			return ""
+		}
+	case "tools/call":
+		if _, err := readCallParams(req.Params); err != nil {
+			return ""
+		}
+	}
+	return s.rpcOperation(req)
 }
 
 func jsonMedia(header http.Header) bool {
@@ -136,9 +175,6 @@ func (s *Server) dispatchRPC(w http.ResponseWriter, r *http.Request, c apicontra
 	s.writeRPC(w, r, resp)
 }
 func (s *Server) writeRPC(w http.ResponseWriter, r *http.Request, resp rpcResponse) {
-	if result, _ := resp.Result.(toolResult); resp.Error == nil && resp.Result != nil && !result.IsError {
-		s.renewAgentLease(r.Context())
-	}
 	resp.serverVersion = s.config.Version
 	resp.Error = s.nextError(r.Context(), resp.Error)
 	status := 200
@@ -177,14 +213,15 @@ func (s *Server) discoveryResult(enrollment bool) any {
 }
 
 func (s *Server) rpcCaller(ctx context.Context, req rpcRequest, c apicontract.Caller) (apicontract.Caller, error) {
-	if vendor, agent := presenceVendor(req, c); agent {
-		c.AgentVendor = vendor
-	}
-	_, label := leaseSessionLabel(req, c.Actor.Identity)
-	c.Agent, c.Host = label.Agent, label.Host
-	if !(model.IssueSession{Agent: c.Agent, Host: c.Host}).Valid() {
-		c.Agent = ""
-		c.Host = ""
+	if c.AgentLease.ID == "" {
+		if vendor, agent := presenceVendor(req, c); agent {
+			c.AgentVendor = vendor
+		}
+		_, label := leaseSessionLabel(req, c.Actor.Identity)
+		c.Agent, c.Host = label.Agent, label.Host
+		if !(model.IssueSession{Agent: c.Agent, Host: c.Host}).Valid() {
+			c.Agent, c.Host = "", ""
+		}
 	}
 	var err error
 	c.LeaseSession, err = s.presence.session(ctx, req, c, s.config.Runtime.Now())

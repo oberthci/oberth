@@ -47,6 +47,9 @@ func (p *agentPresence) session(ctx context.Context, req rpcRequest, c apicontra
 
 func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now time.Time) sessionWrite {
 	id, label := leaseSessionLabel(req, c.Actor.Identity)
+	if c.AgentLease.ID != "" && id != "" {
+		id, label = c.AgentLease.Session, c.AgentLease.Label
+	}
 	if id == "" {
 		return sessionWrite{}
 	}

@@ -9,6 +9,7 @@ type RunPatchArgs struct {
 }
 
 type RunPatch struct {
+	RunID          string   `json:"-"`
 	BaseCommit     string   `json:"base_commit"`
 	SHA256         string   `json:"sha256"`
 	Version        int64    `json:"version"`

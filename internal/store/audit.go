@@ -66,6 +66,12 @@ func (s *Store) appendAudit(ctx context.Context, tx *sql.Tx, m mutation) error {
 	if err != nil {
 		return refuse(invalid, err)
 	}
+	if lease := stateport.AgentLeaseAttribution(ctx, m.actor); lease.ID != "" {
+		details, err = leaseAuditDetails(details, lease)
+		if err != nil {
+			return refuse(invalid, err)
+		}
+	}
 	action := model.AuditAction{
 		ID:           head.ID + 1,
 		Actor:        m.actor,
@@ -90,6 +96,17 @@ func (s *Store) appendAudit(ctx context.Context, tx *sql.Tx, m mutation) error {
 	}
 	s.noteAudit(head.ID, action.ID)
 	return nil
+}
+
+func leaseAuditDetails(details json.RawMessage, lease model.AgentLeaseAttribution) ([]byte, error) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(details, &fields) != nil {
+		fields = map[string]json.RawMessage{"value": details}
+	} else if fields == nil {
+		fields = map[string]json.RawMessage{}
+	}
+	fields["lease"], _ = json.Marshal(lease)
+	return json.Marshal(fields)
 }
 
 // Audit verifies the returned page and its link to the preceding row.

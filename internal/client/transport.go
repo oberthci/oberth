@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -94,7 +95,12 @@ func (c *Client) send(ctx context.Context, method string, body []byte, headers h
 	for name, values := range headers {
 		req.Header[name] = append([]string(nil), values...)
 	}
-	return c.authenticatedRequest(req)
+	token, booking := c.bridgeLeaseRequest(ctx, req)
+	resp, err := c.authenticatedRequest(req)
+	if err == nil && resp.StatusCode == http.StatusOK && booking {
+		c.recordBridgeLease(ctx, token, resp.Header)
+	}
+	return resp, err
 }
 
 func (c *Client) attributedBody(ctx context.Context, method string, body []byte) ([]byte, error) {
@@ -111,10 +117,18 @@ func (c *Client) attributedBody(ctx context.Context, method string, body []byte)
 		session = ""
 	}
 	var booking *int64
-	if session != "" && c.bookAgent && wire.Method == "server/discover" {
-		booking = &c.bookingIssue
+	label := os.Getenv("OBERTH_AGENT")
+	if c.bookAgent {
+		label = c.bridgeAgent
+		selection, _ := ctx.Value(bridgeLeaseKey{}).(bridgeLeaseSelection)
+		if selection.label != "" {
+			label = selection.label
+		}
+		if session != "" && wire.Method == "server/discover" && (selection.booking != nil || c.bridgeLease.Load() == nil) {
+			booking = &c.bookingIssue
+		}
 	}
-	wire.Params = bridgeAttributedParams(wire.Params, session, booking)
+	wire.Params = attributedParams(wire.Params, session, label, booking)
 	body, _ = json.Marshal(wire)
 	return body, nil
 }

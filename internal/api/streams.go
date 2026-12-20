@@ -53,6 +53,11 @@ func (s *Server) nativeStream(w http.ResponseWriter, r *http.Request, c apicontr
 		s.writeError(w, r, err, 0)
 		return
 	}
+	if err := s.recordAgentRead(ctx, c, "run.logs", args.ID); err != nil {
+		_ = source.Close()
+		s.writeError(w, r, err, 0)
+		return
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	joined := make(chan struct{})
@@ -89,7 +94,7 @@ func (s *Server) watchLog(ctx context.Context, state logWatch) {
 			if sequence, err := s.checkLog(ctx, c, state.args); err != nil || sequence != state.sequence {
 				return
 			}
-			if s.config.Runtime.Now().Sub(lastAuth) >= 30*time.Second {
+			if c.AgentLease.ID != "" || s.config.Runtime.Now().Sub(lastAuth) >= 30*time.Second {
 				if !s.stillAuthorized(r, c) {
 					return
 				}

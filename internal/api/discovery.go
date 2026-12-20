@@ -23,7 +23,7 @@ func (s *Server) discovery(w http.ResponseWriter, r *http.Request, x discoveryRe
 	switch x.req.Method {
 	case "server/discover":
 		if !x.enrollment {
-			resp.Error = s.bookAgentLease(r.Context(), x.req, x.caller)
+			resp.Error = s.bookAgentLease(w, r, x.req, x.caller)
 		}
 		if resp.Error == nil {
 			resp.Result = s.discoveryResult(x.enrollment)

@@ -26,10 +26,11 @@ type Tool struct {
 }
 
 type Registry struct {
-	listings    map[apicontract.Access]json.RawMessage
-	maximumWait time.Duration
-	entries     map[string]Tool
-	events      apicontract.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]
+	listings      map[apicontract.Access]json.RawMessage
+	leaseListings map[apicontract.Access]json.RawMessage
+	maximumWait   time.Duration
+	entries       map[string]Tool
+	events        apicontract.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]
 }
 
 // NewRegistry refuses empty, duplicate, unbound and unclassified declarations.
@@ -109,7 +110,11 @@ func nilHandler(h any) bool {
 }
 
 func visible(c apicontract.Caller, m apicontract.Metadata) bool {
-	return m.Access.Allows(c.Actor)
+	return toolAllowed(c.Actor, m, c.AgentLease.ID != "")
+}
+
+func toolAllowed(a actor.Actor, m apicontract.Metadata, leased bool) bool {
+	return (!leased || m.Name != "client_renew") && m.Access.Allows(a)
 }
 func metricsOnly(c apicontract.Caller) bool {
 	return slices.Contains(c.Actor.Scope, string(apicontract.Metrics))
@@ -168,21 +173,37 @@ func (r *Registry) cacheListings() {
 		if access == apicontract.ScopedAdmin {
 			caller.Scope = []string{"repository"}
 		}
-		tools := []apicontract.Metadata{}
-		for _, entry := range r.entries {
-			if entry.meta.Access.Allows(caller) {
-				tools = append(tools, entry.meta)
-			}
-		}
-		slices.SortFunc(tools, func(a, b apicontract.Metadata) int { return strings.Compare(a.Name, b.Name) })
-		data, _ := json.Marshal(struct {
-			Tools []apicontract.Metadata `json:"tools"`
-		}{tools})
-		r.listings[access] = data
+		r.listings[access] = r.encodeListing(caller, false)
+	}
+	r.leaseListings = map[apicontract.Access]json.RawMessage{
+		apicontract.Read: r.encodeListing(actor.Actor{}, true),
+		apicontract.Push: r.encodeListing(actor.Actor{Scope: []string{reponame.PushOnlyScope}}, true),
 	}
 }
+
+func (r *Registry) encodeListing(a actor.Actor, leased bool) json.RawMessage {
+	tools := []apicontract.Metadata{}
+	for _, entry := range r.entries {
+		if toolAllowed(a, entry.meta, leased) {
+			tools = append(tools, entry.meta)
+		}
+	}
+	slices.SortFunc(tools, func(a, b apicontract.Metadata) int { return strings.Compare(a.Name, b.Name) })
+	data, _ := json.Marshal(struct {
+		Tools []apicontract.Metadata `json:"tools"`
+	}{tools})
+	return data
+}
+
 func (r *Registry) listWire(c apicontract.Caller) json.RawMessage {
-	if slices.Contains(c.Actor.Scope, reponame.PushOnlyScope) {
+	if c.AgentLease.ID != "" {
+		access := apicontract.Read
+		if c.Actor.PushOnly() {
+			access = apicontract.Push
+		}
+		return r.leaseListings[access]
+	}
+	if c.Actor.PushOnly() {
 		return r.listings[apicontract.Push]
 	}
 	if metricsOnly(c) {

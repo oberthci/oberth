@@ -32,6 +32,8 @@ type Client struct {
 	eventSession        string
 	leaseSession        string
 	bookAgent           bool
+	bridgeAgent         string
+	bridgeLease         atomic.Pointer[bridgeLease]
 	bookingIssue        int64
 	issueAccount        string
 	diagnostic          io.Writer

@@ -11,7 +11,7 @@ func TestAgentLeasesSchema30Upgrade(t *testing.T) {
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	defer func() { requireOK(t, s.Close()) }()
-	requireOK(t, checkSchema(t.Context(), s.readers, 30))
+	requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 	assertMigrationRecords(t, s, fixture)
 	leases, err := s.LiveAgentLeases(t.Context(), s.options.Clock())
 	requireOK(t, err)

@@ -27,7 +27,11 @@ func (s *Service) PrepareRunPatch(ctx context.Context, c apicontract.Caller, q a
 			if err = holdToolPolicy(a, r); err != nil {
 				return apicontract.RunPatch{}, err
 			}
-			return s.c.Holds.Patch(ctx, r, q)
+			patch, err := s.c.Holds.Patch(ctx, r, q)
+			if c.AgentLease.ID != "" {
+				patch.RunID = r.ID
+			}
+			return patch, err
 		})
 	}, nil
 }

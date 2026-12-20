@@ -42,6 +42,7 @@ func (s *Server) read(name string) endpoint {
 			defer cancel()
 		}
 		value, err := s.config.Registry.Invoke(ctx, c, name, raw)
+		err = s.auditAgentRead(ctx, c, value, err)
 		if requestBudget(ctx).expired {
 			return
 		}
@@ -80,6 +81,7 @@ func (s *Server) readView(t Tool) endpoint {
 			return
 		}
 		value, err := p.call(ctx)
+		err = s.auditAgentRead(ctx, c, value, err)
 		if requestBudget(ctx).expired {
 			return
 		}
@@ -189,6 +191,7 @@ func (s *Server) action(name string) endpoint {
 			ctx = apicontract.WithSecretValue(ctx, body.Value)
 		}
 		value, err := s.config.Registry.Invoke(ctx, c, name, raw)
+		err = s.auditAgentRead(ctx, c, value, err)
 		if requestBudget(ctx).expired {
 			return
 		}

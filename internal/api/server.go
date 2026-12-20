@@ -149,7 +149,14 @@ func (s *Server) private(fn endpoint) http.HandlerFunc {
 			s.writeError(w, r, err, status)
 			return
 		}
-		ctx := apicontract.WithNativeLogReservation(apicontract.WithAgentPresence(s.lookupContext(r.Context(), r, c), &s.presence), func() (func(), error) {
+		ctx := withAgentLease(r.Context(), c)
+		if isAgentLogRoute(r.Pattern) {
+			if err := s.renewAgentLease(ctx, c, "run_logs"); err != nil {
+				s.writeError(w, r, err, 0)
+				return
+			}
+		}
+		ctx = apicontract.WithNativeLogReservation(apicontract.WithAgentPresence(s.lookupContext(ctx, r, c), &s.presence), func() (func(), error) {
 			return s.reserveStream("native", c.Actor.Identity)
 		})
 		if s.config.AgentLeases != nil {

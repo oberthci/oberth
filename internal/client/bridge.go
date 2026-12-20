@@ -52,6 +52,8 @@ type bridge struct {
 	channelErr     error
 	channelHolds   map[channelHoldIdentity]bool
 	hostInfo       json.RawMessage
+	childMu        sync.Mutex
+	children       map[string]bridgeLease
 }
 
 // Bridge speaks newline JSON-RPC until EOF or cancellation, then joins requests.
@@ -67,6 +69,7 @@ func Bridge(ctx context.Context, in io.Reader, out io.Writer, config BridgeConfi
 	if remote != nil {
 		remote.leaseSession = rand.Text()
 		remote.bookAgent = !config.Channel
+		remote.bridgeAgent = os.Getenv("OBERTH_AGENT")
 		remote.bookingIssue = bridgeBookingIssue()
 		defer remote.Close()
 		defer remote.endLease(ctx)

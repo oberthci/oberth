@@ -1,7 +1,7 @@
 # Supported database recovery
 
-The supported schemas are 22 through 30. Server startup applies the retained
-22-to-23, 23-to-24, 24-to-25, 25-to-26, 26-to-27, 27-to-28, 28-to-29 and 29-to-30 steps in one transaction.
+The supported schemas are 22 through 31. Server startup applies the retained
+22-to-23, 23-to-24, 24-to-25, 25-to-26, 26-to-27, 27-to-28, 28-to-29, 29-to-30 and 30-to-31 steps in one transaction.
 Schema 23 is also the schema of v0.30.58, the pinned public base.
 Backup inspection and restore preserve the archived bytes; they never migrate a
 database. Restore verifies before publishing the database or host pins.
@@ -48,3 +48,9 @@ structured advice are preserved; decoding failures do not imply database damage.
 `schema29` pins the public writer before agent bookings. The 29-to-30 step adds
 an empty `agent_leases` table. Existing issue claims and transport sessions keep
 their records. The schema 29 reader refuses the migrated database.
+
+
+`schema30` pins the approved S1 bridge booking writer. The 30-to-31 step
+recreates the transient `agent_leases` table with token digests and bridge
+group references. Existing audit rows, issue claims and transport sessions
+retain their records. Installed tools bridges acquire a new lease on connect.
