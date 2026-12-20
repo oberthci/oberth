@@ -130,7 +130,7 @@ async function repositorySelection(words, catalog, upstreams) {
  const kept = listRepositoryNames, selection = select(await catalog());
  return selection.unknown === undefined || !kept ? selection : select(await catalog(true));
 }
-function emptyRepositoryList(noun, word) { return "No " + noun + " match " + qualifier("repo", word) + "."; }
+function emptyMatch(noun, key, word) { return "No " + noun + " match " + qualifier(key, word) + "."; }
 async function readList(path, fields, signal) {
  if (fields.upstreams && fields.upstreams.split(",").length > upstreamListLimit) {
   throw Object.assign(new Error(), {reason: "Select up to 32 upstreams.", remedy: "Choose All to include every upstream."});
@@ -151,7 +151,7 @@ async function readRunsList(query, cursor, upstreams, signal, catalog) {
   query: query.text.join(" ") || null, since: localMidnight(), limit: 50,
   before: cursor.before, after: cursor.after
  }, signal);
- return {...page, next_before: page.next_cursor, emptyText: unknown === undefined ? undefined : emptyRepositoryList("runs", unknown)};
+ return {...page, next_before: page.next_cursor, emptyText: unknown === undefined ? undefined : emptyMatch("runs", "repo", unknown)};
 }
 function listReader(kind, catalog) {
  if (kind === "issues" || kind === "runs") {

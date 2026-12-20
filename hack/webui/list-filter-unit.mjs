@@ -83,6 +83,14 @@ test('one issue read preserves rows, view and priority facets, labels, and opaqu
  assert.equal(page,result);
 });
 
+test('a milestone that is no number matches no issue and says so', async () => {
+ box.get = async path => ({issues:[{id:1}],total:1,asked:params(path).getAll('milestones')});
+ const read = raw => box.readIssuesList(parsed('issues',raw),{},null,new AbortController().signal,async()=>[]);
+ const none = await read('milestone:#foo');
+ assert.deepEqual([none.issues.length,none.total,none.counts.views.open,none.emptyText],[0,0,0,'No issues match milestone:foo.']);
+ assert.deepEqual((await read('milestone:foo milestone:#7')).asked,['7']);
+});
+
 test('one run read forwards literal branch, agent, repeated repositories and local midnight', async () => {
  const requests = [];
  const response = {runs:[{id:'a',patched:true},{id:'z'}],next_cursor:'opaque',next_after:'newer',total:120,offset:70,

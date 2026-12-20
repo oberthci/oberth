@@ -35,7 +35,7 @@ async function readWorkspaceIssue(id, signal) { return workspaceIssue(await get(
 async function readIssuesList(query, cursor, upstreams, signal, catalog) {
  const values = query.values;
  const priorities = priorityNames.filter(name => values("pri").flatMap(value => value.split(",")).includes(name));
- const milestones = values("milestone").flatMap(value => value === "none" ? [0] : /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? [value] : []);
+ const named = values("milestone"), milestones = named.flatMap(value => value === "none" ? [0] : /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? [value] : []);
  const repo = values("repo").at(-1);
  const fields = {
   upstreams, view: query.view, limit: 50, before: cursor.before, after: cursor.after,
@@ -52,15 +52,16 @@ async function readIssuesList(query, cursor, upstreams, signal, catalog) {
  // The picker's explicit None hides those issues as well.
  const empty = {issues: [], total: 0, offset: 0, unassigned_count: 0,
   counts: {views: {open: 0, "in-progress": 0, idle: 0, backlog: 0, closed: 0}, priorities: {high: 0, medium: 0, low: 0}}};
- if (upstreams === "" || selection.unknown !== undefined) {
+ const unmatched = selection.unknown !== undefined ? ["repo", selection.unknown] : named.length && !milestones.length ? ["milestone", named.at(-1)] : null;
+ if (upstreams === "" || unmatched) {
   await readList("/api/issues", {...fields, upstreams: "", repo: null}, signal);
-  return {...empty, emptyText: selection.unknown === undefined ? undefined : emptyRepositoryList("issues", selection.unknown)};
+  return {...empty, emptyText: unmatched ? emptyMatch("issues", ...unmatched) : undefined};
  }
  // Issues take one repository: the server names the remedy for a shared short name.
  if (selection.names.length === 1) fields.repo = selection.names[0];
  try { return await readList("/api/issues", fields, signal); }
  catch (error) {
-  if (repo && error.status === 404) return {...empty, emptyText: emptyRepositoryList("issues", repo)};
+  if (repo && error.status === 404) return {...empty, emptyText: emptyMatch("issues", "repo", repo)};
   throw error;
  }
 }
