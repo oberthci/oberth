@@ -4,6 +4,7 @@ import (
 	"errors"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/installer"
@@ -63,12 +64,35 @@ func assertEgressDrift(t *testing.T, client *fake.Clientset, namespace string, w
 	}
 }
 
+//nolint:gochecknoglobals // Cluster cases edit their own copy of the rendered policy.
+var egressStatusPolicies = struct {
+	sync.Mutex
+	policies map[bool]*networking.NetworkPolicy
+}{policies: make(map[bool]*networking.NetworkPolicy)}
+
 func egressStatusCluster(t *testing.T, internet bool) (*fake.Clientset, *networking.NetworkPolicy, *discovery.EndpointSlice, *core.Node) {
 	t.Helper()
-	return egressStatusClusterAllowed(t, internet, nil)
+	return egressStatusClusterWithPolicy(defaultEgressStatusPolicy(t, internet).DeepCopy())
+}
+
+func defaultEgressStatusPolicy(t *testing.T, internet bool) *networking.NetworkPolicy {
+	t.Helper()
+	egressStatusPolicies.Lock()
+	defer egressStatusPolicies.Unlock()
+	policy := egressStatusPolicies.policies[internet]
+	if policy == nil {
+		policy = egressStatusPolicy(t, internet, nil)
+		egressStatusPolicies.policies[internet] = policy
+	}
+	return policy
 }
 
 func egressStatusClusterAllowed(t *testing.T, internet bool, allow []any) (*fake.Clientset, *networking.NetworkPolicy, *discovery.EndpointSlice, *core.Node) {
+	t.Helper()
+	return egressStatusClusterWithPolicy(egressStatusPolicy(t, internet, allow))
+}
+
+func egressStatusPolicy(t *testing.T, internet bool, allow []any) *networking.NetworkPolicy {
 	t.Helper()
 	values := networkValues(true)
 	values["policies"] = map[string]any{"internet": internet, "allow": allow}
@@ -80,11 +104,15 @@ func egressStatusClusterAllowed(t *testing.T, internet bool, allow []any) (*fake
 	}
 	var policy networking.NetworkPolicy
 	decodeObject(t, object(t, rendered(t, values), "NetworkPolicy", "oberth-egress"), &policy)
+	return &policy
+}
+
+func egressStatusClusterWithPolicy(policy *networking.NetworkPolicy) (*fake.Clientset, *networking.NetworkPolicy, *discovery.EndpointSlice, *core.Node) {
 	endpoint := &discovery.EndpointSlice{ObjectMeta: meta.ObjectMeta{Name: "api-v6", Namespace: "default", Labels: map[string]string{"kubernetes.io/service-name": "kubernetes"}}, AddressType: discovery.AddressTypeIPv6, Ports: []discovery.EndpointPort{{Port: ptr.To(int32(6443))}}, Endpoints: []discovery.Endpoint{{Addresses: []string{"2001:db8::10"}}}}
 	ipv4 := endpoint.DeepCopy()
 	ipv4.Name, ipv4.AddressType, ipv4.Endpoints[0].Addresses = "api-v4", discovery.AddressTypeIPv4, []string{"203.0.113.10"}
 	node := &core.Node{ObjectMeta: meta.ObjectMeta{Name: "worker"}, Status: core.NodeStatus{Addresses: []core.NodeAddress{{Type: core.NodeExternalIP, Address: "198.51.100.10"}}}}
-	return fake.NewClientset(&policy, endpoint, ipv4, node), &policy, endpoint, node
+	return fake.NewClientset(policy, endpoint, ipv4, node), policy, endpoint, node
 }
 
 func assertEgressReads(t *testing.T, client *fake.Clientset) {

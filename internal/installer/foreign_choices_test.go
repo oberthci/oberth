@@ -83,7 +83,7 @@ func foreignVersionCase(t *testing.T, version string) {
 func TestForeignBeforeTargetAllowsRollbackBeforeChartChange(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)
-	store, kc := delta2Native(t, f, false, false)
+	store, kc := delta2Memory(t, f, false, false)
 	allowForeignDeletion(kc)
 	appendForeignRevisions(t, store)
 	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})

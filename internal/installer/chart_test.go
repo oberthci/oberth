@@ -13,11 +13,8 @@ import (
 	"github.com/oberthci/oberth/internal/installer/contracttest"
 	"github.com/oberthci/oberth/internal/installer/fake"
 	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
 	kubefake "helm.sh/helm/v3/pkg/kube/fake"
-	"helm.sh/helm/v3/pkg/storage"
-	"helm.sh/helm/v3/pkg/storage/driver"
 	kyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/yaml"
 )
@@ -36,11 +33,7 @@ func renderedIn(t *testing.T, values map[string]any, namespace string) []map[str
 }
 func renderChartObjects(t *testing.T, values map[string]any, namespace string) []map[string]any {
 	t.Helper()
-	ch, err := loader.Load(chartPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	files, err := installer.Render(ch, values, namespace)
+	files, err := installer.Render(chartForRender(t), values, namespace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,23 +46,34 @@ func chartObjects(t *testing.T, files map[string]string) []map[string]any {
 		if !strings.HasSuffix(name, ".yaml") {
 			continue
 		}
-		dec := kyaml.NewYAMLOrJSONDecoder(strings.NewReader(raw), 4096)
-		for {
-			var object map[string]any
-			err := dec.Decode(&object)
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			if err != nil {
-				t.Fatal(name, err)
-			}
-			if len(object) > 0 {
-				objects = append(objects, object)
-			}
+		if strings.HasSuffix(name, "/templates/crds.yaml") {
+			objects = append(objects, copiedChartDefinitions(t, name, raw)...)
+		} else {
+			objects = append(objects, decodeChartObjects(t, name, raw)...)
 		}
 	}
 	return objects
 }
+
+func decodeChartObjects(t *testing.T, name, raw string) []map[string]any {
+	t.Helper()
+	var objects []map[string]any
+	dec := kyaml.NewYAMLOrJSONDecoder(strings.NewReader(raw), 4096)
+	for {
+		var object map[string]any
+		err := dec.Decode(&object)
+		if errors.Is(err, io.EOF) {
+			return objects
+		}
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if len(object) > 0 {
+			objects = append(objects, object)
+		}
+	}
+}
+
 func object(t *testing.T, objects []map[string]any, kind, name string) map[string]any {
 	t.Helper()
 	for _, o := range objects {
@@ -135,11 +139,7 @@ func TestSourceScratchFloor(t *testing.T) {
 	}{{"2Gi", true}, {"1856Mi", true}, {"1855Mi", false}, {"1.8125Gi", true}, {"1946157056", true}, {"1946157055", false}, {"1946157055.9", true}, {"1946157056e0", true}, {"1856wat", false}, {"", false}} {
 		t.Run(tc.quantity, func(t *testing.T) {
 			t.Parallel()
-			ch, err := loader.Load(chartPath())
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = installer.Render(ch, map[string]any{"storage": map[string]any{"tmp": tc.quantity}}, "oberth")
+			_, err := installer.Render(chartForRender(t), map[string]any{"storage": map[string]any{"tmp": tc.quantity}}, "oberth")
 			if (err == nil) != tc.ok {
 				t.Fatal(tc, err)
 			}
@@ -152,11 +152,7 @@ func TestSourceScratchFloor(t *testing.T) {
 func TestChartSchemaAndLiteralValues(t *testing.T) {
 	t.Parallel()
 	for _, values := range []map[string]any{{"unknown": 1}, {"storage": map[string]any{"unknown": true}}, {"runs": map[string]any{"parallel": -1}}} {
-		ch, err := loader.Load(chartPath())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = installer.Render(ch, values, "oberth"); err == nil {
+		if _, err := installer.Render(chartForRender(t), values, "oberth"); err == nil {
 			t.Fatal("invalid values accepted", values)
 		}
 	}
@@ -170,7 +166,7 @@ func TestChartPortContract(t *testing.T) {
 	t.Run("fake", func(t *testing.T) { contracttest.Chart(t, func() installer.ChartPort { return &fake.Chart{} }) })
 	t.Run("library", func(t *testing.T) {
 		contracttest.Chart(t, func() installer.ChartPort {
-			return installer.ChartForTest(&action.Configuration{Releases: storage.Init(driver.NewMemory()), KubeClient: &kubefake.PrintingKubeClient{Out: io.Discard}, Capabilities: chartutil.DefaultCapabilities, Log: func(string, ...any) {}})
+			return installer.ChartForTest(&action.Configuration{Releases: installer.ReleaseMemoryForTest(), KubeClient: &kubefake.PrintingKubeClient{Out: io.Discard}, Capabilities: chartutil.DefaultCapabilities, Log: func(string, ...any) {}})
 		})
 	})
 }

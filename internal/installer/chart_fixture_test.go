@@ -19,6 +19,20 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+//nolint:gochecknoglobals // Render reloads Raw before Helm mutates chart inputs.
+var renderChartFixture = sync.OnceValues(func() (*chart.Chart, error) {
+	return loader.Load(chartPath())
+})
+
+func chartForRender(t *testing.T) *chart.Chart {
+	t.Helper()
+	ch, err := renderChartFixture()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ch
+}
+
 //nolint:gochecknoglobals // A process owns one immutable archive; each load returns private chart state.
 var installerChartFixture struct {
 	sync.Once
@@ -198,6 +212,28 @@ func defaultChartObjects(t *testing.T, namespace string) []map[string]any {
 		objects = renderChartObjects(t, nil, namespace)
 		defaultChartFixtures.objects[namespace] = objects
 	}
+	return copyRenderedObjects(objects)
+}
+
+//nolint:gochecknoglobals // Keys are the exact rendered definition documents; callers receive private copies.
+var renderedDefinitions = struct {
+	sync.Mutex
+	objects map[string][]map[string]any
+}{objects: make(map[string][]map[string]any)}
+
+func copiedChartDefinitions(t *testing.T, name, raw string) []map[string]any {
+	t.Helper()
+	renderedDefinitions.Lock()
+	defer renderedDefinitions.Unlock()
+	objects, ok := renderedDefinitions.objects[raw]
+	if !ok {
+		objects = decodeChartObjects(t, name, raw)
+		renderedDefinitions.objects[raw] = objects
+	}
+	return copyRenderedObjects(objects)
+}
+
+func copyRenderedObjects(objects []map[string]any) []map[string]any {
 	result := make([]map[string]any, len(objects))
 	for i, object := range objects {
 		result[i] = runtime.DeepCopyJSON(object)

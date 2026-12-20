@@ -34,7 +34,7 @@ func TestFailedLatestCannotHideRunningVersion(t *testing.T) {
 				f := setup(t)
 				f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 				apply(t, f, prepare(t, f))
-				store, kc := delta2Native(t, f, false, false)
+				store, kc := delta2Memory(t, f, false, false)
 				allowForeignDeletion(kc)
 				if outside {
 					appendForeignRevisions(t, store)
@@ -144,7 +144,7 @@ func TestOrdinaryApplyClearsNativeRollbackLineage(t *testing.T) {
 func ordinaryApplyAfterRollbackCase(t *testing.T, interrupted bool) {
 	t.Helper()
 	f, m := maintenanceFixture(t)
-	store, kc := delta2Memory(t, f)
+	store, kc := delta2Memory(t, f, false, false)
 	allowForeignDeletion(kc)
 	appendForeignRevisions(t, store)
 	makeForeignUpgradeRecord(t, f, m, interrupted)
@@ -193,7 +193,7 @@ func ordinaryApplyAfterRollbackCase(t *testing.T, interrupted bool) {
 func TestInvalidRollbackRecordOffersIntactRecovery(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)
-	store, kc := delta2Native(t, f, false, false)
+	store, kc := delta2Memory(t, f, false, false)
 	if err := os.WriteFile(f.dir+"/rollback.json", []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}

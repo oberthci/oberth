@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/installer"
-	"helm.sh/helm/v3/pkg/chart/loader"
 )
 
 func TestHTTPSServicePortRefusesInvalidAndUndeclaredChoices(t *testing.T) {
@@ -38,11 +37,7 @@ func TestHTTPSServicePortRefusesInvalidAndUndeclaredChoices(t *testing.T) {
 func TestChartHTTPSServicePortRefusesIllegalPorts(t *testing.T) {
 	t.Parallel()
 	for _, port := range []int{-1, 0, 2222, 65536} {
-		ch, err := loader.Load(chartPath())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = installer.Render(ch, map[string]any{"servicePort": port}, "oberth"); err == nil {
+		if _, err := installer.Render(chartForRender(t), map[string]any{"servicePort": port}, "oberth"); err == nil {
 			t.Fatal("invalid HTTPS Service port passed chart validation", port)
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/installer"
 	"helm.sh/helm/v3/pkg/release"
 	"helm.sh/helm/v3/pkg/storage"
+	"helm.sh/helm/v3/pkg/storage/driver"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -62,7 +63,7 @@ func TestForeignRevisionInstallReapplyReviewsAndBinds(t *testing.T) {
 				f.release = loadFixture(t, releaseFixture(t))
 			}
 			apply(t, f, prepare(t, f))
-			store, kc := delta2Native(t, f, false, false)
+			store, kc := delta2Memory(t, f, false, false)
 			kc.live = metav1.ObjectMeta{Labels: map[string]string{"app.kubernetes.io/managed-by": "Helm"}, Annotations: map[string]string{"meta.helm.sh/release-name": "oberth", "meta.helm.sh/release-namespace": "oberth"}}
 			original, err := store.Last("oberth")
 			if err != nil {
@@ -128,7 +129,7 @@ func assertForeignApply(t *testing.T, f fixture, store *storage.Storage, number 
 func TestForeignRevisionVerifiedUpgrade(t *testing.T) {
 	t.Parallel()
 	f, m := maintenanceFixture(t)
-	store, kc := delta2Native(t, f, false, false)
+	store, kc := delta2Memory(t, f, false, false)
 	allowForeignDeletion(kc)
 	numbers := appendForeignRevisions(t, store)
 	plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
@@ -151,7 +152,7 @@ func TestForeignRevisionKeepsVerifiedHistoryLocalRefusal(t *testing.T) {
 	f := setup(t)
 	f.release = loadFixture(t, releaseFixture(t))
 	apply(t, f, prepare(t, f))
-	store, _ := delta2Native(t, f, false, false)
+	store, _ := delta2Memory(t, f, false, false)
 	appendForeignRevisions(t, store)
 	f.release = localVersion(t, f.release.Version(), 1)
 	before := deltaHistoryBytes(t, store)
@@ -170,7 +171,7 @@ func TestForeignManifestUsesNativeDeletionBaseline(t *testing.T) {
 	f := setup(t)
 	f.release = loadFixture(t, releaseFixture(t))
 	apply(t, f, prepare(t, f))
-	store, kc := delta2Native(t, f, false, true)
+	store, kc := delta2Memory(t, f, false, true)
 	numbers := appendForeignRevisions(t, store)
 	for _, number := range numbers {
 		foreign, err := store.Get("oberth", number)
@@ -210,7 +211,7 @@ func foreignRollbackCase(t *testing.T, pending bool) {
 	if _, err = m.Upgrade(t.Context(), p, p.Plan.Digest(), nil); err != nil {
 		t.Fatal(err)
 	}
-	store, kc := delta2Native(t, f, false, false)
+	store, kc := delta2Memory(t, f, false, false)
 	appendForeignRevisions(t, store)
 	allowForeignDeletion(kc)
 	if pending {
@@ -251,7 +252,7 @@ func TestForeignRevisionWithoutInstallerHistoryRefuses(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	apply(t, f, prepare(t, f))
-	store, kc := delta2Native(t, f, false, false)
+	store, kc := delta2Memory(t, f, false, false)
 	appendForeignRevisions(t, store)
 	if _, err := store.Delete("oberth", 1); err != nil {
 		t.Fatal(err)
@@ -280,7 +281,7 @@ func TestForeignRevisionCannotHideDamagedRelease(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			damageRelease(last, shape)
+			store.Driver = damagedReleaseHistory{Driver: store.Driver, revision: last.Version, shape: shape}
 			_, err = port.Read(t.Context(), "oberth")
 			var refusal *installer.Problem
 			if !errors.As(err, &refusal) {
@@ -295,6 +296,24 @@ func TestForeignRevisionCannotHideDamagedRelease(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Supply a damaged decoded record for the history reader while keeping the
+// identifying storage key and labels used to find the record.
+type damagedReleaseHistory struct {
+	driver.Driver
+	revision int
+	shape    string
+}
+
+func (h damagedReleaseHistory) Query(labels map[string]string) ([]*release.Release, error) {
+	records, err := h.Driver.Query(labels)
+	for _, record := range records {
+		if record.Version == h.revision {
+			damageRelease(record, h.shape)
+		}
+	}
+	return records, err
 }
 
 func damageRelease(record *release.Release, shape string) {
@@ -316,7 +335,7 @@ func TestForeignRollbackWithoutRecordOffersNewUpgrade(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
 	apply(t, f, prepare(t, f))
-	store, _ := delta2Native(t, f, false, false)
+	store, _ := delta2Memory(t, f, false, false)
 	appendForeignRevisions(t, store)
 	m := installer.Maintenance{Engine: f.engine}
 	var refusal *installer.Problem
@@ -352,7 +371,7 @@ func TestForeignVersionRequiresReviewedUpgrade(t *testing.T) {
 	f := setup(t)
 	f.release = loadFixture(t, releaseFixture(t))
 	apply(t, f, prepare(t, f))
-	store, kc := delta2Native(t, f, false, false)
+	store, kc := delta2Memory(t, f, false, false)
 	appendForeignRevisions(t, store)
 	last, err := store.Last("oberth")
 	if err != nil {
@@ -383,7 +402,7 @@ func assertInstallRefusal(t *testing.T, f fixture, code string) {
 func TestForeignDeployedRevisionBackupNamesCause(t *testing.T) {
 	f := setup(t)
 	installed := apply(t, f, prepare(t, f))
-	storage, _ := delta2Native(t, f, false, false)
+	storage, _ := delta2Memory(t, f, false, false)
 	revisions := appendForeignRevisions(t, storage)
 	database, options := backupFixture(t)
 	_, err := f.engine.BackupInstallation(t.Context(), installer.BackupConfig{
