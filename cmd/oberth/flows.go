@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/logcontract"
@@ -27,6 +28,7 @@ type flowSession struct {
 	logFinalRun      *stepmodel.RunSummary
 	logFinalRecord   json.RawMessage
 	readIdentity     *readIdentity
+	leaseDeadline    time.Time
 	logTimingCaveats []string
 	logUsage         *logcontract.Usage
 }
@@ -80,11 +82,17 @@ func (s *flowSession) close() {
 	}
 }
 
-func (s *flowSession) finish() {
-	if s.remote != nil {
-		s.remote.EndCommandLease(s.ctx)
-		s.close()
+func (s *flowSession) finish(ctx context.Context) {
+	if s.remote == nil {
+		return
 	}
+	defer s.close()
+	if !s.leaseDeadline.IsZero() {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.leaseDeadline.Sub(s.app.config.Time()))
+		defer cancel()
+	}
+	s.remote.EndCommandLease(ctx)
 }
 func (s *flowSession) connect() error {
 	if s.remote != nil {
@@ -274,7 +282,7 @@ type flowRequest struct {
 func (a application) executeFlow(ctx context.Context, command flowCommand, request flowRequest) int {
 	a.config.CommandLease = client.NewCommandLease(a.env)
 	s := &flowSession{app: a, ctx: ctx, options: request.options}
-	defer s.finish()
+	defer s.finish(ctx)
 	err := command.run(s, request.args)
 	if err != nil {
 		return s.failed(err)

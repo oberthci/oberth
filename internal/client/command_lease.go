@@ -78,15 +78,14 @@ func (c *Client) EndCommandLease(ctx context.Context) {
 	attempted := l.attempted
 	l.attempted = false
 	l.mu.Unlock()
-	if !attempted {
+	if !attempted || ctx.Err() != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	ctx = context.WithValue(ctx, withoutReconnectKey{}, true)
 	address, _ := apicontract.ParseServerAddress(c.endpoint)
 	address.Path = apicontract.CommandLeaseEndPath
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address.String(), nil)
+	req, err := http.NewRequestWithContext(WithoutReconnect(ctx), http.MethodPost, address.String(), nil)
 	if err != nil {
 		return
 	}

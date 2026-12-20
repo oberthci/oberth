@@ -8,10 +8,13 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
+const runWaitResponseAllowance = 30 * time.Second
+
 // Each foreground wait can end at the server cap before the CLI deadline.
 func (a application) waitRun(ctx context.Context, session *flowSession, call remoteCall) (json.RawMessage, bool, error) {
 	name, seconds := apicontract.TimeoutSeconds(call.definition, call.input)
 	deadline := a.config.Time().Add(time.Duration(seconds) * time.Second)
+	session.leaseDeadline = deadline.Add(runWaitResponseAllowance)
 	args, err := waitRunArgs(&call)
 	if err != nil {
 		return nil, false, err
@@ -56,7 +59,7 @@ func (a application) waitRun(ctx context.Context, session *flowSession, call rem
 
 // Share one response allowance across renewals, retries and reads.
 func (a application) waitRunCall(ctx context.Context, session *flowSession, call remoteCall, deadline time.Time) (json.RawMessage, bool, bool, error) {
-	request, cancel := context.WithTimeout(ctx, deadline.Add(30*time.Second).Sub(a.config.Time()))
+	request, cancel := context.WithTimeout(ctx, deadline.Add(runWaitResponseAllowance).Sub(a.config.Time()))
 	defer cancel()
 	next, refused, err := session.callRead(request, call)
 	expired := err != nil && request.Err() == context.DeadlineExceeded && ctx.Err() == nil
