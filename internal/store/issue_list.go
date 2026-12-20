@@ -173,9 +173,10 @@ func orderIDs(keys []model.IssueListOrder) []int64 {
 
 func (l issueList) pageOrder(counts *model.IssueCounts) ([]model.IssueListOrder, error) {
 	keys := []model.IssueListOrder{}
+	priority := l.filter.ForPriorityCounts()
 	if counts != nil {
 		counts.CountIssue(model.IssueViewOpen, 0)
-		counts.CountPriority("", "", 0)
+		counts.CountSelectedPriority("", 0)
 	}
 	for i := range l.facts {
 		v := &l.facts[i]
@@ -191,17 +192,25 @@ func (l issueList) pageOrder(counts *model.IssueCounts) ([]model.IssueListOrder,
 			if l.filter.IncludesViewPriority(view, v.priority) {
 				counts.CountIssue(view, 1)
 			}
-			if l.prioritySelects(v) {
-				counts.CountPriority("", v.priority, 1)
+			if priority.MatchesState(v.state) && priority.MatchesView(view) {
+				counts.CountSelectedPriority(v.priority, 1)
 			}
 		}
 		if !l.selects(v) || !l.filter.IncludesViewPriority(view, v.priority) {
 			continue
 		}
-		keys = append(keys, model.IssueListOrder{ID: v.id, View: view, Priority: v.priority, Changed: v.changed, Closed: v.closed})
+		keys = append(keys, l.orderKey(v, view))
 	}
 	slices.SortFunc(keys, l.filter.CompareListOrder)
 	return keys, nil
+}
+
+func (l issueList) orderKey(v *issueFact, view string) model.IssueListOrder {
+	key := model.IssueListOrder{ID: v.id, View: view, Priority: v.priority, Changed: v.changed, Closed: v.closed}
+	if l.filter.View == model.IssueViewIdle {
+		key.IdleSince = l.locks[v.id].WorkEndedAt()
+	}
+	return key
 }
 
 func validateIssueFilter(filter model.IssueFilter) error {

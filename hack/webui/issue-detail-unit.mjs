@@ -5,11 +5,46 @@ import {test} from 'node:test';
 const source=uiSource;
 const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(Infinity).filter(n=>n!=null),append(...nodes){this.children.push(...nodes.flat(Infinity).filter(n=>n!=null));},replaceChildren(...nodes){this.children=nodes.flat(Infinity).filter(n=>n!=null);},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:String(n)).join('');}});
 const walk=n=>n&&typeof n==='object'?[n,...n.children.flatMap(walk)]:[];
-async function context(activityLimit){const box={h,URLSearchParams,Date,main:h('main'),location:{search:''},params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null)).toString(),statusGlossary:{},tabGlossary:()=>null,time:String,fullTime:String,refName:String,visibleIssue:()=>true,document:{createDocumentFragment:()=>h('fragment')}};vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);for(const file of ['list-filter.js','issue-data.js','issue-views.js','issues.js'])vm.runInContext(await source(file,{activityLimit}),box);return box;}
+async function context(activityLimit){const box={h,URLSearchParams,Date,main:h('main'),location:{search:''},params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null)).toString(),statusGlossary:{},tabGlossary:()=>null,time:String,fullTime:String,refName:String,visibleIssue:()=>true,document:{addEventListener(){},createDocumentFragment:()=>h('fragment')}};vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);for(const file of ['list-filter.js','issue-data.js','issue-views.js','issues.js'])vm.runInContext(await source(file,{activityLimit}),box);return box;}
 test('removed detail helpers have no surviving definitions or styles',async()=>{
  for(const file of ['issues.js','milestones.js'])assert.doesNotMatch(await source(file),/function (lockLine|milestoneTitle|milestoneName)\(/);
  assert.doesNotMatch(await source('issues.css'),/\.milestone-parent/);
 });
+test('Idle rows and detail show the server work times', async () => {
+ const box = await context();
+ const now = Date.parse('2026-12-20T10:00:00Z');
+ vm.runInContext(`Date = {parse: Date.parse, now: () => ${now}}`,box);
+ box.vendorGlyph = () => h('svg');
+ const columns = box.issueColumns({query:{view:'idle'}});
+ const cell = name => columns.find(([label]) => label === name)[2];
+ for (const [idle_since, worked_seconds, worked] of [
+  ['2026-12-19T10:00:00Z', 3600, '1h'],
+  ['2026-12-20T09:20:00Z', 1200, '20m']
+ ]) {
+  const issue = {view:'idle', idle_since, worked_seconds, last_worker:{
+   agent:'builder', ended_at:'2026-12-20T10:00:00Z', expires_at:'2026-12-19T10:00:00Z'
+  }};
+  const detail = box.holder(box.workspaceIssue(issue),now);
+  const age = walk(detail).find(node => node.attrs.class==='holder-age muted').textContent;
+  assert.equal(cell('Worked')(issue).textContent, worked);
+  assert.equal(age, ', '+cell('Idle for')(issue).textContent);
+ }
+});
+
+test('the issue list and detail use the same label for each issue state', async () => {
+ const box = await context();
+ box.badge = (tone,label) => h('span',{},label);
+ const listBadge = box.issueColumns({query:{view:'open'}}).find(([name])=>name==='State')[2];
+ for (const [view, label] of [
+  ['in-progress','In progress'], ['idle','Idle'], ['todo','Not started'], ['backlog','Backlog'], ['closed','Closed']
+ ]) {
+  const issue = {view, state:view==='closed'?'closed':'open'};
+  assert.equal(listBadge(issue).textContent,label,view);
+  assert.equal(box.workChip(box.workspaceIssue(issue).view).textContent,label,view);
+ }
+ assert.equal(box.workChip('passed').textContent,'passed');
+});
+
 test('milestone reasons stay beside their facts on both tabs',async()=>{
  for(const tab of ['description','activity']){
   const box=await context();box.location.search='?tab='+tab;

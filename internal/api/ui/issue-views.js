@@ -3,6 +3,7 @@ const issueBadges = {
  "in-progress": ["work", "In progress", "live"], idle: ["run", "Idle"],
  todo: ["muted", "Not started"], backlog: ["muted", "Backlog"], closed: ["pass", "Closed", "solid"]
 };
+const issueStateBadge = view => Object.hasOwn(issueBadges, view) ? issueBadges[view] : ["muted", view];
 const priorityNames = ["high", "medium", "low"];
 function priorityMark(priority, decorative = false) {
  if (!priorityNames.includes(priority)) return h("span", {class: "pri"});
@@ -27,12 +28,19 @@ function leaseCell(issue) {
  if (!Number.isFinite(left)) return h("span", {class: "muted"}, "—");
  return h("span", {class: "lease"}, progressBar("lbar", left, length), span(left, true) + " left");
 }
+function issueRepoCell(issue) {
+ if (!issue.repo) return cellText("—", "sec");
+ const name = shortIssueRepo(issue.repo), chars = [...name];
+ return h("span", {class: "sec issue-repo", title: issue.repo}, cellText(name, "", null),
+  h("span", {class: "issue-repo-tail", "aria-hidden": "true", "data-compact": chars.length > 9 ? chars.slice(-4).join("") : null,
+   "data-wide": chars.length > 16 ? chars.slice(-8).join("") : null}));
+}
 function issueColumns(state) {
  const view = state.query.view;
  const columns = [
   ["#", "78px", issueNumber, "pad14"],
   ["Issue", "minmax(0,1fr)", issue => issueListCell(issue, state)],
-  ["Repo", "144px", issue => cellText(issue.repo ? shortIssueRepo(issue.repo) : "—", "sec", issue.repo)]
+  ["Repo", "var(--issue-repo-width)", issueRepoCell]
  ];
  const agent = [view === "idle" ? "Last agent" : "Agent", "190px", issueListAgent];
  const updated = [view === "closed" ? "Closed" : "Updated", "76px", issue => time(view === "closed" ? issue.closed_at : issue.updated_at, {class: "sec num", "data-compact": "true"}), "r"];
@@ -42,7 +50,7 @@ function issueColumns(state) {
   ["Idle for", "72px", issue => issue.idle_since ? h("span", {class: "idlefor"}, span(Date.now() - Date.parse(issue.idle_since))) : "", "r"]];
  if (view === "backlog") return [...columns, updated];
  if (view === "closed") return [...columns, ["Closed by", "190px", issue => cellText(issue.closed_by || "—", "sec")], updated];
- return [...columns, ["State", "112px", issue => badge(...(issueBadges[issue.view] || ["muted", issue.view]))], agent, updated];
+ return [...columns, ["State", "112px", issue => badge(...issueStateBadge(issue.view))], agent, updated];
 }
 function milestoneRail(state, filter, turn) {
  const milestones = state.page.milestones || [], page = state.page;

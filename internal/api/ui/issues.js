@@ -8,7 +8,7 @@ function span(milliseconds, up) {
 }
 function workChip(word, explanation = null) {
  const view = word;
- const label = Object.hasOwn(issueBadges, view) ? issueBadges[view][1] : view;
+ const [, label] = issueStateBadge(view);
  return h("span", {class: "state work " + view, title: explanation || statusGlossary[word] || label},
   h("span", {class: "mark " + view, "aria-hidden": "true"}), h("span", {class: "status-word"}, label));
 }
@@ -23,7 +23,7 @@ function holder(issue, now) {
  const live = issueHolderLive(issue, now);
  const minutes = Math.ceil((Date.parse(lock.expires_at) - now) / 60000);
  const left = lock.run_id && lock.run_live ? "live run" : minutes > 0 ? minutes + "m left" : "";
- const age = span(now - Date.parse(lock.ended_at || lock.expires_at));
+ const age = span(now - Date.parse(issue.idle_since || lock.ended_at || lock.expires_at));
  const title = [live ? label : "was " + label + ", " + age, lock.account, ...(live ? ["unverified", lock.run_id, lock.run_state, left] : [])].filter(Boolean).join(" · ");
  const cell = h("span", {class: "agent holder" + (live ? "" : " muted"), title}, vendorGlyph(lock.vendor || "other"),
   h("span", {class: "holder-name"}, (live ? "" : "was ") + name,
@@ -57,14 +57,59 @@ function issueBackURL() {
  const query = new URLSearchParams(location.search);
  return listURL("issues", ...(query.has("q") ? [query.get("q")] : []));
 }
+function issuePainter(region, signal) {
+ let shown, pending;
+ function flush() {
+  if (!pending || signal.aborted || (document.activeElement && region.contains(document.activeElement))) return;
+  const snapshot = pending, {panes, title} = snapshot;
+  pending = null;
+  document.title = title;
+  if (!panes) {
+   shown = null;
+   region.replaceChildren(empty(copy.filteredIssues));
+   return;
+  }
+  if (!shown) {
+   const [heading, content, facts] = panes;
+   region.replaceChildren(heading, h("div", {class: "workspace pages-workspace issue-detail-workspace"}, content, facts));
+   shown = [...panes];
+   return;
+  }
+  const selection = document.getSelection();
+  const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null;
+  const x = window.scrollX, y = window.scrollY;
+  for (const [index, node] of panes.entries()) {
+   const previous = shown[index];
+   if (previous.isEqualNode(node)) continue;
+   if (range?.intersectsNode(previous)) { pending = snapshot; continue; }
+   previous.replaceWith(node);
+   shown[index] = node;
+  }
+  if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
+ }
+ document.addEventListener("selectionchange", flush, {signal});
+ document.addEventListener("focusout", event => {
+  // Focus can move to another control in this issue.
+  if (pending && region.contains(event.target)) requestAnimationFrame(flush);
+ }, {signal});
+ return (panes, title = "Oberth") => { pending = {panes, title}; flush(); };
+}
 function issueScreen(view, id) {
- view.filter = null;
  const signal = view.controller.signal, region = h("div", {class: "issue"});
+ const paint = issuePainter(region, signal);
+ let issueIDs = new Set([Number(id)]), repo, branch;
+ view.filter = {};
+ view.eventsChanged = (events, gap) => gap || events.some(event => issueIDs.has(event.issue_id) ||
+  (branch && event.repo === repo && event.ref && refName(event.ref) === branch));
  main.append(h("a", {class: "back", href: issueBackURL()}, "< Issues"), region);
  view.read = async () => {
   const issue = await readWorkspaceIssue(id, signal);
   if (signal.aborted) return;
-  if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
+  view.priorityIssue = visibleIssue(issue) ? issue : null;
+  if (!view.priorityIssue) { paint(null); return; }
+  issueIDs = new Set([issue.id, ...(issue.milestones || [])]);
+  repo = issue.repo;
+  branch = issue.branch ? refName(issue.branch) : null;
   const now = Date.now(), query = new URLSearchParams(location.search), tab = ["description", "activity"].includes(query.get("tab")) ? query.get("tab") : "description";
   const memberships = await Promise.all((issue.milestones || []).map((id, index) => issue.milestone_summary?.id === id ? {...issue.milestone_summary, milestone_summary: issue.milestone_summary} : index < 20 ? readWorkspaceIssue(id, signal).catch(() => ({id})) : {id}));
   if (signal.aborted) return;
@@ -82,8 +127,9 @@ function issueScreen(view, id) {
   const body = h("div", {class: "issue-tab-body"});
   if (tab === "description") body.append(h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
   else body.append(issueActivity(issue, query));
-  region.replaceChildren(h("div", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title)),
-   h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
+  const heading = "#" + issue.id + " " + issue.title;
+  paint([h("div", {class: "issue-head"}, h("h1", {title: issue.title}, heading)),
+   h("div", {class: "issue-list list-panel"}, tabs, body),
     pageSide("This issue", [pageFact("Priority", issuePriority(view, issue)), pageFact("Status", workChip(issue.view, statusGlossary[issue.view])),
      issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", h("span", {class: "short-title"}, issue.short_title)) : null,
      pageFact("Agent", issueAgentFact(issue, now)), ...issueBookingFacts(issue), ...milestoneFacts,
@@ -92,7 +138,7 @@ function issueScreen(view, id) {
      code.delivery ? pageFact("Delivery", h("span", {class: releasedText(issue) ? "release-version" : "delivery"}, code.delivery)) : null,
      pageFact("Labels", h("span", {class: "labels"}, issueLabels(issue).length ? issueLabels(issue) : "-")),
      pageFact("Source", (issue.kind === "ci" ? "CI" : issue.kind) + ", " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
-     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])));
+     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])], [heading, "oberth"].join(" · "));
  };
 }
 
@@ -100,21 +146,25 @@ function issuePriority(view, issue) {
  if (issue.state === "closed" || !issue.revision) return issue.priority;
  const signal = view.controller.signal;
  return h("select", {"aria-label": "Priority", onchange: async event => {
-  const select = event.target;
-  if (view.prioritySaving) { select.value = issue.priority; return; }
-  const args = {id: issue.id, priority: select.value, expected_revision: issue.revision};
-  view.prioritySaving = select.disabled = true;
+  const select = event.target, current = view.priorityIssue;
+  if (view.prioritySaving || !current?.revision || current.state === "closed") {
+   select.value = view.prioritySaving || current?.priority || issue.priority;
+   return;
+  }
+  const args = {id: current.id, priority: select.value, expected_revision: current.revision};
+  view.prioritySaving = args.priority;
+  select.setAttribute("aria-busy", "true");
   try {
    await exchange("/api/issues/update", {method: "POST", signal, headers: {"Content-Type": "application/json"}, body: JSON.stringify(args)});
   } catch (error) {
    if (!signal.aborted) showError(error);
   } finally {
-   view.prioritySaving = false;
-   select.value = issue.priority;
-   select.disabled = false;
+   // A refused write also needs the revision that the other writer saved.
+   if (!signal.aborted) await refresh(view);
+   select.value = view.priorityIssue?.priority || current.priority;
+   view.prioritySaving = null;
+   select.removeAttribute("aria-busy");
   }
-  // Also after a refusal: the next try needs the version that another writer saved.
-  if (!signal.aborted) await refresh(view);
  }}, [...priorityNames, "backlog"].map(priority => h("option", {value: priority, selected: priority === issue.priority ? "" : null}, priority)));
 }
 

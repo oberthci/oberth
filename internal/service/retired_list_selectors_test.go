@@ -42,6 +42,8 @@ func TestRetiredListSelectorsNameTheirReplacement(t *testing.T) {
 			assertSelectorRemedy(t, []byte(raw), tc.remedy)
 		})
 	}
+	raw := scopeMCPBody(t, scopedMCPRequest(server, "issue_update", `{"id":1,"work_status":"review"}`))
+	assertSelectorRemedy(t, []byte(raw), "issue lock --release")
 }
 
 func assertSelectorRemedy(t *testing.T, raw []byte, want string) {

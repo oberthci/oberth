@@ -38,15 +38,15 @@ func (l issueList) readWork(ctx context.Context, s *Store, scope issueScope) (ma
 	if err != nil {
 		return nil, err
 	}
+	for i := range members {
+		stateport.ObserveIssueSession(ctx, members[i].Lock)
+	}
 	if err := l.observeMergedClaims(ctx, s, members); err != nil {
 		return nil, err
 	}
 	runs, err := readLeaseRuns(ctx, l.tx, members)
 	if err != nil {
 		return nil, err
-	}
-	for i := range members {
-		stateport.ObserveIssueSession(ctx, members[i].Lock)
 	}
 	sessions, covering := liveLeaseRuns(members, runs, scope)
 	for _, v := range members {
@@ -267,7 +267,7 @@ func (l issueList) observeMergedClaims(ctx context.Context, s *Store, members []
 	for _, v := range members {
 		ids = append(ids, v.ID)
 	}
-	var merged map[int64]bool
+	var merged map[int64]time.Time
 	var err error
 	if l.facts == nil {
 		merged, err = s.mergedLeaseIssues(ctx, l.tx, ids)
@@ -294,15 +294,15 @@ func (l issueList) observeMergedClaims(ctx context.Context, s *Store, members []
 		return err
 	}
 	for i := range members {
-		if merged[members[i].ID] {
-			members[i].Lock.EndedAt = &l.now
+		if at, ok := merged[members[i].ID]; ok {
+			members[i].Lock.ObserveMerge(at)
 		}
 	}
 
 	return nil
 }
 
-func (s *Store) mergedLeaseIssues(ctx context.Context, tx *sql.Tx, ids []int64) (map[int64]bool, error) {
+func (s *Store) mergedLeaseIssues(ctx context.Context, tx *sql.Tx, ids []int64) (map[int64]time.Time, error) {
 	facts, err := leaseBranchFacts(ctx, tx, ids)
 	if err != nil {
 		return nil, err
@@ -310,14 +310,21 @@ func (s *Store) mergedLeaseIssues(ctx context.Context, tx *sql.Tx, ids []int64) 
 	return s.mergedLeaseFacts(ctx, tx, facts)
 }
 
-func (s *Store) mergedLeaseFacts(ctx context.Context, tx *sql.Tx, facts []issueFact) (map[int64]bool, error) {
-	facts, _, err := s.snapshotDelivery(ctx, tx, facts, issueScope{in: func(*issueFact) bool { return true }})
+func (s *Store) mergedLeaseFacts(ctx context.Context, tx *sql.Tx, facts []issueFact) (map[int64]time.Time, error) {
+	evidence, err := s.snapshotIssueEvidence(ctx, tx, facts, issueScope{in: func(*issueFact) bool { return true }})
 	if err != nil {
 		return nil, err
 	}
-	merged := map[int64]bool{}
+	merged := map[int64]time.Time{}
 	for _, f := range facts {
-		merged[f.id] = f.finished()
+		if f.state != string(model.IssueOpen) || !f.floor.Valid {
+			continue
+		}
+		refs := evidence[f.repo]
+		branch, batch := refs[f.branch], refs[model.IssueDeliveryKey(f.id)]
+		if max(branch.landed, batch.landed) > f.floor.Float64 {
+			merged[f.id] = firstLandingAfter(f.floor.Float64, branch, batch)
+		}
 	}
 	return merged, nil
 }

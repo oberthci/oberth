@@ -79,6 +79,9 @@ export function designWebData() {
   labels:['ready & safe'], view:i === 0 ? 'in-progress' : i<=156 ? 'idle' : 'todo', repo:'origin/team/api', milestones:[28],
   updated_at:at, ...(i===0?{...worker,lease_expires_at:'2026-11-16T21:40:00Z',lease_seconds:7080}:i<=156?{...worker,worked_seconds:1260,idle_since:at}:{})
  }));
+ issues[1].idle_since = new Date(time - 40 * 60_000).toISOString();
+ issues[2].idle_since = new Date(time - 12 * 60_000).toISOString();
+ issues[2].updated_at = new Date(time - 25 * 60_000).toISOString();
  issues.push(...[395,394].map(id=>({id,title:'Backlog sample '+id,priority:'backlog',view:'backlog',repo:'origin/team/api',updated_at:at})));
  const closedIssues = Array.from({length:51}, (_, i) => ({id:900-i,title:'Closed sample '+i,priority:'medium',view:'closed',...worker,closed_by:'releaser',
   repo:'origin/team/api',labels:['ready'],milestones:[7],closed_at:new Date(time-i*1000).toISOString()}));
@@ -227,7 +230,7 @@ async function backlogPriority(client) {
   })()`);
   await deadline('priority persisted',()=>read(`new Promise(resolve=>{
    const tick=()=>document.querySelector('select[aria-label=Priority]')?.value===${JSON.stringify(priority)}&&
-    !document.querySelector('select[aria-label=Priority]').disabled ? resolve() : requestAnimationFrame(tick);
+    !document.querySelector('select[aria-label=Priority]').hasAttribute('aria-busy') ? resolve() : requestAnimationFrame(tick);
    tick();
   })`));
  };
@@ -240,6 +243,7 @@ async function backlogPriority(client) {
  await read(`exchange('/api/issues/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:72,priority:'low'})}).then(()=>{})`);
  await read(`(() => {
   const select = document.querySelector('select[aria-label=Priority]');
+  window.refusedPriority = select; select.focus();
   select.value = 'high'; select.dispatchEvent(new Event('change'));
  })()`);
  await deadline('refused priority reads the issue again',()=>read(`new Promise(resolve=>{
@@ -248,6 +252,7 @@ async function backlogPriority(client) {
  })`));
  assert.notEqual(await read(`document.querySelector('#notice').textContent`),'','a refused priority keeps its reason on the page');
  await change('medium');
+ assert.equal(await read('document.activeElement === refusedPriority'),true,'priority retries keep the same focused control');
  await client.loaded(path,'.issues-table a.row');
  assert.equal(await read('document.querySelector(".tab[aria-current=page]").textContent'),'Backlog1','clearing backlog updates the facet');
  assert.ok(await read(`document.querySelector('.issues-table [data-key="72"]') === null`),'the updated issue leaves Backlog');
@@ -284,7 +289,10 @@ export async function designWeb(client) {
  const focused = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:designWebInjection(filters)});
  try { await closedRepositoryAndPriority(client); }
  finally { await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier:focused.identifier}); }
- const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:designWebInjection(designWebData())});
+ const fixture = designWebData();
+ fixture.lists.issues.issues[0].repo = 'origin/team/warehouse-export';
+ fixture.lists.runs.runs[1].message = 'Package the warehouse export and verify that the generated manifest matches the inventory.';
+ const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:designWebInjection(fixture)});
  const read = expression => client.evaluate(expression);
  const settled = () => read('screen.reading');
  const action = async expression => { await read(expression); await settled(); };
@@ -331,7 +339,8 @@ export async function designWeb(client) {
   await action('document.querySelector(".msr").click()');
   await action('document.querySelector(".tab[title^=Started]").click()');
   await expect('document.querySelector(".tab[aria-current=page]").textContent','Idle150');
-  await expect('document.querySelector(".issues-table .foot > span").textContent','Sorted by priority, then last change');
+  await expect('document.querySelector(".issues-table .foot > span").textContent','Sorted by priority, then most recently left');
+  await expect('document.querySelector(".issues-table a.row").dataset.key','599');
   await action('document.querySelector(".tab").click()');
   await read('document.querySelector(".combo").click(); document.querySelector("#priority-options input:last-of-type").focus()');
   await read('scrollTo(0,340)');
@@ -381,6 +390,10 @@ export async function designWeb(client) {
   await expect('document.querySelector(".combo b").textContent','None');
   await client.loaded('/issues?q=is:closed+pri:medium+agent:builder+label:ready+repo:api+milestone:%237','.issues-table a.row');
   await expect('document.querySelector(".issues-table .thead").textContent.includes("Closed by")',true);
+  await read('document.querySelector(".combo").click()');
+  assert.deepEqual(await read('Array.from(document.querySelectorAll("#priority-options .popt .num"),cell=>[cell.textContent,cell.hidden])'),
+   [['0',false],['51',false],['0',false]], 'Closed displays the server priority counts');
+  await read('document.querySelector(".combo").click()');
   await expect('document.querySelector(".issues-table .foot > span").textContent','Sorted by closed time, newest first');
   await expect('document.querySelector(".issues-table a.row").textContent.includes("releaser")',true);
   await expect('document.querySelector(".combo .small").hidden',true);
@@ -428,12 +441,36 @@ export async function designWeb(client) {
   await expect('document.title','oberth · runs');
   await action(`document.querySelector('header nav a[href^="/repos"]').click()`);
   await expect('new URL(location.href).searchParams.get("q")','is:healthy upstream:mirror');
-  for (const [width,height] of [[1480,900],[390,844]]) {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+  await client.loaded('/runs','.runs-table a.row');
+  await expect(`(() => {
+   const scroller = document.querySelector('.list-card .scroll');
+   const message = [...document.querySelectorAll('.runs-table .row .cell:last-child > .ell')].find(cell => cell.textContent.startsWith('Package the warehouse export'));
+   return scroller.scrollWidth === scroller.clientWidth && message?.scrollWidth > message?.clientWidth && getComputedStyle(message).textOverflow === 'ellipsis';
+  })()`, true);
+  for (const [width,height] of [[1480,900],[1280,900],[390,844]]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
-   for (const path of ['/issues','/runs','/repos','/status']) for (const palette of ['light','dark']) {
+   for (const path of width === 1280 ? ['/issues','/issues?q=is:in-progress'] : ['/issues','/runs','/repos','/status']) for (const palette of ['light','dark']) {
     await client.loaded(path,path === '/status' ? '.cfgrow' : '.list-table a.row');
     await read(`theme("${palette}")`);
     await expect('document.documentElement.scrollWidth <= innerWidth',true);
+    if (path.startsWith('/issues')) {
+     const metrics = await read(`(() => {
+     const rows = [...document.querySelectorAll('.issues-table .row')];
+     const repo = rows[0].children[2].firstElementChild, start = repo.firstElementChild, text = document.createRange();
+     text.setStart(start.firstChild,0);text.setEnd(start.firstChild,4);
+     return {name:start.textContent, full:repo.title, suffix:JSON.parse(getComputedStyle(repo.lastElementChild,'::after').content),
+      prefixFits:text.getBoundingClientRect().width < start.clientWidth, clipped:start.scrollWidth > start.clientWidth,
+      ellipsis:getComputedStyle(start).textOverflow, repoWidth:repo.clientWidth, issueWidth:rows[0].children[1].clientWidth,
+      oneLine:rows.every(row => row.getBoundingClientRect().height === 37)};
+     })()`);
+     assert.equal(metrics.name, 'warehouse-export');
+     assert.equal(metrics.full, 'origin/team/warehouse-export');
+     assert.ok(metrics.oneLine && metrics.issueWidth >= 150 &&
+      (width === 1480 ? metrics.repoWidth >= 125 && !metrics.clipped && !metrics.suffix :
+       metrics.repoWidth <= 68 && metrics.clipped && metrics.prefixFits && metrics.suffix === 'port' && metrics.ellipsis === 'ellipsis'),
+      JSON.stringify({width,metrics}));
+    }
     if (width === 390 && path !== '/status') {
      await expect('getComputedStyle(document.querySelector(".list-card .scroll")).overflowX','auto');
      await expect('document.querySelector(".list-card .scroll").scrollWidth > document.querySelector(".list-card .scroll").clientWidth',true);
@@ -442,7 +479,7 @@ export async function designWeb(client) {
    }
   }
   await emptyUpstream(client);
-  return {views:4, viewports:2, themes:2};
+  return {views:4, viewports:3, themes:2};
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
   await client.cdp('Emulation.clearDeviceMetricsOverride');

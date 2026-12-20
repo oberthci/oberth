@@ -31,10 +31,15 @@ function shape(name) { return document.getElementById("shape-" + name).content.f
 function button(text, onclick) { return h("button", {type: "button", onclick}, text); }
 function detail(text, open = false) { return text ? h("details", {open: open ? "" : null}, h("summary", {}, "Detail"), h("pre", {}, text)) : null; }
 function empty(words) { return h("div", {class: "empty"}, words.map(word => h("p", {}, word))); }
+function remedyMessage(remedy) {
+ const message = typeof remedy === "string" ? remedy : remedy?.message;
+ return typeof message === "string" ? message : undefined;
+}
 function showError(error, target = notice) {
  if (error.name === "AbortError" || error.signin) return;
  const context = Array.isArray(error.context) ? error.context.map(text => h("pre", {}, String(text))) : [];
- const message = h("div", {}, ...(error.reason ? [h("p", {}, error.reason), h("p", {}, error.remedy || ""), ...context, detail(error.detail)] : [empty(copy.network)]));
+ const remedy = remedyMessage(error.remedy);
+ const message = h("div", {}, ...(error.reason ? [h("p", {}, error.reason), remedy ? h("p", {}, remedy) : null, ...context, detail(error.detail)] : [empty(copy.network)]));
  target.replaceChildren(message);
  return message;
 }
@@ -51,7 +56,9 @@ async function exchange(path, options = {}) {
     if (response.status === 504 && error.name === "SyntaxError") return {};
     throw error;
    });
-   if (value?.error) value = value.error.data?.reason ? remedyMessages(value.error.data) : {reason: copy.protocol[0], remedy: copy.protocol[1]}; }
+   if (value?.error) value = value.error.data?.reason ? value.error.data : {reason: copy.protocol[0], remedy: copy.protocol[1]};
+   value = remedyMessages(value);
+  }
  } catch (error) { if (error.name !== "AbortError") observe(false); throw error; }
  observe(!unavailable(response.status));
  if (!response.ok) {
@@ -81,7 +88,7 @@ function remedyMessages(value) {
  if (Array.isArray(value)) value.forEach(remedyMessages);
  else if (value && typeof value === "object") for (const [key, child] of Object.entries(value)) {
   if (key === "data") continue;
-  if (key === "remedy" && child && typeof child === "object") value[key] = child.message;
+  if (key === "remedy") value[key] = remedyMessage(child);
   else remedyMessages(child);
  }
  return value;
@@ -140,7 +147,12 @@ function duration(start, end, now = Date.now()) {
 function clock(value) { return h("span", {class: "duration", "data-start": value.started_at, "data-end": value.finished_at}, duration(value.started_at, value.finished_at)); }
 function refreshTimes() {
  const now = Date.now();
- document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
+ const issue = document.activeElement?.closest(".issue");
+ document.querySelectorAll("time[datetime]").forEach(node => {
+  if (issue?.contains(node)) return;
+  node.textContent = relativeAge(node.dateTime, now, node.dataset.compact);
+  node.title = fullTime(node.dateTime);
+ });
  document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
  fitStepClocks();
 }
@@ -193,7 +205,7 @@ function waitRetry(milliseconds, signal) {
  });
 }
 async function live(view) {
- if (view.waiting || document.hidden || view.controller.signal.aborted) return;
+ if (view.waiting || document.hidden || view.controller.signal.aborted || (!view.readSucceeded && view.readError)) return;
  view.waiting = new AbortController();
  const stop = () => view.waiting?.abort();
  view.controller.signal.addEventListener("abort", stop, {once: true});
@@ -203,7 +215,7 @@ async function live(view) {
    try {
     const page = await call("events_wait", {...view.filter, after_id: view.cursor, timeout_s: 25, limit: 200}, signal);
     view.cursor = page.next_after_id; view.liveError?.remove();
-    const changed = view.listEvents?.(page.events, page.gap) ?? (page.events.length || page.gap);
+    const changed = view.eventsChanged?.(page.events, page.gap) ?? (page.events.length || page.gap);
     if (changed || view.runStatus === "running") {
      if (!signal.aborted) refresh(view, !page.gap && !page.events.some(event => event.kind === "run.finished"), true);
     }

@@ -32,6 +32,7 @@ func TestRunListSearchUsesCallerVisibleText(t *testing.T) {
 					{"fixturecapture", who.Actor.Admin},
 					{"fixturelock", who.Actor.Admin},
 					{"fixturebarelock", false},
+					{"waiting for a node", false}, // A passed run no longer shows its wait.
 					{"exceeding available memory", true},
 				} {
 					assertVisibleRunSearch(t, test.words, test.visible, func(path string, page *apicontract.RunPage) {
@@ -46,12 +47,14 @@ func TestRunListSearchUsesCallerVisibleText(t *testing.T) {
 func seedSearchDisclosureRuns(t *testing.T, p *peopleFixture, real bool) {
 	t.Helper()
 	cases := []struct {
+		status     stepmodel.RunStatus
 		reason     string
 		diagnostic *stepmodel.NativeDiagnostic
 	}{
-		{"step failed", &stepmodel.NativeDiagnostic{Source: "workflow", Cause: "oom", Evidence: "fixturecapture"}},
-		{"waiting for mutex fixturelock", &stepmodel.NativeDiagnostic{Source: "workflow", Cause: "lock", Evidence: "fixturelock"}},
-		{"waiting for mutex fixturebarelock", nil},
+		{stepmodel.RunFailed, "step failed", &stepmodel.NativeDiagnostic{Source: "workflow", Cause: "oom", Evidence: "fixturecapture"}},
+		{stepmodel.RunFailed, "waiting for mutex fixturelock", &stepmodel.NativeDiagnostic{Source: "workflow", Cause: "lock", Evidence: "fixturelock"}},
+		{stepmodel.RunFailed, "waiting for mutex fixturebarelock", nil},
+		{stepmodel.RunPassed, "waiting for a node", nil},
 	}
 	for i, example := range cases {
 		id := fmt.Sprintf("abcdef%026x", i+8)
@@ -67,7 +70,7 @@ func seedSearchDisclosureRuns(t *testing.T, p *peopleFixture, real bool) {
 			t.Fatal(err)
 		}
 		if err = p.f.c.Runs.Finish(t.Context(), stateport.Action{Actor: "worker"}, stateport.RunUpdate{ID: id, Revision: current.Revision,
-			Status: stepmodel.RunFailed, Reason: example.reason, Detail: "fixture opaque diagnostic", Diagnostic: example.diagnostic}); err != nil {
+			Status: example.status, Reason: example.reason, Detail: "fixture opaque diagnostic", Diagnostic: example.diagnostic}); err != nil {
 			t.Fatal(err)
 		}
 	}

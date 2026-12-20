@@ -162,18 +162,24 @@ const issueDeliveryBudget = 250 * time.Millisecond
 type deliveryDate struct {
 	landed, released       float64
 	anyLanded, anyReleased bool
+	landings               []deliveryLanding
 }
 
-// deliveryDates keeps the newest landed and released source time of each
-// branch, which suffices for every issue floor on it. Landing needs the exact
-// promotion receipt; a release covers its recorded promotion ancestry.
+type deliveryLanding struct {
+	source float64
+	at     time.Time
+}
+
+// deliveryDates keeps the newest source times for delivery status and the
+// qualifying receipt times for claim ends.
 func deliveryDates(promotions map[string]*deliveryPromotion, receipts map[string]deliveryReceipt) map[string]map[string]deliveryDate {
 	landed, released := deliveryRoots(promotions, receipts)
 	releaseAncestors(promotions, released)
 	batchReleased := releasedBatchIssues(promotions, receipts)
 	newest := map[string]map[string]deliveryDate{}
 	for _, p := range promotions {
-		if !landed[p.id] {
+		at, ok := landed[p.id]
+		if !ok {
 			continue
 		}
 		if newest[p.repo] == nil {
@@ -184,6 +190,9 @@ func deliveryDates(promotions map[string]*deliveryPromotion, receipts map[string
 			d := newest[p.repo][ref]
 			d.anyLanded = true
 			d.landed = max(d.landed, p.created.Float64)
+			if p.created.Valid && !at.IsZero() {
+				d.landings = append(d.landings, deliveryLanding{source: p.created.Float64, at: at})
+			}
 			if p.releasedRef(ref, released, batchReleased) {
 				d.anyReleased = true
 				d.released = max(d.released, p.created.Float64)
@@ -192,6 +201,18 @@ func deliveryDates(promotions map[string]*deliveryPromotion, receipts map[string
 		}
 	}
 	return newest
+}
+
+func firstLandingAfter(floor float64, branch, batch deliveryDate) time.Time {
+	var first time.Time
+	for _, dates := range []deliveryDate{branch, batch} {
+		for _, landing := range dates.landings {
+			if landing.source > floor && (first.IsZero() || landing.at.Before(first)) {
+				first = landing.at
+			}
+		}
+	}
+	return first
 }
 
 func releaseAncestors(promotions map[string]*deliveryPromotion, released map[deliveryCommit]bool) {
@@ -264,14 +285,16 @@ func (p *deliveryPromotion) record() model.Promotion {
 	return model.Promotion{IssueIDs: p.issues, IssueCommits: p.issueCommits, RevertedCommits: p.revertedCommits, BatchUncertain: p.batchUncertain, ID: p.id, Repo: p.repo, SourceRef: p.ref, TargetRef: p.target, ResultSHA: p.result, BaseSHA: p.base, SourceSHA: p.source, Status: model.PromotionPassed}
 }
 
-func deliveryRoots(promotions map[string]*deliveryPromotion, receipts map[string]deliveryReceipt) (map[string]bool, map[deliveryCommit]bool) {
-	landed, released := map[string]bool{}, map[deliveryCommit]bool{}
+func deliveryRoots(promotions map[string]*deliveryPromotion, receipts map[string]deliveryReceipt) (map[string]time.Time, map[deliveryCommit]bool) {
+	landed, released := map[string]time.Time{}, map[deliveryCommit]bool{}
 	for _, v := range receipts {
 		if v.release != "" {
 			released[deliveryCommit{v.repo, v.release}] = true
 		}
 		if p := promotions[v.promotion]; p != nil && v.commit != "" && p.target == v.ref && p.result == v.commit {
-			landed[p.id] = true
+			if first := landed[p.id]; first.IsZero() || !v.at.IsZero() && v.at.Before(first) {
+				landed[p.id] = v.at
+			}
 		}
 	}
 	return landed, released

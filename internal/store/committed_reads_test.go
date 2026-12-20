@@ -161,6 +161,20 @@ func TestCommittedRunPageEstimateRejectsOversizedPayload(t *testing.T) {
 	}
 }
 
+// Long failure text must not push the list facts out of the bounded cache.
+func TestRunListFactsStayCachedWithLongText(t *testing.T) {
+	s := testStore(t)
+	r, _ := accepted(t, s, "facet-text")
+	ctx := t.Context()
+	_, err := s.writer.ExecContext(ctx, `UPDATE runs SET summary=json_set(summary,'$.detail',?) WHERE id=?`, strings.Repeat("x", generationReadBytes), r.ID)
+	requireOK(t, err)
+	page, err := s.ReadRunList(ctx, stateport.RunListFilter{RunFilter: stateport.RunFilter{Limit: 50}}, func(stateport.Run) bool { return false })
+	requireOK(t, err)
+	if page.Total != 1 || len(s.runFacts.values) != 1 || s.runFacts.bytes > 4096 {
+		t.Fatal("run text reached the cached list facts", page.Total, len(s.runFacts.values), s.runFacts.bytes)
+	}
+}
+
 // A commit during live hold observation must not mix a cached durable mark
 // with rows projected from the newer generation.
 func TestRunListFacetsKeepOneDurableGeneration(t *testing.T) {

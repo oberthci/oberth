@@ -14,7 +14,7 @@ export async function issueHolder(client) {
  const source=designWebInjection(fixture);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source});
  try {
-  for (const width of [390,1480]) {
+  for (const width of [390,1280,1480]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
    for (const [view,label,issue] of [['open','Agent',active],['in-progress','Agent',active],['closed','Closed by',past]]) {
     await client.loaded('/issues?q=is:'+view,'.issues-table a.row');
@@ -24,8 +24,10 @@ export async function issueHolder(client) {
      const row=table.querySelector('[data-key="${issue.id}"]');
      const cell=row?.children[column]?.firstElementChild;
      const repo=row?.children[2]?.firstElementChild;
+     const prefix=repo?.firstElementChild, suffix=repo?.lastElementChild;
      return {title:cell?.title, display:cell?.textContent, column, height:row?.getBoundingClientRect().height,
-      repo:repo?.textContent, repoTitle:repo?.title, repoFits:repo?.scrollWidth===repo?.clientWidth,
+      repo:prefix?.textContent, repoTitle:repo?.title, repoFits:prefix?.scrollWidth===prefix?.clientWidth,
+      suffix:suffix && JSON.parse(getComputedStyle(suffix,'::after').content),
       overflow:document.documentElement.scrollWidth>innerWidth};
     })()`);
     assert.ok(read.column>=0,'Agent must have its own list column');
@@ -34,7 +36,8 @@ export async function issueHolder(client) {
     assert.equal(read.height,37,'Agent text keeps the row on one line');
     assert.equal(read.repo,repo.split('/').at(-1));
     assert.equal(read.repoTitle,repo);
-    assert.equal(read.repoFits,true,'16-character repository name is readable at '+width+'px');
+    assert.equal(read.repoFits,width===1480,'16-character repository name is full on the wide card');
+    assert.equal(read.suffix,width===1480?'':'er16','compact repository keeps the distinguishing tail');
     assert.equal(read.overflow,false,'Agent text must fit the table scroller');
    }
   }
