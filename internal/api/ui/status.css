@@ -80,6 +80,7 @@
 .status-heading .small { font-weight: 700; }
 .kv { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 12px; align-items: center; min-height: 37px; padding: 0 12px; border-bottom: 1px solid var(--inner-line); }
 .status-parts .kv { grid-template-columns: minmax(0,1fr) auto; }
+@media (max-width: 399px) { .server-facts .kv { grid-template-columns: 96px minmax(0,1fr); gap: 4px; padding-inline: 6px; } }
 .status-design .part-remedy { margin: 0; padding: 0 12px 8px; border-bottom: 1px solid var(--inner-line); color: var(--muted); }
 .server-facts > details { margin-inline: 12px; }
 .cfg-table { min-width: 640px; }
