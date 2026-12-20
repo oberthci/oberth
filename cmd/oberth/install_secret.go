@@ -61,11 +61,13 @@ func (a application) runSecretPut(ctx context.Context, r installationRequest, in
 	}
 	cfg := a.config
 	cfg.Options = options
+	cfg.CommandLease = client.NewCommandLease(a.env)
 	remote, err := client.New(cfg)
 	if err != nil {
 		return err
 	}
 	defer remote.Close()
+	defer remote.EndCommandLease(ctx)
 	request := installer.SecretPutRequest{Repo: r.text("repo"), File: r.text("file"), Step: r.text("step"), Path: r.args[0]}
 	if err = installer.SecretPut(ctx, installationSecretWriter{remote: remote, out: out, defaultBranchOnly: r.enabled("default-branch-only")}, request, in); err != nil {
 		return err

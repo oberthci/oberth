@@ -15,6 +15,7 @@ import (
 // Config injects time, waiting and an optional HTTP transport for deterministic tests.
 // The client uses its own HTTP/1.1 copy of a native transport.
 type Config struct {
+	CommandLease *CommandLease
 	// IssueAccount is declared by the user, masked before any network request.
 	IssueAccount string
 	Diagnostic   io.Writer
@@ -25,9 +26,12 @@ type Config struct {
 }
 
 type Client struct {
+	commandLease        *CommandLease
 	channelIdentity     func() error
 	leaseSession        string
 	bookAgent           bool
+	channelAgent        bool
+	agentGroup          string
 	bridgeAgent         string
 	bridgeLeases        bridgeLeases
 	bookingIssue        int64
@@ -75,7 +79,7 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{issueAccount: account, diagnostic: &diagnosticWriter{out: cfg.Diagnostic}, http: h, endpoint: endpoint, tokenFile: cfg.Options.TokenFile, now: cfg.Time, wait: cfg.WaitFor, certificate: certificate, keyFile: cfg.Options.ClientKey}, nil
+	return &Client{commandLease: cfg.CommandLease, issueAccount: account, diagnostic: &diagnosticWriter{out: cfg.Diagnostic}, http: h, endpoint: endpoint, tokenFile: cfg.Options.TokenFile, now: cfg.Time, wait: cfg.WaitFor, certificate: certificate, keyFile: cfg.Options.ClientKey}, nil
 }
 
 // Close releases idle connections.
@@ -85,7 +89,7 @@ func (c *Client) Close() {
 
 // endLease sends one close notice after the bridge has joined its requests.
 func (c *Client) endLease(ctx context.Context) {
-	if c.bookAgent && c.bridgeLeases.get("").token == "" {
+	if (c.bookAgent || c.channelAgent) && c.bridgeLeases.get("").token == "" {
 		return
 	}
 	params, _ := apicontract.WithClientMetadata(nil)

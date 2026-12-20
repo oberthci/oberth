@@ -9,8 +9,9 @@ import (
 
 const AgentLeaseTTL = 15 * time.Minute
 
-// AgentLeaseUplinkLimit bounds the live bridges and helpers of one uplink.
-const AgentLeaseUplinkLimit = 64
+// AgentLeaseUplinkLimit bounds the live leases of one uplink, separately for
+// bridges with their helpers and channels, for Git and for CLI commands.
+const AgentLeaseUplinkLimit = 128
 
 // AgentLease binds a bridge booking to its authenticated uplink.
 type AgentLease struct {
@@ -22,6 +23,10 @@ type AgentLease struct {
 	Vendor                   string
 	Scope                    []string
 	Issue                    int64
+	Source                   string               `json:",omitempty"`
+	Group                    string               `json:",omitempty"`
+	KeepUntil                time.Time            `json:"-"`
+	Members                  map[string]time.Time `json:",omitempty"`
 	// SessionRef links claims to this booking's server-owned session generation.
 	SessionRef string `json:",omitempty"`
 }
@@ -48,6 +53,14 @@ type AgentLeases interface {
 	EndAgentLease(context.Context, AgentLease) (bool, error)
 	LiveAgentLeases(context.Context, time.Time) ([]AgentLeaseObservation, error)
 	RecordLeaseRunRead(context.Context, string, string, string) error
+}
+
+type CommandAgentLeases interface {
+	// CommandAgentLease books or renews the shared row of one command. At the
+	// uplink limit the least recently used row that is not busy makes room. The
+	// lease has no ID when every row is busy.
+	CommandAgentLease(ctx context.Context, lease AgentLease, member string, busy func(key string) bool) (AgentLease, error)
+	EndCommandAgentLease(context.Context, string, string, time.Time) error
 }
 
 type agentLeaseAttributionKey struct{}

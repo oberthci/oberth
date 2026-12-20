@@ -248,9 +248,7 @@ func (m *runMemory) leaseAgents(ctx context.Context, scope stateport.IssueScope,
 		v = m.withIssueWork(ctx, v, scope, now)
 		if v.Lock != nil && v.Lock.Live(now) {
 			work[v.ID] = *v.Lock
-			if v.Lock.SessionRef != "" {
-				claims = append(claims, stateport.AgentClaim{Issue: v.ID, Upstream: v.Upstream, Repo: v.Repo, Lock: *v.Lock})
-			}
+			claims = append(claims, stateport.AgentClaim{Issue: v.ID, Upstream: v.Upstream, Repo: v.Repo, Lock: *v.Lock})
 		}
 	}
 	return model.IssueAgents(work, now), claims

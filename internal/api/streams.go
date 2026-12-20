@@ -94,7 +94,8 @@ func (s *Server) watchLog(ctx context.Context, state logWatch) {
 			if sequence, err := s.checkLog(ctx, c, state.args); err != nil || sequence != state.sequence {
 				return
 			}
-			if c.AgentLease.ID != "" || s.config.Runtime.Now().Sub(lastAuth) >= 30*time.Second {
+			bridge := c.AgentLease.ID != "" && c.AgentLease.Source != "cli"
+			if bridge || s.config.Runtime.Now().Sub(lastAuth) >= 30*time.Second {
 				if !s.stillAuthorized(r, c) {
 					return
 				}

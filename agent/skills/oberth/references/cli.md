@@ -2,6 +2,8 @@
 
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
+Old client? Run `sh fetch-oberth --force`.
+
 Use verified CLI/profile from setup.
 An assisted push is consent for exec and resume in that run.
 Ask again before commit, push or promote; reuse consent for the same concrete action.

@@ -5,7 +5,9 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/tls"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 	"io"
@@ -90,6 +92,8 @@ func (f *composedFixture) assertHTTPView(t *testing.T, certificate tls.Certifica
 	if err != nil {
 		t.Fatal(err)
 	}
+	request.Header.Set(apicontract.CommandLeaseHeader, "book "+rand.Text())
+	request.Header.Set(apicontract.CommandLeaseVendorHeader, "web")
 	response, err := f.client(f.config.Listen.HTTPS, certificate).Do(request)
 	if err != nil {
 		t.Fatal(err)

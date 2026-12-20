@@ -394,7 +394,7 @@ go:internal/store:TestObservationSessionRetentionSharedByIdentity # #2552 remove
 go:internal/argojob:TestDefaultHoldObserverPausesOnlyForSiblingWait # #2618 replaces the sibling pause policy. Covered by TestDefaultHoldObserverPausesOnlyForServerWait.
 go:internal/argojob:TestDefaultHoldObserverEndsPauseAfterSiblingFinishes # #2618 replaces the sibling pause policy. Covered by TestDefaultHoldObserverEndsPauseAfterReceiptSettles.
 go:internal/argojob:TestDefaultHoldPausesForSiblingRerunBeforeReadinessUpdate # #2618 replaces the sibling pause policy. Covered by TestDefaultHoldClockRunsDuringSiblingRerun.
-go:cmd/oberth:TestComposedPushRecordsAgentLastAction # #2621 renamed TestComposedPushClaimDoesNotBookAgent; a push keeps its issue claim and no longer adds an agent row.
+go:cmd/oberth:TestComposedPushRecordsAgentLastAction # #2621 renamed TestComposedPushClaimDoesNotBookAgent; a push books no lease; its claim alone counts the agent (#2647).
 go:internal/apicontract:TestIssuePresenceGuidanceCountsClaimants # #2621 renamed TestIssuePresenceGuidanceCountsBookings; issue_list still separates agents, claims and recent activity.
 go:internal/service:TestFromStepQueuedAssistStaysPickedUp # #2625 renamed TestFromStepQueuedAssistShowsResume; the queued step shows the resume in the new words.
 go:internal/store:TestSchema29MigratesTo32 # Extended the same fixture and assertions through schema 33 in TestSchema29MigratesTo33.
@@ -963,3 +963,4 @@ webui:narrow-viewport-unit-controls.mjs:control:full-header-widths # #2641 its d
 webui:web-texts-controls.mjs:control:upstream # #2641 moves to upstream-noun in status-facts-controls.mjs.
 webui:test:a rejected control restores the incoming fixture selection # #2641 a red control no longer stops the file; `a red control is reported, the rest still run and the file fails` checks the same restored selection after two red controls.
 go:internal/model:TestHoldParticipationEndTimeIsUTC # #2641 the sentence names no clock time any more; TestHoldReasonNamesNoClockTime pins that, TestHoldParticipationStatesAndReadOnlyBrowser the fields.
+go:internal/service:TestFooterStaysCurrentAfterAgentLeaseEnds # #2621 replaces the unleased footer expectation with TestFooterDoesNotRebookAnExpiredAgentLease.

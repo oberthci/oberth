@@ -99,5 +99,12 @@ func bearerToken(r *http.Request, hasCert bool) (string, error) {
 
 func (s *Server) stillAuthorized(r *http.Request, c apicontract.Caller) bool {
 	current, err := s.authenticate(r)
-	return err == nil && current.CredentialID == c.CredentialID && current.AgentLease.ID == c.AgentLease.ID && sameAuthority(c, current)
+	if err != nil || current.CredentialID != c.CredentialID || !sameAuthority(c, current) {
+		return false
+	}
+	if c.AgentLease.Source == "cli" {
+		s.keepCommandLease(r, c)
+		return true
+	}
+	return current.AgentLease.ID == c.AgentLease.ID
 }
