@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
@@ -43,6 +45,11 @@ func TestRepoListKeepsReleaseMarksAndReasons(t *testing.T) {
 			for _, repo := range page.Repositories {
 				checkReleaseRepoRunFacts(t, repo, want, recent)
 			}
+			wire, err := json.Marshal(page)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("repo list JSON %s", wire)
 		})
 	}
 }
@@ -76,19 +83,34 @@ func seedReleaseRepoList(t *testing.T, db *sql.DB) map[string]apicontract.Reposi
 	quiet := stateport.RunMark{ID: "quiet", Status: stepmodel.RunPassed, Ref: "refs/heads/main", CreatedAt: old}
 	branch := stateport.RunMark{ID: "branch", Status: stepmodel.RunFailed, Ref: "refs/heads/fix", CreatedAt: yesterday}
 	tag := stateport.RunMark{ID: "tag", Status: stepmodel.RunPassed, Ref: "refs/tags/example", CreatedAt: yesterday.Add(time.Hour), DisplayReason: admissioncontract.CredentialUnverifiedReason}
+	tag.Origin.Trigger = model.TriggerTag
+	scheduled := stateport.RunMark{ID: "scheduled", Status: stepmodel.RunPassed, Ref: "refs/heads/nightly", CreatedAt: yesterday.Add(2 * time.Hour), DisplayReason: admissioncontract.CredentialWithheldReason}
+	scheduled.Origin.Trigger, scheduled.Origin.ScheduleEntry = model.TriggerSchedule, "nightly"
+	resumed := stateport.RunMark{ID: "resumed", Status: stepmodel.RunPassed, Ref: branch.Ref, CreatedAt: yesterday.Add(3 * time.Hour)}
+	resumed.Origin.ResumedFrom, resumed.Origin.Assisted = branch.ID, true
 	for _, row := range []struct {
-		repo int
-		name string
-		mark stateport.RunMark
-	}{{1, "widget", main}, {2, "quiet", quiet}, {1, "widget", branch}, {1, "widget", tag}} {
+		repo    int
+		name    string
+		mark    stateport.RunMark
+		storage string
+		release bool
+	}{
+		{1, "widget", main, "?", false},
+		{2, "quiet", quiet, "CAST(? AS BLOB)", false},
+		{1, "widget", branch, "?", false},
+		{1, "widget", tag, "jsonb(?)", true},
+		{1, "widget", scheduled, "CAST(? AS BLOB)", false},
+		{1, "widget", resumed, "?", false},
+	} {
 		m := row.mark
 		summary := serverReadEncode(stepmodel.RunSummary{ID: m.ID, Repo: "origin/team/" + row.name, Status: m.Status, Ref: m.Ref, CreatedAt: m.CreatedAt})
 		admission := serverReadEncode(map[string]any{"plan": admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{CredentialReason: m.DisplayReason}}}})
 		exec(`INSERT INTO runs(id,repo_id,ref,status,release,origin,summary,admission,step_count,steps_planned_exact,steps_pending)
-VALUES(?,?,?,?,0,'{}',?,?,0,1,0)`, m.ID, row.repo, m.Ref, m.Status, summary, []byte(admission))
+VALUES(?,?,?,?,?,?,?,`+row.storage+`,0,1,0)`, m.ID, row.repo, m.Ref, m.Status, row.release, serverReadEncode(m.Origin), summary, admission)
 	}
+	resumed.DisplayReason = "resumed; not evidence"
 	return map[string]apicontract.Repository{
-		"origin/team/widget": {RecentRuns: []stateport.RunMark{main, branch, tag}},
+		"origin/team/widget": {RecentRuns: []stateport.RunMark{main, branch, tag, scheduled, resumed}},
 		"origin/team/quiet":  {RecentRuns: []stateport.RunMark{quiet}, DisplayReason: "default branch idle 7d"},
 		"origin/team/empty":  {RecentRuns: []stateport.RunMark{}, DisplayReason: "no default branch run"},
 	}
