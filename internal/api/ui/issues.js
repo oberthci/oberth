@@ -86,7 +86,7 @@ function issuePainter(region, signal) {
  const resume = () => { if (pending && !signal.aborted) paint(pending); };
  document.addEventListener("selectionchange", resume, {signal});
  // The next control takes the focus after this event.
- document.addEventListener("focusout", () => setTimeout(resume), {signal});
+ document.addEventListener("focusout", () => requestAnimationFrame(resume), {signal});
  return {paint, clear: () => { shown = pending = null; region.replaceChildren(empty(copy.filteredIssues)); }};
 }
 function issueScreen(view, id) {
