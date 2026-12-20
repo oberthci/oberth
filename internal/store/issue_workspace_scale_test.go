@@ -152,17 +152,12 @@ func TestIssueDeliveryRecoversAtSixTimesReviewScale(t *testing.T) {
 	t.Parallel()
 	s := reviewScaleStore(t, 6)
 	assertReviewScaleHistory(t, s)
-	readDelivery := func(s *Store) {
-		t.Helper()
-		_, err := s.IssueDelivery(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, []int64{41})
-		requireOK(t, err)
-	}
-	readDelivery(s)
+	readDelivery(t, s)
 	reviewWrite(t, s, "after_promotion/cold")
-	readDelivery(s)
+	readDelivery(t, s)
 	// An applied promotion costs its own rows, not the history.
 	reviewWrite(t, s, "after_promotion/cold")
-	readDelivery(s)
+	readDelivery(t, s)
 	s.issueEvidence.mu.Lock()
 	cached := len(s.issueEvidence.state.promotions)
 	s.issueEvidence.mu.Unlock()
@@ -172,7 +167,30 @@ func TestIssueDeliveryRecoversAtSixTimesReviewScale(t *testing.T) {
 	fresh, err := Open(t.Context(), s.path, s.options)
 	requireOK(t, err)
 	t.Cleanup(func() { _ = fresh.Close() })
-	readDelivery(fresh)
+	readDelivery(t, fresh)
+}
+
+func readDelivery(t *testing.T, s *Store) {
+	t.Helper()
+	read := func() string {
+		got, err := s.IssueDelivery(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, []int64{41})
+		requireOK(t, err)
+		return got[41]
+	}
+	got := read()
+	if got == "unknown" {
+		// The refresh this read started publishes without it; the next read uses it.
+		s.issueEvidence.mu.Lock()
+		run := s.issueEvidence.run
+		s.issueEvidence.mu.Unlock()
+		if run != nil {
+			<-run.done
+		}
+		got = read()
+	}
+	if got != "released" {
+		t.Fatalf("delivery %q after the refresh, want released", got)
+	}
 }
 
 func assertReviewScaleHistory(t *testing.T, s *Store) {
