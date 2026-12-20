@@ -294,7 +294,7 @@ func TestUnknownCommandOffersNearMatch(t *testing.T) {
 
 func TestNilPageListSaysEmpty(t *testing.T) {
 	app, out, diag := fixture(t, fake.Bindings())
-	if app.run(t.Context(), []string{"issue", "list"}) != 0 || out.String() != "0 open (0 working, 0 review, 0 blocked, 0 idle, 0 merged, 0 backlog), 0 closed; 0 high; 0 medium; 0 low\nno issues\n" {
+	if app.run(t.Context(), []string{"issue", "list"}) != 0 || out.String() != "0 open (0 in-progress, 0 idle, 0 not started), 0 backlog, 0 closed, 0 high, 0 medium, 0 low\nno issues\n" {
 		t.Fatalf("empty list disappeared: %s %s", out.String(), diag.String())
 	}
 }
