@@ -48,7 +48,7 @@ async function hidden(client){
  await client.evaluate(`Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});document.dispatchEvent(new Event('visibilitychange'))`);
  await pause(1100);
  const visible=await client.evaluate(`(()=>{const result={reads:uiHidden.reads,waits:uiHidden.waits};screen.controller.abort();window.fetch=uiHidden.original;delete document.hidden;return result;})()`);
- check(visible.reads===0&&visible.waits===1,'visible tab did not resume its wait without an unneeded read');
+ check(visible.reads===1&&visible.waits===1,'visible tab did not resume with one read and wait');
  return {quiet,visible};
 }
 async function idleAndRecovery(client){

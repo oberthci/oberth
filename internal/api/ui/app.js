@@ -282,7 +282,7 @@ async function live(view) {
 document.addEventListener("visibilitychange", async () => {
  if (!screen) return;
  if (document.hidden) screen.waiting?.abort();
- else { const view = screen; await (view.dirty ? refresh(view) : refreshTimes()); if (view.filter) live(view); }
+ else { const view = screen; await (view.filter || view.dirty ? refresh(view) : refreshTimes()); if (view.filter) live(view); }
 });
 async function route(inPlace = false) {
  releasePointer();

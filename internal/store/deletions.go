@@ -3,9 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
-	"strconv"
 
-	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -64,12 +62,7 @@ value=CASE WHEN value='Terminate' THEN value ELSE 'Stop' END,actor=excluded.acto
 	if err := resolveRemainders(ctx, tx, id); err != nil {
 		return o, err
 	}
-	kind := string(model.EventRunFinished)
-	return o, s.writeEvents(ctx, tx, []stateport.EventWrite{{
-		Dedupe: kind + ":" + r.ID + ":" + strconv.FormatInt(r.Revision, 10),
-		Event: model.AgentEvent{Kind: kind, At: *r.FinishedAt, Repo: r.Repo, RunID: r.ID,
-			Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Summary: r.DisplayReason},
-	}})
+	return o, s.writeMissingRunFinished(ctx, tx, r, nil)
 }
 
 func cancellableRuns(ctx context.Context, tx *sql.Tx, repoID int64, ref string) ([]string, error) {
