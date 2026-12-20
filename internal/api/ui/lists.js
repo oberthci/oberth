@@ -12,7 +12,8 @@ function shortNames(repos) {
 }
 // The assistance text has its own span. The cell title and row name keep the full message.
 function runMessageCell(run) {
- const prefix = runMessagePrefix(run), assist = runMessageAssist(run), reason = runMessageCause(run);
+ const prefix = runMessagePrefix(run), detail = runMessageAssist(run), reason = runMessageCause(run);
+ const assist = detail.startsWith("held, claimed by ") && detail.endsWith(", released without a patch") ? "released, no patch" : detail;
  if (run.held) return h("span", {class: "message held-message", title: runMessage(run)},
   h("span", {class: "held-label"}, "held for a fix"),
   h("span", {class: "message-reason"}, reason === "held for a fix" ? "" : reason.slice("held for a fix".length)),
