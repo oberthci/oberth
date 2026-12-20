@@ -29,6 +29,7 @@ func checkMovingIssueRelease(t *testing.T, f RunFixture, receiptFirst bool) {
 	mustRun(t, close(stateport.Action{Actor: closingActor}))
 	after := movingReleaseSnapshot(t, issues, q)
 	assertMovingClosedIssues(t, before, after)
+	assertMovingClosedBy(t, issues, closingActor)
 	assertMovingReleaseEvents(t, p, closingActor)
 	auditCount := len(f.Audit(t))
 	if err := close(stateport.Action{Actor: closingActor}); err == nil {
@@ -111,6 +112,20 @@ func assertMovingClosedIssues(t *testing.T, before, after []model.Issue) {
 	}
 	if after[0].LastWorker == nil || after[0].LastWorker.EndedAt == nil {
 		t.Fatal("live claim did not end", after[0])
+	}
+}
+
+func assertMovingClosedBy(t *testing.T, p AdministrationPort, actor string) {
+	t.Helper()
+	page, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{View: model.IssueViewClosed, Limit: 50})
+	mustRun(t, err)
+	if len(page.Issues) != 2 {
+		t.Fatal("closed list", page.Issues)
+	}
+	for _, v := range page.Issues {
+		if v.ClosedBy != actor {
+			t.Fatal("list lost who closed the released issue", v.ID, v.ClosedBy, actor)
+		}
 	}
 }
 
