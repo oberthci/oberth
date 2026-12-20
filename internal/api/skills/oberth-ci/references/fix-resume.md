@@ -9,28 +9,32 @@ Argo retryStrategy handles flakes without assistance.
 An eligible step can hold if its final configured attempt fails.
 
 open_by: unopened end; seconds_after_open: open TTL. Read first_command.
-MCP Tasks: after_task.
-Holds carry current availability: actionable/detail/remedy; blocked holds may show.
-Page hold_ends by hold_end_cursor; hold_ends_unavailable means unknown.
+Holds carry current availability (actionable/detail/remedy), even if blocked.
+Page hold_ends by hold_end_cursor. hold_ends_unavailable=unknown.
 Failed lookup is not empty. Use names exactly as listed. Held waits defer brief resume blocks.
 Exec skips sibling waits.
 CLI `next:`: push, wait, log, exec/patch, hold list, resume, wait.
-Held logs end unless `--follow`. Operators handle Pods/exec refusals.
+Held logs end. `oberth log <run> <step> --follow` waits.
+Operators fix pods/exec refusals.
 Consent does not bind a previously displayed Pod UID. Pod-only consent:
 do not dispatch against a replacement; obtain a current-step decision first.
-Exec may fix eligible held branch runs with current authority.
+Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run:
-Review step/argv/timeout; mv a sibling temp file over read-only source.
-Keep mount permissions. Generators: cat f > f.tmp && mv f.tmp f.
+Read step/argv/timeout. Move a sibling temporary file over read-only source.
+Keep mount modes.
+
+    cat f > f.tmp && mv f.tmp f
+
 Git status, diff, log and show are allowed. Holds deny/undo Git writes.
 Commit outside the hold.
 `oberth run hold exec 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
 Stdin: 65536 bytes/60s (MCP string). Step identity/mounts can expose secrets.
-Inspection exit_code 0 never resumes or proves a fix. Lost reply/exit: outcome unknown.
+An inspection exit_code of 0 never resumes the original command or proves a fix.
+Lost reply/exit = unknown.
 Never replay an exec if uncertain. Resolve uncertain resume by exact generation/operation receipt.
 Bounded helper waits; native results decide.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
-Add your agent to all calls, including from_step's step-only resume offer.
+Add agent to all calls, even from_step's step-only offer.
 After reruns, refresh hold list; match pod_uid/hold_generation. Rehold: inspect/fix/resume.
 Never commit or push between live fixes. Add `"from_step":"gen"` for an
 armed upstream plan path. Rerun it and dependants in fresh Pods with the combined patch;
