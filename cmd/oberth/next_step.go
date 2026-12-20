@@ -32,9 +32,6 @@ func eventNextText(next *stepmodel.NextStep) string {
 	if next == nil {
 		return ""
 	}
-	if next.Name == "run_patch" && next.Message == "Commit the patch and push without assist." {
-		return "commit the patch and push without assist"
-	}
 	// Follow output historically names the event's tool and JSON arguments.
 	return next.CallText()
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -35,12 +36,32 @@ func TestComposedRunNextAdviceAcrossReaders(t *testing.T) {
 				{Identity: run.Origin.Actor, AuthMethod: "cert", Scope: []string{run.Repo}},
 				{Identity: "worker", AuthMethod: "cert", Scope: []string{run.Repo}},
 				{Identity: "administrator", AuthMethod: "cert", Admin: true},
+				{Identity: "push-only", AuthMethod: "cert", Scope: []string{run.Repo, reponame.PushOnlyScope}},
 			} {
 				t.Run(caller.Identity, func(t *testing.T) {
 					checkComposedRunNext(t, svc.Bindings(), apicontract.Caller{Actor: caller, CredentialID: caller.Identity}, run)
 				})
 			}
+			t.Run("outside scope", func(t *testing.T) {
+				checkRunNextHidden(t, svc.Bindings(), run)
+			})
 		})
+	}
+}
+
+// A caller who may not see the run learns neither its state nor a next command.
+func checkRunNextHidden(t *testing.T, bindings apicontract.Bindings, run stateport.Run) {
+	t.Helper()
+	caller := apicontract.Caller{Actor: actor.Actor{Identity: "stranger", AuthMethod: "cert", Scope: []string{"origin/team/other"}}, CredentialID: "stranger"}
+	app, out, diag := fixtureCaller(t, bindings, caller)
+	for _, args := range [][]string{{"run", "get", run.ID}, {"commit", "status", *run.CommitSHA, "--repo", run.Repo}, {"commit", "status", *run.CommitSHA}} {
+		out.Reset()
+		diag.Reset()
+		code := app.run(t.Context(), args)
+		text := out.String() + diag.String()
+		if code == 0 || strings.Contains(text, "next: ") || strings.Contains(text, run.Ref) || strings.Contains(text, " "+string(run.Status)) {
+			t.Errorf("%v answered a stranger with code %d: %s", args, code, text)
+		}
 	}
 }
 
@@ -148,7 +169,7 @@ func checkComposedRunNext(t *testing.T, bindings apicontract.Bindings, caller ap
 	if !reflect.DeepEqual(byID.Next, byCommit.Next) {
 		t.Fatalf("run get next=%s, commit status next=%s", nextStepText(byID.Next), nextStepText(byCommit.Next))
 	}
-	want := composedNextCommand(run)
+	want := composedNextCommand(run, caller.Actor)
 	for _, read := range []struct {
 		tool string
 		args []string
@@ -163,11 +184,14 @@ func checkComposedRunNext(t *testing.T, bindings apicontract.Bindings, caller ap
 	checkComposedDashboardNext(t, app.config.Transport, run.ID, want)
 }
 
-func composedNextCommand(run stateport.Run) string {
+func composedNextCommand(run stateport.Run, caller actor.Actor) string {
 	switch run.Status {
 	case stepmodel.RunQueued, stepmodel.RunRunning:
 		return "oberth run wait " + run.ID
 	case stepmodel.RunPassed:
+		if caller.PushOnly() {
+			return "Ask an operator to promote."
+		}
 		return "oberth promote " + *run.CommitSHA
 	case stepmodel.RunFailed:
 		return "git push oberth HEAD -o oberth.run=1"
