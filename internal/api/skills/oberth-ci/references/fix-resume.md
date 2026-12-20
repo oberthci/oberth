@@ -14,25 +14,24 @@ Holds carry current availability: actionable/detail/remedy; blocked holds may sh
 Page hold_ends by hold_end_cursor; hold_ends_unavailable means unknown.
 Failed lookup is not empty. Use names exactly as listed. Held waits defer brief resume blocks.
 Exec skips sibling waits.
-CLI logs end; `oberth log <run> <step> --follow` waits.
-Operators handle pods/exec refusals.
+CLI `next:`: push, wait, log, exec/patch, hold list, resume, wait.
+Held logs end unless `--follow`. Operators handle Pods/exec refusals.
 Consent does not bind a previously displayed Pod UID. Pod-only consent:
 do not dispatch against a replacement; obtain a current-step decision first.
-Exec may fix eligible held branch runs under current authority and secret-route guards.
+Exec may fix eligible held branch runs with current authority.
 Reuse the assisted push consent for exec and resume in this run:
-Read step/argv/timeout; mv a sibling temporary file over read-only source.
-Never change mount permissions. Generators: cat f > f.tmp && mv f.tmp f.
-Git status, diff, log and show are allowed. Holds deny or undo Git writes.
+Review step/argv/timeout; mv a sibling temp file over read-only source.
+Keep mount permissions. Generators: cat f > f.tmp && mv f.tmp f.
+Git status, diff, log and show are allowed. Holds deny/undo Git writes.
 Commit outside the hold.
 `oberth run hold exec 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
-MCP stdin: 65536 bytes/60s.
-Step identity/mounts; not secret-free. Read inspection exit_code:
-zero never resumes original command or proves a fix. Lost replies/exits unknown.
+Stdin: 65536 bytes/60s (MCP string). Step identity/mounts can expose secrets.
+Inspection exit_code 0 never resumes or proves a fix. Lost reply/exit: outcome unknown.
 Never replay an exec if uncertain. Resolve uncertain resume by exact generation/operation receipt.
-Helper waits are bounded; native results decide.
+Bounded helper waits; native results decide.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
-Add your agent to each call, including step-only resume offers.
-After reruns read a fresh hold list; match pod_uid/hold_generation. On rehold, inspect/fix/resume.
+Add your agent to all calls, including from_step's step-only resume offer.
+After reruns, refresh hold list; match pod_uid/hold_generation. Rehold: inspect/fix/resume.
 Never commit or push between live fixes. Add `"from_step":"gen"` for an
 armed upstream plan path. Rerun it and dependants in fresh Pods with the combined patch;
 unrelated passes stay. Cleanup waits up to 5s. If paused, repeat from_step, pod_uid and

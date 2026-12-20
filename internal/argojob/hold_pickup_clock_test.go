@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -15,6 +16,15 @@ import (
 // A read right after a pickup tells the opened clock, not the notice window the
 // last probe saw (#2578).
 func TestPickupPublishesTheOpenedClock(t *testing.T) {
+	checkPickupClock(t, false)
+}
+
+func TestSourceFreePatchOpensAssistWindow(t *testing.T) {
+	checkPickupClock(t, true)
+}
+
+func checkPickupClock(t *testing.T, patch bool) {
+	t.Helper()
 	f := liveResume(t)
 	now := compositionClock()
 	remaining, reason := int64(300000), "notice window"
@@ -40,7 +50,12 @@ func TestPickupPublishesTheOpenedClock(t *testing.T) {
 	if before.ClockReason != "notice window" || !before.OpenBy.Equal(now.Add(5*time.Minute)) || before.OpenedMS != 1800000 {
 		t.Fatal("probe lost the unopened clock", before)
 	}
-	compositionOK(t, e.PickupHold(t.Context(), f.request.Binding, before))
+	if patch {
+		_, err = e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{})
+		compositionOK(t, err)
+	} else {
+		compositionOK(t, e.PickupHold(t.Context(), f.request.Binding, before))
+	}
 	after := onlyLiveHold(t, e, r)
 	if after.ClockReason != "assist window" || !after.OpenBy.Equal(now.Add(1790*time.Second)) || after.RemainingMS != 1790000 || after.OpenedMS != after.RemainingMS {
 		t.Fatal("read after pickup kept the notice window", after)

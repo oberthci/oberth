@@ -76,7 +76,13 @@ func (p *siblingStatusPods) Exec(_ context.Context, q argojob.ExecRequest) error
 
 func newSiblingStatusFixture(t *testing.T) (*heldStatusFixture, *siblingStatusPods, *wf.Workflow) {
 	t.Helper()
-	return siblingStatusFixture(t, holdWorkflowFixture{document: sourceFreeSiblingWorkflow, defaultHold: true})
+	f, pods, w := siblingStatusFixture(t, holdWorkflowFixture{document: sourceFreeSiblingWorkflow, defaultHold: true})
+	for _, template := range w.Spec.Templates {
+		if len(template.Inputs.Artifacts) != 0 {
+			t.Fatal("source-free fixture gained an artifact", template.Name)
+		}
+	}
+	return f, pods, w
 }
 
 func siblingStatusFixture(t *testing.T, input holdWorkflowFixture) (*heldStatusFixture, *siblingStatusPods, *wf.Workflow) {
@@ -84,11 +90,6 @@ func siblingStatusFixture(t *testing.T, input holdWorkflowFixture) (*heldStatusF
 	delivery := newDeliveryFixture(t)
 	config, w := prepareHoldWorkflow(t, delivery, io.Discard, input)
 	configurePatchChannels(t, &config, w, delivery.o.c.clock.Now)
-	for _, template := range w.Spec.Templates {
-		if len(template.Inputs.Artifacts) != 0 {
-			t.Fatal("source-free fixture gained an artifact", template.Name)
-		}
-	}
 	root := wf.NodeStatus{ID: w.Name, Name: w.Name, TemplateName: "group", Type: wf.NodeTypeDAG, Phase: wf.NodeRunning}
 	held := w.Status.Nodes["node"]
 	held.Name, held.DisplayName, held.BoundaryID = w.Name+".build", "build", root.ID
@@ -120,6 +121,7 @@ func TestCLIDefaultSourceFreeHoldBesideRunningSibling(t *testing.T) {
 func checkCLISiblingResumeWindow(t *testing.T, state string) {
 	t.Helper()
 	f, pods, w := newSiblingStatusFixture(t)
+	f.patchUsesObservation = true
 	switch state {
 	case "pending":
 		other := w.Status.Nodes["other"]
@@ -140,19 +142,25 @@ func checkCLISiblingResumeWindow(t *testing.T, state string) {
 		return out.String() + diagnostic.String()
 	}
 	h := checkSiblingCLIViews(t, runCLI, pusher, f.run.ID)
-	resume := []string{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1"}
 	otherPusher := pusher
 	otherPusher.Actor.Identity = "other"
-	execWords := []string{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`}
+	execWords := []string{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["pwd"]`}
 	runCLI(otherPusher, 1, execWords...)
 	if pods.execs != 0 {
 		t.Fatal("another pusher inspected a default hold")
 	}
-	runCLI(pusher, 0, execWords...)
+	out := runCLI(pusher, 0, execWords...)
 	if pods.execs != 1 || pods.reruns != 0 {
 		t.Fatal("pusher could not inspect while the sibling ran", pods.execs, pods.reruns)
 	}
-	runCLI(pusher, 0, resume...)
+	for _, next := range []string{"run patch", "run hold list", "run resume"} {
+		line := cliHoldNext(t, out, next)
+		words, ok := shellWords(line)
+		if !ok {
+			t.Fatal("invalid next command", line)
+		}
+		out = runCLI(pusher, 0, words[1:]...)
+	}
 	checkSiblingResume(t, f, pods)
 	completeSiblingStatus(t, f, pods, w)
 	pods.other.DeletionTimestamp = nil

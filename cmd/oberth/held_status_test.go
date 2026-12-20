@@ -61,15 +61,16 @@ func (r *countedHoldRuns) count() int {
 }
 
 type heldStatusFixture struct {
-	now      func() time.Time
-	owner    *serverOwners
-	svc      *service.Service
-	run      stateport.Run
-	config   argojob.Config
-	observed *argojob.Executor
-	viewMu   sync.Mutex // Guards observed while a server call reads it.
-	runs     *countedHoldRuns
-	errors   bytes.Buffer
+	now                  func() time.Time
+	owner                *serverOwners
+	svc                  *service.Service
+	run                  stateport.Run
+	config               argojob.Config
+	observed             *argojob.Executor
+	patchUsesObservation bool
+	viewMu               sync.Mutex // Guards observed while a server call reads it.
+	runs                 *countedHoldRuns
+	errors               bytes.Buffer
 	// pushRefusal is the key policy's answer when this key may not push.
 	pushRefusal error
 }
