@@ -296,27 +296,39 @@ class BrowserPartition(unittest.TestCase):
                     audit.assert_called_once()
 
 class MeasuredCommandWeights(unittest.TestCase):
-    def test_command_leaves_are_balanced_and_name_existing_tests(self):
-        measured = check_go.measured_seconds('cmd/oberth')
+    def test_command_leaves_are_balanced(self):
         sources = ''.join(path.read_text() for path in sorted((check_go.ROOT / 'cmd/oberth').glob('*_test.go')))
         names = re.findall(r'^func ((?:Test(?!Main\b)|Fuzz|Example)\w*)\(', sources, re.M)
-        self.assertEqual(set(), set(measured) - set(names), 'remove the weight of a renamed test')
+        measured = check_go.measured_seconds('cmd/oberth', names)
+        self.assertGreater(len(measured), 100, 'the weights no longer name the command tests')
         count = json.loads((check_go.ROOT / 'hack/ci-shards.json').read_text())['cli']['test_shards']
         loads = [sum(measured.get(name, 1) for name in shard) for shard in check_go.shard_plan(names, count, measured)]
         self.assertLess(max(loads) - min(loads), 60, loads)
 
-    def test_linux_weights_follow_platform_inventory_outside_own_ci(self):
+    def test_weight_of_a_missing_test_stops_no_shard(self):
+        package = check_go.CLI.removesuffix('cmd/oberth') + 'internal/service'
+        names = ['TestKept', 'TestNew', 'TestOther', 'TestLast']
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'hack').mkdir()
-            data = {'example': {'TestBoth': 3, 'TestLinux': 9}}
-            (root / 'hack/ci-test-weights.json').write_text(json.dumps(data))
-            with patch.object(check_go, 'ROOT', root):
-                with patch.object(check_go.sys, 'platform', 'darwin'):
-                    self.assertEqual({'TestBoth': 3}, check_go.measured_seconds('example', ['TestBoth']))
-                with patch.object(check_go.sys, 'platform', 'linux'):
-                    with self.assertRaisesRegex(ValueError, 'known names'):
-                        check_go.shard_plan(['TestBoth'], 1, check_go.measured_seconds('example', ['TestBoth']))
+            (root / 'hack/ci-shards.json').write_text((check_go.ROOT / 'hack/ci-shards.json').read_text())
+            (root / 'hack/ci-test-weights.json').write_text(json.dumps({'internal/service': {'TestKept': 3, 'TestRenamed': 9}}))
+            ran = Counter()
+            def probe(runner, name, args, env, cwd=None, capture=False):
+                if name == 'go-list':
+                    return 0, [], '\n'.join(CIShards().packages())
+                if name == 'ci-list':
+                    return 0, [], '\n'.join(json.dumps({'Package': package, 'Output': n}) for n in names)
+                pattern = next(arg.removeprefix('-run=') for arg in args if arg.startswith('-run='))
+                chosen = [n for n in names if re.fullmatch(pattern, n)]
+                ran.update(chosen)
+                return 0, [{'Test': n, 'Action': action} for n in chosen for action in ('run', 'pass')], ''
+            base = dict(os.environ, GOTMPDIR=directory, TMPDIR=directory, CHECK_PARALLEL='8')
+            with patch.object(check_go, 'ROOT', root), patch.object(check_go.Runner, 'run', probe):
+                self.assertEqual({'TestKept': 3}, check_go.measured_seconds('internal/service', names))
+                for index in range(3):
+                    self.assertEqual(0, check_go.run_ci_shard(check_go.Runner(root), base, f'service-{index}'))
+            self.assertEqual(Counter(names), ran)
 
 
 class MeasuredServiceWeights(unittest.TestCase):

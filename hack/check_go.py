@@ -60,12 +60,11 @@ def shard_plan(names, count, weights=None):
     return shards
 
 
-def measured_seconds(package, names=None):
+def measured_seconds(package, names):
+    # A weight only steers placement: one left behind by a renamed, removed or
+    # platform-specific test must not stop the tests that do exist.
     weights = json.loads((ROOT / "hack/ci-test-weights.json").read_text()).get(package, {})
-    if names is not None and sys.platform != "linux":
-        # Own CI measures Linux tests that other platforms may exclude from the binary.
-        return {name: weights[name] for name in set(names) & weights.keys()}
-    return weights
+    return {name: weights[name] for name in names if name in weights}
 
 
 def run_pattern(names):
