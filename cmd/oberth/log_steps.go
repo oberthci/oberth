@@ -18,7 +18,7 @@ func (s *flowSession) logRunInfo(id string) (stepmodel.RunSummary, error) {
 		return *s.logFinalRun, nil
 	}
 	var result stepmodel.RunSummary
-	request := apicontract.RunGetArgs{ID: id}
+	request := apicontract.RunGetArgs{ID: id, View: "full"}
 	for {
 		var page stepmodel.RunSummary
 		if err := s.invokeLog("run_get", request, &page); err != nil {

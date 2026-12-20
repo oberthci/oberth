@@ -25,7 +25,7 @@ type runQuery struct {
 	Active                        bool
 	Repo, ID, SHA, Ref, Action    string
 	Offset, Limit                 int
-	Helpers                       bool
+	Full                          bool
 	View                          bool
 	Before, After, RefGlob, Query string
 	Status                        stepmodel.RunStatus
@@ -64,10 +64,10 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
-	runStepDetails(steps, q.Helpers)
+	runStepDetails(steps)
 	// The complete projection determines live hold status and run facts once.
 	r.Steps = steps
-	record, err := s.record(ctx, a, r, runRecordOptions{detail: true, full: q.Helpers})
+	record, err := s.record(ctx, a, r, runRecordOptions{detail: true, full: q.Full})
 	if err != nil {
 		return record, err
 	}
@@ -79,12 +79,8 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 		record.Advisory = failedRunAdvice(r, record.HoldCounts, record.Next)
 	}
 	r.Steps = record.Steps
-	value, err := s.readTiming(ctx, &r)
-	if err != nil {
+	if err := s.projectRunGetTiming(ctx, r, &record.RunSummary, q.Full); err != nil {
 		return record, err
-	}
-	if s.c.Timing != nil {
-		projectTiming(value, r.Origin.NativeUID(), &record.RunSummary)
 	}
 	usage, err := s.c.Logs.Usage(ctx, r)
 	if err != nil {
@@ -95,6 +91,9 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	}
 	record.UnarmedSteps = unarmedSteps(r)
 	record.LogUsage = &usage
+	if !q.Full {
+		summarizeStepReferences(record.Steps)
+	}
 	return record, nil
 }
 
@@ -116,16 +115,13 @@ func (s *Service) runRecordIssues(ctx context.Context, a actor.Actor, r statepor
 	return nil
 }
 
-func runStepDetails(steps []stepmodel.RunStep, helpers bool) {
+func runStepDetails(steps []stepmodel.RunStep) {
 	for i := range steps {
 		if steps[i].DisplayReason == string(steps[i].Status) || steps[i].DisplayReason == "step "+string(steps[i].Status) {
 			steps[i].DisplayReason = ""
 		}
 		if steps[i].Status == stepmodel.StepUnknown && steps[i].DisplayReason == "" {
 			steps[i].DisplayReason = reasonUnknown
-		}
-		if !helpers {
-			steps[i].Logs = slices.DeleteFunc(steps[i].Logs, nativeHelper)
 		}
 	}
 }
@@ -383,9 +379,6 @@ func pageLimit(n, def int) int {
 		return def
 	}
 	return n
-}
-func nativeHelper(l stepmodel.LogSelector) bool {
-	return l.Container == "wait" || l.Container == "init" || l.Container == "oberth-executor-token" || strings.HasPrefix(l.Container, "init-artifact-")
 }
 
 // selectedRepositories resolves every member through the single-repository boundary,

@@ -32,9 +32,11 @@ func TestRunNextPreservedAcrossHTTPAndMCP(t *testing.T) {
 			t.Fatal(reply.Code, reply.Body.String())
 		}
 	}
-	reply := request(f, "GET", "/api/runs/12345678?view=dashboard", nil)
-	if reply.Code != 200 || !strings.Contains(reply.Body.String(), `"next_display":"oberth log 12345678"`) {
-		t.Fatal(reply.Code, reply.Body.String())
+	for _, view := range []string{"dashboard", "full"} {
+		reply := request(f, "GET", "/api/runs/12345678?view="+view, nil)
+		if reply.Code != 200 || !strings.Contains(reply.Body.String(), `"next_display":"oberth log 12345678"`) {
+			t.Fatal(view, reply.Code, reply.Body.String())
+		}
 	}
 }
 
