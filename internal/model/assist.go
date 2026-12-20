@@ -17,6 +17,7 @@ type AssistCycle struct {
 	Outcome, Cause                                string
 	Exit                                          *int
 	BeforeDigest, AfterDigest                     string
+	FixSHA                                        string `json:",omitempty"`
 	Patch                                         AssistPatch
 }
 

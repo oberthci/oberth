@@ -38,6 +38,10 @@ func currentSchema() schemaDefinition {
 		}},
 		30: {baseline: baseline30, apply: migrateAgentLeases},
 		31: {baseline: baseline31, apply: migrateScopedAgentLeases},
+		32: {baseline: baseline32, apply: func(ctx context.Context, tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, assistFixSchema)
+			return databaseError(err)
+		}},
 	}}
 }
 

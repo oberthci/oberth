@@ -31,6 +31,7 @@ type holdRequest struct {
 	OperationID    string               `json:"operation_id"`
 	Submission     *assistpatch.Capture `json:"submission,omitempty"`
 	ManifestDigest string               `json:"manifest_digest,omitempty"`
+	FixSHA         string               `json:"fix_sha,omitempty"`
 }
 type holdFrame struct {
 	StdinLimit        int                `json:"stdin_limit,omitempty"`

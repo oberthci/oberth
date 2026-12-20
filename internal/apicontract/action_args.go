@@ -129,7 +129,7 @@ type RunResumeArgs struct {
 	Patch          string `json:"patch,omitempty" desc:"Diff; omit to rerun. Max 1 MiB JSON-RPC request, with escaping." sensitive:"true" position:"0"`
 	Note           string `json:"note,omitempty" desc:"Max 200 characters; step log for all repository readers." sensitive:"false" position:"0"`
 	ID             string `json:"id,omitempty" required:"true" desc:"Select the run to resume." sensitive:"false" position:"1"`
-	Commit         string `json:"commit,omitempty" desc:"Terminal retry: full pushed fix commit at branch head." sensitive:"false" position:"2"`
+	Commit         string `json:"commit,omitempty" desc:"Full fix commit at branch head. Commit, push without a run, then resume with the commit." sensitive:"false" position:"2"`
 	Step           string `json:"step,omitempty" desc:"Live held step to rerun." sensitive:"false" position:"0"`
 	PodUID         string `json:"pod_uid,omitempty" desc:"Live pod UID from run_hold_list." sensitive:"false" position:"0"`
 	HoldGeneration int64  `json:"hold_generation,omitempty" desc:"Use the generation from run_hold_list." min:"0" sensitive:"false" position:"0"`

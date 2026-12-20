@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const assistCycleColumns = `run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome,exit_code,cause,before_digest,after_digest,patch_digest,patch_size,patch_files,patch_state`
+const assistCycleColumns = `run_id,seq,step,actor,native_uid,node_id,pod_uid,hold_generation,started_at,finished_at,outcome,exit_code,cause,before_digest,after_digest,patch_digest,patch_size,patch_files,patch_state,fix_sha`
 
 func readAssistHistory(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
 	if !r.Origin.AssistRequested && !r.Origin.Assisted {
@@ -91,8 +91,8 @@ func readAssistCycle(ctx context.Context, tx *sql.Tx, q stateport.HoldAction) (m
 func scanAssistCycle(row interface{ Scan(...any) error }) (model.AssistCycle, error) {
 	var c model.AssistCycle
 	var started, files string
-	var finished sql.NullString
-	err := row.Scan(&c.RunID, &c.Sequence, &c.Step, &c.Actor, &c.NativeUID, &c.NodeID, &c.PodUID, &c.Generation, &started, &finished, &c.Outcome, &c.Exit, &c.Cause, &c.BeforeDigest, &c.AfterDigest, &c.Patch.Digest, &c.Patch.Size, &files, &c.Patch.State)
+	var finished, fix sql.NullString
+	err := row.Scan(&c.RunID, &c.Sequence, &c.Step, &c.Actor, &c.NativeUID, &c.NodeID, &c.PodUID, &c.Generation, &started, &finished, &c.Outcome, &c.Exit, &c.Cause, &c.BeforeDigest, &c.AfterDigest, &c.Patch.Digest, &c.Patch.Size, &files, &c.Patch.State, &fix)
 	if err != nil {
 		return c, err
 	}
@@ -100,6 +100,7 @@ func scanAssistCycle(row interface{ Scan(...any) error }) (model.AssistCycle, er
 		return c, undecodable(cycleRecord, err)
 	}
 	c.Patch.Version = c.Sequence
+	c.FixSHA = fix.String
 	if c.StartedAt, err = time.Parse(time.RFC3339Nano, started); err != nil {
 		return c, undecodable(cycleRecord, err)
 	}

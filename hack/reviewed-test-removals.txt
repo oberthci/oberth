@@ -397,3 +397,4 @@ go:internal/argojob:TestDefaultHoldPausesForSiblingRerunBeforeReadinessUpdate # 
 go:cmd/oberth:TestComposedPushRecordsAgentLastAction # #2621 renamed TestComposedPushClaimDoesNotBookAgent; a push keeps its issue claim and no longer adds an agent row.
 go:internal/apicontract:TestIssuePresenceGuidanceCountsClaimants # #2621 renamed TestIssuePresenceGuidanceCountsBookings; issue_list still separates agents, claims and recent activity.
 go:internal/service:TestFromStepQueuedAssistStaysPickedUp # #2625 renamed TestFromStepQueuedAssistShowsResume; the queued step shows the resume in the new words.
+go:internal/store:TestSchema29MigratesTo32 # Extended the same fixture and assertions through schema 33 in TestSchema29MigratesTo33.

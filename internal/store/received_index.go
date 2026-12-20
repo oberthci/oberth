@@ -54,10 +54,10 @@ func captureReceivedHeads(ctx context.Context, tx *sql.Tx, repoID int64, batch p
 	return json.Marshal(binding)
 }
 
-func (s *Store) lastReceivedHeads(ctx context.Context, q stateport.ReceivedRef) ([]string, error) {
+func lastReceivedHeads(ctx context.Context, db protocolReader, q stateport.ReceivedRef) ([]string, error) {
 	var body []byte
-	err := s.readers.QueryRowContext(ctx, `SELECT h.heads FROM receive_heads h
- JOIN repositories r ON r.id=h.repo_id WHERE r.canonical=? AND h.ref=? AND h.object_sha=?`, q.Repo, q.Ref, q.ObjectSHA).Scan(&body)
+	err := db.QueryRowContext(ctx, `SELECT h.heads FROM receive_heads h
+ JOIN repositories r ON r.id=h.repo_id WHERE r.canonical=? AND h.ref=? AND h.object_sha=? AND h.deleted=0`, q.Repo, q.Ref, q.ObjectSHA).Scan(&body)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, databaseError(err)
 	}

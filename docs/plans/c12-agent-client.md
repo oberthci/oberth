@@ -211,7 +211,7 @@ its existing status, reason and grey other kind.
 
 Only unresolved fresh-run consent after a resumed pass uses run_next. Its form returns an exact R2/F decision and never submits work; explicit later run_rerun owns admission. Already-given exact consent skips the form.
 Live held-step assistance is enabled for eligible branch runs by default under the assist and secret-route
-guards. Keep the same run and Pod; never commit or push between live fixes.
+guards. Keep the same run and Pod. For a committed fix, push without a run, then resume with the commit.
 Read the complete combined patch with run_patch at the last hold before final resume, preserving
 all digest-bound pages. Confirm the final patch_digest and apply/verify at base_commit C.
 The person reviews the complete patch before ONE fix commit; push with oberth.run=1 for RF.

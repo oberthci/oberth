@@ -126,6 +126,7 @@
       "internal/publicerr",
       "internal/pushretry",
       "internal/reponame",
+      "internal/sourcecontract",
       "internal/stateport",
       "internal/stepmodel",
       "internal/strictjson",
@@ -182,6 +183,7 @@
       "internal/runlog",
       "internal/runtimeconfig",
       "internal/sourcecontract",
+      "internal/sourcedelivery",
       "internal/stateport",
       "internal/stepmodel",
       "pkg/argoworkflow",
@@ -710,6 +712,7 @@
       "kind": "shared",
       "contents": "Pure revision, descriptor, binding and receipt values and canonical JSON encoding; C6 owns encoding and C4 consumes it",
       "consumers": [
+        "C2",
         "C3",
         "C4",
         "C5",
@@ -1183,6 +1186,7 @@
       "contents": "Exact recorded-run source authorization and bounded HTTPS transfer",
       "consumers": [
         "C1",
+        "C5",
         "C6",
         "C11",
         "C9"
@@ -1271,6 +1275,7 @@
       "internal/publicerr",
       "internal/pushretry",
       "internal/reponame",
+      "internal/sourcecontract",
       "internal/stateport",
       "internal/stepmodel",
       "internal/strictjson",
@@ -1593,6 +1598,7 @@
       "internal/runlog",
       "internal/runtimeconfig",
       "internal/sourcecontract",
+      "internal/sourcedelivery",
       "internal/stateport",
       "internal/stepmodel",
       "pkg/argoworkflow",
@@ -1666,6 +1672,7 @@
     "internal/stateport": [
       "internal/actor",
       "internal/admissioncontract",
+      "internal/gitoid",
       "internal/model",
       "internal/nativebinding",
       "internal/publicerr",

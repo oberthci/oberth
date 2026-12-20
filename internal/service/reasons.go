@@ -46,7 +46,7 @@ const (
 	reasonAssistedRun              = "assisted; not evidence"
 
 	reasonHoldAbandon = "hold release requested"
-	remedyHoldCommit  = "List the run's active holds and retry with the current step and generation, without commit."
+	remedyHoldCommit  = "Push the fix without starting a run, then resume the current hold with the full commit."
 
 	reasonQueued    = "waiting for execution"
 	reasonRunning   = "run is running"

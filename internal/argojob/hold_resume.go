@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"k8s.io/utils/clock"
 )
@@ -19,6 +20,9 @@ import (
 // HoldResumeRequest reserves a receipt ID before preparing one explicit dispatch.
 // BeforeDispatch records the intervention after all refusable preflight checks.
 type HoldResumeRequest struct {
+	CommitSource   []sourcecontract.Binding
+	CommitDispatch func(context.Context, stateport.AssistCycleChange) error
+	commitPatch    *stateport.AssistCycleChange
 	ExportNote     func(string)
 	Patch          string
 	FromStep       string
@@ -72,6 +76,9 @@ func (e *Executor) resumeHeld(ctx context.Context, q HoldResumeRequest, w *wf.Wo
 	if err = e.holdDispatchReady(ctx, q); err != nil {
 		return err
 	}
+	if q.CommitDispatch != nil {
+		return e.resumeHeldCommit(ctx, q, w, id)
+	}
 	if err = e.foldHeldPatch(ctx, q, w); err != nil {
 		return err
 	}
@@ -101,12 +108,21 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 	if _, err := e.actionableHold(ctx, q.Binding, &q.Hold, q.SecretPush); err != nil {
 		return holdActionError(err)
 	}
-	if err := q.BeforeDispatch(ctx); err != nil {
+	h := q.Hold
+	command := holdOperation(h, "rerun", id)
+	if q.commitPatch != nil {
+		if err := e.holdDispatchReady(ctx, q); err != nil {
+			return err
+		}
+		if err := q.CommitDispatch(ctx, *q.commitPatch); err != nil {
+			return err
+		}
+		command = append(command, "--fix-sha", q.commitPatch.FixSHA)
+	} else if err := q.BeforeDispatch(ctx); err != nil {
 		return err
 	}
-	h := q.Hold
 	output := &boundedOutput{limit: 64 << 10}
-	err := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: holdOperation(h, "rerun", id), Out: &boundedOutput{limit: 4096}, Err: output})
+	err := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: &boundedOutput{limit: 4096}, Err: output})
 	if holdRefusal(err) {
 		return err
 	}
@@ -228,6 +244,8 @@ func holdInputRefusal(frame holdFrame, h model.LiveHold, id string) error {
 		reason = "input artifacts unavailable"
 	case "hold_source_changed":
 		reason = "captured source changed"
+	case "hold_commit_source":
+		reason = "fix checkout unavailable"
 	case "hold_processes_remain":
 		return holdProcessReply(frame)
 	default:

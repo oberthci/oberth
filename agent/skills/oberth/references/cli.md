@@ -14,19 +14,18 @@ Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep claims.
 OBERTH_AGENT sets oberth.agent; review/waiting/close, release, deletion or merge ends claims.
 Assistance is on for eligible branch runs by default; -o oberth.assist=0 opts out.
 Without oberth.run/oberth.resume, pushes park. Use the receipt's exact run ID.
-Follow the receipt's `next:`. Wait again after resume.
+Follow `next:`. Wait again after resume.
 Next: `oberth run wait <run> --until held --after-holds '[]'`; copy its printed keys.
 `oberth run hold list <run>` shows actionable, detail and remedy, including blocked holds.
-Held waits require resume readiness. Follow remedies. Use step names exactly as listed.
+Held waits need resume readiness. Use step names exactly as listed.
 Failure: `oberth log <run> <step> --tail --pattern <pattern>`.
 Held logs offer exec or patch. `oberth log <run> <step> --follow` waits. Tails suggest a search.
-Default offers: pusher/administrator.
+Default: pusher/administrator.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse assisted push consent; review the current step, argv and timeout:
 `oberth run hold exec <run> --step <step> --argv '["pwd"]'`.
 `oberth run hold exec <run> --stdin`: 65536 bytes/60s max; MCP string; older helpers refuse.
-Mv a sibling temporary file over source. Never change mounts or replay uncertain exec.
-Step identity/mounts; outputs can change.
+Mv a sibling temporary file over source. Keep step mounts/identity; outputs can change.
 Never print secrets, credential files or the environment during assistance; accept all refusals.
 Resume:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
@@ -35,25 +34,25 @@ Failure reholds run and Pod.
 Holds deny or undo Git writes. Status, diff, log and show are allowed.
 Source holds: one exec at a time; patch reads refuse during exec. Exec stops its group;
 Git rollback also stops processes started by that exec and returns a refusal.
-Never commit or push between live fixes.
+Or commit a descendant, push without a run using a park-on-push key, then add its full SHA
+after the run ID on resume. Use the original branch; omit patch and upstream retry options.
 Capture/resume stop held-container processes, including exec, undo exec Git edits,
 restore the delivered index, remove stale .git/index.lock. Other .git edits refuse resume.
-Read exit_code: 1 means failed/refused inspection; lost replies are unknown.
+Read exit_code: 1 is failed/refused. Lost reply: unknown; never replay an uncertain exec.
 A zero inspection exit never resumes the original command or proves a fix.
 Do not abandon before resuming.
 Release never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
-Holds use Pod/run capacity until TTL expiry. Explicit
--o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds); default offers use
-assist.default_ttl_seconds (shipped as 1800 seconds). remaining_seconds is remaining time;
-Read expiry; seconds_after_open is set.
+Holds use Pod/run capacity until TTL expiry. -o oberth.assist=1 uses assist.ttl_seconds;
+default offers use assist.default_ttl_seconds. Both ship at 1800 seconds.
+Read remaining_seconds and seconds_after_open.
 Running/pending siblings permit resume; old checkouts do not validate the final patch.
 Only server waits pause idle time, capped at 4h from first failure.
 Under 60s left skips the offer. Resume needs command duration plus 1s.
 Lists cap time by the earliest native deadline. Short holds refuse "native deadline too soon".
-Reruns honor native deadlines; failures after expiry end assistance.
+Reruns honor native deadlines; expiry ends assistance.
 Exec skips sibling receipt lag; bounded status reads.
-Wait for native receipts. Resume explicitly; fixes/restarts keep TTL and cap.
+Wait for native receipts. Fixes/restarts keep TTL and cap.
 Resolve uncertain resume by generation and receipt.
 
 At the last hold before final resume, keep the complete combined patch inline:

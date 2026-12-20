@@ -221,7 +221,11 @@ func (e *Executor) patchPartState(ctx context.Context, r stateport.Run, s assist
 	if err != nil {
 		return assistpatch.State{}, err
 	}
-	patch, err := assistpatch.Diff(base.Files, part.Files)
+	format := assistpatch.PatchFormatUnified
+	if s.PatchFormat == assistpatch.PatchFormatUnifiedSHA256 {
+		format = s.PatchFormat
+	}
+	patch, err := assistpatch.DiffForFormat(base.Files, part.Files, format)
 	if err != nil {
 		return assistpatch.State{}, err
 	}

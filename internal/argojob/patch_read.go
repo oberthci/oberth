@@ -108,6 +108,13 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 		}
 		return *s, nil
 	}
+	committed, err := e.committedPatch(ctx, p, s)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	if committed {
+		return *s, nil
+	}
 	h, err := e.selectedPatchHold(ctx, p)
 	if err != nil {
 		return assistpatch.State{}, err
@@ -122,6 +129,29 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 		return s.Fold(0, assistpatch.Capture{}, nil, nil)
 	}
 	return e.previewHeldPatch(ctx, p, h, s)
+}
+
+// committedPatch restores the recorded delta of a pushed fix. It reports false
+// when the held Pod can hold more than that delta.
+func (e *Executor) committedPatch(ctx context.Context, p patchRead, s *assistpatch.State) (bool, error) {
+	if p.run.Assistance.Patch.State != "sealed" {
+		return false, nil
+	}
+	head, err := e.config.Runs.AssistPatchHead(ctx, p.run.ID)
+	if err != nil || head.FixSHA == "" || p.editedBeside(head) {
+		return false, err
+	}
+	err = e.restorePatch(ctx, p.binding, p.run, s)
+	return err == nil, err
+}
+
+// A live edit needs an open cycle. One later than the commit's own, or one of the
+// requested step, can hold changes that the recorded commit patch does not show.
+func (p patchRead) editedBeside(head model.AssistCycle) bool {
+	return slices.ContainsFunc(p.run.Assistance.Cycles, func(c model.AssistCycle) bool {
+		return c.Outcome == "open" && (c.Sequence > head.Sequence ||
+			c.Sequence < head.Sequence && p.run.StepNames().StepSelector(c.Step) == p.query.Step)
+	})
 }
 
 func (e *Executor) previewHeldPatch(ctx context.Context, p patchRead, h model.LiveHold, s *assistpatch.State) (assistpatch.State, error) {

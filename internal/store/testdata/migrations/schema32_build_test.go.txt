@@ -1,0 +1,70 @@
+package store
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+// Run as schema32_build_test.go in internal/store of the recorded batch tree.
+func TestBuildMigrationFixture(t *testing.T) {
+	path := os.Getenv("OBERTH_SCHEMA_FIXTURE")
+	if path == "" {
+		t.Skip("explicit evidence run only")
+	}
+	body, fixture, err := readMigrationFixture("testdata/migrations", 31)
+	requireOK(t, err)
+	requireOK(t, os.WriteFile(path, body, 0600))
+	s, err := Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	requireOK(t, checkSchema(t.Context(), s.readers, 32))
+	assertMigrationRecords(t, s, fixture)
+	bookSchema32Fixture(t, s, fixture.Run.Repo)
+	requireOK(t, s.Close())
+	writeSchema32Metadata(t, path)
+}
+
+func bookSchema32Fixture(t *testing.T, s *Store, repo string) {
+	t.Helper()
+	now := s.options.Clock().UTC()
+	bridge := stateport.AgentLease{
+		Started: now, Label: model.IssueSession{Owner: "fixture-lane", Agent: "fixture-agent"},
+		Action: model.AgentAction{Operation: "server/discover", At: now}, Scope: []string{repo},
+		TokenDigest: "schema32-bridge-digest", SessionRef: "schema32-bridge-session",
+	}
+	booked, err := s.BookAgentLease(t.Context(), "schema32-bridge", bridge, "")
+	requireOK(t, err)
+	if !booked {
+		t.Fatal("schema 32 writer did not book the fixture bridge")
+	}
+	child := bridge
+	child.Label.Agent = "fixture-helper"
+	child.Bridge, child.TokenDigest, child.SessionRef = "schema32-bridge", "schema32-child-digest", "schema32-child-session"
+	booked, err = s.BookAgentLease(t.Context(), "schema32-child", child, bridge.TokenDigest)
+	requireOK(t, err)
+	if !booked {
+		t.Fatal("schema 32 writer did not book the fixture child")
+	}
+}
+
+func writeSchema32Metadata(t *testing.T, path string) {
+	t.Helper()
+	body, err := os.ReadFile(path)
+	requireOK(t, err)
+	builder, err := os.ReadFile("schema32_build_test.go")
+	requireOK(t, err)
+	metadata, err := os.ReadFile("testdata/migrations/schema31.json")
+	requireOK(t, err)
+	var records map[string]json.RawMessage
+	requireOK(t, json.Unmarshal(metadata, &records))
+	records["schema"] = json.RawMessage(encode(Schema))
+	records["source_tree"] = json.RawMessage(encode(os.Getenv("OBERTH_FIXTURE_TREE")))
+	records["sha256"] = json.RawMessage(encode(fmt.Sprintf("%x", sha256.Sum256(body))))
+	records["builder_sha256"] = json.RawMessage(encode(fmt.Sprintf("%x", sha256.Sum256(builder))))
+	requireOK(t, os.WriteFile(path+".json", []byte(encode(records)+"\n"), 0600))
+}

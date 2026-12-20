@@ -1,6 +1,9 @@
 package assistpatch
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRecordedPatchFormatsApplyExactly(t *testing.T) {
 	base := map[string]File{
@@ -23,5 +26,26 @@ func TestRecordedPatchFormatsApplyExactly(t *testing.T) {
 			}
 			applyExactDiff(t, base, overlay, patch)
 		})
+	}
+}
+
+func TestCommitPatchBinaryUsesRepositoryObjectFormat(t *testing.T) {
+	base := Base{Files: map[string]File{"binary": {Data: []byte{0, 1}}}}
+	fix := CommitFiles{Files: map[string]File{"binary": {Data: []byte{0, 2}}}, Paths: map[string]bool{"binary": true}}
+	for _, size := range []int{40, 64} {
+		fix.Commit = strings.Repeat("a", size)
+		state, err := Empty().Replace(1, base, fix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		index := strings.Split(string(state.Patch), "\n")[1]
+		old, new, found := strings.Cut(strings.TrimPrefix(index, "index "), "..")
+		if !found || len(old) != size || len(new) != size {
+			t.Fatal("binary patch used a different object-ID format", index, size)
+		}
+		got, err := DiffForFormat(state.Base, state.Overlay, state.PatchFormat)
+		if err != nil || string(got) != string(state.Patch) {
+			t.Fatal("recorded format did not reproduce patch bytes", err)
+		}
 	}
 }

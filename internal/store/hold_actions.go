@@ -71,5 +71,10 @@ func (s *Store) applyHoldCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) er
 	if terminal(r.Status) {
 		return refuse(conflict, nil)
 	}
+	if q.Cycle.FixSHA != "" {
+		if err := checkCommitDispatch(ctx, tx, w); err != nil {
+			return err
+		}
+	}
 	return s.assistCycle(ctx, tx, w)
 }

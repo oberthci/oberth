@@ -6,6 +6,7 @@ import (
 	"errors"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -52,7 +53,7 @@ func migrationPreservedRows(t *testing.T, db *sql.DB) map[string][]string {
 	rows := make(map[string][]string)
 	for _, name := range names {
 		if name != "protocol" && name != "observation_owners" {
-			rows[name] = backupRows(t, db, name)
+			rows[name] = migrationTableRows(t, db, name)
 		}
 	}
 	return rows
@@ -61,7 +62,7 @@ func migrationPreservedRows(t *testing.T, db *sql.DB) map[string][]string {
 func assertMigrationPreservedRows(t *testing.T, db *sql.DB, before map[string][]string) {
 	t.Helper()
 	for name, want := range before {
-		if got := backupRows(t, db, name); !reflect.DeepEqual(got, want) {
+		if got := migrationTableRows(t, db, name); !reflect.DeepEqual(got, want) {
 			t.Fatalf("upgrade changed existing rows in %s", name)
 		}
 	}
@@ -94,4 +95,12 @@ func TestObservationAccountingSchema26Rollback(t *testing.T) {
 			}
 		})
 	}
+}
+
+func migrationTableRows(t *testing.T, db *sql.DB, name string) []string {
+	t.Helper()
+	if name == "assist_cycles" {
+		return backupSelectedRows(t, db, name, strings.TrimSuffix(assistCycleColumns, ",fix_sha"))
+	}
+	return backupRows(t, db, name)
 }

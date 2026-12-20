@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -34,6 +35,7 @@ type AssistCycleChange struct {
 	ExecSHA256                    string
 	ExecID                        string `json:",omitempty"`
 	BeforeDigest, AfterDigest     string
+	FixSHA                        string `json:",omitempty"`
 	Patch                         *model.AssistPatch
 	PassedBeforePatch             []string `json:",omitempty"`
 	PrePatchInFlight              []string `json:",omitempty"`
@@ -46,6 +48,13 @@ func (q AssistCycleChange) Valid() bool {
 	if !q.validDetails() || !q.validExecIdentity() {
 		return false
 	}
+	if q.FixSHA != "" {
+		return q.validFix()
+	}
+	return q.validOperation()
+}
+
+func (q AssistCycleChange) validOperation() bool {
 	switch q.Operation {
 	case "claim", "pickup", "reserve", "resume_refused", "exec", "resume", "observe", "abandon", "abandon_ack":
 		return q.emptyDetails()
@@ -55,6 +64,24 @@ func (q AssistCycleChange) Valid() bool {
 		return q.validOutcome()
 	}
 	return false
+}
+
+func (q AssistCycleChange) validFix() bool {
+	return q.Operation == "resume" && gitoid.Valid(q.FixSHA) &&
+		q.Patch != nil && q.Patch.State == "sealed" && q.BeforeDigest != "" && q.AfterDigest != "" &&
+		q.Outcome == "" && q.Exit == nil && q.Cause == ""
+}
+
+// ReplacesFix reports a change to a recorded commit fix, or a commit fix on a
+// cycle that already sealed another patch. Neither may be recorded.
+func (q AssistCycleChange) ReplacesFix(c model.AssistCycle) bool {
+	return c.FixSHA != "" && (q.Operation == "resume" || q.Patch != nil) || q.FixSHA != "" && c.Patch.State == "sealed"
+}
+
+// RepeatsFix reports the recorded commit dispatch of an open cycle. The store
+// checks it like the first one and writes nothing.
+func (q AssistCycleChange) RepeatsFix(c model.AssistCycle) bool {
+	return q.FixSHA != "" && q.FixSHA == c.FixSHA && q.BeforeDigest == c.BeforeDigest && q.AfterDigest == c.AfterDigest && CheckAssistCycleOpen(c) == nil
 }
 
 func (q AssistCycleChange) validExecIdentity() bool {
@@ -84,7 +111,7 @@ func (q AssistCycleChange) validDetails() bool {
 }
 
 func (q AssistCycleChange) validInvalidation() bool {
-	return len(q.PassedBeforePatch)+len(q.PrePatchInFlight) == 0 || q.Operation == "checkpoint" && q.Patch != nil && q.Patch.State == "sealed"
+	return len(q.PassedBeforePatch)+len(q.PrePatchInFlight) == 0 || (q.Operation == "checkpoint" || q.FixSHA != "") && q.Patch != nil && q.Patch.State == "sealed"
 }
 
 func (q AssistCycleChange) emptyDetails() bool {

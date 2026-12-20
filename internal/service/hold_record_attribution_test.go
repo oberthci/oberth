@@ -42,7 +42,7 @@ func TestRVStandaloneWaitLabelsReachHoldEnd(t *testing.T) {
 func TestRVKnownHoldCommitRefusalKeepsBinding(t *testing.T) {
 	f, db, h := observationHoldFixture(t)
 	c := holdWorker()
-	call, err := f.s.PrepareRunResume(t.Context(), c, apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation, Commit: "1111111111111111111111111111111111111111"})
+	call, err := f.s.PrepareRunResume(t.Context(), c, apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation, Commit: "1111111111111111111111111111111111111111", Patch: "fixture"})
 	if _, err = execute(t.Context(), call, err); err == nil {
 		t.Fatal("expected live commit refusal")
 	}
@@ -59,7 +59,7 @@ func TestRVKnownHoldCommitRefusalKeepsBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(stats.Totals.Refusals) != 1 || stats.Totals.Refusals[0].Reason != "live resume does not accept commit" {
+	if len(stats.Totals.Refusals) != 1 || stats.Totals.Refusals[0].Reason != "commit excludes patch and from_step" {
 		t.Fatal("refusal was not counted", stats.Totals.Refusals)
 	}
 	if len(got.Holds[0].Refusals) != 1 {

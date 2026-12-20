@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"compress/zlib"
 	"crypto/sha1" // Git object IDs identify patch preimages, not authentication.
+	"crypto/sha256"
 	"fmt"
+	"strings"
 )
 
 const gitBase85 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~"
@@ -13,17 +15,20 @@ func binaryChange(a, b File) bool {
 	return (!text(a.Data) || !text(b.Data)) && !bytes.Equal(a.Data, b.Data)
 }
 
-func binaryDiff(out *patchBuffer, a, b File) {
-	fmt.Fprintf(out, "index %s..%s\nGIT binary patch\n", blobID(a), blobID(b))
+func binaryDiff(out *patchBuffer, a, b File, wide bool) {
+	fmt.Fprintf(out, "index %s..%s\nGIT binary patch\n", binaryBlobID(a, wide), binaryBlobID(b, wide))
 	binaryLiteral(out, b.Data)
 	binaryLiteral(out, a.Data)
 }
 
-func blobID(f File) string {
-	if f.Deleted {
-		return "0000000000000000000000000000000000000000"
-	}
+func binaryBlobID(f File, wide bool) string {
 	h := sha1.New()
+	if wide {
+		h = sha256.New()
+	}
+	if f.Deleted {
+		return strings.Repeat("0", h.Size()*2)
+	}
 	_, _ = fmt.Fprintf(h, "blob %d%c", len(f.Data), 0)
 	_, _ = h.Write(f.Data)
 	return fmt.Sprintf("%x", h.Sum(nil))

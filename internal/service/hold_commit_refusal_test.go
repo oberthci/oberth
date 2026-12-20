@@ -47,7 +47,7 @@ func checkHoldCommitRefusal(t *testing.T, selector string) {
 		return nil
 	}
 	call, err := f.s.PrepareRunResume(t.Context(), workerCaller(), q)
-	if _, err = execute(t.Context(), call, err); err == nil || publicerr.Classify(err).Reason() != "live resume does not accept commit" {
+	if _, err = execute(t.Context(), call, err); err == nil || publicerr.Classify(err).Reason() != "commit excludes patch and from_step" {
 		t.Fatal(err)
 	}
 	rows := f.store.native.Audits()
