@@ -10,9 +10,14 @@ import (
 )
 
 func TestHoldCleanupRunsOnPinnedControllerWithUnstartedWaiter(t *testing.T) {
-	t.Parallel()
+	t.Run("phase and receipt together", func(t *testing.T) { checkHoldCleanupOnController(t, false) })
+	t.Run("receipt arrives later", func(t *testing.T) { checkHoldCleanupOnController(t, true) })
+}
+
+func checkHoldCleanupOnController(t *testing.T, late bool) {
+	t.Helper()
 	input := filepath.Join(t.TempDir(), "workflow.json")
-	if err := os.WriteFile(input, argojob.HoldCleanupControllerInputForTest(t), 0600); err != nil {
+	if err := os.WriteFile(input, argojob.HoldCleanupControllerInputForTest(t, late), 0600); err != nil {
 		t.Fatal(err)
 	}
 	command := holdControllerFixture.Command(t.Context(), t, "-test.count=1", "-test.timeout=120s", "-test.run=^TestOberthHoldCleanupWithWaiter$")

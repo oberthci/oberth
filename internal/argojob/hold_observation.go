@@ -327,6 +327,7 @@ func (e *Executor) forgetObservedHolds(workflow string) {
 func (e *Executor) publishHolds(holds []model.LiveHold) {
 	for _, h := range holds {
 		if !h.AvailabilityUnknown {
+			h.HoldDeadline = time.Time{} // Live reads use the helper clock.
 			e.saveObservedHold(h)
 		}
 	}

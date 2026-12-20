@@ -66,6 +66,43 @@ func TestHoldNoticeKeepsConfiguredTTLWithNativeDeadline(t *testing.T) {
 	}
 }
 
+func TestHoldNoticeDeadlineSurvivesSlowPauseWrite(t *testing.T) {
+	for _, kind := range []string{"native deadline", "relative reply"} {
+		t.Run(kind, func(t *testing.T) {
+			f := nativeDeadlineResume(t)
+			now := compositionClock()
+			end := now.Add(10 * time.Second)
+			if kind == "relative reply" {
+				f = liveResume(t)
+				f.pods.ExecFunc = actionableTransport(f, 1)
+				end = now.Add(time.Minute)
+			}
+			workflows := f.config.Workflows.(*fake.Workflows)
+			f.config.Now = func() time.Time { return now }
+			f.config.HoldListeners = &pauseListener{listened: true}
+			workflows.BeforePatch = func() { now = now.Add(3 * time.Second) }
+			var notice model.HeldNotice
+			f.config.Reporter.(*reportSpy).HeldFunc = func(_ context.Context, h model.HeldNotice) error {
+				notice = h
+				return nil
+			}
+			e := newTestExecutor(t, f.config)
+			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+			r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+			compositionOK(t, err)
+			rows, err := e.LiveHolds(t.Context(), r)
+			compositionOK(t, err)
+			h := checkListedHold(t, rows, "")
+			if workflows.Patches != 1 || !h.HoldDeadline.IsZero() || !h.OpenBy.Equal(notice.OpenBy) {
+				t.Fatal("fixture or live deadline changed", workflows.Patches, h, notice)
+			}
+			if !notice.HoldDeadline.Equal(end) || (kind == "native deadline" && !notice.OpenBy.Equal(end)) {
+				t.Fatalf("opening promised %v (open by %v), want %v", notice.HoldDeadline, notice.OpenBy, end)
+			}
+		})
+	}
+}
+
 func TestHoldInputTimeoutDispatchTypedReason(t *testing.T) {
 	f := liveResume(t)
 	transport := f.pods.ExecFunc

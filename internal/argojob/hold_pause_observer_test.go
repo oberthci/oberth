@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
@@ -170,5 +171,55 @@ func TestObserverWithholdsActionableHoldUntilPauseIsWritten(t *testing.T) {
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	if opened == 0 || actionable == 0 || workflows.Object.Spec.Suspend == nil || !*workflows.Object.Spec.Suspend {
 		t.Fatal("successful suspension did not publish the hold", opened, actionable)
+	}
+}
+
+func TestObserverWithholdsOpeningWhileResumeIsPending(t *testing.T) {
+	for _, mode := range []string{"starting", "missing receipt"} {
+		t.Run(mode, func(t *testing.T) {
+			f, _ := waitObservationFixture(t, mode)
+			workflows := f.config.Workflows.(*fake.Workflows)
+			listener := &pauseListener{listened: true}
+			f.config.HoldListeners = listener
+			var notices []model.HeldNotice
+			var live model.LiveHold
+			rep := f.config.Reporter.(*reportSpy)
+			rep.HeldFunc = func(_ context.Context, h model.HeldNotice) error {
+				notices = append(notices, h)
+				listener.listened = false
+				if w := workflows.Object; h.Actionable && (w.Spec.Suspend == nil || !*w.Spec.Suspend) {
+					t.Error("opening woke the waiter before the run was suspended")
+				}
+				return nil
+			}
+			rep.HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
+				if h.State == "held" {
+					live = h
+				}
+				return nil
+			}
+			e := newTestExecutor(t, f.config)
+			compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+			w := workflows.Object
+			e.ProcessForTest(t.Context(), w.Name)
+			if !live.ResumePending() || len(notices) != 0 || !listener.listened || listener.asks != 1 || workflows.Patches != 0 {
+				t.Errorf("pending hold spent its opening or lost attendance: %q, notices=%d, listener=%+v, patches=%d",
+					live.Reason, len(notices), listener, workflows.Patches)
+			}
+			// Attendance belongs to this held Pod even if the wait times out.
+			listener.listened = false
+			if mode == "starting" {
+				n := w.Status.Nodes["held"]
+				n.Phase = wf.NodeRunning
+				w.Status.Nodes[n.ID] = n
+			} else {
+				delete(w.Status.Nodes, "gone")
+			}
+			f.config.Cache.(*fake.Cache).WorkflowObject = w.DeepCopy()
+			e.ProcessForTest(t.Context(), w.Name)
+			if !live.Actionable || len(notices) != 1 || !notices[0].Actionable || listener.asks != 1 || workflows.Patches != 1 {
+				t.Fatal("settled hold lost its attended opening", live.Reason, notices, listener.asks, workflows.Patches)
+			}
+		})
 	}
 }

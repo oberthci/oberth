@@ -6,6 +6,9 @@ import (
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/argoproj/argo-workflows/v4/util/logging"
+	"github.com/argoproj/argo-workflows/v4/workflow/templateresolution"
+	"github.com/argoproj/argo-workflows/v4/workflow/validate"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
@@ -295,21 +298,34 @@ func TestHoldCleanupNestedFailureKeepsBothDAGBoundaries(t *testing.T) {
 	}
 }
 
-func holdCleanupCase(t *testing.T) (*pauseFixture, *wf.Workflow) {
+func cleanupWithWaiter(t *testing.T) *pauseFixture {
 	t.Helper()
 	f := newPauseFixture(t, true)
 	w := f.native.w
 	dag := w.Spec.Templates[0].DAG
+	dag.Tasks[2].Dependencies, dag.Tasks[2].Depends = nil, "sibling.Succeeded"
 	dag.Tasks = append(dag.Tasks,
 		wf.DAGTask{Name: "cleanup", Template: "leaf", Depends: "held.Failed"},
 		wf.DAGTask{Name: "lock-dependent", Template: "leaf", Depends: "held.Failed && sibling.Succeeded"})
 	w.Spec.OnExit = "leaf"
 	w.Spec.Templates[1].Container = &core.Container{Image: "example.test/build:1", Command: []string{"true"}}
-	sealed := w.DeepCopy()
+	locked := w.Spec.Templates[1].DeepCopy()
+	locked.Name = "locked"
+	locked.Synchronization = &wf.Synchronization{Mutexes: []*wf.Mutex{{Name: "check"}}}
+	w.Spec.Templates = append(w.Spec.Templates, *locked)
+	dag.Tasks[1].Template = locked.Name
 	f.node("sibling", wf.NodePending, nil)
 	n := w.Status.Nodes["sibling"]
-	n.SynchronizationStatus = &wf.NodeSynchronizationStatus{Waiting: "ci/Mutex/demo/check"}
+	n.TemplateName = locked.Name
+	n.SynchronizationStatus = &wf.NodeSynchronizationStatus{Waiting: "runs/Mutex/check"}
 	w.Status.Nodes[n.ID] = n
+	return f
+}
+
+func holdCleanupCase(t *testing.T) (*pauseFixture, *wf.Workflow) {
+	t.Helper()
+	f := cleanupWithWaiter(t)
+	sealed := f.native.w.DeepCopy()
 	f.pass(t, heldHold(1))
 	f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: 1, Reason: reasonHoldReleased})
 	f.pass(t)
@@ -334,12 +350,49 @@ func TestHoldCleanupAllowsFailurePathWithUnstartedLockWaiter(t *testing.T) {
 	requireSkippedHoldBranch(t, o.Steps)
 }
 
-func HoldCleanupControllerInputForTest(t *testing.T) []byte {
+func HoldCleanupControllerInputForTest(t *testing.T, late bool) []byte {
 	t.Helper()
-	f, _ := holdCleanupCase(t)
+	f := cleanupWithWaiter(t)
+	w := f.native.w
+	dag := w.Spec.Templates[0].DAG
+	dag.FailFast = new(false)
+	dag.Tasks = append(dag.Tasks, wf.DAGTask{Name: "other", Template: "leaf"})
+	root := w.Status.Nodes[w.Name]
+	root.Children = append(root.Children, "other")
+	w.Status.Nodes[w.Name] = root
+	n := w.Status.Nodes["held"]
+	n.ID, n.Name, n.DisplayName = "other", w.Name+".other", "other"
+	w.Status.Nodes[n.ID] = n
+	requireCleanupSpecValid(t, w)
+	f.pass(t, heldHold(1))
+	f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: 1, Reason: reasonHoldReleased})
+	n.Phase, n.TaskResultSynced = wf.NodeFailed, new(!late)
+	n.Outputs = &wf.Outputs{ExitCode: new("7")}
+	f.native.w.Status.Nodes[n.ID] = n
+	f.pass(t)
+	if late {
+		if !suspended(f.native.w) || f.native.w.Spec.Shutdown.Enabled() {
+			t.Error("pause ended before the sibling's task result synced")
+		}
+		n.TaskResultSynced = new(true)
+		f.native.w.Status.Nodes[n.ID] = n
+		f.pass(t)
+	}
+	requireCleanupSpecValid(t, f.native.w)
 	raw, err := json.Marshal(f.native.w)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return raw
+}
+
+func requireCleanupSpecValid(t *testing.T, w *wf.Workflow) {
+	t.Helper()
+	submission := w.DeepCopy()
+	submission.Status = wf.WorkflowStatus{}
+	ctx := logging.TestContext(t.Context())
+	if err := validate.ValidateWorkflow(ctx, &templateresolution.NullWorkflowTemplateNamespacedGetter{},
+		&templateresolution.NullClusterWorkflowTemplateGetter{}, submission, nil, validate.ValidateOpts{Submit: true}); err != nil {
+		t.Fatal("invalid cleanup workflow", err)
+	}
 }

@@ -332,6 +332,11 @@ func (e *Executor) observeHoldBatch(ctx context.Context, t *tracking, holds []mo
 		if h.State == "held" {
 			e.observeHoldAvailability(ctx, t, &h)
 		}
+		// Freeze the journal deadline before listener and Workflow writes.
+		h.HoldDeadline = h.OpenBy
+		if h.HoldDeadline.IsZero() {
+			h.HoldDeadline = e.config.Now().UTC().Add(time.Duration(max(0, h.RemainingMS)) * time.Millisecond)
+		}
 		e.timingHold(ctx, t, h)
 		holds[i] = h
 	}
@@ -343,15 +348,14 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 		if h.AvailabilityUnknown {
 			continue
 		}
-		// The journal snapshots this deadline. Live reads use the helper's
-		// current clock from the memo published before this report.
-		h.HoldDeadline = e.config.Now().UTC().Add(time.Duration(max(0, h.RemainingMS)) * time.Millisecond)
 		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
 			result = errors.Join(result, err)
 			continue
 		}
 		key := h.Step + "/" + h.NodeID + "/" + h.PodUID + "/" + strconv.FormatInt(h.Generation, 10)
-		if h.State != "held" || t.holds[key] {
+		// Opening the journal entry wakes a waiter. Wait for eligibility so
+		// the observer can fence the Workflow before offering the hold.
+		if h.State != "held" || h.ResumePending() || t.holds[key] {
 			continue
 		}
 		if err := e.config.Reporter.Held(ctx, h.Notice()); err == nil {

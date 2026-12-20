@@ -81,6 +81,15 @@ func checkHoldSiblingAfterWait(t *testing.T, first, outcome string) {
 	if !suspended(f.native.w) {
 		t.Fatal("pause lifted before its overlapping sibling could be checked")
 	}
+	pending := b
+	holdAvailability(&pending, inPodNativeReceipts(f.native.w, nil, []model.LiveHold{b}))
+	if !pending.ResumePending() {
+		t.Fatal("fixture did not produce the receipt refusal", pending.Reason)
+	}
+	f.pass(t, pending)
+	if !suspended(f.native.w) || len(pausedNodes(f.native.w.Annotations)) != 1 {
+		t.Fatal("the pending sibling must stay fenced while eligibility settles", f.native.w.Annotations)
+	}
 	f.pass(t, b)
 	if len(pausedNodes(f.native.w.Annotations)) != 2 || f.listener.asks != 1 {
 		t.Fatal("the first waiter did not cover both siblings", f.native.w.Annotations, f.listener.asks)
@@ -186,9 +195,53 @@ func TestHoldPauseLeavesRefusedSiblingOutsidePause(t *testing.T) {
 	f.listener.listened = false
 	f.node("held", wf.NodeSucceeded, nil)
 	b.AvailabilityUnknown = false
+	holdAvailability(&b, inPodNativeReceipts(f.native.w, nil, []model.LiveHold{b}))
+	f.pass(t, b)
 	b.Reason = model.HoldSecretStepReason
 	f.pass(t, b)
 	if w := f.native.w; suspended(w) || heldRunEnd(w) != "" || w.Annotations[holdPauseAnnotation] != "" {
 		t.Fatal("a refused sibling extended the pause", w.Annotations)
 	}
+}
+
+func TestPendingHoldAttendanceStaysWithTheObservedPod(t *testing.T) {
+	for _, change := range []string{"new Pod", "permanent refusal", "ended"} {
+		t.Run(change, func(t *testing.T) {
+			f := newPauseFixture(t, true)
+			h := heldHold(1)
+			h.Actionable, h.Reason = false, "starting"
+			f.pass(t, h)
+			if f.listener.asks != 1 {
+				t.Error("pending Pod did not capture attendance")
+			}
+			f.listener.listened = false
+			switch change {
+			case "new Pod":
+				h.PodUID, h.Actionable, h.Reason = "replacement", true, ""
+				f.pass(t, h)
+			case "permanent refusal":
+				h.Reason = model.HoldSecretStepReason
+				f.pass(t, h)
+			case "ended":
+				f.node(h.NodeID, wf.NodeFailed, nil)
+				f.pass(t)
+			}
+			if suspended(f.native.w) || pendingHoldPause(f.t) {
+				t.Fatal("stale attendance retained the pause", f.native.w.Annotations)
+			}
+		})
+	}
+}
+
+func TestHoldPauseChecksForAListenerWhenEligibilitySettles(t *testing.T) {
+	f := newPauseFixture(t, false)
+	pending := heldHold(1)
+	pending.Actionable, pending.Reason = false, "starting"
+	f.pass(t, pending)
+	if suspended(f.native.w) || pendingHoldPause(f.t) {
+		t.Fatal("an unattended pending hold reserved a pause")
+	}
+	f.listener.listened = true
+	f.pass(t, heldHold(1))
+	f.requirePaused(t, `[{"node":"held","uid":"pod-held"}]`)
 }

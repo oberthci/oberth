@@ -54,7 +54,7 @@ func (e *Executor) steerHoldPause(ctx context.Context, t *tracking, w *wf.Workfl
 		return nil
 	}
 	paused := pausedNodes(w.Annotations)
-	if err := e.rememberPauseListeners(ctx, t, paused, seen.holds); err != nil {
+	if err := e.rememberPauseListeners(ctx, t, w, paused, seen.holds); err != nil {
 		return err
 	}
 	if added := pendingPausedHolds(t, w, paused, seen.holds); len(added) > 0 {
@@ -77,7 +77,7 @@ func holdPauseClosed(t *tracking, w *wf.Workflow) bool {
 func pendingHoldDiscovery(w *wf.Workflow, holds []model.LiveHold) bool {
 	return slices.ContainsFunc(holds, func(h model.LiveHold) bool {
 		n, ok := w.Status.Nodes[h.NodeID]
-		return h.AvailabilityUnknown && ok && !n.Fulfilled()
+		return (h.AvailabilityUnknown || h.ResumePending()) && ok && !n.Fulfilled()
 	})
 }
 
@@ -90,27 +90,37 @@ type pausedHold struct {
 	UID  string `json:"uid"`
 }
 
+type holdAttendance uint8
+
+const (
+	holdUnattended holdAttendance = iota
+	holdAwaitingEligibility
+	holdAttended
+)
+
 // A wait covers the whole attended pause, including holds discovered on a
-// later pass. A positive listener decision lives here only until the fenced
-// Workflow write succeeds, even if the Pod finishes during a write conflict.
-func (e *Executor) rememberPauseListeners(ctx context.Context, t *tracking, paused []pausedHold, holds []model.LiveHold) error {
+// later pass. A temporary refusal reserves attendance for its verified Pod.
+// Once eligible, that decision survives write conflicts until the Workflow
+// owns it, even if the Pod finishes first.
+func (e *Executor) rememberPauseListeners(ctx context.Context, t *tracking, w *wf.Workflow, paused []pausedHold, holds []model.LiveHold) error {
 	if e.config.HoldListeners == nil {
 		return nil
 	}
-	attended := len(paused) > 0 || pendingHoldPause(t)
+	attended := pruneHoldAttendance(t, w, holds) || len(paused) > 0
 	listened, checked := attended, attended
 	if t.holdListened == nil {
-		t.holdListened = make(map[pausedHold]bool)
+		t.holdListened = make(map[pausedHold]holdAttendance)
 	}
 	for _, h := range holds {
-		if !pauseCandidate(h) || containsPausedNode(paused, h.NodeID) {
+		if !h.BoundTo(t.binding.RunID) || h.State != "held" || permanentlyRefused(h) || containsPausedNode(paused, h.NodeID) {
 			continue
 		}
 		key := pausedHold{h.NodeID, h.PodUID}
-		if _, seen := t.holdListened[key]; seen && !attended {
+		previous, seen := t.holdListened[key]
+		if seen && (previous == holdAttended || previous == holdUnattended && !attended) {
 			continue
 		}
-		if !checked {
+		if !seen && !checked {
 			var err error
 			listened, err = e.config.HoldListeners.HoldListened(ctx, t.binding.RunID)
 			if err != nil {
@@ -118,9 +128,40 @@ func (e *Executor) rememberPauseListeners(ctx context.Context, t *tracking, paus
 			}
 			checked = true
 		}
-		t.holdListened[key] = listened
+		switch {
+		case h.Actionable && (listened || previous == holdAwaitingEligibility):
+			t.holdListened[key] = holdAttended
+		case listened || previous == holdAwaitingEligibility:
+			t.holdListened[key] = holdAwaitingEligibility
+		case h.Actionable:
+			t.holdListened[key] = holdUnattended
+		}
 	}
 	return nil
+}
+
+func pruneHoldAttendance(t *tracking, w *wf.Workflow, holds []model.LiveHold) bool {
+	attended := false
+	for key, saved := range t.holdListened {
+		i := slices.IndexFunc(holds, func(h model.LiveHold) bool { return h.NodeID == key.Node })
+		if i >= 0 {
+			h := holds[i]
+			closedBeforeEligibility := saved == holdAwaitingEligibility && !h.AvailabilityUnknown && h.State != "held"
+			if h.PodUID != key.UID || permanentlyRefused(h) || closedBeforeEligibility {
+				delete(t.holdListened, key)
+				continue
+			}
+		} else if saved != holdAttended || !w.Status.Nodes[key.Node].Phase.Completed() {
+			delete(t.holdListened, key)
+			continue
+		}
+		attended = attended || saved == holdAttended
+	}
+	return attended
+}
+
+func permanentlyRefused(h model.LiveHold) bool {
+	return !h.AvailabilityUnknown && h.State == "held" && !h.Actionable && !h.ResumePending()
 }
 
 func containsPausedNode(holds []pausedHold, node string) bool {
@@ -129,7 +170,7 @@ func containsPausedNode(holds []pausedHold, node string) bool {
 
 func pendingHoldPause(t *tracking) bool {
 	for _, pending := range t.holdListened {
-		if pending {
+		if pending != holdUnattended {
 			return true
 		}
 	}
@@ -145,7 +186,7 @@ func pendingPausedHolds(t *tracking, w *wf.Workflow, paused []pausedHold, holds 
 		if len(paused)+len(added) >= maxPausedHolds {
 			break
 		}
-		if !t.holdListened[key] || containsPausedNode(paused, key.Node) || containsPausedNode(added, key.Node) {
+		if t.holdListened[key] != holdAttended || containsPausedNode(paused, key.Node) || containsPausedNode(added, key.Node) {
 			continue
 		}
 		if pendingHoldMatches(w, key, holds) {
@@ -158,14 +199,11 @@ func pendingPausedHolds(t *tracking, w *wf.Workflow, paused []pausedHold, holds 
 func pendingHoldMatches(w *wf.Workflow, key pausedHold, holds []model.LiveHold) bool {
 	i := slices.IndexFunc(holds, func(h model.LiveHold) bool { return h.NodeID == key.Node })
 	if i >= 0 {
-		return holds[i].PodUID == key.UID
+		h := holds[i]
+		return h.PodUID == key.UID && !h.AvailabilityUnknown && !h.ResumePending()
 	}
 	n, ok := w.Status.Nodes[key.Node]
 	return ok && n.Phase.Completed()
-}
-
-func pauseCandidate(h model.LiveHold) bool {
-	return h.State == "held" && h.Actionable && !h.AvailabilityUnknown
 }
 
 // pauseOutcome keeps the pause while a paused node runs (held, rerunning or
@@ -179,7 +217,7 @@ func pauseOutcome(w *wf.Workflow, paused []pausedHold, pods []*core.Pod) (pauseS
 		return pauseKeep, ""
 	case reason == "":
 		return pauseLift, ""
-	case stepStillRuns(w, pods):
+	case stepsDraining(w, pods):
 		return pauseKeep, ""
 	}
 	return pauseEnd, reason
@@ -207,11 +245,14 @@ func pausedEnd(w *wf.Workflow, paused []pausedHold) (string, bool) {
 	return reason, false
 }
 
-// stepStillRuns: a step other than an exit handler runs, or its started Pod
-// still pulls or initialises.
-func stepStillRuns(w *wf.Workflow, pods []*core.Pod) bool {
+// Drain started Pods, including completed Pods whose task results have yet
+// to sync. Argo needs those results to settle the DAG and run its cleanup.
+func stepsDraining(w *wf.Workflow, pods []*core.Pod) bool {
 	for _, n := range w.Status.Nodes {
-		if n.Type == wf.NodeTypePod && !n.Fulfilled() && (n.Phase == wf.NodeRunning || n.Phase == wf.NodePending && livePod(pods, n.ID)) && !exitHandler(n, w.Status.Nodes) {
+		if n.Type != wf.NodeTypePod || n.Fulfilled() || exitHandler(n, w.Status.Nodes) {
+			continue
+		}
+		if n.Phase.Completed() || n.Phase == wf.NodeRunning || n.Phase == wf.NodePending && livePod(pods, n.ID) {
 			return true
 		}
 	}
@@ -296,7 +337,7 @@ func (e *Executor) pauseRun(ctx context.Context, t *tracking, w *wf.Workflow, no
 	})
 	if err == nil {
 		for _, h := range nodes {
-			t.holdListened[h] = false // the Workflow owns this decision now
+			t.holdListened[h] = holdUnattended // the Workflow owns this decision now
 		}
 		e.config.Logger.Info("held run paused", "run", t.binding.RunID, "workflow", w.Name, "nodes", len(nodes))
 	}
