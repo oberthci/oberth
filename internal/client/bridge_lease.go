@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"sync"
-	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -243,7 +242,8 @@ func (c *Client) replaceBridgeLease(ctx context.Context, req rpcRequest, label, 
 }
 
 func (c *Client) bookBridgeLease(ctx context.Context, source rpcRequest, label, parent string) (bridgeLease, int, error) {
-	ctx, cancel := context.WithTimeout(WithoutReconnect(ctx), 5*time.Second)
+	// One booking at a time: a long wait must not hold up the other agents.
+	ctx, cancel := context.WithTimeout(ctx, reconnectWindow)
 	defer cancel()
 	meta := apicontract.ClientMetadata()
 	if info := source.Metadata().Meta[apicontract.ClientInfoMeta]; info != nil {
