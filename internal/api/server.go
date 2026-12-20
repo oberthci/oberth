@@ -56,6 +56,7 @@ type Server struct {
 	drain           chan struct{}
 	drainOnce       sync.Once
 	reservations    reservations
+	commands        commandRequests
 }
 
 func New(c Config) (*Server, error) {

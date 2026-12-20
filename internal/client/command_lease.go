@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -15,9 +15,8 @@ import (
 
 // CommandLease follows one CLI invocation, including credential reconnects.
 type CommandLease struct {
-	mu                          sync.Mutex
 	member, agent, host, vendor string
-	booked, attempted           bool
+	attempted                   atomic.Bool
 }
 
 func NewCommandLease(env func(string) string) *CommandLease {
@@ -47,26 +46,13 @@ func (c *Client) sendCommandWork(req *http.Request) (*http.Response, error) {
 	if l == nil || !commandWork(req) {
 		return c.reconnect(req)
 	}
-	l.mu.Lock()
-	if l.booked {
-		l.mu.Unlock()
-		l.headers(req, "use")
-		return c.reconnect(req)
-	}
-	defer l.mu.Unlock()
+	// Every request books, so a command that slept past its lease goes on.
 	l.headers(req, "book")
 	resp, err := c.reconnect(req)
-	l.booked = err == nil && resp.Header.Get(apicontract.AgentLeaseIDHeader) != ""
-	l.attempted = l.attempted || l.booked || err != nil
-	return resp, err
-}
-
-func (c *Client) ResetCommandLease() {
-	if l := c.commandLease; l != nil {
-		l.mu.Lock()
-		l.booked = false
-		l.mu.Unlock()
+	if err != nil || resp.Header.Get(apicontract.AgentLeaseIDHeader) != "" {
+		l.attempted.Store(true)
 	}
+	return resp, err
 }
 
 func (c *Client) EndCommandLease(ctx context.Context) {
@@ -74,11 +60,7 @@ func (c *Client) EndCommandLease(ctx context.Context) {
 	if l == nil {
 		return
 	}
-	l.mu.Lock()
-	attempted := l.attempted
-	l.attempted = false
-	l.mu.Unlock()
-	if !attempted || ctx.Err() != nil {
+	if !l.attempted.Swap(false) || ctx.Err() != nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -30,7 +31,10 @@ func (o *serverOwners) bookGitLease(ctx context.Context, identity sshserver.Iden
 		Action: model.AgentAction{Operation: "git", At: now},
 	}
 	booked, err := o.c.store.BookAgentLease(ctx, lease.Key, lease, "")
-	if !booked || err != nil {
+	if err == nil && !booked {
+		return sshserver.AgentLease{}, publicerr.New(publicerr.Unavailable, fmt.Sprintf("Git lease limit reached (%d per uplink).", stateport.AgentLeaseUplinkLimit), "Wait for a Git command to end, then run it again.", nil)
+	}
+	if err != nil {
 		return sshserver.AgentLease{}, publicerr.New(publicerr.Unavailable, "Git lease unavailable.", "Run the Git command again when the server is ready.", nil)
 	}
 	return sshserver.AgentLease{

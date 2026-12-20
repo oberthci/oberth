@@ -137,10 +137,10 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 	if err != nil {
 		return a.failedDetail(err, options.detail)
 	}
+	a.config.CommandLease = client.NewCommandLease(a.env)
 	cfg := a.config
 	cfg.Options = resolved
 	cfg.Diagnostic = a.diagnostic
-	cfg.CommandLease = client.NewCommandLease(a.env)
 	remote, err := client.New(cfg)
 	if err != nil {
 		return a.failedDetail(err, options.detail)
