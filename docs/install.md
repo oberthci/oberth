@@ -99,6 +99,8 @@ New pushes, log follow and commands may wait or fail during that time.
 When the review shows a schema change, take a storage-level copy of the data volume before applying.
 Review with `oberth upgrade --dry-run`; apply with `oberth upgrade --yes`.
 After upgrade, use that release's verified administrator CLI; repoint wrappers. Use signed releases.
+For a server requiring agent leases, upgrade the server first. Then run `sh fetch-oberth --force`
+with the verified fetch script, replace any version-pinned helper, and reconnect both agent bridges.
 Local charts: `oberth install --chart <directory>`. `--version <version>` selects apply.
 `--service-port 443` selects in-cluster HTTPS (default 8443).
 `--release-dir <directory>` reads signed files or version directories; versions override flat files.

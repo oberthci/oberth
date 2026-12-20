@@ -23,6 +23,21 @@ does not make granted pipeline code trustworthy.
 Pipeline code can use every granted permission, disclose its secrets or attack reachable services.
 Branch code can poison a shared cache; use a separate release cache. Source delivery is no sandbox.
 Revocation cannot recover material already read.
+A checkout already on an agent's disk remains readable after its Oberth lease ends.
+
+## Agent leases
+Repository, run, issue, schedule and CI access through the CLI needs a live lease. The CLI books
+and ends it automatically. Git clone, fetch and push book inside the pinned SSH helper. Tools and
+the event channel keep their own leases and share a roster row when both identify the same agent.
+Browser sessions using an agent uplink book automatically. Operator browser sessions need no lease.
+An interrupted CLI command remains visible for up to 15 minutes after its last covered request.
+
+Recovery works with its existing authorization. The lease exceptions are help, version, catalogue,
+local `whoami`, `init`, `validate`, `check --local`, `join`, `renew`, invite and uplink administration,
+installation health and diagnostics, install, upgrade, rollback, backup and backup verification,
+restore and restore-database, unseal, and access, repository-key, upstream and workflow-capability
+removal. The build's checkout, scoped step secret access, publication, backup and release identities
+keep their existing authentication and run without an agent lease.
 
 Pod defaults are on: no privilege escalation, dropped capabilities and RuntimeDefault seccomp.
 Internet egress is open; link-local, RFC1918, CGNAT, IPv6 ULA, cluster and node IPs are closed.
