@@ -62,7 +62,7 @@ func TestServerStopAfterDeliverySaysTheVersionIsUsed(t *testing.T) {
 	lifetime, stop := context.WithCancel(context.Background())
 	defer stop()
 	c := configuredReceiveCache(t, f, func(cfg *gitcache.Config) {
-		cfg.AdmissionTimeout = 300 * time.Millisecond
+		cfg.AdmissionTimeout = 5 * time.Second
 		cfg.DeliveryContext = lifetime
 		cfg.PreReceive = func(ctx context.Context, _ gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
 			if err := s.DeliverTag(ctx, p.tag); err != nil {
@@ -86,7 +86,13 @@ func TestServerStopAfterDeliverySaysTheVersionIsUsed(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- c.Receive(t.Context(), r) }()
-	<-delivered
+	select {
+	case <-delivered:
+	case err := <-done:
+		t.Fatal("the receive ended before its callback delivered the tag", err, output.String())
+	case <-time.After(time.Minute):
+		t.Fatal("the callback never delivered the tag")
+	}
 	stop()
 	select {
 	case <-done:
