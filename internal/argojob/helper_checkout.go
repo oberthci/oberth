@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,7 +27,7 @@ func (o *holdOwner) installHeldCommit(ctx context.Context, staged *heldCommitArc
 	keep := false
 	defer func() {
 		if !keep {
-			_ = root.RemoveAll(filepath.Base(dir))
+			_ = removeCheckout(root, filepath.Base(dir))
 		}
 	}()
 	newDir := filepath.Join(dir, "new")
@@ -60,12 +61,27 @@ func (o *holdOwner) installHeldCommit(ctx context.Context, staged *heldCommitArc
 	}
 	// The staged backup is inside the source mount. A failed cleanup must
 	// never leave an authored rerun able to read those discarded Pod edits.
-	if err = root.RemoveAll(filepath.Base(dir)); err != nil {
+	if err = removeCheckout(root, filepath.Base(dir)); err != nil {
 		o.closeLocked()
 		return err
 	}
 	keep = true // The staging directory was removed successfully.
 	return nil
+}
+
+// Tool caches such as a Go module cache keep read-only directories, which
+// refuse the removal of their own files until they are writable.
+func removeCheckout(root *os.Root, dir string) error {
+	if root.RemoveAll(dir) == nil {
+		return nil
+	}
+	_ = fs.WalkDir(root.FS(), filepath.ToSlash(dir), func(path string, entry fs.DirEntry, _ error) error {
+		if entry != nil && entry.IsDir() {
+			_ = root.Chmod(path, 0700)
+		}
+		return nil
+	})
+	return root.RemoveAll(dir)
 }
 
 func (o *holdOwner) checkCheckoutCWD(newDir string) error {
