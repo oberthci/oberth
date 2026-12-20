@@ -101,6 +101,14 @@ func (s *Service) peopleAllow(ctx context.Context, a actor.Actor, action string)
 
 func publicScope(scope []string) []string { return append([]string{}, scope...) }
 
+// Scoped bridge calls attribute issue writes to the authenticated booking.
+func agentIssueLabel(c apicontract.Caller, agent, host string) (string, string) {
+	if c.AgentLease.ID != "" {
+		return c.Agent, c.Host
+	}
+	return agent, host
+}
+
 func issueSessionError(agent, host string) error {
 	if !(model.IssueSession{Agent: agent, Host: host}).Valid() {
 		return bad("session label")
