@@ -72,10 +72,15 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 	if !s.validateMCP(w, r, req) {
 		return
 	}
+	s.mcpCall(w, r, c, rpcExchange{req, resp})
+}
+
+func (s *Server) mcpCall(w http.ResponseWriter, r *http.Request, c apicontract.Caller, x rpcExchange) {
+	req := x.req
 	if !s.admitAgentRPC(w, r, req, c) {
 		return
 	}
-	c, err = s.rpcCaller(r.Context(), req, c)
+	c, err := s.rpcCaller(r.Context(), req, c)
 	if err != nil {
 		s.writeError(w, r, err, 0)
 		return
@@ -93,8 +98,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 	}
 	ctx := context.WithValue(r.Context(), holdDeliveryKey{}, c)
 	ctx = context.WithValue(ctx, nextFormKey{}, c)
-	r = r.WithContext(ctx)
-	s.dispatchRPC(w, r, c, rpcExchange{req, resp})
+	s.dispatchRPC(w, r.WithContext(ctx), c, x)
 }
 
 func (s *Server) admitAgentRPC(w http.ResponseWriter, r *http.Request, req rpcRequest, c apicontract.Caller) bool {
