@@ -29,7 +29,7 @@ Step identity/mounts; not secret-free. Read inspection exit_code:
 zero never resumes original command or proves a fix. Lost replies unknown.
 Never replay an exec if uncertain. Resolve uncertain resume by exact generation/operation receipt.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
-Pass agent, including on step-only resume offers.
+Pass agent, also on step-only resume offers.
 After reruns, fresh hold list; match pod_uid/hold_generation. Rehold: inspect/fix/resume.
 Never commit or push between live fixes. `"from_step":"gen"`: armed upstream plan path.
 Rerun it/dependants in fresh Pods with combined patch;
