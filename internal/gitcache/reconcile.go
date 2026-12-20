@@ -87,10 +87,10 @@ func (c *Cache) reconcileNames(ctx context.Context, p string, names []string, mi
 			deletes = append(deletes, RefUpdate{Ref: name, OldSHA: public[name]})
 		}
 	}
-	if err = c.refTransaction(ctx, p, deletes); err != nil {
+	if err = c.mirrorRefTransaction(ctx, p, deletes); err != nil {
 		return err
 	}
-	if err = c.refTransaction(ctx, p, updates); err != nil {
+	if err = c.mirrorRefTransaction(ctx, p, updates); err != nil {
 		return err
 	}
 

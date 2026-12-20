@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"k8s.io/utils/clock"
 )
 
 // Every push is one pack, so its flushes do not grow with its commits.
@@ -69,6 +71,25 @@ func TestOnlyLastingRefsAreFlushed(t *testing.T) {
 				t.Errorf("pin: %q", got)
 			}
 		})
+	}
+}
+
+func TestMirrorRefWritesDoNotFlushEachRef(t *testing.T) {
+	cache, store := durabilityCache(t)
+	tree := durabilityOutput(t, cache, store, "mktree")
+	commit := durabilityOutput(t, cache, store, "commit-tree", tree, "-m", "fixture")
+	for _, count := range []int{1, 8190} {
+		var tx strings.Builder
+		for i := range count {
+			fmt.Fprintf(&tx, "update refs/oberth/upstream/heads/round%d-%04d %s\n", count, i, commit)
+		}
+		write := command{dir: store, args: []string{"update-ref", "--stdin"}, input: strings.NewReader(tx.String())}
+		start := (clock.RealClock{}).Now()
+		flushes := durabilityFlushes(t, cache, mirrorRefCommand(write))
+		t.Logf("%d refs: %d Git flushes in %s", count, flushes, (clock.RealClock{}).Since(start))
+		if flushes != 0 {
+			t.Errorf("%d mirrored refs requested %d individual flushes", count, flushes)
+		}
 	}
 }
 

@@ -3,6 +3,7 @@ package gitcache
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -119,7 +120,7 @@ func (c *Cache) mirrorGeneration(ctx context.Context, p string, change mirrorCha
 	if err = markReconciliation(p, updates); err != nil {
 		return nil, err
 	}
-	if err = c.refTransaction(ctx, p, native); err != nil {
+	if err = c.mirrorRefTransaction(ctx, p, native); err != nil {
 		return nil, err
 	}
 	return updates, nil
@@ -127,29 +128,48 @@ func (c *Cache) mirrorGeneration(ctx context.Context, p string, change mirrorCha
 
 func (c *Cache) seedTracking(ctx context.Context, p, repo string) error {
 	refs, err := c.list(ctx, p, repo)
-	if err != nil {
+	if err != nil || len(refs) == 0 {
 		return err
 	}
-	for len(refs) > 0 {
-		batch := refs[:min(len(refs), MaxUpdates)]
-		var names []string
-		var tx strings.Builder
-		for _, ref := range batch {
-			names = append(names, trackingName(ref.Name))
-			fmt.Fprintf(&tx, "update %s %s\n", trackingName(ref.Name), ref.ObjectSHA)
-		}
-		if err = c.run(
-			ctx,
-			command{
-				dir:       p,
-				args:      []string{"update-ref", "--stdin"},
-				input:     strings.NewReader(tx.String()),
-				refWrites: names,
-			},
-		); err != nil {
-			return err
-		}
-		refs = refs[len(batch):]
+	names := make([]string, 0, len(refs))
+	var tx strings.Builder
+	for _, ref := range refs {
+		name := trackingName(ref.Name)
+		names = append(names, name)
+		fmt.Fprintf(&tx, "update %s %s\n", name, ref.ObjectSHA)
+	}
+	return c.writeMirrorRefs(ctx, command{
+		dir: p, args: []string{"update-ref", "--stdin"},
+		input: strings.NewReader(tx.String()), refWrites: names,
+	})
+}
+
+func (c *Cache) mirrorRefTransaction(ctx context.Context, store string, updates []RefUpdate) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	return c.writeMirrorRefs(ctx, refTransactionCommand(store, updates))
+}
+
+// Each generation must reach disk before its recovery marker can be replaced
+// or cleared. One filesystem sync persists the public and tracking refs,
+// including renames and deletions. Only forge-owned writes use this path.
+func (c *Cache) writeMirrorRefs(ctx context.Context, write command) error {
+	repo, err := os.Open(write.dir)
+	if err != nil {
+		return unavailable("open mirror for ref sync", err)
+	}
+	defer func() { _ = repo.Close() }()
+	if err := c.run(ctx, mirrorRefCommand(write)); err != nil {
+		return err
+	}
+	if err := syncMirrorRefs(repo); err != nil {
+		return unavailable("sync mirror refs", err)
 	}
 	return nil
+}
+
+func mirrorRefCommand(write command) command {
+	write.args = append([]string{"-c", "core.fsync=-reference"}, write.args...)
+	return write
 }

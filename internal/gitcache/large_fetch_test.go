@@ -20,6 +20,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/testwait"
+	clocktesting "k8s.io/utils/clock/testing"
 )
 
 // transferring is the progress line a held fetch prints first, as a forge
@@ -235,6 +236,31 @@ func TestStalledForgeIsReportedAsNotAnswering(t *testing.T) {
 			x.slow.release(t)
 			gitcache.WaitBackground(c)
 		})
+	}
+}
+
+func TestRefOnlyFetchWaitReportsLocalWorkInProgress(t *testing.T) {
+	f := gittest.New(t)
+	cfg := reviewConfig(t, f)
+	clock := clocktesting.NewFakeClock(time.Unix(2000000000, 0))
+	cfg.Now = clock.Now
+	c := reviewNew(t, cfg)
+	if err := c.Init(t.Context(), gittest.Repository); err != nil {
+		t.Fatal(err)
+	}
+	f.Git(t, f.Bare, "update-ref", "refs/heads/another", f.Commit)
+	clock.Step(gitcache.RefreshInterval)
+	barrier := stopEvidence(t, c, "snapshot inventory")
+	done := make(chan error, 1)
+	go func() { done <- c.Fetch(t.Context(), gittest.Repository) }()
+	barrier.wait(t)
+	defer barrier.open()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	checkStillUpdating(t, c.Fetch(ctx, gittest.Repository))
+	barrier.open()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }
 

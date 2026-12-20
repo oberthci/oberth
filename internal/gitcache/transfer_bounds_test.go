@@ -27,6 +27,29 @@ func TestStalledFetchOutlivesCallerBeforeIdleLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) { checkFetchDeadlineOrder(t, true) })
 }
 
+func TestForcedFetchWaitReportsUnfinishedRefresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const repo = "origin/team/widget"
+		c, p, _, _ := fetchDeadlineFixture(t, false)
+		c.budgets.background = time.Hour
+		job := c.joinTransfer(p+"/fetch", nil, func(ctx context.Context, _ *atomic.Bool) outcome {
+			// A ref-only fetch can finish network work without pack progress.
+			<-ctx.Done()
+			return outcome{err: ctx.Err()}
+		}, noEnd)
+		at := c.config.Now()
+		_, err := c.refreshQuietly(t.Context(), repo, true)
+		if got := publicerr.Classify(err).Reason(); got != gitport.FetchUnfinishedReason {
+			t.Fatalf("forced fetch wait reported %q, want %q", got, gitport.FetchUnfinishedReason)
+		}
+		if elapsed := c.config.Now().Sub(at); elapsed != gitport.ForgeWaitLimit {
+			t.Fatalf("caller left after %s", elapsed)
+		}
+		<-job.done
+		c.transfers.wait.Wait()
+	})
+}
+
 func checkFetchDeadlineOrder(t *testing.T, idle bool) {
 	t.Helper()
 	const repo = "origin/team/widget"

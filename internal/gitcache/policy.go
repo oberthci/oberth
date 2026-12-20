@@ -243,8 +243,7 @@ func (c *Cache) forgeJob(ctx context.Context, key string, run func(context.Conte
 }
 
 // unanswered is a caller's outcome when it stopped waiting for job: the forge
-// copy is still updating once the forge is sending, and otherwise the forge
-// did not answer.
+// copy is still updating once pack progress or a completed fetch is known.
 func unanswered(ctx context.Context, job *transfer) error {
 	if job.sending.Load() {
 		return &gitport.FetchUnfinishedError{Cause: context.Cause(ctx)}

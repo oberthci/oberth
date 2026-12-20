@@ -38,6 +38,10 @@ func TestNativeGitDurabilityConfig(t *testing.T) {
 		if !strings.Contains(status.String(), "ok refs/heads/main\n") {
 			t.Fatalf("push status: %q", status.String())
 		}
+		if got := durabilityOutput(t, &cache, store, "rev-parse", "refs/heads/main"); got != commit {
+			t.Fatalf("received ref points to %s, want %s", got, commit)
+		}
+		durabilityFixtureGit(t, &cache, store, "fsck", "--full")
 	})
 	t.Run("fetch", func(t *testing.T) {
 		store := t.TempDir()

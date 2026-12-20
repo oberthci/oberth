@@ -44,10 +44,8 @@ type transfer struct {
 	// unanswered records that a caller waited its whole head wait for this
 	// read in vain, with its own context still live.
 	unanswered bool
-	// sending records that the forge began sending the transfer a pack, so a
-	// caller that stops waiting can tell a transfer under way from a forge
-	// that stalls with an error or nothing. run receives it for its forge
-	// command.
+	// sending records that the forge began sending a pack or that its fetch
+	// completed and the local snapshot is still being processed.
 	sending atomic.Bool
 }
 
