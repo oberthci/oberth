@@ -196,30 +196,28 @@ func holdProbeFailureMessage(message string) holdProbeFailureKind {
 	case "ttrpc: closed", "failed to load task: ttrpc: closed":
 		return holdProbeAmbiguousEnd
 	}
-	phase, cause := holdProbeExecCause(message)
-	if phase == "create exec" && cause == "ttrpc: closed" {
-		return holdProbeAmbiguousEnd
-	}
-	if phase == "start exec" {
-		cause = strings.TrimSuffix(cause, ": unknown")
-	}
+	cause := holdProbeExecCause(message)
 	for _, form := range heldRuntimeStateForms {
-		if phase == form.phase && matchHoldProbeForm(cause, form.message) {
+		if matchHoldProbeForm(cause, form.message) {
 			return form.kind
 		}
 	}
 	return holdProbeUnknown
 }
 
-func holdProbeExecCause(message string) (string, string) {
-	for _, phase := range []string{"create exec", "start exec", "wait for process"} {
-		if rest, ok := strings.CutPrefix(message, "failed to "+phase+" "); ok {
+// holdProbeExecCause writes every exec phase as "exec", because each phase can
+// meet a task that is not running. The shim's untyped errors may end with
+// containerd's unknown class.
+func holdProbeExecCause(message string) string {
+	message = strings.TrimSuffix(message, ": unknown")
+	for _, phase := range []string{"failed to create exec ", "failed to start exec ", "failed to wait for process ", "failed while waiting for exec ", "failed to kill exec "} {
+		if rest, ok := strings.CutPrefix(message, phase); ok {
 			if id, cause, ok := strings.Cut(rest, ": "); ok && id != "" {
-				return phase, cause
+				return "exec: " + cause
 			}
 		}
 	}
-	return "", message
+	return message
 }
 
 func matchHoldProbeForm(message, form string) bool {
@@ -230,41 +228,42 @@ func matchHoldProbeForm(message, form string) bool {
 	return len(message) > len(before)+len(after) && strings.HasPrefix(message, before) && strings.HasSuffix(message, after)
 }
 
-// containerd v1.7.30: pkg/cri/server/container_execsync.go, container.go,
-// services/tasks/local.go, runtime/v2/runc and pkg/process/*_state.go.
-// Its runc v1.3.4 pin reports the OCI start failures in exec.go and libcontainer.
+// The k3s versions v1.35.5 and v1.37.2 ship containerd v2.2.3 and v2.3.7 with
+// runc v1.4.2. Read in internal/cri/server/container_execsync.go,
+// client/container.go, plugins/services/tasks/local.go and
+// cmd/containerd-shim-runc-v2 (task, runc, process), and in runc's exec.go and
+// libcontainer/error.go (the same in v1.3.4).
 //
-//nolint:gochecknoglobals // The probe classifier uses the fixed forms from the pinned runtime.
+//nolint:gochecknoglobals // The probe classifier uses the fixed forms of the supported runtimes.
 var heldRuntimeStateForms = [...]struct {
-	phase, message string
-	kind           holdProbeFailureKind
+	message string
+	kind    holdProbeFailureKind
 }{
-	{"", "container is in CONTAINER_CREATED state", holdProbeMissingTask},
-	{"", "container is in CONTAINER_EXITED state", holdProbeMissingTask},
-	{"", "container is in CONTAINER_UNKNOWN state", holdProbeMissingTask},
-	{"", `failed to find container "*" in store: not found`, holdProbeMissingTask},
-	{"", `failed to get container spec: container "*": not found`, holdProbeMissingTask},
-	{"", "failed to load task: no running task found: not found", holdProbeMissingTask},
-	{"", "failed to load task: no running task found: task * not found", holdProbeAmbiguousEnd},
-	{"create exec", "task * not found", holdProbeMissingTask},
-	{"create exec", "container not created: not found", holdProbeMissingTask},
-	{"create exec", "cannot exec in a created state", holdProbeMissingTask},
-	{"create exec", "cannot exec in a paused state", holdProbeMissingTask},
-	{"create exec", "cannot exec in a stopped state", holdProbeMissingTask},
-	{"create exec", "cannot exec in a deleted state", holdProbeMissingTask},
-	{"wait for process", "task * not found", holdProbeMissingTask},
-	{"wait for process", "container not created: not found", holdProbeMissingTask},
-	{"wait for process", "process does not exist *: not found", holdProbeMissingTask},
-	{"start exec", "task * not found", holdProbeMissingTask},
-	{"start exec", "container not created: not found", holdProbeMissingTask},
-	{"start exec", "process does not exist *: not found", holdProbeMissingTask},
-	{"start exec", "container * init process is not running: failed precondition", holdProbeMissingTask},
-	{"start exec", "cannot start a stopped process", holdProbeMissingTask},
-	{"start exec", "cannot start a deleted process", holdProbeMissingTask},
-	{"start exec", "OCI runtime exec failed: exec failed: cannot exec in a stopped container", holdProbeMissingTask},
-	{"start exec", "OCI runtime exec failed: exec failed: cannot exec in a paused container (use --ignore-paused to override)", holdProbeMissingTask},
-	{"start exec", "OCI runtime exec failed: exec failed: container does not exist", holdProbeMissingTask},
-	{"start exec", "OCI runtime exec failed: exec failed: container not running", holdProbeMissingTask},
+	{"container is in CONTAINER_CREATED state", holdProbeMissingTask},
+	{"container is in CONTAINER_EXITED state", holdProbeMissingTask},
+	{"container is in CONTAINER_UNKNOWN state", holdProbeMissingTask},
+	{`failed to find container "*" in store: not found`, holdProbeMissingTask},
+	{`failed to get container spec: container "*": not found`, holdProbeMissingTask},
+	{"failed to load task: no running task found: not found", holdProbeMissingTask},
+	{"failed to load task: no running task found: task * not found", holdProbeAmbiguousEnd},
+	{"exec: ttrpc: closed", holdProbeAmbiguousEnd},
+	{`exec: an error occurred when try to find container "*": not found`, holdProbeMissingTask},
+	{`exec: an error occurred when try to find sandbox "*": not found`, holdProbeMissingTask},
+	{"exec: task * not found", holdProbeMissingTask},
+	{"exec: container not created: not found", holdProbeMissingTask},
+	{"exec: container must be created: failed precondition", holdProbeMissingTask},
+	{"exec: container * init process is not running: failed precondition", holdProbeMissingTask},
+	{"exec: process does not exist *: not found", holdProbeMissingTask},
+	{"exec: cannot exec in a created state", holdProbeMissingTask},
+	{"exec: cannot exec in a paused state", holdProbeMissingTask},
+	{"exec: cannot exec in a stopped state", holdProbeMissingTask},
+	{"exec: cannot exec in a deleted state", holdProbeMissingTask},
+	{"exec: cannot start a stopped process", holdProbeMissingTask},
+	{"exec: cannot start a deleted process", holdProbeMissingTask},
+	{"exec: OCI runtime exec failed: exec failed: cannot exec in a stopped container", holdProbeMissingTask},
+	{"exec: OCI runtime exec failed: exec failed: cannot exec in a paused container (use --ignore-paused to override)", holdProbeMissingTask},
+	{"exec: OCI runtime exec failed: exec failed: container does not exist", holdProbeMissingTask},
+	{"exec: OCI runtime exec failed: exec failed: container not running", holdProbeMissingTask},
 }
 
 // A stale running Pod can outlive main. Keep other exec failures actionable.

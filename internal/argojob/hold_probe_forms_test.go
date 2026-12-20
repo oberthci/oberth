@@ -107,7 +107,8 @@ func endedProbePodState(p *core.Pod, state string) *core.Pod {
 
 const probeExecDeleted = `error executing command in container: failed to exec in container: failed to create exec "exec-id": cannot exec in a deleted state`
 
-// Wire forms from containerd v1.7.30 (CRI, runc-v2 shim) and its runc v1.3.4 pin.
+// Wire forms of containerd v2.2.3 and v2.3.7 (CRI, runc-v2 shim) and runc v1.3.4
+// and v1.4.2; heldRuntimeStateForms names the sources.
 func TestHoldProbeRuntimeStateAfterHoldEnds(t *testing.T) {
 	const prefix = "error executing command in container: failed to exec in container: "
 	const create = `failed to create exec "exec-id": `
@@ -124,6 +125,14 @@ func TestHoldProbeRuntimeStateAfterHoldEnds(t *testing.T) {
 		{"task load missing without ID", "failed to load task: no running task found: not found"},
 		{"shim missing task", create + "task task-id not found"},
 		{"shim missing container", create + "container not created: not found"},
+		{"CRI missing at create", create + `an error occurred when try to find container "container-id": not found`},
+		{"CRI missing sandbox at create", create + `an error occurred when try to find sandbox "sandbox-id": not found`},
+		{"shim not created", wait + "container must be created: failed precondition"},
+		{"shim stopped, unknown class", create + "cannot exec in a stopped state: unknown"},
+		{"shim deleted, unknown class", create + "cannot exec in a deleted state: unknown"},
+		{"stopped at start", start + "cannot exec in a stopped state"},
+		{"missing while waiting", `failed while waiting for exec "exec-id": task task-id not found`},
+		{"missing at kill", `failed to kill exec "exec-id": process does not exist exec-id: not found`},
 		{"shim created", create + "cannot exec in a created state"},
 		{"shim paused", create + "cannot exec in a paused state"},
 		{"shim stopped", create + "cannot exec in a stopped state"},
