@@ -11,7 +11,7 @@ import (
 )
 
 // CancelHoldSnapshot retains only the latest generation per native identity.
-// Add all offers and cycles before applying identity-bound closing receipts.
+// Add all candidate audits and cycles before applying identity-bound closing receipts.
 type CancelHoldSnapshot struct {
 	holds map[[3]string]cancelHold
 }
@@ -21,10 +21,12 @@ type cancelHold struct {
 	picked, closed bool
 }
 
-func (s *CancelHoldSnapshot) AddOffer(a HoldAudit) {
-	if a.Kind == "offer" && a.Cycle != nil {
-		s.add(model.AssistCycle{Step: a.Step, NodeID: a.NodeID, PodUID: a.PodUID, NativeUID: a.Cycle.NativeUID, Generation: a.Cycle.Generation, Outcome: a.Cycle.Outcome}, false)
+// AddAudit considers a release intent even before the first offer arrives.
+func (s *CancelHoldSnapshot) AddAudit(a HoldAudit) {
+	if a.Cycle == nil || (a.Kind != "offer" && a.Cycle.Operation != "abandon") {
+		return
 	}
+	s.add(model.AssistCycle{Step: a.Step, NodeID: a.NodeID, PodUID: a.PodUID, NativeUID: a.Cycle.NativeUID, Generation: a.Cycle.Generation, Outcome: a.Cycle.Outcome}, false)
 }
 
 func (s *CancelHoldSnapshot) AddCycle(c model.AssistCycle) { s.add(c, true) }

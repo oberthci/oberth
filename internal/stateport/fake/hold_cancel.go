@@ -51,7 +51,7 @@ func cancelOfferSnapshot(ctx context.Context, f stateport.AssistStatsRun) ([]sta
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		snapshot.AddOffer(a.HoldAudit)
+		snapshot.AddAudit(a.HoldAudit)
 	}
 	for _, c := range f.Cycles {
 		if err := ctx.Err(); err != nil {

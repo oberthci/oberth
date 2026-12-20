@@ -55,7 +55,7 @@ func readAssistSteps(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
  SELECT step,sum(actor<>'') AS picked,min(seq) AS first,max(seq) AS last
  FROM assist_cycles WHERE run_id=? GROUP BY step
  )
- SELECT steps.step,steps.picked,c.native_uid,c.node_id,c.pod_uid,c.hold_generation,c.outcome
+ SELECT steps.step,steps.picked,c.native_uid,c.node_id,c.pod_uid,c.hold_generation,c.outcome,c.started_at
  FROM steps JOIN assist_cycles c ON c.run_id=? AND c.seq=steps.last ORDER BY steps.first`, r.ID, r.ID)
 	if err != nil {
 		return databaseError(err)
@@ -69,7 +69,11 @@ func readAssistSteps(ctx context.Context, tx *sql.Tx, r *stateport.Run) error {
 	for rows.Next() {
 		var c model.AssistCycle
 		var count int64
-		if err = rows.Scan(&c.Step, &count, &c.NativeUID, &c.NodeID, &c.PodUID, &c.Generation, &c.Outcome); err != nil {
+		var started string
+		if err = rows.Scan(&c.Step, &count, &c.NativeUID, &c.NodeID, &c.PodUID, &c.Generation, &c.Outcome, &started); err != nil {
+			return databaseError(err)
+		}
+		if c.StartedAt, err = time.Parse(time.RFC3339Nano, started); err != nil {
 			return databaseError(err)
 		}
 		r.Assistance.Steps = append(r.Assistance.Steps, c.Step)

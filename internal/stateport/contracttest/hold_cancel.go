@@ -160,20 +160,34 @@ func checkCancelPendingReleases(t *testing.T, f RunFixture, native bool) {
 	t.Helper()
 	r := assistCycleRun(t, f)
 	var pending []stateport.HoldAction
-	for _, mode := range []string{"claimed", "unclaimed", "confirmed"} {
+	for _, tc := range []struct {
+		pod                                  string
+		offerBefore, offerAfter, opened, ack bool
+	}{
+		{pod: "claimed", offerBefore: true, opened: true},
+		{pod: "unclaimed", offerBefore: true},
+		{pod: "confirmed", offerBefore: true, opened: true, ack: true},
+		{pod: "intent-only"},
+		{pod: "intent-first", offerAfter: true},
+		{pod: "confirmed-no-offer", ack: true},
+	} {
 		q := cycleIntent(r, "build", 1)
-		q.NodeID, q.PodUID = mode, mode
-		q.Kind, q.Cycle.Operation, q.Argv, q.TimeoutS = "offer", "offer", nil, 0
-		writeCycle(t, f, "", q)
-		q.Kind = "cycle"
-		if mode != "unclaimed" {
+		q.NodeID, q.PodUID = tc.pod, tc.pod
+		q.Argv, q.TimeoutS = nil, 0
+		if tc.offerBefore {
+			writeCancellationOffer(t, f, q)
+		}
+		if tc.opened {
 			q.Cycle.Operation = "claim"
 			writeCycle(t, f, "reader", q)
 		}
 		q.Cycle.Operation, q.Category = "abandon", "infra"
 		r = writeCycle(t, f, "operator", q)
+		if tc.offerAfter {
+			r = writeCancellationOffer(t, f, q)
+		}
 		q.Cycle.Operation = "abandon_ack"
-		if mode == "confirmed" {
+		if tc.ack {
 			r = writeCycle(t, f, "operator", q)
 		} else {
 			pending = append(pending, q)
@@ -202,6 +216,13 @@ func checkCancelPendingReleases(t *testing.T, f RunFixture, native bool) {
 	checkPendingCancellationReceipts(t, f, r)
 }
 
+func writeCancellationOffer(t *testing.T, f RunFixture, q stateport.HoldAction) stateport.Run {
+	t.Helper()
+	c := *q.Cycle
+	q.Kind, c.Operation, q.Cycle = "offer", "offer", &c
+	return writeCycle(t, f, "", q)
+}
+
 func checkPendingCancellationReceipts(t *testing.T, f RunFixture, r stateport.Run) {
 	t.Helper()
 	ev, err := f.Port.(interface {
@@ -212,19 +233,19 @@ func checkPendingCancellationReceipts(t *testing.T, f RunFixture, r stateport.Ru
 	for _, event := range ev.Events {
 		var end model.HoldEnd
 		mustRun(t, json.Unmarshal(event.Data, &end))
-		if end.Outcome != stepmodel.HoldCancelled {
+		if end.RunID != r.ID || end.Step != "build" || end.NodeID != end.PodUID || end.Generation != 1 || end.Outcome != stepmodel.HoldCancelled {
 			t.Fatal("cancellation wrote another ending", end)
 		}
 		pods[end.PodUID]++
 	}
-	if len(pods) != 2 || pods["claimed"] != 1 || pods["unclaimed"] != 1 {
+	if len(pods) != 4 || pods["claimed"] != 1 || pods["unclaimed"] != 1 || pods["intent-first"] != 1 || pods["intent-only"] != 1 {
 		t.Error("cancellation lost or duplicated a pending release", pods)
 	}
 	stats, err := f.Port.(interface {
 		AssistStats(context.Context, stateport.AssistStatsFilter) (model.AssistStats, error)
 	}).AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)})
 	mustRun(t, err)
-	if stats.Totals.CancelledWhileHeld != 2 || stats.Totals.ReleasedHolds != 1 {
+	if stats.Totals.CancelledWhileHeld != 4 || stats.Totals.ReleasedHolds != 2 || stats.Totals.HoldsOpened != 2 {
 		t.Error("cancellation or release totals disagree with confirmation", stats.Totals)
 	}
 }

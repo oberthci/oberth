@@ -50,17 +50,24 @@ func recordedStepEnds(f AssistStatsRun, receipts holdEndReceipts) map[string]str
 		ends[step] = receipts.outcome(c)
 	}
 	for _, end := range f.HoldEnds {
-		if end.RunID != f.Run.ID {
-			continue
-		}
-		if c, ok := latest[end.Step]; ok && !holdEndAfterCycle(end, c) {
-			continue
-		}
-		if outcome := HoldEnding("", end.Outcome, false); outcome != "" {
+		if outcome := NewerStepHoldEnd(f.Run.ID, latest, end); outcome != "" {
 			ends[end.Step] = outcome
 		}
 	}
 	return ends
+}
+
+// NewerStepHoldEnd projects a journal ending that has no cycle for its step
+// or supersedes that step's latest cycle. Exact-cycle receipts are resolved
+// separately because they can include a later resume result.
+func NewerStepHoldEnd(runID string, latest map[string]model.AssistCycle, end model.HoldEnd) string {
+	if end.RunID != runID {
+		return ""
+	}
+	if c, ok := latest[end.Step]; ok && !holdEndAfterCycle(end, c) {
+		return ""
+	}
+	return HoldEnding("", end.Outcome, false)
 }
 
 func holdEndAfterCycle(end model.HoldEnd, c model.AssistCycle) bool {

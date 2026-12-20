@@ -88,13 +88,15 @@ func (s *Store) recordCancelledHoldEnd(ctx context.Context, tx *sql.Tx, event st
 	return err
 }
 
-const cancelOfferAuditsSQL = `SELECT coalesce(json_extract(details,'$.NodeID'),''),
- coalesce(json_extract(details,'$.PodUID'),''),coalesce(json_extract(details,'$.Cycle.NativeUID'),''),
- coalesce(json_extract(details,'$.Cycle.Generation'),0),coalesce(json_extract(details,'$.Step'),''),
- coalesce(json_extract(details,'$.Cycle.Outcome'),'')
+const cancelOfferAuditsSQL = `SELECT coalesce(json_extract(details,'$.Kind'),''),
+ coalesce(json_extract(details,'$.Cycle.Operation'),''),
+ coalesce(json_extract(details,'$.NodeID'),''),coalesce(json_extract(details,'$.PodUID'),''),
+ coalesce(json_extract(details,'$.Cycle.NativeUID'),''),coalesce(json_extract(details,'$.Cycle.Generation'),0),
+ coalesce(json_extract(details,'$.Step'),''),coalesce(json_extract(details,'$.Cycle.Outcome'),'')
  FROM audit INDEXED BY assist_audit_cycle
  WHERE resource_type='run' AND action='run.assist' AND resource_id=?
- AND json_extract(details,'$.Kind')='offer' AND json_type(details,'$.Cycle')='object'`
+ AND json_type(details,'$.Cycle')='object'
+ AND (json_extract(details,'$.Kind')='offer' OR json_extract(details,'$.Cycle.Operation')='abandon')`
 
 func cancelOfferAudits(ctx context.Context, tx *sql.Tx, id string, snapshot *stateport.CancelHoldSnapshot) error {
 	rows, err := tx.QueryContext(ctx, cancelOfferAuditsSQL, id)
@@ -103,11 +105,11 @@ func cancelOfferAudits(ctx context.Context, tx *sql.Tx, id string, snapshot *sta
 	}
 	defer rows.Close()
 	for rows.Next() {
-		a := stateport.HoldAudit{Kind: "offer", Cycle: &stateport.AssistCycleChange{Operation: "offer"}}
-		if err := rows.Scan(&a.NodeID, &a.PodUID, &a.Cycle.NativeUID, &a.Cycle.Generation, &a.Step, &a.Cycle.Outcome); err != nil {
+		a := stateport.HoldAudit{Cycle: &stateport.AssistCycleChange{}}
+		if err := rows.Scan(&a.Kind, &a.Cycle.Operation, &a.NodeID, &a.PodUID, &a.Cycle.NativeUID, &a.Cycle.Generation, &a.Step, &a.Cycle.Outcome); err != nil {
 			return databaseError(err)
 		}
-		snapshot.AddOffer(a)
+		snapshot.AddAudit(a)
 	}
 	return databaseError(rows.Err())
 }

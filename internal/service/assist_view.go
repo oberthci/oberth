@@ -90,23 +90,45 @@ func liveAssistStep(step stepmodel.RunStep) bool {
 }
 
 func (s *Service) stepAssistance(ctx context.Context, r stateport.Run, h model.AssistHistory, out *apicontract.RunRecord) error {
+	ends, err := s.stepHoldEndings(ctx, r, h, out)
+	if err != nil {
+		return err
+	}
 	active := !terminal(r.Status)
 	for i := range out.Steps {
 		step := &out.Steps[i]
 		step.AssistCount = h.StepCounts[step.Path]
-		outcome := stateport.HoldEnding(h.StepOutcomes[step.Path], "", false)
-		if out.HoldCounts != nil {
-			outcome = cmp.Or(out.HoldCounts.StepEnds[step.Path], outcome)
-		} else if c, ok := h.StepCycles[step.Path]; ok {
-			var err error
-			outcome, err = s.stepCycleEnding(ctx, r, c)
-			if err != nil {
-				return err
-			}
+		outcome, ok := ends[step.Path]
+		if !ok {
+			outcome = stateport.HoldEnding(h.StepOutcomes[step.Path], "", false)
 		}
 		step.AssistState = stepAssistState(*step, outcome, active)
 	}
 	return nil
+}
+
+func (s *Service) stepHoldEndings(ctx context.Context, r stateport.Run, h model.AssistHistory, out *apicontract.RunRecord) (map[string]string, error) {
+	if out.HoldCounts != nil {
+		return out.HoldCounts.StepEnds, nil
+	}
+	if len(out.Steps) == 0 {
+		return nil, nil
+	}
+	ends, err := s.newerStepHoldEnds(ctx, r, h.StepCycles)
+	if err != nil {
+		return nil, err
+	}
+	for _, step := range out.Steps {
+		c, ok := h.StepCycles[step.Path]
+		if !ok || ends[step.Path] != "" {
+			continue
+		}
+		ends[step.Path], err = s.stepCycleEnding(ctx, r, c)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return ends, nil
 }
 
 func (s *Service) stepCycleEnding(ctx context.Context, r stateport.Run, c model.AssistCycle) (string, error) {

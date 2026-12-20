@@ -36,6 +36,6 @@ func assistStepOutcomes(h *model.AssistHistory) {
 	}
 	for _, c := range h.Cycles {
 		h.StepOutcomes[c.Step] = c.Outcome
-		h.StepCycles[c.Step] = model.AssistCycle{Step: c.Step, NativeUID: c.NativeUID, NodeID: c.NodeID, PodUID: c.PodUID, Generation: c.Generation, Outcome: c.Outcome}
+		h.StepCycles[c.Step] = model.AssistCycle{Step: c.Step, NativeUID: c.NativeUID, NodeID: c.NodeID, PodUID: c.PodUID, Generation: c.Generation, StartedAt: c.StartedAt, Outcome: c.Outcome}
 	}
 }

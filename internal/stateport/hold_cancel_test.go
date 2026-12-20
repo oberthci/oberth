@@ -57,7 +57,7 @@ func TestCancelHoldOffersIdentityAndClosure(t *testing.T) {
 func cancelSnapshotForTest(f AssistStatsRun) *CancelHoldSnapshot {
 	var snapshot CancelHoldSnapshot
 	for _, a := range f.Audits {
-		snapshot.AddOffer(a.HoldAudit)
+		snapshot.AddAudit(a.HoldAudit)
 	}
 	for _, c := range f.Cycles {
 		snapshot.AddCycle(c)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
 )
@@ -135,7 +136,7 @@ func acknowledgeWithoutReceipt(t *testing.T, db *store.Store, h model.LiveHold) 
 	}
 }
 
-func fillHoldCountBudget(t *testing.T, db *store.Store) {
+func fillHoldCountBudget(t *testing.T, db service.HoldStore) {
 	t.Helper()
 	for i := range stateport.AssistStatsRowCap {
 		q := stateport.HoldRefusal{RunID: runID, Step: "test", Reason: "hold pod changed", NodeID: "test-node", PodUID: "test-pod", NativeUID: "uid", Generation: int64(i + 1)}

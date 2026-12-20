@@ -73,7 +73,9 @@ func (s *Service) expiredHoldEvent(ctx context.Context, r stateport.Run, h model
 }
 
 func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64) ([]model.HoldEnd, int64, error) {
-	page, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, After: after, Limit: 32, InitialHistory: true})
+	filter := holdEndFilter(r)
+	filter.After = after
+	page, err := s.c.Events.Events(ctx, filter)
 	if err != nil {
 		return nil, after, err
 	}
@@ -86,6 +88,38 @@ func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64
 		}
 	}
 	return out, page.NextAfterID, nil
+}
+
+func holdEndFilter(r stateport.Run) stateport.EventFilter {
+	return stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Limit: 32, InitialHistory: true}
+}
+
+// Read only this run's end receipts in bounded pages through the first page's
+// journal head. Keep one answer per step even when counters exceed their cap.
+func (s *Service) newerStepHoldEnds(ctx context.Context, r stateport.Run, cycles map[string]model.AssistCycle) (map[string]string, error) {
+	filter := holdEndFilter(r)
+	ends := map[string]string{}
+	for {
+		page, err := s.c.Events.Events(ctx, filter)
+		if err != nil {
+			return nil, err
+		}
+		for _, event := range page.Events {
+			var end model.HoldEnd
+			if json.Unmarshal(event.Data, &end) == nil {
+				if outcome := stateport.NewerStepHoldEnd(r.ID, cycles, end); outcome != "" {
+					ends[end.Step] = outcome
+				}
+			}
+		}
+		if !page.HasMore {
+			return ends, nil
+		}
+		if filter.Through == 0 {
+			filter.Through = page.LatestID
+		}
+		filter.After = page.NextAfterID
+	}
 }
 
 func (s *Service) recordResumedEnd(ctx context.Context, r stateport.Run, q stateport.HoldAction) error {
