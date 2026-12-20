@@ -156,7 +156,7 @@ func (s *Server) handle(ctx context.Context, conn net.Conn, release func()) erro
 			return err
 		}
 		lease, err := s.bookLease(ctx, caller.identity, channel)
-		s.session(ctx, caller, stream, reqs, lease, err)
+		s.session(ctx, pendingGitSession{caller: caller, stream: stream, requests: reqs, lease: lease, bookingErr: err})
 		waiting.Reset(s.config.Idle)
 	}
 	return nil
@@ -186,18 +186,26 @@ type peer struct {
 	abort    func()
 }
 
-func (s *Server) session(ctx context.Context, caller peer, ch ssh.Channel, requests <-chan *ssh.Request, lease AgentLease, bookingErr error) {
-	defer func() { _ = ch.Close() }()
-	if lease.End != nil {
-		defer lease.End()
+type pendingGitSession struct {
+	caller     peer
+	stream     ssh.Channel
+	requests   <-chan *ssh.Request
+	lease      AgentLease
+	bookingErr error
+}
+
+func (s *Server) session(ctx context.Context, pending pendingGitSession) {
+	defer func() { _ = pending.stream.Close() }()
+	if pending.lease.End != nil {
+		defer pending.lease.End()
 	}
-	waiting := time.AfterFunc(s.config.Idle, caller.abort)
+	waiting := time.AfterFunc(s.config.Idle, pending.caller.abort)
 	defer waiting.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case request, ok := <-requests:
+		case request, ok := <-pending.requests:
 			if !ok {
 				return
 			}
@@ -205,36 +213,39 @@ func (s *Server) session(ctx context.Context, caller peer, ch ssh.Channel, reque
 				_ = request.Reply(false, nil)
 				continue
 			}
-			var payload struct{ Command string }
-			if ssh.Unmarshal(request.Payload, &payload) != nil {
-				_ = request.Reply(false, nil)
-				return
-			}
-			cmd, err := ParseCommand(payload.Command)
-			if err != nil {
-				_, _ = io.WriteString(ch.Stderr(), gitFailure(err)+"\n")
-				_ = request.Reply(false, nil)
-				return
-			}
-			if !caller.identity.CanAccess(cmd.Repository) {
-				s.logRefusal(ctx, caller, "out of scope", cmd.Repository)
-				_, _ = io.WriteString(ch.Stderr(), gitFailure(s.refuseScope(ctx, caller.identity, cmd))+"\n")
-				_ = request.Reply(false, nil)
-				return
-			}
-			_ = request.Reply(true, nil)
-			waiting.Stop()
-			if bookingErr == nil && lease.Admit != nil {
-				ctx, bookingErr = lease.Admit(ctx, cmd)
-			}
-			if bookingErr != nil {
-				writeGitExit(ch, bookingErr)
-				return
-			}
-			s.execute(ctx, caller, cmd, ch)
+			s.execRequest(ctx, pending, request, waiting)
 			return
 		}
 	}
+}
+
+func (s *Server) execRequest(ctx context.Context, pending pendingGitSession, request *ssh.Request, waiting *time.Timer) {
+	var payload struct{ Command string }
+	if ssh.Unmarshal(request.Payload, &payload) != nil {
+		_ = request.Reply(false, nil)
+		return
+	}
+	cmd, err := ParseCommand(payload.Command)
+	if err == nil && !pending.caller.identity.CanAccess(cmd.Repository) {
+		s.logRefusal(ctx, pending.caller, "out of scope", cmd.Repository)
+		err = s.refuseScope(ctx, pending.caller.identity, cmd)
+	}
+	if err != nil {
+		_, _ = io.WriteString(pending.stream.Stderr(), gitFailure(err)+"\n")
+		_ = request.Reply(false, nil)
+		return
+	}
+	_ = request.Reply(true, nil)
+	waiting.Stop()
+	err = pending.bookingErr
+	if err == nil && pending.lease.Admit != nil {
+		ctx, err = pending.lease.Admit(ctx, cmd)
+	}
+	if err != nil {
+		writeGitExit(pending.stream, err)
+		return
+	}
+	s.execute(ctx, pending.caller, cmd, pending.stream)
 }
 func (s *Server) execute(ctx context.Context, caller peer, cmd Command, ch ssh.Channel) {
 	ctx, cancel := context.WithCancel(ctx)

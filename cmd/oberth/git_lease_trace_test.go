@@ -5,11 +5,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/sshserver"
+	"github.com/oberthci/oberth/internal/stateport"
 	"k8s.io/utils/clock"
+	clocktesting "k8s.io/utils/clock/testing"
 )
 
 func TestComposedGitLeaseIsAbsentFromNativeTraces(t *testing.T) {
@@ -46,6 +49,26 @@ func TestComposedGitLeaseIsAbsentFromNativeTraces(t *testing.T) {
 	}
 	if f.packs.Load() != 1 {
 		t.Fatalf("unleased command reached %d pack invocations", f.packs.Load())
+	}
+}
+
+func TestComposedGitFetchRefusesExpiredServerLease(t *testing.T) {
+	state := leaseFixtureStore(t)
+	fakeClock := clocktesting.NewFakeClock(time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
+	owner := &serverOwners{c: &composition{store: state, clock: serverClock{Now: fakeClock.Now}}}
+	key := stateport.Key{Identity: "person", Kind: "agent", ParkOnPush: true, Scope: []string{"origin"}, Fingerprint: "fixture-public-key"}
+	if err := state.RegisterKey(t.Context(), stateport.Action{Actor: "operator"}, key); err != nil {
+		t.Fatal(err)
+	}
+	identity := sshserver.Identity{Actor: key.Identity, Fingerprint: key.Fingerprint}
+	lease, err := owner.bookGitLease(t.Context(), identity, gitport.AgentLeaseRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.End()
+	fakeClock.Step(stateport.AgentLeaseTTL)
+	if _, err = lease.Admit(t.Context(), sshserver.Command{Service: "git-upload-pack", Repository: gittest.Repository}); err == nil {
+		t.Fatal("an expired lease started a fetch")
 	}
 }
 

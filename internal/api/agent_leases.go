@@ -87,15 +87,7 @@ func (s *Server) bookAgentLease(w http.ResponseWriter, r *http.Request, req rpcR
 	booking.Label = label
 	booking.Vendor = model.IssueAgentVendor(clientName(req))
 	if c.AgentLease.ID == "" {
-		meta := req.Metadata().Meta
-		_ = json.Unmarshal(meta[apicontract.AgentLeaseGroupMeta], &booking.Group)
-		if !validLeaseSessionID(booking.Group) {
-			booking.Group = ""
-		}
-		var source string
-		if json.Unmarshal(meta[apicontract.AgentLeaseSourceMeta], &source) == nil && source == "channel" {
-			booking.Source = source
-		}
+		booking.Group, booking.Source = leaseRosterMetadata(req)
 	} else if c.AgentLease.Source == "channel" {
 		problem := refusal("forbidden")
 		return &rpcError{-32000, problem.Reason(), problem}
@@ -124,6 +116,18 @@ func (s *Server) bookAgentLease(w http.ResponseWriter, r *http.Request, req rpcR
 	w.Header().Set(apicontract.AgentLeaseIDHeader, booking.ID)
 	w.Header().Set(apicontract.AgentLeaseLabelHeader, booking.Label.Agent)
 	return nil
+}
+
+func leaseRosterMetadata(req rpcRequest) (group, source string) {
+	meta := req.Metadata().Meta
+	_ = json.Unmarshal(meta[apicontract.AgentLeaseGroupMeta], &group)
+	if !validLeaseSessionID(group) {
+		group = ""
+	}
+	if json.Unmarshal(meta[apicontract.AgentLeaseSourceMeta], &source) != nil || source != "channel" {
+		source = ""
+	}
+	return group, source
 }
 
 func (s *Server) saveAgentBooking(ctx context.Context, req rpcRequest, c apicontract.Caller, booking stateport.AgentLease) (bool, error) {
@@ -211,14 +215,7 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 		if row, ok := bookedAgent(v, q); ok {
 			if v.Bridge == "" {
 				out[v.Key] = row
-				switch v.Source {
-				case "channel":
-					key := rosterLeaseGroup(v)
-					channels[key] = append(channels[key], v.Key)
-				case "":
-					key := rosterLeaseGroup(v)
-					bridges[key] = append(bridges[key], v.Key)
-				}
+				addRosterLeaseGroup(v, channels, bridges)
 			}
 			if v.SessionRef != "" {
 				sessions[v.SessionRef] = v
@@ -233,6 +230,16 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 		}
 	}
 	return out, nil
+}
+
+func addRosterLeaseGroup(lease stateport.AgentLeaseObservation, channels, bridges map[string][]string) {
+	key := rosterLeaseGroup(lease)
+	switch lease.Source {
+	case "channel":
+		channels[key] = append(channels[key], lease.Key)
+	case "":
+		bridges[key] = append(bridges[key], lease.Key)
+	}
 }
 
 func rosterLeaseGroup(lease stateport.AgentLeaseObservation) string {

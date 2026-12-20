@@ -49,8 +49,19 @@ func checkGitChannelLease(t *testing.T, shape string) {
 	}
 	client := ssh.NewClient(native, channels, requests)
 	defer client.Close()
-	kind, data := "session", []byte(nil)
 	modern := shape == "booked-push" || shape == "expired-fetch"
+	output, reply := probeGitPack(t, client, shape, modern)
+	_ = client.Close()
+	<-done
+	if reply == nil || reply.Type != "exit-status" || booked != admitted || admitted != ended || (booked == 1) != modern {
+		t.Fatalf("SSH result %v, lease lifecycle %v/%v/%v", reply, booked, admitted, ended)
+	}
+	assertPackOutcome(t, shape, output, ran)
+}
+
+func probeGitPack(t *testing.T, client *ssh.Client, shape string, modern bool) (string, *ssh.Request) {
+	t.Helper()
+	kind, data := "session", []byte(nil)
 	if modern {
 		kind, data = gitport.AgentLeaseChannel, ssh.Marshal(gitport.AgentLeaseRequest{Agent: "fixture"})
 	}
@@ -69,17 +80,16 @@ func checkGitChannelLease(t *testing.T, shape string) {
 	if _, err = output.ReadFrom(ch.Stderr()); err != nil {
 		t.Fatal(err)
 	}
-	reply := <-replies
-	_ = client.Close()
-	<-done
-	if reply == nil || reply.Type != "exit-status" || booked != admitted || admitted != ended || (booked == 1) != modern {
-		t.Fatalf("SSH result %v, lease lifecycle %v/%v/%v", reply, booked, admitted, ended)
-	}
+	return output.String(), <-replies
+}
+
+func assertPackOutcome(t *testing.T, shape, output string, ran int) {
+	t.Helper()
 	if shape == "booked-push" {
-		if ran != 1 || output.Len() != 0 {
-			t.Fatalf("pack run = %d, stderr %q", ran, output.String())
+		if ran != 1 || output != "" {
+			t.Fatalf("pack run = %d, stderr %q", ran, output)
 		}
-	} else if ran != 0 || output.String() != gitport.AgentLeaseRequired+"\n" {
-		t.Fatalf("refusal ran pack %d times, stderr %q", ran, output.String())
+	} else if ran != 0 || output != gitport.AgentLeaseRequired+"\n" {
+		t.Fatalf("refusal ran pack %d times, stderr %q", ran, output)
 	}
 }

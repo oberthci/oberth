@@ -66,7 +66,7 @@ func sampleLeaseCost(t *testing.T, label string, command func() *exec.Cmd, reque
 		if output, err := command().CombinedOutput(); err != nil {
 			t.Fatalf("%s: %v: %s", label, err, output)
 		}
-		times[i] = time.Since(start)
+		times[i] = time.Since(start) //nolint:forbidigo // Measure the real process completion time.
 	}
 	slices.Sort(times[:])
 	t.Logf("%s: n=20 median=%s worst=%s requests=%d", label, (times[9]+times[10])/2, times[19], requests.Load())
@@ -153,9 +153,7 @@ func leaseFixtureGit(t *testing.T, state *store.Store, binary string, afterPack 
 		f.packs.Add(1)
 		id := stateport.AgentLeaseAttribution(ctx, session.Identity.Actor).ID
 		f.leaseID.Store(&id)
-		cmd := exec.CommandContext(ctx, f.Binary, session.Command.Service, f.Bare)
-		cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = leaseGitEnv(), session.Input, session.Output, session.Diagnostics
-		if err := cmd.Run(); err != nil {
+		if err := runLeaseFixturePack(ctx, f, session); err != nil {
 			return err
 		}
 		for _, observe := range afterPack {
@@ -198,4 +196,22 @@ func leaseFixtureGit(t *testing.T, state *store.Store, binary string, afterPack 
 	}
 	f.address, f.pins, f.identity = address, pins, identity
 	return f
+}
+
+func runLeaseFixturePack(ctx context.Context, f *leaseGitFixture, session sshserver.Session) error {
+	cmd := exec.CommandContext(ctx, f.Binary, session.Command.Service, f.Bare)
+	cmd.Env, cmd.Stdout, cmd.Stderr = leaseGitEnv(), session.Output, session.Diagnostics
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	defer stdin.Close()
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+	go func() {
+		_, _ = io.Copy(stdin, session.Input)
+		_ = stdin.Close()
+	}()
+	return cmd.Wait()
 }

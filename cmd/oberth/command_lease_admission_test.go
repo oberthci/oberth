@@ -36,8 +36,8 @@ func TestComposedInterruptedCommandLeasesLeaveRoom(t *testing.T) {
 	}}
 	environment, _, server := leaseFixtureAPI(t, state, bindings)
 	binary := composeBinary(t)
-	for i := range 200 {
-		killBookedCommand(t, binary, environment, started, i)
+	for range 200 {
+		killBookedCommand(t, binary, environment, started)
 	}
 	blocking.Store(false)
 	rows, err := state.LiveAgentLeases(t.Context(), clock.RealClock{}.Now())
@@ -53,9 +53,9 @@ func TestComposedInterruptedCommandLeasesLeaveRoom(t *testing.T) {
 	meta := apicontract.ClientMetadata()
 	meta[apicontract.AgentBookingMeta] = json.RawMessage(`0`)
 	meta[apicontract.LeaseSessionMeta] = json.RawMessage(`"new-bridge-fixture"`)
-	reply, _ := leaseFixtureRPC(t, server, "server/discover", apicontract.MCPParams{Meta: meta}, http.Header{apicontract.AgentLeaseHeader: []string{apicontract.AgentLeaseRegister}})
-	if reply.StatusCode != http.StatusOK || reply.Header.Get(apicontract.AgentLeaseHeader) == "" {
-		t.Fatal("new tools bridge did not book", reply.StatusCode)
+	reply := leaseFixtureRPC(t, server, leaseFixtureCall{method: "server/discover", params: apicontract.MCPParams{Meta: meta}, token: apicontract.AgentLeaseRegister})
+	if reply.status != http.StatusOK || reply.header.Get(apicontract.AgentLeaseHeader) == "" {
+		t.Fatal("new tools bridge did not book", reply.status)
 	}
 }
 
@@ -65,26 +65,37 @@ func TestComposedCommandLeaseRefusesOldWorkAndAllowsRecovery(t *testing.T) {
 	params := func(name string) any {
 		return map[string]any{"name": name, "arguments": map[string]any{"run": strings.Repeat("a", 32)}, "_meta": apicontract.ClientMetadata()}
 	}
-	old, message := leaseFixtureRPC(t, server, "tools/call", params("run_get"), nil)
-	if old.StatusCode != http.StatusForbidden || !strings.Contains(message, "sh fetch-oberth --force") {
-		t.Fatalf("old CLI refusal: HTTP %d: %s", old.StatusCode, message)
+	old := leaseFixtureRPC(t, server, leaseFixtureCall{method: "tools/call", params: params("run_get")})
+	if old.status != http.StatusForbidden || !strings.Contains(old.body, "sh fetch-oberth --force") {
+		t.Fatalf("old CLI refusal: HTTP %d: %s", old.status, old.body)
 	}
 	for _, name := range []string{"system_status", "access_revoke", "uplink_revoke"} {
 		request := map[string]any{"name": name, "arguments": map[string]any{}, "_meta": apicontract.ClientMetadata()}
-		_, message = leaseFixtureRPC(t, server, "tools/call", request, nil)
-		if strings.Contains(message, "needs an agent lease") {
-			t.Fatalf("recovery tool %s reached the lease gate: %s", name, message)
+		reply := leaseFixtureRPC(t, server, leaseFixtureCall{method: "tools/call", params: request})
+		if strings.Contains(reply.body, "needs an agent lease") {
+			t.Fatalf("recovery tool %s reached the lease gate: %s", name, reply.body)
 		}
 	}
 }
 
-func leaseFixtureRPC(t *testing.T, server *httptest.Server, method string, params any, extra http.Header) (*http.Response, string) {
+type leaseFixtureCall struct {
+	method, token string
+	params        any
+}
+
+type leaseFixtureReply struct {
+	status int
+	header http.Header
+	body   string
+}
+
+func leaseFixtureRPC(t *testing.T, server *httptest.Server, call leaseFixtureCall) leaseFixtureReply {
 	t.Helper()
-	data, err := json.Marshal(params)
+	data, err := json.Marshal(call.params)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`"fixture"`), Method: method, Params: data}
+	wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`"fixture"`), Method: call.method, Params: data}
 	body, err := json.Marshal(wire)
 	if err != nil {
 		t.Fatal(err)
@@ -96,8 +107,8 @@ func leaseFixtureRPC(t *testing.T, server *httptest.Server, method string, param
 	req.Header = wire.Headers()
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer valid")
-	for k, v := range extra {
-		req.Header[k] = v
+	if call.token != "" {
+		req.Header.Set(apicontract.AgentLeaseHeader, call.token)
 	}
 	resp, err := server.Client().Do(req)
 	if err != nil {
@@ -108,10 +119,10 @@ func leaseFixtureRPC(t *testing.T, server *httptest.Server, method string, param
 	if err != nil {
 		t.Fatal(err)
 	}
-	return resp, string(content)
+	return leaseFixtureReply{status: resp.StatusCode, header: resp.Header, body: string(content)}
 }
 
-func killBookedCommand(t *testing.T, binary string, environment []string, started <-chan struct{}, iteration int) {
+func killBookedCommand(t *testing.T, binary string, environment []string, started <-chan struct{}) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
@@ -130,10 +141,10 @@ func killBookedCommand(t *testing.T, binary string, environment []string, starte
 		}
 		<-done
 	case err := <-done:
-		t.Fatalf("command %d exited before booking: %v: %s", iteration, err, output.String())
+		t.Fatalf("command exited before booking: %v: %s", err, output.String())
 	case <-ctx.Done():
 		<-done
-		t.Fatalf("command %d never booked: %v: %s", iteration, ctx.Err(), output.String())
+		t.Fatalf("command never booked: %v: %s", ctx.Err(), output.String())
 	}
 }
 

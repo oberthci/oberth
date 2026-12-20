@@ -85,7 +85,6 @@ func profileBase(env func(string) string, home func() (string, error)) (string, 
 
 func (a application) run(ctx context.Context, args []string) (code int) {
 	a.config.Diagnostic = a.diagnostic
-	a.config.CommandLease = client.NewCommandLease(a.env)
 	if code, ok := a.entry(ctx, args); ok {
 		return code
 	}
@@ -141,6 +140,7 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 	cfg := a.config
 	cfg.Options = resolved
 	cfg.Diagnostic = a.diagnostic
+	cfg.CommandLease = client.NewCommandLease(a.env)
 	remote, err := client.New(cfg)
 	if err != nil {
 		return a.failedDetail(err, options.detail)

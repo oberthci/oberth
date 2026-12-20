@@ -61,6 +61,7 @@ func (a application) runSecretPut(ctx context.Context, r installationRequest, in
 	}
 	cfg := a.config
 	cfg.Options = options
+	cfg.CommandLease = client.NewCommandLease(a.env)
 	remote, err := client.New(cfg)
 	if err != nil {
 		return err

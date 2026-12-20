@@ -22,7 +22,8 @@ func TestChannelAgentLeaseSharesOneRosterRowAndRenewsOnReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	booked := channelLeaseCall(t, handler, apicontract.AgentLeaseRegister, "server/discover", label, true, false)
+	probe := channelLeaseProbe{handler: handler, label: label}
+	booked := probe.call(t, apicontract.AgentLeaseRegister, "server/discover")
 	token := booked.Header().Get(apicontract.AgentLeaseHeader)
 	if booked.Code != http.StatusOK || token == "" {
 		t.Fatalf("channel booking: %d %s", booked.Code, booked.Body.String())
@@ -31,7 +32,7 @@ func TestChannelAgentLeaseSharesOneRosterRowAndRenewsOnReads(t *testing.T) {
 		t.Fatalf("bridge and channel projected as %d rows", page.Agents.Count)
 	}
 	p.f.offset.Add(int64(14 * time.Minute))
-	read := channelLeaseCall(t, handler, token, "tools/call", label, false, false)
+	read := probe.call(t, token, "tools/call")
 	if read.Code != http.StatusOK {
 		t.Fatalf("channel read: %d %s", read.Code, read.Body.String())
 	}
@@ -39,7 +40,7 @@ func TestChannelAgentLeaseSharesOneRosterRowAndRenewsOnReads(t *testing.T) {
 	if page := issueBookingWire(t, handler, "/api/issues?workspace=true"); page.Agents.Count != 1 {
 		t.Fatalf("channel failed to renew independently: %d rows", page.Agents.Count)
 	}
-	end := channelLeaseCall(t, handler, token, apicontract.SessionEndMethod, label, false, true)
+	end := probe.call(t, token, apicontract.SessionEndMethod)
 	if end.Code != http.StatusAccepted {
 		t.Fatalf("lease end: %d %s", end.Code, end.Body.String())
 	}
@@ -49,14 +50,19 @@ func TestChannelAgentLeaseSharesOneRosterRowAndRenewsOnReads(t *testing.T) {
 	peer.close(t)
 }
 
-func channelLeaseCall(t *testing.T, handler http.Handler, token, method string, label model.IssueSession, book, end bool) *httptest.ResponseRecorder {
+type channelLeaseProbe struct {
+	handler http.Handler
+	label   model.IssueSession
+}
+
+func (p channelLeaseProbe) call(t *testing.T, token, method string) *httptest.ResponseRecorder {
 	t.Helper()
 	meta := apicontract.ClientMetadata()
 	meta[apicontract.LeaseSessionMeta] = json.RawMessage(`"channel-process-session"`)
-	meta[apicontract.ClientAgentMeta], _ = json.Marshal(label.Agent)
-	meta[apicontract.ClientHostMeta], _ = json.Marshal(label.Host)
+	meta[apicontract.ClientAgentMeta], _ = json.Marshal(p.label.Agent)
+	meta[apicontract.ClientHostMeta], _ = json.Marshal(p.label.Host)
 	params := map[string]any{"_meta": meta}
-	if book {
+	if method == "server/discover" {
 		meta[apicontract.AgentBookingMeta] = json.RawMessage(`0`)
 		meta[apicontract.AgentLeaseSourceMeta] = json.RawMessage(`"channel"`)
 		meta[apicontract.AgentLeaseGroupMeta] = json.RawMessage(`"shared-agent-instance"`)
@@ -67,7 +73,7 @@ func channelLeaseCall(t *testing.T, handler http.Handler, token, method string, 
 		params["arguments"] = apicontract.EventsWaitArgs{Own: true, Snapshot: true, Kinds: model.CIFactKinds()}
 	}
 	wire := apicontract.MCPRequest{JSONRPC: "2.0", Method: method}
-	if !end {
+	if method != apicontract.SessionEndMethod {
 		wire.ID = json.RawMessage(`1`)
 	}
 	wire.Params, _ = json.Marshal(params)
@@ -75,5 +81,5 @@ func channelLeaseCall(t *testing.T, handler http.Handler, token, method string, 
 	request := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(body))
 	request.Header = wire.Headers()
 	request.Header.Set("Content-Type", "application/json")
-	return sendLeaseRequest(handler, token, request)
+	return sendLeaseRequest(p.handler, token, request)
 }

@@ -32,6 +32,10 @@ func TestCommandLeasesShareOneRowAfterInterruptedCommands(t *testing.T) {
 	}
 	assertCommandLeaseRows(t, s, now.Add(stateport.AgentLeaseTTL-time.Second), 3)
 	assertCommandLeaseRows(t, s, now.Add(stateport.AgentLeaseTTL), 0)
+	page, err := s.Events(t.Context(), stateport.EventFilter{Limit: 1})
+	if err != nil || page.LatestID != 0 {
+		t.Fatalf("lease bookkeeping emitted events: latest=%d (%v)", page.LatestID, err)
+	}
 }
 
 func TestEndingOneCommandKeepsParallelCommandVisible(t *testing.T) {

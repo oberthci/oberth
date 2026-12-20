@@ -35,14 +35,12 @@ func (s *Server) admitWork(w http.ResponseWriter, r *http.Request, c apicontract
 		return c, nil
 	}
 	agent := c.Actor.Kind == "agent"
-	if !agent && r.Header.Get(apicontract.CommandLeaseVendorHeader) == "web" {
+	value := r.Header.Get(apicontract.CommandLeaseHeader)
+	if !agent && (value == "" || r.Header.Get(apicontract.CommandLeaseVendorHeader) == "web") {
 		return c, nil
 	}
-	mode, member, _ := strings.Cut(r.Header.Get(apicontract.CommandLeaseHeader), " ")
-	if mode == "" && !agent {
-		return c, nil
-	}
-	if !validLeaseSessionID(member) || mode != "book" && mode != "use" || len(r.Header.Values(apicontract.CommandLeaseHeader)) != 1 {
+	mode, member, _ := strings.Cut(value, " ")
+	if !commandLeaseHeaderValid(r, mode, member) {
 		return c, workLeaseRequired()
 	}
 	booking, err := commandBooking(r, c)
@@ -62,6 +60,10 @@ func (s *Server) admitWork(w http.ResponseWriter, r *http.Request, c apicontract
 	w.Header().Set(apicontract.AgentLeaseIDHeader, lease.ID)
 	c.AgentLease, c.Agent, c.Host, c.AgentVendor = lease, lease.Label.Agent, lease.Label.Host, lease.Vendor
 	return c, nil
+}
+
+func commandLeaseHeaderValid(r *http.Request, mode, member string) bool {
+	return validLeaseSessionID(member) && (mode == "book" || mode == "use") && len(r.Header.Values(apicontract.CommandLeaseHeader)) == 1
 }
 
 func (s *Server) commandLeaseEnd(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {

@@ -272,6 +272,7 @@ type flowRequest struct {
 }
 
 func (a application) executeFlow(ctx context.Context, command flowCommand, request flowRequest) int {
+	a.config.CommandLease = client.NewCommandLease(a.env)
 	s := &flowSession{app: a, ctx: ctx, options: request.options}
 	defer s.finish()
 	err := command.run(s, request.args)

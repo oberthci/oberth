@@ -122,7 +122,7 @@ func (s *Server) admitAgentRPC(w http.ResponseWriter, r *http.Request, req rpcRe
 	if c.AgentLease.ID == "" {
 		return true
 	}
-	if c.AgentLease.Source == "channel" && !sessionEnding(req) && (req.Method != "tools/call" || s.rpcOperation(req) != "events_wait") {
+	if !s.leaseAllowsRPC(req, c.AgentLease.Source) {
 		s.writeError(w, r, refusal("forbidden"), http.StatusForbidden)
 		return false
 	}
@@ -135,6 +135,10 @@ func (s *Server) admitAgentRPC(w http.ResponseWriter, r *http.Request, req rpcRe
 		}
 	}
 	return err == nil
+}
+
+func (s *Server) leaseAllowsRPC(req rpcRequest, source string) bool {
+	return source != "channel" || sessionEnding(req) || req.Method == "tools/call" && s.rpcOperation(req) == "events_wait"
 }
 
 func (s *Server) endOrRenewAgentLease(ctx context.Context, req rpcRequest, c apicontract.Caller) error {
