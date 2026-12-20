@@ -121,7 +121,8 @@ test('run reads apply the current status, literal ref pattern, repository select
  assert.equal(q.get('since'),box.localMidnight());
  assert.equal(new Date(q.get('since')).getHours(),0);
  const counts = requests.filter(url=>url.pathname==='/api/runs/counts');
- assert.equal(counts.length,1);
+ assert.equal(counts.length,2);
+ assert.equal(counts[1].searchParams.get('since'),box.localMidnight(),'today counts start at local midnight with a text filter too');
  assert.ok(counts.every(url=>url.searchParams.get('by_repo')==='true' && !url.searchParams.has('ref_glob')));
  assert.equal(counts[0].searchParams.get('query'),q.get('query'));
 });
