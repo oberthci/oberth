@@ -55,7 +55,7 @@ func assertConnectionSettings(t *testing.T, s *Store) {
 		db     *sql.DB
 		pragma string
 		want   int
-	}{{s.writer, "foreign_keys", 1}, {s.writer, "synchronous", 2}, {s.writer, "busy_timeout", 0}, {s.readers, "query_only", 1}, {s.authReaders, "query_only", 1}, {s.auditReaders, "query_only", 1}} {
+	}{{s.writer, "foreign_keys", 1}, {s.writer, "synchronous", 2}, {s.writer, "fullfsync", 1}, {s.writer, "busy_timeout", 0}, {s.readers, "query_only", 1}, {s.authReaders, "query_only", 1}, {s.auditReaders, "query_only", 1}} {
 		var got int
 		requireOK(t, tc.db.QueryRowContext(t.Context(), "PRAGMA "+tc.pragma).Scan(&got))
 		if got != tc.want {

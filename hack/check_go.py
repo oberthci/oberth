@@ -112,9 +112,11 @@ def inventory(paths):
 
 
 def race_flags(base):
-    flag = "-gcflags=modernc.org/...=-race=false"
+    # sqlite carries a copy of sync.Map. Without instrumentation that copy ends up in the whole binary
+    # and the detector reports correct code, for example in encoding/json. The last matching flag wins.
+    policy = "-gcflags=modernc.org/...=-race=false -gcflags=modernc.org/sqlite="
     flags = base.get("GOFLAGS", "")
-    return flags if flag in flags.split() else flags + " " + flag
+    return flags if policy in flags else flags + " " + policy
 
 
 def lane_environment(base, name):

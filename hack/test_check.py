@@ -20,6 +20,7 @@ import check_go
 from tools.gate_signal import running
 
 ROOT = Path(__file__).resolve().parents[1]
+SQL_RACE_FLAGS = ("-gcflags=modernc.org/...=-race=false", "-gcflags=modernc.org/sqlite=")
 
 
 class Shards(unittest.TestCase):
@@ -129,10 +130,39 @@ class Shards(unittest.TestCase):
                         GOFLAGS="-p=2 -buildvcs=false")
             env = check_go.lane_environment(base, "sql")
             nested = check_go.lane_environment(env, "nested")
-            flag = "-gcflags=modernc.org/...=-race=false"
-            self.assertEqual(1, env["GOFLAGS"].split().count(flag))
+            self.assertEqual(["-p=2", "-buildvcs=false", *SQL_RACE_FLAGS], env["GOFLAGS"].split())
             self.assertEqual(env["GOFLAGS"], nested["GOFLAGS"])
             self.assertEqual("-p=2 -buildvcs=false", base["GOFLAGS"])
+
+    def test_sql_race_flags_stay_single_behind_later_flags(self):
+        flags = check_go.race_flags({"GOFLAGS": "-p=2"})
+        self.assertEqual(" ".join(["-p=2", *SQL_RACE_FLAGS]), flags)
+        for later in (" -tags=ci_go", " '-overlay=/a b/caller.json'"):
+            with self.subTest(later=later):
+                self.assertEqual(flags + later, check_go.race_flags({"GOFLAGS": flags + later}))
+
+    def test_uninstrumented_sql_packages_carry_no_shared_synchronization(self):
+        # The linker keeps the largest copy of a generic function. The instrumented sync/atomic methods are
+        # larger than the plain ones; the other packages named here only compute.
+        harmless = {"sync/atomic", "reflect", "slices", "cmp"}
+        policy = check_go.race_flags({}).split()
+        env = dict(os.environ, GOFLAGS=check_go.race_flags(os.environ))
+        listing = subprocess.check_output(
+            ["go", "list", "-race", "-deps", "-export", "-f", '{{.ImportPath}}{{"\t"}}{{.Standard}}{{"\t"}}{{.Export}}',
+             "modernc.org/sqlite"], cwd=ROOT, env=env, text=True, timeout=120)
+        packages = [line.split("\t") for line in listing.splitlines()]
+        stdlib = {name for name, standard, _ in packages if standard == "true"}
+        archives = {archive: name for name, _, archive in packages
+                    if name.startswith("modernc.org/") and f"-gcflags={name}=" not in policy}
+        self.assertIn("modernc.org/libc", archives.values())
+        symbols = subprocess.check_output(["go", "tool", "nm", *archives], cwd=ROOT, env=env, text=True, timeout=60)
+        offenders = set()
+        for line in symbols.splitlines():
+            archive, _, entry = line.partition(":\t")
+            match = re.match(r"\s*\S+ [Tt] (\S.*\[go\.shape\..*)", entry)
+            if match and match[1].partition(".")[0] in stdlib - harmless:
+                offenders.add((archives[archive], match[1].split("[")[0]))
+        self.assertEqual([], sorted(offenders), "instrument these packages in check_go.race_flags")
 
     def test_sql_lane_still_detects_oberth_races_and_nested_go_inherits_flags(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -149,7 +179,7 @@ import (
 )
 func TestSQLRaceProbe(t *testing.T) {
     out, err := exec.Command("go", "env", "GOFLAGS").Output()
-    if err != nil || !strings.Contains(string(out), "-gcflags=modernc.org/...=-race=false") {
+    if err != nil || !strings.Contains(string(out), ''' + json.dumps(" ".join(SQL_RACE_FLAGS)) + ''') {
         t.Fatal("nested go lost test flags", err, string(out))
     }
     db, err := sql.Open("sqlite", ":memory:")
@@ -222,7 +252,7 @@ func TestSQLRaceProbe(t *testing.T) {
                         pattern = next(arg.removeprefix("-test.run=") for arg in args if arg.startswith("-test.run="))
                         selected = [test for test in names if re.fullmatch(pattern, test)]
                         events = [{"Test": test, "Action": action} for test in selected for action in ("run", "pass")]
-                        self.assertEqual(fixture_flags + " -gcflags=modernc.org/...=-race=false", env["GOFLAGS"])
+                        self.assertEqual(" ".join([fixture_flags, *SQL_RACE_FLAGS]), env["GOFLAGS"])
                         self.assertIn("-test.parallel=12", args)
                         self.assertIn("-test.timeout=30m", args)
                     return (19 if broken == name else 0), events, ""
@@ -571,7 +601,6 @@ class CheckFlow(unittest.TestCase):
                     self.assertFalse(any(Path(event["GOTMPDIR"]).exists() for event in events))
 
     def test_direct_race_commands_share_test_flags_without_changing_product(self):
-        flag = "-gcflags=modernc.org/...=-race=false"
         for args in (["store-check"], ["ci-shard", "ordering"], ["ci-shard", "workflow-0"]):
             with self.subTest(args=args):
                 directory, env = self.fixture(p="2")
@@ -592,12 +621,12 @@ class CheckFlow(unittest.TestCase):
                 race = [row for row in rows if "-race" in row["args"]]
                 self.assertTrue(race)
                 for row in race:
-                    self.assertEqual(1, row["GOFLAGS"].split().count(flag), row)
+                    self.assertEqual(list(SQL_RACE_FLAGS), [flag for flag in row["GOFLAGS"].split() if flag.startswith("-gcflags=")], row)
                     if args == ["store-check"]:
                         self.assertIn("-tags=store_integration", row["GOFLAGS"])
                 for row in rows:
                     if row["stage"] == "product":
-                        self.assertNotIn(flag, row["GOFLAGS"])
+                        self.assertTrue(set(SQL_RACE_FLAGS).isdisjoint(row["GOFLAGS"].split()), row)
 
     def test_fast_gates_precede_concurrent_complete_suites(self):
         result, events = self.probe()

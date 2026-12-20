@@ -17,7 +17,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/stateport"
-	_ "modernc.org/sqlite" // Registers the embedded database driver.
+	"modernc.org/sqlite"
 )
 
 // Options is copied at construction; Clock is required for durable timestamps.
@@ -207,7 +207,13 @@ func configuration(path string, o Options) (string, Options, error) {
 	if o.BusyTimeout < 0 {
 		return "", o, refuse(invalid, nil)
 	}
-	return path, o, nil
+	// FULL still syncs every commit, including the metadata needed to recover
+	// it. Avoid flushing timestamps where the native VFS supports data sync.
+	err = enableFdatasync()
+	if errors.Is(err, sqlite.ErrFdatasyncUnavailable) {
+		return path, o, nil
+	}
+	return path, o, databaseError(err)
 }
 
 func pool(path, mode string, o Options, size int) *sql.DB {
@@ -217,6 +223,8 @@ func pool(path, mode string, o Options, size int) *sql.DB {
 	}
 	if mode == "rw" {
 		query["_pragma"][1] = "busy_timeout(0)"
+		// Request the native drive-cache flush before WAL initializes its sync policy.
+		query.Add("_pragma", "fullfsync(1)")
 		query.Add("_pragma", "journal_mode(WAL)")
 		query.Add("_pragma", "synchronous(FULL)")
 		query.Set("_txlock", "immediate")
@@ -331,3 +339,12 @@ func (s *Store) purgeOperation(name string, operation func() error) error {
 	}
 	return s.purgeStep(name + ".after-commit")
 }
+
+// enableFdatasync selects fdatasync(2) for the whole process at the first
+// store open. The driver's switch is process-wide; later opens leave it as is.
+//
+//nolint:gochecknoglobals // One process-wide driver setting, selected once.
+var enableFdatasync = sync.OnceValue(func() error {
+	_, err := sqlite.Fdatasync(true)
+	return err
+})
