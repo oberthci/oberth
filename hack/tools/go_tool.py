@@ -60,9 +60,11 @@ def binary(modfile, package):
     try:
         shutil.copyfile(modfile, root / "go.mod")
         shutil.copyfile(modfile.with_suffix(".sum"), root / "go.sum")
-        run(["go", "build", "-mod=readonly", "-modfile=" + str(root / "go.mod"),
-             "-o", str(program), package], cwd=root, env=environment(),
-            text=True, capture_output=True, check=True)
+        # go tool -n builds the declared tool and prints its cached executable.
+        # Keep a private copy for the lifetime of this launcher.
+        built = run(["go", "tool", "-n", package], cwd=root, env=environment(),
+                    text=True, capture_output=True, check=True)
+        shutil.copyfile(built.stdout.removesuffix("\n"), program)
         program.chmod(0o555)
     except BaseException:
         directory.cleanup()

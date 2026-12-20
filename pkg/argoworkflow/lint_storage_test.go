@@ -2,14 +2,16 @@ package argoworkflow
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
 	core "k8s.io/api/core/v1"
 )
 
-func TestBuildLintStorageIsIsolated(t *testing.T) {
+func TestBuildLintUsesRunCacheAndPodScratch(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -30,14 +32,6 @@ func TestBuildLintStorageIsIsolated(t *testing.T) {
 	for _, volume := range append(wf.Spec.Volumes, step.Volumes...) {
 		volumes[volume.Name] = volume
 	}
-	var privateCache bool
-	for _, claim := range wf.Spec.VolumeClaimTemplates {
-		privateCache = privateCache || claim.Name == "lint-cache"
-	}
-	if !privateCache || volumes["lint-cache"].PersistentVolumeClaim != nil {
-		t.Fatal("lint must use a separate per-run cache claim")
-	}
-	assertLintCacheCapacity(t, wf.Spec.VolumeClaimTemplates)
 	scratch := volumes["lint-tmp"]
 	if scratch.EmptyDir == nil {
 		t.Fatal("lint scratch must disappear with its Pod", scratch)
@@ -53,13 +47,12 @@ func assertLintMounts(t *testing.T, container *core.Container) {
 	}
 	want := map[string]core.VolumeMount{
 		"/cache/modules": {Name: "seed", MountPath: "/cache/modules", SubPath: "modules", ReadOnly: true},
-		"/cache":         {Name: "lint-cache", MountPath: "/cache"},
-		"/cache/build":   {Name: "cache", MountPath: "/cache/build", SubPath: "build"},
+		"/cache":         {Name: "cache", MountPath: "/cache"},
 		"/tmp":           {Name: "lint-tmp", MountPath: "/tmp"},
 		"/work/shared":   {Name: "work", MountPath: "/work/shared", ReadOnly: true},
 	}
 	if len(container.VolumeMounts) != len(want) || !reflect.DeepEqual(mounts, want) {
-		t.Fatal("lint must share only the run Go cache and keep analysis and scratch private", mounts)
+		t.Fatal("lint must write only the run cache and its own scratch", mounts)
 	}
 }
 
@@ -79,13 +72,18 @@ func assertLintDirectories(t *testing.T, container *core.Container) {
 	}
 }
 
-func assertLintCacheCapacity(t *testing.T, claims []core.PersistentVolumeClaim) {
+func assertLintSeed(t *testing.T, w *wf.Workflow, dir string) {
 	t.Helper()
-	capacity := map[string]int64{}
-	for _, claim := range claims {
-		capacity[claim.Name] = claim.Spec.Resources.Requests.Storage().Value()
+	analysis := filepath.Join(dir, "cache/golangci-lint/analysis")
+	if err := os.WriteFile(analysis, []byte("linter analysis"), 0644); err != nil {
+		t.Fatal(err)
 	}
-	if capacity["lint-cache"]-capacity["cache"] < 10<<30 {
-		t.Fatal("lint cache must fit the public seed and its private cache budget", capacity)
+	runCacheSeedCommand(t, w, "cache-save", dir)
+	if err := os.Remove(analysis); err != nil {
+		t.Fatal(err)
+	}
+	runCacheSeedCommand(t, w, "cache-warm", dir)
+	if body, err := os.ReadFile(analysis); err != nil || string(body) != "linter analysis" {
+		t.Fatal("next run did not recover the linter analysis", string(body), err)
 	}
 }

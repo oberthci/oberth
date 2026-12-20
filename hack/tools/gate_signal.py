@@ -59,6 +59,7 @@ class SignalGateTests:
             (module / "go.mod").write_text("module github.com/golangci/golangci-lint/v2\n\ngo 1.26.0\n")
             (package / "main.go").write_text(PROGRAM)
             (self.fixture / "hack/tools/go.mod").write_text("module fixture.tools\n\ngo 1.26.0\n"
+                "tool github.com/golangci/golangci-lint/v2/cmd/golangci-lint\n"
                 "require github.com/golangci/golangci-lint/v2 v2.12.2\n"
                 "replace github.com/golangci/golangci-lint/v2 => " + str(module) + "\n")
             (self.fixture / "hack/tools/go.sum").write_text("")

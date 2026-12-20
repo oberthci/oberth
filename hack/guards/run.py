@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"hack"))
 import history
@@ -16,7 +15,6 @@ MESSAGES = json.loads(Path(__file__).with_name("messages.json").read_text())
 RULE = re.compile(r"^.+:\d+: \[([A-Z][A-Z0-9-]*)\](?: |$)")
 KEYWORDS = re.compile(r"keywords: \[([A-Z, ]+)\]")
 SKIPS = r'\.Skip(f|Now)?[[:space:]]*\([[:space:]]*(\)|"[[:space:]]*")'
-
 class NamesError(ValueError): pass
 
 def finding(rule, file=".", line=1, detail=""):
@@ -35,8 +33,8 @@ def grep(args, data=None, program=("git", "grep")):
     if result.returncode not in (0, 1): raise ValueError(result.stdout.strip())
     return result.stdout.splitlines()
 
-def text_paths(check):
-    data = json.loads(Path("docs/plans/retired.json").read_text())
+def text_paths(check, data=None):
+    if data is None: data = json.loads(Path("docs/plans/retired.json").read_text())
     return [".", *(":!" + e["path"].rstrip("/") for e in data["exemptions"] if check in e["checks"])]
 
 def hits(args, rule, data=None, program=("git", "grep")):
@@ -46,8 +44,10 @@ def vocabulary():
     data = json.loads(Path("docs/plans/retired.json").read_text())
     if any(not r["tokens"] or any(not t or t != t.strip() for t in r["tokens"]) for r in data["rules"]):
         raise ValueError("Retirement tokens must be nonempty exact selectors.")
+    paths = ["--", *text_paths("retired_vocabulary", data)]
+    if not data["rules"] or not grep(["-nIwoF", *(arg for r in data["rules"] for t in r["tokens"] for arg in ("-e", t)), *paths]): return []
     return [hit for rule in data["rules"] for hit in hits(
-        ["-nIwoF", *(v for t in rule["tokens"] for v in ("-e", t)), "--", *text_paths("retired_vocabulary")], rule["id"])]
+        ["-nIwoF", *(v for t in rule["tokens"] for v in ("-e", t)), *paths], rule["id"])]
 
 def yaml_documents(inputs):
     result = json.loads(command(["go", "-C", str(ROOT), *GO.args(ROOT, "run", "-p=2", "-buildvcs=false", "./hack/guards", "--yaml")[1:]],
@@ -192,13 +192,13 @@ def pins(ref="HEAD"): return tool_output("PIN-POLICY", command(["python3", "-I",
 
 def checks(private=True):
     if not private: print("Private names and identity checks were not run; policy-names-pass must check them separately.")
-    policy = command(["python3", "-I", "hack/plans/parity.py", "--check"])
-    if policy.returncode: return tool_output("POLICY", policy)
+    if (policy := command(["python3", "-I", "hack/plans/parity.py", "--check"])).returncode: return tool_output("POLICY", policy)
     module, report = analysis()
     rows = pins() + vocabulary() + (names() if private else [])
     markers = "|".join(s.strip() for s in KEYWORDS.search(Path(".golangci.yml").read_text())[1].split(","))
-    rows.extend(hits(["-nIwE", markers, "--", *text_paths("leftovers"), ":!*.go", ":!.golangci.yml"], "LEFTOVER"))
-    rows.extend(hits(["-nIE", SKIPS, "--", "*_test.go", *text_paths("leftovers")[1:]], "SKIP"))
+    paths = text_paths("leftovers")
+    rows.extend(hits(["-nIwE", markers, "--", *paths, ":!*.go", ":!.golangci.yml"], "LEFTOVER"))
+    rows.extend(hits(["-nIE", SKIPS, "--", "*_test.go", *paths[1:]], "SKIP"))
     return rows + (tool_output("HISTORY", command(["python3", "-I", "hack/history.py", "HEAD"])) if private else []) + deadcode(module, report, shared=True)
 
 if __name__ == "__main__":

@@ -244,8 +244,8 @@ The build lint leaf uses a Pod-local `lint-tmp` emptyDir with `sizeLimit: 1792Mi
 for GOTMPDIR/TMPDIR. Local Go 1.26.10 `make static` (lint, guards and parity)
 peaked at 712392 KiB (696 MiB) with `du -sk` sampled every 0.1 s on the same
 GOTMPDIR, CHECK_P=2, GOMAXPROCS=6 and GOMEMLIMIT=6GiB. The limit provides 2.58x
-that peak, above the 2.5x minimum. The credential leaf retains its separate
-persistent lint cache and read-only shared work mount.
+that peak, above the 2.5x minimum. The linter cache lives on the run cache and is seeded
+and saved like the Go build cache. The credential step writes only its Pod-local cache.
 `TestLintTemporaryVolumeHasMeasuredBudget` checks the scratch bound and headroom.
 
 ## Production race-test partitions

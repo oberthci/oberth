@@ -160,9 +160,18 @@ func assertPublicSeedSource(t *testing.T, w *wf.Workflow) {
 	if !cacheSeedMount(t, save.Container, "cache").ReadOnly {
 		t.Fatal("save must only read the run cache")
 	}
-	for _, mount := range save.Container.VolumeMounts {
-		if mount.Name == "lint-cache" {
-			t.Fatal("secret-bearing cache must never be published")
+	for i := range w.Spec.Templates {
+		step, err := defaults.Template(w.Spec.TemplateDefaults, &w.Spec.Templates[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if step.Container == nil || step.Metadata.Annotations[SecretPathsAnnotation] == "" {
+			continue
+		}
+		for _, mount := range step.Container.VolumeMounts {
+			if mount.Name == "cache" && !mount.ReadOnly {
+				t.Fatal("a step with secrets must never write the published cache", step.Name)
+			}
 		}
 	}
 }
@@ -173,7 +182,9 @@ func TestOwnCacheSeedCommands(t *testing.T) {
 			w := cacheSeedWorkflow(t, file)
 			dir := cacheSeedFixture(t)
 			assertSeedRoundTrip(t, w, dir)
-			assertPrivateLintSeed(t, file, dir)
+			if file == "build" {
+				assertLintSeed(t, w, dir)
+			}
 			assertSeedDownloads(t, file, dir)
 		})
 	}
@@ -309,7 +320,7 @@ func assertEvictedSeedEntries(t *testing.T, dir string, leaves []string) {
 func cacheSeedFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, leaf := range []string{"cache/build", "seed/build", "lint", "bin", "native"} {
+	for _, leaf := range []string{"cache/build", "seed/build", "bin", "native"} {
 		if err := os.MkdirAll(filepath.Join(dir, leaf), 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -340,9 +351,6 @@ func assertSeedRoundTrip(t *testing.T, w *wf.Workflow, dir string) {
 	if err := os.WriteFile(public, []byte("compiled public source"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "lint/private"), []byte("private lint cache"), 0644); err != nil {
-		t.Fatal(err)
-	}
 	runCacheSeedCommand(t, w, "cache-save", dir)
 	if err := os.Remove(public); err != nil {
 		t.Fatal(err)
@@ -351,21 +359,6 @@ func assertSeedRoundTrip(t *testing.T, w *wf.Workflow, dir string) {
 	body, err := os.ReadFile(public)
 	if err != nil || string(body) != "compiled public source" {
 		t.Fatal("run did not recover public build seed", string(body), err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "cache/private")); !os.IsNotExist(err) {
-		t.Fatal("private lint state entered public cache", err)
-	}
-}
-
-func assertPrivateLintSeed(t *testing.T, file, dir string) {
-	t.Helper()
-	if file == "build" {
-		if _, err := os.Stat(filepath.Join(dir, "lint/build")); !os.IsNotExist(err) {
-			t.Fatal("warm created a second Go cache for lint", err)
-		}
-		if body, err := os.ReadFile(filepath.Join(dir, "lint/private")); err != nil || string(body) != "private lint cache" {
-			t.Fatal("private lint analysis cache changed", err)
-		}
 	}
 }
 
@@ -424,7 +417,7 @@ func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) string 
 	if step == nil {
 		t.Fatal("missing seed lifecycle", name)
 	}
-	replace := strings.NewReplacer("/cache-seed/", filepath.Join(dir, "seed")+"/", "/lint-cache/", filepath.Join(dir, "lint")+"/", "/cache/", filepath.Join(dir, "cache")+"/", "{{workflow.name}}", "test-run", ".oberth/cold-cache", filepath.Join(dir, "cold-cache"))
+	replace := strings.NewReplacer("/cache-seed/", filepath.Join(dir, "seed")+"/", "/cache/", filepath.Join(dir, "cache")+"/", "{{workflow.name}}", "test-run", ".oberth/cold-cache", filepath.Join(dir, "cold-cache"))
 	args := append([]string{}, step.Container.Command[1:]...)
 	for _, arg := range step.Container.Args {
 		args = append(args, replace.Replace(arg))

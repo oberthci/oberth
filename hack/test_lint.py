@@ -125,6 +125,26 @@ class LintRefusals(unittest.TestCase):
     def test_global_variable_is_refused(self):
         self.check_lint("gochecknoglobals", "var x = 1\nfunc main() {}\n")
 
+    def test_init_function_is_refused(self):
+        self.check_lint("gochecknoinits", "func init() { println(1) }\nfunc main() {}\n")
+
+    def test_open_response_body_is_refused(self):
+        self.check_lint("bodyclose", 'import "net/http"\nfunc main() {'
+                        'response, err := http.Get("https://example.invalid"); if err != nil { return };'
+                        'println(response.StatusCode) }\n')
+
+    def test_wrong_format_argument_is_refused(self):
+        self.check_lint("govet", 'import "fmt"\nfunc main() { fmt.Printf("%d", "example") }\n')
+
+    def test_overwritten_assignment_is_refused(self):
+        self.check_lint("ineffassign", "func main() { value := 1; value = 2; println(value) }\n")
+
+    def test_invalid_regular_expression_is_refused(self):
+        self.check_lint("staticcheck", 'import "regexp"\nfunc main() { _ = regexp.MustCompile("[") }\n')
+
+    def test_unused_function_is_refused(self):
+        self.check_lint("unused", "func main() {}\nfunc unusedFixture() {}\n")
+
     def test_sleep_is_refused(self):
         self.check_lint("forbidigo", 'import clock "time"\nfunc main() { clock.Sleep(1) }\n')
 

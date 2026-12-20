@@ -23,11 +23,7 @@ func TestOwnBuildCheckArtifactsUseWritableRunCache(t *testing.T) {
 			if env["CHECK_ARTIFACTS"] != "/cache/check" {
 				t.Fatal("check artifacts must stay outside the source checkout", env["CHECK_ARTIFACTS"])
 			}
-			volume := "cache"
-			if name == "lint-and-guards-pass" {
-				volume = "lint-cache"
-			}
-			mount := cacheSeedMount(t, step.Container, volume)
+			mount := cacheSeedMount(t, step.Container, "cache")
 			if mount.MountPath != "/cache" || mount.ReadOnly {
 				t.Fatal("check artifacts need a writable run cache", mount)
 			}
@@ -37,7 +33,7 @@ func TestOwnBuildCheckArtifactsUseWritableRunCache(t *testing.T) {
 
 func TestOwnBuildKeepsFailedWorkspaceForTerminalResume(t *testing.T) {
 	w := cacheSeedWorkflow(t, "build")
-	if len(w.Spec.VolumeClaimTemplates) != 3 {
+	if len(w.Spec.VolumeClaimTemplates) != 2 {
 		t.Fatal("own build workspace claim inventory changed", len(w.Spec.VolumeClaimTemplates))
 	}
 	if w.Spec.GetVolumeClaimGC().GetStrategy() != wf.VolumeClaimGCOnSuccess {
