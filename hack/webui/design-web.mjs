@@ -170,7 +170,10 @@ async function loadingAndRetry(client) {
   const tick=()=>window.rejectClosed ? resolve() : requestAnimationFrame(tick); tick();
  })`));
  assert.equal(await read('document.querySelector(".list-card").getAttribute("aria-busy")'),'true');
- assert.equal(await read('getComputedStyle(document.querySelector(".list-card .scroll")).opacity'),'0.46');
+ assert.equal(await read('getComputedStyle(document.querySelector(".list-card .scroll")).transitionDelay'),'0.3s','a quick read dims the table');
+ await deadline('a slow read dims the table', () => read(`new Promise(resolve=>{
+  const tick=()=>getComputedStyle(document.querySelector(".list-card .scroll")).opacity==="0.46" ? resolve() : requestAnimationFrame(tick); tick();
+ })`));
  await read('window.rejectClosed(); screen.reading');
  assert.equal(await read('document.querySelector(".list-feedback p").textContent'),'Closed list was refused.');
  assert.equal(await read('document.querySelector(".list-card .scroll").hidden'),true);
