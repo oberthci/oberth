@@ -54,7 +54,7 @@ export async function runDesignA(client) {
     check(metrics.tools.length===(width>=700&&state==='failed'?4:3)&&metrics.tools.every(tool=>tool.height===24)&&metrics.tools[0].text===(state==='failed'?'Resume from here':'Rerun from here'),'design A tools wrong '+JSON.stringify(metrics));
     check(metrics.factsHeight===20&&metrics.facts?.includes('steps passed')&&metrics.issue==='#42'&&metrics.dots==='none'&&metrics.wrapped==='pre-wrap','design A run facts/log chrome wrong '+JSON.stringify(metrics));
     check(metrics.commands===1&&metrics.errors===1&&metrics.factHomes&&metrics.numbers.replace(/\n+/g,'\n')==='1\n2\n3\n4\n'&&metrics.numbers.length>8&&Math.abs(metrics.gutterHeight-metrics.outputHeight)<1,'design A log facts, tinting or wrapped numbers wrong '+JSON.stringify(metrics));
-    if(state==='failed')check(metrics.reason?.includes('Exited with code 1.')&&metrics.reason.includes('252')&&metrics.reason.includes('-o oberth.resume=1'),'design A held reason lost '+JSON.stringify(metrics));
+    if(state==='failed')check(metrics.reason?.includes('Exited with code 1.')&&metrics.reason.includes('now')&&!metrics.reason.includes('252s left')&&metrics.reason.includes('-o oberth.resume=1'),'design A held reason lost '+JSON.stringify(metrics));
    }
    const shot=await client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
    await writeFile(`${client.artifacts}/design-a-${state}-${theme}-${width}.png`,Buffer.from(shot.data,'base64'));

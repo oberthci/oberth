@@ -15,12 +15,18 @@ import (
 func (s *Service) issueDetailResult(ctx context.Context, c apicontract.Caller, v model.Issue, now time.Time) (model.Issue, error) {
 	var bookings []model.OnlineAgent
 	if roster := apicontract.ReadAgentRoster(ctx); roster != nil {
-		rows, err := roster(ctx, apicontract.AgentRosterQuery{Scope: issueReadScope(c.Actor), Issue: v.ID, Now: now})
+		q := apicontract.AgentRosterQuery{Scope: issueReadScope(c.Actor), Issue: v.ID, Now: now}
+		if v.Lock != nil {
+			q.Claims = []stateport.AgentClaim{{Issue: v.ID, Upstream: v.Upstream, Repo: v.Repo, Lock: *v.Lock}}
+		}
+		rows, err := roster(ctx, q)
 		if err != nil {
 			return v, err
 		}
 		online := model.OnlineAgents(rows, c.HTTPRead)
-		bookings, online.Rows = online.Rows, nil
+		// The claim already names its agent; rows add the connected ones.
+		bookings = slices.DeleteFunc(online.Rows, func(row model.OnlineAgent) bool { return row.State != "connected" })
+		online.Rows = nil
 		v.Agents = &online
 	}
 	raw, err := json.Marshal(v)

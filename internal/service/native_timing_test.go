@@ -39,7 +39,7 @@ func TestNativeTimingReadRequiresSelectedReceipt(t *testing.T) {
 	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "first", Name: "first", Status: stepmodel.StepPassed, Timing: &legacy}, {Path: "second", Name: "second", Status: stepmodel.StepPassed, Timing: &legacy}})
 	f.c.Timing = &timingReadFixture{value: stepmodel.NativeTiming{WorkflowUID: "own", Process: "p", Sequence: 1}, steps: map[string]stepmodel.NativeTiming{}}
 	f.restart(t)
-	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Helpers: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestNativeTimingReadIsPagedBoundAndWithholdsInternalReferences(t *testing.T
 	reader := &timingReadFixture{value: stepmodel.NativeTiming{WorkflowUID: "own", Process: "process-SENTINEL", Sequence: 9, Incomplete: true, Attempts: []stepmodel.NativeAttemptTiming{{NodeID: "node-SENTINEL", NodeName: "name-SENTINEL", PodName: "pod-SENTINEL", PodUID: "uid-SENTINEL", QueuedSource: "source-SENTINEL", Containers: []stepmodel.NativeContainerTiming{{Name: "container-SENTINEL", CommandSource: "command-SENTINEL"}}}}, Causes: []stepmodel.NativeCauseInterval{{Cause: "image", Source: "pod", PodUID: "pod-SENTINEL", Details: []string{"digest-SENTINEL"}}, {Cause: "cause-SENTINEL", Source: "pod"}}, Sources: []stepmodel.NativeCoverage{{Source: "source-SENTINEL"}}, Gaps: []stepmodel.NativeObservationGap{{Source: "source-SENTINEL"}}}}
 	f.c.Timing = reader
 	f.restart(t)
-	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Offset: 1, Limit: 1})
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Helpers: true, Offset: 1, Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestNativeTimingReadIsPagedBoundAndWithholdsInternalReferences(t *testing.T
 		t.Fatal("timing read escaped selected page", reader.paths, got)
 	}
 	reader.value.WorkflowUID = "foreign"
-	got, err = f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Offset: 1, Limit: 1})
+	got, err = f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Helpers: true, Offset: 1, Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestRunAnswerLeavesFinishedStartsInTheRecord(t *testing.T) {
 	f.c.Timing = &timingReadFixture{value: stepmodel.NativeTiming{WorkflowUID: "own", Process: "p", Sequence: 1, Causes: []stepmodel.NativeCauseInterval{
 		{Cause: "startup", Source: "pod", Container: "init"}, {Cause: "image", Source: "pod", Container: "main"}, {Cause: "startup", Source: "pod", Container: "main", Open: true}}}}
 	f.restart(t)
-	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Helpers: true})
 	if err != nil {
 		t.Fatal(err)
 	}

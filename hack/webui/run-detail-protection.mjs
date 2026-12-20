@@ -12,7 +12,7 @@ export async function pagesDesign(client) {
   window.fetch = async (path, options) => {
    const response = await nativeFetch(path, options);
    const url = new URL(path, location.href);
-   if (url.pathname !== '/api${runPath}' || url.searchParams.get('view') !== 'dashboard') return response;
+   if (url.pathname !== '/api${runPath}' || url.searchParams.get('view') !== 'full') return response;
    const run = await response.json();
    const offset = Number(url.searchParams.get('step_offset') || 0), limit = Number(url.searchParams.get('step_limit'));
    const total = 105, length = Math.min(total - offset, limit), template = run.steps[0] || {};

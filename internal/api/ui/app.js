@@ -18,6 +18,20 @@ let screen, serial = 0;
 function stored(key) { try { return localStorage.getItem(key); } catch { return null; } }
 function storeValue(key, value) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* the view still works */ } }
 const readSpacing = 1000, mcpProtocol = "2026-07-28";
+const webLease = globalThis.crypto?.randomUUID?.();
+let webLeaseActive = false;
+function webLeaseHeaders(mode) {
+ return webLease ? {"Oberth-Command-Lease": `${mode} ${webLease}`, "Oberth-Command-Vendor": "web"} : {};
+}
+function closeWebLease() {
+ if (!webLeaseActive) return;
+ webLeaseActive = false;
+ const token = stored("oberth.token");
+ fetch("/api/agent-command/end", {method: "POST", keepalive: true, credentials: "same-origin", redirect: "error",
+  headers: {...webLeaseHeaders("end"), ...(token ? {Authorization: "Bearer " + token} : {})},
+ }).catch(() => {});
+}
+globalThis.window?.addEventListener("pagehide", closeWebLease);
 function h(tag, attrs = {}, ...children) {
  const node = document.createElement(tag);
  for (const [key, value] of Object.entries(attrs)) {
@@ -48,8 +62,9 @@ async function exchange(path, options = {}) {
  let response, value;
  try {
   response = await fetch(path, {...request, credentials: "same-origin", redirect: "error", headers: {
-    Accept: "application/json", ...(stored("oberth.token") ? {Authorization: "Bearer " + stored("oberth.token")} : {}), ...request.headers,
+    Accept: "application/json", ...(stored("oberth.token") ? {Authorization: "Bearer " + stored("oberth.token")} : {}), ...webLeaseHeaders("book"), ...request.headers,
    }});
+  if (response.headers.get("Oberth-Agent-Lease-Id")) webLeaseActive = true;
   const revision = response.headers.get("X-Oberth-UI");
   if (revision && revision !== document.querySelector('meta[name="oberth-ui"]').content) document.querySelector("#upgrade").hidden = false;
   if (!response.ok) { value = await response.json().catch(error => {
@@ -106,7 +121,7 @@ async function call(name, args, signal) {
 signin.querySelector("form").addEventListener("submit", event => {
  event.preventDefault(); storeValue("oberth.token", signin.querySelector("input").value); location.reload();
 });
-document.querySelector("#signout").addEventListener("click", () => { storeValue("oberth.token", null); location.reload(); });
+document.querySelector("#signout").addEventListener("click", () => { closeWebLease(); storeValue("oberth.token", null); location.reload(); });
 function pager(position, newerHref, olderHref, label = "Pages", words = ["Newer", "Older"], olderKey = "ArrowRight") {
  const link = (text, href, key) => href ? h("a", {href, "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);
  return h("div", {class: "pages", role: "group", "aria-label": label}, h("span", {class: "position", title: position}, position), link("< " + words[0], newerHref, "ArrowLeft"), link(words[1] + (olderKey ? " >" : ""), olderHref, olderKey));
@@ -149,7 +164,14 @@ function refreshTimes() {
  const now = Date.now();
  document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
  document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
+ tickHold(now);
  fitStepClocks();
+}
+// The held time of the header moves with "now": two clocks in one box must not disagree.
+function tickHold(now) {
+ if (document.hidden) return;
+ document.querySelectorAll(".hold-timeline").forEach(node => node.updateClock?.(now));
+ document.querySelectorAll(".hold-duration-facts [data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }
 // A qualified pass keeps its word and uses the neutral colour.
@@ -249,6 +271,7 @@ async function route(inPlace = false) {
  readUpstreamURL();
  updateReloadLinks();
  const parts = location.pathname.split("/").filter(Boolean);
+ const discover = () => view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal);
  const title = {issues: "issues", runs: "runs", repos: "repositories", status: "status"}[parts[0]];
  document.title = parts.length === 1 && title ? ["oberth", title].join(" · ") : "Oberth";
  document.querySelectorAll("nav a").forEach(link => { if (link.pathname === "/" + parts[0]) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
@@ -257,21 +280,30 @@ async function route(inPlace = false) {
   else if (parts[0] === "runs" && parts[1]) runScreen(view, parts[1]);
   else if (parts[0] === "issues" && parts[1]) issueScreen(view, parts[1]);
   else if (parts[0] === "status") statusScreen(view);
-  if (view.listInput && upstreamNames === null && upstreamSelection?.length > upstreamListLimit) {
-   await (view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal));
-  }
+  if (view.listInput && upstreamNames === null && upstreamSelection?.length > upstreamListLimit) await discover();
   if (view.controller.signal.aborted) return;
-  await refresh(view);
+  const reading = refresh(view);
+  // The Issues workspace carries its own facets. Only a repository qualifier needs the catalog to resolve first.
+  const catalog = parts[0] === "issues" && view.listInput && upstreamNames === null ? Promise.allSettled([discover()]) : null;
+  await reading;
   if (view.controller.signal.aborted) return;
   if (view.filter) live(view);
-  if (!view.controller.signal.aborted && upstreamNames === null) await (view.discoverListRepositories?.() || get("/api/repos?names_only=true", view.controller.signal));
- } catch (error) {
-  if (view.controller.signal.aborted) return;
-  if (loadTimedOut(error)) { if (!view.readSucceeded) showInitialTimeout(view); return; }
-  if (!trouble(error)) { if (!view.readFailure?.(error)) view.readError = showError(error); return; }
-  await waitRetry(error.retry ?? 5000, view.controller.signal);
-  if (!view.controller.signal.aborted) route();
- }
+  if (catalog) {
+   const [result] = await catalog;
+   if (result.status === "rejected") throw result.reason;
+  } else if (!view.controller.signal.aborted && upstreamNames === null) await discover();
+ } catch (error) { await routeFailed(view, error, discover); }
+}
+async function routeFailed(view, error, discover) {
+ const signal = view.controller.signal;
+ if (signal.aborted) return;
+ if (loadTimedOut(error)) { if (!view.readSucceeded) showInitialTimeout(view); return; }
+ if (!trouble(error)) { if (!view.readFailure?.(error)) view.readError = showError(error); return; }
+ await waitRetry(error.retry ?? 5000, signal);
+ if (signal.aborted) return;
+ // A page that is shown stays: only the upstream names are still missing.
+ if (!view.readSucceeded) return route();
+ try { await discover(); } catch (again) { await routeFailed(view, again, discover); }
 }
 function chooseStep(view, step, path, pane, scroll) {
  view.logStep = step; view.logUsage = null; view.logSources = null; view.logNotice = ""; view.logAttempt = Math.max(0, (step.attempts?.length || 0) - 1); view.logAttemptPicked = false;
@@ -428,6 +460,7 @@ function readStatus() {
 }
 // A bounded, single status read detects a silent server even during an idle event wait.
 setInterval(readStatus, 2000);
+setInterval(() => tickHold(Date.now()), 1000);
 document.addEventListener("visibilitychange", () => { if (document.hidden) connection.reading?.abort(); else readStatus(); });
 document.querySelectorAll("#server .reload, #upgrade a").forEach(link => link.addEventListener("click", event => { event.preventDefault(); location.reload(); }));
 if (stored("oberth.token")) readStatus();

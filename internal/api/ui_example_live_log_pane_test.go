@@ -261,8 +261,12 @@ func liveLogPaneExample(t *testing.T) http.Handler {
 		b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{{Repo: "origin/team/api"}}}}
 		b.RunHoldList.Handler = apicontract.HandlerFunc[apicontract.RunHoldListArgs, apicontract.HoldPage](func(context.Context, apicontract.Caller, apicontract.RunHoldListArgs) (apicontract.Call[apicontract.HoldPage], error) {
 			return func(context.Context) (apicontract.HoldPage, error) {
-				if s.record().Held {
-					return apicontract.HoldPage{Holds: []model.LiveHold{logPaneHold(livePaneID)}}, nil
+				run := s.record()
+				if run.Held {
+					step := run.Steps[0]
+					hold := logPaneHold(livePaneID)
+					hold.NodeID = step.Attempts[len(step.Attempts)-1].NodeID
+					return apicontract.HoldPage{Holds: []model.LiveHold{hold}}, nil
 				}
 				return apicontract.HoldPage{Holds: []model.LiveHold{}}, nil
 			}, nil

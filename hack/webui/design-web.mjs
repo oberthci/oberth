@@ -29,11 +29,6 @@ export function designWebFixture(data, countIssues, issuePage, paginate) {
    });
   }
   if (pathname === '/api/status') return Promise.resolve(reply(data.status));
-  if (pathname === '/api/runs/counts') {
-   if (q.has('by_repo')) throw Error('Run view counts come from the list');
-   window.designReads.push(['counts', [...q]]);
-   return Promise.resolve(reply({total:q.get('upstreams') === '' ? 0 : data.today}));
-  }
   const kind = pathname.slice(5);
   if (!Object.hasOwn(data.lists, kind)) return fetchNative(path, options);
   window.designReads.push([kind, [...q]]);
@@ -58,7 +53,7 @@ export function designWebFixture(data, countIssues, issuePage, paginate) {
   const views={all:()=>true,running:run=>!run.held&&['queued','running'].includes(run.status),held:run=>run.held,
    'failed-today':run=>run.status==='failed'&&recent(run),'passed-today':run=>run.status==='passed'&&recent(run)};
   const filtered=scope.filter(run=>(!agent||[run.actor,run.patcher].includes(agent))&&(!q.has('ref')||run.ref===q.get('ref'))&&run.ref.toLowerCase().includes(branch)&&
-   words.every(word=>[run.id,run.repo,run.ref,run.message].join(' ').toLowerCase().includes(word)));
+   words.every(word=>[run.id,run.repo,run.ref,run.display_reason].join(' ').toLowerCase().includes(word)));
   const selected=filtered.filter(run=>!repos.length||repos.includes(run.repo));
   const counts={views:Object.fromEntries(Object.entries(views).map(([name, match])=>[name,selected.filter(match).length])),repositories:{}};
   for (const run of filtered.filter(views[view])) counts.repositories[run.repo]=(counts.repositories[run.repo]||0)+1;
@@ -93,14 +88,14 @@ export function designWebData() {
   display_reason:i === 0 || i === 2 ? 'resumed; not evidence' : '',
   patched:i===0, patcher:i===0?'patcher':undefined,
   actor:'builder', created_at:at, started_at:at,
-  finished_at:i === 0 ? '2026-11-16T20:10:00Z' : undefined, message:'Invoice routing'
+  finished_at:i === 0 ? '2026-11-16T20:10:00Z' : undefined
  }));
  const repositories = [
   {repo:'origin/team/api', default_branch:'refs/heads/main', recent_runs:runs.slice(0,2), display_reason:'no default branch run'},
   {repo:'mirror/team/docs', default_branch:'refs/heads/main', recent_runs:[], latest_run:runs[0]},
   {repo:'mirror/team/old', default_branch:'refs/heads/main', archived:true, recent_runs:[], latest_run:runs[0]}
  ];
- return {online:0, today:15,
+ return {online:0,
   status:{version:'v0.30.0', ready:true, settings:[{name:'parallel runs', value:'8', source:'chosen'}], parts:[{name:'store', ready:true}]},
   catalog:{repositories, upstreams:[{name:'origin'}, {name:'mirror'}]},
   lists:{issues:{issues:[...issues,...closedIssues],milestones},runs:{runs},repos:{repositories}}};
@@ -268,12 +263,12 @@ async function emptyUpstream(client) {
   if (kind==='status') {
    assert.equal(await read(`document.querySelector('.server-facts [data-key="runs"]').textContent`),'0 failed');
    assert.equal(await read(`document.querySelector('.server-facts [data-key="repos"]').textContent`),'0');
-   assert.equal(await read(`document.querySelector('.server-facts [data-key="issues"]').textContent`),'0 agents online');
+   assert.equal(await read(`document.querySelector('.server-facts [data-key="issues"]').textContent`),'0 agents');
   } else assert.equal(await read('document.querySelectorAll(".list-table a.row").length'),0,kind+' None must hide all rows');
   if (kind!=='repos') {
-   const used = await read(`designReads.filter(([key])=>${JSON.stringify(kind==='status'?['runs','issues','counts']:[kind])}.includes(key))
+   const used = await read(`designReads.filter(([key])=>${JSON.stringify(kind==='status'?['runs','issues']:[kind])}.includes(key))
     .map(([,args])=>args.find(([key])=>key==="upstreams")?.[1])`);
-   assert.deepEqual(used,kind==='status'?['','','']:[''],kind+' None must send an empty upstream selector');
+   assert.deepEqual(used,kind==='status'?['','']:[''],kind+' None must send an empty upstream selector');
   }
  }
  await read('localStorage.removeItem("oberth.upstreams")');
@@ -292,7 +287,7 @@ export async function designWeb(client) {
  finally { await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier:focused.identifier}); }
  const fixture = designWebData();
  fixture.lists.issues.issues[0].repo = 'origin/team/warehouse-export';
- fixture.lists.runs.runs[1].message = 'Package the warehouse export and verify that the generated manifest matches the inventory.';
+ fixture.lists.runs.runs[1].display_reason = 'Package the warehouse export and verify that the generated manifest matches the inventory.';
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:designWebInjection(fixture)});
  const read = expression => client.evaluate(expression);
  const settled = () => read('screen.reading');

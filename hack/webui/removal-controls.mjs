@@ -1,5 +1,5 @@
 import {writableCopy} from './writable-copy-unit.mjs';
-import {readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
+import {cp,readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {check} from './cdp.mjs';
@@ -64,6 +64,35 @@ export function goTestFailed(output,name) {
  return output.split('\n').some(line=>line.trimStart().startsWith('--- FAIL: '+name+' ('));
 }
 
+// Runs every control, or those named on the command line. A red control is
+// reported and the next one runs, so it hides no other; the exit code is 1.
+export async function eachControl(controls,run) {
+ for(const control of controls.filter(c=>!process.argv[2]||process.argv.slice(2).includes(c.name))) {
+  try {await run(control);}
+  catch(error) {process.exitCode=1;console.error('Removal control RED: '+control.name+': '+error.message);}
+ }
+}
+
+// Runs controls that a unit decides: `test` names the unit, `failure` its
+// test. The unit reads the pages relative to itself, so it runs in a copy.
+export async function runUnitControls(lane,controls) {
+ const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui',lane+'-controls');
+ await eachControl(controls,async control=>{
+  const path=resolve(root,control.name),file=path+'/internal/api/ui/'+control.file,unit=path+'/hack/webui/'+control.test+'-unit.mjs';
+  await mkdir(path+'/hack/webui',{recursive:true});await mkdir(path+'/internal/api',{recursive:true});
+  await cp(uiRoot,path+'/internal/api/ui',{recursive:true});await cp(new URL('./'+control.test+'-unit.mjs',import.meta.url),unit);
+  await cp(new URL('../test-support/',import.meta.url),path+'/hack/test-support',{recursive:true});
+  const source=await readFile(new URL(control.file,uiRoot),'utf8');
+  await writeFile(file,applyTarget(source,control,control.name));
+  const run=nodeTest(unit);await writeFile(path+'/failure.log',run.output);
+  check(run.status===1&&testFailed(run.output,control.failure),'removal did not fail its deciding test: '+control.name);
+  await writeFile(file,source);
+  const restored=nodeTest(unit);await writeFile(path+'/restored.log',restored.output);
+  check(restored.status===0,'unit must pass after restoring: '+control.name);
+  console.log('Removal control passed: '+control.name);
+ });
+}
+
 export async function runControls(only,controls,results=[]) {
  const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui',only+'-controls');
  await mkdir(root,{recursive:true});
@@ -82,7 +111,7 @@ export async function runControls(only,controls,results=[]) {
   const result=spawnSync('bash',['hack/ui-check.sh','--only='+only],{env:{...process.env,GOFLAGS:(process.env.GOFLAGS||'')+' -overlay='+overlay,OBERTH_UI_ARTIFACTS:artifacts},encoding:'utf8'});
   const output=result.stdout+result.stderr;
   await writeFile(resolve(artifacts,'check.log'),output);
-  check(result.status===1&&laneFailed(output,control.failure),'removal did not reach its deciding assertion: '+control.name+'\n'+output);
+  check(result.status===1&&laneFailed(output,control.failure),'removal did not reach its deciding assertion: '+control.name+'\n'+(output.split('\n').filter(line=>line.startsWith('ui-browser: ')).join('\n')||output));
   for(const [index,file] of files.entries())check(await readFile(resolve(source,file),'utf8')===originals[index],'removal control changed source: '+file);
   results.push({name:control.name,exit:result.status,assertion:control.failure,copy,sourceUnchanged:true});
   console.log('Removal control passed: '+control.name);
@@ -98,7 +127,7 @@ export function inLane(only,controls,settings={}) {
 
 export async function runSelectedControls(controls) {
  const resultsByLane=new Map();
- for(const {only,case:fixture,env={},...control} of controls.filter(c=>!process.argv[2]||process.argv.slice(2).includes(c.name))) {
+ await eachControl(controls,async({only,case:fixture,env={},...control})=>{
   const settings={...env,UIDETAIL_CASE:fixture||undefined};
   const previous=Object.fromEntries(Object.keys(settings).map(key=>[key,process.env[key]]));
   const apply=values=>{for(const [key,value] of Object.entries(values))if(value===undefined)delete process.env[key];else process.env[key]=value;};
@@ -109,5 +138,5 @@ export async function runSelectedControls(controls) {
   } finally {
    apply(previous);
   }
- }
+ });
 }

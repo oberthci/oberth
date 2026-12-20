@@ -6,7 +6,7 @@ export async function runMessages(client) {
  await runHoldResultProtection(client);
  const fixture=designWebData();
  const message='An authored reason & branch: <build> '+ 'with more detail '.repeat(20);
- fixture.lists.runs.runs[1].message=message;
+ fixture.lists.runs.runs[1].display_reason=message;
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:designWebInjection(fixture)});
  try {
   for(const width of [390,1480]){

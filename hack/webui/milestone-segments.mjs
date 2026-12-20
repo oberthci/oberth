@@ -17,7 +17,18 @@ export async function milestoneSegments(client) {
   {id:300,title:'Third plan',upstream:third},
   ...Array.from({length:16},(_,i)=>({id:301+i,parent:300,title:'Third child '+i,upstream:third}))
  ].map(row=>({...row,state:'open'}));
- const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:designWebInjection(fixture)});
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:designWebInjection(fixture)+`;
+ {
+  const native=window.fetch;
+  window.fetch=async (path,options)=>{
+   const url=new URL(path,location.href), response=await native(path,options);
+   if(url.pathname!=='/api/issues'||url.searchParams.get('view')!=='closed')return response;
+   const page=await response.json();
+   page.unassigned_count=99999;
+   page.milestones[0].count=9999;
+   return new Response(JSON.stringify(page),{headers:response.headers});
+  };
+ }`});
  try {
   await client.loaded('/issues?q=upstream:origin+upstream:mirror+upstream:third','.issues-rail .pbar');
   const facts=await client.evaluate(`(()=>{
@@ -35,8 +46,23 @@ export async function milestoneSegments(client) {
   check(JSON.stringify(second)===JSON.stringify([[315,'',false],[316,'',false]]),'children without an on-page parent have no branch signs');
   await client.evaluate('document.querySelector(".issues-rail [data-key=milestone_after]").click(); screen.reading');
   check(JSON.stringify(await tree())===JSON.stringify(first),'newer milestone page restores the same tree');
+  await client.loaded('/issues?q=is:closed','.issues-rail [data-key=none]');
+  for(const width of [390,1280,1480])for(const palette of ['light','dark']) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+   await client.evaluate(`theme(${JSON.stringify(palette)}); document.fonts.ready`);
+   const counts=await client.evaluate(`[...document.querySelectorAll('.issues-rail .msr:is(:first-of-type,[data-key=none])')].map(row=>{
+    const cell=row.lastElementChild, box=cell.getBoundingClientRect(), range=document.createRange();
+    range.selectNodeContents(cell);
+    const ink=range.getBoundingClientRect();
+    return {text:cell.textContent,whole:ink.left>=box.left-.5&&ink.right<=box.right+.5};
+   })`);
+   check(JSON.stringify(counts.map(count=>count.text))===JSON.stringify(['9,999','99,999'])&&counts.every(count=>count.whole),
+    'closed milestone counts must fit their grid column '+JSON.stringify({width,palette,counts}));
+  }
   return {...facts,first,second};
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
+  await client.evaluate('theme("dark")');
+  await client.cdp('Emulation.clearDeviceMetricsOverride');
  }
 }

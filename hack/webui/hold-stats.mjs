@@ -24,6 +24,18 @@ export async function holdStats(client) {
   };`});
  const results=[],started=performance.now();
  try {
+  for(const width of [390,1280,1480])for(const palette of ['light','dark']) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+   await client.loaded('/status?since=24h','.stats-details');
+   await client.evaluate(`theme(${JSON.stringify(palette)});screen.reading`);
+   const entry=await client.evaluate(`(()=>{
+    const panel=document.querySelector('.stats-details'), summary=panel.firstElementChild, bounds=summary.getBoundingClientRect();
+    return {open:panel.open,top:bounds.top,bottom:bounds.bottom,header:document.querySelector('.hd').getBoundingClientRect().bottom,
+     viewport:innerHeight,reads:window.uiStatsReads,rows:panel.querySelectorAll('.setting-row').length};
+   })()`);
+   check(entry.open&&entry.top>=Math.max(0,entry.header)&&entry.bottom<=entry.viewport&&entry.reads===1&&entry.rows>0,
+    'since address must reveal the statistics after one read '+JSON.stringify({width,palette,entry}));
+  }
   const since='2026-11-15T20:22:00+01:00/2026-11-16T20:22:00+02:00';
   for(const width of [320,1440])for(const palette of ['dark','light'])for(const address of [since,encodeURIComponent(since)]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});
@@ -37,6 +49,10 @@ export async function holdStats(client) {
   await waitForWebPage(client,'statistics were read','!!window.uiStatsArgs');
   const args=await client.evaluate('window.uiStatsArgs');
   check(args?.run==='invented-run'&&!('since' in args),'stats address did not select only the run '+JSON.stringify(args));
+  await client.loaded('/status?run=invented-run','.stats-details');
+  await client.evaluate('screen.reading');
+  check(await client.evaluate('!document.querySelector(".stats-details").open && window.uiStatsReads === 1'),
+   'run-only stats address must retain its closed disclosure and read the selected run');
   for(const gutter of [15,17]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:950,deviceScaleFactor:1,mobile:false});
    await client.loaded('/status?since=24h','.setting-row');

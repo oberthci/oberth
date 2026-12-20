@@ -50,7 +50,8 @@ func (p HoldParticipant) label() string {
 }
 
 // HoldReason is computed from observations at read time. It starts no work.
-func HoldReason(now, end time.Time, participants []HoldParticipant, waiting bool) string {
+// It names no clock time: End and each EndedAt carry theirs as fields.
+func HoldReason(now time.Time, participants []HoldParticipant, waiting bool) string {
 	var working, told []string
 	seen := map[string]int{}
 	for _, p := range participants {
@@ -64,7 +65,7 @@ func HoldReason(now, end time.Time, participants []HoldParticipant, waiting bool
 		} else if _, looked := p.Actions["looked"]; looked {
 			text := label + " looked " + holdAge(now, p.At) + " ago"
 			if p.EndedAt != nil {
-				text = label + " looked; session ended " + p.EndedAt.UTC().Format("15:04")
+				text = label + " looked; session ended"
 			}
 			working = append(working, text)
 		} else if p.ToldAt != nil {
@@ -78,15 +79,15 @@ func HoldReason(now, end time.Time, participants []HoldParticipant, waiting bool
 		return strings.Join(told, "; ")
 	}
 	if waiting {
-		return fmt.Sprintf(reasonHoldWaiting, end.UTC().Format("15:04"))
+		return reasonHoldWaiting
 	}
-	return fmt.Sprintf(reasonHoldUnwatched, end.UTC().Format("15:04"))
+	return reasonHoldUnwatched
 }
 
 func (p HoldParticipant) workingReason(now time.Time, label string) string {
 	switch {
 	case p.EndedAt != nil:
-		return label + " session ended " + p.EndedAt.UTC().Format("15:04")
+		return label + " session ended"
 	case p.ExpectedAt != nil:
 		if now.After(*p.ExpectedAt) {
 			return fmt.Sprintf("%s is on it, %d min over", label, int(now.Sub(*p.ExpectedAt).Minutes()))

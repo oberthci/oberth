@@ -16,7 +16,7 @@ func TestReviewRunJSONTimingUnchanged(t *testing.T) {
 	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepPassed}})
 	f.c.Timing = &timingReadFixture{value: stepmodel.NativeTiming{WorkflowUID: "own", Attempts: []stepmodel.NativeAttemptTiming{{Inconsistent: true, Containers: []stepmodel.NativeContainerTiming{{Inconsistent: true}}}}, Gaps: []stepmodel.NativeObservationGap{{Source: "pod"}}, Omitted: stepmodel.NativeOmissions{Attempts: 1}}}
 	f.restart(t)
-	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Helpers: true})
 	if err != nil {
 		t.Fatal(err)
 	}

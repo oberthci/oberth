@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,6 +29,32 @@ func (a application) holdListCommands(data json.RawMessage) error {
 func renderHoldResume(out io.Writer, h model.HeldNotice) error {
 	return renderNext(out, fmt.Sprintf("oberth run resume %s --step %s --pod-uid %s --hold-generation %d",
 		commandWord(h.RunID), commandWord(h.Step), commandWord(h.PodUID), h.Generation))
+}
+
+func renderRunHoldTimes(out io.Writer, value any) error {
+	holds, _ := value.([]any)
+	for _, value := range holds {
+		hold, _ := value.(map[string]any)
+		step := assistStep(hold["step"])
+		if err := renderFact(out, step+" held since", hold["held_since"]); err != nil {
+			return err
+		}
+		if err := renderFact(out, step+" hold ends", hold["end"]); err != nil {
+			return err
+		}
+		people, _ := hold["participants"].([]any)
+		for _, value := range people {
+			p, _ := value.(map[string]any)
+			label := cmp.Or(publicText(p["label"]), "agent")
+			if host := publicText(p["host"]); host != "" {
+				label += "@" + host
+			}
+			if err := renderFact(out, step+" "+label+" session ended", p["ended_at"]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // One line names the step, which of the three ends it was, and who took part.

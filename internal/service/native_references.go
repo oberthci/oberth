@@ -1,6 +1,9 @@
 package service
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -52,4 +55,19 @@ func nameRootRecord(r stateport.Run, record *apicontract.RunRecord) {
 	if record.AssistanceExclusion.Reason != "" && record.AssistanceExclusion.Step == "" {
 		record.AssistanceExclusion.Step = r.StepNames().StepSelector("")
 	}
+}
+
+func summarizeStepReferences(steps []stepmodel.RunStep) {
+	for i := range steps {
+		step := &steps[i]
+		if step.Status == stepmodel.StepPassed && max(step.AttemptCount, len(step.Attempts)) <= 1 {
+			step.Attempts, step.Logs = nil, nil
+		} else {
+			step.Logs = slices.DeleteFunc(step.Logs, nativeHelper)
+		}
+	}
+}
+
+func nativeHelper(l stepmodel.LogSelector) bool {
+	return l.Container == "wait" || l.Container == "init" || l.Container == "oberth-executor-token" || strings.HasPrefix(l.Container, "init-artifact-")
 }

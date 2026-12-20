@@ -19,6 +19,8 @@ const (
 	AgentLeaseLabelHeader  = "Oberth-Agent-Lease-Label"
 	AgentLeaseRegister     = "register"
 	AgentBookingMeta       = "io.oberth/agentBooking"
+	AgentLeaseSourceMeta   = "io.oberth/agentLeaseSource"
+	AgentLeaseGroupMeta    = "io.oberth/agentLeaseGroup"
 	ObserverMeta           = "io.oberth/observer"
 	ChannelWatchMeta       = "io.oberth/channelWatch"
 	ClientAgentMeta        = "io.oberth/agent"

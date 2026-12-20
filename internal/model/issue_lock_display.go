@@ -47,3 +47,11 @@ func IssueAgentVendor(name string) string {
 		return "other"
 	}
 }
+
+// LeaseVendor uses the CLI identity when no agent host has named itself.
+func LeaseVendor(name string) string {
+	if name == "" || name == "cli" {
+		return "cli"
+	}
+	return IssueAgentVendor(name)
+}

@@ -129,7 +129,7 @@ func (a application) runCommand(ctx context.Context, args []string) int {
 		}
 		return a.usage(problems)
 	}
-	return a.remote(ctx, row, input, options)
+	return a.remote(ctx, row, row.withDetailView(input, options.detail), options)
 }
 
 func (a application) remote(ctx context.Context, row command, input []byte, options commonOptions) int {
@@ -137,6 +137,7 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 	if err != nil {
 		return a.failedDetail(err, options.detail)
 	}
+	a.config.CommandLease = client.NewCommandLease(a.env)
 	cfg := a.config
 	cfg.Options = resolved
 	cfg.Diagnostic = a.diagnostic
@@ -145,7 +146,7 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 		return a.failedDetail(err, options.detail)
 	}
 	session := &flowSession{app: a, ctx: ctx, options: options, remote: remote, resolved: resolved}
-	defer session.close()
+	defer session.finish(ctx)
 	paths, err := client.ReserveCredentials(a.base, row.definition, resolved)
 	if err != nil {
 		return a.failedDetail(err, options.detail)

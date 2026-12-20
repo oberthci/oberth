@@ -152,14 +152,15 @@ body:has(main > .run-workspace) { --page-width: 1240px; }
 
 @media (max-width: 359px) {
  .loghead { padding-inline: 3px; }
- .step-reason .hold-participation { font-size: var(--text-sm); }
- .step-reason:has(.hold-participation) { padding-inline: 1px; }
 }
 .step-actions { display: flex; flex-wrap: wrap; column-gap: 1ch; }
 
 /* Secondary facts yield to the whole authored name and first action. */
 .log-line.without-pod .step-pod,
 .log-line.without-start .step-start, .log-line.without-attempt .step-attempt,
+.hold-short-status { display: none; }
+.log-line.without-duration .hold-duration-facts { display: none; }
+.log-line.without-duration .hold-short-status { display: inline; }
 .log-line.without-duration .duration, .log-line.without-status .step-status,
 .run-workspace .steps .row.without-duration .duration { display: none; }
 .step-more { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 4px 0; border-bottom: 1px solid var(--line); }
@@ -174,4 +175,24 @@ body:has(main > .run-workspace) { --page-width: 1240px; }
 .run-workspace .terminal .assist-banner { color: var(--tmuted); }
 .run-workspace .terminal .assist-log-mark { color: var(--tassist); }
 
-.step-reason .hold-participation { white-space: nowrap; overflow-x: auto; }
+.with-hold-timeline { padding: 8px 10px 7px; border-left: 0; border-radius: 0 0 6px 6px; }
+.step-reason.with-hold-timeline { background: var(--panel2); }
+.hold-timeline, .hold-timeline ol { list-style: none; margin: 0; padding: 0; }
+.hold-event { position: relative; display: grid; grid-template-columns: 8ch 9px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 23px; white-space: nowrap; color: var(--fg); }
+.hold-event::before, .hold-fold summary::before { content: ""; position: absolute; inset: 0 auto 0 calc(8ch + 11px); border-left: 1px solid var(--line); }
+.hold-event:first-child::before { top: 50%; }
+.hold-event:last-child::before { bottom: 50%; }
+.hold-fold .hold-event::before { inset-block: 0; }
+.hold-event .mark { position: relative; justify-self: center; color: var(--muted); background-color: var(--panel2); }
+.hold-event .mark.held { color: var(--running); background-color: currentColor; }
+.hold-event .mark.running { color: var(--running); }
+.hold-event .hold-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.hold-event.planned { color: var(--muted); }
+.hold-event.now { font-weight: 700; }
+.hold-event.now .mark { color: var(--accent); }
+.hold-event.now .hold-time { color: var(--fg); }
+.hold-event-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hold-fold summary { position: relative; padding-inline-start: calc(8ch + 25px); min-height: 23px; cursor: pointer; color: var(--accent); white-space: nowrap; list-style: none; }
+.hold-fold summary::after { content: "\2026"; position: absolute; inset-inline-start: calc(8ch + 8px); background: var(--panel2); }
+.hold-fold summary::-webkit-details-marker { display: none; }
+.with-hold-timeline .step-next { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }

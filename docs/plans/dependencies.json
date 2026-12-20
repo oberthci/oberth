@@ -1464,6 +1464,7 @@
     "pkg/argoworkflow/defaults": [],
     "pkg/argoworkflow/specsize": [],
     "internal/gitssh": [
+      "internal/gitport",
       "internal/publicerr",
       "internal/restartretry"
     ],
@@ -1844,7 +1845,8 @@
     ],
     "internal/installer": [
       "internal/argojob/argojobtest",
-      "pkg/argoworkflow/controllertest"
+      "pkg/argoworkflow/controllertest",
+      "internal/testwait"
     ],
     "internal/api": [
       "pkg/argoworkflow/argoworkflowtest",

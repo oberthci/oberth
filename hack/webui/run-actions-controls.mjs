@@ -3,7 +3,7 @@ import {cp,mkdir,readFile,writeFile,mkdtemp} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {inLane,runSelectedControls,applyTarget,nodeTest,runsDirectly,testFailed} from './removal-controls.mjs';
+import {eachControl,inLane,runSelectedControls,applyTarget,nodeTest,runsDirectly,testFailed} from './removal-controls.mjs';
 function oneStepActions(source) {
  const node=(tag,attrs,...children)=>({tag,attrs,children:children.flat(Infinity),classList:{add(){}},append(...items){this.children.push(...items);}});
  const calls=[],box={h:node,clock:()=>'',plainReason:value=>value||'',notEvidence:()=>false,call:(tool,args)=>calls.push({tool,args})};
@@ -17,7 +17,7 @@ function oneStepActions(source) {
   let rendered=flatten(vm.runInContext('stepHeader(step,view)',box));
   const resume=rendered.find(item=>item?.label==='Resume from here'),release=rendered.find(item=>item?.label==='Release');
   assert.ok(resume&&release,'one-step hold keeps resume and release buttons');
-  assert.ok(rendered.includes('60s left. Push the fix with -o oberth.resume=1, or resume from here.'),'one-step hold keeps its held countdown');
+  assert.ok(rendered.includes('Push the fix with -o oberth.resume=1, or resume from here.')&&!rendered.includes('60s left'),'one-step hold keeps its remedy without a countdown');
   resume.invoke();assert.equal(calls.at(-1).args.step,selector,'resume sends the shown name');
   release.invoke({category:'infra'});assert.equal(calls.at(-1).args.step,selector,'release sends the shown name');
   box.view.holds=[];box.view.run.unarmed_steps=[{step:selector,reason:'not armed: input unavailable'}];box.step.status='running';box.step.display_reason='';
@@ -39,18 +39,18 @@ const unitControls=[
 const browserControls=inLane('run-review',[
  {name:'disabled-resume-invitation',file:'run.js',from:'unavailable || hold.remedy ||',to:'hold.remedy ||',failure:'held action invitation or single fact home is wrong'},
  {name:'resume-label-from-hold',file:'run.js',from:'action(hold ? "Resume from here"',to:'action(step.status === "held" ? "Resume from here"',failure:'held action invitation or single fact home is wrong'},
- {name:'held-one-home',file:'run.js',from:'step.display_reason === "held for a fix" && runHeld(view.run || {})',to:'false',failure:'held action invitation or single fact home is wrong'},
+ {name:'held-one-home',file:'run.js',from:'displayReason === "held for a fix" && (timeline || runHeld(view.run || {}))',to:'false',failure:'held action invitation or single fact home is wrong'},
 ]);
 export const controls=[...unitControls,...browserControls];
 if(runsDirectly(import.meta.url)){
 const actionSource=await readFile('internal/api/ui/run.js','utf8');oneStepActions(actionSource);
 const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','run-actions-controls');await mkdir(root,{recursive:true});
-for(const c of unitControls.filter(control=>!process.argv[2]||process.argv.slice(2).includes(control.name))) {
+await eachControl(unitControls,async c=>{
  const dir=await mkdtemp(root+'/'+c.name+'-');await mkdir(dir+'/hack/webui',{recursive:true});await mkdir(dir+'/internal/api',{recursive:true});
  await writableCopy('internal/api/ui',dir+'/internal/api/ui');await cp('hack/webui/run-actions-unit.mjs',dir+'/hack/webui/run-actions-unit.mjs');
  const path=dir+'/internal/api/ui/'+c.file;await writeFile(path,applyTarget(await readFile(path,'utf8'),c,c.name));
  const result=nodeTest(dir+'/hack/webui/run-actions-unit.mjs');await writeFile(dir+'/test.log',result.output);
  assert.equal(result.status,1,c.name+' must fail');assert.ok(testFailed(result.output,c.test)&&result.output.includes(c.failure),c.name+' deciding assertion: '+result.output);console.log('Removal control passed: '+c.name);
-}
+});
 await runSelectedControls(browserControls);
 }

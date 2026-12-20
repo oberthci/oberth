@@ -202,7 +202,7 @@ async function logAppend(client){
 async function inspectHolds(client){
  await client.loaded('/runs/33333333','.steps a.row');
  const known=await client.evaluate(`document.querySelector('main').textContent`);
- check(known.includes('600s left')&&known.includes('Release'),'live hold timing missing');
+ check(known.includes('failed, kept open for repair')&&known.includes('Release')&&!known.includes('600s left'),'live hold timing missing');
  check(!known.includes('Continue'),'removed continue action visible');
  await client.evaluate(`[...document.querySelectorAll('.log-tools button')].find(n=>n.textContent==='Raw').click()`);
  check(await client.evaluate(`document.querySelector('.raw-log').textContent.includes('held_since')`),'Raw lost the hold source facts');
@@ -210,7 +210,7 @@ async function inspectHolds(client){
  await client.loaded('/runs/22222222','.steps a.row');
  const unknown=await client.evaluate(`document.querySelector('main').textContent`);
  check(unknown.includes('availability unknown')&&unknown.includes('Release'),'reachable hold hidden by native failure');
- check(!unknown.includes('600s left'),'unknown availability guessed timing');
+ check(!unknown.includes('closes by itself'),'unknown availability guessed timing');
  const failed=await client.evaluate(`(async()=>{
  const original=fetch;
  window.fetch=(path,options)=>path==='/mcp'&&JSON.parse(options.body).params.name==='run_hold_list'?Promise.reject(new Error('native unavailable')):original(path,options);

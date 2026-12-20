@@ -42,7 +42,7 @@ func TestComposedPushClaimDoesNotBookAgent(t *testing.T) {
 func assertComposedPushClaim(t *testing.T, f *composedFixture, id int64) {
 	t.Helper()
 	page := composedWorkspace(t, f)
-	if page.Agents == nil || page.Agents.Count != 0 || len(page.Agents.Rows) != 0 {
+	if page.Agents == nil || page.Agents.Count != 1 || len(page.Agents.Rows) != 1 || page.Agents.Rows[0].State != "gone" {
 		t.Fatalf("roster: %+v", page)
 	}
 	if !pushClaimListed(page.Issues, id) {

@@ -7,10 +7,26 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
+
+func TestLegacyHelperStatusRemainsActionableAfterUpgrade(t *testing.T) {
+	f := liveResume(t)
+	const stamp = "2026-01-02T10:17:22Z"
+	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+		_, id := frameIdentity(q.Command)
+		_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":2,\"operation_id\":%q,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000,\"opened_ms\":1200000,\"original_exit\":7}\n", id, stamp)
+		return err
+	}
+	e := newTestExecutor(t, f.config)
+	holds, err := e.Holds(t.Context(), f.request.Binding)
+	if err != nil || len(holds) != 1 || !holds[0].Actionable || holds[0].Generation != 2 || holds[0].HeldSince.Format(time.RFC3339) != stamp || holds[0].RemainingMS != 60000 {
+		t.Fatal("server rejected the old helper's status record", holds, err)
+	}
+}
 
 func TestHoldExecInputUpgradeBeforeRecording(t *testing.T) {
 	for _, support := range []bool{false, true} {

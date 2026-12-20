@@ -5,8 +5,39 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"k8s.io/utils/clock"
 )
+
+func TestFailedRerunReportsItsOwnHoldStart(t *testing.T) {
+	r, logical := testHoldCommandRuntime(t)
+	o, path := startTestHoldOwner(t, r)
+	status := func() holdFrame {
+		_, next := sendHold(t, path, holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
+		return finalHold(t, next)
+	}
+	first := status()
+	if first.Type != "held" || first.Generation != 1 || !first.HeldSince.Equal(logical.Now()) {
+		t.Fatal(first)
+	}
+	// Pause the idle window while the original four-hour cap continues to run.
+	o.mu.Lock()
+	o.waitLocked(true)
+	o.unlock()
+	logical.advance(admissioncontract.MaxHoldTTL - 5*time.Minute)
+	before := status()
+	request := holdRequest{Generation: 1, OperationID: "failed-rerun"}
+	if o.finishAuthored(t.Context(), holdCommandResult{request: request, code: 8}) {
+		t.Fatal("failed rerun did not reenter the hold")
+	}
+	second := status()
+	if second.Type != "held" || second.Generation != 2 || !second.HeldSince.Equal(logical.Now()) {
+		t.Fatal("second entry did not publish its own start", second)
+	}
+	if !second.OpenBy.Equal(first.HeldSince.Add(admissioncontract.MaxHoldTTL)) || second.RemainingMS != before.RemainingMS || second.ClockReason != before.ClockReason || second.TTL != first.TTL {
+		t.Fatal("reentry changed the hold clock", first, before, second)
+	}
+}
 
 func TestHoldSocketAfterFrozenFixture(t *testing.T) {
 	_, path, logical := testHoldOwner(t)

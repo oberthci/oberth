@@ -123,6 +123,11 @@ test('palette is centralized and former light overrides are gone',()=>{
  assert.match(css,/\.row \{[^}]*border-bottom: 1px solid var\(--inner-line\);/);
  assert.equal(declaration('.issue-label','background'),'var(--issue-label-fill)');
 });
+test('disabled text, tab strip and step dividers keep their colours',()=>{
+ for(const [rule] of css.matchAll(/[^{}]*disabled[^{}]*\{[^}]*\}/g))assert.doesNotMatch(rule,/opacity:\s*0?\./,rule);
+ assert.equal(declaration('.lens-tabs','background'),'var(--strip)');
+ assert.equal(declaration('.run-workspace .steps .row','border-top'),'1px solid var(--inner-line)');
+});
 test('selectable side-panel rows share one selection rule',()=>{
  assert.equal(declaration('.msr.on','background'),'var(--selected)');
  assert.match(declaration('.msr.on','box-shadow'),/inset 3px 0 var\(--accent\)/);

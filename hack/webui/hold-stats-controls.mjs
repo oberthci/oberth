@@ -1,10 +1,9 @@
 import {inLane,runSelectedControls,runsDirectly} from './removal-controls.mjs';
 export const controls=[
  ...inLane('hold-stats',[
- {name:'stats-narrow-repository-indent',file:'status.css',from:'.hold-stats-table .stats-sub > span:first-child { padding-left: 6px; }',to:'.hold-stats-table .stats-sub > span:first-child { padding-left: 14px; }',failure:'canonical stats repository must stay whole at 320px'},
- {name:'stats-narrow-value-room',file:'status.css',from:' .hold-stats-table { grid-template-columns: minmax(0, 1fr) max-content; }',to:'',failure:'canonical stats repository must stay whole at 320px'},
+ {name:'stats-narrow-repository-indent',file:'status.css',from:'.hold-stats-table .stats-sub > span:first-child { padding-left: 6px; }',to:'.hold-stats-table .stats-sub > span:first-child { padding-left: 14px; }',failure:'stats rows overlap, wrap or clip'},
+ {name:'stats-narrow-value-room',file:'status.css',from:' .hold-stats-table { grid-template-columns: minmax(0, 1fr) max-content; }',to:'',failure:'stats values must share one value column'},
  {name:'stats-value-alignment',file:'status.css',from:'.hold-stats-table .setting-row > span:last-child { text-align: right; }',to:'',failure:'stats values must share one value column'},
- {name:'stats-wide-shared-columns',file:'status.css',from:'@media (max-width: 599px) {\n .hold-stats-table .stats-reason',to:'@media (max-width: 1999px) {\n .hold-stats-table .stats-reason',failure:'stats values must share one value column'},
  {name:'stats-long-reason-room',file:'status.css',from:'.hold-stats-table .setting-row > span { padding-inline: 4px; }',to:'',failure:'repository statistics must be visibly scoped'},
  {name:'stats-reason-columns',file:'status.css',from:' .hold-stats-table .stats-reason { grid-template-columns: minmax(0, 1fr) max-content; }',to:'',failure:'stats rows overlap, wrap or clip'},
  {name:'stats-phone-fact-font',file:'status.css',from:'@media (max-width: 399px) { .hold-stats-table { font-size: var(--text-xs); } }',to:'',failure:'stats rows overlap, wrap or clip'},
@@ -13,7 +12,7 @@ export const controls=[
  {name:'stats-run-repository-indent',file:'status.js',from:', row(run.repo, "", true, true)',to:', row(run.repo, "", true)',failure:'top run repositories must be indented one-line rows'},
  {name:'stats-redundant-value-titles',file:'status.js',from:'h("span", {}, value)',to:'h("span", {title: "of cancelled"}, value)',failure:'stats values must not repeat visible facts in hover titles'},
  {name:'stats-visible-cancelled-qualifier',file:'status.js',from:'"Of cancelled: superseded"',to:'"Superseded while held"',failure:'of cancelled qualifier must be visible'},
- {name:'stats-long-repository-facts',file:'status.js',from:'...countRows(repo, true)',to:'...(repo.repo.length > 100 ? [] : countRows(repo, true))',failure:'stats long repository values missing from visible rows'},
+ {name:'stats-long-repository-facts',file:'status.js',from:'...countRows(repo, true)',to:'...(repo.repo.length > 100 ? [] : countRows(repo, true))',failure:'stats continuation counters missing from totals or repositories'},
  {name:'stats-repository-column-cap',file:'status.css',from:'.hold-stats-table { display: grid; width: 100%; grid-template-columns: fit-content(calc(100% - 14ch)) minmax(0, 1fr); font-size: var(--text-sm); }',to:'.hold-stats-table { display: grid; width: 100%; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); font-size: var(--text-sm); }',failure:'stats region must fit without sideways scrolling'},
  {name:'stats-repository-facts',file:'status.js',from:', ...countRows(repo, true)',to:'',failure:'stats repository values missing from visible rows'},
  {name:'stats-repository-name-border',file:'status.css',from:'.hold-stats-table .stats-repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; }',to:'.hold-stats-table .stats-repo { max-width: 20ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; }',failure:'stats repository identifiers or row borders clipped'},

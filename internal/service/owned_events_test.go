@@ -97,8 +97,8 @@ func checkOwnedEventLines(t *testing.T, page apicontract.EventResult, h model.He
 		want := "run_get"
 		if i == 0 {
 			want = "run_hold_list"
-			if !strings.Contains(e.Summary, h.OpenBy.UTC().Format(time.RFC3339)) {
-				t.Fatal("missing open-by time", e)
+			if e.Summary != "Run "+e.RunID+" held" {
+				t.Fatal("hold summary must leave the opening deadline in open_by", e)
 			}
 		}
 		if i == 1 {
