@@ -19,6 +19,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"k8s.io/utils/clock"
 )
@@ -154,15 +155,14 @@ func checkSourceDispatch(t *testing.T, e *Executor, h model.LiveHold, changed bo
 	if err := e.config.Pods.Exec(t.Context(), ExecRequest{Command: holdOperation(h, "rerun", "resume"), Out: &stdout, Err: &stderr}); err == nil {
 		t.Fatal("rerun RPC client survived the sweep")
 	}
-	frame, err := e.recoverHoldDispatch(t.Context(), HoldResumeRequest{Hold: h}, "resume")
-	want := "rerunning"
+	taken, frame, err := e.recoverHoldDispatch(t.Context(), HoldResumeRequest{Hold: h}, "resume")
 	if changed {
-		want = "refused"
+		if taken || publicerr.Classify(err).ID != "hold_source_changed" {
+			t.Fatal("refusal was not recovered", taken, frame, err, stderr.String())
+		}
+		return
 	}
-	if err != nil || frame.Type != want {
+	if err != nil || !taken {
 		t.Fatal("lost rerun receipt", frame, err, stderr.String())
-	}
-	if changed && holdInputRefusal(frame, h, "resume") == nil {
-		t.Fatal("refusal was not recovered", frame)
 	}
 }
