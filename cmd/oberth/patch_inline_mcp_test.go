@@ -67,8 +67,7 @@ func TestProductionMCPInlineHoldChain(t *testing.T) {
 
 func assertInlineHoldLease(t *testing.T, f *productionChain) {
 	t.Helper()
-	db := f.status.owner.c.store
-	leases, err := db.LiveAgentLeases(t.Context(), fake.NewClock().Now())
+	leases, err := f.status.owner.c.store.LiveAgentLeases(t.Context(), fake.NewClock().Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,33 +80,12 @@ func assertInlineHoldLease(t *testing.T, f *productionChain) {
 	if len(leases) != 2 || workerLease == "" {
 		t.Fatal("expected a registered root and hold worker")
 	}
-	rows, err := db.AdministrativeAudit(t.Context(), nil, stateport.AdministrativeFilter{Limit: 100})
-	if err != nil {
-		t.Fatal(err)
-	}
 	want := map[string]int{"claim": 2, "exec": 2, "resume": 2}
-	for _, r := range rows {
-		if r.Action != "run.assist" || r.ResourceID != f.status.run.ID {
-			continue
+	for _, row := range holdLeaseRows(t, f) {
+		if row.actor != f.status.run.Origin.Actor || row.lease.ID != workerLease || row.lease.Agent != "worker" {
+			t.Errorf("%s audit lost the worker lease", row.operation)
 		}
-		var details struct {
-			stateport.HoldAudit
-			Lease model.AgentLeaseAttribution
-		}
-		if err := json.Unmarshal([]byte(r.Details), &details); err != nil {
-			t.Fatal(err)
-		}
-		if details.Cycle == nil {
-			continue
-		}
-		operation := details.Cycle.Operation
-		if _, ok := want[operation]; !ok {
-			continue
-		}
-		if r.Actor != f.status.run.Origin.Actor || details.Lease.ID != workerLease || details.Lease.Agent != "worker" {
-			t.Errorf("%s audit lost the worker lease", operation)
-		}
-		want[operation]--
+		want[row.operation]--
 	}
 	for operation, remaining := range want {
 		if remaining != 0 {

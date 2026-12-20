@@ -113,17 +113,7 @@ func (s *Server) admitAgentRPC(w http.ResponseWriter, r *http.Request, req rpcRe
 	if c.AgentLease.ID == "" {
 		return true
 	}
-	var err error
-	switch {
-	case sessionEnding(req):
-		var ended bool
-		ended, err = s.config.AgentLeases.EndAgentLease(r.Context(), c.AgentLease)
-		if err == nil && !ended {
-			err = refusal("auth")
-		}
-	case len(req.ID) > 0 && agentLeaseActivity(req, c):
-		err = s.renewAgentLease(r.Context(), c, s.agentRPCOperation(req))
-	}
+	err := s.endOrRenewAgentLease(r.Context(), req, c)
 	if err != nil {
 		if s.config.Classify(err).Code() == publicerr.Forbidden {
 			s.writeError(w, r, refusal("auth"), http.StatusUnauthorized)
@@ -132,6 +122,20 @@ func (s *Server) admitAgentRPC(w http.ResponseWriter, r *http.Request, req rpcRe
 		}
 	}
 	return err == nil
+}
+
+func (s *Server) endOrRenewAgentLease(ctx context.Context, req rpcRequest, c apicontract.Caller) error {
+	if sessionEnding(req) {
+		ended, err := s.config.AgentLeases.EndAgentLease(ctx, c.AgentLease)
+		if err == nil && !ended {
+			err = refusal("auth")
+		}
+		return err
+	}
+	if len(req.ID) > 0 && agentLeaseActivity(req, c) {
+		return s.renewAgentLease(ctx, c, s.agentRPCOperation(req))
+	}
+	return nil
 }
 
 func agentLeaseActivity(req rpcRequest, c apicontract.Caller) bool {

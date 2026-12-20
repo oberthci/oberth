@@ -19,9 +19,9 @@ func TestAgentLeaseIdleRootRecovers(t *testing.T) {
 	h := &leaseWire{Handler: handler}
 	peer := startBookingBridge(t, h, "openai", false)
 	issue := createTask(t, p, "origin", "Root claim")
-	leaseTool(t, peer, "issue_lock", map[string]any{"id": issue.ID}, "")
+	peer.tool(t, "issue_lock", map[string]any{"id": issue.ID}, "")
 	p.f.offset.Add(int64(16 * time.Minute))
-	leaseTool(t, peer, "issue_append", map[string]any{"id": issue.ID, "text": "One note"}, "")
+	peer.tool(t, "issue_append", map[string]any{"id": issue.ID, "text": "One note"}, "")
 	leases := h.check(t, 2, 0)
 	if leases[0].id == leases[1].id {
 		t.Fatal("idle root reused the ended lease ID")
@@ -150,11 +150,11 @@ func TestAgentLeaseIssueArgumentKeepsRootLabel(t *testing.T) {
 	h := &leaseWire{Handler: handler}
 	peer := startBookingBridge(t, h, "openai", false)
 	issue := createTask(t, p, "origin", "Label check")
-	leaseTool(t, peer, "issue_lock", map[string]any{"id": issue.ID, "agent": "spoof"}, "")
+	peer.tool(t, "issue_lock", map[string]any{"id": issue.ID, "agent": "spoof"}, "")
 	if got := issueBookingDetail(t, h, issue.ID); got.Lock == nil || got.Lock.Agent != "root" {
 		t.Fatal("tool arguments changed the registered label")
 	}
-	leaseTool(t, peer, "issue_lock", map[string]any{"id": issue.ID}, "")
+	peer.tool(t, "issue_lock", map[string]any{"id": issue.ID}, "")
 	h.check(t, 1, 0)
 	peer.close(t)
 }
@@ -167,10 +167,10 @@ func TestAgentLeaseExitReleasesChildClaims(t *testing.T) {
 	childIssue := createTask(t, p, "origin", "Child claim")
 	activeIssue := createTask(t, p, "origin", "Active child claim")
 	otherIssue := createTask(t, p, "origin", "Other bridge claim")
-	leaseTool(t, peer, "issue_lock", map[string]any{"id": childIssue.ID}, "worker")
-	leaseTool(t, other, "issue_lock", map[string]any{"id": otherIssue.ID}, "worker")
+	peer.tool(t, "issue_lock", map[string]any{"id": childIssue.ID}, "worker")
+	other.tool(t, "issue_lock", map[string]any{"id": otherIssue.ID}, "worker")
 	p.f.offset.Add(int64(10 * time.Minute))
-	leaseTool(t, peer, "issue_lock", map[string]any{"id": activeIssue.ID}, "active-worker")
+	peer.tool(t, "issue_lock", map[string]any{"id": activeIssue.ID}, "active-worker")
 	leaseOK(t, other.call(t, "ping", nil))
 	p.f.offset.Add(int64(10 * time.Minute))
 	peer.close(t)
@@ -237,13 +237,13 @@ func (w *leaseStatusRecorder) WriteHeader(status int) {
 	w.ResponseWriter.WriteHeader(status)
 }
 
-func leaseTool(t *testing.T, peer *bookingBridge, tool string, args map[string]any, label string) {
+func (p *bookingBridge) tool(t *testing.T, tool string, args map[string]any, label string) {
 	t.Helper()
 	params := map[string]any{"name": tool, "arguments": args}
 	if label != "" {
 		params["_meta"] = map[string]string{apicontract.ClientAgentMeta: label}
 	}
-	leaseOK(t, peer.call(t, "tools/call", params))
+	leaseOK(t, p.call(t, "tools/call", params))
 }
 
 func leaseOK(t *testing.T, reply map[string]json.RawMessage) {

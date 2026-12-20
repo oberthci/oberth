@@ -71,7 +71,7 @@ func (c *Client) request(ctx context.Context, body []byte) (*http.Response, erro
 
 func (c *Client) send(ctx context.Context, method string, body []byte, headers http.Header) (*http.Response, error) {
 	if method != http.MethodPost {
-		return c.sendHTTP(ctx, method, body, headers, "")
+		return c.sendHTTP(ctx, method, body, headers)
 	}
 	var wire rpcRequest
 	if json.Unmarshal(body, &wire) != nil {
@@ -80,41 +80,51 @@ func (c *Client) send(ctx context.Context, method string, body []byte, headers h
 	if c.bookAgent {
 		return c.sendBridgeRPC(ctx, wire, headers)
 	}
-	return c.sendWire(ctx, method, wire, headers, bridgeLease{}, false)
+	return c.sendWire(ctx, bridgeWire{rpcRequest: wire, headers: headers})
 }
 
-func (c *Client) sendWire(ctx context.Context, method string, wire rpcRequest, headers http.Header, lease bridgeLease, book bool) (*http.Response, error) {
-	session := c.leaseSession
+// bridgeWire is one request, the lease it uses and whether it books that lease.
+type bridgeWire struct {
+	rpcRequest
+	headers http.Header
+	lease   bridgeLease
+	book    bool
+}
+
+func (c *Client) sendWire(ctx context.Context, wire bridgeWire) (*http.Response, error) {
+	lease := wire.lease
+	by := attribution{session: c.leaseSession, label: os.Getenv("OBERTH_AGENT")}
 	footer := ctx.Value(footerPollKey{}) == true
 	if footer {
-		session = ""
+		by.session = ""
 	}
-	var booking *int64
-	label := os.Getenv("OBERTH_AGENT")
 	if c.bookAgent {
-		label = c.bridgeAgent
+		by.label = c.bridgeAgent
 		if lease.child {
-			label = lease.label
+			by.label = lease.label
 		}
-		if book {
-			booking = &c.bookingIssue
+		if wire.book {
+			by.booking = &c.bookingIssue
 		}
 		if footer {
-			label = ""
+			by.label = ""
 		} else if lease.token == "" {
 			lease.token = apicontract.AgentLeaseRegister
 		}
 	}
-	wire.Params = attributedParams(ctx, wire.Params, session, label, booking)
-	body, _ := json.Marshal(wire)
+	wire.Params = attributedParams(ctx, wire.Params, by)
+	body, _ := json.Marshal(wire.rpcRequest)
 	wireHeaders := wire.Headers()
-	for name, values := range headers {
+	for name, values := range wire.headers {
 		wireHeaders[name] = values
 	}
-	return c.sendHTTP(ctx, method, body, wireHeaders, lease.token)
+	if lease.token != "" {
+		wireHeaders.Set(apicontract.AgentLeaseHeader, lease.token)
+	}
+	return c.sendHTTP(ctx, http.MethodPost, body, wireHeaders)
 }
 
-func (c *Client) sendHTTP(ctx context.Context, method string, body []byte, headers http.Header, token string) (*http.Response, error) {
+func (c *Client) sendHTTP(ctx context.Context, method string, body []byte, headers http.Header) (*http.Response, error) {
 	if len(body) > apicontract.RequestBytes {
 		return nil, failure("request_size", nil)
 	}
@@ -126,9 +136,6 @@ func (c *Client) sendHTTP(ctx context.Context, method string, body []byte, heade
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	for name, values := range headers {
 		req.Header[name] = append([]string(nil), values...)
-	}
-	if token != "" {
-		req.Header.Set(apicontract.AgentLeaseHeader, token)
 	}
 	return c.authenticatedRequest(req)
 }

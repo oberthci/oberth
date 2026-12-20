@@ -73,7 +73,7 @@ func bridgeLeaseLabel(req rpcRequest) (string, error) {
 func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http.Header) (*http.Response, error) {
 	if req.Version() != apicontract.ProtocolVersion || !req.ValidMetadata() {
 		// Leave protocol refusals to the server before attempting a booking.
-		return c.sendWire(ctx, http.MethodPost, req, headers, c.bridgeLeases.get(""), false)
+		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: c.bridgeLeases.get("")})
 	}
 	label, err := bridgeLeaseLabel(req)
 	if err != nil {
@@ -82,18 +82,18 @@ func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http
 	if ctx.Value(footerPollKey{}) == true {
 		// The footer is the bridge's own read. Without a lease it stays current
 		// while the agent is idle.
-		return c.sendWire(ctx, http.MethodPost, req, headers, bridgeLease{}, false)
+		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers})
 	}
 	if req.Observer() {
 		// Background observations can use a lease, but cannot create one.
 		lease := c.bridgeLeases.get(label)
-		return c.sendWire(ctx, http.MethodPost, req, headers, lease, false)
+		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: lease})
 	}
 
 	if req.Method == "server/discover" && label == "" && c.bridgeLeases.get("").token == "" {
 		c.bridgeLeases.booking.Lock()
 		if c.bridgeLeases.get("").token == "" {
-			resp, _, err := c.bookBridgeRequest(ctx, req, headers, "", apicontract.AgentLeaseRegister)
+			resp, _, err := c.bookBridgeRequest(ctx, req, headers, bridgeLease{token: apicontract.AgentLeaseRegister})
 			c.bridgeLeases.booking.Unlock()
 			return resp, err
 		}
@@ -107,7 +107,7 @@ func (c *Client) sendLeasedRPC(ctx context.Context, req rpcRequest, headers http
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.sendWire(ctx, http.MethodPost, req, headers, lease, false)
+	resp, err := c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: lease})
 	if err != nil || resp.StatusCode != http.StatusUnauthorized {
 		return resp, err
 	}
@@ -118,7 +118,7 @@ func (c *Client) sendLeasedRPC(ctx context.Context, req rpcRequest, headers http
 	if err != nil {
 		return nil, err
 	}
-	return c.sendWire(ctx, http.MethodPost, req, headers, lease, false)
+	return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: lease})
 }
 
 func (c *Client) ensureBridgeLease(ctx context.Context, req rpcRequest, label, rejected string) (bridgeLease, error) {
@@ -173,7 +173,7 @@ func (c *Client) bookBridgeLease(ctx context.Context, source rpcRequest, label, 
 	}
 	params, _ := json.Marshal(apicontract.MCPParams{Meta: meta})
 	req := rpcRequest{JSONRPC: "2.0", ID: json.RawMessage(`"agent-booking"`), Method: "server/discover", Params: params}
-	resp, lease, err := c.bookBridgeRequest(ctx, req, nil, label, parent)
+	resp, lease, err := c.bookBridgeRequest(ctx, req, nil, bridgeLease{token: parent, label: label, child: label != ""})
 	if err != nil {
 		return lease, 0, err
 	}
@@ -199,16 +199,17 @@ func (c *Client) bookBridgeLease(ctx context.Context, source rpcRequest, label, 
 	return lease, resp.StatusCode, failure("reply", nil)
 }
 
-func (c *Client) bookBridgeRequest(ctx context.Context, req rpcRequest, headers http.Header, label, parent string) (*http.Response, bridgeLease, error) {
-	resp, err := c.sendWire(ctx, http.MethodPost, req, headers, bridgeLease{token: parent, label: label, child: label != ""}, true)
+// as carries the parent value and the requested label. A root has no label yet.
+func (c *Client) bookBridgeRequest(ctx context.Context, req rpcRequest, headers http.Header, as bridgeLease) (*http.Response, bridgeLease, error) {
+	resp, err := c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: as, book: true})
 	if err != nil || resp.StatusCode != http.StatusOK {
 		return resp, bridgeLease{}, err
 	}
 	lease := bridgeLease{token: resp.Header.Get(apicontract.AgentLeaseHeader),
-		label: resp.Header.Get(apicontract.AgentLeaseLabelHeader), child: label != ""}
+		label: resp.Header.Get(apicontract.AgentLeaseLabelHeader), child: as.child}
 	if lease.token == "" || lease.label == "" || resp.Header.Get(apicontract.AgentLeaseIDHeader) == "" {
 		return resp, bridgeLease{}, nil
 	}
-	c.bridgeLeases.set(label, lease)
+	c.bridgeLeases.set(as.label, lease)
 	return resp, lease, nil
 }

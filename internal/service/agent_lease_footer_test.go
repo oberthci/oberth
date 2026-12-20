@@ -56,11 +56,16 @@ func readFooter(t *testing.T, peer *bookingBridge, done <-chan footerWire) []byt
 		t.Fatal("the bridge's own read was sent as an agent call")
 	}
 	// The host reads a cached tree, so wait for the refresh to replace it.
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		if footer := peer.call(t, "resources/read", read)["result"]; !bytes.Contains(footer, []byte("reading runs")) {
-			return footer
+	timeout, tick := time.After(5*time.Second), time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-timeout:
+			t.Fatal("footer was not refreshed")
+		case <-tick.C:
+			if footer := peer.call(t, "resources/read", read)["result"]; !bytes.Contains(footer, []byte("reading runs")) {
+				return footer
+			}
 		}
 	}
-	t.Fatal("footer was not refreshed")
-	return nil
 }

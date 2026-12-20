@@ -61,26 +61,12 @@ func endAgentLeases(t *testing.T, db *store.Store) {
 
 func assertHoldLeases(t *testing.T, f *productionChain) {
 	t.Helper()
-	rows, err := f.status.owner.c.store.AdministrativeAudit(t.Context(), nil, stateport.AdministrativeFilter{Limit: 100})
-	if err != nil {
-		t.Fatal(err)
-	}
 	operations, leases := map[string]int{}, map[string]bool{}
-	for _, r := range rows {
-		var details struct {
-			stateport.HoldAudit
-			Lease model.AgentLeaseAttribution
-		}
-		if r.Action != "run.assist" || json.Unmarshal([]byte(r.Details), &details) != nil || details.Cycle == nil {
-			continue
-		}
-		switch operation := details.Cycle.Operation; operation {
-		case "claim", "exec", "resume":
-			operations[operation]++
-			leases[details.Lease.ID] = true
-			if details.Lease.ID == "" || details.Lease.Agent != "worker" {
-				t.Errorf("%s lost the worker lease", operation)
-			}
+	for _, row := range holdLeaseRows(t, f) {
+		operations[row.operation]++
+		leases[row.lease.ID] = true
+		if row.lease.ID == "" || row.lease.Agent != "worker" {
+			t.Errorf("%s lost the worker lease", row.operation)
 		}
 	}
 	if operations["claim"] != 1 || operations["exec"] != 1 || operations["resume"] != 1 {
@@ -89,4 +75,39 @@ func assertHoldLeases(t *testing.T, f *productionChain) {
 	if len(leases) != 3 {
 		t.Fatalf("three bookings recorded %d lease IDs", len(leases))
 	}
+}
+
+type holdLeaseRow struct {
+	operation, actor string
+	lease            model.AgentLeaseAttribution
+}
+
+// holdLeaseRows reads the run's claim, exec and resume history.
+func holdLeaseRows(t *testing.T, f *productionChain) []holdLeaseRow {
+	t.Helper()
+	audit, err := f.status.owner.c.store.AdministrativeAudit(t.Context(), nil, stateport.AdministrativeFilter{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []holdLeaseRow
+	for _, r := range audit {
+		if r.Action != "run.assist" || r.ResourceID != f.status.run.ID {
+			continue
+		}
+		var details struct {
+			stateport.HoldAudit
+			Lease model.AgentLeaseAttribution
+		}
+		if err := json.Unmarshal([]byte(r.Details), &details); err != nil {
+			t.Fatal(err)
+		}
+		if details.Cycle == nil {
+			continue
+		}
+		switch operation := details.Cycle.Operation; operation {
+		case "claim", "exec", "resume":
+			rows = append(rows, holdLeaseRow{operation, r.Actor, details.Lease})
+		}
+	}
+	return rows
 }
