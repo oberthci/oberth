@@ -70,13 +70,12 @@ func exampleIssueView(store *storefake.Runs) apicontract.HandlerFunc[apicontract
 			for i := range page.Issues {
 				page.Issues[i].Body = ""
 			}
-			if n := len(page.Issues); n > 0 {
-				if page.Offset > 0 {
-					page.NextAfter = page.Issues[0].ID
-				}
-				if page.Offset+n < page.Total {
-					page.NextBefore = page.Issues[n-1].ID
-				}
+			n := len(page.Issues)
+			if n > 0 && page.Offset > 0 {
+				page.NextAfter = page.Issues[0].ID
+			}
+			if n > 0 && page.Offset+n < page.Total {
+				page.NextBefore = page.Issues[n-1].ID
 			}
 			if result.Workspace != nil {
 				workspace := result.Workspace
