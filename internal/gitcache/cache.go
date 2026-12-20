@@ -416,7 +416,11 @@ func writeManagedConfig(config *Config) error {
 	return os.WriteFile(filepath.Join(config.Root, "oberth.gitconfig"), []byte(managed), 0600)
 }
 
-const managedGitConfig = `[gc]
+// Batch loose-object writes without changing how receive-pack stores small pushes.
+const managedGitConfig = `[core]
+ fsync=committed,reference,pack-metadata
+ fsyncMethod=batch
+[gc]
  autoDetach=false
 [maintenance]
  autoDetach=false
