@@ -15,8 +15,10 @@ func (s *Service) projectEvents(ctx context.Context, a actor.Actor, page *model.
 		s.projectNativeEvents(ctx, a, page)
 		return
 	}
+	// One page is one read: its finished runs share one advice budget.
+	watch := withNextRead(ctx, "run_get")
 	for i := range page.Events {
-		if s.projectWatchEvent(ctx, a, &page.Events[i]) {
+		if s.projectWatchEvent(watch, a, &page.Events[i]) {
 			continue
 		}
 		entry := model.EventPage{Events: page.Events[i : i+1]}
@@ -82,7 +84,7 @@ func (s *Service) watchFinished(ctx context.Context, a actor.Actor, e *model.Age
 	case stepmodel.RunPassed:
 		e.Summary = "Run " + e.RunID + " passed"
 	}
-	if v, err := s.view(withNextRead(ctx, "run_get"), a, r); err == nil {
+	if v, err := s.view(ctx, a, r); err == nil {
 		e.NextCommand = v.Next
 	}
 	return r.Status

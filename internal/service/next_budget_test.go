@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -277,4 +278,34 @@ func requireNextPageOrder(t *testing.T, reader string, rows []stepmodel.RunSumma
 			}
 		}
 	}
+}
+
+// A page of finished runs is one read: a stalled forge costs it one budget.
+func TestOwnedEventPageSharesOneAdviceBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := nextForgeFixture(t, "rerun")
+		rows, err := f.store.native.Runs(t.Context(), stateport.RunFilter{Limit: 100})
+		if err != nil || len(rows) != 3 {
+			t.Fatal(len(rows), err)
+		}
+		var events []stateport.EventWrite
+		for i, r := range rows {
+			r.Ref = fmt.Sprintf("refs/heads/topic-%d", i)
+			f.store.native.SeedRun(r)
+			events = append(events, stateport.EventWrite{Event: model.AgentEvent{Kind: "run.finished", Repo: repository, RunID: r.ID}, Dedupe: r.ID})
+		}
+		if err := f.store.RecordEvents(t.Context(), events); err != nil {
+			t.Fatal(err)
+		}
+		installNextForge(f, "rerun", "stall")
+		started := nextBudgetTime()
+		page, err := f.s.EventsSince(t.Context(), caller(), eventsInput{Own: true})
+		elapsed := nextBudgetTime().Sub(started)
+		if err != nil || len(page.Events) != len(rows) {
+			t.Fatal(page, err)
+		}
+		if elapsed > gitport.CachedHeadWait+100*time.Millisecond {
+			t.Fatalf("%d finished events spent %s on advice", len(page.Events), elapsed)
+		}
+	})
 }
