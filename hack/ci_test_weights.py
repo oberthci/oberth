@@ -2,6 +2,7 @@
 
 Pass the run directory with RUN.json first, then any additional log directories.
 Use --scale SHARD_OR_TEST=FACTOR for separately measured CPU changes.
+Tests below one CPU second are left out: the runner counts a test without a weight as one second.
 """
 
 import argparse
@@ -54,7 +55,8 @@ def weights(runs, plan, scales):
                 for name, seconds in timings.items():
                     unused_scales.discard(name)
                     samples.setdefault(name, []).append(seconds * cpu_per_second * scales.get(shard, 1) * scales.get(name, 1))
-        result[package] = {name: max(0.01, round(mean(values), 2)) for name, values in samples.items()}
+        measured = {name: round(mean(values), 2) for name, values in samples.items()}
+        result[package] = {name: value for name, value in measured.items() if value >= 1}
     if unused_scales:
         raise ValueError(f'unknown scale targets: {sorted(unused_scales)}')
     return result
