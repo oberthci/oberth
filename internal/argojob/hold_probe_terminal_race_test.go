@@ -48,6 +48,22 @@ func checkColdTerminalReceipt(t *testing.T, view, outcome, name string) {
 	checkProbeRaceLog(t, logs.String(), want)
 }
 
+func TestCompletedHoldWithProbeFailureStaysOutOfLiveReads(t *testing.T) {
+	f := liveResume(t)
+	setProbeTerminalReceipt(t, f, "expired")
+	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error {
+		return context.DeadlineExceeded
+	}
+	e := newTestExecutor(t, f.config)
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	holds, err := e.LiveHolds(t.Context(), r)
+	if err != nil || len(holds) != 0 {
+		t.Fatal("terminal receipt left an unavailable hold in live reads", holds, err)
+	}
+}
+
 func TestHoldProbeObservedRerunFinishesBeforePod(t *testing.T) {
 	failures := reviewRaceFailures()
 	for name, failure := range probeDeadlineFailures() {
