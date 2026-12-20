@@ -16,7 +16,7 @@ const h = (tag, attrs = {}, ...children) => ({tag, attrs, children: children.fla
  get textContent() {return this.children.map(node => typeof node === 'object' ? node.textContent : node).join('');},
  set textContent(value) {this.children = [value];},
  get dateTime() {return this.attrs.datetime;}, set title(value) {this.attrs.title = value;}});
-const box = {Date: ViewerDate, h, document: {querySelectorAll: selector => nodes.filter(node => selector === 'time[datetime]' ? node.tag === 'time' : selector === '[data-start]' ? node.dataset.start : selector === '.recent[data-at]' ? node.dataset.at : false)},
+const box = {Date: ViewerDate, h, performance, screen: undefined, refreshExpired: () => {}, document: {querySelectorAll: selector => nodes.filter(node => selector === 'time[datetime]' ? node.tag === 'time' : selector === '[data-start]' ? node.dataset.start : selector === '.recent[data-at]' ? node.dataset.at : false)},
  setInterval: (fn, ms) => timers.push({fn, ms})};
 box.fitStepClocks=()=>{};box.statusGlossary={};box.statusInfo = () => null;box.tabGlossary = () => null;
 vm.createContext(box);

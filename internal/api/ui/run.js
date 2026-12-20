@@ -109,7 +109,11 @@ function stepHeader(step, view = {}) {
   }});
    release.classList.add("hold-release"); tools.append(release);
   }
-  tools.append(button("Raw", () => rawStepLog(view)), button("Copy", async () => { try { await navigator.clipboard.writeText(view.logRegions?.output.textContent || ""); } catch { showError({reason: "Copy was refused.", remedy: "Select and copy the log text."}); } }));
+  tools.append(h("button", {type: "button", "data-key": "raw", onclick: () => rawStepLog(view)}, "Raw"),
+   h("button", {type: "button", "data-key": "copy", onclick: async () => {
+    try { await navigator.clipboard.writeText(view.logRegions?.output.textContent || ""); }
+    catch { showError({reason: "Copy was refused.", remedy: "Select and copy the log text."}); }
+   }}, "Copy"));
  }
  const line = h("div", {class: "log-line"}, h("span", {class: "log-who"}, stepIcon(step), h("h2", {title: step.name}, step.name)),
   h("span", {class: "step-status"}, step.status === "skipped" ? "not run" : step.status, " ", clock(step)),
@@ -118,11 +122,25 @@ function stepHeader(step, view = {}) {
  Promise.resolve().then(() => { if (!line.isConnected) return; fitStepHeader(line); document.fonts.ready.then(() => fitStepHeader(line)); });
  const reason = step.hold_reason || hold?.hold_reason || plainReason(step.display_reason === "held for a fix" && runHeld(view.run || {}) ? "" : step.display_reason || (step.status === "skipped" ? "Not run: a required step did not pass." : ""));
  const holdReasonShown = hold?.actionable && reason && reason === hold.reason;
- const holdClock = holdReasonShown ? hold.clock_reason || "" : !Number.isFinite(hold?.remaining_seconds) ? "availability unknown" : hold.remaining_seconds + "s left" + (hold.clock_reason ? " · " + hold.clock_reason : "");
- const next = hold ? [holdReasonShown || runHeld(view.run || {}) ? "" : "Held for a fix, ", view.holdsUnknown || hold.availability_unknown || !holdClock ? "" : holdClock + ". ", [hold.reason === "availability unknown" && (view.holdsUnknown || hold.availability_unknown) ? "" : hold.reason, hold.detail, unavailable || hold.remedy || "Push the fix with -o oberth.resume=1, or resume from here."].filter(value => value && value !== reason && !(value === "held for a fix" && runHeld(view.run || {}))).join(" · ")].join("") : step.status === "held" && !view.holdsUnknown ? (runHeld(view.run || {}) || reason === "held for a fix" ? "Availability unknown. Read the current hold before resuming." : "Held for a fix; availability unknown. Read the current hold before resuming.") : "";
+ const holdEnd = view.holdEnds?.get(hold);
+ const next = hold ? holdNext(hold, holdReasonShown, holdEnd, view, reason, unavailable) :
+  step.status === "held" && !view.holdsUnknown ? (runHeld(view.run || {}) || reason === "held for a fix" ? "Availability unknown. Read the current hold before resuming." : "Held for a fix; availability unknown. Read the current hold before resuming.") : "";
  const diagnosis = stepDiagnosis(step, view, hold), assist = step.assist_detail, hasReason = reason || diagnosis || next || assist || step.status === "failed";
  const reasonStyle = hold || step.status === "held" ? " held" : assist && step.status === "passed" && !reason && !diagnosis ? " assist-outcome" : "";
  return [line, h("div", {class: "step-more"}), !hasReason && stepRefusal ? h("p", {class: "step-action-status muted"}, stepRefusal) : null, hasReason ? h("div", {class: "step-reason" + reasonStyle}, reason ? h("p", {class: step.hold_reason || hold?.hold_reason ? "hold-participation" : ""}, reason) : null, assist ? h("p", {}, assist) : null, diagnosis ? h("p", {}, diagnosis) : null, next ? h("p", {class: "step-next"}, next) : null, stepRefusal ? h("p", {class: "step-next"}, stepRefusal) : null, h("div", {class: "step-actions"}, release && globalThis.matchMedia?.("(max-width: 699px)")?.matches ? release : null, step.status === "failed" && view.run?.failure ? action("Rerun and hold failed step", () => call("run_rerun", {id: view.run.id, reason: "web UI", assist: true}, view.controller.signal), view, {rerun: true}) : null)) : null].filter(Boolean);
+}
+function holdNext(hold, reasonShown, end, view, reason, unavailable) {
+ const lead = reasonShown || runHeld(view.run || {}) ? "" : "Held for a fix, ";
+ const unknown = view.holdsUnknown || hold.availability_unknown;
+ const message = [unknown && hold.reason === "availability unknown" ? "" : hold.reason, hold.detail,
+  unavailable || hold.remedy || "Push the fix with -o oberth.resume=1, or resume from here."].filter(value =>
+  value && value !== reason && !(value === "held for a fix" && runHeld(view.run || {}))).join(" · ");
+ if (unknown) return [lead, message];
+ if (reasonShown) return [lead, hold.clock_reason ? hold.clock_reason + ". " : "", message];
+ if (!Number.isFinite(hold.remaining_seconds)) return [lead, "availability unknown. ", message];
+ const remaining = end === undefined ? hold.remaining_seconds + "s left" :
+  h("span", {"data-countdown": end, "data-countdown-kind": "hold"}, countdownText("hold", Math.max(0, end - performance.now())));
+ return [lead, remaining, hold.clock_reason ? " · " + hold.clock_reason : "", ". ", message];
 }
 function fitStepHeader(line) {
  if (!line?.isConnected) return;

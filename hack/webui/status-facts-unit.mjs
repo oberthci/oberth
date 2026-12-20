@@ -6,15 +6,17 @@ import {test} from 'node:test';
 const h = (tag, attrs = {}, ...items) => ({
  tag, attrs, children:items.flat(Infinity).filter(x=>x!=null && x!==false),
  get firstElementChild() { return this.children[0]; },
+ contains: () => false,
  get textContent() { return this.children.map(x=>typeof x==='object'?x.textContent:x).join(''); },
+ set textContent(value) { this.children = [value]; },
  append(...nodes){ this.children.push(...nodes); },
  replaceChildren(...nodes) { this.children = nodes.filter(x=>x!=null); },
  querySelector:()=>null
 });
-const walk=node=>node&&typeof node==='object'?[node,...node.children.flatMap(walk)]:[];
+const walk=node=>node?.attrs?[node,...node.children.flatMap(walk)]:[];
 async function context() {
  const reads=[];
- const box={h, window:{}, location:{search:''}, Date, URLSearchParams, setTimeout, clearTimeout, upstreamSelection:['mirror'], main:h('main'),
+ const box={h, window:{}, location:{search:''}, Date, performance, URLSearchParams, document:{createTextNode:data=>({data,get textContent(){return this.data;}})}, setTimeout, clearTimeout, upstreamSelection:['mirror'], main:h('main'),
   countText:(count,noun)=>count+' '+noun+(count===1?'':'s'), fmt:String,
   cellText:(value)=>h('span',{title:value},value), detail:value=>value?h('details',{},value):null,
   replace:(parent,children)=>parent.replaceChildren(...children),
@@ -28,6 +30,8 @@ async function context() {
    throw Error(path);
   }};
  vm.createContext(box);
+ const app = await uiSource('app.js');
+ vm.runInContext(app.slice(app.indexOf('function nextLocalMidnight('),app.indexOf('function countdownText(')),box);
  for(const file of ['list-filter.js','page-read.js','status.js'])vm.runInContext(await uiSource(file),box);
  return {box,reads};
 }

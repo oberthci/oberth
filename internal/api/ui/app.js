@@ -145,11 +145,33 @@ function duration(start, end, now = Date.now()) {
  return Math.floor(seconds / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m";
 }
 function clock(value) { return h("span", {class: "duration", "data-start": value.started_at, "data-end": value.finished_at}, duration(value.started_at, value.finished_at)); }
+function nextLocalMidnight(now = Date.now()) {
+ const midnight = new Date(now);
+ midnight.setHours(24, 0, 0, 0);
+ return +midnight - now;
+}
+function countdownText(kind, left) {
+ if (kind === "hold") return Math.ceil(left / 1000) + "s left";
+ return (kind === "holder" ? Math.ceil(left / 60000) + "m" : span(left, true)) + " left";
+}
+function refreshCountdowns(now) {
+ document.querySelectorAll("[data-countdown]").forEach(node => {
+  const left = Math.max(0, Number(node.dataset.countdown) - now), kind = node.dataset.countdownKind;
+  const text = countdownText(kind, left);
+  if (kind === "lease") {
+   node.lastChild.data = text;
+   node.firstElementChild.firstElementChild.style.width = progressPercent(left, Number(node.dataset.leaseLength));
+  } else node.textContent = kind === "holder" ? " · " + text : text;
+  if (kind === "holder") node.parentElement.title = node.dataset.holderTitle + " · " + text;
+ });
+}
 function refreshTimes() {
  const now = Date.now();
  document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
  document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
  fitStepClocks();
+ refreshCountdowns(performance.now());
+ return refreshExpired(screen);
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }
 // A qualified pass keeps its word and uses the neutral colour.
@@ -235,9 +257,9 @@ async function live(view) {
  }
 }
 document.addEventListener("visibilitychange", async () => {
- if (!screen || (!screen.filter && !screen.dirty)) return;
+ if (!screen) return;
  if (document.hidden) screen.waiting?.abort();
- else { const view = screen; await refresh(view); if (view.filter) live(view); }
+ else { const view = screen; await (view.dirty ? refresh(view) : refreshTimes()); if (view.filter) live(view); }
 });
 async function route(inPlace = false) {
  releasePointer();

@@ -22,11 +22,12 @@ function issueListAgent(issue) {
  const {agent, host} = issue;
  return agent ? h("span", {class: "ell sec", title: agent + (host ? "@" + host : "")}, agent, host && h("span", {class: "muted"}, "@" + host)) : h("span", {class: "muted"}, "—");
 }
-function leaseCell(issue) {
- const end = Date.parse(issue.lease_expires_at), length = issue.lease_seconds * 1000;
- const left = Math.max(0, end - Date.now());
- if (!Number.isFinite(left)) return h("span", {class: "muted"}, "—");
- return h("span", {class: "lease"}, progressBar("lbar", left, length), span(left, true) + " left");
+function leaseCell(issue, end = issueLeaseCountdown(issue)) {
+ const length = issue.lease_seconds * 1000;
+ const left = Math.max(0, (end ?? performance.now()) - performance.now());
+ if (!Number.isFinite(Date.parse(issue.lease_expires_at))) return h("span", {class: "muted"}, "—");
+ return h("span", {class: "lease", "data-countdown": end, "data-countdown-kind": end === undefined ? null : "lease", "data-lease-length": end === undefined ? null : length},
+  progressBar("lbar", left, length), countdownText("lease", left));
 }
 function issueRepoCell(issue) {
  if (!issue.repo) return cellText("—", "sec");
@@ -44,7 +45,7 @@ function issueColumns(state) {
  ];
  const agent = [view === "idle" ? "Last agent" : "Agent", "190px", issueListAgent];
  const updated = [view === "closed" ? "Closed" : "Updated", "76px", issue => time(view === "closed" ? issue.closed_at : issue.updated_at, {class: "sec num", "data-compact": "true"}), "r"];
- if (view === "in-progress") return [...columns, agent, ["Lease", "150px", leaseCell, "r"], updated];
+ if (view === "in-progress") return [...columns, agent, ["Lease", "150px", issue => leaseCell(issue, state.leaseEnds.get(issue.id)), "r"], updated];
  if (view === "idle") return [...columns, agent,
   ["Worked", "64px", issue => Number.isFinite(issue.worked_seconds) ? h("span", {class: "sec"}, span(issue.worked_seconds * 1000)) : "", "r"],
   ["Idle for", "72px", issue => issue.idle_since ? h("span", {class: "idlefor"}, span(Date.now() - Date.parse(issue.idle_since))) : "", "r"]];
