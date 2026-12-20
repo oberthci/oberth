@@ -222,6 +222,7 @@ Only current hold-exec authority permits patch reads; bytes may be unavailable a
 or restart. No observer, form or patch read starts work. The server skill owns these instructions;
 the setup skill names the flow and loads the complete versioned manifest before CI.
 
+Unknown tools and malformed calls book no lease. A well-formed call refused later may book one.
 If a lease gets HTTP 401 before dispatch, the bridge rebooks and sends the call
 once more. A child booking refused because its root expired can replace the root
 and try the child once more. A lost or refused tool reply does not trigger lease

@@ -2,6 +2,8 @@ version: "2"
 run:
   timeout: 5m
   concurrency: 2
+  # Match the Go CI shards. The browser suite compiles without this tag.
+  build-tags: [ci_go]
 linters:
   default: none
   enable:
