@@ -25,7 +25,8 @@ func (f *composedFixture) checkWiredProbes(t *testing.T) {
 	var budgets []time.Duration
 	f.owners.checks.Deadline = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 		budgets = append(budgets, d)
-		return context.WithTimeout(ctx, d)
+		// Check the requested probe budget separately from the native Git watchdog.
+		return context.WithTimeout(ctx, 30*time.Second)
 	}
 	f.git.Git(t, f.git.Bare, "symbolic-ref", "HEAD", "refs/heads/missing-probe-head")
 	if err = a.ProbeRepository(t.Context(), r); err == nil {
