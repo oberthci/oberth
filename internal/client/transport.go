@@ -110,7 +110,11 @@ func (c *Client) attributedBody(ctx context.Context, method string, body []byte)
 	if ctx.Value(footerPollKey{}) == true {
 		session = ""
 	}
-	wire.Params = attributedParams(ctx, wire.Params, session)
+	var booking *int64
+	if session != "" && c.bookAgent && wire.Method == "server/discover" {
+		booking = &c.bookingIssue
+	}
+	wire.Params = bridgeAttributedParams(ctx, wire.Params, session, booking)
 	body, _ = json.Marshal(wire)
 	return body, nil
 }

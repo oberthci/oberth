@@ -22,7 +22,12 @@ func (s *Server) discovery(w http.ResponseWriter, r *http.Request, x discoveryRe
 	}
 	switch x.req.Method {
 	case "server/discover":
-		resp.Result = s.discoveryResult(x.enrollment)
+		if !x.enrollment {
+			resp.Error = s.bookAgentLease(r.Context(), x.req, x.caller)
+		}
+		if resp.Error == nil {
+			resp.Result = s.discoveryResult(x.enrollment)
+		}
 	case "ping":
 		var p apicontract.MCPParams
 		if err := decode(x.req.Params, &p, limit); err != nil {

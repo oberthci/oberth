@@ -22,6 +22,14 @@ func (a Actor) Clone() Actor {
 	return a
 }
 
+// RepositoryGrant represents an unrestricted actor grant as nil.
+func (a Actor) RepositoryGrant() []string {
+	if len(a.Scope) == 0 {
+		return nil
+	}
+	return a.Scope
+}
+
 // CanTouchRepository reports repository visibility for an authenticated actor.
 // An identified actor with empty scope can touch every repository. Scope entries
 // name upstreams or exact repositories. Admin does not bypass scope. Names are canonical

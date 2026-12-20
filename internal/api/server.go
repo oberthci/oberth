@@ -17,6 +17,7 @@ import (
 // Config supplies transport dependencies. Source is returned only from the
 // separate SourceHandler; it is never mounted in the user listener.
 type Config struct {
+	AgentLeases   stateport.AgentLeases
 	IssueSessions stateport.IssueSessions
 	Capacity      *runtimeconfig.Capacity
 	Version       string
@@ -151,6 +152,9 @@ func (s *Server) private(fn endpoint) http.HandlerFunc {
 		ctx := apicontract.WithNativeLogReservation(apicontract.WithAgentPresence(s.lookupContext(r.Context(), r, c), &s.presence), func() (func(), error) {
 			return s.reserveStream("native", c.Actor.Identity)
 		})
+		if s.config.AgentLeases != nil {
+			ctx = apicontract.WithAgentRoster(ctx, s.bookedAgents)
+		}
 		fn(w, r.WithContext(stateport.WithSessionEnds(ctx, &s.presence)), c)
 	}
 }

@@ -28,6 +28,7 @@ func (s *Server) readRoutes() {
 func (s *Server) read(name string) endpoint {
 	return func(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {
 		c.PassiveRead = true
+		c.HTTPRead = true
 		t := s.config.Registry.entries[name]
 		raw, err := queryObject(r, t.meta.InputSchema)
 		if err != nil {
@@ -54,6 +55,7 @@ func (s *Server) read(name string) endpoint {
 func (s *Server) readView(t Tool) endpoint {
 	return func(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {
 		c.PassiveRead = true
+		c.HTTPRead = true
 		if !t.bound || metricsOnly(c) {
 			s.writeError(w, r, refusal("forbidden"), 403)
 			return
