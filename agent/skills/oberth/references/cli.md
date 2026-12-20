@@ -42,7 +42,7 @@ A zero inspection exit never resumes the original command or proves a fix.
 Do not abandon before resuming.
 Release never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
-Holds use Pod/run capacity until expiry.
+Holds use Pod/run capacity until TTL expiry.
 -o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds).
 Default offers use assist.default_ttl_seconds (shipped as 1800 seconds).
 Read expiry; remaining_seconds is time left; seconds_after_open is set.
