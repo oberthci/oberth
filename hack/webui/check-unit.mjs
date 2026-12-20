@@ -35,6 +35,7 @@ const selections={
  'log-pane':['logPane'],
  'milestone-segments':['milestoneSegments'],
  'notice-hold':['noticeHold'],
+ pages:['pagesDesign'],
  'panel-state':['panelState'],
  'parallel':['parallel'],
  'progress':['progress'],
@@ -45,6 +46,7 @@ const selections={
  'run-messages':['runMessages'],
  'run-reasons':['runReasons'],
  'run-review':['runReview'],
+ 'run-views':['runViews'],
  'narrow-viewport':['narrowViewport'],
  'stable-header':['stableHeader'],
  'busy-thread-pool':['busyThreadPool'],
@@ -60,6 +62,7 @@ const full=[
  'ruleChecks',
  'vendorGlyphs',
  'runReview',
+ 'pagesDesign',
  'runReasons',
  'runDesignA',
  'narrowViewport',
@@ -70,6 +73,7 @@ const full=[
  'milestoneSegments',
  'uiNits',
  'runMessages',
+ 'runViews',
  'issuesFollowup',
  'holdStats',
  'holdRelease',
@@ -401,6 +405,8 @@ test('weighted UI halves execute the complete browser corpus exactly once',async
  const estimates=halves.map(names=>browserLanes.filter(lane=>names.includes(lane.name)).reduce((sum,lane)=>sum+lane.seconds*lane.calls,0));
  assert.ok(Math.max(...estimates)<600,'node-weighted UI halves must fit their unchanged budget: '+estimates);
  assert.notEqual(halves.findIndex(names=>names.includes('listRows')),halves.findIndex(names=>names.includes('issueTabs')),'the two longest UI lanes must be separated');
+ for(const name of ['listRows','runMessages','runViews'])assert.ok(halves[0].includes(name),name+' stays in its original shard');
+ for(const name of ['captures','issueFollowup','pagesDesign','upstreams'])assert.ok(halves[1].includes(name),name+' stays in its original shard');
  for(let index=0;index<2;index++) {
   const result=await run(['--shard='+index]);assert.deepEqual(result.errors,[]);
   assert.deepEqual([...result.calls].sort(),full.filter(name=>halves[index].includes(name)).sort());

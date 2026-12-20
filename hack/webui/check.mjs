@@ -16,6 +16,8 @@ import {behavior} from './behavior.mjs';
 import {parallel} from './parallel.mjs';
 import {captures} from './captures.mjs';
 import {runMessages} from './run-messages.mjs';
+import {runViews} from './held-run-protection.mjs';
+import {pagesDesign} from './run-detail-protection.mjs';
 import {runReasons} from './run-reasons.mjs';
 import {runHeader} from './run-header.mjs';
 import {runReview} from './run-review.mjs';
@@ -158,6 +160,7 @@ try {
   'milestone-segments',
   'narrow-viewport',
   'notice-hold',
+  'pages',
   'panel-state',
   'parallel',
   'progress',
@@ -168,6 +171,7 @@ try {
   'run-messages',
   'run-reasons',
   'run-review',
+  'run-views',
   'stable-header',
   'starting-run',
   'ui-nits',
@@ -182,6 +186,7 @@ try {
  if(!only||only==='rule-checks')result.ruleChecks=await checked('ruleChecks',client=>ruleChecks(client));
  if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',client=>vendorGlyphs(client));
  if(!only||only==='run-review')result.runReview=await checked('runReview',client=>runReview(client));
+ if(!only||only==='pages')result.pagesDesign=await checked('pagesDesign',client=>pagesDesign(client));
  if(!only||only==='run-reasons')result.runReasons=await checked('runReasons',client=>runReasons(client));
  if(only==='parallel')result.parallel=await checked('parallel',client=>parallel(client));
  if(!only||only==='run-design-a')result.runDesignA=await checked('runDesignA',client=>runDesignA(client));
@@ -193,6 +198,7 @@ try {
  if(!only||only==='milestone-segments')result.milestoneSegments=await checked("milestoneSegments", client=>milestoneSegments(client));
  if(!only||only==='ui-nits')result.uiNits=await checked("uiNits", client=>uiNits(client));
  if(!only||only==='run-messages')result.runMessages=await checked("runMessages", client=>runMessages(client));
+ if(!only||only==='run-views')result.runViews=await checked('runViews',client=>runViews(client));
  if(!only||only==='issues-followup')result.issuesFollowup=await checked("issuesFollowup", client=>issuesFollowup(client));
  if(!only||only==='hold-stats'||only==='ui-nits')result.holdStats=await checked("holdStats", client=>holdStats(client));
  if(!only||only==='hold-release')result.holdRelease=await checked('holdRelease',()=>holdRelease());

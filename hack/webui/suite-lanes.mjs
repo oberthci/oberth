@@ -8,16 +8,16 @@ export const browserLanes = [
  {name:'behavior', seconds:30.2, calls:1},
  {name:'busy', seconds:10.55, calls:1, fullOnly:true},
  {name:'busyThreadPool', seconds:0.06, calls:1},
- {name:'captures', seconds:9.06, calls:1, fullOnly:true},
+ {name:'captures', seconds:9.06, calls:1, fullOnly:true, shard:1},
  {name:'eventReads', seconds:11.84, calls:1},
  {name:'heldLog', seconds:23.91, calls:1},
  {name:'holdRelease', seconds:24.59, calls:1},
  {name:'holdStats', seconds:16.11, calls:1},
  {name:'initialTimeout', seconds:3, calls:1},
- {name:'issueFollowup', seconds:14.07, calls:1},
+ {name:'issueFollowup', seconds:14.07, calls:1, shard:1},
  {name:'issueTabs', seconds:103.39, calls:1},
  {name:'issuesFollowup', seconds:6.57, calls:1},
- {name:'listRows', seconds:105.86, calls:1},
+ {name:'listRows', seconds:105.86, calls:1, shard:0},
  {name:'liveEvents', seconds:9.38, calls:1},
  {name:'liveness', seconds:23.3, calls:1},
  {name:'logHandoff', seconds:1, calls:1},
@@ -25,6 +25,7 @@ export const browserLanes = [
  {name:'milestoneSegments', seconds:7.05, calls:1},
  {name:'narrowViewport', seconds:73.83, calls:1},
  {name:'noticeHold', seconds:1, calls:1},
+ {name:'pagesDesign', seconds:1, calls:1, shard:1},
  {name:'panelState', seconds:5.65, calls:1},
  {name:'parallel', seconds:1, calls:1, fullOnly:true},
  {name:'progress', seconds:1, calls:1},
@@ -32,16 +33,17 @@ export const browserLanes = [
  {name:'ruleChecks', seconds:39.04, calls:1},
  {name:'runDesignA', seconds:19.15, calls:1},
  {name:'runHeader', seconds:1, calls:1, fullOnly:true},
- {name:'runMessages', seconds:1, calls:1},
+ {name:'runMessages', seconds:1, calls:1, shard:0},
  {name:'runReasons', seconds:8.0, calls:1},
  {name:'runReview', seconds:13.15, calls:1},
+ {name:'runViews', seconds:1, calls:1, shard:0},
  {name:'selectedWorkflow', seconds:1, calls:1},
  {name:'stableHeader', seconds:1, calls:1},
  {name:'startingRun', seconds:1, calls:2},
  {name:'statusSettings', seconds:8.13, calls:1, fullOnly:true},
  {name:'uiNits', seconds:1, calls:1},
  {name:'upgrade', seconds:1, calls:1},
- {name:'upstreams', seconds:10.54, calls:1},
+ {name:'upstreams', seconds:10.54, calls:1, shard:1},
  {name:'vendorGlyphs', seconds:25.45, calls:1},
  {name:'waitingLog', seconds:1, calls:1},
  {name:'waitingPace', seconds:16.5, calls:1},
@@ -50,10 +52,11 @@ export const browserLanes = [
 export function browserLanePlan(lanes=browserLanes) {
  const names=lanes.map(lane=>lane.name);
  assert.equal(new Set(names).size,names.length,'duplicate browser lane registration');
- assert.ok(lanes.every(lane=>/^[A-Za-z]\w*$/.test(lane.name)&&Number.isFinite(lane.seconds)&&lane.seconds>0&&Number.isInteger(lane.calls)&&lane.calls>0),'invalid browser lane registration');
+ assert.ok(lanes.every(lane=>/^[A-Za-z]\w*$/.test(lane.name)&&Number.isFinite(lane.seconds)&&lane.seconds>0&&Number.isInteger(lane.calls)&&lane.calls>0&&
+  (lane.shard===undefined||lane.shard===0||lane.shard===1)),'invalid browser lane registration');
  const halves=[[],[]],loads=[0,0];
  for(const lane of [...lanes].sort((a,b)=>b.seconds*b.calls-a.seconds*a.calls||a.name.localeCompare(b.name))) {
-  const index=loads[0]<=loads[1]?0:1;
+  const index=lane.shard??(loads[0]<=loads[1]?0:1);
   halves[index].push(lane.name);loads[index]+=lane.seconds*lane.calls;
  }
  assertBrowserPartition(halves,lanes);

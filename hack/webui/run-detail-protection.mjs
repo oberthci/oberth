@@ -6,22 +6,12 @@ const runPath = '/runs/22222222';
 const pager = '.steps [aria-label="Step pages"]';
 const firstStep = '.steps a.row';
 
-export async function runDetailProtection(client) {
+export async function pagesDesign(client) {
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source: `{
-  const nativeFetch = window.fetch, nativeInterval = window.setInterval;
-  window.setInterval = (callback, delay, ...args) => {
-   if (delay === 30000) window.tickRunDuration = () => callback(...args);
-   return nativeInterval(callback, delay, ...args);
-  };
+  const nativeFetch = window.fetch;
   window.fetch = async (path, options) => {
    const response = await nativeFetch(path, options);
    const url = new URL(path, location.href);
-   if (url.pathname === '/api/runs/a0000000000000000000000000000009') {
-    const run = await response.json();
-    const patched = run.steps.find(item => item.plan_path === 'p2');
-    if (patched) patched.assist_detail = 'patched and resumed, passed';
-    return Response.json(run);
-   }
    if (url.pathname !== '/api${runPath}' || url.searchParams.get('view') !== 'dashboard') return response;
    const run = await response.json();
    const offset = Number(url.searchParams.get('step_offset') || 0), limit = Number(url.searchParams.get('step_limit'));
@@ -66,8 +56,22 @@ export async function runDetailProtection(client) {
   assert.equal(new URLSearchParams(search).get('step_offset'), '100');
   await client.loaded(runPath + search, firstStep);
   await page(100);
+  return {stepOffset: 100};
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: injection.identifier});
+ }
+}
 
-  step('running duration follows the clock');
+export async function runDurationProtection(client) {
+ step('running duration follows the clock');
+ const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source: `{
+  const native = window.setInterval;
+  window.setInterval = (callback, delay, ...args) => {
+   if (delay === 30000) window.tickRunDuration = () => callback(...args);
+   return native(callback, delay, ...args);
+  };
+ }`});
+ try {
   await client.loaded('/runs/33333333', '.run-duration [data-start]');
   const clock = await client.evaluate(`(() => {
    const cell = document.querySelector('.run-duration [data-start]');
@@ -77,8 +81,25 @@ export async function runDetailProtection(client) {
    return {before, after: cell.textContent};
   })()`);
   assert.notEqual(clock.after, clock.before, 'running duration did not advance after one minute');
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: injection.identifier});
+ }
+}
 
-  step('step header shows the recorded hold outcome');
+export async function runHoldResultProtection(client) {
+ step('step header shows the recorded hold outcome');
+ const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source: `{
+  const native = window.fetch;
+  window.fetch = async (path, options) => {
+   const response = await native(path, options);
+   if (new URL(path, location.href).pathname !== '/api/runs/a0000000000000000000000000000009') return response;
+   const run = await response.json();
+   const patched = run.steps.find(item => item.plan_path === 'p2');
+   if (patched) patched.assist_detail = 'patched and resumed, passed';
+   return Response.json(run);
+  };
+ }`});
+ try {
   await client.loaded('/runs/a0000000000000000000000000000009', firstStep);
   await client.evaluate(`document.querySelector('.steps [data-key=p2]').click()`);
   assert.match(await client.evaluate(`document.querySelector('.loghead .step-reason')?.innerText || ''`),
