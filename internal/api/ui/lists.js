@@ -266,7 +266,7 @@ function priorityBox(filter, signal) {
  return {node, close, paint(query, counts) {
   selected = query.fields.has("pri") ? priorityNames.filter(name => query.values("pri").flatMap(value => value.split(",")).includes(name)) : priorityNames;
   summary.textContent = selected.length === 3 ? "Any" : selected.map(capitalize).join(", ") || "None";
-  hidden.textContent = !selected.includes("low") && counts?.low ? "· " + fmt(counts.low) + " low hidden" : "";
+  hidden.textContent = !["backlog", "closed"].includes(query.view) && !selected.includes("low") && counts?.low ? "· " + fmt(counts.low) + " low hidden" : "";
   hidden.hidden = !hidden.textContent;
   for (const {name, input, count} of selectors) {
    input.checked = selected.includes(name); count.hidden = !counts; count.textContent = counts ? fmt(counts[name]) : "";

@@ -262,6 +262,8 @@ export async function designWeb(client) {
   await expect('designReads.every(([kind,args])=>kind!=="issues" || !args.some(([key,value])=>key==="priority" && value==="none"))',true);
   await expect('document.querySelectorAll(".issues-table a.row").length',0);
   await expect('document.querySelector(".issues-rail .msr").textContent.includes("Milestone 23")',true);
+  await client.loaded('/issues?q=is:backlog+pri:high','.issues-table .empty');
+  await expect('document.querySelector(".combo .small").hidden',true);
   await client.loaded('/issues?q=is:backlog+pri:none','.issues-table .empty');
   await expect('document.querySelector(".issues-table .empty").textContent','Backlog is empty. Backlog is for issues nobody picks up unless asked.');
   await expect('document.querySelector(".combo b").textContent','None');
