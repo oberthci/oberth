@@ -35,6 +35,30 @@ export async function upstreamMenuProtection(client) {
  assert.ok(scope(mark).length > 0 && scope(mark).every(value => value === ''), 'None must send an empty upstream selection');
  await select('All');
 
+ step('Runs with no effective upstream do not request rows');
+ await client.loaded('/runs', '.runs-table a.row');
+ await waitForWebPage(client, 'run picker loaded', `${choices}.length === 3 && !screen.reading`);
+ const runScope = async start => ({
+  ...await read(`({rows: document.querySelectorAll('.runs-table a.row').length,
+   empty: document.querySelector('.runs-table .empty')?.textContent,
+   counts: Array.from(document.querySelectorAll('.tabs .cnt'), node => node.textContent)})`),
+  requests: client.requests.slice(start).filter(request => request.path === '/api/runs').length,
+ });
+ await read(`${button}.click()`);
+ mark = client.requests.length;
+ await select('None');
+ const none = await runScope(mark);
+ await select('origin');
+ assert.ok((await runScope(client.requests.length)).rows > 0, 'origin must show an example run');
+ mark = client.requests.length;
+ await read(`const runFilter = document.querySelector('#q'); runFilter.value = 'is:all upstream:mirror';
+  runFilter.dispatchEvent(new Event('input', {bubbles:true}));`);
+ await waitForWebPage(client, 'disjoint upstream filter settled', '!screen.filterPending && !screen.reading');
+ const disjoint = await runScope(mark);
+ await select('All');
+ const emptyRuns = {rows: 0, empty: 'No runs match these filters.', counts: ['0','0','0','0','0'], requests: 0};
+ assert.deepEqual({none, disjoint}, {none: emptyRuns, disjoint: emptyRuns});
+
  step('the upstream picker works when local storage is blocked');
  const blocked = await documentScript(`{
   const native = window.fetch, original = {};

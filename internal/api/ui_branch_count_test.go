@@ -27,8 +27,14 @@ func TestRepositoryAttentionReasonCell(t *testing.T) {
   assert.equal(box.repoAttention({display_reason:reason}),reason);assert.ok(reason.length<=40);
   const cell=box.repoColumns({}).at(-1)[2]({display_reason:reason});
   assert.equal(cell.children[0],reason);
-  assert.equal(cell.attrs.title,reason);
+  assert.equal(cell.attrs.title,reason || null);
  }
+ const blocked=box.repoColumns({}).at(-1)[2]({
+  display_reason:'SSH identity refused.',ssh_identity:{display_reason:'SSH identity refused.',remedy:'Check the key registration.'}
+ });
+ assert.equal(blocked.children[0],'SSH identity refused.');
+ assert.equal(blocked.attrs.title,'SSH identity refused. · Check the key registration.');
+ assert.equal(blocked.attrs['aria-label'],blocked.attrs.title);
  assert.equal(box.repoAttention({branch_count:0,latest_run:{status:'failed'}}),'');`, encoded)
 	if out, err := exec.CommandContext(t.Context(), node, "-e", program).CombinedOutput(); err != nil {
 		t.Fatalf("attention reason cell: %v %s", err, out)
