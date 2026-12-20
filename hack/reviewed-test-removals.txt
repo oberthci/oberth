@@ -931,3 +931,17 @@ webui:workspace-fixture-controls.mjs:control:released-subset # #2641 Release fac
 webui:function:repositoryListAndChips # #2641 The uncalled helper expected the old Runs repository selector. designWeb checks the Runs rail, repeated repo filter, navigation and held/failure facets.
 webui:function:sideGroups # #2641 The uncalled helper expected a retired grouped sidebar. designWeb checks the server repository facet on the current rail.
 webui:function:shortNameCollisions # #2641 The uncalled helper targeted the grouped.sidebar. list-filter-unit checks canonical filters for case-insensitive short names.
+go:cmd/oberth:TestIssueListTextShowsWorkspaceAndUnknownDelivery # #2641 The server join replaces it with TestIssueListTextShowsMilestoneProgress.
+go:internal/api:TestWorkspaceIncompleteCountsMatchMCPSchema # #2641 The server join replaces the retired delivery facet with TestWorkspaceFacetsMatchMCPSchema.
+go:internal/service:TestIssueListDefaultsToTwentyWithContinuation # #2641 The server join replaces it with TestIssueListDefaultsToFiftyWithContinuation.
+go:internal/store:TestIssueLockStopsBlockingEditsAtExpiry # #2641 The server join keeps expiry coverage under TestIssueLockStopsBlockingCloseAtExpiry.
+go:internal/store:TestIssueOpenReleasedMergedCounts # #2641 Delivery stays on issue detail. TestIssueWorkspaceViewsPartitionAndScan covers the current issue facets.
+webui:test:Activity names the working Agent while leaving authored summaries and actors intact # #2641 The test keeps its assertions under the active Agent wording.
+webui:test:Runs uses canonical repository names and folds agent words as text # #2641 The joined run read tests repeated canonical repo fields and the dedicated agent selector.
+webui:test:a branch filter leaves only the open tab with a number, because the counts route has no ref filter # #2641 The joined run read test checks all server facets under the branch selector.
+webui:test:closed issue reads use current priority, label, repo, milestone and cursor fields # #2641 The joined one-read issue test covers these selectors and independent facets.
+webui:test:fixture counts retain every view, released subset and distinct live claimant # #2641 The fixture checks the open rollup and Backlog separately. Delivery remains a detail fact.
+webui:test:issue qualifier values match regardless of case # #2641 The server owns matching. The joined issue test checks case folding for repeated labels and canonical repository selection.
+webui:test:open lists at 50, 51, 200 and 201 issues cap at four cursor reads # #2641 designWeb checks a single read and the server total on an issue fixture with more than 200 open rows.
+webui:test:run reads apply the current status, literal ref pattern, repository selection and local midnight # #2641 The joined run read test checks the new view, literal branch, agent, repository and since fields.
+webui:test:waiting and aggregate reasons stay beside their facts on both tabs # #2641 The remaining milestone summary reason is checked on both tabs.
