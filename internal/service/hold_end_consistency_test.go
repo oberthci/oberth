@@ -27,7 +27,7 @@ func readHoldRun(t *testing.T, f *fixture) apicontract.RunRecord {
 func readHoldTotals(t *testing.T, f *fixture) model.AssistStatsCounts {
 	t.Helper()
 	f.offset.Add(int64(time.Minute))
-	q, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{Since: "7d"})
+	q, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{Since: "7d", View: "full"})
 	stats, err := execute(t.Context(), q, err)
 	if err != nil {
 		t.Fatal(err)
