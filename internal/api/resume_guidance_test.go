@@ -40,12 +40,12 @@ func checkPatchReviewGuidance(t *testing.T, text string) {
 	t.Helper()
 	text = strings.ToLower(strings.Join(strings.Fields(text), " "))
 	for _, phrase := range []string{
-		"fix live in the held step", "repeat", "never commit or push between live fixes",
+		"fix live in the held step", "repeat", "push without a run",
 		"complete combined patch", "last hold before final resume", "base_commit",
 		"sha256 against the final run_get patch_digest",
 		"show the complete patch to the person for review before committing",
 		"make one fix commit", "-o oberth.run=1",
-		"commit the fix and push unassisted", "assist opt-in with all steps passing and no interventions stays ordinary evidence",
+		"push unassisted", "assist opt-in with all steps passing and no interventions stays ordinary evidence",
 		"attempted interventions, including no-exec resume and unknown dispatch",
 		"binary files use the same path and size checks",
 		"never print secrets, credential files or the environment during assistance",
@@ -60,7 +60,7 @@ func checkPatchReviewGuidance(t *testing.T, text string) {
 		t.Error("person review must precede the one commit")
 	}
 	for _, old := range []string{
-		`mode:"in-pod"`, "push the fix, then release", "committed parked f ->",
+		`mode:"in-pod"`, "never commit or push between live fixes", "push the fix, then release", "committed parked f ->",
 		"installs f's full", "full tracked checkout", "r1 is final at handoff",
 		"rerunning marker", "after handoff", "serial same-pod flow",
 	} {
