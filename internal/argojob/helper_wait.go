@@ -131,18 +131,18 @@ func (o *holdOwner) resumeExpiryTimer(timer <-chan time.Time) <-chan time.Time {
 }
 
 // The first explicit pickup replaces notice time with the full assist budget.
-// A patch-only resume applies before it captures, so its apply counts too.
-// A claim with an estimate replaces the idle budget, within the same caps.
+// A resume applies or stages before it captures, so those requests count too.
+// A claim's estimate replaces that budget until the next request without one.
+// It never shortens the window of work that is already running.
 func (o *holdOwner) pickupLocked(r holdRequest, f holdFrame) holdFrame {
 	switch r.Op {
-	case "pickup", "exec", "rerun", "preview", "capture", "apply":
+	case "pickup", "exec", "rerun", "preview", "capture", "apply", "stage-commit":
 	default:
 		return f
 	}
-	if o.pickedUp && r.ExpectS == nil {
+	if o.pickedUp && !o.estimated && r.ExpectS == nil {
 		return f
 	}
-	o.pickedUp = true
 	now := o.runtime.now()
 	if !o.pausedAt.IsZero() {
 		now = o.pausedAt
@@ -152,10 +152,19 @@ func (o *holdOwner) pickupLocked(r holdRequest, f holdFrame) holdFrame {
 		seconds := min(max(1, *r.ExpectS), int64(budget/time.Second))
 		budget = time.Duration(seconds) * time.Second
 	}
-	o.deadline = now.Add(budget)
+	deadline := now.Add(budget)
+	if o.workingLocked() && deadline.Before(o.deadline) {
+		return f
+	}
+	o.pickedUp, o.estimated, o.deadline = true, r.ExpectS != nil, deadline
 	select {
 	case o.deadlineChanged <- struct{}{}:
 	default:
 	}
 	return o.statusFrame(r.OperationID)
+}
+
+// An inspection, or a resume between its requests, keeps the window it opened.
+func (o *holdOwner) workingLocked() bool {
+	return len(o.children) > 0 || o.captured || o.stagingCommit || o.stagedCommit != nil
 }

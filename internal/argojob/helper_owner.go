@@ -54,6 +54,7 @@ type holdOwner struct {
 	since, deadline time.Time
 	nativeDeadline  time.Time
 	pickedUp        bool
+	estimated       bool
 	pausedAt        time.Time
 	deadlineChanged chan struct{}
 	stopped, done   chan struct{}

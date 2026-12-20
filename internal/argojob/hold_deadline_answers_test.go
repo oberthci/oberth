@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -205,6 +206,72 @@ func TestHoldClaimEstimateSetsAndMovesExpiry(t *testing.T) {
 	clock.advance(time.Second)
 	if !o.expire() {
 		t.Fatal("the claimed hold did not expire")
+	}
+}
+
+func estimateClaim(seconds int64) holdRequest {
+	return holdRequest{
+		Version: holdProtocol, UID: "uid", Op: "pickup", Generation: 1,
+		OperationID: "claim", ExpectS: &seconds,
+	}
+}
+
+// Work after an estimated claim restores the full window, once.
+func TestWorkAfterEstimateRestoresAssistWindow(t *testing.T) {
+	for _, op := range []string{"pickup", "exec", "preview", "capture", "apply", "stage-commit", "rerun"} {
+		t.Run(op, func(t *testing.T) {
+			o, clock := noticeOwner(t, 1800, 300)
+			o.admit(t.Context(), estimateClaim(30))
+			clock.advance(20 * time.Second)
+			work := holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "work", Op: op}
+			switch op {
+			case "exec":
+				work.Argv = []string{"true"}
+			case "stage-commit":
+				work.FixSHA = strings.Repeat("a", 40)
+			}
+			opened := clock.Now().Add(30 * time.Minute)
+			for range 2 {
+				o.mu.Lock()
+				_ = o.replyLocked(work)
+				o.unlock()
+				if f := reportedFrame(o); !f.OpenBy.Equal(opened) || f.ClockReason != "assist window" {
+					t.Fatalf("%s left the hold ending at %s, want %s", op, f.OpenBy, opened)
+				}
+				clock.advance(time.Minute)
+			}
+			if o.expire() {
+				t.Fatal("the estimate ended a hold that was worked on")
+			}
+		})
+	}
+}
+
+// A short claim answers the real end while a command runs, and the command lives.
+func TestEstimateNeverCutsRunningExec(t *testing.T) {
+	o, clock := noticeOwner(t, 1800, 300)
+	o.runtime.start = startInspection
+	child, f, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "work", Op: "exec", Argv: []string{"sleep", "60"}, TimeoutMS: 600000})
+	if child == nil {
+		t.Fatal("exec refused", f)
+	}
+	opened := clock.Now().Add(30 * time.Minute)
+	if _, f, _, _ = o.admit(t.Context(), estimateClaim(30)); f.Type != "held" || !f.OpenBy.Equal(opened) {
+		t.Fatal("claim answered an end that cuts the running exec", f)
+	}
+	clock.advance(time.Minute)
+	if o.expire() {
+		t.Fatal("the estimate ended the hold under a running exec")
+	}
+	select {
+	case <-child.stopped:
+		t.Fatal("the estimate stopped the running exec")
+	default:
+	}
+	o.finishInspection(t.Context(), child, holdFrame{})
+	<-child.done
+	if _, f, _, _ = o.admit(t.Context(), estimateClaim(30)); !f.OpenBy.Equal(clock.Now().Add(30 * time.Second)) {
+		t.Fatal("a claim after the exec did not set the end", f)
 	}
 }
 
