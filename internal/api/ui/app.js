@@ -397,6 +397,7 @@ document.addEventListener("keydown", event => {
  if (event.key === "/") { event.preventDefault(); document.querySelector(".list-filter input")?.focus(); }
  else if (/^[1-4]$/.test(event.key)) { event.preventDefault(); navigate(paths[Number(event.key) - 1]); }
  else if (event.key === "Escape") {
+  if (main.querySelector(".run-issue-list:popover-open")) return;
   event.preventDefault();
   if (screen?.filterInput?.value) { screen.filterInput.value = ""; screen.filterInput.dispatchEvent(new Event("input")); }
   else navigate(escapeTarget());
