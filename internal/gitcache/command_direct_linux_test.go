@@ -6,11 +6,13 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestListRefsStartsGitDirectly(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "git")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '%s\\n' \"$PPID\" > parent.pid\nexec /usr/bin/git \"$@\"\n"), 0700); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte("#!/bin/sh\nprintf '%s\\n' \"$PPID\" > parent.pid\nexec /usr/bin/git \"$@\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	c, err := New(t.Context(), Config{Root: t.TempDir(), Scratch: t.TempDir(), Binary: binary})
