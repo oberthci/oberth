@@ -13,7 +13,7 @@ window.OberthStatus = {
      ...configurationRows(status.settings || []).map(setting => h("div", {class: "setting-row"}, h("span", {title: setting.name}, setting.name), h("span", {class: "mono", title: setting.value}, setting.value), h("span", {class: "muted", title: setting.from}, setting.from))))));
  }
 };
-// The server clock defines the rolling 24-hour run-start window.
+// The server clock defines the rolling 24-hour creation-time window.
 async function runsToday(signal) {
  if (signal.aborted) return;
  const clock = await get("/api/runs/counts?by_repo=true", signal);

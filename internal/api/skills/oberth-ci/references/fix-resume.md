@@ -10,9 +10,9 @@ An eligible step can hold if its final configured attempt fails.
 
 open_by: unopened end; seconds_after_open: pickup budget. Read first_command.
 MCP Tasks: after_task.
-Holds carry current availability: actionable/detail/remedy; blocked holds may show.
+Holds carry current availability (actionable/detail/remedy), even if blocked.
 Page hold_ends by hold_end_cursor; hold_ends_unavailable means unknown.
-Failed lookup is not empty. Use names exactly as listed. Held waits defer brief resume blocks.
+Failed lookup ≠ empty. Use exact names. Held waits defer brief resume blocks.
 Exec skips sibling waits.
 CLI logs end; `oberth log <run> <step> --follow` waits.
 Operators handle pods/exec refusals.
@@ -31,7 +31,7 @@ zero never resumes original command or proves a fix. Lost replies/exits unknown.
 Never replay an exec if uncertain. Resolve uncertain resume by exact generation/operation receipt.
 Helper waits are bounded; native results decide.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
-Add your agent to each call, including step-only resume offers.
+Always send agent, even on step-only resumes.
 After reruns read a fresh hold list; match pod_uid/hold_generation. On rehold, inspect/fix/resume.
 Never commit or push between live fixes. Add `"from_step":"gen"` for an
 armed upstream plan path. Rerun it and dependants in fresh Pods with the combined patch;
@@ -47,4 +47,5 @@ the delivered git index, remove stale .git/index.lock; other .git edits refuse r
 An assisted run is never promotion evidence. Fix live in the held step; resume to learn whether the
 fix works; then commit the fix and push unassisted. Even on land/*. Before final resume, open [patch
 review](patch.md). Never replace input artifacts.
-`run_hold_stats`: run/time, `exclude_planted`; missing unknown, cap partial.
+`run_hold_stats` uses run start (creation if never started).
+Optional `exclude_planted`. Missing unknown, cap partial.
