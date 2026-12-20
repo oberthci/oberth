@@ -64,8 +64,8 @@ func (f IssueFilter) ForPriorityCounts() IssueFilter {
 	return f
 }
 
-// CountPriority tracks all three choices in the selected set.
-func (c *IssueCounts) CountPriority(p IssuePriority, n int) {
+// CountSelectedPriority tracks all three choices in the selected set.
+func (c *IssueCounts) CountSelectedPriority(p IssuePriority, n int) {
 	if c.Priorities == nil {
 		c.Priorities = map[string]int{"high": 0, "medium": 0, "low": 0}
 	}
@@ -82,10 +82,10 @@ func (c *IssueCounts) CountPriority(p IssuePriority, n int) {
 	c.Priorities[string(p)] += n
 }
 
-// CountOpenPriority retains the open-issue counts on workspace progress summaries.
-func (c *IssueCounts) CountOpenPriority(view string, p IssuePriority, n int) {
+// CountPriority retains the open-issue counts on workspace progress summaries.
+func (c *IssueCounts) CountPriority(view string, p IssuePriority, n int) {
 	if view == IssueViewClosed {
 		p = ""
 	}
-	c.CountPriority(p, n)
+	c.CountSelectedPriority(p, n)
 }

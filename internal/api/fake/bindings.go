@@ -102,7 +102,7 @@ func bindIssue(b *apicontract.Bindings) {
 	b.IssueGetMany.Handler = &Handler[apicontract.IssueGetManyArgs, apicontract.IssueManyResult]{Value: apicontract.IssueManyResult{Issues: []apicontract.IssueResult{}}}
 	issues := apicontract.IssuePage{Issues: []model.Issue{}, Suggestions: model.NewIssueSuggestionSet().Values()}
 	issues.Counts.CountIssue(model.IssueViewOpen, 0)
-	issues.Counts.CountPriority("", 0)
+	issues.Counts.CountPriority("", "", 0)
 	b.IssueList.Handler = &Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: issues}
 	b.IssueLock.Handler = &Handler[apicontract.IssueLockArgs, model.IssueLock]{Value: model.IssueLock{}}
 	b.IssueReopen.Handler = &Handler[apicontract.IssueReopenArgs, apicontract.IssueResult]{Value: apicontract.IssueResult{}}

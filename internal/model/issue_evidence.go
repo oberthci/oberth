@@ -78,7 +78,7 @@ type IssueWorkspace struct {
 
 func (c *IssueCounts) Add(v IssueCounts) {
 	for p, n := range v.Priorities {
-		c.CountPriority(IssuePriority(p), n)
+		c.CountSelectedPriority(IssuePriority(p), n)
 	}
 	if v.Views != nil {
 		next := map[string]int{}
