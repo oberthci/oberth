@@ -55,16 +55,17 @@ func TestDefaultGrantUsesLiveForgeProofAcrossSlowHandshakes(t *testing.T) {
 				t.Fatal(err)
 			}
 			before, _ := os.ReadFile(log)
+			ctx, expire := context.WithCancel(t.Context())
+			defer expire()
 			if i == 2 {
 				readProof = func(ctx context.Context, at sourcecontract.Revision) (sourcecontract.Ref, bool, error) {
-					// The proof starts with an expired caller budget once authority reaches it.
-					expired, cancel := context.WithDeadline(ctx, time.Time{})
-					defer cancel()
-					return c.DefaultAncestor(expired, at)
+					// The caller's budget ends when authority reaches the proof.
+					expire()
+					return c.DefaultAncestor(ctx, at)
 				}
 				defer func() { readProof = c.DefaultAncestor }()
 			}
-			q, _, err := a.Load(t.Context(), s)
+			q, _, err := a.Load(ctx, s)
 			if len(q.Grants) != 0 && q.Grants[0].State == admissioncontract.StateVerified {
 				granted++
 			} else {
