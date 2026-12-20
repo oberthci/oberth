@@ -83,6 +83,13 @@ lint() {
     fi
     mkdir -p "$cache"
     run env GOLANGCI_LINT_CACHE="$cache" "$tool" run --config .golangci.yml ./...
+    # The browser tests compile only without the tag in that file. A flag cannot clear it.
+    local -a browser=()
+    mapfile -t browser < <(grep -rlE --include='*_test.go' '^//go:build !ci_go$' . | xargs -r -n1 dirname | sort -u)
+    if ((${#browser[@]})); then
+        sed '/^  build-tags:/d' .golangci.yml > "$cache/browser.yml"
+        run env GOLANGCI_LINT_CACHE="$cache" "$tool" run --config "$cache/browser.yml" --path-mode abs "${browser[@]}"
+    fi
 }
 guards() {
     local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0

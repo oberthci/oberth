@@ -2,7 +2,7 @@ version: "2"
 run:
   timeout: 5m
   concurrency: 2
-  # Match the Go CI shards. The browser suite compiles without this tag.
+  # Match the Go CI shards. hack/check.sh lints the browser tests without it.
   build-tags: [ci_go]
 linters:
   default: none

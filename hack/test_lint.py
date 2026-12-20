@@ -42,6 +42,15 @@ class LintRefusals(unittest.TestCase):
         self.assertIn("bad_test.go", result.stdout)
         self.assertIn("undefined: browserHelper", result.stdout)
 
+    def test_check_lints_browser_tests_without_the_go_shard_tag(self):
+        result = self.run_lint_entrypoint({
+            "main.go": "package main\nfunc main() {}\n",
+            "browser_test.go": "//go:build !ci_go\n\npackage main\n\n// " + "TO" + "DO: unfinished\nvar _ = main\n",
+        })
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("(godox)", result.stdout)
+        self.assertIn("browser_test.go", result.stdout)
+
     def check_lint(self, linter, source, filename="bad.go", *, refused=True):
         root = Path(__file__).resolve().parents[1]
         scratch = Path(os.environ.get("GOTMPDIR", Path.home() / ".cache/go-tmp"))
