@@ -52,6 +52,11 @@ func TestSchema29MigratesTo32(t *testing.T) {
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, s.Close()) })
+	var version int
+	requireOK(t, s.readers.QueryRowContext(t.Context(), "SELECT schema_number FROM protocol").Scan(&version))
+	if version != 32 {
+		t.Fatalf("upgraded protocol schema = %d, want 32", version)
+	}
 	requireOK(t, checkSchema(t.Context(), s.readers, 32))
 	assertMigrationPreservedRows(t, s.readers, before)
 	assertMigrationRecords(t, s, fixture)
