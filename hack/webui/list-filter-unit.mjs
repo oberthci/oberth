@@ -113,14 +113,17 @@ test('a link with the whole ref lists that ref alone, a typed branch stays a sub
  assert.deepEqual(requests.map(q=>[q.get('ref'),q.get('branch')]),[['refs/heads/fix/21',null],[null,'fix/21']]);
 });
 
-test('an ambiguous short name is left for the server to resolve', async () => {
+test('a shared short name lists every match on Runs and is left to the server on Issues', async () => {
  const requests = [];
  box.get = async path => { requests.push(params(path)); return {runs:[],total:0}; };
  const signal = new AbortController().signal;
  const catalog = async () => ['origin/team/api','mirror/team/api'];
  await box.readRunsList(parsed('runs','repo:api'),{},null,signal,catalog);
  await box.readRunsList(parsed('runs','repo:api'),{},'mirror',signal,catalog);
- assert.deepEqual(requests.map(request=>request.getAll('repo')),[['api'],['mirror/team/api']]);
+ await box.readIssuesList(parsed('issues','repo:api'),{},null,signal,catalog);
+ await box.readIssuesList(parsed('issues','repo:api'),{},'mirror',signal,catalog);
+ assert.deepEqual(requests.map(request=>request.getAll('repo')),
+  [['origin/team/api','mirror/team/api'],['mirror/team/api'],['api'],['mirror/team/api']]);
 });
 test('empty scope is sent to both list endpoints even for an all-upstreams copied link', async () => {
  const signal = new AbortController().signal, requests = [];

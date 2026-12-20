@@ -56,7 +56,8 @@ async function readIssuesList(query, cursor, upstreams, signal, catalog) {
   await readList("/api/issues", {...fields, upstreams: "", repo: null}, signal);
   return {...empty, emptyText: selection.unknown === undefined ? undefined : emptyRepositoryList("issues", selection.unknown)};
  }
- if (selection.names.length) fields.repo = selection.names[0];
+ // Issues take one repository: the server names the remedy for a shared short name.
+ if (selection.names.length === 1) fields.repo = selection.names[0];
  try { return await readList("/api/issues", fields, signal); }
  catch (error) {
   if (repo && error.status === 404) return {...empty, emptyText: emptyRepositoryList("issues", repo)};
