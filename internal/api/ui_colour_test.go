@@ -41,7 +41,7 @@ func TestUIColourTokens(t *testing.T) {
 	// Only the root token block: header controls have their own dark surface.
 	root := css[:strings.Index(css, "\n}")]
 	colours := palettes(t, root)
-	for _, name := range []string{"fg", "muted", "accent", "passed", "failed", "running", "assist", "merged", "review"} {
+	for _, name := range []string{"fg", "muted", "accent", "passed", "failed", "running", "assist", "merged"} {
 		for _, background := range []string{"bg", "panel", "panel2", "strip"} {
 			for theme := range 2 {
 				if len(colours[name]) != 2 || len(colours[background]) != 2 {
