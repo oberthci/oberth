@@ -9,12 +9,21 @@ import (
 )
 
 // SeedRun supplies a stored projection to consumer fixtures without simulating admission.
+// Like the store it numbers each run once: a number that another run has becomes the next free one.
 func (f *Runs) SeedRun(r stateport.Run) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.data.sequence++
 	if r.Sequence == 0 {
 		r.Sequence = f.data.sequence
+	}
+	f.data.sequence = max(f.data.sequence, r.Sequence)
+	for id, other := range f.data.runs {
+		if id != r.ID && other.Sequence == r.Sequence {
+			f.data.sequence++
+			r.Sequence = f.data.sequence
+			break
+		}
 	}
 	if r.Revision == 0 {
 		r.Revision = 1

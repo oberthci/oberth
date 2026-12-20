@@ -272,6 +272,12 @@ func TestNextMixedListsSkipDefaultAndPolicyAdvice(t *testing.T) {
 		r.ID = fmt.Sprintf("%032x", 100+i)
 		f.store.native.SeedRun(r)
 	}
+	newest, err := f.store.native.Run(t.Context(), fmt.Sprintf("%032x", 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newest.Sequence = 0 // Numbered again, after the failed runs.
+	f.store.native.SeedRun(newest)
 	files, branches := 0, 0
 	file, branch := f.source.File, f.source.Default
 	f.source.File = func(ctx context.Context, repo, path string) (gitport.Ref, gitport.File, error) {
