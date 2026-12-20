@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -34,9 +33,5 @@ func eventLineSummary(e model.AgentEvent) string {
 	if json.Unmarshal(e.Data, &hold) != nil || hold.Blocked() || hold.OpenBy.IsZero() {
 		return e.Summary
 	}
-	suffix := "; open by " + hold.OpenBy.UTC().Format(time.RFC3339)
-	if strings.HasSuffix(e.Summary, suffix) {
-		return e.Summary
-	}
-	return e.Summary + suffix
+	return e.Summary + "; open by " + hold.OpenBy.UTC().Format(time.RFC3339)
 }

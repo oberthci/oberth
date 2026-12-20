@@ -956,3 +956,4 @@ webui:test:Idle worked and left times agree with the detail lease when the list 
 webui:test:issue closed tab describes descending issue numbers even when dates differ # #2641. Closed is now sorted by closing time on the server. TestIssueListOrderByView checks it.
 webui:test:milestone rail groups three upstreams in page order and leaves the orphan unmarked # #2641. The server orders the families: TestMilestoneFamiliesAcrossUpstreamPages. milestoneSegments checks the drawing and the orphan.
 go:internal/service:TestFooterStaysCurrentAfterAgentLeaseEnds # #2621 replaces the unleased footer expectation with TestFooterDoesNotRebookAnExpiredAgentLease.
+go:internal/model:TestHoldParticipationEndTimeIsUTC # #2641 the sentence names no clock time any more; TestHoldReasonNamesNoClockTime pins that, TestHoldParticipationStatesAndReadOnlyBrowser the fields.
