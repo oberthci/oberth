@@ -5,10 +5,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"strings"
 
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
@@ -119,7 +117,7 @@ func (c payloadCodec) resolve(digest string) ([]byte, error) {
 	}
 	var value []byte
 	if err := c.tx.QueryRowContext(c.ctx, `SELECT value FROM payloads WHERE digest=?`, digest).Scan(&value); err != nil {
-		return nil, refuse(corrupt, err)
+		return nil, requiredRow(err)
 	}
 	if hashBytes(value) != digest {
 		return nil, refuse(corrupt, nil)
@@ -183,8 +181,7 @@ func payloadRecord(path string) storedRecord {
 
 // An inline payload predates digest references: the record has an older format.
 func inlinePayload(path string) error {
-	code, reason, remedy := message(recordFormat)
-	err := publicerr.New(code, fmt.Sprintf(reason, payloadRecord(path)), remedy, nil)
+	err := undecodable(payloadRecord(path), nil)
 	err.Detail = "Inline payload at " + path + "; a digest reference is required."
 	return err
 }

@@ -63,7 +63,7 @@ func readLeaseMembers(ctx context.Context, tx *sql.Tx, scope issueScope) ([]mode
 	return queryLeaseMembers(ctx, tx, leaseMembersFrom+`(`+scope.sql+`)`, scope.args)
 }
 
-const relatedLeaseQuery = `json_each(?) k CROSS JOIN issue_leases l INDEXED BY issue_lease_session ON l.agent=json_extract(k.value,'$.agent') AND l.host=json_extract(k.value,'$.host') AND l.released=0 AND l.observed=1 JOIN issues ON issues.id=l.issue_id WHERE issues.state='open' AND json_extract(l.value,'$.owner')=json_extract(k.value,'$.owner')`
+const relatedLeaseQuery = `json_each(?) k CROSS JOIN issue_leases l INDEXED BY issue_lease_session ON l.agent=json_extract(k.value,'$.agent') AND l.host=json_extract(k.value,'$.host') AND l.released=0 AND l.observed=1 CROSS JOIN issues ON issues.id=l.issue_id WHERE issues.state='open' AND json_extract(l.value,'$.owner')=json_extract(k.value,'$.owner')`
 
 func relatedLeaseMembers(ctx context.Context, tx *sql.Tx, visible []model.Issue) ([]model.Issue, error) {
 	keys := []map[string]string{}
@@ -102,12 +102,13 @@ func queryLeaseMembers(ctx context.Context, tx *sql.Tx, from string, args []any)
 	out := []model.Issue{}
 	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
 		var v model.Issue
-		var raw string
+		var raw sql.NullString
 		if err := rows.Scan(&v.ID, &v.Repo, &v.Upstream, &v.State, &raw); err != nil {
 			return err
 		}
-		if err := json.Unmarshal([]byte(raw), &v.Lock); err != nil {
-			return undecodable(leaseRecord, err)
+		// Both current and historical members carry their lease in Lock.
+		if err := decodeIssueLease(&v, raw, false); err != nil {
+			return err
 		}
 		out = append(out, v)
 		return nil
@@ -115,7 +116,7 @@ func queryLeaseMembers(ctx context.Context, tx *sql.Tx, from string, args []any)
 	return out, err
 }
 
-const leaseRunsQuery = `SELECT r.id,p.canonical,r.ref,json_extract(r.origin,'$.actor'),json_extract(r.origin,'$.trigger'),json_extract(r.summary,'$.created_at'),r.status,coalesce(n.value,'[]'),coalesce(json_extract(r.summary,'$.display_reason'),'') FROM runs r JOIN repositories p ON p.id=r.repo_id LEFT JOIN native_steps n ON n.run_id=r.id WHERE r.status IN ('queued','running') AND p.canonical IN (SELECT value FROM json_each(?)) ORDER BY r.sequence DESC`
+const leaseRunsQuery = `SELECT r.id,p.canonical,r.ref,json_extract(r.origin,'$.actor'),json_extract(r.origin,'$.trigger'),json_extract(r.summary,'$.created_at'),r.status,coalesce(n.value,'[]'),coalesce(json_extract(r.summary,'$.display_reason'),'') FROM runs r CROSS JOIN repositories p ON p.id=r.repo_id LEFT JOIN native_steps n ON n.run_id=r.id WHERE r.status IN ('queued','running') AND p.canonical IN (SELECT value FROM json_each(?)) ORDER BY r.sequence DESC`
 
 func readLeaseRuns(ctx context.Context, tx *sql.Tx, members []model.Issue) ([]model.IssueLeaseRun, error) {
 	repos := leaseRunRepositories(members)
@@ -133,21 +134,33 @@ func readLeaseRuns(ctx context.Context, tx *sql.Tx, members []model.Issue) ([]mo
 	})
 	return out, err
 }
-func scanLeaseRun(rows *sql.Rows) (model.IssueLeaseRun, error) {
-	var r model.IssueLeaseRun
-	var stamp, steps, reason string
-	var status stepmodel.RunStatus
-	if err := rows.Scan(&r.ID, &r.Repo, &r.Ref, &r.Actor, &r.Trigger, &stamp, &status, &steps, &reason); err != nil {
-		return r, err
+
+// Both live runs and retained completions start with the same run fields.
+func scanLeaseRunFields(rows *sql.Rows, r *model.IssueLeaseRun, extra ...any) error {
+	var stamp string
+	fields := []any{&r.ID, &r.Repo, &r.Ref, recordField[string]{runRecord, &r.Actor},
+		recordField[string]{runRecord, &r.Trigger}, recordField[string]{runRecord, &stamp}}
+	if err := rows.Scan(append(fields, extra...)...); err != nil {
+		return err
 	}
 	var err error
 	r.CreatedAt, err = time.Parse(time.RFC3339Nano, stamp)
 	if err != nil {
+		return undecodable(runRecord, err)
+	}
+	return nil
+}
+
+func scanLeaseRun(rows *sql.Rows) (model.IssueLeaseRun, error) {
+	var r model.IssueLeaseRun
+	var steps, reason string
+	var status stepmodel.RunStatus
+	if err := scanLeaseRunFields(rows, &r, &status, &steps, &reason); err != nil {
 		return r, err
 	}
 	var projection []stepmodel.RunStep
-	if err = json.Unmarshal([]byte(steps), &projection); err != nil {
-		return r, err
+	if err := json.Unmarshal([]byte(steps), &projection); err != nil {
+		return r, undecodable(stepsRecord, err)
 	}
 	r.State = stateport.IssueLeaseRunState(status, projection, reason)
 	r.Step, r.ActivityAt = stateport.IssueLeaseRunActivity(projection, r.CreatedAt, r.State)

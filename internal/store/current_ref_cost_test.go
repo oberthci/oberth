@@ -87,7 +87,7 @@ func requireCurrentRefPlan(t *testing.T, s *Store, query string, args []any) {
 func indexReceiveReceipt(ctx context.Context, tx *sql.Tx, repoID int64, body []byte) error {
 	var binding receiveBinding
 	if err := json.Unmarshal(body, &binding); err != nil {
-		return refuse(corrupt, err)
+		return undecodable(receiveRecord, err)
 	}
 	for _, r := range binding.Received {
 		entry := receivedIndexEntry{repoID: repoID, ref: r.Ref, object: r.ObjectSHA, heads: receiptHeads(binding, r)}

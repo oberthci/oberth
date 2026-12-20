@@ -171,8 +171,8 @@ a bounded leaf adapter, not a dependency of Store.
    never inferred from rows. Append the next hash using the stored head in the same
    transaction; do not scan or verify the chain for each mutation.
 
-3. Verify the local hash chain on audit reads, backup and restore. Corrupt history
-   refuses that read or recovery operation.
+3. Verify the local hash chain on audit reads, backup and restore. Corrupt history, including an
+   unparsable audit time, refuses that read or recovery; a busy or cancelled read answers unavailable.
 
    **Delta:** External audit witness support is dropped; no external witness.
 
@@ -351,6 +351,6 @@ v0.30.65 omitted it. The migration preserves object advice, authored data, hold
 evidence, event IDs and audit records. The numbered migration and schema advance commit together;
 readers accept only the current advice shape. Hold statistics report undecodable
 records as format failures, reserving integrity and recovery advice for database
-integrity failures. `TestEventAdviceMigrationPreservesFacts`,
+integrity failures. Every stored-record decode failure names its record kind. `TestEventAdviceMigrationPreservesFacts`,
 `TestEventAdviceMigrationRollsBack`, `TestAssistStatsPreviousReleaseHoldEnd` and
 `TestAssistStatsDecodeFailureIsNotIntegrityFailure` guard these facts.

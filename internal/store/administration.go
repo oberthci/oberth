@@ -88,7 +88,7 @@ func (s *Store) checkAuditLink(ctx context.Context, tx *sql.Tx, v stateport.Audi
 	previous := genesis()
 	if v.ID > 1 {
 		if err := tx.QueryRowContext(ctx, `SELECT hash FROM audit WHERE id=?`, v.ID-1).Scan(&previous); err != nil {
-			return refuse(corrupt, err)
+			return requiredRow(err)
 		}
 	}
 	return auditLinkError(s.options.Protocol.AuditDomain, stateport.AuditHead{ID: v.ID - 1, SHA256: previous}, v)

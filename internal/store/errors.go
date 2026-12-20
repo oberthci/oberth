@@ -132,6 +132,16 @@ func databaseError(err error) error {
 	return refuse(unavailable, err)
 }
 
+// requiredRow answers a read of a row that the audit chain or a digest
+// reference needs. Its absence is damage; other query errors keep their
+// database answer, such as unavailable for a busy or cancelled read.
+func requiredRow(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return refuse(corrupt, err)
+	}
+	return databaseError(err)
+}
+
 // storedRecord names a family of stored records in the record-format answer.
 type storedRecord string
 
@@ -156,13 +166,35 @@ const (
 	grantRecord             storedRecord = "Grant"
 	keyRecord               storedRecord = "Key"
 	protocolRecord          storedRecord = "Protocol"
+	archiveRecord           storedRecord = "Log archive"
+	credentialRecord        storedRecord = "Credential"
+	sessionRecord           storedRecord = "Issue session"
+	observationRecord       storedRecord = "Observation"
 )
 
 // undecodable answers a stored record this release cannot read, such as one
-// in an older format. Integrity answers stay with real database damage.
-func undecodable(record storedRecord, cause error) error {
+// in an older format. It builds every record-format answer. Integrity
+// answers stay with real database damage.
+func undecodable(record storedRecord, cause error) *publicerr.Error {
 	code, reason, remedy := message(recordFormat)
 	return publicerr.New(code, fmt.Sprintf(reason, record), remedy, cause)
+}
+
+// recordField scans a required JSON projection. SQLite returns NULL for a
+// missing field. Only conversion failures belong to the record, so leave
+// query and iteration errors to databaseError.
+type recordField[T any] struct {
+	record storedRecord
+	target *T
+}
+
+func (f recordField[T]) Scan(value any) error {
+	var field sql.Null[T]
+	if err := field.Scan(value); err != nil || !field.Valid {
+		return undecodable(f.record, err)
+	}
+	*f.target = field.V
+	return nil
 }
 
 func measuredRefusal(kind refusal, detail string) error {

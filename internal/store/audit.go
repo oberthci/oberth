@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -119,7 +118,7 @@ func (s *Store) Audit(ctx context.Context, after int64, limit int) ([]model.Audi
 func auditHead(ctx context.Context, tx *sql.Tx) (stateport.AuditHead, error) {
 	var stored stateport.AuditHead
 	if err := tx.QueryRowContext(ctx, `SELECT id,hash FROM audit_head WHERE singleton=1`).Scan(&stored.ID, &stored.SHA256); err != nil {
-		return stored, databaseError(err)
+		return stored, requiredRow(err)
 	}
 	tail := stateport.AuditHead{SHA256: genesis()}
 	err := tx.QueryRowContext(ctx, `SELECT id,hash FROM audit ORDER BY id DESC LIMIT 1`).Scan(&tail.ID, &tail.SHA256)
@@ -177,9 +176,12 @@ func scanAuditWith(ctx context.Context, tx *sql.Tx, rows *sql.Rows, resolve payl
 		return action, previous, hash, err
 	}
 	action.Details = string(details)
+	// Every release writes audit times in timestampFormat, and the chain
+	// digest binds them: a time that does not parse is an edit, not an
+	// older format.
 	action.CreatedAt, err = time.Parse(time.RFC3339Nano, timestamp)
 	if err != nil {
-		return action, previous, hash, undecodable(auditRecord, err)
+		return action, previous, hash, refuse(corrupt, err)
 	}
 	return action, previous, hash, nil
 }
@@ -192,16 +194,13 @@ func verifyAuditWith(ctx context.Context, tx *sql.Tx, domain string, resolve pay
 	head := stateport.AuditHead{SHA256: genesis()}
 	rows, err := tx.QueryContext(ctx, `SELECT id,actor,action,resource_type,resource_id,details,created_at,previous,hash FROM audit ORDER BY id`)
 	if err != nil {
-		return head, refuse(corrupt, err)
+		return head, databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		action, previous, hash, err := scanAuditWith(ctx, tx, rows, resolve)
-		if err != nil && publicerr.Classify(err).Code() == publicerr.SchemaRefused {
-			return head, err
-		}
 		if err != nil {
-			return head, refuse(corrupt, err)
+			return head, databaseError(err)
 		}
 		if err := auditLinkError(domain, head, stateport.AuditRecord{AuditAction: action, PreviousSHA256: previous, SHA256: hash}); err != nil {
 			return head, err
@@ -209,12 +208,14 @@ func verifyAuditWith(ctx context.Context, tx *sql.Tx, domain string, resolve pay
 		head = stateport.AuditHead{ID: action.ID, SHA256: hash}
 	}
 	if err := rows.Err(); err != nil {
-		return head, refuse(corrupt, err)
+		return head, databaseError(err)
 	}
 	var stored stateport.AuditHead
-	err = tx.QueryRowContext(ctx, `SELECT id,hash FROM audit_head WHERE singleton=1`).Scan(&stored.ID, &stored.SHA256)
-	if err != nil || head != stored {
-		return head, refuse(corrupt, err)
+	if err := tx.QueryRowContext(ctx, `SELECT id,hash FROM audit_head WHERE singleton=1`).Scan(&stored.ID, &stored.SHA256); err != nil {
+		return head, requiredRow(err)
+	}
+	if head != stored {
+		return head, refuse(corrupt, nil)
 	}
 	return head, nil
 }

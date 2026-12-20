@@ -89,11 +89,15 @@ func scanAssistCycle(row interface{ Scan(...any) error }) (model.AssistCycle, er
 		return c, undecodable(cycleRecord, err)
 	}
 	c.Patch.Version = c.Sequence
-	c.StartedAt, err = time.Parse(time.RFC3339Nano, started)
-	if err == nil && finished.Valid {
-		var at time.Time
-		at, err = time.Parse(time.RFC3339Nano, finished.String)
+	if c.StartedAt, err = time.Parse(time.RFC3339Nano, started); err != nil {
+		return c, undecodable(cycleRecord, err)
+	}
+	if finished.Valid {
+		at, err := time.Parse(time.RFC3339Nano, finished.String)
+		if err != nil {
+			return c, undecodable(cycleRecord, err)
+		}
 		c.FinishedAt = &at
 	}
-	return c, err
+	return c, nil
 }

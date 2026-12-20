@@ -141,9 +141,10 @@ func scanRunWith(ctx context.Context, tx *sql.Tx, row *sql.Row, resolve payloadR
 	for _, pair := range []struct {
 		body   []byte
 		target any
-	}{{[]byte(summary), &r.RunSummary}, {[]byte(origin), &r.Origin}, {admission, &r.Admission}, {[]byte(findings), &r.Findings}} {
+		record storedRecord
+	}{{[]byte(summary), &r.RunSummary, runRecord}, {[]byte(origin), &r.Origin, runRecord}, {admission, &r.Admission, admissionRecord}, {[]byte(findings), &r.Findings, runRecord}} {
 		if err := json.Unmarshal(pair.body, pair.target); err != nil {
-			return r, undecodable(runRecord, err)
+			return r, undecodable(pair.record, err)
 		}
 	}
 	r.LogicalStepCounts = counts

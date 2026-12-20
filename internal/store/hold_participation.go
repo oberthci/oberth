@@ -42,7 +42,7 @@ func (s *Store) HoldParticipants(ctx context.Context, q stateport.HoldAction) ([
 			return nil, refuse(invalid, nil)
 		}
 		if err = json.Unmarshal([]byte(raw), &a); err != nil {
-			return nil, databaseError(err)
+			return nil, undecodable(auditRecord, err)
 		}
 		audits = append(audits, a)
 	}

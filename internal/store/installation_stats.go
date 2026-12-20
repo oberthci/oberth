@@ -38,9 +38,11 @@ func (s *Store) loadLastBackup(ctx context.Context) error {
 		return databaseError(err)
 	}
 	if last.Valid {
-		s.lastBackup, err = time.Parse(timestampFormat, last.String)
+		if s.lastBackup, err = time.Parse(timestampFormat, last.String); err != nil {
+			return undecodable(auditRecord, err)
+		}
 	}
-	return err
+	return nil
 }
 
 func backupAtHead(ctx context.Context, tx *sql.Tx) (time.Time, error) {
@@ -48,5 +50,9 @@ func backupAtHead(ctx context.Context, tx *sql.Tx) (time.Time, error) {
 	if err := tx.QueryRowContext(ctx, `SELECT created_at FROM audit WHERE id=(SELECT id FROM audit_head WHERE singleton=1)`).Scan(&timestamp); err != nil {
 		return time.Time{}, databaseError(err)
 	}
-	return time.Parse(timestampFormat, timestamp)
+	at, err := time.Parse(timestampFormat, timestamp)
+	if err != nil {
+		return at, undecodable(auditRecord, err)
+	}
+	return at, nil
 }

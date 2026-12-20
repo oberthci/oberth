@@ -62,7 +62,7 @@ func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.Obs
 		}
 		expires, err := time.Parse(timestampFormat, next)
 		if err != nil {
-			return databaseError(err)
+			return undecodable(observationRecord, err)
 		}
 		return s.observationRetentionRefusal(retained, limit, expires)
 	}
@@ -136,7 +136,14 @@ func (s *Store) Observation(ctx context.Context, owner, id string) (stateport.Ob
 	if err != nil {
 		return v, databaseError(err)
 	}
-	return v, databaseError(json.Unmarshal([]byte(raw), &v))
+	return v, decodeObservation(raw, &v)
+}
+
+func decodeObservation(raw string, v *stateport.ObservationRecord) error {
+	if err := json.Unmarshal([]byte(raw), v); err != nil {
+		return undecodable(observationRecord, err)
+	}
+	return nil
 }
 
 func (s *Store) OverdueObservations(ctx context.Context, owner string, now time.Time) ([]stateport.ObservationRecord, error) {
@@ -152,8 +159,8 @@ func (s *Store) OverdueObservations(ctx context.Context, owner string, now time.
 		if err := rows.Scan(&raw); err != nil {
 			return nil, databaseError(err)
 		}
-		if err := json.Unmarshal([]byte(raw), &v); err != nil {
-			return nil, databaseError(err)
+		if err := decodeObservation(raw, &v); err != nil {
+			return nil, err
 		}
 		out = append(out, v)
 	}
@@ -171,7 +178,7 @@ func (s *Store) PredecessorObservation(ctx context.Context, owner, id string) (s
 	if err != nil {
 		return v, databaseError(err)
 	}
-	return v, databaseError(json.Unmarshal([]byte(raw), &v))
+	return v, decodeObservation(raw, &v)
 }
 
 // SaveObservation is the single terminal winner, shared by completion and cancel.

@@ -42,27 +42,37 @@ func (s *Store) ArchiveState(ctx context.Context, id string) (logcontract.Archiv
 	if err != nil {
 		return out, databaseError(err)
 	}
+	// A stored archive record that does not decode or fails the check it
+	// was admitted under cannot be read by this release.
 	if handoff != "" {
-		if err := json.Unmarshal([]byte(handoff), &out.Handoff); err != nil {
-			return out, refuse(invalid, err)
-		}
-		if out.Handoff == nil || !validArchiveProof(*out.Handoff) {
-			return out, refuse(invalid, nil)
+		if err := json.Unmarshal([]byte(handoff), &out.Handoff); err != nil || out.Handoff == nil || !validArchiveProof(*out.Handoff) {
+			return out, undecodable(archiveRecord, err)
 		}
 	}
 	if snapshot != "" {
 		var record archivePurgeRecord
-		if err := json.Unmarshal([]byte(snapshot), &record); err != nil {
-			return out, refuse(invalid, err)
-		}
-		if version != logcontract.ArchiveVersion || !validArchiveSnapshot(record.ArchiveSnapshot) {
-			return out, refuse(invalid, nil)
+		if err := json.Unmarshal([]byte(snapshot), &record); err != nil || version != logcontract.ArchiveVersion || !validArchiveSnapshot(record.ArchiveSnapshot) {
+			return out, undecodable(archiveRecord, err)
 		}
 		out.Snapshot, out.Removal = &record.ArchiveSnapshot, record.Removal
 	}
-	out.BegunAt, _ = time.Parse(time.RFC3339Nano, begun)
-	out.CompletedAt, _ = time.Parse(time.RFC3339Nano, completed)
-	return out, nil
+	if out.BegunAt, err = archiveTime(begun); err != nil {
+		return out, err
+	}
+	out.CompletedAt, err = archiveTime(completed)
+	return out, err
+}
+
+// archiveTime reads a purge time; an unset one stays zero.
+func archiveTime(value string) (time.Time, error) {
+	if value == "" {
+		return time.Time{}, nil
+	}
+	at, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return at, undecodable(archiveRecord, err)
+	}
+	return at, nil
 }
 
 // MarkArchiveUnknown retains failed callback registration independently of the
