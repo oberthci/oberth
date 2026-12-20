@@ -16,20 +16,50 @@ test('only an explicit null deadline uses the outer browser step limit',async t=
  t.mock.timers.tick(5000);assert.match((await custom).message,/custom read timed out/);
 });
 
-test('page loading preserves the default bound and forwards explicit step ownership',async()=>{
+test('page loading preserves the default bound and forwards explicit step ownership',async t=>{
  const {readFile}=await import('node:fs/promises'),{default:vm}=await import('node:vm');
+ const {deadline}=await import('./cdp.mjs');
  const source=await readFile(new URL('./cdp.mjs',import.meta.url),'utf8');
  const body=source.slice(source.indexOf('  async function loaded('),source.indexOf('  async function close(){'));
- assert.ok(body.startsWith('  async function loaded('));
- const bounds=[],calls=[];
- const loaded=vm.runInNewContext(body+'\nloaded',{
-  deadline:async(label,task,milliseconds=5000)=>{bounds.push(milliseconds);return task();},
-  nextEvent:async method=>calls.push(method),cdp:async method=>calls.push(method),
-  performance,events:[],evaluate:async()=>{},origin:'http://fixture.example',fontSet:null,
- });
- await loaded('/runs/fixture','.log h2');await loaded('/runs/fixture','.log h2',null);
- assert.deepEqual(bounds,[5000,null]);
- assert.deepEqual(calls,['Page.loadEventFired','Page.navigate','Page.loadEventFired','Page.navigate']);
+ const noop=()=>{};
+ t.mock.timers.enable({apis:['setTimeout']});
+ for(const {bound,paints,timeout} of [
+  {bound:undefined,paints:true,timeout:null},
+  {bound:undefined,paints:false,timeout:'wait for selector'},
+  {bound:5000,paints:true,timeout:'navigate'},
+  {bound:null,paints:true,timeout:null},
+ ]){
+  let commit,paint,done=false,failure;
+  const calls=[],dumps=[];
+  const loaded=vm.runInNewContext(body+'\nloaded',{
+   deadline,check:assert.ok,diagnosticURL:()=>'/runs',
+   loadDiagnostics:async({phase})=>{dumps.push(phase);return {phase};},
+   nextEvent:async method=>calls.push(method),cdp:async method=>{
+    calls.push(method);
+    await new Promise(resolve=>{commit=resolve;});
+    return {};
+   },performance,events:[],requestTimes:new WeakMap(),origin:'http://fixture.example',fontSet:null,
+   evaluate:()=>new Promise(resolve=>{paint=resolve;}),
+  });
+  const result=loaded('/runs?secret=fixture-secret','.row',bound).then(()=>{done=true;},error=>{failure=error;});
+  t.mock.timers.tick(5000);
+  await new Promise(setImmediate);
+  assert.equal(Boolean(failure),bound===5000);
+  commit();
+  await new Promise(setImmediate);
+  assert.equal(done,false);
+  assert.deepEqual(calls,['Page.loadEventFired','Page.navigate']);
+  if(paints&&bound!==null)paint();
+  await new Promise(setImmediate);
+  t.mock.timers.tick(5000);
+  await new Promise(setImmediate);
+  assert.equal(Boolean(failure),Boolean(timeout));
+  paint?.();
+  await result;
+  assert.equal(done,!timeout);
+  assert.deepEqual(dumps,timeout?[timeout]:[]);
+  if(timeout)assert.equal(failure.message,'load /runs timed out '+JSON.stringify({phase:timeout}));
+ }
 });
 
 const browser=kill=>({exitCode:null,signalCode:null,kill:kill||(()=>true)});
@@ -145,7 +175,7 @@ test('holdRelease waits for the selected log beyond five seconds under the suite
  const page=new Promise(resolve=>{pageReady=resolve;}),log=new Promise(resolve=>{logReady=resolve;});
  const calls=[],client={cdp:async method=>calls.push(method)};
  client.loaded=vm.runInNewContext(loader+'\nloaded',{
-  performance,events:[],deadline,origin:'http://fixture.example',fontSet:null,
+  performance,events:[],deadline,check:assert.ok,diagnosticURL:()=>'/runs',origin:'http://fixture.example',fontSet:null,
   nextEvent:method=>{assert.equal(method,'Page.loadEventFired');return page;},cdp:client.cdp,
   evaluate:async expression=>{
    if(expression.includes('new MutationObserver')){assert.ok(expression.includes('".log-line"'),'still requires selected log');return log;}
