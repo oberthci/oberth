@@ -2,6 +2,18 @@
 
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
+## Lease exceptions
+CLI repository and CI work and Git clone, fetch and push book leases automatically.
+Browser sessions using an agent uplink book automatically. Operator browser sessions need no lease.
+An interrupted CLI command stays visible for up to 15 minutes after its last covered request.
+Help, version, catalogue, local `whoami`, `init`, `validate` and `check --local` work without leases.
+So do `join`, `renew`, invite and uplink administration, installation status and diagnostics,
+install, upgrade, rollback, backup, backup verification, restore, restore-database, unseal and
+removal of access, repository keys, upstreams or workflow capabilities. Build and backup
+identities retain their existing authorization without agent leases.
+Upgrade the server first. Run `sh fetch-oberth --force` with the verified fetch script, repoint
+version-pinned helpers, then reconnect tools and channel.
+
 Use verified CLI/profile from setup.
 An assisted push is consent for exec and resume in that run.
 Ask again before commit, push or promote; reuse consent for the same concrete action.

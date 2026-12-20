@@ -45,12 +45,9 @@ Use `--priority` on issue create, update and list; list accepts a comma-separate
 ## Run many agents
 The tools bridge books a 15m lease as `OBERTH_AGENT` (1–24 ASCII letters, digits, dots, hyphens,
 underscores; first a letter or digit; default: uplink identity). `OBERTH_ISSUE` links an issue.
-Calls renew it. Background tools reads leave its expiry alone. The channel renews through its own
-reads. Exit ends leases. CLI commands and Git operations use leases automatically. Set
-`OBERTH_AGENT_SESSION` to the same 16–64 character session ID for both bridges when several agents
-share a profile and label. Use letters, digits, underscores or hyphens.
+Tools renew on calls. The channel renews on reads. CLI and Git book and end leases automatically.
 Sub-leases use `io.oberth/agent` metadata or a call's `agent`. Leases inherit uplink scope.
-Keep per-agent scoped profiles and private keys. Join an SSH invite or add a local bearer:
+Use scoped profiles. See [lease exceptions](../agent/skills/oberth/references/cli.md#lease-exceptions).
 `oberth uplink add --identity agent --scope '["<upstream/org/repo>"]' --bearer-file <private-file>`.
 Size install/upgrade with `--source-concurrent-runs N` (1..100, default 4) or the chart's
 `sourceDelivery.concurrentRuns`. Source delivery and storage scale independently of admission.
