@@ -173,7 +173,7 @@ func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun,
 			}
 			held := f.holdStartedAt(c)
 			a.resumedCycle(held, v.At)
-			outcome := evidence.receipts.outcome(c)
+			outcome := evidence.receipts.counted(c)
 			if outcome == stepmodel.HoldResumedPassed {
 				elapsed = longestPassHold(elapsed, f.Run.StartedAt, held, c.StartedAt)
 				a.recordPassPatch(c, v, priorPatch)

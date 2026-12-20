@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -48,6 +49,13 @@ func (f *testHolds) setLive(id string, rows []model.LiveHold) {
 		f.live = map[string][]model.LiveHold{}
 	}
 	f.live[id] = append([]model.LiveHold{}, rows...)
+}
+
+// rerun mirrors the executor: a confirmed dispatch ends the offer at once.
+func (f *testHolds) rerun(h model.LiveHold) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.live[h.RunID] = slices.DeleteFunc(f.live[h.RunID], func(row model.LiveHold) bool { return row.ContinuationKey() == h.ContinuationKey() })
 }
 func (f *testHolds) List(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
 	if f.Listing != nil {

@@ -56,7 +56,8 @@ func TestHeldWaitReportsAnothersResumeAfterOwnRefusal(t *testing.T) {
 		if err := resumeHoldAction(t.Context(), f, h, adminCaller()); err != nil {
 			t.Fatal(err)
 		}
-		requireOneHoldEnd(t, heldWaitAnswer(t, f, apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1}), "resumed")
+		observeResult(t, f, h, "passed")
+		requireOneHoldEnd(t, heldWaitAnswer(t, f, apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1}), "resumed, passed")
 	})
 }
 

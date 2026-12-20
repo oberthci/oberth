@@ -18,7 +18,59 @@ func (s *Store) cancelRunHolds(ctx context.Context, tx *sql.Tx, cancellation hol
 	if err != nil {
 		return 0, err
 	}
-	return count, s.closeRunAssistCycles(ctx, tx, cancellation.run.ID, "canceled")
+	return count, s.closeRunAssistCycles(ctx, tx, cancellation.run, "canceled")
+}
+
+// endRunHolds journals the end of each resumed hold that its run takes along.
+func (s *Store) endRunHolds(ctx context.Context, tx *sql.Tx, r stateport.Run, outcome string) error {
+	open, err := resumedRunCycles(ctx, tx, r.ID)
+	if err != nil {
+		return err
+	}
+	for _, q := range open {
+		record, err := readHoldRecord(ctx, tx, q, false)
+		if err != nil {
+			return err
+		}
+		people, err := readHoldParticipants(ctx, tx, q)
+		if err != nil {
+			return err
+		}
+		event, ended, err := stateport.RunHoldEnd(r, model.HoldEnd{Outcome: outcome, Participants: people, At: s.options.Clock().UTC()}, record)
+		if err != nil {
+			return err
+		}
+		if !ended {
+			continue
+		}
+		if _, err := s.insertHoldEnd(ctx, tx, event); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// resumedRunCycles leaves the full history of every other open cycle unread.
+func resumedRunCycles(ctx context.Context, tx *sql.Tx, id string) ([]stateport.HoldAction, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT c.step,c.node_id,c.pod_uid,c.native_uid,c.hold_generation FROM assist_cycles c
+ WHERE c.run_id=? AND c.outcome='open' AND EXISTS(SELECT 1 FROM audit INDEXED BY assist_audit_cycle
+  WHERE resource_type='run' AND action='run.assist' AND resource_id=c.run_id
+  AND json_extract(details,'$.NodeID')=c.node_id AND json_extract(details,'$.PodUID')=c.pod_uid
+  AND json_extract(details,'$.Cycle.Generation')=c.hold_generation AND json_extract(details,'$.Cycle.NativeUID')=c.native_uid
+  AND json_extract(details,'$.Cycle.Operation')='resume') ORDER BY c.seq`, id)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer rows.Close()
+	var open []stateport.HoldAction
+	for rows.Next() {
+		q := stateport.HoldAction{RunID: id, Cycle: &stateport.AssistCycleChange{}}
+		if err := rows.Scan(&q.Step, &q.NodeID, &q.PodUID, &q.Cycle.NativeUID, &q.Cycle.Generation); err != nil {
+			return nil, databaseError(err)
+		}
+		open = append(open, q)
+	}
+	return open, databaseError(rows.Err())
 }
 
 func (s *Store) cancelHoldOffers(ctx context.Context, tx *sql.Tx, cancellation holdCancellation) (int, error) {

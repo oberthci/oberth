@@ -122,7 +122,9 @@ func TestObservedRerunClearsUnknownWhileCycleOpen(t *testing.T) {
 		t.Fatal("visible attempt retained uncertainty or closed its cycle", c)
 	}
 	out := participationPage(t, t.Context(), f)
-	requireOneHoldEnd(t, apicontract.WaitResult{HoldEnds: out.HoldEnds}, "resumed")
+	if len(out.HoldEnds) != 0 {
+		t.Fatal("a running rerun ended its hold", out.HoldEnds)
+	}
 }
 
 func recordedResumeWithoutReply(t *testing.T) (*fixture, *store.Store, model.LiveHold) {

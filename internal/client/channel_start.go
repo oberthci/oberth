@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
-	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -101,23 +100,16 @@ func (b *bridge) channelOlderFacts(after, end int64) (int, int64, error) {
 	return count, lostThrough, nil
 }
 
-// Own journal projections expose the native node and hold-entry time, which
-// identify the same entry in the complete hold observation.
-type channelHoldIdentity struct {
-	run, node string
-	since     time.Time
-}
-
-func channelHoldIdentityFor(run string, h model.HeldNotice) channelHoldIdentity {
-	return channelHoldIdentity{run: run, node: h.NodeID, since: h.HeldSince.UTC()}
-}
+// channelHoldIdentity names one generation in one Pod, as the journal does. A
+// time is no identity: a step held again keeps or changes it for other reasons.
+type channelHoldIdentity struct{ run, hold string }
 
 func channelHeldIdentity(e model.AgentEvent) (channelHoldIdentity, bool) {
 	var h model.LiveHold
-	if e.Kind != "run.held" || json.Unmarshal(e.Data, &h) != nil || h.AvailabilityUnknown {
+	if e.Kind != "run.held" || json.Unmarshal(e.Data, &h) != nil || h.AvailabilityUnknown || h.Generation < 1 {
 		return channelHoldIdentity{}, false
 	}
-	return channelHoldIdentityFor(e.RunID, h.HeldNotice), true
+	return channelHoldIdentity{run: e.RunID, hold: h.ContinuationKey()}, true
 }
 
 func (b *bridge) rememberChannelSnapshotHold(e model.AgentEvent, end int64) {

@@ -57,9 +57,6 @@ func (a *heldResumeAttempt) dispatch(ctx context.Context) error {
 }
 
 func (a *heldResumeAttempt) result(ctx context.Context, lease holdLease, err error) error {
-	if err == nil && a.sequence > 0 {
-		return a.service.recordResumedEnd(ctx, lease.run, a.intent, a.actor)
-	}
 	if err == nil || a.sequence == 0 {
 		return err
 	}

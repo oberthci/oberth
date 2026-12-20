@@ -335,30 +335,23 @@ func checkTaskHoldReadinessRecoveries(t *testing.T, registration bool) {
 	}
 }
 
-func TestTaskHeldWaitTakesListCursorAndSkipsOwnResume(t *testing.T) {
+func TestTaskHeldWaitTakesListCursor(t *testing.T) {
 	f, _, h := observationHoldFixture(t)
-	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, req service.HoldResumption) error {
-		if _, err := req.BeforeResume(ctx); err != nil {
-			return err
-		}
-		return req.BeforeDispatch(ctx)
-	}
 	ctx := t.Context()
 	caller := workerCaller()
-	q := apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation}
-	call, err := f.s.PrepareRunResume(ctx, caller, q)
-	if _, err = execute(ctx, call, err); err != nil {
+	if err := resumeHoldAction(ctx, f, h, caller); err != nil {
 		t.Fatal(err)
-	}
-	list, err := f.s.PrepareRunHoldList(ctx, caller, apicontract.RunHoldListArgs{ID: runID})
-	page, err := execute(ctx, list, err)
-	if err != nil || len(page.HoldEnds) != 1 || page.HoldEndCursor <= 0 {
-		t.Fatal(page, err)
 	}
 	args := apicontract.RunWaitArgs{ID: runID, Until: "held"}
 	quiet := createObservation(t, f, "run_wait", args)
 	if got := readObservation(t, f, quiet.TaskID); got.Status != "working" {
-		t.Error("own resume completed the task", got.Status)
+		t.Error("a resume without a result completed the task", got.Status)
+	}
+	observeResult(t, f, h, "passed")
+	list, err := f.s.PrepareRunHoldList(ctx, caller, apicontract.RunHoldListArgs{ID: runID})
+	page, err := execute(ctx, list, err)
+	if err != nil || len(page.HoldEnds) != 1 || page.HoldEndCursor <= 0 {
+		t.Fatal(page, err)
 	}
 	args.HoldEndCursor = page.HoldEndCursor
 	caller.CredentialID = "hold-wait"

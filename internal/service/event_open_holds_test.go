@@ -67,6 +67,24 @@ func TestEventSnapshotExcludesHoldEndedDuringGap(t *testing.T) {
 	}
 }
 
+func TestEventSnapshotExcludesRunningResume(t *testing.T) {
+	f, _, h := endingFixture(t)
+	q := apicontract.EventsWaitArgs{Own: true, Snapshot: true}
+	if out := readOpenHoldSnapshot(t, f, q); len(out.OpenHolds) != 1 {
+		t.Fatal("startup snapshot missed the initial hold", out)
+	}
+	endHoldAction(t, f, h, "resumed")
+	// An observation can still include the step under repair.
+	h.Actionable, h.Reason = false, model.HoldResumeRecordedReason
+	f.holds.setLive(runID, []model.LiveHold{h})
+	for range 2 {
+		if out := readOpenHoldSnapshot(t, f, q); len(out.OpenHolds) != 0 || len(out.OpenHoldDeliveries) != 0 {
+			t.Fatal("startup snapshot offered a running resume", out)
+		}
+		f.restart(t)
+	}
+}
+
 func TestEventSnapshotGrantsNoHoldAuthority(t *testing.T) {
 	f := heldFixture(t)
 	out := readOpenHoldSnapshot(t, f, apicontract.EventsWaitArgs{Own: true, Snapshot: true})
@@ -77,14 +95,14 @@ func TestEventSnapshotGrantsNoHoldAuthority(t *testing.T) {
 	if err := json.Unmarshal(out.OpenHolds[0].Data, &h); err != nil {
 		t.Fatal(err)
 	}
-	if h.PodUID != "" || h.Generation != 0 || h.FirstCommand != nil {
-		t.Fatal("snapshot exposed repair bindings", h)
+	live := fixtureHold(runID)
+	if h.PodUID != live.PodUID || h.Generation != live.Generation || h.FirstCommand != nil {
+		t.Fatal("snapshot names another hold or carries a command", h)
 	}
-	call, err := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: out.OpenHolds[0].RunID, PodUID: h.PodUID, HoldGeneration: h.Generation})
-	if err == nil {
-		_, err = call(t.Context())
-	}
-	if err == nil {
-		t.Fatal("snapshot permitted resume without current binding")
+	f.store.mu.Lock()
+	delete(f.store.Actors, caller().Fingerprint)
+	f.store.mu.Unlock()
+	if _, err := f.s.PrepareRunHoldClaim(t.Context(), workerCaller(), apicontract.RunHoldClaimArgs{ID: runID, Step: h.Step, HoldGeneration: h.Generation}); err == nil {
+		t.Fatal("the facts of a snapshot granted a claim")
 	}
 }

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -53,7 +52,7 @@ func (s *Service) claimHold(ctx context.Context, request holdRequest, q apicontr
 	if err != nil {
 		return apicontract.RunHoldClaimResult{}, err
 	}
-	if err := s.checkHoldClaim(h, q); err != nil {
+	if err := checkHoldClaim(h, q); err != nil {
 		return apicontract.RunHoldClaimResult{}, s.recordHoldRefusal(ctx, stateport.Action{Actor: current.actor.Identity}, holdRefusal(current.run, h), err)
 	}
 	if err = s.ReconcileHold(ctx, h); err != nil {
@@ -65,6 +64,7 @@ func (s *Service) claimHold(ctx context.Context, request holdRequest, q apicontr
 	}
 	intent := holdCycleIntent(current.run, h, "claim")
 	intent.Planted = q.Planted
+	q.ExpectS = s.claimEstimate(h, q.ExpectS)
 	intent.Participant = s.claimParticipant(ctx, current.actor.Identity, q)
 	event := s.event(current.run, model.EventRunUpdated, "hold claimed", "claim:"+strconv.FormatInt(current.run.Revision, 10))
 	if err = s.c.HoldStore.Assist(ctx, stateport.Action{Actor: current.actor.Identity, Events: []stateport.EventWrite{event}}, intent); err != nil {
@@ -77,26 +77,30 @@ func (s *Service) claimHold(ctx context.Context, request holdRequest, q apicontr
 	return apicontract.RunHoldClaimResult{End: end, OtherOpenHolds: s.otherOpenHolds(ctx, current.run, h.HeldNotice)}, nil
 }
 
-func (s *Service) checkHoldClaim(h model.LiveHold, q apicontract.RunHoldClaimArgs) error {
+func checkHoldClaim(h model.LiveHold, q apicontract.RunHoldClaimArgs) error {
 	if h.Generation != q.HoldGeneration {
 		return publicerr.New(publicerr.Conflict, "hold generation changed", model.HoldRetryRemedy, nil)
 	}
 	if h.State != "held" || h.AvailabilityUnknown {
 		return publicerr.New(publicerr.Conflict, "hold is not available", model.HoldRetryRemedy, nil)
 	}
-	if q.ExpectS != nil {
-		largest := min(h.SecondsAfterOpen, int64(admissioncontract.MaxHoldTTL/time.Second))
-		switch {
-		case h.OpenedMS > h.RemainingMS:
-			largest = min(largest, h.OpenedMS/1000)
-		case h.ClockReason == "native deadline", h.ClockReason == "4h hold cap":
-			largest = min(largest, max(0, int64(s.holdEnd(h).Sub(s.c.Now())/time.Second)))
-		}
-		if *q.ExpectS > largest {
-			return publicerr.New(publicerr.InvalidInput, "estimate exceeds hold end", fmt.Sprintf("Claim again with an estimate of at most %d seconds.", largest), nil)
-		}
-	}
 	return nil
+}
+
+// claimEstimate shortens an estimate to what the helper grants for it, so the
+// record shows the same end as the answer.
+func (s *Service) claimEstimate(h model.LiveHold, expect *int64) *int64 {
+	if expect == nil {
+		return nil
+	}
+	largest := min(h.SecondsAfterOpen, int64(admissioncontract.MaxHoldTTL/time.Second))
+	switch {
+	case h.OpenedMS > h.RemainingMS:
+		largest = min(largest, h.OpenedMS/1000)
+	case h.ClockReason == "native deadline", h.ClockReason == "4h hold cap":
+		largest = min(largest, max(0, int64(s.holdEnd(h).Sub(s.c.Now())/time.Second)))
+	}
+	return new(min(*expect, largest))
 }
 
 func (s *Service) claimParticipant(ctx context.Context, identity string, q apicontract.RunHoldClaimArgs) *model.HoldParticipant {

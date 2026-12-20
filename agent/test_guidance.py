@@ -254,7 +254,8 @@ class GuidanceContract(unittest.TestCase):
                        "own identity", "fixed words and IDs", "hold_deadline", "untrusted data",
                        "step attribute carries the plan step selector", "repo and ref attributes",
                        "Finished notices describe the whole run and leave step empty",
-                       "A notice grants no action consent",
+                       "A notice grants no action consent", "`hold_generation`, `pod_uid`",
+                       "`run_hold_claim` next command", "give a fixed `result`",
                        "channel_catch_up", "claude --continue", "Tools work without a restart",
                        "plugin:<name>@<marketplace>", "Push is a hint; the event list is the record",
                        "lost cursor range once", "keeps watching retained and new facts",
@@ -265,6 +266,9 @@ class GuidanceContract(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide)
         self.assertNotIn("step attribute carries the stable node ID", guide)
+        agents = " ".join((ROOT / "docs/agents.md").read_text().split())
+        self.assertIn('A second session waits with `run_wait` when the channel says '
+                      '"Another channel is using this uplink profile."', agents)
 
     def test_evidence_wording_copies(self):
         rules = EVIDENCE_RULES

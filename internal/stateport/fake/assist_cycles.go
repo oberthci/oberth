@@ -186,11 +186,16 @@ func updateAssistCycle(cycle *model.AssistCycle, c stateport.AssistCycleChange, 
 	return nil
 }
 
-func closeMemoryAssistCycles(r *stateport.Run, outcome string, at time.Time) {
+func (m *runMemory) closeAssistCycles(r *stateport.Run, outcome string, at time.Time) error {
 	for i := range r.Assistance.Cycles {
 		c := &r.Assistance.Cycles[i]
-		if c.Outcome == "open" {
-			c.Outcome, c.FinishedAt, c.Cause, c.Exit = outcome, new(at), "", nil
+		if c.Outcome != "open" {
+			continue
 		}
+		if err := m.endRunHold(*r, *c, outcome, at); err != nil {
+			return err
+		}
+		c.Outcome, c.FinishedAt, c.Cause, c.Exit = outcome, new(at), "", nil
 	}
+	return nil
 }

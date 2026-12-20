@@ -118,7 +118,11 @@ func checkOwnedEventTypedData(t *testing.T, e model.AgentEvent, h model.HeldNoti
 	t.Helper()
 	if e.Kind == "run.held" {
 		var notice model.HeldNotice
-		if json.Unmarshal(e.Data, &notice) != nil || notice.NodeID != h.NodeID || notice.Step != "" || notice.PodUID != "" || !notice.HeldSince.Equal(h.HeldSince) || !notice.OpenBy.Equal(h.OpenBy) || notice.SecondsAfterOpen != h.SecondsAfterOpen {
+		if err := json.Unmarshal(e.Data, &notice); err != nil {
+			t.Fatal(err)
+		}
+		ids := [3]string{notice.Step, notice.NodeID, notice.PodUID}
+		if ids != [3]string{"", h.NodeID, h.PodUID} || notice.Generation != h.Generation || !notice.HeldSince.Equal(h.HeldSince) || !notice.OpenBy.Equal(h.OpenBy) || notice.SecondsAfterOpen != h.SecondsAfterOpen {
 			t.Fatal("watch lost typed hold facts or exposed authored text", notice)
 		}
 	}

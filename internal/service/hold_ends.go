@@ -120,37 +120,23 @@ func (s *Service) expiredHoldEvent(ctx context.Context, r stateport.Run, h model
 	return s.c.Events.RecordEvents(ctx, []stateport.EventWrite{e})
 }
 
-func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64, omit func(model.HoldEnd) bool) ([]model.HoldEnd, int64, error) {
+func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64) ([]model.HoldEnd, int64, error) {
 	filter := holdEndFilter(r)
 	filter.After = after
-	out := []model.HoldEnd{}
-	for {
-		page, err := s.c.Events.Events(ctx, filter)
-		if err != nil {
-			return nil, after, err
-		}
-		for _, event := range page.Events {
-			var end model.HoldEnd
-			if json.Unmarshal(event.Data, &end) != nil || end.RunID != r.ID || omit != nil && omit(end) {
-				continue
-			}
-			s.projectHoldEnd(ctx, r, &end)
-			out = append(out, end)
-		}
-		if omit == nil || len(out) > 0 || !page.HasMore {
-			return out, page.NextAfterID, nil
-		}
-		if filter.Through == 0 {
-			filter.Through = page.LatestID
-		}
-		filter.After = page.NextAfterID
+	page, err := s.c.Events.Events(ctx, filter)
+	if err != nil {
+		return nil, after, err
 	}
-}
-
-// resumedBy reports an end its reader caused and was told of. A receipt that
-// carries the rerun result itself followed a lost reply: it names no such reader.
-func resumedBy(end model.HoldEnd, reader model.HoldCaller) bool {
-	return end.Answered != nil && end.Answered.Is(reader)
+	out := []model.HoldEnd{}
+	for _, event := range page.Events {
+		var end model.HoldEnd
+		if json.Unmarshal(event.Data, &end) != nil || end.RunID != r.ID {
+			continue
+		}
+		s.projectHoldEnd(ctx, r, &end)
+		out = append(out, end)
+	}
+	return out, page.NextAfterID, nil
 }
 
 func holdEndFilter(r stateport.Run) stateport.EventFilter {
@@ -187,29 +173,16 @@ func (s *Service) newerStepHoldEnds(ctx context.Context, r stateport.Run, cycles
 	}
 }
 
-func (s *Service) recordResumedEnd(ctx context.Context, r stateport.Run, q stateport.HoldAction, identity string) error {
-	release, err := s.acquire(ctx, "hold:"+r.ID)
-	if err != nil {
-		return err
-	}
-	defer release()
-	event, err := s.holdEndEvent(ctx, r, q, model.HoldEnd{Outcome: stepmodel.HoldResumed, Answered: new(holdReader(ctx, identity))})
-	if err != nil {
-		return err
-	}
-	return s.c.Events.RecordEvents(ctx, []stateport.EventWrite{event})
-}
-
 func holdEndContains(ends []model.HoldEnd, h model.HeldNotice) bool {
 	return slices.ContainsFunc(ends, func(end model.HoldEnd) bool {
 		return end.RunID == h.RunID && end.ContinuationKey() == h.ContinuationKey()
 	})
 }
 
-// The journal acknowledges dispatch immediately. The exact cycle supplies a
-// result on later reads without moving the journal cursor or replacing its time.
+// An end that says only "resumed" was written before its result was known. The
+// exact cycle supplies it without moving the cursor or replacing the time.
 func (s *Service) projectHoldEnd(ctx context.Context, r stateport.Run, end *model.HoldEnd) {
-	end.Outcome, end.Answered = stateport.HoldReceiptOutcome(*end), nil
+	end.Outcome, end.HeldAgain = stateport.HoldReceiptOutcome(*end), false
 	if end.Outcome == stepmodel.HoldResumed {
 		q := holdCycleIntent(r, model.LiveHold{HeldNotice: end.HeldNotice}, "")
 		cycle, err := s.c.HoldStore.AssistCycle(ctx, q)

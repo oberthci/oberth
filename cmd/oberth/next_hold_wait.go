@@ -35,6 +35,9 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, previous
 	if err := renderHoldEnds(a.out, result.HoldEnds); err != nil {
 		return err
 	}
+	if terminalRun(result.Run.Status) {
+		return nil
+	}
 	if resume && !result.TimedOut && result.Run.Status == stepmodel.RunRunning {
 		if err := a.renderHeldPickups(result, previous); err != nil {
 			return err

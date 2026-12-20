@@ -1025,3 +1025,11 @@ webui:test:issue detail checks the narrow panel and its breakpoint in the affect
 webui:test:narrow viewport samples coarse interiors and every breakpoint edge # #2641 tested the narrow-viewport width matrix, which no lane drew; narrowViewport measures the issue, run and Status pages at 320, 390, 700, 1000 and 1480px in both themes.
 webui:test:viewport plan bounds repeated matrices and preserves route and fact coverage # #2641 tested the narrow-viewport width matrix, which no lane drew; narrowViewport measures the issue, run and Status pages at 320, 390, 700, 1000 and 1480px in both themes.
 go:internal/client:TestBridgeHostInitializationHasShortOutageBudget # #2648. A start now waits for a restarting server. TestBridgeStartWaitsForRestartingServer keeps the refusal and checks the wait.
+go:internal/service:TestResumeEndReachesAllButItsCaller # #2648 the result goes to everybody: TestResumeResultReachesEveryReader.
+go:internal/service:TestResumeEndReachesCallerWithLostReply # #2648 renamed: TestResumeResultReachesCallerWithLostReply.
+go:internal/service:TestPodLossPreservesAcknowledgedResume # #2648 the loss now names its cause: TestPodLossAfterResumeNamesItsCause.
+go:internal/service:TestResumedHoldSurvivesLaterRunOutcome # #2648 the later outcome is the one end: TestResumedHoldEndsOnceWithItsOutcome; it keeps the totals.
+go:internal/service:TestSiblingHelperReceivesResumeOnDirectWait # #2648 TestHelpersReceiveResumeResultOnceOnDirectWait checks resumer and sibling.
+go:internal/service:TestSiblingHelperReceivesResumeOnTask # #2648 TestHelpersReceiveResumeResultOnceOnTask checks resumer and sibling.
+go:internal/service:TestTaskHeldWaitTakesListCursorAndSkipsOwnResume # #2648 nothing is skipped any more: TestTaskHeldWaitTakesListCursor.
+go:cmd/oberth:TestHeldWaitSkipsOwnResumeAndTakesListCursor # #2648 TestHeldWaitReturnsOwnResumeResultAndTakesListCursor pins the result and continuation through CLI and MCP.

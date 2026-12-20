@@ -2,7 +2,7 @@ package argojob
 
 import (
 	"context"
-	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +11,6 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -47,7 +46,6 @@ func checkHoldAnswerDeadlines(t *testing.T, paused bool) {
 		o.unlock()
 	}
 	clock.advance(time.Minute)
-	refuseEstimate(t, svc, caller, 1800)
 	opened := clock.Now().Add(15 * time.Minute)
 	if end := claimEstimate(t, svc, caller, 900); !end.Equal(opened) {
 		t.Fatal("claim answered another deadline", end, opened)
@@ -60,7 +58,6 @@ func checkHoldAnswerDeadlines(t *testing.T, paused bool) {
 		t.Fatal("opened footer", got)
 	}
 	clock.advance(10 * time.Minute)
-	refuseEstimate(t, svc, caller, 1800)
 	renewed := clock.Now().Add(20 * time.Minute)
 	if end := claimEstimate(t, svc, caller, 1200); !end.Equal(renewed) {
 		t.Fatal("second claim did not move the deadline", end, renewed)
@@ -135,14 +132,41 @@ func claimEstimate(t *testing.T, svc *service.Service, caller apicontract.Caller
 	return out.End
 }
 
-// The estimate one second over the largest accepted is refused, naming the largest.
-func refuseEstimate(t *testing.T, svc *service.Service, caller apicontract.Caller, largest int64) {
-	t.Helper()
-	seconds, remedy := largest+1, fmt.Sprintf("Claim again with an estimate of at most %d seconds.", largest)
-	call, err := svc.PrepareRunHoldClaim(t.Context(), caller, apicontract.RunHoldClaimArgs{ID: "abcdef01", Step: "build", HoldGeneration: 1, ExpectS: &seconds})
-	_, err = execute(t, call, err)
-	if p := publicerr.Classify(err); err == nil || p.Reason() != "estimate exceeds hold end" || p.Remedy() != remedy {
-		t.Fatal("estimate refusal does not name the largest accepted estimate", seconds, err)
+// A claim takes any estimate. The answer and the record both show the end that
+// the hold really grants.
+func TestClaimShortensAnEstimateBeyondTheHold(t *testing.T) {
+	for name, tc := range map[string]struct {
+		native  time.Duration
+		seconds int64
+		want    time.Duration
+	}{
+		"one second over": {seconds: 1801, want: 30 * time.Minute},
+		"far over":        {seconds: math.MaxInt64, want: 30 * time.Minute},
+		"native deadline": {native: 10 * time.Minute, seconds: 1800, want: 10 * time.Minute},
+		"zero":            {seconds: 0, want: 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o, clock := noticeOwner(t, 1800, int(admissioncontract.DefaultHoldNoticeTTL/time.Second))
+			svc, _, caller := noticeReadService(t, o, clock)
+			if tc.native > 0 {
+				o.mu.Lock()
+				o.nativeDeadline = clock.Now().Add(tc.native)
+				o.unlock()
+			}
+			want := clock.Now().Add(tc.want)
+			end := claimEstimate(t, svc, caller, tc.seconds)
+			if tc.want > 0 && !end.Equal(want) {
+				t.Fatal("the answer shows another end", end, want)
+			}
+			call, err := svc.PrepareRunHoldList(t.Context(), caller, apicontract.RunHoldListArgs{ID: "abcdef01"})
+			page, err := execute(t, call, err)
+			if err != nil || len(page.Holds) != 1 || len(page.Holds[0].Participants) != 1 {
+				t.Fatal(page, err)
+			}
+			if p := page.Holds[0].Participants[0]; p.ExpectedAt == nil || !p.ExpectedAt.Equal(want) || *p.ExpectS != int64(tc.want/time.Second) {
+				t.Fatal("the record keeps an end the hold does not grant", p.ExpectedAt, want)
+			}
+		})
 	}
 }
 

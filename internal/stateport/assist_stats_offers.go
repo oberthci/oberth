@@ -77,7 +77,7 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 		a.counts.HoldsOffered++
 		key := statsKey(c)
 		value := activity[key]
-		outcome := receipts.outcome(c)
+		outcome := receipts.counted(c)
 		reason := unpickedHoldReason(outcome)
 		if outcome == string(stepmodel.StepFailed) {
 			reason = receipts.matchingEnd(c).Reason

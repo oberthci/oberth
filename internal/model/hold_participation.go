@@ -119,20 +119,19 @@ type HoldEnd struct {
 	Refusals     []HoldRefusal `json:"refusals,omitempty"`
 	Category     string        `json:"category,omitempty"`
 	Reason       string        `json:"reason,omitempty"`
-	// Answered stays in the journal: no reader is shown it.
-	Answered *HoldCaller `json:"answered,omitempty" schema:"-"`
+	// HeldAgain stays in the journal: the next generation's notice names this
+	// result, so a channel pushes only that one.
+	HeldAgain bool `json:"held_again,omitempty" schema:"-"`
 }
 
-// HoldCaller names the helper whose resume was acknowledged with this end.
-// Participants cannot: a refused attempt is in them too.
-type HoldCaller struct {
-	Actor string `json:"actor"`
-	Label string `json:"label,omitempty"`
-	Host  string `json:"host,omitempty"`
-}
-
-// Is compares the hosts only when both are known.
-func (c HoldCaller) Is(other HoldCaller) bool {
-	return c.Actor != "" && c.Actor == other.Actor && c.Label == other.Label &&
-		(c.Host == "" || other.Host == "" || c.Host == other.Host)
+// HoldEndFact is what a watching agent gets about an end: fixed words, numbers
+// and bounded identifiers.
+type HoldEndFact struct {
+	Step       string `json:"step,omitempty"`
+	NodeID     string `json:"node_id,omitempty"`
+	PodUID     string `json:"pod_uid,omitempty"`
+	Generation int64  `json:"hold_generation,omitempty"`
+	Result     string `json:"result"`
+	Reason     string `json:"reason,omitempty"`
+	HeldAgain  bool   `json:"held_again,omitempty"`
 }

@@ -126,7 +126,7 @@ func assertCancelledHoldEnds(t *testing.T, f RunFixture, r stateport.Run) {
 	})
 	page, err := reader.Events(t.Context(), stateport.EventFilter{RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Limit: 10, InitialHistory: true})
 	mustRun(t, err)
-	want := map[string]int64{"untouched": 2, "picked": 1}
+	want := map[string]int64{"untouched": 2, "picked": 1, "resumed": 1}
 	for _, event := range page.Events {
 		var end model.HoldEnd
 		mustRun(t, json.Unmarshal(event.Data, &end))
@@ -140,6 +140,46 @@ func assertCancelledHoldEnds(t *testing.T, f RunFixture, r stateport.Run) {
 	}
 	if len(want) != 0 {
 		t.Fatal("missing cancellation events", want)
+	}
+}
+
+// A run that finishes takes a dispatched resume along. A hold whose resume was
+// refused, or never came, did not end here.
+func checkFinishEndsResumedHold(t *testing.T, f RunFixture) {
+	r := assistCycleRun(t, f)
+	for _, mode := range []string{"claimed", "refused", "uncertain", "resumed"} {
+		q := cycleIntent(r, "build", 1)
+		q.PodUID, q.NodeID, q.Argv, q.TimeoutS = mode, mode, nil, 0
+		q.Cycle.Operation = "claim"
+		r = writeCycle(t, f, "fixer", q)
+		if mode == "claimed" {
+			continue
+		}
+		q.Revision, q.Cycle.Operation = r.Revision, "resume"
+		r = writeCycle(t, f, "fixer", q)
+		switch mode {
+		case "refused":
+			q.Cycle.Operation, q.RefusalReason = "resume_refused", "hold pod changed"
+		case "uncertain":
+			q.Cycle.Operation, q.Cycle.Cause = "checkpoint", "dispatch_unknown"
+		default:
+			continue
+		}
+		q.Revision = r.Revision
+		r = writeCycle(t, f, "fixer", q)
+	}
+	mustRun(t, f.Port.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
+	page, err := f.Port.(interface {
+		Events(context.Context, stateport.EventFilter) (model.EventPage, error)
+	}).Events(t.Context(), stateport.EventFilter{RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Limit: 10, InitialHistory: true})
+	mustRun(t, err)
+	if len(page.Events) != 1 {
+		t.Fatal("a finished run needs one end, for its resumed hold", page.Events)
+	}
+	var end model.HoldEnd
+	mustRun(t, json.Unmarshal(page.Events[0].Data, &end))
+	if end.PodUID != "resumed" || end.Generation != 1 || end.Outcome != stepmodel.HoldResumed {
+		t.Fatal("wrong end at the run's finish", end)
 	}
 }
 

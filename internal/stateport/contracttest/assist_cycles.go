@@ -28,6 +28,7 @@ func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"pickup_closed_reserve": checkPickupClosedReservation,
 		"superseded_open_offer": checkSupersededOpenOffer,
 		"cancel_open_offers":    checkCancelOpenOffers,
+		"finish_resumed_hold":   checkFinishEndsResumedHold,
 		"native_offers":         checkNativeOffers,
 		"pickup_without_fix":    checkPickupWithoutFix,
 		"pickup_purge":          checkPickupPurge,

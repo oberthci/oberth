@@ -1,6 +1,7 @@
 package stateport
 
 import (
+	"cmp"
 	"encoding/json"
 	"time"
 
@@ -31,6 +32,14 @@ func HoldEnding(cycle string, receipt model.HoldEnd, releaseAcknowledged bool) s
 	}
 }
 
+// PendingResume names a hold between its resume and the result. Nothing ended yet.
+func PendingResume(c model.AssistCycle, dispatched bool) string {
+	if dispatched && c.Outcome == "open" {
+		return stepmodel.HoldResumed
+	}
+	return ""
+}
+
 // HoldEndMatches checks the native binding and the full held step identity.
 func HoldEndMatches(c model.AssistCycle, end model.HoldEnd, nativeUID string) bool {
 	return c.NativeUID == nativeUID && c.Step == end.Step && c.NodeID == end.NodeID && c.PodUID == end.PodUID && c.Generation == end.Generation
@@ -40,10 +49,16 @@ type holdEndReceipts struct {
 	nativeUID        string
 	ends             map[statsCycleKey]model.HoldEnd
 	acknowledgements map[statsCycleKey]bool
+	dispatches       map[statsCycleKey]resumeDispatch
+}
+
+type resumeDispatch struct {
+	id         int64
+	dispatched bool
 }
 
 func (f AssistStatsRun) holdEndReceipts() holdEndReceipts {
-	receipts := holdEndReceipts{nativeUID: f.Run.Origin.NativeUID(), ends: make(map[statsCycleKey]model.HoldEnd, len(f.HoldEnds)), acknowledgements: map[statsCycleKey]bool{}}
+	receipts := holdEndReceipts{nativeUID: f.Run.Origin.NativeUID(), ends: make(map[statsCycleKey]model.HoldEnd, len(f.HoldEnds)), acknowledgements: map[statsCycleKey]bool{}, dispatches: map[statsCycleKey]resumeDispatch{}}
 	for _, end := range f.HoldEnds {
 		if end.RunID == f.Run.ID {
 			receipts.ends[statsCycleKey{end.NodeID, end.PodUID, receipts.nativeUID, end.Generation}] = end
@@ -52,6 +67,10 @@ func (f AssistStatsRun) holdEndReceipts() holdEndReceipts {
 	for _, a := range f.Audits {
 		if a.Cycle != nil && a.RefusalReason == "" && a.Cycle.Operation == "abandon_ack" {
 			receipts.acknowledgements[a.key()] = true
+		}
+		// The audit query promises no order.
+		if dispatched, decides := a.resumeDispatch(); decides && a.ID >= receipts.dispatches[a.key()].id {
+			receipts.dispatches[a.key()] = resumeDispatch{id: a.ID, dispatched: dispatched}
 		}
 	}
 	return receipts
@@ -66,7 +85,21 @@ func (r holdEndReceipts) matchingEnd(c model.AssistCycle) model.HoldEnd {
 }
 
 func (r holdEndReceipts) outcome(c model.AssistCycle) string {
-	return HoldEnding(c.Outcome, r.matchingEnd(c), r.acknowledgements[statsKey(c)])
+	key := statsKey(c)
+	return cmp.Or(HoldEnding(c.Outcome, r.matchingEnd(c), r.acknowledgements[key]), PendingResume(c, r.dispatches[key].dispatched))
+}
+
+// counted is the statistics' outcome: a resumed hold stays resumed when its
+// rerun expired or was cancelled. A lost Pod keeps its cause.
+func (r holdEndReceipts) counted(c model.AssistCycle) string {
+	outcome := r.outcome(c)
+	switch outcome {
+	case stepmodel.HoldExpired, stepmodel.HoldCancelled:
+		if r.dispatches[statsKey(c)].dispatched {
+			return stepmodel.HoldResumed
+		}
+	}
+	return outcome
 }
 
 // MarshalHoldEnd keeps the newest refusal details that fit the event. The
@@ -91,6 +124,21 @@ func MarshalHoldEnd(end model.HoldEnd, record model.HoldRecord, people []model.H
 			end.Participants = end.Participants[:len(end.Participants)-1]
 		}
 	}
+}
+
+// RunHoldEnd ends a resumed hold together with its run, before a result came.
+// A cancellation ends any open hold. Otherwise only a dispatched resume did.
+func RunHoldEnd(r Run, end model.HoldEnd, record model.HoldRecord) (EventWrite, bool, error) {
+	cancelled := end.Outcome == "canceled"
+	end.Outcome = stepmodel.HoldResumed
+	if cancelled {
+		end.Outcome = stepmodel.HoldCancelled
+	}
+	if record.ResumedAt == nil || !cancelled && !record.Dispatched {
+		return EventWrite{}, false, nil
+	}
+	event, err := HoldEndEvent(r, end, record)
+	return event, err == nil, err
 }
 
 // HoldEndEvent journals an end whose time and participants the caller has set.

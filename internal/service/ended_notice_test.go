@@ -12,7 +12,7 @@ import (
 )
 
 func TestDirectEndedGenerationStaysAcknowledgedWithStaleNativeSnapshot(t *testing.T) {
-	for _, outcome := range []string{"released", "resumed", "expired"} {
+	for _, outcome := range []string{"released", "resumed, failed", "expired"} {
 		t.Run(outcome, func(t *testing.T) { synctest.Test(t, func(t *testing.T) { checkStaleEndedGeneration(t, outcome) }) })
 	}
 }
@@ -65,7 +65,7 @@ func receiveHoldActionEnd(t *testing.T, f *fixture, h model.LiveHold, outcome st
 }
 
 func TestTaskNeverOffersAnEndedGeneration(t *testing.T) {
-	for _, outcome := range []string{"released", "resumed", "expired"} {
+	for _, outcome := range []string{"released", "resumed, failed", "expired"} {
 		t.Run(outcome, func(t *testing.T) {
 			f, _, h := observationHoldFixture(t)
 			first := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1})

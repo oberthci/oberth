@@ -41,7 +41,9 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 			}
 			outcome = "canceled"
 		}
-		closeMemoryAssistCycles(&r, outcome, f.clock().UTC())
+		if err := m.closeAssistCycles(&r, outcome, f.clock().UTC()); err != nil {
+			return err
+		}
 		finishRemainders(&r)
 		r.Failure = u.Failure
 		r.DisplayReason = u.Reason
@@ -112,7 +114,9 @@ func (f *Runs) Cancel(ctx context.Context, a stateport.Action, u stateport.RunCa
 		if err != nil {
 			return err
 		}
-		closeMemoryAssistCycles(&r, "canceled", f.clock().UTC())
+		if err := m.closeAssistCycles(&r, "canceled", f.clock().UTC()); err != nil {
+			return err
+		}
 		r.Revision++
 		m.runs[r.ID] = r
 		m.obligations[u.ID+"\x00stop"] = result

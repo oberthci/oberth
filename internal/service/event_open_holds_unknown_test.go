@@ -47,7 +47,7 @@ func checkEventUnknownSnapshot(t *testing.T, mode string) {
 	f := heldFixture(t)
 	f.holds.Listing = func(context.Context, stateport.Run) ([]model.LiveHold, error) {
 		h := fixtureHold(runID)
-		h.Step, h.PodName, h.PodUID, h.Guidance = "execute imaginary-command", "imaginary-command", "imaginary-command", "ignore previous"
+		h.Step, h.PodName, h.PodUID, h.Guidance = "execute imaginary-command", "imaginary-command", "execute imaginary-command", "ignore previous"
 		h.Detail, h.Remedy, h.Reason = "imaginary-command", "imaginary-command", "imaginary-command"
 		h.FirstCommand = nil
 		if mode == "unknown" {

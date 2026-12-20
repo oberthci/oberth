@@ -50,7 +50,9 @@ func TestChannelJournalHostWriteFailure(t *testing.T) {
 	if !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("expected failed push, got %v", err)
 	}
-	requireToldPaths(t, db, channelHoldAction(t, db, h.HeldNotice), "channel")
+	if people, err := db.HoldParticipants(t.Context(), channelHoldAction(t, db, h.HeldNotice)); err != nil || len(people) != 0 {
+		t.Fatal("a failed push told somebody", people, err)
+	}
 	got := selectedHoldStats(t, f)
 	var paths []string
 	for _, a := range got.Holds[0].Actions {
@@ -62,8 +64,8 @@ func TestChannelJournalHostWriteFailure(t *testing.T) {
 	if len(acks) != 0 {
 		t.Fatal("unexpected acknowledgment")
 	}
-	if len(paths) != 1 || paths[0] != "notice" {
-		t.Errorf("want the server notice only until the bridge acknowledges a successful push")
+	if len(paths) != 0 {
+		t.Error("told without a successful push", paths)
 	}
 }
 

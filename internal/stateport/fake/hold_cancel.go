@@ -3,6 +3,7 @@ package fake
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -36,13 +37,32 @@ func (m *runMemory) cancelHoldOffers(ctx context.Context, a stateport.Action, r 
 		if err != nil {
 			return 0, err
 		}
-		if _, exists := m.dedupe[event.Dedupe]; !exists {
-			if err := m.appendEvents([]stateport.EventWrite{event}); err != nil {
-				return 0, err
-			}
+		if err := m.appendHoldEnd(event); err != nil {
+			return 0, err
 		}
 	}
 	return len(holds), nil
+}
+
+func (m *runMemory) appendHoldEnd(event stateport.EventWrite) error {
+	if _, exists := m.dedupe[event.Dedupe]; exists {
+		return nil
+	}
+	return m.appendEvents([]stateport.EventWrite{event})
+}
+
+// endRunHold mirrors the store: a run takes its resumed hold along with an end.
+func (m *runMemory) endRunHold(r stateport.Run, c model.AssistCycle, outcome string, at time.Time) error {
+	q := stateport.HoldAction{RunID: r.ID, Step: c.Step, NodeID: c.NodeID, PodUID: c.PodUID, Cycle: &stateport.AssistCycleChange{NativeUID: c.NativeUID, Generation: c.Generation}}
+	record, err := memoryHoldRecord(m.audits, q, false)
+	if err != nil {
+		return err
+	}
+	event, ended, err := stateport.RunHoldEnd(r, model.HoldEnd{Outcome: outcome, Participants: memoryHoldParticipants(m.audits, q), At: at}, record)
+	if err != nil || !ended {
+		return err
+	}
+	return m.appendHoldEnd(event)
 }
 
 func cancelOfferSnapshot(ctx context.Context, f stateport.AssistStatsRun) ([]stateport.HoldAudit, error) {

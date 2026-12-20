@@ -30,7 +30,7 @@ func TestCLIHoldPrintedPathWalk(t *testing.T) {
 		t.Fatal("expected the original check to fail for missing ready.txt", err)
 	}
 	helper.ExecFunc = walkSourceExec(helper, workspace)
-	prepareRepairLog(t, f)
+	h := prepareRepairLog(t, f)
 	receipt := strings.Join((app.PushResult{Outcomes: []app.Outcome{{RunID: f.status.run.ID, Ref: "refs/heads/topic", State: "started"}}}).Lines(), "\n")
 	t.Logf("push receipt:\n%s", receipt)
 	line := cliHoldNext(t, receipt, "run wait")
@@ -57,7 +57,7 @@ func TestCLIHoldPrintedPathWalk(t *testing.T) {
 	if helper.execs != 2 || helper.reruns != 1 || helper.Deletes != 0 {
 		t.Fatal("walk dispatched unexpected work", helper)
 	}
-	cliHoldAwaitVerdict(t, f, line)
+	cliHoldAwaitVerdict(t, f, h, line)
 }
 
 func prepareRepairLog(t *testing.T, f *productionChain) model.LiveHold {

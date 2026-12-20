@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -13,19 +14,18 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// Only the caller that was told of the resume goes without its end. Participants
-// merge a caller without a label into a labelled one, and keep refused attempts.
-func TestResumeEndReachesAllButItsCaller(t *testing.T) {
+// A resume ends nothing yet. Its result is news to everybody, also to the caller
+// that resumed, under any label.
+func TestResumeResultReachesEveryReader(t *testing.T) {
 	lane, other, plain := holdHelper("lane", "box"), holdHelper("other", "box"), holdHelper("", "box")
 	for _, tc := range []struct {
 		name   string
 		before func(*testing.T, *fixture, model.LiveHold)
 		caller apicontract.Caller
-		others []apicontract.Caller
 	}{
-		{"no label after a labelled claim", claimAs(lane), plain, []apicontract.Caller{lane}},
-		{"label after a claim without one", claimAs(plain), lane, []apicontract.Caller{plain, holdHelper("lane", "laptop")}},
-		{"both were refused before", refuseAs(lane, other), lane, []apicontract.Caller{other}},
+		{"no label after a labelled claim", claimAs(lane), plain},
+		{"label after a claim without one", claimAs(plain), lane},
+		{"both were refused before", refuseAs(lane, other), lane},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -36,14 +36,14 @@ func TestResumeEndReachesAllButItsCaller(t *testing.T) {
 				if err := resumeHoldAction(t.Context(), f, h, tc.caller); err != nil {
 					t.Fatal(err)
 				}
-				checkResumeEndReaders(t, f, tc.caller, tc.others)
+				checkResumeResultReaders(t, f, h, []apicontract.Caller{lane, other, plain, holdHelper("lane", "laptop")})
 			})
 		})
 	}
 }
 
 // The first caller's reply was lost. The second finds that rerun running.
-func TestResumeEndReachesCallerWithLostReply(t *testing.T) {
+func TestResumeResultReachesCallerWithLostReply(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f, _, h := observationHoldFixture(t)
 		first, second := holdHelper("lane", "box"), holdHelper("other", "box")
@@ -57,27 +57,43 @@ func TestResumeEndReachesCallerWithLostReply(t *testing.T) {
 		if err := callResume(t, f, h, second); err != nil {
 			t.Fatal(err)
 		}
-		checkResumeEndReaders(t, f, second, []apicontract.Caller{first})
+		checkResumeResultReaders(t, f, h, []apicontract.Caller{first, second})
 	})
 }
 
-func checkResumeEndReaders(t *testing.T, f *fixture, resumer apicontract.Caller, others []apicontract.Caller) {
+func checkResumeResultReaders(t *testing.T, f *fixture, h model.LiveHold, callers []apicontract.Caller) {
 	t.Helper()
-	f.holds.setLive(runID, nil)
 	q := apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1}
-	if out := readSiblingWait(t, f, resumer, q); !out.TimedOut || out.HasHoldNotice() {
-		t.Error("the resumer was told of its own resume", out)
-	}
-	if own := readSiblingTask(t, f, resumer, ""); own.Status != "working" {
-		t.Error("the resumer's Task ended on its own resume", own)
-	}
-	for _, c := range others {
-		requireOneHoldEnd(t, readSiblingWait(t, f, c, q), "resumed")
-		out := observationPayload[apicontract.WaitResult](t, readSiblingTask(t, f, c, ""))
-		requireOneHoldEnd(t, out, "resumed")
-		if out.HoldEnds[0].Answered != nil {
-			t.Error("the answer shows the journal's caller", out.HoldEnds[0].Answered)
+	f.holds.setLive(runID, nil)
+	for _, c := range callers {
+		if out := readSiblingWait(t, f, c, q); !out.TimedOut || out.HasHoldNotice() {
+			t.Error("a resume without a result was news", c.Agent, out)
 		}
+		if own := readSiblingTask(t, f, c, ""); own.Status != "working" {
+			t.Error("a resume without a result ended a Task", c.Agent, own)
+		}
+	}
+	observeResult(t, f, h, "passed")
+	for _, c := range callers {
+		requireOneHoldEnd(t, readSiblingWait(t, f, c, q), "resumed, passed")
+		requireOneHoldEnd(t, observationPayload[apicontract.WaitResult](t, readSiblingTask(t, f, c, "")), "resumed, passed")
+	}
+}
+
+// observeResult reports the helper's saved receipt for the hold's open cycle.
+func observeResult(t *testing.T, f *fixture, h model.LiveHold, outcome string) {
+	t.Helper()
+	cycle, err := f.c.HoldStore.OpenAssistCycle(t.Context(), h.RunID, h.NodeID)
+	if err != nil || cycle.Sequence == 0 {
+		t.Fatal("no open cycle", cycle, err)
+	}
+	receipt := model.HoldResult{Generation: h.Generation, OperationID: fmt.Sprintf("cycle-%d", cycle.Sequence), Outcome: outcome}
+	if outcome == "failed" {
+		receipt.ExitCode = 7
+	}
+	h.State, h.Actionable, h.Results = outcome, false, append(h.Results, receipt)
+	if err := f.s.ObserveHold(t.Context(), h); err != nil {
+		t.Fatal(err)
 	}
 }
 

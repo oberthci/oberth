@@ -175,7 +175,12 @@ func (s *Service) stepCycleEnding(ctx context.Context, r stateport.Run, c model.
 			return "", receipt, err
 		}
 	}
-	return stateport.HoldEnding(c.Outcome, receipt, release == "released"), receipt, nil
+	end := stateport.HoldEnding(c.Outcome, receipt, release == "released")
+	if end == "" && c.Outcome == "open" {
+		record, err := s.c.HoldStore.HoldRecord(ctx, holdCycleIntent(r, model.LiveHold{HeldNotice: cycleNotice(r, c)}, ""))
+		return stateport.PendingResume(c, record.Dispatched), receipt, err
+	}
+	return end, receipt, nil
 }
 
 func cycleNotice(r stateport.Run, c model.AssistCycle) model.HeldNotice {
@@ -232,7 +237,7 @@ func (s *Service) resolveCycleEnding(ctx context.Context, r stateport.Run, c mod
 }
 
 func applyCycleEnding(c model.AssistCycle, record model.HoldRecord, receipt model.HoldEnd) model.AssistCycle {
-	end := stateport.HoldEnding(c.Outcome, receipt, record.ReleaseAcknowledged)
+	end := cmp.Or(stateport.HoldEnding(c.Outcome, receipt, record.ReleaseAcknowledged), stateport.PendingResume(c, record.Dispatched))
 	receiptOutcome := stateport.HoldReceiptOutcome(receipt)
 	switch {
 	case end == string(stepmodel.StepFailed):

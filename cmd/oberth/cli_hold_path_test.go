@@ -190,10 +190,10 @@ func TestCLIHoldResumeNextWaitIgnoresEndedHold(t *testing.T) {
 	if helper.reruns != 1 {
 		t.Fatal("resume was not dispatched", helper.reruns)
 	}
-	cliHoldAwaitVerdict(t, f, line)
+	cliHoldAwaitVerdict(t, f, h, line)
 }
 
-func cliHoldAwaitVerdict(t *testing.T, f *productionChain, line string) {
+func cliHoldAwaitVerdict(t *testing.T, f *productionChain, h model.LiveHold, line string) {
 	t.Helper()
 	b := f.status.svc.Bindings()
 	original := b.RunWait.Handler
@@ -204,6 +204,9 @@ func cliHoldAwaitVerdict(t *testing.T, f *productionChain, line string) {
 			return nil, fmt.Errorf("wait repeated after verdict")
 		}
 		// Native completion can arrive before the printed wait is followed.
+		if err := reportNativeHoldPass(ctx, f.status, h); err != nil {
+			return nil, err
+		}
 		if err := cliHoldFinish(ctx, f); err != nil {
 			return nil, err
 		}
@@ -217,7 +220,7 @@ func cliHoldAwaitVerdict(t *testing.T, f *productionChain, line string) {
 		t.Fatal(line)
 	}
 	code := app.run(t.Context(), words[1:])
-	if code != 0 || calls != 1 || !strings.Contains(finished.String(), "passed") || strings.Contains(finished.String(), "Hold ended") {
+	if code != 0 || calls != 1 || !strings.Contains(finished.String(), "resumed, passed") || strings.Contains(finished.String(), "Next hold:") {
 		t.Fatal(code, calls, finished.String(), diag.String())
 	}
 	t.Logf("$ %s\n%s", line, finished.String())

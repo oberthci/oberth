@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // acceptChannel runs on the stdio reader, so repeated initialization cannot
@@ -125,7 +127,7 @@ func (b *bridge) pushEvents(page apicontract.EventResult) error {
 
 func (b *bridge) pushChannelFact(e model.AgentEvent, journal bool) error {
 	fact := channelFact(e)
-	if fact.Content == "" {
+	if fact.Content == "" || journal && e.Kind == "run.held" && fact.Meta["reason"] == model.HoldResumeRecordedReason {
 		return nil
 	}
 	next := b.channelDisk.cursor
@@ -155,6 +157,17 @@ type channelNotice struct {
 	Meta    map[string]string `json:"meta"`
 }
 
+// channelHold is the data of a held event or of its end.
+type channelHold struct {
+	model.HeldNotice
+	AvailabilityUnknown bool   `json:"availability_unknown"`
+	Result              string `json:"result"`
+	HeldAgain           bool   `json:"held_again"`
+}
+
+// failedAgain: the helper counts a new generation only after a resumed command failed.
+func (h channelHold) failedAgain() bool { return !h.AvailabilityUnknown && h.Generation > 1 }
+
 func channelFact(e model.AgentEvent) channelNotice {
 	content := channelContent(e)
 	if content == "" {
@@ -165,46 +178,85 @@ func channelFact(e model.AgentEvent) channelNotice {
 	if !channelID(e.RunID) {
 		meta["run"] = ""
 	}
-	command, id := "run_get", e.RunID
-	var data struct {
-		model.HeldNotice
-		AvailabilityUnknown bool   `json:"availability_unknown"`
-		Result              string `json:"result"`
-	}
+	command, arguments := "run_get", map[string]any{"id": e.RunID}
+	var data channelHold
 	_ = json.Unmarshal(e.Data, &data)
 	switch e.Kind {
-	case "run.held", "run.hold_ended":
-		meta["step"] = admissioncontract.StepIdentifier(data.Step)
-	}
-	switch e.Kind {
 	case "run.held":
-		command = "run_hold_list"
-		if !data.HoldDeadline.IsZero() {
-			meta["hold_deadline"] = data.HoldDeadline.UTC().Format(time.RFC3339)
+		channelHoldMeta(meta, data)
+		command = channelHeldMeta(meta, data)
+		if command == "run_hold_claim" {
+			arguments["step"], arguments["hold_generation"] = meta["step"], data.Generation
 		}
-		if !data.OpenBy.IsZero() {
-			meta["open_by"] = data.OpenBy.UTC().Format(time.RFC3339)
-		}
-		if data.Blocked() {
-			meta["actionable"] = "false"
-			if reason := data.FixedBlockReason(); reason != "" {
-				meta["reason"] = reason
-			}
-		}
-		if data.AvailabilityUnknown {
-			command = "run_get"
-			meta["availability_unknown"], meta["actionable"] = "true", "false"
+	case "run.hold_ended":
+		channelHoldMeta(meta, data)
+		if stepmodel.HoldLossReason(data.Reason) {
+			meta["reason"] = data.Reason
 		}
 	case "promotion.finished":
-		command, id = "promote_status", e.PromotionID
+		command, arguments["id"] = "promote_status", e.PromotionID
 	}
-	switch data.Result {
-	case "passed", "failed", "cancelled", "interrupted":
-		meta["result"] = data.Result
+	if result := channelResult(e.Kind, data); result != "" {
+		meta["result"] = result
 	}
-	arguments, _ := json.Marshal(map[string]string{"id": id})
-	meta["next_command"] = command + " " + string(arguments)
+	call, _ := json.Marshal(arguments)
+	meta["next_command"] = command + " " + string(call)
 	return channelNotice{Content: content, Meta: meta}
+}
+
+func channelHoldMeta(meta map[string]string, h channelHold) {
+	meta["step"] = admissioncontract.StepIdentifier(h.Step)
+	if h.Generation < 1 {
+		return
+	}
+	meta["hold_generation"] = strconv.FormatInt(h.Generation, 10)
+	if channelID(h.PodUID) {
+		meta["pod_uid"] = h.PodUID
+	}
+}
+
+// channelHeldMeta returns the next call: a claim when the notice holds all it needs.
+func channelHeldMeta(meta map[string]string, h channelHold) string {
+	if !h.HoldDeadline.IsZero() {
+		meta["hold_deadline"] = h.HoldDeadline.UTC().Format(time.RFC3339)
+	}
+	if !h.OpenBy.IsZero() {
+		meta["open_by"] = h.OpenBy.UTC().Format(time.RFC3339)
+	}
+	if h.Blocked() {
+		meta["actionable"] = "false"
+		if reason := h.FixedBlockReason(); reason != "" {
+			meta["reason"] = reason
+		}
+	}
+	if h.AvailabilityUnknown {
+		meta["availability_unknown"], meta["actionable"] = "true", "false"
+		return "run_get"
+	}
+	if h.Actionable && h.Generation > 0 && meta["step"] != "" {
+		return "run_hold_claim"
+	}
+	return "run_hold_list"
+}
+
+// channelResult passes only the words that its kind of event can carry.
+func channelResult(kind string, h channelHold) string {
+	switch kind {
+	case "run.held":
+		if h.failedAgain() {
+			return stepmodel.HoldResumedFailed
+		}
+	case "run.hold_ended":
+		if h.Result == string(stepmodel.StepFailed) || h.Result != "" && stepmodel.HoldEndOutcome(h.Result) == h.Result {
+			return h.Result
+		}
+	default:
+		switch h.Result {
+		case "passed", "failed", "cancelled", "interrupted":
+			return h.Result
+		}
+	}
+	return ""
 }
 
 // Only fixed words, numbers, RFC 3339 times and bounded identifier characters
@@ -220,7 +272,7 @@ func channelContent(e model.AgentEvent) string {
 	case "run.held":
 		return channelHeldContent(e)
 	case "run.hold_ended":
-		text, id = "Run %s hold ended", e.RunID
+		return channelHoldEndContent(e)
 	case "run.finished":
 		text, id = "Run %s finished", e.RunID
 	case "promotion.finished":
@@ -254,10 +306,43 @@ func channelHeldContent(e model.AgentEvent) string {
 	if !channelID(e.RunID) {
 		return ""
 	}
-	var h model.LiveHold
+	var h channelHold
 	_ = json.Unmarshal(e.Data, &h)
-	if h.AvailabilityUnknown {
+	switch step := channelHeldStep(e.RunID, h); {
+	case h.AvailabilityUnknown:
 		return "hold state unknown; read run state"
+	case h.failedAgain():
+		return fmt.Sprintf("%s failed after the resume and is held again; event %d", step, e.ID)
+	default:
+		return fmt.Sprintf("Run %s held; event %d", e.RunID, e.ID)
 	}
-	return fmt.Sprintf("Run %s held; event %d", e.RunID, e.ID)
+}
+
+func channelHeldStep(run string, h channelHold) string {
+	return "Run " + run + " step " + cmp.Or(admissioncontract.StepIdentifier(h.Step), "unknown")
+}
+
+// channelHoldEndContent is empty for a step held again: the notice of its next
+// generation says both, and one notice wakes the agent once.
+func channelHoldEndContent(e model.AgentEvent) string {
+	var h channelHold
+	_ = json.Unmarshal(e.Data, &h)
+	if !channelID(e.RunID) || h.HeldAgain {
+		return ""
+	}
+	text := "hold ended"
+	switch result := channelResult(e.Kind, h); result {
+	case stepmodel.HoldResumedPassed:
+		text = "passed after the resume"
+	case stepmodel.HoldResumedFailed:
+		text = "failed after the resume"
+	case stepmodel.HoldResumed:
+		text = "resumed, result unknown"
+	case string(stepmodel.StepFailed):
+		text = "hold lost"
+	case "":
+	default:
+		text = "hold " + result
+	}
+	return fmt.Sprintf("%s %s; event %d", channelHeldStep(e.RunID, h), text, e.ID)
 }

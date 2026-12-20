@@ -184,7 +184,7 @@ func (s *Store) saveVerdict(ctx context.Context, tx *sql.Tx, r *stateport.Run, u
 			if _, err := s.cancelRunHolds(ctx, tx, holdCancellation{run: *r, actor: "native"}); err != nil {
 				return err
 			}
-		} else if err := s.closeRunAssistCycles(ctx, tx, r.ID, "unknown"); err != nil {
+		} else if err := s.closeRunAssistCycles(ctx, tx, *r, "unknown"); err != nil {
 			return err
 		}
 	}

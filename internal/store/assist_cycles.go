@@ -214,7 +214,10 @@ func (s *Store) closeAssistCycles(ctx context.Context, tx *sql.Tx, w cycleWrite)
 	return databaseError(err)
 }
 
-func (s *Store) closeRunAssistCycles(ctx context.Context, tx *sql.Tx, run, outcome string) error {
-	_, err := tx.ExecContext(ctx, `UPDATE assist_cycles SET outcome=?,cause='',exit_code=NULL,finished_at=? WHERE run_id=? AND outcome='open'`, outcome, s.options.Clock().UTC().Format(timestampFormat), run)
+func (s *Store) closeRunAssistCycles(ctx context.Context, tx *sql.Tx, r stateport.Run, outcome string) error {
+	if err := s.endRunHolds(ctx, tx, r, outcome); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE assist_cycles SET outcome=?,cause='',exit_code=NULL,finished_at=? WHERE run_id=? AND outcome='open'`, outcome, s.options.Clock().UTC().Format(timestampFormat), r.ID)
 	return databaseError(err)
 }
