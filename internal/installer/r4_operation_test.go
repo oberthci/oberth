@@ -22,7 +22,7 @@ func maintenanceDeletionCase(t *testing.T) {
 	t.Helper()
 	f, m := maintenanceFixture(t)
 	f.release = loadFixture(t, releaseFor(t, "v0.30.24", 1))
-	store, kc := delta2Native(t, f, false, false)
+	store, kc := delta2Memory(t, f, false, false)
 	next := loadFixture(t, releaseFor(t, "v0.30.25", 1))
 	plan, err := m.PlanUpgrade(t.Context(), next, f.choices, installer.UpgradeOptions{})
 	if err != nil {

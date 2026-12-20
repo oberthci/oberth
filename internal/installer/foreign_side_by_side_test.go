@@ -111,7 +111,7 @@ func TestForeignHistoryRestoresAppliedEndpointAnswers(t *testing.T) {
 			f.release = loadFixture(t, releaseFixture(t))
 			f.choices = installer.Choices{Context: "test", URL: "https://ci.oberth.example:41443", SSHPort: 41022, PipelineNamespace: "custom-jobs", HTTPSNodePort: 31443, SSHNodePort: 31022}
 			apply(t, f, prepare(t, f))
-			store, kc := delta2Native(t, f, false, false)
+			store, kc := delta2Memory(t, f, false, false)
 			allowForeignDeletion(kc)
 			appendForeignRevisions(t, store)
 			changeRevision(t, store, 3, func(record *release.Release) { record.Info.Status = status })

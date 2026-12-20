@@ -11,6 +11,7 @@ import (
 	"helm.sh/helm/v3/pkg/chartutil"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -36,12 +37,29 @@ func setInstalledMetadata(t *testing.T, f fixture, kind string, schema int) {
 	}
 }
 
+//nolint:gochecknoglobals // Only detached copies of versioned local releases leave the cache.
+var localVersions = struct {
+	sync.Mutex
+	releases map[releaseKey]installer.Release
+}{releases: make(map[releaseKey]installer.Release)}
+
 func localVersion(t *testing.T, version string, schema int) installer.Release {
 	t.Helper()
-	ch, err := loader.Load(fixtureChartPath(t))
-	if err != nil {
-		t.Fatal(err)
+	localVersions.Lock()
+	defer localVersions.Unlock()
+	key := releaseKey{version: version, schema: schema}
+	release, ok := localVersions.releases[key]
+	if !ok {
+		release = buildLocalVersion(t, version, schema)
+		localVersions.releases[key] = release
 	}
+	return installer.CopyReleaseForTest(t, release)
+}
+
+func buildLocalVersion(t *testing.T, version string, schema int) installer.Release {
+	t.Helper()
+	fixtureChartPath(t)
+	ch := installer.ReleaseChartForTest(installerChartFixture.release)
 	files := make([]*loader.BufferedFile, 0, len(ch.Raw))
 	for _, file := range ch.Raw {
 		body := bytes.Clone(file.Data)
@@ -53,7 +71,7 @@ func localVersion(t *testing.T, version string, schema int) installer.Release {
 		}
 		files = append(files, &loader.BufferedFile{Name: file.Name, Data: body})
 	}
-	ch, err = loader.LoadFiles(files)
+	ch, err := loader.LoadFiles(files)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +201,7 @@ func TestLocalChartRequiresKnownMatchingProvenance(t *testing.T) {
 			t.Parallel()
 			f := setup(t)
 			apply(t, f, prepare(t, f))
-			store, _ := delta2Native(t, f, false, false)
+			store, _ := delta2Memory(t, f, false, false)
 			last, err := store.Last("oberth")
 			if err != nil {
 				t.Fatal(err)
