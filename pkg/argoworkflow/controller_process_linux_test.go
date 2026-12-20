@@ -94,9 +94,11 @@ func pinControllerProcesses(t *testing.T, pids []int) []unix.PollFd {
 
 func controllerProcessesExited(t *testing.T, pending []unix.PollFd) {
 	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
 	for len(pending) > 0 {
-		wait := time.Until(deadline)
+		wait := time.Until(deadline) //nolint:forbidigo // Native pidfd waits use the real test deadline.
 		if wait <= 0 {
 			t.Fatal("command deadline left a running descendant")
 		}
