@@ -13,13 +13,7 @@ func (w *IssueWorkspace) PageMilestones(f IssueFilter) {
 		slices.SortFunc(w.Milestones, func(a, b MilestoneProgress) int { return cmp.Compare(b.ID, a.ID) })
 		return
 	}
-	query := strings.ToLower(f.MilestoneQuery)
-	rows := slices.DeleteFunc(w.Milestones, func(m MilestoneProgress) bool {
-		if f.MilestoneState != "" && string(m.State) != f.MilestoneState {
-			return true
-		}
-		return !strings.Contains(strings.ToLower(m.Title), query) && !strings.Contains(strings.ToLower(m.ShortTitle), query)
-	})
+	rows := slices.DeleteFunc(w.Milestones, func(m MilestoneProgress) bool { return !f.MatchesMilestone(m) })
 	rows = orderMilestones(rows)
 	w.Total = len(rows)
 	start, end := milestoneBounds(rows, f)
@@ -33,6 +27,15 @@ func (w *IssueWorkspace) PageMilestones(f IssueFilter) {
 			w.Before = w.Milestones[len(w.Milestones)-1].ID
 		}
 	}
+}
+
+// MatchesMilestone applies the panel's own state and text selectors.
+func (f IssueFilter) MatchesMilestone(m MilestoneProgress) bool {
+	if f.MilestoneState != "" && string(m.State) != f.MilestoneState {
+		return false
+	}
+	query := strings.ToLower(f.MilestoneQuery)
+	return strings.Contains(strings.ToLower(m.Title), query) || strings.Contains(strings.ToLower(m.ShortTitle), query)
 }
 
 func orderMilestones(rows []MilestoneProgress) []MilestoneProgress {

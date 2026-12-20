@@ -5,6 +5,12 @@ const issueBadges = {
 };
 const issueStateBadge = view => Object.hasOwn(issueBadges, view) ? issueBadges[view] : ["muted", view];
 const priorityNames = ["high", "medium", "low"];
+const defaultIssuePriorities = view => ["open", "idle"].includes(view) ? priorityNames.slice(0, 2) : priorityNames;
+function issuePriorities(query) {
+ if (!query.fields.has("pri")) return defaultIssuePriorities(query.view);
+ const values = query.values("pri").flatMap(value => value.split(","));
+ return priorityNames.filter(name => values.includes(name));
+}
 function priorityMark(priority, decorative = false) {
  if (!priorityNames.includes(priority)) return h("span", {class: "pri"});
  return h("span", {class: "pri", role: decorative ? null : "img", "aria-hidden": decorative ? "true" : null,
@@ -18,9 +24,19 @@ function issueListCell(issue, state) {
    (issue.milestones || []).map(id => h("span", {class: "chip ms" + (state.query.values("milestone").includes(String(id)) ? " on" : ""), title: names.has(String(id)) ? "Milestone: " + names.get(String(id)) : null}, "#" + id)),
    (issue.labels || []).map(label => h("span", {class: "chip", title: label}, label))));
 }
-function issueListAgent(issue) {
- const {agent, host} = issue;
- return agent ? h("span", {class: "ell sec", title: agent + (host ? "@" + host : "")}, agent, host && h("span", {class: "muted"}, "@" + host)) : h("span", {class: "muted"}, "—");
+const issueAgentLabel = ({agent, host}) => agent + (host ? "@" + host : "");
+function issueListAgent(issue, last = false) {
+ const {agent, host} = issue, bookings = last ? [] : issue.agents?.rows || [];
+ if (!bookings.length) return agent ? h("span", {class: "ell sec", title: issueAgentLabel(issue)}, agent, host && h("span", {class: "muted"}, "@" + host)) : h("span", {class: "muted"}, "—");
+ const names = bookings.map(issueAgentLabel);
+ // Claims from older clients can have a holder without a booking.
+ if (issue.lock && agent) {
+  const primary = bookings.findIndex(row => row.agent === agent && (!row.host || !host || row.host === host));
+  if (primary < 0) names.unshift(issueAgentLabel(issue));
+  else if (primary > 0) names.unshift(names.splice(primary, 1)[0]);
+ }
+ return h("span", {class: "issue-agents sec", title: names.join(", ")},
+  h("span", {class: "ell"}, names[0]), names.length > 1 ? h("span", {}, " +" + (names.length - 1)) : null);
 }
 function leaseCell(issue) {
  const end = Date.parse(issue.lease_expires_at), length = issue.lease_seconds * 1000;
@@ -42,7 +58,7 @@ function issueColumns(state) {
   ["Issue", "minmax(0,1fr)", issue => issueListCell(issue, state)],
   ["Repo", "var(--issue-repo-width)", issueRepoCell]
  ];
- const agent = [view === "idle" ? "Last agent" : "Agent", "190px", issueListAgent];
+ const agent = [view === "idle" ? "Last agent" : "Agent", "190px", issue => issueListAgent(issue, view === "idle")];
  const updated = [view === "closed" ? "Closed" : "Updated", "76px", issue => time(view === "closed" ? issue.closed_at : issue.updated_at, {class: "sec num", "data-compact": "true"}), "r"];
  if (view === "in-progress") return [...columns, agent, ["Lease", "150px", leaseCell, "r"], updated];
  if (view === "idle") return [...columns, agent,
@@ -71,6 +87,6 @@ function milestoneRail(state, filter, turn) {
  entries.push(railButton(state, "milestone", "none", "none", "Issues without a milestone", filter,
   h("span", {class: "ell muted no-milestone"}, "No milestone"), h("span"), h("span"), facetCount(page.unassigned_count)));
  return [sectionHeading("Milestones", {open: "open", "in-progress": "in prog."}[state.query.view] || state.query.view), ...entries,
-  h("div", {class: "foot"}, h("span", {}, "Click to filter · again to clear"), h("a", {class: "acc milestone-archive", href: listURL("issues", changeQualifier(state.raw, "milestones", archived ? [] : ["closed"]).trim()), "data-key": "archive"}, archived ? "Active" : "Archived")),
+  h("div", {class: "foot"}, h("span", {}, page.milestones_omitted == null ? "" : countText(page.milestones_omitted, "milestone") + " left out"), h("a", {class: "acc milestone-archive", href: listURL("issues", changeQualifier(state.raw, "milestones", archived ? [] : ["closed"]).trim()), "data-key": "archive"}, archived ? "Active" : "Archived")),
   scope.next_after || scope.next_before ? listPager(scope, milestones.length, turn, "Milestone pages", "milestone_") : null];
 }

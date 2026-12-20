@@ -71,9 +71,11 @@ export function designWebData() {
  const issues = Array.from({length:206}, (_, i) => ({
   id:601-i, title:i === 0 ? '<b>Invoice & routing</b>' : 'Invoice routing '+i, short_title:i === 0 ? '<b>Invoice & routing</b>' : '',
   body:i === 0 ? 'body keyword' : 'visible example', priority:i >= 60 && i < 66 ? 'low' : 'medium',
-  labels:['ready & safe'], view:i === 0 ? 'in-progress' : i<=156 ? 'idle' : 'todo', repo:'origin/team/api', milestones:[28],
+  labels:['ready & safe'], view:i === 0 || i === 60 ? 'in-progress' : i<=156 ? 'idle' : 'todo', repo:'origin/team/api', milestones:[8 + i % 21],
   updated_at:at, ...(i===0?{...worker,lease_expires_at:'2026-11-16T21:40:00Z',lease_seconds:7080}:i<=156?{...worker,worked_seconds:1260,idle_since:at}:{})
  }));
+ Object.assign(issues[60], {lock:{agent:'builder'}, agents:{rows:[{agent:'builder',host:'worker'},{agent:'reviewer-one'},{agent:'reviewer-two'}]}});
+ issues[1].milestones.push(29);
  issues[1].idle_since = new Date(time - 40 * 60_000).toISOString();
  issues[2].idle_since = new Date(time - 12 * 60_000).toISOString();
  issues[2].updated_at = new Date(time - 25 * 60_000).toISOString();
@@ -338,6 +340,17 @@ export async function designWeb(client) {
   await expect('document.querySelector(".issues-table .foot > span").textContent','Sorted by priority, then most recently left');
   await expect('document.querySelector(".issues-table a.row").dataset.key','599');
   await action('document.querySelector(".tab").click()');
+  await action('document.querySelector(".tab:nth-child(2)").click()');
+  await expect('document.querySelector(".tab[aria-current=page]").textContent','In progress2');
+  await expect('document.querySelector(".combo b").textContent','Any');
+  await expect('new URL(location.href).searchParams.get("q").trim()','is:in-progress');
+  await expect('document.querySelector(".issue-agents").textContent','builder@worker +2');
+  await expect('document.querySelector(".issue-agents").title','builder@worker, reviewer-one, reviewer-two');
+  await client.loaded('/issues?q=is:in-progress','.issue-agents');
+  await expect('document.querySelector(".tab[aria-current=page]").textContent','In progress2');
+  await action('document.querySelector(".tab").click()');
+  await expect('new URL(location.href).searchParams.get("q").trim()','is:open pri:high,medium');
+  await expect('document.querySelector(".combo b").textContent','High, Medium');
   await read('document.querySelector(".combo").click(); document.querySelector("#priority-options input:last-of-type").focus()');
   await read('scrollTo(0,340)');
   const menu = await read('({y:scrollY,key:document.activeElement.getAttribute("aria-label")})');
@@ -367,7 +380,10 @@ export async function designWeb(client) {
   await expect('designReads.some(([kind,args])=>kind==="issues" && args.some(([key,value])=>key==="milestone_state"&&value==="closed"))',true);
   await expect('designReads.some(([kind,args])=>kind==="issues" && args.some(([key,value])=>key==="priority" && value==="none"))',true);
   await expect('document.querySelectorAll(".issues-table a.row").length',0);
-  await expect('document.querySelector(".issues-rail .msr").textContent.includes("Milestone 23")',true);
+  await expect(`document.querySelector('.issues-rail [data-key="29"]')`,null);
+  await expect('document.querySelector(".issues-rail .foot > span").textContent','1 milestone left out');
+  await client.loaded('/issues?q=is:open+milestones:closed','.issues-rail [data-key="29"]');
+  await expect(`document.querySelector('.issues-rail [data-key="29"] .num:last-child').textContent`,'1');
   await read('sessionStorage.setItem("design.refuse","1")');
   await client.loaded('/issues','.list-feedback p');
   await deadline('both first reads were refused', () => read(`new Promise(resolve=>{

@@ -34,16 +34,16 @@ async function readWorkspaceIssue(id, signal) { return workspaceIssue(await get(
 
 async function readIssuesList(query, cursor, upstreams, signal, catalog) {
  const values = query.values;
- const priorities = priorityNames.filter(name => values("pri").flatMap(value => value.split(",")).includes(name));
+ const priorities = issuePriorities(query);
  const named = values("milestone"), milestones = named.flatMap(value => value === "none" ? [0] : /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? [value] : []);
  const repo = values("repo").at(-1);
  const fields = {
   upstreams, view: query.view, limit: 50, before: cursor.before, after: cursor.after,
-  priority: query.fields.has("pri") ? priorities.join(",") || "none" : null,
+  priority: priorities.length < priorityNames.length || query.fields.has("pri") ? priorities.join(",") || "none" : null,
   label: values("label"), agent: values("agent").at(-1), repo,
   milestones: milestones.length === 1 && milestones[0] === 0 ? [] : milestones,
   unassigned: milestones.length === 1 && milestones[0] === 0 || null,
-  query: query.text.join(" ") || null, workspace: true, milestone_limit: 20,
+  query: query.text.join(" ") || null, workspace: true, matching_milestones: true, milestone_limit: 20,
   milestone_state: values("milestones").includes("closed") ? "closed" : "open",
   milestone_before: cursor.milestone_before, milestone_after: cursor.milestone_after
  };

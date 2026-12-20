@@ -214,6 +214,7 @@ type IssuePage struct {
 	Milestones          *[]IssueMilestoneRow   `json:"milestones,omitempty"`
 	MilestonesOffset    *int                   `json:"milestones_offset,omitempty"`
 	MilestonesTotal     *int                   `json:"milestones_total,omitempty"`
+	MilestonesOmitted   *int                   `json:"milestones_omitted,omitempty"`
 	MilestoneNextBefore int64                  `json:"milestone_next_before,omitempty"`
 	MilestoneNextAfter  int64                  `json:"milestone_next_after,omitempty"`
 	UnassignedCount     *int                   `json:"unassigned_count,omitempty"`

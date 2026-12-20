@@ -69,7 +69,7 @@ function listScreen(view, kind) {
  const tabs = h("div", {class: "tabs", role: "navigation", "aria-label": spec.label.replace("Filter ", "") + " status"});
  const tabsByView = new Map(spec.views.map(([name, label, description, tone]) => {
   const counter = h("span", {class: "cnt"});
-  const tab = h("button", {class: "tab", type: "button", title: description, onclick: () => filter("is", [name])}, label, counter);
+  const tab = h("button", {class: "tab", type: "button", title: description, onclick: () => setQuery(changeListView(kind, input.value, name))}, label, counter);
   tabs.append(tab);
   return [name, {tab, counter, tone}];
  }));
@@ -245,13 +245,13 @@ function priorityBox(filter, signal) {
  const selectors = priorityNames.map(name => {
   const input = h("input", {type: "checkbox", "aria-label": capitalize(name) + " priority", onchange: () => {
    const next = priorityNames.filter(priority => priority === name ? input.checked : selected.includes(priority));
-   filter("pri", next.length === 3 ? [] : [next.join(",") || "none"]);
+   filter("pri", [next.join(",") || "none"]);
   }});
   const count = h("span", {class: "muted num"});
   options.append(h("label", {class: "opt popt"}, input, priorityMark(name, true), h("span", {}, capitalize(name)), count));
   return {name, input, count};
  });
- options.append(h("p", {class: "pophint"}, "Low is off by default. Counts follow the other filters."));
+ options.append(h("p", {class: "pophint"}, "Low is off by default in Open and Idle. Counts follow the other filters."));
  function close(focus = false) {
   if (options.hidden) return false;
   options.hidden = true;
@@ -270,7 +270,7 @@ function priorityBox(filter, signal) {
  window.addEventListener("scroll", () => { if (!options.hidden) placePopover(options, trigger, true); }, {signal});
  node.addEventListener("focusout", event => { if (!node.contains(event.relatedTarget)) close(); });
  return {node, close, paint(query, counts) {
-  selected = query.fields.has("pri") ? priorityNames.filter(name => query.values("pri").flatMap(value => value.split(",")).includes(name)) : priorityNames;
+  selected = issuePriorities(query);
   summary.textContent = selected.length === 3 ? "Any" : selected.map(capitalize).join(", ") || "None";
   hidden.textContent = !["backlog", "closed"].includes(query.view) && !selected.includes("low") && counts?.low ? "· " + fmt(counts.low) + " low hidden" : "";
   hidden.hidden = !hidden.textContent;

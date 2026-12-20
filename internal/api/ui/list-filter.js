@@ -63,7 +63,16 @@ function changeQualifier(query, key, values, append = false) {
 function addressQuery(kind, url = new URL(location.href)) { return url.searchParams.get("q") ?? listQueries[kind].start + " "; }
 function resetQuery(kind, query) {
  const parsed = readListQuery(kind, query);
- return changeQualifier(listQueries[kind].start, "is", [parsed.view]);
+ return changeListView(kind, listQueries[kind].start, parsed.view);
+}
+function changeListView(kind, raw, view) {
+ const next = changeQualifier(raw, "is", [view]);
+ if (kind !== "issues") return next;
+ const current = readListQuery(kind, raw);
+ const priorities = issuePriorities(current), defaults = defaultIssuePriorities(current.view);
+ if (current.fields.has("pri") && (defaults.length === priorityNames.length || priorities.join(",") !== defaults.join(","))) return next;
+ const selection = defaultIssuePriorities(view);
+ return changeQualifier(next, "pri", selection.length === priorityNames.length ? [] : [selection.join(",")]);
 }
 function listURL(kind, ...tokens) {
  return "/" + kind + (tokens.length ? "?" + new URLSearchParams({q: tokens.join(" ")}) : "");

@@ -54,6 +54,18 @@ test('controls edit one qualifier and keep unrelated query text', () => {
  assert.equal(parsed('runs',branch.searchParams.get('q')).values('branch')[0],'refs/tags/Spring 1');
 });
 
+test('default priorities follow each issue tab and a copied query preserves explicit filters', async () => {
+ const requests = [];
+ box.get = async path => { requests.push(params(path)); return {issues:[]}; };
+ const read = raw => box.readIssuesList(parsed('issues',raw),{},null,new AbortController().signal,async()=>[]);
+ const progress = box.changeListView('issues','is:open pri:high,medium label:ready','in-progress');
+ assert.equal(progress.trim(),'is:in-progress label:ready');
+ for (const raw of [progress,'is:idle','is:open','is:in-progress pri:low']) await read(raw);
+ assert.deepEqual(requests.map(request=>request.get('priority')),[null,'high,medium','high,medium','low']);
+ assert.equal(box.changeListView('issues','is:in-progress pri:low','open').trim(),'is:open pri:low');
+ assert.equal(box.resetQuery('issues','is:in-progress pri:low').trim(),'is:in-progress');
+});
+
 test('an unfinished quote is preserved when a control changes the query', () => {
  const query = 'is:open label:"ready \\"still typing';
  assert.deepEqual(Array.from(parsed('issues',query).text),[]);
@@ -80,6 +92,7 @@ test('one issue read preserves rows, view and priority facets, labels, and opaqu
  assert.equal(request.get('before'),'123');
  assert.equal(request.get('milestone_after'),'19');
  assert.equal(request.get('workspace'),'true');
+ assert.equal(request.get('matching_milestones'),'true');
  assert.equal(page,result);
 });
 

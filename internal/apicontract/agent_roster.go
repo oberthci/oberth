@@ -14,6 +14,8 @@ type AgentRosterQuery struct {
 	Issue  int64
 	Now    time.Time
 	Claims []stateport.AgentClaim
+	// IssueBookings collects each named lease for the requested list rows.
+	IssueBookings map[int64]map[string]model.OnlineAgent
 }
 
 type AgentRoster func(context.Context, AgentRosterQuery) (map[string]model.OnlineAgent, error)

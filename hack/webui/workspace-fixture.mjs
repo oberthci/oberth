@@ -44,7 +44,8 @@ export function fixtureIssuePage(sample, q, paginate, countIssues) {
  const counts = countIssues(selection.filter(priority), row=>row.view);
  const priorityRows = selection.filter(row=>inView(row,view === 'backlog' ? 'open' : view));
  counts.priorities = Object.fromEntries(['high','medium','low'].map(name=>[name,priorityRows.filter(row=>row.priority===name).length]));
- const picked = base.filter(row=>inView(row,view) && priority(row));
+ const matching = q.get('matching_milestones') === 'true';
+ const picked = (matching ? selection : base).filter(row=>inView(row,view) && priority(row));
  const changeTime = view === 'idle' ? 'idle_since' : 'updated_at';
  const sorted = selection.filter(row=>inView(row,view) && priority(row)).sort((a,b) => view === 'closed' ?
   Date.parse(b.closed_at)-Date.parse(a.closed_at) || b.id-a.id :
@@ -64,9 +65,10 @@ export function fixtureIssuePage(sample, q, paginate, countIssues) {
    state:item.state,due:item.due,done:members.filter(row=>row.view==='closed').length,total:members.length,
    count:picked.filter(row=>inMilestone(row,item.id)).length};
  });
- const panel = paginate(milestones,q,Number(q.get('milestone_limit')) || 20,'milestone_');
+ const shown = matching ? milestones.filter(item=>item.count > 0) : milestones;
+ const panel = paginate(shown,q,Number(q.get('milestone_limit')) || 20,'milestone_');
  return {...result, milestones:panel.visible, milestones_total:panel.total, milestones_offset:panel.offset,
-  milestone_next_before:panel.before, milestone_next_after:panel.after, unassigned_count:picked.filter(row=>inMilestone(row,0)).length};
+  milestones_omitted:matching ? milestones.length - shown.length : undefined, milestone_next_before:panel.before, milestone_next_after:panel.after, unassigned_count:picked.filter(row=>inMilestone(row,0)).length};
 }
 export function refreshFixtureCounts(data) {
  const inMilestone=(issue,id)=>(issue.milestones||[issue.milestone]).some(member=>member===id||(data.milestones.find(m=>m.id===member)?.milestones||[data.milestones.find(m=>m.id===member)?.milestone]).includes(id));

@@ -213,14 +213,23 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 	sessions := map[string]stateport.AgentLeaseObservation{}
 	groups := rosterLeases{channels: map[string][]string{}, bridges: map[string][]string{}, agents: map[string]string{}}
 	for _, v := range leases {
-		if row, ok := bookedAgent(v, q); ok {
-			if v.Bridge == "" {
-				out[v.Key] = row
-				groups.add(v)
+		row, ok := bookedAgent(v, q)
+		if !ok {
+			continue
+		}
+		if rows, collect := q.IssueBookings[v.Issue]; collect && len(row.Issues) != 0 {
+			if rows == nil {
+				rows = map[string]model.OnlineAgent{}
+				q.IssueBookings[v.Issue] = rows
 			}
-			if v.SessionRef != "" {
-				sessions[v.SessionRef] = v
-			}
+			rows[v.Key] = row
+		}
+		if v.Bridge == "" {
+			out[v.Key] = row
+			groups.add(v)
+		}
+		if v.SessionRef != "" {
+			sessions[v.SessionRef] = v
 		}
 	}
 	unbooked := addBookedHelpers(out, sessions, q)

@@ -12,6 +12,28 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+func observeIssueListAgents(ctx context.Context, q apicontract.AgentRosterQuery, c apicontract.Caller, page stateport.IssuePage) (model.AgentsOnline, map[int64]map[string]model.OnlineAgent, error) {
+	workspace := page.Workspace != nil
+	if roster := apicontract.ReadAgentRoster(ctx); roster != nil {
+		var bookings map[int64]map[string]model.OnlineAgent
+		includeRows := workspace && c.HTTPRead
+		if includeRows {
+			bookings = make(map[int64]map[string]model.OnlineAgent, len(page.Issues))
+			for _, v := range page.Issues {
+				bookings[v.ID] = nil
+			}
+		}
+		q.IssueBookings = bookings
+		agents, err := roster(ctx, q)
+		return model.OnlineAgents(agents, includeRows), bookings, err
+	}
+	includeRows := workspace && c.PassiveRead
+	if presence := apicontract.Presence(ctx); presence != nil && includeRows {
+		presence.ObserveAgents(c.Actor, q.Now, page.LeaseAgents)
+	}
+	return model.OnlineAgents(page.LeaseAgents, includeRows), nil, nil
+}
+
 func (s *Service) issueDetailResult(ctx context.Context, c apicontract.Caller, v model.Issue, now time.Time) (model.Issue, error) {
 	var bookings []model.OnlineAgent
 	if roster := apicontract.ReadAgentRoster(ctx); roster != nil {

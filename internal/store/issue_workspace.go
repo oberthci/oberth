@@ -13,7 +13,7 @@ import (
 
 // One grouped read supplies every milestone bar. The issue view restricts
 // the grouped read to its milestone; its parent supplies the display prefix.
-func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Time) (*model.IssueWorkspace, error) {
+func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Time, facets map[int64]model.IssueMilestoneCount) (*model.IssueWorkspace, error) {
 	groups, err := l.workspaceGroups(ctx, scope, now)
 	if err != nil {
 		return nil, err
@@ -23,6 +23,17 @@ func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Tim
 		return nil, err
 	}
 	out := &model.IssueWorkspace{Milestones: milestones}
+	if l.filter.MatchingMilestones {
+		out.Milestones = slices.DeleteFunc(out.Milestones, func(m model.MilestoneProgress) bool {
+			if facets[m.ID].Count > 0 {
+				return false
+			}
+			if l.filter.MatchesMilestone(m) {
+				out.Omitted++
+			}
+			return true
+		})
+	}
 	if group := groups[0]; group.Counts != nil {
 		out.Unassigned = *group.Counts
 	}
@@ -184,7 +195,11 @@ func (l issueList) milestoneFacets(facts []issueFact) (map[int64]model.IssueMile
 			facets[f.id] = model.IssueMilestoneCount{}
 		}
 	}
+	matching := l
 	l.filter = l.filter.ForMilestoneCounts()
+	if !matching.filter.MatchingMilestones {
+		matching.filter = l.filter
+	}
 	suggestions := model.NewIssueSuggestionSet()
 	for i := range facts {
 		f := &facts[i]
@@ -200,10 +215,24 @@ func (l issueList) milestoneFacets(facts []issueFact) (map[int64]model.IssueMile
 		if !known {
 			return nil, model.IssueSuggestions{}, undecodable(issueRecord, nil)
 		}
-		matched := listed && l.selects(f) && l.filter.IncludesViewPriority(l.views[f.id], f.priority)
+		matched, err := matching.milestoneMatch(f, listed)
+		if err != nil {
+			return nil, model.IssueSuggestions{}, err
+		}
 		countMilestoneFacets(facets, l.membershipScopes(*f), f.state == string(model.IssueClosed), matched)
 	}
 	return facets, suggestions.Values(), nil
+}
+
+func (l issueList) milestoneMatch(f *issueFact, listed bool) (bool, error) {
+	if !listed || !l.matchesSelection(f) {
+		return false, nil
+	}
+	matched, known := l.matchesMembership(f)
+	if !known {
+		return false, undecodable(issueRecord, nil)
+	}
+	return matched, nil
 }
 
 func countMilestoneFacets(facets map[int64]model.IssueMilestoneCount, scopes map[int64]bool, closed, matched bool) {

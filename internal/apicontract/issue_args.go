@@ -49,6 +49,7 @@ type IssueGetManyArgs struct {
 }
 
 type IssueListArgs struct {
+	MatchingMilestones bool     `json:"matching_milestones,omitempty" desc:"Show only panel milestones with matching issues." sensitive:"false" position:"0"`
 	MilestoneState     string   `json:"milestone_state,omitempty" desc:"Panel state: open or closed." sensitive:"false" position:"0"`
 	MilestoneQuery     string   `json:"milestone_query,omitempty" desc:"Match milestone names in panel." sensitive:"false" position:"0"`
 	MilestoneLimit     int      `json:"milestone_limit,omitempty" desc:"Panel size; use 20 normally." min:"1" max:"50" sensitive:"false" position:"0"`
