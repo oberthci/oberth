@@ -18,6 +18,10 @@ import (
 	"github.com/oberthci/oberth/internal/gitssh"
 )
 
+type gitSupervisorError struct{ detail string }
+
+func (e *gitSupervisorError) Error() string { return e.detail }
+
 type command struct {
 	dir        string
 	refWrites  []string
@@ -76,8 +80,13 @@ func (c *Cache) run(ctx context.Context, s command) error {
 	}
 	if s.exchange != nil {
 		err = progress.exchange(ctx, cmd, s.exchange)
-	} else {
+	} else if s.hooks {
+		// receive-pack runs the configured hook executable, which may leave
+		// descendants when Git is stopped. Other commands use managed no-detach
+		// configuration, disabled hooks, and the synchronous SSH transport.
 		err = runOwned(ctx, cmd)
+	} else {
+		err = runDirectGit(ctx, cmd)
 	}
 	if err != nil {
 		return c.commandFailure(s, detail, errors.Join(err, owned.clean()))

@@ -27,7 +27,7 @@ func (p *commandProgress) exchange(ctx context.Context, cmd *exec.Cmd, consume f
 	stop := context.AfterFunc(ctx, closePipes)
 	defer stop()
 	done := make(chan error, 1)
-	go func() { err := runOwned(ctx, cmd); closePipes(); done <- err }()
+	go func() { err := runDirectGit(ctx, cmd); closePipes(); done <- err }()
 	err = consume(commandWriter{Writer: input, progress: p}, commandReader{Reader: output, progress: p})
 	_ = input.Close()
 	if err != nil {

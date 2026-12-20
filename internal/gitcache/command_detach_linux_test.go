@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -71,3 +73,55 @@ else:
         raise SystemExit("child could not detach")
 print(pid, flush=True)
 `
+
+func TestOwnedCommandReportsGitStartFailure(t *testing.T) {
+	cmd := exec.Command(t.TempDir() + "/missing-git")
+	configureOwnedCommand(cmd)
+	err := runOwned(t.Context(), cmd)
+	var exit *exec.ExitError
+	if err == nil || errors.As(err, &exit) {
+		t.Fatalf("Git start failure was reported as a Git exit: %v", err)
+	}
+}
+
+func TestOwnedCommandKeepsGitStatusOnCleanupFailure(t *testing.T) {
+	for _, script := range []string{"exit 0", "exit 7", "kill -PIPE $$"} {
+		t.Run(script, func(t *testing.T) {
+			control, cancel, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = control.Close(); _ = cancel.Close() }()
+			cmd := exec.Command("/bin/sh", "-c", script)
+			configureOwnedCommand(cmd)
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			cleanupErr := errors.New("cleanup failed")
+			status, err := waitSupervisedGit(cmd, control, func() error { return cleanupErr })
+			if !errors.Is(err, cleanupErr) || status == nil {
+				t.Fatalf("cleanup hid Git status: %v, %v", status, err)
+			}
+			want := cmd.ProcessState.Sys().(syscall.WaitStatus)
+			var report bytes.Buffer
+			if got := supervisorExitStatus(&report, status, err); got != want {
+				t.Fatalf("cleanup hid Git status %v: got %v", want, got)
+			}
+			var waitErr error
+			if !cmd.ProcessState.Success() {
+				waitErr = &exec.ExitError{ProcessState: cmd.ProcessState}
+			}
+			err = supervisorFailure(waitErr, report.String())
+			var supervisor *gitSupervisorError
+			if !errors.As(err, &supervisor) || !strings.Contains(supervisor.Error(), cleanupErr.Error()) {
+				t.Fatalf("cleanup failure lost: %v", err)
+			}
+			if waitErr != nil && !errors.Is(err, waitErr) {
+				t.Fatalf("Git exit lost: %v", err)
+			}
+			if !(receiveCompletion{err: err, gate: &receiveGate{}}).refused() {
+				t.Fatal("receive ignored supervisor failure")
+			}
+		})
+	}
+}
