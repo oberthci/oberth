@@ -43,11 +43,10 @@ Use `--priority` on issue create, update and list; list accepts a comma-separate
 ## Run many agents
 The tools bridge books a 15m lease as `OBERTH_AGENT` (1–24 ASCII letters, digits, dots, hyphens,
 underscores; first a letter or digit; default: uplink identity). `OBERTH_ISSUE` links an issue.
-Tools renew on calls. The channel renews on reads. CLI and Git book and end leases automatically.
+Tools renew on calls, the channel on reads; CLI and Git book and end leases. An uplink holds 128.
 Sub-leases use `io.oberth/agent` metadata or a call's `agent`. Leases inherit uplink scope.
-See [lease exceptions](security.md#agent-leases). Use scoped keys. When agents share a profile and
-label, give each pair of bridges its own `OBERTH_AGENT_SESSION` (16–64 ASCII letters, digits,
-underscores or hyphens).
+See [lease exceptions](security.md#agent-leases). Use scoped keys. Agents that share profile and
+label need an `OBERTH_AGENT_SESSION` per pair of bridges (16–64 ASCII letters, digits, `_` or `-`).
 `oberth uplink add --identity agent --scope '["<upstream/org/repo>"]' --bearer-file <private-file>`.
 Size install/upgrade with `--source-concurrent-runs N` (1..100, default 4) or the chart's
 `sourceDelivery.concurrentRuns`. Source delivery and storage scale independently of admission.
@@ -80,6 +79,7 @@ Call MCP `tools/list` for the connected identity’s current tools, generated fr
 Listed tools still require live credentials, repository scope, ownership and service policy.
 A :push identity stays restricted even with admin set. Metrics-only and unauthenticated callers
 cannot use tools. SSH keys, bearer and certificates do not widen these authority classes.
+For :push, each repair action has the following answer under the service's current guards:
 
 | Repair action | :push | Reason |
 | --- | --- | --- |
