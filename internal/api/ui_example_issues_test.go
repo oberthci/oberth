@@ -131,7 +131,7 @@ func exampleCount(c *model.IssueCounts, v model.Issue) {
 	c.CountIssue(v.WorkspaceView(browserNow()), v.Delivery, 1)
 	c.CountPriority(v.WorkspaceView(browserNow()), v.Priority, 1)
 	if v.Lock != nil && v.Lock.Live(browserNow()) {
-		c.AddAgent(v.Lock.Session().Key())
+		c.AddAgent(v.Lock.Session().AgentKey())
 	}
 }
 

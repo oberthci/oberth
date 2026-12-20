@@ -301,8 +301,13 @@ func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, 
 		if err != nil {
 			return apicontract.IssueResult{}, err
 		}
-		fact := s.issueSessionAction(a, model.IssueSession{Agent: q.Agent, Host: q.Host}, q.Reason, v.Repo)
-		body := v.Body + "\n\n[" + fact.IssueSession.Agent + "]\n" + q.Text
+		session := model.IssueSession{Owner: a.Identity, Agent: q.Agent, Host: q.Host}
+		header := issueNoteHeader(session)
+		if session.Host == "" && v.Lock != nil && v.Lock.Host != "" {
+			session.Host = c.Host
+		}
+		body := v.Body + "\n\n" + header + "\n" + q.Text
+		fact := s.issueSessionAction(a, session, q.Reason, v.Repo)
 		fact.LeaseSession = c.LeaseSession
 		fact.Events[0].Event.Data, _ = json.Marshal([]model.IssueActivity{{Time: fact.Events[0].Event.At, Kind: "note", Summary: model.IssueActivityText(q.Text), Actor: a.Identity}})
 		v, err = s.c.People.Issues.UpdateIssue(ctx, fact, model.IssuePatch{ID: q.ID, ExpectedRevision: &v.Revision, Body: &body})
@@ -310,6 +315,14 @@ func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, 
 		out.AppendedBytes = len(q.Text)
 		return out, err
 	}), nil
+}
+
+func issueNoteHeader(session model.IssueSession) string {
+	label := session.AgentLabel()
+	if session.Agent != "" {
+		label += " · unverified"
+	}
+	return "[" + label + "]"
 }
 
 type issueAction struct {

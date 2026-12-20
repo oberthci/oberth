@@ -11,7 +11,7 @@ import (
 
 func TestIssueAppendHeaderOmitsHost(t *testing.T) {
 	for _, tc := range []struct{ name, agent, host, header string }{
-		{"agent label", "review-lane", "build-node", "[review-lane]"},
+		{"agent label", "review-lane", "build-node", "[review-lane · unverified]"},
 		{"identity fallback", "", "build-node", "[worker]"},
 		{"empty host", "", "", "[worker]"},
 	} {

@@ -1,3 +1,4 @@
+import {fixtureIssueCounts} from './workspace-fixture.mjs';
 import {uiSource} from '../test-support/ui-source.mjs';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
@@ -39,3 +40,26 @@ for(const view of ['all','working','review','blocked','idle','merged','backlog',
 assert.equal(box.holder({},now).textContent,'—');
 assert.equal(box.workChip('closed').textContent,'Closed');
 console.log('Shared Agent renderer: live, expired and ended leases, all tabs, account title and one detail fact passed.');
+
+for(const [evidence,expires,expected] of [
+ [{run_live:true,run_id:'covering-run',run_state:'held'},'2026-11-16T20:20:00Z','agent-b@builder · live run'],
+ [{run_live:true},'2026-11-16T20:25:00Z','agent-b@builder · 3m left'],
+ [{run_live:true},'2026-11-16T20:20:00Z','agent-b@builder'],
+]){
+ const claim={...issue,lock:{...lock,...evidence,expires_at:expires}};
+ const row=box.issueRow(claim,'',now,'working').children.at(-2);
+ const detail=box.holder(claim,now);
+ for(const holder of [row,detail]){
+  assert.equal(holder.textContent,expected);
+  assert.equal(holder.attrs.title.includes('live run'),!!evidence.run_id);
+  assert.ok(holder.attrs.title.includes('unverified'));
+  assert.doesNotMatch(holder.attrs.class,/muted/);
+ }
+}
+assert.equal(fixtureIssueCounts([
+ {lock:{...lock,agent:'',host:'node-a'}},
+ {lock:{...lock,agent:lock.owner,host:'node-b'}},
+ {lock:{...lock,agent:lock.owner,host:'node-b',owner:'another'}},
+ {lock:{...lock,agent:'helper-a',host:'node-a'}},
+ {lock:{...lock,agent:'ended',ended_at:'2026-11-16T20:21:00Z'}},
+]).agents,3);

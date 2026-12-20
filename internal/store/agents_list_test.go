@@ -75,9 +75,39 @@ func checkAgentLockWire(t *testing.T, lock *model.IssueLock) {
 	requireOK(t, err)
 	var fields map[string]any
 	requireOK(t, json.Unmarshal(raw, &fields))
-	for _, key := range []string{"RunStep", "RunActivity", "run_step", "run_activity"} {
+	for _, key := range []string{"AgentRun", "agent_run", "RunStep", "RunActivity", "run_step", "run_activity"} {
 		if _, ok := fields[key]; ok {
 			t.Fatal(fields)
 		}
+	}
+}
+
+func TestAgentRosterSelectsNewestVisibleRun(t *testing.T) {
+	s := testStore(t)
+	now := s.options.Clock()
+	s.options.Clock = func() time.Time { return now }
+	low, high := manualIssue(t, s), manualIssue(t, s)
+	a := stateport.Action{Actor: "operator"}
+	for _, id := range []int64{low.ID, high.ID} {
+		requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: id, Owner: a.Actor, Agent: "lane", Display: model.IssueLockDisplay{Host: "node"}}))
+	}
+	run := func(issue int64, id, step string) {
+		t.Helper()
+		now = now.Add(time.Minute)
+		r, _ := accepted(t, s, id)
+		_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET ref=?,origin=json_set(origin,'$.actor',?,'$.trigger','branch') WHERE id=?`, fmt.Sprintf("refs/heads/fix/%d-work", issue), a.Actor, r.ID)
+		requireOK(t, err)
+		steps := []stepmodel.RunStep{{Path: step, Name: step, Status: stepmodel.StepHeld}}
+		_, err = s.writer.ExecContext(t.Context(), `INSERT INTO native_steps VALUES(?,?) ON CONFLICT(run_id) DO UPDATE SET value=excluded.value`, r.ID, encode(steps))
+		requireOK(t, err)
+	}
+	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
+	run(high.ID, "older-run", "plan")
+	run(low.ID, "newer-run", "verify")
+	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{Workspace: true, Limit: 20})
+	requireOK(t, err)
+	rows := model.OnlineAgents(page.LeaseAgents, true).Rows
+	if len(rows) != 1 || !reflect.DeepEqual(rows[0].Issues, []int64{high.ID, low.ID}) || rows[0].RunID != "newer-run" || rows[0].RunState != "held" || rows[0].Step != "verify" {
+		t.Fatalf("want newest run on the lower issue ID: %+v", rows)
 	}
 }

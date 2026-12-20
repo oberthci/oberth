@@ -134,9 +134,12 @@ func (f *reviewClaimFixture) bindings() apicontract.Bindings {
 		}, nil
 	})
 	b.IssueAppend.Handler = apicontract.HandlerFunc[apicontract.IssueAppendArgs, apicontract.IssueResult](func(_ context.Context, c apicontract.Caller, q apicontract.IssueAppendArgs) (apicontract.Call[apicontract.IssueResult], error) {
-		f.host = q.Host
+		if q.Host != "" {
+			return nil, fmt.Errorf("append supplied an implicit note host %q", q.Host)
+		}
+		f.host = c.Host
 		return func(ctx context.Context) (apicontract.IssueResult, error) {
-			got, err := f.db.UpdateIssue(ctx, stateport.Action{Actor: c.Actor.Identity, IssueSession: model.IssueSession{Agent: q.Agent, Host: q.Host}}, model.IssuePatch{ID: q.ID, Body: &q.Text})
+			got, err := f.db.UpdateIssue(ctx, stateport.Action{Actor: c.Actor.Identity, IssueSession: model.IssueSession{Agent: q.Agent, Host: c.Host}}, model.IssuePatch{ID: q.ID, Body: &q.Text})
 			return apicontract.IssueResult{Issue: &got}, err
 		}, nil
 	})

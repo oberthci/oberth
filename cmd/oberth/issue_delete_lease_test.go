@@ -22,7 +22,7 @@ func TestIssueDeleteCarriesHolderSessionCLIAndMCP(t *testing.T) {
 	}
 	a, diag = boundMCPApplication(t, b)
 	enc, dec := mcpPeer(t, a, []string{"mcp", "--profile", "pinned"})
-	if err := enc.Encode(modernMCPFrame(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "issue_delete", "arguments": map[string]any{"id": 1, "agent": "spoof", "host": "spoof"}}})); err != nil {
+	if err := enc.Encode(modernMCPFrame(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "issue_delete", "arguments": map[string]any{"id": 1, "agent": "helper", "host": "node-a"}}})); err != nil {
 		t.Fatal(err)
 	}
 	var reply json.RawMessage
@@ -30,7 +30,8 @@ func TestIssueDeleteCarriesHolderSessionCLIAndMCP(t *testing.T) {
 		t.Fatal(err, diag.String())
 	}
 	inputs, _, _ = handler.Observed()
-	if len(inputs) != 2 || inputs[1].Agent != "lane" || inputs[1].Host == "" || inputs[1].Host == "spoof" {
+	// The bridge keeps the helper's unverified agent label but declares the host (#2614).
+	if len(inputs) != 2 || inputs[1].Agent != "helper" || inputs[1].Host != "node-a" {
 		t.Fatal(string(reply), inputs)
 	}
 }

@@ -14,6 +14,7 @@ test('agent row shows only operation age and connected or gone',()=>{
   const r=row({last_action:{operation:'run_wait',at:'2026-01-01T00:00:00Z'},state,run_id:'private-run',run_state:'held',step:'verify'});
   assert.equal(r.children.length,4);
   assert.equal(r.children.map(text).join('|'),['lane@node','#1','run_wait 2m',state].join('|'));
+  assert.equal(r.children[0].attrs.title,'lane@node · unverified');
   assert.ok(!JSON.stringify(r).includes('private-run'));
   assert.ok(!JSON.stringify(r).includes('Last seen'));
  }
