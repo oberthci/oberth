@@ -278,9 +278,10 @@ func TestServedFixResumeLessons(t *testing.T) {
 	for _, sentence := range []string{
 		"Argo retryStrategy handles flakes without assistance.",
 		"An eligible step can hold if its final configured attempt fails.",
+		"`run_hold_stats` uses run start (creation if never started).",
 	} {
 		if !strings.Contains(strings.Join(strings.Fields(reference), " "), sentence) {
-			t.Errorf("missing native retry guidance: %s", sentence)
+			t.Errorf("missing fix-resume guidance: %s", sentence)
 		}
 	}
 
