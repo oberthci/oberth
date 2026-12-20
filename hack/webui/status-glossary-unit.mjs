@@ -21,7 +21,7 @@ test('every renderable server status has an explanation or an explicit plain lab
  const missing=[...statuses].filter(status=>{
   const meaning=aliases.get(status) || status;
   const text=box.glossary[meaning] || explanations.get(meaning);
-  return !plain.has(status) && !(typeof text==='string' && text.trim() && text.trim().toLowerCase()!==status);
+  return !plain.has(status) && !(typeof text==='string' && text.trim() && text.trim().toLowerCase()!==meaning);
  });
  assert.deepEqual(missing.sort(),[],'server statuses without an explanation');
 });
