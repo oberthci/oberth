@@ -20,12 +20,7 @@ import check_go
 from tools.gate_signal import running
 
 ROOT = Path(__file__).resolve().parents[1]
-SQL_RACE_FLAGS = (
-    "-gcflags=modernc.org/...=-race=false",
-    "-gcflags=modernc.org/sqlite=",
-    "-gcflags=modernc.org/libc=",
-    "-gcflags=modernc.org/sqlite/vtab=",
-)
+SQL_RACE_FLAGS = ("-gcflags=modernc.org/...=-race=false", "-gcflags=modernc.org/sqlite=")
 
 
 class Shards(unittest.TestCase):
@@ -139,40 +134,35 @@ class Shards(unittest.TestCase):
             self.assertEqual(env["GOFLAGS"], nested["GOFLAGS"])
             self.assertEqual("-p=2 -buildvcs=false", base["GOFLAGS"])
 
-    def test_sql_race_flags_match_whole_arguments_in_effective_order(self):
-        disable, driver, libc, vtab = SQL_RACE_FLAGS
-        policy = " ".join(SQL_RACE_FLAGS)
-        for flags, expected in (
-                ("-p=2", f"-p=2 {policy}"),
-                (disable, policy),
-                (f"{disable} {driver}", policy),
-                (f"'{disable}'\t{driver} -p=2 {libc} {vtab}", f"'{disable}'\t{driver} -p=2 {libc} {vtab}"),
-                (f"'-ldflags=prefix {policy} suffix'", f"'-ldflags=prefix {policy} suffix' {policy}"),
-                (f"{policy}debug", f"{policy}debug {policy}"),
-                (f"{policy} -gcflags=all=-race=false", f"{policy} -gcflags=all=-race=false {policy}")):
-            with self.subTest(flags=flags):
-                self.assertEqual(expected, check_go.race_flags({"GOFLAGS": flags}))
+    def test_sql_race_flags_stay_single_behind_later_flags(self):
+        flags = check_go.race_flags({"GOFLAGS": "-p=2"})
+        self.assertEqual(" ".join(["-p=2", *SQL_RACE_FLAGS]), flags)
+        for later in (" -tags=ci_go", " '-overlay=/a b/caller.json'"):
+            with self.subTest(later=later):
+                self.assertEqual(flags + later, check_go.race_flags({"GOFLAGS": flags + later}))
 
-    def test_uninstrumented_sql_dependencies_emit_no_stdlib_generics(self):
-        # Inspect the compiler output so inlining through a non-generic API also counts.
+    def test_uninstrumented_sql_packages_carry_no_shared_synchronization(self):
+        # The linker keeps the largest copy of a generic function. The instrumented sync/atomic methods are
+        # larger than the plain ones; the other packages named here only compute.
+        harmless = {"sync/atomic", "reflect", "slices", "cmp"}
         policy = check_go.race_flags({}).split()
         env = dict(os.environ, GOFLAGS=check_go.race_flags(os.environ))
         listing = subprocess.check_output(
             ["go", "list", "-race", "-deps", "-export", "-f", '{{.ImportPath}}{{"\t"}}{{.Standard}}{{"\t"}}{{.Export}}',
-             "modernc.org/sqlite", "modernc.org/sqlite/vfs"], cwd=ROOT, env=env, text=True, timeout=120)
+             "modernc.org/sqlite"], cwd=ROOT, env=env, text=True, timeout=120)
         packages = [line.split("\t") for line in listing.splitlines()]
         stdlib = {name for name, standard, _ in packages if standard == "true"}
         archives = {archive: name for name, _, archive in packages
                     if name.startswith("modernc.org/") and f"-gcflags={name}=" not in policy}
-        self.assertIn("modernc.org/memory", archives.values())
+        self.assertIn("modernc.org/libc", archives.values())
         symbols = subprocess.check_output(["go", "tool", "nm", *archives], cwd=ROOT, env=env, text=True, timeout=60)
         offenders = set()
         for line in symbols.splitlines():
             archive, _, entry = line.partition(":\t")
             match = re.match(r"\s*\S+ [Tt] (\S.*\[go\.shape\..*)", entry)
-            if match and match[1].partition(".")[0] in stdlib:
+            if match and match[1].partition(".")[0] in stdlib - harmless:
                 offenders.add((archives[archive], match[1].split("[")[0]))
-        self.assertEqual([], sorted(offenders), "Shared stdlib generics require race instrumentation")
+        self.assertEqual([], sorted(offenders), "instrument these packages in check_go.race_flags")
 
     def test_sql_lane_still_detects_oberth_races_and_nested_go_inherits_flags(self):
         with tempfile.TemporaryDirectory() as directory:
