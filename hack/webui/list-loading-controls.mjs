@@ -3,6 +3,8 @@ import {runSelectedControls,runsDirectly} from './removal-controls.mjs';
 const guard='if (request.aborted || signal.aborted) return;';
 export const controls=[
  {only:'list-rows',name:'obsolete-query',file:'lists.js',from:guard,to:'if (signal.aborted) return;',
+  failure:'late issue response replaced the newer query'},
+ {only:'list-rows',name:'obsolete-run-query',file:'lists.js',from:guard,to:'if (kind !== "runs" && request.aborted || signal.aborted) return;',
   failure:'late run response replaced the newer query'},
  {only:'list-rows',name:'typing-pause',file:'lists.js',from:'refresh(view, false, true); }, 180);',to:'refresh(view, false, true); }, 0);',
   failure:'issues ten letters made'},
