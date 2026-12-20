@@ -13,11 +13,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/testdb"
 	"k8s.io/utils/clock"
 )
 
@@ -56,6 +58,7 @@ func TestPreviousReleaseBridgeDisplaysProtocolFloor(t *testing.T) {
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		// Real socket deadlines require the wall clock, not the recorder's clock.
 		c.Runtime.Now = clock.RealClock{}.Now
+		leasingServer(t, c)
 		b.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: apicontract.RunPage{Total: 1, Runs: []apicontract.RunRecord{{RunSummary: run}}}}
 		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &run, HeldNotices: []model.HeldNotice{notice}}}
 	})
@@ -79,6 +82,14 @@ func checkRecordedHostTools(t *testing.T, exchange previousExchange, run stepmod
 		t.Fatal("recorded host cannot list run_list", listed)
 	}
 	checkPreviousRunPage(t, exchange, run)
+}
+
+// leasingServer gives the server what a bridge books its agent lease with: a lease store and an agent caller.
+func leasingServer(t *testing.T, c *api.Config) {
+	t.Helper()
+	db := testdb.Open(t, testdb.Options(c.Runtime.Now))
+	c.AgentLeases, c.IssueSessions = db, db
+	c.Auth = fake.NewAuth(apicontract.Caller{Actor: actor.Actor{Kind: "agent", AuthMethod: "bearer", Identity: "operator", Fingerprint: "fingerprint"}, CredentialID: "private-id"})
 }
 
 type previousExchange func(string, map[string]any, any)
