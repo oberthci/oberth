@@ -19,10 +19,7 @@ func (c *Cache) DefaultFile(ctx context.Context, repo, path string) (gitport.Ref
 	if _, err := c.path(repo); err != nil {
 		return gitport.Ref{}, gitport.File{}, err
 	}
-	if err := c.refresh(ctx, repo, false); err != nil {
-		return gitport.Ref{}, gitport.File{}, err
-	}
-	remote, err := c.remote(ctx, repo)
+	remote, err := c.liveRemote(ctx, repo)
 	if err != nil {
 		return gitport.Ref{}, gitport.File{}, err
 	}

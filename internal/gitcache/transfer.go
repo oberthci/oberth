@@ -79,7 +79,8 @@ func (f *transfers) close() {
 // once the result is final, with what the transfer then knew of its callers.
 // The starter's promotion owner, if any, owns the failure's one log line,
 // whichever caller joins: the run carries it and claims the line before any
-// caller reads the result.
+// caller reads the result. Superseded evidence is not yet a failure, because
+// its caller may read again; a caller that gives up logs it.
 func (c *Cache) joinTransfer(key string, owner *gitport.PromotionFailure, run func(context.Context, *atomic.Bool) outcome, ended func(context.Context, outcome, ending)) *transfer {
 	c.transfers.mu.Lock()
 	defer c.transfers.mu.Unlock()
@@ -106,7 +107,7 @@ func (c *Cache) joinTransfer(key string, owner *gitport.PromotionFailure, run fu
 		result := run(ctx, &t.sending)
 		endService()
 		var outage *gitport.UnavailableError
-		if errors.As(result.err, &outage) {
+		if errors.As(result.err, &outage) && !errors.Is(result.err, errEvidenceSuperseded) {
 			owner.Log(outage)
 		}
 		summary := finishObservation(observation, result.err)

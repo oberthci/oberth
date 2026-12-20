@@ -29,8 +29,60 @@ func (c *Cache) policyHead(ctx context.Context, repo string, r Remote) (gitport.
 }
 
 func (c *Cache) policyProof(ctx context.Context, p string, r Remote) outcome {
+	// All observations share the existing refresh wait, capped by the request.
 	wait, cancel := context.WithTimeout(ctx, c.budgets.refreshWait)
 	defer cancel()
+	for {
+		result := c.readPolicyProof(wait, p, r)
+		if !errors.Is(result.err, errEvidenceSuperseded) {
+			return result
+		}
+		if err := c.readAgain(wait, r, result.err); err != nil {
+			return outcome{err: err}
+		}
+	}
+}
+
+// readAgain returns nil when a live read of r that ended in superseded, an
+// error of superseded evidence, may run again: within wait and while r is
+// still registered. A spent wait is a refresh outage with the wait's cause.
+func (c *Cache) readAgain(wait context.Context, r Remote, superseded error) error {
+	current, err := c.lookupRegistration(wait, r.repository)
+	if wait.Err() != nil {
+		return unavailable("refresh", context.Cause(wait))
+	}
+	if err != nil || current.registration != r.registration || forgeIdentity(current) != forgeIdentity(r) {
+		return superseded
+	}
+	return nil
+}
+
+// liveRemote refreshes repo before a live head read and returns its
+// registration. A publication can supersede that refresh as well as the head
+// read after it, so a superseded refresh runs again within one refresh wait.
+func (c *Cache) liveRemote(ctx context.Context, repo string) (Remote, error) {
+	wait, cancel := context.WithTimeout(ctx, c.budgets.refreshWait)
+	defer cancel()
+	r, err := c.remote(wait, repo)
+	if err != nil {
+		return r, err
+	}
+	for {
+		updates, err := c.refreshQuietly(wait, repo, false)
+		if err == nil {
+			c.changed(ctx, repo, updates)
+			return c.remote(ctx, repo)
+		}
+		if !errors.Is(err, errEvidenceSuperseded) {
+			return Remote{}, err
+		}
+		if err = c.readAgain(wait, r, err); err != nil {
+			return Remote{}, err
+		}
+	}
+}
+
+func (c *Cache) readPolicyProof(ctx context.Context, p string, r Remote) outcome {
 	store := c.root()
 	key := forgeJobKey(p, "head", r, "")
 	run := func(ctx context.Context, _ *atomic.Bool) outcome {
@@ -41,21 +93,31 @@ func (c *Cache) policyProof(ctx context.Context, p string, r Remote) outcome {
 		return result
 	}
 	job := store.joinTransfer(key, gitport.PromotionFailureFrom(ctx), run, noEnd) //nolint:contextcheck // The cache lifetime owns the job.
-	result, ended := store.awaitTransfer(wait, key, job)
+	result, ended := store.awaitTransfer(ctx, key, job)
 	if !ended {
-		return outcome{err: unanswered(wait, job)}
+		return outcome{err: unanswered(ctx, job)}
+	}
+	if result.err != nil && !policyAbsenceAnswer(result.err) {
+		return result
+	}
+	if err := c.evidenceError(ctx, r, result); err != nil {
+		return outcome{err: err}
 	}
 	if result.err != nil {
 		return result
 	}
-	if !c.validEvidence(ctx, r, result) {
-		return outcome{err: superseded()}
-	}
-	if err := c.headObject(ctx, wait, r, result); err != nil {
+	if err := c.headObject(ctx, ctx, r, result); err != nil {
 		result.err = err
 		return result
 	}
 	return c.carriedProof(ctx, r, result)
+}
+
+func policyAbsenceAnswer(err error) bool {
+	var empty *gitport.EmptyRepositoryError
+	var lost *gitport.ForgeHistoryLostError
+	var refused *RefusalError
+	return errors.As(err, &empty) || errors.As(err, &lost) || errors.As(err, &refused) && refused.reason == reasonDeletedDefault
 }
 
 // headObject makes sure the object of the forge's head is in the cache: an
@@ -136,8 +198,8 @@ func (c *Cache) headRead(ctx context.Context, p string, r Remote, limit time.Dur
 // objectRun fetches the forge's head object oid into the store at p.
 func (c *Cache) objectRun(p string, r Remote, result outcome) func(context.Context, *atomic.Bool) outcome {
 	return func(ctx context.Context, sending *atomic.Bool) outcome {
-		if !c.validEvidence(ctx, r, result) {
-			return outcome{err: superseded()}
+		if err := c.evidenceError(ctx, r, result); err != nil {
+			return outcome{err: err}
 		}
 		return outcome{err: c.fetchHeadObject(ctx, p, r, fetchedObject{oid: result.head.ObjectSHA, sending: sending, proof: result.proof})}
 	}
