@@ -472,7 +472,7 @@ func (e *Executor) endHoldPause(ctx context.Context, t *tracking, graph holdPaus
 	}
 	changes = append(changes, map[string]any{"op": "add", "path": "/metadata/annotations", "value": annotations})
 	if _, err = e.patchUpstream(ctx, w, changes); err != nil {
-		return err
+		return e.holdPauseWriteError(ctx, w, err)
 	}
 	e.config.Logger.Info("held run pause ended", "run", t.binding.RunID, "workflow", w.Name, "reason", reason)
 	return nil

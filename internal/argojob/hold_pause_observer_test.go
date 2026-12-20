@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -292,6 +293,17 @@ func TestObserverDropsProvisionalHoldThatEndsBeforeReceipt(t *testing.T) {
 	if w.Spec.Suspend == nil || !*w.Spec.Suspend || opened != 0 {
 		t.Fatal("missing provisional pause before expiry", w.Spec.Suspend, opened)
 	}
+	expireHeldNode(t, f, w)
+	cache.WorkflowObject = w.DeepCopy()
+	e.ProcessForTest(t.Context(), w.Name)
+	w = workflows.Object
+	if expired == 0 || opened != 0 || w.Spec.Suspend != nil && *w.Spec.Suspend || w.Spec.Shutdown != "" || w.Annotations["oberth.ci/hold-end"] != "" {
+		t.Fatal("an expiry before eligibility spent the assist", opened, expired, w.Spec.Suspend, w.Spec.Shutdown, w.Annotations)
+	}
+}
+
+func expireHeldNode(t *testing.T, f *liveResumeFixture, w *wf.Workflow) {
+	t.Helper()
 	pod := f.pods.Object
 	pod.Status.Phase = core.PodFailed
 	pod.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 7}}
@@ -301,11 +313,43 @@ func TestObserverDropsProvisionalHoldThatEndsBeforeReceipt(t *testing.T) {
 	n.Outputs.ExitCode = new("7")
 	w.Status.Nodes[n.ID] = n
 	w.ResourceVersion += "1"
-	cache.WorkflowObject = w.DeepCopy()
-	e.ProcessForTest(t.Context(), w.Name)
-	w = workflows.Object
-	if expired == 0 || opened != 0 || w.Spec.Suspend != nil && *w.Spec.Suspend || w.Spec.Shutdown != "" || w.Annotations["oberth.ci/hold-end"] != "" {
-		t.Fatal("an expiry before eligibility spent the assist", opened, expired, w.Spec.Suspend, w.Spec.Shutdown, w.Annotations)
+}
+
+// Lifting the pause loses the same write race; only a lift that does not
+// follow on the next observation warns.
+func TestObserverWarnsOnlyWhenLiftingThePauseKeepsConflicting(t *testing.T) {
+	for _, conflicts := range []int{1, 2} {
+		t.Run(strconv.Itoa(conflicts), func(t *testing.T) {
+			f, _ := waitObservationFixture(t, "missing receipt")
+			workflows, cache := f.config.Workflows.(*fake.Workflows), f.config.Cache.(*fake.Cache)
+			f.config.HoldListeners = &pauseListener{listened: true}
+			var logs bytes.Buffer
+			f.config.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+			e := newTestExecutor(t, f.config)
+			compositionOK(t, e.RecoverChildrenForTest(t.Context()))
+			e.ProcessForTest(t.Context(), workflows.Object.Name)
+			if !ownsNativeHoldPause(workflows.Object) {
+				t.Fatal("fixture did not pause")
+			}
+			expireHeldNode(t, f, workflows.Object)
+			workflows.BeforePatch = func() { workflows.Object.ResourceVersion += "1" }
+			for range conflicts {
+				cache.WorkflowObject = workflows.Object.DeepCopy()
+				e.ProcessForTest(t.Context(), workflows.Object.Name)
+			}
+			if !ownsNativeHoldPause(workflows.Object) {
+				t.Fatal("a conflicting write lifted the pause")
+			}
+			if got := strings.Count(logs.String(), "hold pause not changed"); got != conflicts-1 {
+				t.Fatalf("%d conflicts logged %d warnings: %s", conflicts, got, logs.String())
+			}
+			workflows.BeforePatch = nil
+			cache.WorkflowObject = workflows.Object.DeepCopy()
+			e.ProcessForTest(t.Context(), workflows.Object.Name)
+			if ownsNativeHoldPause(workflows.Object) {
+				t.Fatal("the next observation did not lift the pause", logs.String())
+			}
+		})
 	}
 }
 
