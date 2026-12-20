@@ -200,11 +200,10 @@ func TestAgentLeaseHistoryUsesRegisteredLabel(t *testing.T) {
 	t.Setenv("OBERTH_ISSUE", strconv.FormatInt(issue.ID, 10))
 	h := &leaseWire{Handler: handler}
 	peer := startBookingBridge(t, h, "openai", false)
-	meta := map[string]string{apicontract.ClientAgentMeta: "worker-a"}
-	leaseHistoryTool(t, peer, "issue_lock", map[string]any{"id": issue.ID, "agent": "spoofed"}, meta)
-	leaseHistoryTool(t, peer, "issue_append", map[string]any{"id": issue.ID, "text": "Test note"}, meta)
-	leaseHistoryTool(t, peer, "run_logs", map[string]any{"id": run.ID}, meta)
-	leaseHistoryTool(t, peer, "run_patch", map[string]any{"id": run.ID[:8]}, meta)
+	leaseHistoryTool(t, peer, "issue_lock", map[string]any{"id": issue.ID, "agent": "spoofed"})
+	leaseHistoryTool(t, peer, "issue_append", map[string]any{"id": issue.ID, "text": "Test note"})
+	leaseHistoryTool(t, peer, "run_logs", map[string]any{"id": run.ID})
+	leaseHistoryTool(t, peer, "run_patch", map[string]any{"id": run.ID[:8]})
 	if locked := issueBookingDetail(t, handler, issue.ID); locked.Lock == nil || locked.Lock.Agent != "worker-a" {
 		t.Fatal("issue lock did not use the registered label")
 	}
@@ -216,8 +215,9 @@ func TestAgentLeaseHistoryUsesRegisteredLabel(t *testing.T) {
 	assertLeaseHistory(t, p, lease, issue.ID)
 }
 
-func leaseHistoryTool(t *testing.T, peer *bookingBridge, tool string, args map[string]any, meta map[string]string) {
+func leaseHistoryTool(t *testing.T, peer *bookingBridge, tool string, args map[string]any) {
 	t.Helper()
+	meta := map[string]string{apicontract.ClientAgentMeta: "worker-a"}
 	reply := peer.call(t, "tools/call", map[string]any{"name": tool, "arguments": args, "_meta": meta})
 	if reply["error"] != nil || reply["result"] == nil || bytes.Contains(reply["result"], []byte(`"isError":true`)) {
 		t.Fatalf("%s failed: %s %s", tool, reply["result"], reply["error"])
