@@ -6,6 +6,7 @@ package main
 
 import (
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"go/types"
 	"os"
@@ -30,7 +31,14 @@ func main() {
 }
 
 func provenReachable(module string, rootNames, packageNames []string) bool {
-	config := &packages.Config{Mode: packages.LoadAllSyntax | packages.NeedModule, Tests: true}
+	config := &packages.Config{
+		Mode:  packages.LoadAllSyntax | packages.NeedModule,
+		Tests: true,
+		ParseFile: func(files *token.FileSet, name string, src []byte) (*ast.File, error) {
+			// SSA and declaration matching get their bindings from go/types.
+			return parser.ParseFile(files, name, src, parser.AllErrors|parser.ParseComments|parser.SkipObjectResolution)
+		},
+	}
 	all, err := packages.Load(config, "./...")
 	if err != nil || len(all) == 0 || packages.PrintErrors(all) != 0 {
 		return false
@@ -41,6 +49,14 @@ func provenReachable(module string, rootNames, packageNames []string) bool {
 	}
 	program, initial := ssautil.AllPackages(all, ssa.InstantiateGenerics)
 	program.Build()
+	// The call graphs use SSA for dependencies and check declarations only in
+	// the repository. Release the dependency syntax and type maps before RTA.
+	packages.Visit(all, func(p *packages.Package) bool {
+		if !inModule(p, module) {
+			p.Syntax, p.TypesInfo = nil, nil
+		}
+		return true
+	}, nil)
 	var product []*ssa.Package
 	for _, root := range roots {
 		product = append(product, program.Package(root.Types))
@@ -89,12 +105,16 @@ func reachable(program *ssa.Program, mains []*ssa.Package, scope []*packages.Pac
 	}
 	proven := true
 	packages.Visit(scope, func(p *packages.Package) bool {
-		if proven && (p.PkgPath == module || strings.HasPrefix(p.PkgPath, module+"/")) {
+		if proven && inModule(p, module) {
 			proven = declarationsReached(program, p, positions)
 		}
 		return proven
 	}, nil)
 	return proven
+}
+
+func inModule(p *packages.Package, module string) bool {
+	return p.PkgPath == module || strings.HasPrefix(p.PkgPath, module+"/")
 }
 
 func declarationsReached(program *ssa.Program, p *packages.Package, positions map[token.Position]bool) bool {

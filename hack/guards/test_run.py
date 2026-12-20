@@ -106,6 +106,21 @@ class TextGuards(RepositoryFixture):
         with self.assertRaises(ValueError):
             GUARDS.vocabulary()
 
+    def test_clean_vocabulary_shares_one_scan_and_hits_keep_each_rule(self):
+        term = "obsolete_fixture"
+        self.register([term])
+        register = "docs/plans/retired.json"
+        data = json.loads(Path(register).read_text())
+        original = data["rules"][0]
+        data["rules"].append(dict(original, id="R20", tokens=[term, f"{term} extra"]))
+        self.write(register, json.dumps(data))
+        with patch.object(GUARDS, "grep", wraps=GUARDS.grep) as grep:
+            self.assertEqual([], GUARDS.vocabulary())
+        self.assertEqual(1, grep.call_count)
+        self.write("terms.txt", term + "\n" + term + " extra\n")
+        rows = [GUARDS.RULE.search(hit)[1] for hit in GUARDS.vocabulary()]
+        self.assertEqual(["R19", "R19", "R20", "R20"], rows)
+
     def test_names_use_only_the_external_policy(self):
         self.write("references.txt", "security@oberth.ci\nhttp://oberth.oberth.svc.cluster.local:8080\n"
                    "oberth.local\n10.42.0.0/16\n169.254.169.254\n/go/cache\n"
@@ -301,7 +316,7 @@ class TextGuards(RepositoryFixture):
                 "Lines": [], "Product": "cmd/oberth", "Roots": ["example.invalid/unit/cmd/oberth"]})
         self.assertEqual(1, len(rows), rows)
         self.assertIn('[GO]', rows[0])
-        self.assertIn('cannot find module providing package golang.org/x/tools/cmd/deadcode', rows[0])
+        self.assertIn('no such tool "golang.org/x/tools/cmd/deadcode"', rows[0])
 
     def test_deadcode_uses_the_product_closure_without_reclassifying_paths(self):
         calls = []
