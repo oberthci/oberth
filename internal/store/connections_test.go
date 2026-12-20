@@ -84,7 +84,9 @@ func callerDeadlineBoundsIndependentWriterContention(t *testing.T) {
 	held, err := s.writer.BeginTx(t.Context(), nil)
 	requireOK(t, err)
 	defer func() { _ = held.Rollback() }()
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	const callerBudget = 100 * time.Millisecond
+	started := time.Now() //nolint:forbidigo // synctest owns the clock.
+	ctx, cancel := context.WithTimeout(t.Context(), callerBudget)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
@@ -96,6 +98,9 @@ func callerDeadlineBoundsIndependentWriterContention(t *testing.T) {
 	case err := <-done:
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatal("deadline cause lost", err)
+		}
+		if elapsed := time.Since(started); elapsed != callerBudget { //nolint:forbidigo // synctest owns the clock.
+			t.Fatalf("caller deadline took %s, want %s", elapsed, callerBudget)
 		}
 	case <-watchdog.Done():
 		t.Fatal("busy timeout exceeded caller deadline")

@@ -103,7 +103,11 @@ func (s serverSchedules) List(ctx context.Context, scope []string) (apicontract.
 	out := apicontract.SchedulePage{Schedules: []apicontract.Schedule{}}
 	// One look deadline for the whole list: repositories not looked at in time
 	// keep their entries as they are.
-	look, cancel := context.WithTimeout(ctx, lookBound)
+	timeout := s.owner.c.scheduleListTimeout
+	if timeout == nil {
+		timeout = context.WithTimeout
+	}
+	look, cancel := timeout(ctx, lookBound)
 	defer cancel()
 	for _, r := range rows {
 		statuses, err := s.owner.c.schedules.Snapshot(ctx, s.owner.scheduleRepo(r))
