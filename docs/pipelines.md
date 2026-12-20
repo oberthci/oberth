@@ -74,6 +74,9 @@ Use literal `upstream/org/repo/lock` for your repository, e.g. `forge/team/app/p
 Namespaces must be omitted, including in defaults and shared/inline templates; names stay unchanged.
 Large requests can wait behind smaller steps; lower the request or run fewer at once.
 Oberth adds no ordering or capacity queue. Retries are step attempts; reruns are new runs.
+Native retries and holds combine: earlier attempts retry as authored, and the step is held when its
+final attempt fails. Under `OnTransientError` a lasting fault ends the step on the first attempt, so
+it is not held.
 Memory limits are bounds; check OOM/eviction. `oberth lock status`: holders, waiters, `stale` runs.
 The single run cap is Argo `parallelism`; [CPU sizing](../hack/capacity/README.md#node-tuning).
 [Native priority classes](../hack/README.md#native-ordering) are advisory: any repository may choose
