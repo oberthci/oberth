@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -50,6 +51,32 @@ func TestChannelAgentLeaseSharesOneRosterRowAndRenewsOnReads(t *testing.T) {
 	peer.close(t)
 }
 
+// One agent's channel and tools bridge both name the issue: one name on its row (#2641).
+func TestChannelAndBridgeNameTheIssueOnce(t *testing.T) {
+	p, handler, _ := agentBookingAPI(t)
+	issue := createTask(t, p, "origin", "Inventory review")
+	t.Setenv("OBERTH_ISSUE", strconv.FormatInt(issue.ID, 10))
+	t.Setenv("OBERTH_AGENT", "worker-one")
+	t.Setenv("OBERTH_AGENT_SESSION", "shared-agent-instance")
+	peer := startBookingBridge(t, handler, "openai", false)
+	defer peer.close(t)
+	label, err := client.LocalIssueSession("worker-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := channelLeaseProbe{handler: handler, label: label, issue: issue.ID}
+	if booked := probe.call(t, apicontract.AgentLeaseRegister, "server/discover"); booked.Code != http.StatusOK {
+		t.Fatalf("channel booking: %d %s", booked.Code, booked.Body.String())
+	}
+	page := issueBookingWire(t, handler, "/api/issues?workspace=true&view=open")
+	if page.Agents.Count != 1 || len(page.Issues) != 1 || page.Issues[0].Agents == nil {
+		t.Fatalf("one agent with two leases: roster %d, issues %d", page.Agents.Count, len(page.Issues))
+	}
+	if rows := page.Issues[0].Agents.Rows; len(rows) != 1 || rows[0].Agent != "worker-one" {
+		t.Fatalf("one agent with two leases on the row: %+v", rows)
+	}
+}
+
 func TestBrowserBooksOnlyWithAnAgentCredential(t *testing.T) {
 	p, handler, _ := agentBookingAPI(t)
 	for _, test := range []struct {
@@ -75,6 +102,7 @@ func TestBrowserBooksOnlyWithAnAgentCredential(t *testing.T) {
 type channelLeaseProbe struct {
 	handler http.Handler
 	label   model.IssueSession
+	issue   int64
 }
 
 func (p channelLeaseProbe) call(t *testing.T, token, method string) *httptest.ResponseRecorder {
@@ -85,7 +113,7 @@ func (p channelLeaseProbe) call(t *testing.T, token, method string) *httptest.Re
 	meta[apicontract.ClientHostMeta], _ = json.Marshal(p.label.Host)
 	params := map[string]any{"_meta": meta}
 	if method == "server/discover" {
-		meta[apicontract.AgentBookingMeta] = json.RawMessage(`0`)
+		meta[apicontract.AgentBookingMeta], _ = json.Marshal(p.issue)
 		meta[apicontract.AgentLeaseSourceMeta] = json.RawMessage(`"channel"`)
 		meta[apicontract.AgentLeaseGroupMeta] = json.RawMessage(`"shared-agent-instance"`)
 	}
