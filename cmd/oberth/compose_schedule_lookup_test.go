@@ -237,7 +237,8 @@ func readWithScheduleLook[T any](t *testing.T, active *atomic.Pointer[scheduleLo
 		t.Fatal("schedule look budget is outside the read margin", started.duration)
 	}
 	if stalled != nil {
-		expireStalledScheduleLook(t, watch, started.expire, stalled, reply)
+		awaitStalledScheduleLook(t, watch, stalled, reply)
+		started.expire(context.DeadlineExceeded)
 	}
 	select {
 	case result, ok := <-reply:
@@ -252,7 +253,7 @@ func readWithScheduleLook[T any](t *testing.T, active *atomic.Pointer[scheduleLo
 	}
 }
 
-func expireStalledScheduleLook[T any](t *testing.T, watch context.Context, expire context.CancelCauseFunc, stalled <-chan struct{}, reply <-chan T) {
+func awaitStalledScheduleLook[T any](t *testing.T, watch context.Context, stalled <-chan struct{}, reply <-chan T) {
 	t.Helper()
 	select {
 	case <-stalled:
@@ -265,7 +266,6 @@ func expireStalledScheduleLook[T any](t *testing.T, watch context.Context, expir
 	case <-reply:
 		t.Fatal("schedule list returned before the stalled look expired")
 	default:
-		expire(context.DeadlineExceeded)
 	}
 }
 
