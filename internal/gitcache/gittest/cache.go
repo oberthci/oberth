@@ -17,12 +17,6 @@ func (f *Fixture) Cache(t *testing.T, live func(context.Context, string) (gitcac
 	return f.cache(t, live, nil, nil)
 }
 
-// CacheWithDiagnostics composes real Git logging with a caller-owned fake clock.
-func (f *Fixture) CacheWithDiagnostics(t *testing.T, log func(string, string), now func() time.Time) *gitcache.Cache {
-	t.Helper()
-	return f.cache(t, nil, log, now)
-}
-
 func (f *Fixture) cache(t *testing.T, live func(context.Context, string) (gitcache.OwnerPage, error), log func(string, string), now func() time.Time) *gitcache.Cache {
 	t.Helper()
 	contracttest.NativeProcess(t)
