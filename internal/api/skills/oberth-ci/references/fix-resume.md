@@ -9,12 +9,12 @@ Argo retryStrategy handles flakes without assistance.
 An eligible step can hold if its final configured attempt fails.
 
 open_by: unopened end; seconds_after_open: open TTL. Read first_command.
-MCP: after_task. Current availability: actionable/detail/remedy; even blocked.
+MCP Tasks: after_task. Availability: actionable/detail/remedy; even blocked.
 Page hold_ends by hold_end_cursor; hold_ends_unavailable: unknown. Failed lookup ≠ empty.
 Use names exactly as listed. Held waits defer brief resume blocks. Exec skips sibling waits.
 CLI `next:`: push, wait, log, exec/patch, hold list, resume, wait.
-Held logs end; `oberth log <run> <step> --follow` waits. Pod/exec refusal: operator.
-Prior Pod UID binds no consent. Pod-only: current-step decision before replacement dispatch.
+Held logs end; `oberth log <run> <step> --follow` waits. `pods/exec` refusal: operator.
+Pod-only: get a current-step decision before dispatching against a replacement.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run:
 Review step/argv/timeout. mv sibling temporary file over read-only source.
@@ -32,7 +32,7 @@ Never commit or push between live fixes. Armed upstream plan path: `"from_step":
 Rerun path/dependants: fresh Pods, combined patch; unrelated passes stay. Cleanup waits up to 5s.
 Paused: repeat from_step/pod_uid/hold_generation; no retry starts on its own. Do not abandon before
 resuming. Patch-only: no exec. Reviewed /work/src diff in run_resume.patch; omit to rerun.
-Abandon only when the fix needs a change outside the container:
+For fixes outside the container only:
 `run_hold_release {"id":"11111111","step":"test","category":"outside-container"}`.
 Release never reruns. Fixable hold + waiter pauses new steps. Pass or go-on continues; other
 releases, expiry or final failure end it. Capture/resume stop held processes incl. exec, restore
@@ -43,4 +43,4 @@ fix works; then commit the fix and push unassisted. Even on land/*. Open [patch 
 before final resume. Never replace input artifacts.
 `run_hold_stats` uses run start (creation if never started).
 `run_hold_stats {"since":"7d"}`: run/time, `exclude_planted`; sealed captures; missing unknown,
-cap partial.
+row cap partial.

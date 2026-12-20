@@ -5,6 +5,7 @@ metadata:
   version: {{server-version}}
 ---
 An assisted push is consent for exec and resume in that run.
+Consent does not bind a previously displayed Pod UID.
 Ask again before commit, push or promote; release needs exact consent.
 Reuse that action's consent.
 The stdio tools bridge books a 15m lease. Set OBERTH_ISSUE before launch to link an issue.
