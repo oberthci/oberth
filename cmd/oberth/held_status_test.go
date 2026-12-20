@@ -184,7 +184,7 @@ func (f *heldStatusFixture) caller() apicontract.Caller {
 	return apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "cert", Admin: true}}
 }
 
-// pusher reads as the identity that pushed the run: only its held log read opens the hold.
+// pusher reads as the identity that pushed the run: its held log read is recorded as a look.
 func (f *heldStatusFixture) pusher() apicontract.Caller {
 	c := f.caller()
 	c.Actor.Identity = f.run.Origin.Actor

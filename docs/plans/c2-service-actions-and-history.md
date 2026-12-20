@@ -397,12 +397,14 @@ Hold participation is computed when read from the assistance audit, current help
 transport session ends and live run/event observations. Browser reads neither watch nor open holds.
 The existing reason line carries `hold_reason` consistently in run get and hold list.
 `run_hold_claim` uses inspection authority and audit, opens the hold and records the session's
-label, host, optional one-line 80-character note and estimate. Estimates never control execution
-or extend a hold. Concurrent sessions may claim; an estimate beyond the end refuses.
+label, host, optional one-line 80-character note and estimate. The estimate sets the hold's end;
+the next exec, patch or resume restores the full assist window, and running work is never cut off.
+Concurrent sessions may claim; an estimate beyond the largest window refuses.
 One generation-bound `run.hold_ended` fact records the [hold ending](../pipelines.md#ordering-retries-and-deadlines)
 and any release category and reason. Event watchers and continued held waits return it before
 the run verdict. Statistics count claims
-and holds with a recorded end past an estimate. TestHoldClaimsAreConcurrentDisplayOnly,
+and holds with a recorded end past an estimate. TestHoldClaimsRetainBothParticipants,
+TestWorkAfterEstimateRestoresAssistWindow, TestEstimateNeverCutsRunningExec,
 TestHoldEndActionsNotifyEventAndTaskWatchers and TestHoldNoticeReceiptRequiresSuccessfulAnswerWrite
 pin the boundary and delivery, including failed writes and passive browser reads.
 
