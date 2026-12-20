@@ -51,6 +51,10 @@ func (q AssistCycleChange) Valid() bool {
 	if q.FixSHA != "" {
 		return q.validFix()
 	}
+	return q.validOperation()
+}
+
+func (q AssistCycleChange) validOperation() bool {
 	switch q.Operation {
 	case "claim", "pickup", "reserve", "resume_refused", "exec", "resume", "observe", "abandon", "abandon_ack":
 		return q.emptyDetails()

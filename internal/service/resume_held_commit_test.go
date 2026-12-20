@@ -71,6 +71,11 @@ func checkFixtureCommit(t *testing.T, f *fixture, refusal string) {
 	if err != nil || out.Run != runID || out.Cycle != 1 || launches != 1 {
 		t.Fatal(out, err, launches)
 	}
+	requireAssistedFix(t, f)
+}
+
+func requireAssistedFix(t *testing.T, f *fixture) {
+	t.Helper()
 	r, err := f.store.Run(t.Context(), runID)
 	if err != nil {
 		t.Fatal(err)
