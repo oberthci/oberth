@@ -24,9 +24,9 @@ steps](pipelines.md#plans-and-budgets) follow dependency levels. The web rails a
 show parallel groups with visible ends. No duration means unknown. `secret` marks credential intent.
 `Earlier failure lines:` keep whole, ordered/deduped markers within 40 lines/4 KiB; count omissions.
 Argo: queued/waiting for node/running/passed/failed/cancelled. Holds show live eligible containers.
-Backfill keeps history. Failed archives log and back off to 1h. Finish removes owned Pods after log handoff.
-Unfinished Pods are stopped first, and unscheduled, unstarted Pods get never-ran receipts. Archive
-guards give up after 24 hours of failed collection. [Workflow TTL](../charts/oberth/values.yaml) is
+Backfill keeps history. Failed archives log and back off to 1h. Finish removes owned Pods after log
+handoff. Unfinished Pods are stopped first, and unscheduled, unstarted Pods get never-ran receipts.
+Archive guards give up after 24 hours of failed collection. [TTL](../charts/oberth/values.yaml) is
 300 seconds after success, 24 hours after failure or 0 if cancelled and archived. Eligible finished
 log bodies are evicted above the 2 GiB budget; indexes and trim receipts remain. All bodies count;
 protected ones stay. Timing expires 30 days after finish during daily maintenance. Even on success,
@@ -59,12 +59,12 @@ and clear stale .git/index.lock. Other .git edits refuse resume. Fix live in the
 to learn whether the fix works; then commit the fix and push unassisted. At the last hold before
 final resume, save the complete combined patch with run_patch. Check sha256 against the final
 run_get patch_digest. Apply and verify at base_commit C. Show the complete patch to the person for
-review before committing. Make ONE fix commit outside the hold. RF uses -o oberth.run=1. Assist opt-in with
-all steps passing and no interventions stays ordinary evidence. An assisted run is never promotion
-evidence. assist_count counts attempted interventions, including no-exec resume and unknown
-dispatch; refusals without rerun dispatch count zero. Binary files use the same path and size
-checks. Never print secrets, credential files or the environment during assistance. Passed before
-patch is stale. Changed artifact inputs refuse resume. [Stats](dev/fix-resume-stats.md).
+review before committing. Make ONE fix commit outside the hold. RF uses -o oberth.run=1. Assist
+opt-in with all steps passing and no interventions stays ordinary evidence. An assisted run is
+never promotion evidence. assist_count counts attempted interventions, including no-exec resume and
+unknown dispatch; refusals without rerun dispatch count zero. Binary files use the same path and
+size checks. Never print secrets, credential files or the environment during assistance. Passed
+before patch is stale. Changed artifact inputs refuse resume. [Stats](dev/fix-resume-stats.md).
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`.
 `oberth run purge --id <run> --what logs --reason <reason>`. Patch cap: 2,200 MiB incl. prior file
 on atomic replacement. Saves reserve 8 MiB + one inode for state writes. Pressure evicts only oldest
@@ -93,19 +93,20 @@ are plain text. Admins close with `oberth issue close <id> --reason '<why>'`. Vi
 runs/delivery. Author review/waiting only; waiting needs a reason. Clear work_status to end handoff.
 ## Issue work leases
 `OBERTH_AGENT` sets the CLI/bridge label ([lanes](dev/LANES.md)). Call `agent` wins. Push: `-o
-oberth.agent=lane`. Labels default to owner, grant no access. Each [booked bridge](agents.md#run-many-agents)
-shows one row per live claim label or one if idle. Push `fix/<n>[-<n>...]-slug` claims open
-editable issues. Merged/deleted branches relink without takeover. With upstream access, manual
-issues there get pushed repo if unset. Holder writes/fix pushes renew 1h; queued/running/held/
-lock-waiting runs keep claims live. 8 scoped `--repos`/`--branches` mappings (`repo:branch`
-elsewhere). Reads never renew; no heartbeat. Review/waiting/close, release, deletion or proven
-`fix/` merge by leading ID (slug optional) ends claim. New work gets new claim. Issue bridge
-generations survive restart and idle out in 1h. EOF/INT/TERM/HUP asks to close. Only holders set
-status/close/delete. Admins need reasons. [Appends label authors](dev/LANES.md#notes). Admin:
-`oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim. Receipts
-name claim/refusal; issue answers warn at ≤15m or ended. `issue.leased`/`issue.released`: leases;
-`issue.updated`: edits. Ended claims are Idle; untouched work stays Backlog. `oberth issue list
---working` / `issue_list {"working":true}`: agent/host, run/state/time left.
+oberth.agent=lane`. Labels default to owner, grant no access. Each [booked
+bridge](agents.md#run-many-agents) shows one row per live claim label or one if idle. A push of
+`fix/<n>[-<n>...]-slug` claims open editable issues. Merged/deleted refs relink without takeover.
+With upstream access, manual issues there get pushed repo if unset. Holder writes/fix pushes renew
+1h; queued/running/held/lock-waiting runs keep claims live. 8 scoped `--repos`/`--branches`
+mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat. Review/waiting/close, release,
+deletion or proven `fix/` merge by leading ID (slug optional) ends the claim. New work gets a new
+claim. Issue bridge generations survive restart and idle out in 1h. EOF/INT/TERM/HUP asks to close.
+Only holders set status/close/delete. Admins need reasons. [Appends label
+authors](dev/LANES.md#notes). Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`.
+Omit `--release` to claim. Receipts name claim/refusal. Issue answers warn at ≤15m or ended.
+`issue.leased`/`issue.released` record leases. `issue.updated` records edits. Ended claims are Idle.
+Untouched work stays Backlog. `oberth issue list --working` / `issue_list {"working":true}` shows
+agent/host and run/state/time left.
 ## Grants and secrets
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.
