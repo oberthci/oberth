@@ -131,7 +131,7 @@ func (e *Executor) observedHolds(ctx context.Context, b nativebinding.RunBinding
 	}
 	pods := e.config.Cache.Pods(w.Name)
 	out := []model.LiveHold{}
-	for _, h := range unfinishedHolds(w, pods, b.RunID) {
+	for _, h := range liveHoldCandidates(w, holdCandidates(w, pods, b.RunID)) {
 		p := boundPod(w, w.Status.Nodes[h.NodeID], pods)
 		if e.unprobedStartup(p, h) {
 			continue
@@ -144,11 +144,10 @@ func (e *Executor) observedHolds(ctx context.Context, b nativebinding.RunBinding
 	return out, ctx.Err()
 }
 
-// A completed native node supplies a terminal receipt. Its Pod informer can
-// still show the main container running. The observer and the readers of its
-// observations skip the same nodes, or an ended hold reads as unavailable.
-func unfinishedHolds(w *wf.Workflow, pods []*core.Pod, run string) []model.LiveHold {
-	return slices.DeleteFunc(holdCandidates(w, pods, run), func(h model.LiveHold) bool {
+// Terminal nodes can still have a running Pod snapshot. Their status probes
+// supply diagnostics, but only unfinished nodes can supply live holds.
+func liveHoldCandidates(w *wf.Workflow, holds []model.LiveHold) []model.LiveHold {
+	return slices.DeleteFunc(holds, func(h model.LiveHold) bool {
 		return w.Status.Nodes[h.NodeID].Phase.Completed()
 	})
 }
@@ -157,7 +156,7 @@ func unfinishedHolds(w *wf.Workflow, pods []*core.Pod, run string) []model.LiveH
 // this observation rather than multiplying status execs for parallel holds.
 func (e *Executor) discoverHolds(ctx context.Context, t *tracking, graph holdDiscoveryGraph, pods []*core.Pod) ([]model.LiveHold, error) {
 	w := graph.workflow
-	holds := unfinishedHolds(w, pods, t.binding.RunID)
+	holds := holdCandidates(w, pods, t.binding.RunID)
 	if err := bindUpstreamHolds(w, holds); err != nil {
 		return nil, err
 	}
@@ -177,7 +176,7 @@ func (e *Executor) discoverHolds(ctx context.Context, t *tracking, graph holdDis
 	}
 	e.holdMu.Unlock()
 	e.probeHolds(ctx, holds, probes)
-	return holds, nil
+	return liveHoldCandidates(w, holds), nil
 }
 
 func (e *Executor) probeHolds(ctx context.Context, holds []model.LiveHold, probes []holdProbe) {
