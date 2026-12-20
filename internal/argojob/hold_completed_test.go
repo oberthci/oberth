@@ -27,3 +27,18 @@ func TestCompletedStepDoesNotPromiseInitialHoldPatch(t *testing.T) {
 		})
 	}
 }
+
+func TestSourceFreePatchAfterLastHold(t *testing.T) {
+	f := liveResume(t)
+	b := f.request.Binding
+	f.config.Cache.(*fake.Cache).PodObjects = nil
+	f.config.Runs.(*statefake.Runs).SeedSteps(b.RunID, []stepmodel.RunStep{{Path: f.request.Hold.Step, Status: stepmodel.StepPassed}})
+	e := newTestExecutor(t, f.config)
+	for _, step := range []string{"", f.request.Hold.Step} {
+		page, err := e.RunPatch(t.Context(), b, assistpatch.ReadRequest{Step: step})
+		p := publicerr.Classify(err)
+		if err == nil || page.Metadata.Digest != "" || p.ID != "assist_patch" || len(p.Context) != 1 || p.Context[0] != "next: oberth run wait "+b.RunID+" --until held" {
+			t.Fatalf("step %q needs a wait, no terminal patch is available: %v", step, err)
+		}
+	}
+}

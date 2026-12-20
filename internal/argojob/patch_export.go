@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 const secretCaptureReason = "patch captures secret-bearing source"
@@ -242,7 +243,11 @@ func (e *Executor) exportPatchPart(ctx context.Context, r stateport.Run, s assis
 	}
 	part, ok := s.ExportParts[r.StepNames().StepPath(step)]
 	if !ok {
-		return assistpatch.State{}, assistpatch.Refuse("step has no patch contribution")
+		const reason = "step has no patch contribution"
+		if r.Status != stepmodel.RunRunning {
+			return assistpatch.State{}, assistpatch.Refuse(reason)
+		}
+		return assistpatch.State{}, patchHoldListRefusal(r.ID, reason, "Review contributing held steps by name, then read the combined patch at the last hold.")
 	}
 	if part.Reason != "" {
 		return assistpatch.State{}, patchExportRefusal(fmt.Sprintf("Step %q: %s.", step, part.Reason), s.ExportParts)
