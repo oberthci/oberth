@@ -48,7 +48,7 @@ Holds use Pod/run capacity until TTL expiry. Explicit
 assist.default_ttl_seconds (shipped as 1800 seconds). remaining_seconds is remaining time;
 Read expiry; seconds_after_open is set.
 Running/pending siblings permit resume; old checkouts do not validate the final patch.
-Both offers pause idle TTL for siblings, capped at four hours from first failure.
+Only server waits pause idle time, capped at 4h from first failure.
 Under 60s left skips the offer. Resume needs command duration plus 1s.
 Lists cap time by the earliest native deadline. Short holds refuse "native deadline too soon".
 Reruns honor native deadlines. Failures after expiry end assistance.

@@ -21,8 +21,8 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-func TestDefaultHoldObserverPausesOnlyForSiblingWait(t *testing.T) {
-	for _, mode := range []string{"default", "explicit", "secret step", "missing receipt", "changed spec", "expired hold", "native deadline", "pending sibling"} {
+func TestDefaultHoldObserverPausesOnlyForServerWait(t *testing.T) {
+	for _, mode := range []string{"default", "explicit", "starting", "secret step", "missing receipt", "changed spec", "expired hold", "native deadline", "pending sibling"} {
 		t.Run(mode, func(t *testing.T) { checkHoldWaitObservation(t, mode) })
 	}
 }
@@ -40,6 +40,12 @@ func waitObservationFixture(t *testing.T, mode string) (*liveResumeFixture, *int
 	f.pods.ExecFunc = actionableTransport(f, 1)
 	changeHoldEligibility(t.Context(), t, f, mode)
 	changeQueuedNativeHold(t, f, mode)
+	if mode == "starting" {
+		w := f.config.Workflows.(*fake.Workflows).Object
+		n := w.Status.Nodes["held"]
+		n.Phase = wf.NodePending
+		w.Status.Nodes[n.ID] = n
+	}
 	if mode == "pending sibling" {
 		f.config.Pods.(heldSiblings).second.Status.Phase = core.PodPending
 	}
@@ -77,8 +83,8 @@ func checkHoldWaitObservation(t *testing.T, mode string) {
 	}
 	want := 0
 	switch mode {
-	case "default", "explicit", "pending sibling", "secret step":
-		want = 1 // A later secret step is offered; each repair checks its caller.
+	case "missing receipt", "starting":
+		want = 1
 	}
 	if *pauses != want || f.writes != 0 || f.dispatches != 0 {
 		t.Fatal("observer changed the wrong hold or resumed on its own", pauses, f.writes, f.dispatches, logs.String())
@@ -92,7 +98,7 @@ func checkHoldWaitObservation(t *testing.T, mode string) {
 	}
 }
 
-func TestDefaultHoldObserverEndsPauseAfterSiblingFinishes(t *testing.T) {
+func TestDefaultHoldObserverEndsPauseAfterReceiptSettles(t *testing.T) {
 	f := liveResume(t)
 	nativeHeldSiblings(t, f)
 	sibling := f.config.Pods.(heldSiblings).second
@@ -102,6 +108,7 @@ func TestDefaultHoldObserverEndsPauseAfterSiblingFinishes(t *testing.T) {
 	compositionOK(t, err)
 	r.Origin.AssistDefault = true
 	owner.SeedRun(r)
+	changeHoldEligibility(t.Context(), t, f, "missing receipt")
 	paused := false
 	var commands []string
 	transport := actionableTransport(f, 1)
@@ -131,6 +138,7 @@ func TestDefaultHoldObserverEndsPauseAfterSiblingFinishes(t *testing.T) {
 		}
 		observations++
 		if observations == 1 {
+			delete(f.config.Workflows.(*fake.Workflows).Object.Status.Nodes, "gone")
 			finishWaitSibling(t, f)
 		} else {
 			if !h.Actionable || h.TTLPaused || h.Detail != "" {

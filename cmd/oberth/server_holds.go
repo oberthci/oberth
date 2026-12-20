@@ -22,6 +22,7 @@ type holdNative interface {
 	LiveHolds(context.Context, stateport.Run) ([]model.LiveHold, error)
 	HoldExec(context.Context, argojob.HoldExecRequest) (argojob.ExecResult, error)
 	Abandon(context.Context, nativebinding.RunBinding, model.LiveHold) error
+	HoldGoOn(context.Context, nativebinding.RunBinding, model.LiveHold) error
 }
 
 type heldRuns struct{ native holdNative }
@@ -46,6 +47,13 @@ func (h heldRuns) Abandon(ctx context.Context, r stateport.Run, hold model.LiveH
 		return err
 	}
 	return h.native.Abandon(ctx, b, hold)
+}
+func (h heldRuns) GoOn(ctx context.Context, r stateport.Run, hold model.LiveHold) error {
+	b, err := h.binding(ctx, r)
+	if err != nil {
+		return err
+	}
+	return h.native.HoldGoOn(ctx, b, hold)
 }
 func (h heldRuns) Exec(ctx context.Context, r stateport.Run, hold model.LiveHold, q service.HoldInspection) (apicontract.ExecResult, error) {
 	b, err := h.binding(ctx, r)

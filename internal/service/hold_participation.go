@@ -66,7 +66,7 @@ func (s *Service) presentHoldParticipants(ctx context.Context, r stateport.Run, 
 			people[i].Session = ""
 		}
 		h.Participants, h.End = people, s.holdEnd(*h)
-		waiting, err := s.holdWatcher(ctx, r)
+		waiting, err := s.holdWatcher(ctx, r, false)
 		if err != nil {
 			return err
 		}

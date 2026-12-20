@@ -41,6 +41,7 @@ func upstreamRetryChanges(ctx context.Context, w, retry *wf.Workflow, pending up
 	}
 	annotations := maps.Clone(retry.Annotations)
 	annotations[upstreamRetryAnnotation] = string(raw)
+	dropPausedHold(annotations, pending.Hold.NodeID)
 	return []map[string]any{
 		{"op": "add", "path": "/spec/suspend", "value": true},
 		{"op": "add", "path": "/status", "value": retry.Status},
@@ -164,7 +165,7 @@ func (e *Executor) releaseUpstreamRetry(ctx context.Context, b nativebinding.Run
 	delete(annotations, upstreamRetryAnnotation)
 	_, err = e.patchUpstream(ctx, current, []map[string]any{
 		{"op": "test", "path": "/spec/suspend", "value": true},
-		{"op": "add", "path": "/spec/suspend", "value": r.Admission.Workflow.Spec.Suspend},
+		{"op": "add", "path": "/spec/suspend", "value": suspendWithout(annotations, r.Admission.Workflow.Spec.Suspend)},
 		{"op": "add", "path": "/metadata/annotations", "value": annotations},
 	})
 	return e.upstreamRetryReply(ctx, w, err)
@@ -176,7 +177,7 @@ func (e *Executor) upstreamRetryReply(ctx context.Context, w *wf.Workflow, err e
 	}
 	// A lost acknowledgement is success only after the receipt and pause clear.
 	latest, readErr := e.config.Workflows.Get(ctx, w.Name, meta.GetOptions{})
-	if readErr == nil && latest.UID == w.UID && latest.Annotations[upstreamRetryAnnotation] == "" && (latest.Spec.Suspend == nil || !*latest.Spec.Suspend) {
+	if readErr == nil && latest.UID == w.UID && latest.Spec.Shutdown == "" && latest.Annotations[upstreamRetryAnnotation] == "" && (latest.Spec.Suspend == nil || !*latest.Spec.Suspend || pausedOnlyByHold(latest)) {
 		return nil
 	}
 	return pendingUpstream(err)

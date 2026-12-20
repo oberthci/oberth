@@ -131,6 +131,11 @@ func (e *Executor) observedHolds(ctx context.Context, b nativebinding.RunBinding
 // this observation rather than multiplying status execs for parallel holds.
 func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) ([]model.LiveHold, error) {
 	holds := holdCandidates(w, pods, t.binding.RunID)
+	// A completed native node supplies a terminal receipt. Its Pod informer
+	// can still show the main container running on this observation.
+	holds = slices.DeleteFunc(holds, func(h model.LiveHold) bool {
+		return w.Status.Nodes[h.NodeID].Phase.Completed()
+	})
 	if err := bindUpstreamHolds(w, holds); err != nil {
 		return nil, err
 	}
@@ -225,7 +230,7 @@ func (e *Executor) saveHoldProbe(key holdPodKey, candidate, memo holdObservation
 		candidate.logGeneration = candidate.hold.Generation
 	}
 	// Sibling eligibility uses the raw receipt. Readers keep the last complete
-	// snapshot until observeLiveHold computes and publishes the new eligibility.
+	// snapshot until the observer checks eligibility and applies any hold pause.
 	candidate.published = memo.published
 	if candidate.hold.State != "held" || candidate.hold.AvailabilityUnknown {
 		candidate.published = candidate.hold
@@ -303,16 +308,6 @@ func (o *holdObservation) discoveryInterval(wasActive bool) time.Duration {
 	return holdDiscoveryInterval
 }
 
-// Keep live eligibility, helper clocks and timing independent of receipt writes.
-func (e *Executor) observeLiveHold(ctx context.Context, t *tracking, h model.LiveHold) model.LiveHold {
-	if h.State == "held" {
-		e.observeHoldAvailability(ctx, t, &h)
-	}
-	e.saveObservedHold(h)
-	e.timingHold(ctx, t, h)
-	return h
-}
-
 func (e *Executor) saveObservedHold(h model.LiveHold) {
 	e.holdMu.Lock()
 	defer e.holdMu.Unlock()
@@ -334,10 +329,11 @@ func (e *Executor) forgetObservedHolds(workflow string) {
 	}
 }
 
-func (e *Executor) rememberHolds(ctx context.Context, t *tracking, holds []model.LiveHold) {
+func (e *Executor) publishHolds(holds []model.LiveHold) {
 	for _, h := range holds {
 		if !h.AvailabilityUnknown {
-			e.observeLiveHold(ctx, t, h)
+			h.HoldDeadline = time.Time{} // Live reads use the helper clock.
+			e.saveObservedHold(h)
 		}
 	}
 }

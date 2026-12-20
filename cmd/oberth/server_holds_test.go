@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
@@ -30,6 +31,7 @@ type holdNativeProbe struct {
 	found              bool
 	findErr, nativeErr error
 	effects            int
+	abandons, goOns    int
 	resumePatch        string
 }
 
@@ -59,6 +61,13 @@ func (p *holdNativeProbe) LiveHolds(ctx context.Context, r stateport.Run) ([]mod
 func (p *holdNativeProbe) Abandon(_ context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
 	p.check(b, h)
 	p.effects++
+	p.abandons++
+	return p.nativeErr
+}
+func (p *holdNativeProbe) HoldGoOn(_ context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
+	p.check(b, h)
+	p.effects++
+	p.goOns++
 	return p.nativeErr
 }
 func (p *holdNativeProbe) HoldExec(_ context.Context, q argojob.HoldExecRequest) (argojob.ExecResult, error) {
@@ -117,7 +126,8 @@ func TestHoldNativeAdapterRefusesMissingBinding(t *testing.T) {
 		}
 		_, execErr := h.Exec(t.Context(), p.run, p.hold, service.HoldInspection{Args: apicontract.RunHoldExecArgs{Argv: []string{"true"}}})
 		releaseErr := h.Abandon(t.Context(), p.run, p.hold)
-		for _, err := range []error{execErr, releaseErr} {
+		goOnErr := h.GoOn(t.Context(), p.run, p.hold)
+		for _, err := range []error{execErr, releaseErr, goOnErr} {
 			if err == nil || fault != nil && !errors.Is(err, fault) {
 				t.Fatal("missing binding was not refused", err)
 			}
@@ -162,5 +172,39 @@ func TestPatchOnlyCheckNotices(t *testing.T) {
 	checks := inspectionChecks(v)
 	if len(checks) != 3 || checks[0].Name != "native identity" || checks[1].State != "armed: patch-only (shared storage)" || checks[2].State != "armed: patch-only (reads a secret)" {
 		t.Fatal(checks)
+	}
+}
+
+func TestNativeReporterHoldWaitOfDisconnectedSession(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	c := f.caller()
+	c.Agent, c.Host, c.LeaseSession = "lane", "host", "disconnected"
+	raw, err := json.Marshal(apicontract.RunWaitArgs{ID: f.run.ID, Until: "held"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.svc.CreateTask(t.Context(), c, "run_wait", raw); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := f.svc.HoldListened(t.Context(), f.run.ID); err != nil || !ok {
+		t.Fatal("expected a durable wait before consulting session presence", ok, err)
+	}
+	// The API regards a session that hasn't reconnected after restart as ended.
+	f.owner.service = f.svc
+	f.owner.c.api = liveLogAPI(t, f.svc.Bindings())
+	reporter := nativeReporter{owner: f.owner}
+	if ok, err := reporter.HoldListened(t.Context(), f.run.ID); err != nil || ok {
+		t.Fatal("native observer counted a disconnected waiter", ok, err)
+	}
+}
+
+func TestHoldNativeAdapterRoutesGoOn(t *testing.T) {
+	for _, fault := range []error{nil, errors.New("go-on dispatch failed")} {
+		p := newHoldProbe(t)
+		p.nativeErr = fault
+		err := (heldRuns{p}).GoOn(t.Context(), p.run, p.hold)
+		if !errors.Is(err, fault) || p.goOns != 1 || p.abandons != 0 {
+			t.Fatal("go-on did not use the selected native release", err, p.goOns, p.abandons)
+		}
 	}
 }

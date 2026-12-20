@@ -80,6 +80,7 @@ type tracking struct {
 	capturing                int
 	holds                    map[string]bool
 	holdReasons              map[string]string
+	holdListened             map[holdPauseKey]holdAttendance
 	rerunOffers              rerunOffers
 	terminalHoldChecks       map[string]terminalHoldCheck
 	terminalHoldsPending     bool

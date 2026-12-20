@@ -80,7 +80,7 @@ func (o *holdOwner) statusFrame(id string) holdFrame {
 		f.ClockReason = "assist window"
 	}
 	if !o.pausedAt.IsZero() {
-		f.ClockReason = "sibling wait; 4h cap"
+		f.ClockReason = "server wait, 4h cap"
 	}
 	wall := o.runtime.now()
 	idleNow := wall
@@ -245,6 +245,7 @@ func (o *holdOwner) releaseLocked(r holdRequest) holdFrame {
 	}
 	if o.endReason == "" {
 		o.endReason = "hold released"
+		o.goOn = r.OperationID == goOnOperation
 	}
 	o.closed = true
 	o.stopLocked()

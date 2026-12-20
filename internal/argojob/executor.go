@@ -103,6 +103,7 @@ type Config struct {
 	Progress           ProgressStore
 	Timing             TimingStore
 	Reporter           Reporter
+	HoldListeners      HoldListeners
 	Logs               LogStore
 	Archives           ArchiveStore
 	Infrastructure     InfrastructureStore

@@ -16,7 +16,7 @@ func TestPatchFactsClockAcceptsHelperRenewal(t *testing.T) {
 	e := &Executor{config: Config{Pods: noticeWaitPods{}, ObservationTimeout: time.Minute}}
 	h := model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, PodUID: "uid"}, RemainingMS: 297000, ClockReason: "notice window"}
 	e.setHoldWait(t.Context(), &h, true)
-	if h.RemainingMS != 300000 || !h.TTLPaused || h.ClockReason != "sibling wait; 4h cap" {
+	if h.RemainingMS != 300000 || !h.TTLPaused || h.ClockReason != "server wait, 4h cap" {
 		t.Fatal("server retained a second, older hold clock", h)
 	}
 }
@@ -39,7 +39,7 @@ func TestPatchFactsClockChangesReachLog(t *testing.T) {
 			t.Fatal(reply)
 		}
 		synctest.Wait()
-		if !slices.Contains(strings.Split(strings.TrimSpace(diagnostic.String()), "\n"), "oberth-hold: held while sibling steps finish, until 04:00 UTC at the latest; repair or release it.") {
+		if !slices.Contains(strings.Split(strings.TrimSpace(diagnostic.String()), "\n"), "oberth-hold: held while the server gets ready, until 04:00 UTC at the latest; repair or release it.") {
 			t.Fatal("clock renewal missing from log", diagnostic.String())
 		}
 		cancel()

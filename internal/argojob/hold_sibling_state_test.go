@@ -162,7 +162,7 @@ func TestSiblingHoldReadHonorsContext(t *testing.T) {
 	}
 }
 
-func TestDefaultHoldPausesForSiblingRerunBeforeReadinessUpdate(t *testing.T) {
+func TestDefaultHoldClockRunsDuringSiblingRerun(t *testing.T) {
 	f := liveResume(t)
 	second := nativeHeldSiblings(t, f)
 	first := f.request.Hold
@@ -191,8 +191,8 @@ func TestDefaultHoldPausesForSiblingRerunBeforeReadinessUpdate(t *testing.T) {
 			return nil
 		}
 		observations++
-		if !h.Actionable || !h.TTLPaused || h.RemainingMS != 180000 || h.Detail != "" {
-			t.Error("stale sibling readiness prevented the default pause", h)
+		if !h.Actionable || h.TTLPaused || h.RemainingMS != int64(180000-6000*(observations-1)) || h.Detail != "" {
+			t.Error("a rerunning sibling changed the hold budget or blocked resume", h)
 		}
 		if observations == 1 {
 			advance(6 * time.Second)

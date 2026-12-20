@@ -13,6 +13,11 @@ import (
 // Native success retains authored failure handling; cancellation cannot hide a
 // failed logical step unless its invocation explicitly tolerates that failure.
 func runVerdict(w *wf.Workflow, steps []stepmodel.RunStep, cancellationAccepted bool) (stepmodel.RunStatus, string) {
+	// A run its hold pause ended was stopped by Oberth, not by a user: it
+	// failed, for the reason its hold ended (#2618).
+	if reason := heldRunEnd(w); reason != "" {
+		return stepmodel.RunFailed, reason
+	}
 	cancelled := cancellationAccepted || w.Spec.Shutdown.Enabled()
 	if w.Status.Phase == wf.WorkflowSucceeded {
 		if nonToleratedFailure(w, steps) {

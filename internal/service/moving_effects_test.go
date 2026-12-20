@@ -36,6 +36,7 @@ type testHolds struct {
 	live         map[string][]model.LiveHold
 	Listing      func(context.Context, stateport.Run) ([]model.LiveHold, error)
 	Stop         func(context.Context, stateport.Run, model.LiveHold) error
+	GoOnFunc     func(context.Context, stateport.Run, model.LiveHold) error
 	Execute      func(context.Context, stateport.Run, model.LiveHold, apicontract.RunHoldExecArgs) (apicontract.ExecResult, error)
 	Preflight    func() error
 }
@@ -58,6 +59,12 @@ func (f *testHolds) List(ctx context.Context, r stateport.Run) ([]model.LiveHold
 }
 func (f *testHolds) Abandon(ctx context.Context, r stateport.Run, h model.LiveHold) error {
 	return f.Stop(ctx, r, h)
+}
+func (f *testHolds) GoOn(ctx context.Context, r stateport.Run, h model.LiveHold) error {
+	if f.GoOnFunc != nil {
+		return f.GoOnFunc(ctx, r, h)
+	}
+	return f.Abandon(ctx, r, h)
 }
 func (f *testHolds) Exec(ctx context.Context, r stateport.Run, h model.LiveHold, q service.HoldInspection) (apicontract.ExecResult, error) {
 	if f.Preflight != nil {

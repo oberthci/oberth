@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/stateport"
 	core "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes/scheme"
 	typed "k8s.io/client-go/kubernetes/typed/core/v1"
@@ -37,7 +38,7 @@ func (o *serverOwners) nativePart(ctx context.Context) (Part, error) {
 	prepareChild := func(ctx context.Context, v admissioncontract.PreparedView, id int64) (*admissioncontract.PreparedAdmission, error) {
 		return o.wiring.PrepareScheduledChild(ctx, v, id)
 	}
-	o.native = argojob.New(argojob.Config{CheckReference: o.admissionObject, Events: o.cluster.Kube.CoreV1().Events(ns), NodeConditions: o.cluster.Kube.CoreV1().Nodes(), PatchStore: assistpatch.NewCheckpoints(filepath.Join(filepath.Dir(o.c.config.DatabaseFile), "assist-patches")), AssistSource: o.assistPatchSource, InstanceID: o.c.config.Namespace, TaskResults: o.cluster.Argo.ArgoprojV1alpha1().WorkflowTaskResults(ns), SecretStore: o.c.stepDelivery(), Infrastructure: o.c.logs, Children: scheduleChildren{o.c}, ChildRuns: o.c.store, PrepareChild: prepareChild, Keeper: o.cache, Metrics: metrics, Workflows: argojob.WorkflowClient{NativeWorkflows: workflows}, Accounts: o.cluster.Kube.CoreV1().ServiceAccounts(ns), Pods: nativePods{PodInterface: pods, owner: o}, Collection: o.collectionClients(ns), Runs: o.c.store, Progress: o.c.store, Timing: o.c.store, Reporter: nativeReporter{o}, Logs: o.c.logs, Cache: hub, Now: o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil))})
+	o.native = argojob.New(argojob.Config{CheckReference: o.admissionObject, Events: o.cluster.Kube.CoreV1().Events(ns), NodeConditions: o.cluster.Kube.CoreV1().Nodes(), PatchStore: assistpatch.NewCheckpoints(filepath.Join(filepath.Dir(o.c.config.DatabaseFile), "assist-patches")), AssistSource: o.assistPatchSource, InstanceID: o.c.config.Namespace, TaskResults: o.cluster.Argo.ArgoprojV1alpha1().WorkflowTaskResults(ns), SecretStore: o.c.stepDelivery(), Infrastructure: o.c.logs, Children: scheduleChildren{o.c}, ChildRuns: o.c.store, PrepareChild: prepareChild, Keeper: o.cache, Metrics: metrics, Workflows: argojob.WorkflowClient{NativeWorkflows: workflows}, Accounts: o.cluster.Kube.CoreV1().ServiceAccounts(ns), Pods: nativePods{PodInterface: pods, owner: o}, Collection: o.collectionClients(ns), Runs: o.c.store, Progress: o.c.store, Timing: o.c.store, Reporter: nativeReporter{o}, HoldListeners: nativeReporter{o}, Logs: o.c.logs, Cache: hub, Now: o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil))})
 	return Part{Name: "native execution", Run: o.native.Run, Close: func(context.Context) error {
 		o.native.Shutdown()
 		o.sources.closeRun("")
@@ -103,4 +104,11 @@ func (r nativeReporter) Held(ctx context.Context, h model.HeldNotice) error {
 
 func (r nativeReporter) HoldResult(ctx context.Context, h model.LiveHold) error {
 	return r.owner.service.ObserveHold(ctx, h)
+}
+
+func (r nativeReporter) HoldListened(ctx context.Context, id string) (bool, error) {
+	if r.owner.c != nil && r.owner.c.api != nil {
+		ctx = stateport.WithSessionEnds(ctx, r.owner.c.api.SessionEnds())
+	}
+	return r.owner.service.HoldListened(ctx, id)
 }
