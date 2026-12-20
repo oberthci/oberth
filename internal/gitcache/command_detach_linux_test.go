@@ -87,31 +87,13 @@ func TestOwnedCommandReportsGitStartFailure(t *testing.T) {
 func TestOwnedCommandKeepsGitStatusOnCleanupFailure(t *testing.T) {
 	for _, script := range []string{"exit 0", "exit 7", "kill -PIPE $$"} {
 		t.Run(script, func(t *testing.T) {
-			control, cancel, err := os.Pipe()
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = control.Close(); _ = cancel.Close() }()
-			cmd := exec.Command("/bin/sh", "-c", script)
-			configureOwnedCommand(cmd)
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
 			cleanupErr := errors.New("cleanup failed")
-			status, err := waitSupervisedGit(cmd, control, func() error { return cleanupErr })
-			if !errors.Is(err, cleanupErr) || status == nil {
-				t.Fatalf("cleanup hid Git status: %v, %v", status, err)
-			}
-			want := cmd.ProcessState.Sys().(syscall.WaitStatus)
-			var report bytes.Buffer
-			if got := supervisorExitStatus(&report, status, err); got != want {
-				t.Fatalf("cleanup hid Git status %v: got %v", want, got)
-			}
+			state, report := failSupervisorCleanup(t, script, cleanupErr)
 			var waitErr error
-			if !cmd.ProcessState.Success() {
-				waitErr = &exec.ExitError{ProcessState: cmd.ProcessState}
+			if !state.Success() {
+				waitErr = &exec.ExitError{ProcessState: state}
 			}
-			err = supervisorFailure(waitErr, report.String())
+			err := supervisorFailure(waitErr, report)
 			var supervisor *gitSupervisorError
 			if !errors.As(err, &supervisor) || !strings.Contains(supervisor.Error(), cleanupErr.Error()) {
 				t.Fatalf("cleanup failure lost: %v", err)
@@ -124,4 +106,30 @@ func TestOwnedCommandKeepsGitStatusOnCleanupFailure(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Runs the script as the supervised Git with a cleanup that fails, and returns
+// its state with what the supervisor reports to the server.
+func failSupervisorCleanup(t *testing.T, script string, cleanupErr error) (*os.ProcessState, string) {
+	t.Helper()
+	control, cancel, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = control.Close(); _ = cancel.Close() }()
+	cmd := exec.Command("/bin/sh", "-c", script)
+	configureOwnedCommand(cmd)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	status, err := waitSupervisedGit(cmd, control, func() error { return cleanupErr })
+	if !errors.Is(err, cleanupErr) || status == nil {
+		t.Fatalf("cleanup hid Git status: %v, %v", status, err)
+	}
+	want := cmd.ProcessState.Sys().(syscall.WaitStatus)
+	var report bytes.Buffer
+	if got := supervisorExitStatus(&report, status, err); got != want {
+		t.Fatalf("cleanup hid Git status %v: got %v", want, got)
+	}
+	return cmd.ProcessState, report.String()
 }
