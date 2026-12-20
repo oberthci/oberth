@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
-	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 	"k8s.io/utils/clock"
 )
@@ -22,7 +21,6 @@ type heldCommitArchive struct {
 	request  holdRequest
 	file     *os.File
 	manifest assistpatch.Manifest
-	digest   string
 }
 
 func sendCommitArchive(conn net.Conn, in io.Reader) error {
@@ -109,7 +107,7 @@ func readCommitArchive(ctx context.Context, r holdRequest, in io.Reader, scratch
 		return nil, assistpatch.Unavailable(err)
 	}
 	keep = true
-	return &heldCommitArchive{request: r, file: f, manifest: manifest, digest: sourcecontract.Digest(header.Manifest)}, nil
+	return &heldCommitArchive{request: r, file: f, manifest: manifest}, nil
 }
 
 func commitSourceRefusal(r holdRequest) holdFrame {
@@ -128,7 +126,9 @@ func (o *holdOwner) activateHeldCommit(ctx context.Context, r holdRequest) *hold
 	if staged != nil && staged.request.Generation == r.Generation && staged.request.OperationID == r.OperationID && staged.request.FixSHA == r.FixSHA {
 		if err := o.installHeldCommit(ctx, staged); err == nil {
 			o.resetCapture()
-			o.manifest, o.manifestDigest, o.manifestErr = staged.manifest, staged.digest, nil
+			// Keep the manifest digest: later captures carry the one that the
+			// server recorded when it delivered this Pod's source.
+			o.manifest, o.manifestErr = staged.manifest, nil
 			o.delivered = maps.Clone(staged.manifest.Files)
 			if ctx.Err() == nil && o.remainingLocked() > 0 {
 				return nil

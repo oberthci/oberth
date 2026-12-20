@@ -113,7 +113,7 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 		if err != nil {
 			return assistpatch.State{}, err
 		}
-		if head.FixSHA != "" {
+		if head.FixSHA != "" && !p.editedBeside(head) {
 			if err = e.restorePatch(ctx, p.binding, p.run, s); err != nil {
 				return assistpatch.State{}, err
 			}
@@ -134,6 +134,15 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 		return s.Fold(0, assistpatch.Capture{}, nil, nil)
 	}
 	return e.previewHeldPatch(ctx, p, h, s)
+}
+
+// A live edit needs an open cycle. One later than the commit's own, or one of the
+// requested step, can hold changes that the recorded commit patch does not show.
+func (p patchRead) editedBeside(head model.AssistCycle) bool {
+	return slices.ContainsFunc(p.run.Assistance.Cycles, func(c model.AssistCycle) bool {
+		return c.Outcome == "open" && (c.Sequence > head.Sequence ||
+			c.Sequence < head.Sequence && p.run.StepNames().StepSelector(c.Step) == p.query.Step)
+	})
 }
 
 func (e *Executor) previewHeldPatch(ctx context.Context, p patchRead, h model.LiveHold, s *assistpatch.State) (assistpatch.State, error) {
