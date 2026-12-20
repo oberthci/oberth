@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/gitport"
+	"k8s.io/utils/clock"
 )
 
 // The supplied non-returning callback probe must finish even with no caller
@@ -22,6 +23,7 @@ func TestAdmissionTimeoutReleasesReceiveWithoutCallerDeadline(t *testing.T) {
 	t.Parallel()
 	f := gittest.New(t)
 	cfg := reviewConfig(t, f)
+	const admissionTimeout = 150 * time.Millisecond
 	release, exited := make(chan struct{}), make(chan struct{})
 	source := make(chan *gitcache.ReceiveSource, 1)
 	var once sync.Once
@@ -32,9 +34,12 @@ func TestAdmissionTimeoutReleasesReceiveWithoutCallerDeadline(t *testing.T) {
 			<-exited
 		}
 	})
-	cfg.PreReceive = func(_ context.Context, _ gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
+	cfg.PreReceive = func(ctx context.Context, _ gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
 		if calls.Add(1) > 1 {
 			return nil
+		}
+		if deadline, ok := ctx.Deadline(); !ok || deadline.Sub((clock.RealClock{}).Now()) > admissionTimeout {
+			t.Error("admission got more time than configured")
 		}
 		source <- s
 		<-release
@@ -53,7 +58,7 @@ func TestAdmissionTimeoutReleasesReceiveWithoutCallerDeadline(t *testing.T) {
 	if err := c.Init(t.Context(), gittest.Repository); err != nil {
 		t.Fatal(err)
 	}
-	restore := gitcache.SetAdmissionTimeout(c, 150*time.Millisecond)
+	restore := gitcache.SetAdmissionTimeout(c, admissionTimeout)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	request := gateReceive(f)

@@ -126,6 +126,8 @@ func TestTwoPublicationsToOneRepositoryConflictWithoutWaiting(t *testing.T) {
 	cfg := reviewConfig(t, f)
 	cfg.Binary = reviewWrapper(t, f)
 	c := reviewNew(t, cfg)
+	// A second publication that waited for the first would outlast the guard below.
+	gitcache.SetPublicationWait(c, time.Hour)
 	if err := c.Init(t.Context(), gittest.Repository); err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +152,9 @@ func TestTwoPublicationsToOneRepositoryConflictWithoutWaiting(t *testing.T) {
 	_, err := c.Publish(ctx, publicationFor(f, ref.Name, f.Commit, ""))
 	if err == nil || !strings.Contains(err.Error(), "push is in progress") {
 		t.Fatal("concurrent publication did not explain busy state", err)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("concurrent publication waited for the first")
 	}
 	reviewDisarm(t, f)
 	if err := resumeStopped(t, pid); err != nil {

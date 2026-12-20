@@ -183,8 +183,8 @@ func TestReviewSecondArchiveCancellation(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
-	case <-time.After(30 * time.Second):
-		t.Fatal("archive did not stop after cancellation")
+	case <-time.After(time.Second): // The copy stops within 1 ms; finishing it takes 3 s.
+		t.Fatal("archive did not stop within one second")
 	}
 	t.Logf("archive after cancellation=%s err=%v", (clock.RealClock{}).Now().Sub(start), err)
 	if body != nil {
