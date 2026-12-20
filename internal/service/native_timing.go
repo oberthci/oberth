@@ -42,8 +42,9 @@ func publicTiming(value stepmodel.NativeTiming, uid string) *stepmodel.NativeTim
 			}
 		}
 	}
+	// An ordinary start that is over stays in the record. An answer without container names cannot use it.
 	value.Causes = slices.DeleteFunc(value.Causes, func(c stepmodel.NativeCauseInterval) bool {
-		return schedulingDescription(c.Cause) == "" || !timingSource(c.Source)
+		return c.Cause == "startup" && !c.Open || schedulingDescription(c.Cause) == "" || !timingSource(c.Source)
 	})
 	for i := range value.Causes {
 		value.Causes[i].PodUID, value.Causes[i].Details, value.Causes[i].Epoch = "", nil, 0
