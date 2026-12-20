@@ -1,6 +1,8 @@
 package gitcache
 
 import (
+	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,7 +12,9 @@ import (
 	"github.com/oberthci/oberth/internal/testwait"
 )
 
-func TestListRefsStartsGitDirectly(t *testing.T) {
+// A read starts Git itself, not another copy of the server binary. Only a
+// command with hooks pays for a supervisor.
+func TestOnlyHookedGitHasSupervisor(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "git")
 	if err := testwait.WriteExecutable(binary, []byte("#!/bin/sh\nprintf '%s\\n' \"$PPID\" > parent.pid\nexec /usr/bin/git \"$@\"\n"), 0700); err != nil {
 		t.Fatal(err)
@@ -28,17 +32,44 @@ func TestListRefsStartsGitDirectly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(p, "parent.pid")); err != nil {
+	for _, test := range []struct {
+		name       string
+		supervised bool
+		run        func(context.Context) error
+	}{
+		{"list refs", false, func(ctx context.Context) error { _, err := c.ListRefs(ctx, repo); return err }},
+		{"read objects", false, func(ctx context.Context) error {
+			return c.batch(ctx, p, func(io.Writer, io.Reader) error { return nil })
+		}},
+		{"hooks", true, func(ctx context.Context) error {
+			return c.run(ctx, command{dir: p, args: []string{"for-each-ref"}, hooks: true})
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if supervised := gitParent(t, p, test.run) != os.Getpid(); supervised != test.supervised {
+				t.Fatalf("Git started through another process: %v, want %v", supervised, test.supervised)
+			}
+		})
+	}
+}
+
+// Returns the parent process the fixture Git recorded for one command.
+func gitParent(t *testing.T, store string, run func(context.Context) error) int {
+	t.Helper()
+	record := filepath.Join(store, "parent.pid")
+	if err := os.Remove(record); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.ListRefs(t.Context(), repo); err != nil {
+	if err := run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	parent, err := os.ReadFile(filepath.Join(p, "parent.pid"))
+	data, err := os.ReadFile(record)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(string(parent)) != strconv.Itoa(os.Getpid()) {
-		t.Fatalf("ListRefs started Git through another process: parent %s, server %d", parent, os.Getpid())
+	parent, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatal(err)
 	}
+	return parent
 }
