@@ -32,7 +32,7 @@ func TestChannelJournalHostWriteFailure(t *testing.T) {
 	server := serviceHTTPServer(t, f, apifake.NewAuth(who))
 	subscribed := make(chan struct{}, 2)
 	acks := make(chan int, 5)
-	rt := channelReceiptTransport(server.Handler(), subscribed, acks)
+	rt := channelReceiptTransport(apifake.BridgeLeaseHandler(server.Handler()), subscribed, acks)
 	peer := measuredChannelPeer(t, rt, f.c.Now, func(w io.Writer) io.Writer { return closedChannelHost{w} })
 	select {
 	case <-subscribed:

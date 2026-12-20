@@ -282,6 +282,10 @@ func (f *readRotationFixture) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if r.URL.Path == apicontract.CommandLeaseEndPath {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	var wire struct {
 		Params struct {
 			Name      string

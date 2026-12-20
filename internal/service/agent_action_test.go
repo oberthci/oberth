@@ -51,7 +51,7 @@ type agentActionFixture struct {
 func (f agentActionFixture) check(t *testing.T, operation string, at time.Time) {
 	t.Helper()
 	r := httptest.NewRequest("GET", "/api/issues?workspace=true&limit=1", nil)
-	r.Header.Set("Authorization", "Bearer valid")
+	r.Header.Set("Authorization", "Bearer observer")
 	w := httptest.NewRecorder()
 	f.server.Handler().ServeHTTP(w, r)
 	var page apicontract.IssuePage

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"io"
 	"net"
@@ -20,6 +21,7 @@ const reasonTransport = "Git SSH transport is unavailable"
 const reasonPins = "no usable Git host key pin"
 
 type Config struct {
+	Lease *gitport.AgentLeaseRequest
 	// WaitForServer enables the client shim's unsent connection-refusal wait.
 	// Forge-side callers retain their own operation deadlines.
 	WaitForServer                                            bool

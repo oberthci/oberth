@@ -73,6 +73,10 @@ func (b *bridge) refreshFooter(ctx context.Context) {
 	err := b.client.Invoke(ctx, footerTool, apicontract.RunListArgs{Limit: footerRuns}, &page)
 	now := b.client.now()
 	tree := footerRows(page, err, now)
+	if err != nil && publicerr.Classify(err).Code() == publicerr.Forbidden && b.client.bridgeLeases.get("").token == "" {
+		// The lease of an idle agent ended. Its next call books another.
+		tree = footerText("status-metadata", "Oberth: idle, runs show after the next call")
+	}
 	f := &b.footer
 	f.mu.Lock()
 	f.tree, f.at, f.pending = tree, now, false

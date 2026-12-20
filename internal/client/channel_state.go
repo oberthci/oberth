@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"golang.org/x/sys/unix"
 )
 
@@ -105,6 +106,9 @@ func (b *bridge) stopChannel(err error) {
 	if errors.Is(err, errChannelBusy) {
 		problem := failure("channel_busy", nil)
 		notice.Content = problem.Reason() + " " + problem.Remedy()
+	}
+	if publicerr.Classify(err).Reason() == apicontract.AgentLeaseRequiredReason {
+		notice.Content = "Channel stopped: it needs an agent lease. Run sh fetch-oberth --force, restart it, then use channel_catch_up with the last received event_id."
 	}
 	data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": notice})
 	_ = b.emit(b.backgroundCtx, data)

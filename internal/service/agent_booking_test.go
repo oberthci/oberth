@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -282,7 +283,7 @@ func TestStdioAgentLeaseCapacityRefusesAndRebooks(t *testing.T) {
 	_, handler, _ := agentBookingAPI(t)
 	t.Setenv("OBERTH_AGENT", "worker-one")
 	var peers []*bookingBridge
-	for range 64 {
+	for range stateport.AgentLeaseUplinkLimit {
 		peers = append(peers, startBookingBridge(t, handler, "anthropic", false))
 	}
 	peers[0].requireInitialized(t, "anthropic")
@@ -290,16 +291,16 @@ func TestStdioAgentLeaseCapacityRefusesAndRebooks(t *testing.T) {
 	waiting := openBookingBridge(t, handler, false)
 	reply := waiting.initialize(t, "anthropic")
 	var problem struct{ Message string }
-	if err := json.Unmarshal(reply["error"], &problem); err != nil || problem.Message != "Agent booking capacity reached." || reply["result"] != nil {
-		t.Fatalf("65th bridge must get a bounded refusal: %v %s", err, reply["error"])
+	if err := json.Unmarshal(reply["error"], &problem); err != nil || problem.Message != "Agent lease limit reached (128 per uplink)." || reply["result"] != nil {
+		t.Fatalf("129th bridge must get a bounded refusal: %v %s", err, reply["error"])
 	}
-	if got := issueBookingWire(t, handler, "/api/issues?workspace=true"); got.Agents.Count != 64 {
+	if got := issueBookingWire(t, handler, "/api/issues?workspace=true"); got.Agents.Count != stateport.AgentLeaseUplinkLimit {
 		t.Fatal("stored booking count at capacity", got.Agents.Count)
 	}
 	peers[0].close(t)
 	waiting.requireInitialized(t, "anthropic")
 	page := issueBookingWire(t, handler, "/api/issues?workspace=true")
-	if page.Agents.Count != 64 || page.Agents.Rows[0].Agent != "waiting-worker" {
+	if page.Agents.Count != stateport.AgentLeaseUplinkLimit || page.Agents.Rows[0].Agent != "waiting-worker" {
 		t.Fatal("rediscovery did not fill the freed slot", page.Agents)
 	}
 }
@@ -328,12 +329,24 @@ func agentBookingServer(t *testing.T) (*peopleFixture, *api.Server, *apifake.Aut
 	auth := apifake.NewAuth(bookingCaller())
 	runtime := apifake.NewClock().Runtime()
 	runtime.Now = p.f.c.Now
-	s, err := api.New(api.Config{AgentLeases: p.state, IssueSessions: p.state, Registry: registry, Views: p.f.s.Views(), Auth: auth, Runtime: runtime, Classify: publicerr.Classify, FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	s, err := api.New(api.Config{AgentLeases: p.state, IssueSessions: p.state, Registry: registry, Views: p.f.s.Views(), Auth: bookingObserverAuth{auth}, Runtime: runtime, Classify: publicerr.Classify, FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.BeginDrain)
 	return p, s, auth
+}
+
+type bookingObserverAuth struct{ *apifake.Authenticator }
+
+func (a bookingObserverAuth) Bearer(ctx context.Context, token string) (apicontract.Caller, error) {
+	if token != "observer" {
+		return a.Authenticator.Bearer(ctx, token)
+	}
+	caller, err := a.Authenticator.Bearer(ctx, "valid")
+	caller.Actor.Kind = "operator"
+	caller.CredentialID = "observer-credential"
+	return caller, err
 }
 
 func issueBookingWire(t *testing.T, handler http.Handler, path string) apicontract.IssuePage {
@@ -356,7 +369,7 @@ func issueBookingDetail(t *testing.T, handler http.Handler, id int64) model.Issu
 func bookingRead(t *testing.T, handler http.Handler, path string, out any) {
 	t.Helper()
 	r := httptest.NewRequest(http.MethodGet, path, nil)
-	r.Header.Set("Authorization", "Bearer valid")
+	r.Header.Set("Authorization", "Bearer observer")
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, r)
 	if err := json.Unmarshal(w.Body.Bytes(), out); w.Code != 200 || err != nil {
@@ -370,6 +383,10 @@ type bookingTransport struct {
 }
 
 func (rt bookingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Body == nil {
+		req = req.Clone(req.Context())
+		req.Body = http.NoBody
+	}
 	defer req.Body.Close()
 	w := httptest.NewRecorder()
 	if rt.dropEnd && req.Header.Get("Mcp-Method") == apicontract.SessionEndMethod {

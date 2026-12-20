@@ -85,6 +85,7 @@ func checkChannelWritesNoTaskRowsPerFact(t *testing.T, pushOnly bool) {
 		f.store.Actors[who.Actor.Fingerprint] = who.Actor
 	}
 	server := serviceHTTPServer(t, f, apifake.NewAuth(who))
+	handler := apifake.BridgeLeaseHandler(server.Handler())
 	rt := reviewAddressTransport(func(r *http.Request) (*http.Response, error) {
 		raw, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(raw))
@@ -98,7 +99,7 @@ func checkChannelWritesNoTaskRowsPerFact(t *testing.T, pushOnly bool) {
 		end := meter.beginRead(req)
 		defer end()
 		w := channelWriteRecorder{httptest.NewRecorder()}
-		server.Handler().ServeHTTP(w, r)
+		handler.ServeHTTP(w, r)
 		return w.Result(), nil
 	})
 	peer := measuredChannelPeer(t, rt, f.c.Now, nil)

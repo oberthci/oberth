@@ -41,8 +41,7 @@ func checkSharedBridgeRoster(t *testing.T, bridge string) {
 	claimThroughBooking(t, peer, second.ID, "helper-b")
 	claimThroughBooking(t, peer, third.ID, "helper-b")
 	unbooked := createTask(t, p, "origin", "unbooked claim")
-	other := &leaseMCP{t: t, p: p, server: server}
-	other.call("issue_lock", apicontract.IssueLockArgs{ID: unbooked.ID, Agent: "helper-b", Vendor: "claude"})
+	leaseClaim(t, p, reader, apicontract.IssueLockArgs{ID: unbooked.ID, Agent: "helper-b", Vendor: "claude"})
 	claimThroughReceive(t, p, createTask(t, p, "origin", "parked push").ID)
 	assertSharedBridgeMCP(t, peer)
 	want := map[string][]int64{"helper-a": {first.ID}, "helper-b": {third.ID, second.ID}}

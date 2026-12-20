@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -33,7 +34,11 @@ func (s *Server) authenticateAgentLease(ctx context.Context, r *http.Request, c 
 	if r.Pattern != "POST /mcp" && !isAgentLogRoute(r.Pattern) {
 		return apicontract.Caller{}, refusal("auth")
 	}
-	return s.resolveAgentLease(ctx, c, header[0])
+	caller, err := s.resolveAgentLease(ctx, c, header[0])
+	if err == nil && caller.AgentLease.Source == "channel" && r.Pattern != "POST /mcp" {
+		return apicontract.Caller{}, refusal("auth")
+	}
+	return caller, err
 }
 
 func (s *Server) resolveAgentLease(ctx context.Context, c apicontract.Caller, token string) (apicontract.Caller, error) {
@@ -81,6 +86,12 @@ func (s *Server) bookAgentLease(w http.ResponseWriter, r *http.Request, req rpcR
 	booking.Credential, booking.Session = c.CredentialID, session
 	booking.Label = label
 	booking.Vendor = model.IssueAgentVendor(clientName(req))
+	if c.AgentLease.ID == "" {
+		booking.Group, booking.Source = leaseRosterMetadata(req)
+	} else if c.AgentLease.Source == "channel" {
+		problem := refusal("forbidden")
+		return &rpcError{-32000, problem.Reason(), problem}
+	}
 	key, ok := agentBookingKey(&booking, c.AgentLease)
 	if !ok {
 		problem := refusal("forbidden")
@@ -98,13 +109,25 @@ func (s *Server) bookAgentLease(w http.ResponseWriter, r *http.Request, req rpcR
 		return &rpcError{-32000, problem.Reason(), problem}
 	}
 	if !accepted {
-		problem := publicerr.New(publicerr.Unavailable, "Agent booking capacity reached.", "Close a tools bridge or wait for a booking to expire before initializing again.", nil)
+		problem := leaseLimitReached()
 		return &rpcError{-32000, problem.Reason(), problem}
 	}
 	w.Header().Set(apicontract.AgentLeaseHeader, token)
 	w.Header().Set(apicontract.AgentLeaseIDHeader, booking.ID)
 	w.Header().Set(apicontract.AgentLeaseLabelHeader, booking.Label.Agent)
 	return nil
+}
+
+func leaseRosterMetadata(req rpcRequest) (group, source string) {
+	meta := req.Metadata().Meta
+	_ = json.Unmarshal(meta[apicontract.AgentLeaseGroupMeta], &group)
+	if !validLeaseSessionID(group) {
+		group = ""
+	}
+	if json.Unmarshal(meta[apicontract.AgentLeaseSourceMeta], &source) != nil || source != "channel" {
+		source = ""
+	}
+	return group, source
 }
 
 func (s *Server) saveAgentBooking(ctx context.Context, req rpcRequest, c apicontract.Caller, booking stateport.AgentLease) (bool, error) {
@@ -186,10 +209,12 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 		return nil, err
 	}
 	sessions := map[string]stateport.AgentLeaseObservation{}
+	groups := rosterLeases{channels: map[string][]string{}, bridges: map[string][]string{}, agents: map[string]string{}}
 	for _, v := range leases {
 		if row, ok := bookedAgent(v, q); ok {
 			if v.Bridge == "" {
 				out[v.Key] = row
+				groups.add(v)
 			}
 			if v.SessionRef != "" {
 				sessions[v.SessionRef] = v
@@ -197,7 +222,66 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 		}
 	}
 	addBookedHelpers(out, sessions, q)
+	groups.merge(out)
 	return out, nil
+}
+
+// rosterLeases finds the leases that belong to one agent, so it has one row.
+type rosterLeases struct {
+	channels, bridges map[string][]string
+	agents            map[string]string
+	commands          []stateport.AgentLeaseObservation
+}
+
+func (g *rosterLeases) add(lease stateport.AgentLeaseObservation) {
+	key := rosterLeaseGroup(lease)
+	switch lease.Source {
+	case "channel":
+		g.channels[key] = append(g.channels[key], lease.Key)
+	case "cli", "git":
+		g.commands = append(g.commands, lease)
+	default:
+		g.bridges[key] = append(g.bridges[key], lease.Key)
+		g.agents[rosterAgent(lease)] = lease.Key
+	}
+}
+
+// merge shows commands and Git in the row of the agent's tools bridge, or in one row.
+func (g *rosterLeases) merge(rows map[string]model.OnlineAgent) {
+	for key, channel := range g.channels {
+		if bridge := g.bridges[key]; len(channel) == 1 && len(bridge) == 1 {
+			mergeLeaseRow(rows, channel[0], bridge[0])
+		}
+	}
+	for _, v := range g.commands {
+		if home, ok := g.agents[rosterAgent(v)]; ok {
+			mergeLeaseRow(rows, v.Key, home)
+		} else {
+			g.agents[rosterAgent(v)] = v.Key
+		}
+	}
+}
+
+func rosterAgent(lease stateport.AgentLeaseObservation) string {
+	return lease.Label.AgentKey() + "\x00" + lease.Label.Host
+}
+
+func rosterLeaseGroup(lease stateport.AgentLeaseObservation) string {
+	return lease.Credential + "\x00" + lease.Label.Key() + "\x00" + lease.Group + "\x00" + strings.Join(lease.Scope, "\x00")
+}
+
+func mergeLeaseRow(rows map[string]model.OnlineAgent, from, into string) {
+	merged := rows[from]
+	for key, row := range rows {
+		if key == into || strings.HasPrefix(key, into+"\x00") && row.Agent == merged.Agent {
+			if merged.LastSeen.After(row.LastSeen) {
+				row.LastSeen, row.LastAction = merged.LastSeen, merged.LastAction
+			}
+			rows[key] = row
+			delete(rows, from)
+			return
+		}
+	}
 }
 
 func addBookedHelpers(rows map[string]model.OnlineAgent, sessions map[string]stateport.AgentLeaseObservation, q apicontract.AgentRosterQuery) {
