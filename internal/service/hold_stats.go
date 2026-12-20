@@ -54,16 +54,11 @@ func holdStatsWindow(now time.Time, q apicontract.RunHoldStatsArgs) (stateport.A
 	if q.Run != "" && q.ID != "" {
 		return stateport.AssistStatsFilter{}, bad("run")
 	}
+	if q.Run != "" && q.Until != "" {
+		return stateport.AssistStatsFilter{}, bad("until")
+	}
 	if from, to, ok := strings.Cut(q.Since, "/"); ok {
-		start, startErr := runTimeBound(from, "since")
-		end, endErr := runTimeBound(to, "since")
-		if startErr != nil || endErr != nil || start.IsZero() || !end.After(start) {
-			return stateport.AssistStatsFilter{}, bad("since")
-		}
-		if q.Until != "" {
-			return stateport.AssistStatsFilter{}, bad("until")
-		}
-		return stateport.AssistStatsFilter{Since: start, Until: end, ExcludePlanted: q.ExcludePlanted, ByStart: true}, nil
+		return holdStatsSpan(q, from, to)
 	}
 	until, err := runTimeBound(q.Until, "until")
 	if err != nil {
@@ -80,6 +75,18 @@ func holdStatsWindow(now time.Time, q apicontract.RunHoldStatsArgs) (stateport.A
 		return stateport.AssistStatsFilter{}, bad("until")
 	}
 	return stateport.AssistStatsFilter{Since: since, Until: until, ExcludePlanted: q.ExcludePlanted}, nil
+}
+
+func holdStatsSpan(q apicontract.RunHoldStatsArgs, from, to string) (stateport.AssistStatsFilter, error) {
+	start, startErr := runTimeBound(from, "since")
+	end, endErr := runTimeBound(to, "since")
+	if startErr != nil || endErr != nil || start.IsZero() || !end.After(start) {
+		return stateport.AssistStatsFilter{}, bad("since")
+	}
+	if q.Until != "" {
+		return stateport.AssistStatsFilter{}, bad("until")
+	}
+	return stateport.AssistStatsFilter{Since: start, Until: end, ExcludePlanted: q.ExcludePlanted}, nil
 }
 
 func holdStatsSince(until time.Time, value string) (time.Time, error) {
@@ -106,14 +113,18 @@ func (s *Service) holdStatsRun(ctx context.Context, a actor.Actor, q apicontract
 	}
 	f.RunID, f.Repositories = r.ID, []string{r.Repo}
 	if q.Run != "" {
-		f.Since, f.Until, f.ByStart = r.CreatedAt, now, true
+		f.Until, f.OnlyRun = now, true
+	}
+	if q.Run != "" || q.Since == "" {
+		f.Since = r.CreatedAt
 		if r.StartedAt != nil {
 			f.Since = *r.StartedAt
 		}
-	} else if q.Since == "" {
-		f.Since = r.CreatedAt
 	}
-	if (q.Run != "" || q.ID != "" && q.Until == "") && !f.Until.After(f.Since) {
+	if !f.Until.After(f.Since) {
+		if q.Until != "" {
+			return f, bad("until")
+		}
 		f.Until = f.Since.Add(time.Nanosecond)
 	}
 	return f, nil

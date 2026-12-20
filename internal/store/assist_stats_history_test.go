@@ -44,6 +44,13 @@ func TestAssistStatsCleanPassBeforeRepairCompletion(t *testing.T) {
 		})
 	}
 
+	one, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt, Until: now, RunID: r.ID, OnlyRun: true})
+	requireOK(t, err)
+	if one.Partial || one.Totals.WindowRunCount != 1 || one.RedToGreen.All.Episodes != 0 {
+		t.Fatal("one-run selection included line history", one.RedToGreen, one.Totals.WindowRunCount)
+	}
+	assertStatsNextCleanPass(t, one.RepairedRuns, "")
+
 	counts, err := s.HoldCounts(t.Context(), r.ID)
 	requireOK(t, err)
 	want := model.HoldCounts{Offered: 5, Opened: 5, ExecPatchOrResume: 3, PatchOrResume: 3, Resumed: 3, Passed: 2}

@@ -4,7 +4,7 @@ import "github.com/oberthci/oberth/internal/model"
 
 func assistStatDefinitions() []model.AssistStatDefinition {
 	return []model.AssistStatDefinition{
-		{Metric: "Runs in window", Unit: "run", Meaning: "Runs created in the selected window and scope, including assisted and unassisted runs."},
+		{Metric: "Runs in window", Unit: "run", Meaning: "Runs started in [since, until), using creation time for runs that never started."},
 		{Metric: "Assisted runs", Unit: "run", Meaning: "Runs in the window with assistance requested or used."},
 		{Metric: "Failed steps", Unit: "step", Meaning: "Recorded failed steps on assisted runs. Offer reasons classify failed steps without a retained hold."},
 		{Metric: "Runs with failed steps", Unit: "run", Meaning: "Assisted runs with a recorded step failure."},

@@ -41,7 +41,7 @@ func TestChannelStartupRecordsBothOpenHolds(t *testing.T) {
 		server.Handler().ServeHTTP(w, r)
 		return w.Result(), nil
 	})
-	peer := measuredChannelPeer(t, rt, f.c.Now)
+	peer := measuredChannelPeer(t, rt, f.c.Now, nil)
 	assertStartupHoldNotices(t, peer.decoder, page.LatestID, []model.LiveHold{first, second, unknown})
 	for _, h := range []model.LiveHold{first, second} {
 		requireToldPaths(t, db, channelHoldAction(t, db, h.HeldNotice), "channel")

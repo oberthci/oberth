@@ -123,7 +123,7 @@ func checkHoldNoticeReceipt(t *testing.T, mode, clientName, wantName string, sta
 	c := spy.caller
 	wantDelivery := "wait"
 	if startup {
-		wantDelivery = "channel"
+		wantDelivery = "notice"
 	}
 	if got := [4]string{c.Agent, c.Host, c.ClientName, c.HoldDelivery}; got != [4]string{"lane", "box", wantName, wantDelivery} || c.LeaseSession == "" || c.ChannelWatch != startup {
 		t.Fatal(spy)

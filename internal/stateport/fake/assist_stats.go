@@ -72,10 +72,10 @@ func (f *Runs) statsFacts(q stateport.AssistStatsFilter) []stateport.AssistStats
 	facts := []stateport.AssistStatsRun{}
 	for _, r := range f.data.runs {
 		at := r.CreatedAt
-		if q.ByStart && r.StartedAt != nil {
+		if r.StartedAt != nil {
 			at = *r.StartedAt
 		}
-		if !visibleRun(q.Repositories, r.Repo) || at.Before(q.Since) || !at.Before(q.Until) || q.ByStart && q.RunID != "" && r.ID != q.RunID {
+		if !visibleRun(q.Repositories, r.Repo) || at.Before(q.Since) || !at.Before(q.Until) || q.OnlyRun && q.RunID != "" && r.ID != q.RunID {
 			continue
 		}
 		facts = append(facts, stateport.AssistStatsRun{Run: r.Clone(), Cycles: r.Assistance.Clone().Cycles, Nodes: statsCycleNodes(f.data.native[r.ID].Stored, r.Assistance.Cycles)})
@@ -120,6 +120,16 @@ func (f *Runs) statsAudits(q stateport.AssistStatsFilter, facts []stateport.Assi
 }
 
 func newestStatsRun(a, b stateport.AssistStatsRun) int {
+	at, bt := a.Run.StartedAt, b.Run.StartedAt
+	if at == nil {
+		at = &a.Run.CreatedAt
+	}
+	if bt == nil {
+		bt = &b.Run.CreatedAt
+	}
+	if order := bt.Round(time.Millisecond).Compare(at.Round(time.Millisecond)); order != 0 {
+		return order
+	}
 	if a.Run.Sequence > b.Run.Sequence {
 		return -1
 	}

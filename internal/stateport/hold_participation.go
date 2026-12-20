@@ -115,13 +115,24 @@ func ValidHoldObservation(q HoldAction, identity string) bool {
 		return false
 	}
 	if via := q.Participant.ToldVia; len(via) != 0 {
-		return q.Cycle.Operation == "told" && len(via) == 1 && (via[0] == model.HoldToldChannel || via[0] == model.HoldToldWait || via[0] == "notice") && (q.Delivery == "" || q.Delivery == via[0])
+		return q.Cycle.Operation == "told" && len(via) == 1 && validHoldDelivery(via[0], q.Delivery)
 	}
 	switch q.Delivery {
 	case "wait", "notice", "channel":
 		return q.Cycle.Operation == "told"
 	case "":
 		return q.Cycle.Operation == "told" || q.Cycle.Operation == "looked"
+	}
+	return false
+}
+
+// A bridge reply can tell the agent via channel before its host push is acknowledged.
+func validHoldDelivery(via, delivery string) bool {
+	switch via {
+	case model.HoldToldChannel:
+		return delivery == "" || delivery == model.HoldToldChannel || delivery == "notice"
+	case model.HoldToldWait, "notice":
+		return delivery == "" || delivery == via
 	}
 	return false
 }

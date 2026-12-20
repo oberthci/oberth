@@ -56,9 +56,6 @@ func (s *Server) holdAnswerWritten(r *http.Request, result any) {
 	if task, ok := result.(apicontract.Task); ok {
 		c.HoldDelivery = holdDeliveryType(task.Operation)
 	}
-	if c.ChannelWatch {
-		c.HoldDelivery = model.HoldToldChannel
-	}
 	notices, events := deliveredHoldFacts(result, c.ChannelWatch)
 	if len(notices) == 0 && len(events) == 0 {
 		return

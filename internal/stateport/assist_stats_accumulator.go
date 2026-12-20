@@ -114,9 +114,6 @@ func assistContribution(ctx context.Context, r AssistStatsRun, excludePlanted, s
 // AddHistory completes the answer using only the already loaded run cohort.
 func (a *AssistStatsAccumulator) AddHistory(out *model.AssistStats) {
 	out.Definitions = assistStatDefinitions()
-	if a.window.ByStart {
-		out.Definitions[0].Meaning = "Runs started in the selected window and scope, using creation time for runs that never started."
-	}
 	out.Holds = a.holds
 	out.RunID, out.ExcludePlanted = a.window.RunID, a.window.ExcludePlanted
 	out.RedToGreen, out.RepairedRuns = summarizeStatsHistory(a.history, a.window.RunID, a.window.Until)

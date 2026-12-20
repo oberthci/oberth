@@ -73,3 +73,25 @@ func TestFakeFoldedRefusalsKeepBoundSubmissions(t *testing.T) {
 		t.Fatal("folded reasons lost or duplicated submissions", out.Totals, err)
 	}
 }
+
+func TestFakeChannelReplyAndAcknowledgmentAreDistinct(t *testing.T) {
+	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	f := NewRuns(func() time.Time { return at })
+	a := stateport.Action{Actor: "operator"}
+	q := stateport.HoldAction{RunID: "run", NodeID: "node", PodUID: "pod",
+		Cycle:       &stateport.AssistCycleChange{NativeUID: "native", Generation: 1, Operation: "told"},
+		Participant: &model.HoldParticipant{Actor: a.Actor, Label: "repair", At: at, ToldVia: []string{"channel"}}}
+	for _, delivery := range []string{"notice", "channel", "notice", "channel"} {
+		q.Delivery = delivery
+		if err := f.TellHold(t.Context(), a, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := len(f.Audits()); got != 2 {
+		t.Fatal("notice and acknowledgment must each be retained once", got)
+	}
+	q.Delivery = "wait"
+	if err := f.TellHold(t.Context(), a, q); err == nil {
+		t.Fatal("accepted unrelated wait delivery for channel reply")
+	}
+}

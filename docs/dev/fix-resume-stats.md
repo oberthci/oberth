@@ -2,13 +2,15 @@
 
 Read the same server answer with `run_hold_stats`, `oberth run hold stats`,
 `GET /api/runs/hold-stats`, or **Fix-resume** on Status. The default window
-is 24 hours. Use `since` with `7d`, `30d`, or an RFC3339 time, and `until`
-for an exclusive RFC3339 end. Runs enter the window at creation.
-The answer gives both the number of runs
-in the window and the number with assistance enabled or used. The end
-defaults to the server clock.
-Use `id` to select one run. Without `since`, its window starts at that run
-and includes later runs on its line for history. Repository access applies
+is 24 hours. Use `since` with `7d`, `30d`, an RFC3339 time or `from/to`,
+and `until` for an exclusive RFC3339 end with a non-slash `since`.
+Every window counts runs by start, falling back to creation for runs that
+never started. The answer gives both the number of runs in the window and
+the number with assistance enabled or used. The end defaults to the server
+clock. Use `id` to select one run's totals. Without `since`, its window starts
+at that run's start (or creation) and includes later runs on its line for
+history. Use `run` for a one-run read from its start to now; it replaces
+`since` and cannot be combined with `until` or `id`. Repository access applies
 to the whole read. **Partial** means the server reached its evidence budget.
 
 - **Offered, opened, repair tried** count recorded hold generations. Opening

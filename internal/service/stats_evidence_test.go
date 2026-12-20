@@ -194,13 +194,17 @@ func TestOwnWatchStoresChannelReceipt(t *testing.T) {
 	e := heldEvent(t, db)
 	who := workerCaller()
 	who.Agent, who.ClientName = "watcher", "channel-client"
+	who.ChannelWatch, who.HoldDelivery = true, "notice"
+	if err := f.s.RecordHoldEventDelivery(t.Context(), who, []model.AgentEvent{e}, at()); err != nil {
+		t.Fatal(err)
+	}
 	q := apicontract.EventsWaitArgs{Own: true, Snapshot: true, AfterID: new(e.ID),
 		ChannelHoldReceipts: []apicontract.ChannelHoldReceipt{{ID: e.ID, RunID: e.RunID}}}
 	readOwnHoldEvents(t, f, who, q)
 	readOwnHoldEvents(t, f, who, q)
 	got := selectedHoldStats(t, f)
 	actions := slices.DeleteFunc(slices.Clone(got.Holds[0].Actions), func(a model.AssistStatsHoldAction) bool { return a.Delivery == "" })
-	if got.Holds[0].Generation != h.Generation || len(actions) != 1 || actions[0].Delivery != "channel" ||
+	if got.Holds[0].Generation != h.Generation || len(actions) != 2 || !slices.ContainsFunc(actions, func(a model.AssistStatsHoldAction) bool { return a.Delivery == "notice" }) || !slices.ContainsFunc(actions, func(a model.AssistStatsHoldAction) bool { return a.Delivery == "channel" }) ||
 		actions[0].ClientName != who.ClientName || actions[0].Agent != who.Agent {
 		t.Fatal("own watch lost or duplicated the channel delivery", got.Holds)
 	}
@@ -234,7 +238,7 @@ func TestWaitDeliveryCreditsDistinctClients(t *testing.T) {
 	}
 }
 
-func TestHoldStatsRunWindowDefaultsToCreation(t *testing.T) {
+func TestHoldStatsRunWindowDefaultsToStart(t *testing.T) {
 	f := heldFixture(t)
 	r, err := f.store.Run(t.Context(), runID)
 	if err != nil {
@@ -255,13 +259,17 @@ func TestHoldStatsRunWindowDefaultsToCreation(t *testing.T) {
 		}
 		return stats
 	}
-	got := read(time.Time{}, r.StartedAt.Add(-time.Minute))
-	if !got.Since.Equal(r.CreatedAt) || got.Totals.WindowRunCount != 1 {
-		t.Fatal("selected-run window starts at creation", got.Since, got.Totals.WindowRunCount)
+	got := read(time.Time{}, r.StartedAt.Add(time.Minute))
+	if !got.Since.Equal(*r.StartedAt) || got.Totals.WindowRunCount != 1 {
+		t.Fatal("selected-run window starts at start", got.Since, got.Totals.WindowRunCount)
+	}
+	got = read(r.CreatedAt, r.StartedAt.Add(-time.Minute))
+	if got.Totals.WindowRunCount != 0 {
+		t.Fatal("included a run starting after the window", got.Totals.WindowRunCount)
 	}
 	got = read(r.CreatedAt.Add(time.Minute), r.StartedAt.Add(time.Minute))
-	if got.Totals.WindowRunCount != 0 {
-		t.Fatal("fake stats included a run created before the window", got.Totals.WindowRunCount)
+	if got.Totals.WindowRunCount != 1 {
+		t.Fatal("excluded a run starting inside the window", got.Totals.WindowRunCount)
 	}
 }
 

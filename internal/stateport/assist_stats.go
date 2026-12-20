@@ -14,9 +14,9 @@ import (
 const AssistStatsRowCap = 1000
 
 // AssistStatsFilter selects runs by start, or creation if never started.
-// RunID, when set, narrows that cohort to the one run.
+// RunID narrows totals to one run. OnlyRun also narrows the history read.
 type AssistStatsFilter struct {
-	ByStart        bool
+	OnlyRun        bool
 	RunID          string
 	ExcludePlanted bool
 	Repositories   []string
@@ -373,10 +373,14 @@ func statsMedian(v []float64) *float64 {
 }
 
 // AssistStatsCoverage describes only loaded cohort evidence, never a global
-// refusal-history boundary. Facts must be complete and in the reader's descending acceptance sequence.
+// refusal-history boundary. Facts must be complete and in the reader's start/sequence order.
 func AssistStatsCoverage(facts []AssistStatsRun) (covered, refusals *time.Time) {
 	for _, f := range facts {
-		covered = new(f.Run.CreatedAt)
+		at := f.Run.CreatedAt
+		if f.Run.StartedAt != nil {
+			at = *f.Run.StartedAt
+		}
+		covered = new(at)
 		for _, a := range f.Audits {
 			if a.RefusalReason != "" && (refusals == nil || a.At.Before(*refusals)) {
 				refusals = new(a.At)

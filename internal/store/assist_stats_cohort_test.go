@@ -77,7 +77,7 @@ func TestAssistStatsNodeBudgetOnlyLoadsCycleNodes(t *testing.T) {
 	requireOK(t, err)
 	defer func() { requireOK(t, tx.Rollback()) }()
 	read := statsRead{tx: tx}
-	page, capped, err := read.runs(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()}, 0)
+	page, capped, err := read.runs(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()}, statsCursor{})
 	requireOK(t, err)
 	facts, err := read.children(t.Context(), page.facts)
 	requireOK(t, err)

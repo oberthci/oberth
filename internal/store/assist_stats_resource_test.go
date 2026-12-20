@@ -151,23 +151,25 @@ func TestAssistStatsExactPerRunLimitIsComplete(t *testing.T) {
 
 func TestAssistStatsKeysetUsesWindowIndex(t *testing.T) {
 	s, r := assistFixture(t)
-	for _, cursor := range []statsCursor{0, 99} {
-		query, args := statsRunQuery(stateport.AssistStatsFilter{
-			Repositories: []string{r.Repo}, Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour),
-		}, cursor)
-		rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, args...)
-		requireOK(t, err)
-		var plan string
-		for rows.Next() {
-			var id, parent, unused int
-			var detail string
-			requireOK(t, rows.Scan(&id, &parent, &unused, &detail))
-			plan += detail
-		}
-		requireOK(t, rows.Err())
-		requireOK(t, rows.Close())
-		if !strings.Contains(plan, "SEARCH runs USING INDEX run_history") || cursor != 0 && !strings.Contains(plan, "sequence<?") {
-			t.Fatal("paging lost indexed seek", plan)
+	for _, cursor := range []statsCursor{{}, {at: 2461361, sequence: 99}} {
+		for i, q := range statsRunQueries(stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)}, cursor) {
+			rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+q.query+" LIMIT ?", append(q.args, statsPageSize)...)
+			requireOK(t, err)
+			var plan string
+			for rows.Next() {
+				var id, parent, unused int
+				var detail string
+				requireOK(t, rows.Scan(&id, &parent, &unused, &detail))
+				plan += detail
+			}
+			requireOK(t, rows.Err())
+			requireOK(t, rows.Close())
+			if cursor.sequence != 0 && i == 0 && !strings.Contains(plan, "<expr>=? AND sequence<?") {
+				t.Fatal("cursor filtered instead of seeking", plan)
+			}
+			if !strings.Contains(plan, "SEARCH runs USING INDEX assist_stats_window") || strings.Contains(plan, "TEMP B-TREE") {
+				t.Fatal("paging lost indexed seek", plan)
+			}
 		}
 	}
 }

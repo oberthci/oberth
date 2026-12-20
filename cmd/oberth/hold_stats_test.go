@@ -23,7 +23,7 @@ func checkHoldStatsCLI(t *testing.T, output string) {
 	b := fake.Bindings()
 	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
 	c := model.AssistStatsCounts{SupersededWhileHeld: 1, HoldsPickedUp: 3, HoldsNotPickedUp: 2, CancelledWhileHeld: 1, NotPickedUpReasons: []model.AssistReasonCount{{Reason: "expired", Count: 1}, {Reason: "run cancelled", Count: 1}}, ExecSessions: 12, RunCount: 4, MedianExecSessionsPerRun: new(1.0), MedianHoldsOfferedPerRun: new(.5), MedianResumesPerRun: new(.5), SkewNote: "one run exceeds 25% of activity", TopExecRuns: []model.AssistRunContribution{{ID: "exec-run", Repo: "origin/team/widget", Count: 10, SharePercent: 83.333}}, TopHoldRuns: []model.AssistRunContribution{{ID: "hold-run", Repo: "origin/team/widget", Count: 4, SharePercent: 80}}, HoldsOffered: 5, FailedStepsWithoutRecordedHold: 2, UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: "armed hold not recorded", Count: 2}}, Resumes: 3, StepsContinued: 3, SuccessfulContinuations: 2, MedianRunMinutes: new(6.0)}
-	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Since: at.Add(-24 * time.Hour), Until: at, RowCap: 1000, Partial: true, PartialReason: "request rows: budget reached", CoveredSequence: 42, CoveredThrough: new(at.Add(-time.Hour)), Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}
+	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Since: at.Add(-24 * time.Hour), Until: at, Definitions: []model.AssistStatDefinition{{Metric: "Runs in window", Unit: "run", Meaning: "Runs started in [since, until), using creation time for runs that never started."}}, RowCap: 1000, Partial: true, PartialReason: "request rows: budget reached", CoveredSequence: 42, CoveredThrough: new(at.Add(-time.Hour)), Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}
 	b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: value}
 	app, out, diagnostic := fixture(t, b)
 	args := []string{"run", "hold", "stats", "--since", "7d", "--repo", "origin/team/widget", "--id", "abcdef12", "--until", "2026-11-16T12:00:00Z", "--exclude-planted"}
@@ -44,6 +44,9 @@ func checkHoldStatsCLI(t *testing.T, output string) {
 	}
 	assertHoldStatsOutput(t, output, out.String())
 	if output == "detail" {
+		if strings.Count(out.String(), "Runs started in [since, until), using creation time for runs that never started.") != 1 || strings.Contains(out.String(), "Window: run creation") {
+			t.Fatal("duplicate or incorrect window definition", out.String())
+		}
 		for _, want := range []string{"Holds offered count recorded openings and cycles, including holds never picked up.", "Per-run evidence cap: 1000 rows per kind."} {
 			if !strings.Contains(out.String(), want) {
 				t.Fatal("stats method or bound missing", want, out.String())
