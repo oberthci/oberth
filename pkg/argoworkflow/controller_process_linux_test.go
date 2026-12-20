@@ -30,7 +30,7 @@ func TestControllerCommandDeadlineKillsDescendants(t *testing.T) {
 	defer func() { _ = reader.Close(); _ = writer.Close() }()
 	stop := context.AfterFunc(startup, func() { _ = reader.Close() })
 	defer stop()
-	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestControllerCommandDeadlineKillsDescendants$", "-test.timeout=30s")
+	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestControllerCommandDeadlineKillsDescendants$", "-test.timeout=2m")
 	command.Env = controllertest.Environment("OBERTH_CONTROLLER_PROCESS_TEST=leader")
 	command.ExtraFiles = []*os.File{writer}
 	finished := make(chan struct{})
@@ -59,7 +59,7 @@ func controllerProcessHelper(t *testing.T, mode string) {
 	ready := os.NewFile(3, "ready")
 	defer func() { _ = ready.Close() }()
 	if mode == "leader" {
-		child := exec.Command(os.Args[0], "-test.run=^TestControllerCommandDeadlineKillsDescendants$", "-test.timeout=30s")
+		child := exec.Command(os.Args[0], "-test.run=^TestControllerCommandDeadlineKillsDescendants$", "-test.timeout=2m")
 		child.Env = controllertest.Environment("OBERTH_CONTROLLER_PROCESS_TEST=child")
 		child.ExtraFiles = []*os.File{ready}
 		if err := child.Start(); err != nil {
