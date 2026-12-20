@@ -116,13 +116,20 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 		if s.Metadata.State != "" {
 			return assistpatch.State{}, assistpatch.Unavailable()
 		}
+		if err := e.PickupHold(ctx, p.binding, h); err != nil {
+			return assistpatch.State{}, err
+		}
 		return s.Fold(0, assistpatch.Capture{}, nil, nil)
 	}
-	if err = e.restorePatch(ctx, p.binding, p.run, s); err != nil {
+	return e.previewHeldPatch(ctx, p, h, s)
+}
+
+func (e *Executor) previewHeldPatch(ctx context.Context, p patchRead, h model.LiveHold, s *assistpatch.State) (assistpatch.State, error) {
+	if err := e.restorePatch(ctx, p.binding, p.run, s); err != nil {
 		return assistpatch.State{}, err
 	}
 	var capture assistpatch.Capture
-	if err = e.patchRPC(ctx, h, "preview", &capture); err != nil {
+	if err := e.patchRPC(ctx, h, "preview", &capture); err != nil {
 		return assistpatch.State{}, err
 	}
 	cycle, err := e.config.Runs.OpenAssistCycle(ctx, p.run.ID, h.NodeID)
