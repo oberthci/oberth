@@ -242,7 +242,7 @@ func (f *heldStatusFixture) assertHeldPage(t *testing.T, raw []byte) {
 func assertHeldGet(t *testing.T, raw []byte) {
 	t.Helper()
 	var got apicontract.RunRecord
-	if err := json.Unmarshal(raw, &got); err != nil || len(got.Steps) != 1 || got.Steps[0].Status != stepmodel.StepHeld || got.Steps[0].AssistState != "picked-up" || got.DisplayReason != "held for a fix" {
+	if err := json.Unmarshal(raw, &got); err != nil || len(got.Steps) != 1 || got.Steps[0].Status != stepmodel.StepHeld || got.Steps[0].AssistState != "opened" || got.DisplayReason != "held for a fix" {
 		t.Fatal("MCP run_get lost native hold", string(raw), err)
 	}
 
@@ -337,7 +337,7 @@ func (f *heldStatusFixture) checkUnknown(t *testing.T) {
 	server := liveLogAPI(t, f.svc.Bindings())
 	raw := heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID})
 	var got apicontract.RunRecord
-	if err := json.Unmarshal(raw, &got); err != nil || got.DisplayReason != "hold state unknown" || got.Steps[0].Status != stepmodel.StepUnknown || got.Steps[0].AssistState != "picked-up" {
+	if err := json.Unmarshal(raw, &got); err != nil || got.DisplayReason != "hold state unknown" || got.Steps[0].Status != stepmodel.StepUnknown || got.Steps[0].AssistState != "opened" {
 		t.Fatal("failed hold lookup presented running", string(raw), err)
 	}
 	raw = heldStatusTool(t, server, "run_list", apicontract.RunListArgs{Held: true})

@@ -38,10 +38,14 @@ func TestAbandonCategoryDurableAuditAndStats(t *testing.T) {
 	requireOK(t, err)
 	q.Revision, q.Category = current.Revision, "other"
 	requireOK(t, s.Assist(t.Context(), stateport.Action{Actor: "agent"}, q))
+	current, err = s.Run(t.Context(), r.ID)
+	requireOK(t, err)
+	q.Revision, q.Cycle.Operation = current.Revision, "abandon_ack"
+	requireOK(t, s.Assist(t.Context(), stateport.Action{Actor: "agent"}, q))
 	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)})
 	requireOK(t, err)
 	want := []model.AssistReasonCount{{Reason: "outside-container", Count: 1}}
-	if got.Totals.ReleasedHolds != 1 || !reflect.DeepEqual(got.Totals.AbandonReasons, want) || !reflect.DeepEqual(got.Repositories[0].AbandonReasons, want) {
+	if got.Totals.ReleasedHolds != 1 || !reflect.DeepEqual(got.Totals.ReleaseReasons, want) || !reflect.DeepEqual(got.Repositories[0].ReleaseReasons, want) {
 		t.Fatal("durable category missing from stats", got)
 	}
 }
@@ -52,8 +56,10 @@ func TestAbandonStatsLoadAuditIdentity(t *testing.T) {
 	q.Cycle.Operation, q.Argv, q.TimeoutS = "abandon", nil, 0
 	for _, category := range []string{"logs", "infra"} {
 		q.Category = category
-		r = cycleWriteForTest(t, s, "agent", q)
+		cycleWriteForTest(t, s, "agent", q)
 	}
+	q.Cycle.Operation = "abandon_ack"
+	r = cycleWriteForTest(t, s, "agent", q)
 	tx, err := s.readers.BeginTx(t.Context(), nil)
 	requireOK(t, err)
 	defer func() { _ = tx.Rollback() }()
@@ -72,7 +78,7 @@ func TestAbandonStatsLoadAuditIdentity(t *testing.T) {
 	}
 	got, _ := aggregate.Result()
 	want := []model.AssistReasonCount{{Reason: "logs", Count: 1}}
-	if !reflect.DeepEqual(got.AbandonReasons, want) {
+	if !reflect.DeepEqual(got.ReleaseReasons, want) {
 		t.Fatal("first audit identity was not loaded", got)
 	}
 }

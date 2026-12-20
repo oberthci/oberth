@@ -161,7 +161,8 @@ function assistMark(label, value = "") {
 }
 function stepAssistMark(step) {
  const value = step.assist_state;
- return ["picked-up", "fixed", "gave-up"].includes(value) ? assistMark(step.assist_detail || "assist: " + value.replaceAll("-", " "), value) : null;
+ if (!value) return null;
+ return assistMark(step.assist_detail || "assist: " + value, value === "opened" || value === "resumed" ? "opened" : value.endsWith(", passed") ? "fixed" : "gave-up");
 }
 function stepRows(view, steps, path, pane) {
  const rows = [];

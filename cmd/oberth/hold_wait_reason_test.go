@@ -30,12 +30,12 @@ func TestPublicHoldWaitReasonStates(t *testing.T) {
 	server := liveLogAPI(t, f.svc.Bindings())
 	for _, phase := range []string{"offered", "read again", "picked up", "ended"} {
 		t.Run(phase, func(t *testing.T) {
-			want := "held; not picked up yet, 4 min left"
+			want := "held; not opened yet, 4 min left"
 			if phase == "read again" {
 				remaining = 3 * 60 * 1000
 				f.observe(t)
 				f.owner.native = f.observed
-				want = "held; not picked up yet, 3 min left"
+				want = "held; not opened yet, 3 min left"
 			}
 			if phase == "picked up" {
 				heldStatusTool(t, server, "run_logs", apicontract.RunLogsArgs{ID: f.run.ID, Step: "build", Tail: new(true)})

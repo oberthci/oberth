@@ -74,7 +74,7 @@ func (tc scopedFactLineCase) check(t *testing.T, reader actor.Actor) {
 
 func TestHoldEndingFactVisibility(t *testing.T) {
 	for _, reader := range []actor.Actor{caller(), admin()} {
-		for _, reason := range []string{"workflow deadline", "native deadline", "cancelled", "hold expired", "hold released", "interrupted", "PRIVATE_SENTINEL"} {
+		for _, reason := range []string{"workflow deadline", "notice window", "assist window", "native deadline", "4h hold cap", "cancelled", "hold expired", "hold released", "interrupted", "PRIVATE_SENTINEL"} {
 			t.Run(reader.Identity+"/"+reason, func(t *testing.T) {
 				checkHoldEndingFactVisibility(t, reader, reason)
 			})
@@ -89,12 +89,19 @@ func checkHoldEndingFactVisibility(t *testing.T, reader actor.Actor, reason stri
 	r.Origin.WorkflowUID = "own-workflow"
 	r.Diagnostic = &stepmodel.NativeDiagnostic{Source: "pod", WorkflowUID: "own-workflow", FailureFacts: []stepmodel.FailureFact{{Kind: "Hold", Reason: reason, ExitCode: new(int32(2))}}}
 	f.store.native.SeedRun(r)
+	want := reason
+	if reason == "hold expired" || reason == "hold released" {
+		want = strings.TrimPrefix(reason, "hold ")
+	}
+	if stepmodel.HoldExpiryReason(reason) {
+		want = "expired (" + reason + ")"
+	}
 	for _, summary := range failureReadViews(t, f, reader) {
 		if reason == "PRIVATE_SENTINEL" || reason == "workflow deadline" {
 			if strings.Contains(summary.Detail, reason) {
 				t.Fatal("unknown hold reason disclosed", summary.Detail)
 			}
-		} else if !strings.Contains(summary.Detail, "hold ended: "+reason) {
+		} else if !strings.Contains(summary.Detail, "hold ended: "+want) {
 			t.Fatal("hold ending hidden", summary.Detail)
 		} else if !strings.Contains(summary.Detail, "command exited with code 2") {
 			t.Fatal("original command exit hidden", summary.Detail)

@@ -311,24 +311,26 @@ restricts exec; undeclared flows grant no new audience and are not certified sec
 
 Run views read cycle metadata from C7: exact count, steps in first-cycle order,
 current digest-chain metadata and bounded sequence pages with actors and fixed
-causes. Each returned step has assist_count, assist_state and assist_detail from complete facts,
-independent of the cycle-page cursor. Hold listings only read. The first successful held-step log read by an exec-authorized SSH-bound agent
-records pickup once, after the final authorization check. Pickup is best-effort: failures
-are logged without failing the read; attributed or closed cycles bypass the write gate. Exec and resume
-join that generation; its first pickup, exec or resume actor remains the operator. Browser-only bindings never auto-pick up. Default holds attribute pickup
-only to an agent allowed by the same pusher/admin policy as live hold actions. Re-holds stay picked-up until
-passed, abandoned, expired or finally failed. Grey requires a currently held or running
-step in an active run; every other unfinished fix ends red. Untouched abandon or expiry
-records no assist cycle or wrench. TestPickupRepeatReadDoesNotWrite,
+causes. Each returned step has assist_count, assist_state and assist_detail from complete per-step facts,
+independent of the cycle-page cursor. Hold listings only read. The first successful held-step
+log read by an exec-authorized SSH-bound agent opens that generation after the final
+authorization check. A failed opening write is logged and the read can still succeed.
+Attributed or closed cycles bypass the write gate. Exec and resume join that generation.
+Its first opening actor remains the operator. Browser reads leave holds unopened.
+Default holds attribute opening only to agents allowed by the same pusher/admin policy
+as live hold actions. The [hold vocabulary](../pipelines.md#ordering-retries-and-deadlines) applies to all run views.
+Grey requires a currently held or running step in an active run. An ending receipt can
+supply the wrench even when no assist cycle was opened. TestPickupRepeatReadDoesNotWrite,
 TestPickupWriteFailureKeepsRead, TestPickupFinalAuthorizationRefusalRecordsNothing,
-TestHoldUntouchedExpiryPollingDoesNotWrite and TestAssistWrenchFinalAndLiveStates guard this. `TestAssistStateMultipleCycles`, `TestAssistStateAbandonAndExpiry`,
+TestHoldUntouchedExpiryPollingDoesNotWrite and TestAssistWrenchFinalAndLiveStates guard this.
+`TestAssistStateMultipleCycles`, `TestAssistStateAbandonAndExpiry`,
 `TestAssistPickupReadsUseAgentPolicyAndSelectedStep` and `TestAssistStepCountsUseCompleteHistory`
 guard derivation, agent policy, read authority and pagination. Log pickup uses the log owner's
 resolved path or native attempt, so default focus and display names cannot mark other holds;
 `TestAssistLogPickupUsesResolvedSelection` guards that selection.
 Lists and waits carry summary metadata; only run get carries cycle pages.
-Pickup statistics count a hold once when pickup, exec, patch capture or resume is recorded.
-A cycle's attributed actor also proves pickup. Reservations and refused requests do not.
+Statistics count each opened hold once, using the [opening definition](../pipelines.md#ordering-retries-and-deadlines).
+A sealed patch or a cycle's attributed actor also proves opening. Reservations and refused requests do not.
 Steps continued after a resume retain the released observed-continuation count, regardless of pass or
 failure; terminal resumes require a resumed-step container start. Successful continuations
 are a separate passing subset: passed live continuations and passed terminal resumes whose
@@ -382,13 +384,14 @@ For `:push`, issue reads recheck the live claim before delivery; append checks t
 ### Hold participation
 
 Hold participation is computed when read from the assistance audit, current helper clock,
-transport session ends and live run/event observations. Browser reads neither watch nor pick up.
+transport session ends and live run/event observations. Browser reads neither watch nor open holds.
 The existing reason line carries `hold_reason` consistently in run get and hold list.
-`run_hold_claim` uses inspection authority and audit, counts as pickup, and records the session's
+`run_hold_claim` uses inspection authority and audit, opens the hold and records the session's
 label, host, optional one-line 80-character note and estimate. Estimates never control execution
 or extend a hold. Concurrent sessions may claim; an estimate beyond the end refuses.
-One generation-bound `run.hold_ended` fact records release category/reason, expiry or resume;
-event watchers and continued held waits return it before the run verdict. Statistics count claims
+One generation-bound `run.hold_ended` fact records the [hold ending](../pipelines.md#ordering-retries-and-deadlines)
+and any release category and reason. Event watchers and continued held waits return it before
+the run verdict. Statistics count claims
 and holds with a recorded end past an estimate. TestHoldClaimsAreConcurrentDisplayOnly,
 TestHoldEndActionsNotifyEventAndTaskWatchers and TestHoldNoticeReceiptRequiresSuccessfulAnswerWrite
 pin the boundary and delivery, including failed writes and passive browser reads.

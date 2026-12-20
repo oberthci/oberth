@@ -35,5 +35,5 @@ func (s *Service) Held(ctx context.Context, h model.HeldNotice) error {
 		return err
 	}
 	event := model.AgentEvent{Kind: string(model.EventRunHeld), At: h.HeldSince, Repo: r.Repo, RunID: r.ID, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Summary: reasonHeld, Data: payload}
-	return s.c.Events.RecordEvents(ctx, []stateport.EventWrite{{Event: event, Dedupe: "run.held:" + heldIdentity(h)}})
+	return s.c.Events.RecordEvents(ctx, []stateport.EventWrite{{Event: event, Dedupe: "run.held:" + h.Identity()}})
 }

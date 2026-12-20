@@ -22,7 +22,7 @@ func checkObservationRearmedIdentityBudget(t *testing.T, recovery bool) {
 	t.Helper()
 	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
 	h := model.HeldNotice{RunID: "run", Step: "build", PodUID: "pod", HeldSince: now}
-	identity := heldIdentity(h)
+	identity := h.Identity()
 	state := observationState{Delivered: []string{identity}}
 	for i := 1; i < heldIdentities; i++ {
 		state.Delivered = append(state.Delivered, fmt.Sprint(i))

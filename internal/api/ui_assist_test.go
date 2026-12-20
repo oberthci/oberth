@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -26,7 +25,14 @@ func checkStepAssistanceMark(t *testing.T, row stepMarkRow, want string) {
 		t.Fatal("missing wrench", row)
 	}
 	mark := row.Marks[0]
-	if mark["title"] != "assist: "+strings.ReplaceAll(want, "-", " ") || mark["aria-label"] != "assist: "+strings.ReplaceAll(want, "-", " ") || mark["role"] != "img" || mark["class"] != "assist-mark "+want {
+	class := "assist-mark gave-up"
+	switch want {
+	case "opened", "resumed":
+		class = "assist-mark opened"
+	case "resumed, passed":
+		class = "assist-mark fixed"
+	}
+	if mark["title"] != "assist: "+want || mark["aria-label"] != "assist: "+want || mark["role"] != "img" || mark["class"] != class {
 		t.Fatal("wrong accessible state", row)
 	}
 }

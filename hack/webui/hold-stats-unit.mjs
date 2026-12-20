@@ -14,7 +14,7 @@ test('Status durations share the run formatter for totals and repositories, pres
   const counts={run_count:4,exec_sessions:12,median_exec_sessions_per_run:1.5,hold_to_resume_seconds:seconds,median_run_minutes:minutes,top_exec_runs:[{id:'1234567890abcdef',repo:'origin/team/api',count:10,share_percent:83.333}]};
   const panel=h('div',{},box.holdStatsRows({totals:counts,repositories:[{...counts,repo:'origin/team/api'}]}));
   const rows=nodes(panel).filter(n=>n.attrs?.class?.split(' ').includes('setting-row'));
-  for(const [label,want] of [['Median pickup to resume',pickup],['Median unassisted run',run],['Median execs/run','1.5'],['Exec sessions','12']])assert.deepEqual(rows.filter(n=>text(n.children[0])===label).map(n=>text(n.children[1])),[want,want]);
+  for(const [label,want] of [['Median open to resume',pickup],['Median unassisted run',run],['Median execs/run','1.5'],['Exec sessions','12']])assert.deepEqual(rows.filter(n=>text(n.children[0])===label).map(n=>text(n.children[1])),[want,want]);
   assert.match(text(panel),/10 \(83\.3%\)/);
  }
 });

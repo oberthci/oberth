@@ -45,7 +45,7 @@ func checkDurableNoticeSplit(t *testing.T, passive bool) {
 		told, untold = 0, 1
 	}
 	for _, counts := range []model.AssistStatsCounts{stats.Totals, stats.Repositories[0].AssistStatsCounts} {
-		if counts.HoldsNotPickedUpTold != told || counts.HoldsNotPickedUpUntold != untold || counts.HoldsNotPickedUp != 1 || counts.HoldsPickedUp != 0 {
+		if counts.HoldsNotOpenedTold != told || counts.HoldsNotOpenedUntold != untold || counts.HoldsNotOpened != 1 || counts.HoldsOpened != 0 {
 			t.Fatal("delivery invented pickup or lost notice split", counts)
 		}
 	}

@@ -36,6 +36,9 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 		r.Status = u.Status
 		outcome := "unknown"
 		if u.Status == stepmodel.RunCancelled {
+			if _, err := m.cancelHoldOffers(ctx, a, r, stateport.RunCancellation{ID: r.ID}); err != nil {
+				return err
+			}
 			outcome = "canceled"
 		}
 		closeMemoryAssistCycles(&r, outcome, f.clock().UTC())

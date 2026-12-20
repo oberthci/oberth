@@ -21,13 +21,15 @@ func TestAbandonStatsKeepAuditIdentity(t *testing.T) {
 		q.Category = category
 		f.data.appendAudit(model.AuditAction{Action: "run.assist", ResourceType: "run", ResourceID: r.ID, Details: jsonValue(q.Audit(""))})
 	}
+	q.Cycle.Operation = "abandon_ack"
+	f.data.appendAudit(model.AuditAction{Action: "run.assist", ResourceType: "run", ResourceID: r.ID, Details: jsonValue(q.Audit(""))})
 	slices.Reverse(f.data.audits)
 	got, err := f.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: at.Add(-24 * time.Hour), Until: at})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []model.AssistReasonCount{{Reason: "logs", Count: 1}}
-	if got.Totals.ReleasedHolds != 1 || !reflect.DeepEqual(got.Totals.AbandonReasons, want) {
+	if got.Totals.ReleasedHolds != 1 || !reflect.DeepEqual(got.Totals.ReleaseReasons, want) {
 		t.Fatal("first audit identity was not loaded", got)
 	}
 }

@@ -81,6 +81,11 @@ func TestAssistStatsExcludeRecoveredStepsFromFailures(t *testing.T) {
 		c := &f.Cycles[i]
 		c.NodeID, c.PodUID, c.NativeUID, c.Generation = c.Step, "pod-"+c.Step, "native", c.Sequence
 	}
+	released := f.Cycles[4]
+	f.Audits = []AssistStatsAudit{{HoldAudit: HoldAudit{
+		Kind: "cycle", NodeID: released.NodeID, PodUID: released.PodUID,
+		Cycle: &AssistCycleChange{Operation: "abandon_ack", NativeUID: released.NativeUID, Generation: released.Generation},
+	}}}
 	c, repos := aggregateStats(t, []AssistStatsRun{f})
 	if c.FailedSteps != 2 || c.AssistedFailedRuns != 1 || c.FailedStepsWithoutRecordedHold != 0 || c.ReleasedHolds != 1 {
 		t.Fatalf("recovered step leaked into current failures or hold history was lost: %+v", c)

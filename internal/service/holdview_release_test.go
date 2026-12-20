@@ -15,7 +15,7 @@ import (
 
 func TestHoldViewReleaseGuidanceAndExplicitRetry(t *testing.T) {
 	for _, pickup := range []bool{false, true} {
-		t.Run(map[bool]string{false: "untouched", true: "picked-up"}[pickup], func(t *testing.T) { checkHoldViewReleaseRetry(t, pickup) })
+		t.Run(map[bool]string{false: "untouched", true: "opened"}[pickup], func(t *testing.T) { checkHoldViewReleaseRetry(t, pickup) })
 	}
 }
 
@@ -43,7 +43,7 @@ func checkHoldViewReleaseRetry(t *testing.T, pickup bool) {
 	}
 	checkHoldReleaseGuidance(t, f, "hold release pending", "Retry run_hold_release for this step to finish releasing the hold.")
 	if pickup {
-		assertAssistListAndPage(t, f, "")
+		assertAssistListAndPage(t, f, "", "open")
 	}
 	checkReleaseActionRefusals(t, f, "pending", []string{"exec", "resume"})
 	if calls != 1 {
@@ -54,7 +54,7 @@ func checkHoldViewReleaseRetry(t *testing.T, pickup bool) {
 	}
 	checkHoldReleaseGuidance(t, f, model.HoldReleasedReason, "List holds again before choosing another action.")
 	if pickup {
-		assertAssistListAndPage(t, f, "held, released without a patch")
+		assertAssistListAndPage(t, f, "held, released without a patch", stepmodel.HoldReleased)
 	}
 	checkReleaseActionRefusals(t, f, "released", []string{"exec", "resume", "abandon"})
 	if calls != 2 {

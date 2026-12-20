@@ -9,7 +9,7 @@ import (
 )
 
 func (m *runMemory) cancelHoldOffers(ctx context.Context, a stateport.Action, r stateport.Run, input stateport.RunCancellation) (int, error) {
-	f := stateport.AssistStatsRun{Cycles: r.Assistance.Cycles}
+	f := stateport.AssistStatsRun{Run: r, Cycles: r.Assistance.Cycles}
 	for _, row := range m.audits {
 		if row.ResourceID != r.ID || row.ResourceType != "run" || row.Action != "run.assist" {
 			continue
@@ -27,6 +27,20 @@ func (m *runMemory) cancelHoldOffers(ctx context.Context, a stateport.Action, r 
 	for _, h := range holds {
 		h.SupersededBy = input.SupersededBy
 		m.appendAudit(model.AuditAction{Actor: a.Actor, Action: "run.assist", ResourceType: "run", ResourceID: r.ID, Details: jsonValue(h)})
+		q := stateport.CancelHoldAction(r.ID, h)
+		record, err := memoryHoldRecord(m.audits, q, true)
+		if err != nil {
+			return 0, err
+		}
+		event, err := stateport.CancelledHoldEvent(r, record, memoryHoldParticipants(m.audits, q), m.now)
+		if err != nil {
+			return 0, err
+		}
+		if _, exists := m.dedupe[event.Dedupe]; !exists {
+			if err := m.appendEvents([]stateport.EventWrite{event}); err != nil {
+				return 0, err
+			}
+		}
 	}
 	return len(holds), nil
 }
@@ -37,7 +51,7 @@ func cancelOfferSnapshot(ctx context.Context, f stateport.AssistStatsRun) ([]sta
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		snapshot.AddOffer(a.HoldAudit)
+		snapshot.AddAudit(a.HoldAudit, f.Run.Origin.NativeUID())
 	}
 	for _, c := range f.Cycles {
 		if err := ctx.Err(); err != nil {

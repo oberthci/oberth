@@ -40,15 +40,7 @@ func checkHoldStatsDeclaration(t *testing.T, f *fixture) {
 			continue
 		}
 		found = true
-		if tool.OutputSchema["properties"].(apicontract.Schema)["totals"] == nil {
-			t.Fatal("missing statistics result schema", tool)
-		}
-		totals := tool.OutputSchema["properties"].(apicontract.Schema)["totals"].(apicontract.Schema)["properties"].(apicontract.Schema)
-		for _, name := range []string{"holds_picked_up", "holds_not_picked_up", "not_picked_up_reasons", "cancelled_while_held", "superseded_while_held", "run_count", "median_exec_sessions_per_run", "median_holds_offered_per_run", "median_resumes_per_run", "top_exec_runs", "top_hold_runs", "skew_note"} {
-			if totals[name] == nil {
-				t.Fatal("missing activity result schema", name)
-			}
-		}
+		checkHoldStatsCountSchema(t, tool.OutputSchema)
 	}
 	if !found {
 		t.Fatal("MCP stats tool missing")
@@ -57,6 +49,27 @@ func checkHoldStatsDeclaration(t *testing.T, f *fixture) {
 		if d.Name == "run_hold_stats" && (d.Mutation || d.Access != apicontract.Read) {
 			t.Fatal("stats must use run read authority", d)
 		}
+	}
+}
+
+func checkHoldStatsCountSchema(t *testing.T, schema apicontract.Schema) {
+	t.Helper()
+	if schema["properties"].(apicontract.Schema)["totals"] == nil {
+		t.Fatal("missing statistics result schema", schema)
+	}
+	totals := schema["properties"].(apicontract.Schema)["totals"].(apicontract.Schema)["properties"].(apicontract.Schema)
+	for _, name := range []string{"holds_opened", "holds_not_opened", "not_opened_reasons", "holds_resumed", "holds_passed", "holds_failed", "released_holds", "expired_holds", "cancelled_while_held", "superseded_while_held", "run_count", "median_exec_sessions_per_run", "median_holds_offered_per_run", "median_resumes_per_run", "top_exec_runs", "top_hold_runs", "skew_note"} {
+		if totals[name] == nil {
+			t.Fatal("missing activity result schema", name)
+		}
+	}
+	for _, old := range []string{"holds_picked_up", "holds_not_picked_up", "not_picked_up_reasons", "abandon_reasons"} {
+		if totals[old] != nil {
+			t.Fatal("obsolete statistics name", old)
+		}
+	}
+	if got := totals["holds_opened"].(apicontract.Schema)["description"]; got != "Holds with a claim, look, exec or resume." {
+		t.Fatal("opened meaning missing from count schema", got)
 	}
 }
 

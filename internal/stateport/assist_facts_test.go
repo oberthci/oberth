@@ -25,7 +25,7 @@ func TestPatchFactsPickupIncludesExecPatchAndResume(t *testing.T) {
 			if operation != "reserve" && operation != "refused" {
 				want = 1
 			}
-			if got.HoldsOffered != 1 || got.HoldsPickedUp != want || got.HoldsNotPickedUp != 1-want {
+			if got.HoldsOffered != 1 || got.HoldsOpened != want || got.HoldsNotOpened != 1-want {
 				t.Fatal(operation, got)
 			}
 		})

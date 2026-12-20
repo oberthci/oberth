@@ -1,6 +1,7 @@
 package store
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -26,8 +27,13 @@ func TestAssistStatsOneRunEqualsItsHoldRecord(t *testing.T) {
 	record, err := s.HoldCounts(t.Context(), r.ID)
 	requireOK(t, err)
 	c := one.Totals
-	answer := model.HoldCounts{Offered: c.HoldsOffered, Opened: c.HoldsPickedUp, ExecPatchOrResume: c.HoldsWithExecPatchOrResume, Resumed: c.HoldsResumed, Passed: c.HoldsPassed}
-	if record == nil || answer != *record || answer.Offered != 5 || c.RunCount != 1 || one.Partial {
+	answer := model.HoldCounts{Offered: c.HoldsOffered, Opened: c.HoldsOpened, ExecPatchOrResume: c.HoldsWithExecPatchOrResume, Resumed: c.HoldsResumed, Failed: c.HoldsFailed, Passed: c.HoldsPassed}
+	if record == nil {
+		t.Fatal("missing hold counts for", r.ID)
+	}
+	counts := *record
+	counts.StepEnds = nil
+	if !reflect.DeepEqual(answer, counts) || answer.Offered != 5 || c.RunCount != 1 || one.Partial {
 		t.Fatalf("run answer %+v over %d runs, hold record %+v", answer, c.RunCount, record)
 	}
 	if all.Totals.RunCount < 2 {

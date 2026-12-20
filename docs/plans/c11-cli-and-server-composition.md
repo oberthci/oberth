@@ -368,11 +368,11 @@ existing detail area. Run get continues cycle history with --assist-after and
 and never print ×0. `TestAssistDisplayCountStepsActors` measures the CLI, browser
 and service projections; canonical CLI and transport tests cover the command.
 
-The web step list reserves a fixed-width wrench column between status and name. Grey means
-`picked-up` during a live fix, yellow means `fixed`, and red means `gave-up` after abandonment,
-expiry or final step failure. No assistance leaves an empty slot. CLI run get prints the same
-short word per step and hides the ASSIST column when unused; MCP returns assist_state.
-Accessible names are assist: picked up, assist: fixed and assist: gave up. `TestUIStepAssistanceMarks` and assisted-steps
+The web step list reserves a fixed-width wrench column between status and name.
+The accessible name uses MCP's assist_state and the
+[hold history vocabulary](../pipelines.md#ordering-retries-and-deadlines).
+CLI run get prints the same words per step and hides the ASSIST column when unused.
+`TestUIStepRailAssistanceMarks` and assisted-steps
 guard all states, secret tags, parallel alignment and widths 320, 360, 760, 1024 and 1280.
 
 ### Held-step patch review

@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
 )
 
@@ -29,10 +30,10 @@ func TestRefusedFixAfterPickupKeepsCount(t *testing.T) {
 	f.restart(t)
 	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
 	out, err := execute(t.Context(), get, err)
-	if err != nil || out.AssistCount != 1 || len(out.AssistCycles) != 1 || out.AssistCycles[0].Actor != caller().Identity || out.AssistCycles[0].Outcome != "abandoned" {
+	if err != nil || out.AssistCount != 1 || len(out.AssistCycles) != 1 || out.AssistCycles[0].Actor != caller().Identity || out.AssistCycles[0].Outcome != "released" || out.AssistCycles[0].Cause != "cannot fix live" {
 		t.Fatal("refused fix counted or lost pickup history", out, err)
 	}
-	if out.Steps[0].AssistCount != 1 || out.Steps[0].AssistState != "gave-up" || out.AssistanceExclusion.Reason == "" {
+	if out.Steps[0].AssistCount != 1 || out.Steps[0].AssistState != "released" || out.AssistanceExclusion.Reason == "" {
 		t.Fatal("pickup lost the wrench or evidence exclusion", out)
 	}
 	assertAssistWireDetail(t, out, "held, released without a patch")
@@ -72,10 +73,10 @@ func TestAssistDetailSurvivesOlderCyclePages(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "abandon"})
-	assertAssistListAndPage(t, f, "")
+	assertAssistListAndPage(t, f, "", "open")
 	writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "abandon_ack"})
 	f.holds.setLive(runID, nil)
-	assertAssistListAndPage(t, f, "held, claimed by repair-agent, released without a patch")
+	assertAssistListAndPage(t, f, "held, claimed by repair-agent, released without a patch", stepmodel.HoldReleased)
 	edited := &model.AssistPatch{State: "sealed", Digest: strings.Repeat("a", 64), Size: 1, Files: []string{"fixture.txt"}}
 	empty := &model.AssistPatch{State: "sealed", Digest: strings.Repeat("b", 64)}
 	for _, tc := range []struct {
@@ -93,7 +94,7 @@ func TestAssistDetailSurvivesOlderCyclePages(t *testing.T) {
 		writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "checkpoint", Patch: tc.patch})
 		writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "resume"})
 		writeAssistDetailFixture(t, db, h, stateport.AssistCycleChange{Operation: "finish", Outcome: tc.outcome, Exit: &tc.exit})
-		assertAssistListAndPage(t, f, tc.text)
+		assertAssistListAndPage(t, f, tc.text, stepmodel.HoldReleased)
 	}
 }
 
@@ -110,11 +111,11 @@ func writeAssistDetailFixture(t *testing.T, db *store.Store, h model.LiveHold, c
 	}
 }
 
-func assertAssistListAndPage(t *testing.T, f *fixture, want string) {
+func assertAssistListAndPage(t *testing.T, f *fixture, want, firstOutcome string) {
 	t.Helper()
 	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, StepLimit: 1, AssistLimit: 1})
 	detail, err := execute(t.Context(), get, err)
-	if err != nil || len(detail.Steps) != 1 || len(detail.AssistCycles) != 1 || detail.AssistCycles[0].Outcome != "abandoned" {
+	if err != nil || len(detail.Steps) != 1 || len(detail.AssistCycles) != 1 || detail.AssistCycles[0].Outcome != firstOutcome {
 		t.Fatal(detail, err)
 	}
 	assertAssistWireDetail(t, detail, want)

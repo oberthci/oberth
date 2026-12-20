@@ -16,10 +16,13 @@ type HoldRefusal struct {
 type HoldRecord struct {
 	HeldNotice
 	// RefusalCount includes history older than the latest 128 Refusals.
-	RefusalCount int           `json:"refusal_count,omitempty"`
-	Refusals     []HoldRefusal `json:"refusals,omitempty"`
-	ResumedBy    string        `json:"resumed_by,omitempty"`
-	ResumedAt    *time.Time    `json:"resumed_at,omitempty"`
-	ClaimedBy    string        `json:"-"`
-	ExecCount    int           `json:"exec_count"`
+	RefusalCount        int           `json:"refusal_count,omitempty"`
+	Refusals            []HoldRefusal `json:"refusals,omitempty"`
+	ResumedBy           string        `json:"resumed_by,omitempty"`
+	ResumedAt           *time.Time    `json:"resumed_at,omitempty"`
+	ClaimedBy           string        `json:"-"`
+	ReleaseCategory     string        `json:"-"`
+	ReleaseAcknowledged bool          `json:"-"`
+	ReleaseReason       string        `json:"-"`
+	ExecCount           int           `json:"exec_count"`
 }

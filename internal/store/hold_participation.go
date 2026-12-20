@@ -13,7 +13,11 @@ import (
 // Reuse the generation index; no unbounded run history or command bytes enter
 // this display projection. Refuse an incomplete suffix instead of inventing it.
 func (s *Store) HoldParticipants(ctx context.Context, q stateport.HoldAction) ([]model.HoldParticipant, error) {
-	rows, err := s.readers.QueryContext(ctx, `WITH matching AS (
+	return readHoldParticipants(ctx, s.readers, q)
+}
+
+func readHoldParticipants(ctx context.Context, db holdAuditReader, q stateport.HoldAction) ([]model.HoldParticipant, error) {
+	rows, err := db.QueryContext(ctx, `WITH matching AS (
  SELECT id,details,actor,json_extract(details,'$.Participant.label') AS label,
  json_extract(details,'$.Participant.host') AS host,json_extract(details,'$.Participant.session') AS session,
  json_extract(details,'$.Cycle.Operation') AS operation,json_extract(details,'$.Participant.told_via[0]') AS delivery

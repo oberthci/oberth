@@ -154,7 +154,7 @@ func (s *Service) finishHoldCycle(ctx context.Context, r stateport.Run, cycle mo
 	// Only a generation-bound native rerun receipt proves the uncertain dispatch.
 	// Commit its end with cycle closure so a restart cannot strand the fact.
 	if result.Generation == cycle.Generation && result.OperationID == fmt.Sprintf("cycle-%d", cycle.Sequence) && (result.Outcome == "passed" || result.Outcome == "failed") {
-		event, err := s.holdEndEvent(ctx, current, q, model.HoldEnd{Outcome: "resumed"})
+		event, err := s.holdEndEvent(ctx, current, q, model.HoldEnd{Outcome: stepmodel.HoldEndOutcome(result.Outcome)})
 		if err != nil {
 			return err
 		}

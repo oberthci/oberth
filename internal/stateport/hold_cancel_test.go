@@ -23,9 +23,10 @@ func TestCancelHoldSnapshotRetainsLatestIdentity(t *testing.T) {
 }
 
 func TestCancelHoldOffersIdentityAndClosure(t *testing.T) {
-	for _, operation := range []string{"exec", "resume", "abandon"} {
+	for _, operation := range []string{"exec", "resume", "abandon", "abandon_ack"} {
 		t.Run(operation, func(t *testing.T) {
 			f := AssistStatsRun{}
+			f.Run.Origin.WorkflowUID = "native"
 			for _, generation := range []int64{2, 1} { // Input ordering carries no meaning.
 				f.Audits = append(f.Audits, AssistStatsAudit{HoldAudit: HoldAudit{Kind: "offer", NodeID: "node", PodUID: "pod", Cycle: &AssistCycleChange{Operation: "offer", NativeUID: "native", Generation: generation}}})
 			}
@@ -44,7 +45,7 @@ func TestCancelHoldOffersIdentityAndClosure(t *testing.T) {
 			f.Audits = append(f.Audits, AssistStatsAudit{HoldAudit: HoldAudit{Kind: "cycle", NodeID: "node", PodUID: "pod", Cycle: &AssistCycleChange{Operation: operation, NativeUID: "native", Generation: 2}}})
 			got, err = cancelSnapshotForTest(f).Holds(t.Context())
 			want := 0
-			if operation == "exec" {
+			if operation == "exec" || operation == "abandon" {
 				want = 1
 			}
 			if err != nil || len(got) != want {
@@ -57,7 +58,7 @@ func TestCancelHoldOffersIdentityAndClosure(t *testing.T) {
 func cancelSnapshotForTest(f AssistStatsRun) *CancelHoldSnapshot {
 	var snapshot CancelHoldSnapshot
 	for _, a := range f.Audits {
-		snapshot.AddOffer(a.HoldAudit)
+		snapshot.AddAudit(a.HoldAudit, f.Run.Origin.NativeUID())
 	}
 	for _, c := range f.Cycles {
 		snapshot.AddCycle(c)
