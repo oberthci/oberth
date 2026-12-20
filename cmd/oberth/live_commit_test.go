@@ -80,6 +80,7 @@ type liveFixFixture struct {
 	base, fix      map[string]assistpatch.File
 	stopAfterStage bool
 	loseReply      bool
+	dropDispatch   bool
 	denyPush       atomic.Bool
 }
 
@@ -97,6 +98,29 @@ func TestLiveCommitCLIAndMCPRecordServerPatch(t *testing.T) {
 			f.verifyRestartedPatch(t)
 		})
 	}
+}
+
+// A dispatch that never reached the helper leaves the hold open. The caller's
+// next identical request must run the recorded fix, not refuse until release.
+func TestLiveCommitRepeatsDispatchThatNeverArrived(t *testing.T) {
+	f := newLiveFixFixture(t, false)
+	f.park(t)
+	f.priorOverlay(t)
+	f.dropDispatch = true
+	q := apicontract.RunResumeArgs{ID: f.run.ID, Commit: liveFixSHA, Step: f.hold.Step, PodUID: f.hold.PodUID, HoldGeneration: f.hold.Generation}
+	server := liveLogAPI(t, f.svc.Bindings())
+	if reply, refused := heldStatusToolReply(t, server, "run_resume", q); !refused || f.launches != 0 || !bytes.Contains(reply, []byte("fix dispatch unknown")) {
+		t.Fatal("lost dispatch was not reported", string(reply), f.launches)
+	}
+	f.denyPush.Store(true)
+	if reply, refused := heldStatusToolReply(t, server, "run_resume", q); !refused || f.launches != 0 {
+		t.Fatal("a revoked key repeated the dispatch", string(reply), f.launches)
+	}
+	f.denyPush.Store(false)
+	if reply, refused := heldStatusToolReply(t, server, "run_resume", q); refused || f.launches != 1 {
+		t.Fatal("the recorded fix can no longer run", string(reply), f.launches)
+	}
+	f.verifyRestartedPatch(t)
 }
 
 func TestLiveCommitStopAfterStagingPreventsDispatch(t *testing.T) {
@@ -300,6 +324,10 @@ func (f *liveFixFixture) configureExec(t *testing.T, config *argojob.Config) {
 			}
 			kind = "exit"
 		case "rerun":
+			if f.dropDispatch {
+				f.dropDispatch = false
+				return io.ErrUnexpectedEOF
+			}
 			f.launches++
 			f.assertDispatchRecorded(t, ctx, id)
 			if f.loseReply {

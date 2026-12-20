@@ -20,10 +20,10 @@ func (e *Executor) resumeHeldCommit(ctx context.Context, q HoldResumeRequest, w 
 	if err != nil {
 		return err
 	}
-	if cycle.FixSHA != "" {
-		return e.resolveHoldDispatch(ctx, q, id, nil)
-	}
 	return e.patches.With(ctx, q.Binding.RunID, func(slot *assistpatch.State, _ bool) error {
+		if cycle.FixSHA != "" {
+			return e.resendHeldCommit(ctx, q, cycle, slot)
+		}
 		next, err := e.prepareHeldCommit(ctx, &q, w, cycle, id)
 		if err != nil {
 			return err
@@ -37,6 +37,30 @@ func (e *Executor) resumeHeldCommit(ctx context.Context, q HoldResumeRequest, w 
 		*slot = next
 		return nil
 	})
+}
+
+// The helper still holds this generation, so the recorded dispatch never reached
+// it. A repeated request stages the sealed fix again under the same operation ID,
+// which the helper runs at most once even if the first dispatch arrives late.
+func (e *Executor) resendHeldCommit(ctx context.Context, q HoldResumeRequest, cycle model.AssistCycle, slot *assistpatch.State) error {
+	r, err := e.config.Runs.Run(ctx, q.Binding.RunID)
+	if err != nil {
+		return err
+	}
+	base, ok := mainBinding(r)
+	fix, matched := heldCommitBinding(q.CommitSource, base)
+	if !ok || !matched || fix.Revision.Commit != cycle.FixSHA || r.Assistance.Patch.Version != cycle.Sequence {
+		return assistpatch.Unavailable()
+	}
+	if err = e.restorePatch(ctx, q.Binding, r, slot); err != nil {
+		return err
+	}
+	id := fmt.Sprintf("cycle-%d", cycle.Sequence)
+	if err = e.stageHeldCommit(ctx, q, id, fix, *slot); err != nil {
+		return err
+	}
+	q.commitPatch = &stateport.AssistCycleChange{FixSHA: cycle.FixSHA}
+	return e.dispatchHeld(ctx, q, id)
 }
 
 func (e *Executor) prepareHeldCommit(ctx context.Context, q *HoldResumeRequest, w *wf.Workflow, cycle model.AssistCycle, id string) (assistpatch.State, error) {
