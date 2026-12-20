@@ -60,7 +60,7 @@ func (p *agentPresence) fillSessionCapacity(t *testing.T, global bool, first rpc
 			p.sessions[fmt.Sprint(i)] = leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Ref: fmt.Sprint(i), Credential: "other", Last: now}}
 		}
 	} else {
-		for i := range presenceCredentialLimit - 1 {
+		for i := range sessionCredentialLimit - 1 {
 			p.testSession(t, capacitySessionRequest(fmt.Sprintf("fixture-bridge-%04d", i)), c, now)
 		}
 		// Another credential still has room; it cannot end our sessions.

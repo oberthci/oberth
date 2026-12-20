@@ -239,7 +239,7 @@ func (p *agentPresence) sessionRoom(credential string, now time.Time, activityOn
 		}
 	}
 	n, oldestKey := p.sessionUsage(credential, activityOnly)
-	if n >= presenceCredentialLimit {
+	if n >= sessionCredentialLimit {
 		return false
 	}
 	if len(p.sessions) >= presenceLimit {
@@ -249,7 +249,7 @@ func (p *agentPresence) sessionRoom(credential string, now time.Time, activityOn
 		delete(p.sessions, oldestKey)
 	}
 
-	return n < presenceCredentialLimit
+	return n < sessionCredentialLimit
 }
 func (v leaseConnection) removable(activityOnly bool) bool {
 	return !activityOnly || v.Ref == ""

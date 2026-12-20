@@ -42,7 +42,7 @@ func TestIssueLeaseChurnPreservesLiveCapsAndEnds(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for _, global := range []bool{false, true} {
 		p := agentPresence{started: now, now: func() time.Time { return now }, sessions: map[string]leaseConnection{}}
-		cap := presenceCredentialLimit
+		cap := sessionCredentialLimit
 		if global {
 			cap = presenceLimit
 		}

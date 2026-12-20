@@ -16,6 +16,9 @@ import (
 
 const presenceLimit = stateport.IssueSessionLimit
 const presenceCredentialLimit = 16
+
+// Each booked helper label owns a claim session, so both limits agree.
+const sessionCredentialLimit = stateport.AgentLeaseUplinkLimit
 const presenceRetention = 24 * time.Hour
 const presenceOnline = 2 * time.Minute
 

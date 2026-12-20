@@ -108,6 +108,10 @@ func TestRefusedResumeRevertsDuringInspection(t *testing.T) {
 	checkSubmittedFiles(t, root, map[string]string{"a": "C a\n"})
 	_, err := f.e.readHoldPreview(t.Context(), h)
 	checkInspectionBusy(t, err)
+	// End the exec here: its Git check writes below the runtime root until it replies.
+	_, capture := sendHold(t, socket, holdRequest{Version: holdProtocol, UID: h.PodUID, Generation: 1, OperationID: "capture", Op: "capture"})
+	finalHold(t, capture)
+	finalHold(t, next)
 }
 
 func TestCaptureRestoresRunningInspectionGit(t *testing.T) {
