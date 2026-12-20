@@ -11,6 +11,7 @@ func IssueClaimLine(id int64, reason string) string {
 	switch reason {
 	case "closed":
 		path = "issue reopen"
+		reason = fmt.Sprintf("#%d %s", id, reason)
 	case "in review", "waiting":
 		path = "issue update"
 	case "branch differs", "branch merged", "issue full; not claimed":

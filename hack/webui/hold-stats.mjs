@@ -24,10 +24,12 @@ export async function holdStats(client) {
  const results=[],started=performance.now();
  try {
   const since='2026-11-15T20:22:00+01:00/2026-11-16T20:22:00+02:00';
-  for(const address of [since,encodeURIComponent(since)]) {
+  for(const width of [320,1440])for(const palette of ['dark','light'])for(const address of [since,encodeURIComponent(since)]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});
    await client.loaded('/status?since='+address,'.stats-details');
+   await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const args=await client.evaluate('window.uiStatsArgs');
-   check(args?.since===since,'stats address lost its RFC3339 offset '+JSON.stringify(args));
+   check(args?.since===since,'stats address lost its RFC3339 offset '+JSON.stringify({width,palette,args}));
   }
   await client.loaded('/status?since=unreadable&run=invented-run','.stats-details');
   const args=await client.evaluate('window.uiStatsArgs');

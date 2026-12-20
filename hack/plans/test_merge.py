@@ -236,6 +236,15 @@ class PlanMergeTests(unittest.TestCase):
                              "docs/plans/dispositions.json", "HEAD", "HEAD", "HEAD")
         self.assertEqual(original, files[1].read_bytes())
 
+    def test_portable_check_rejects_stale_dispositions_digest(self):
+        parity = self.root / "docs/plans/PARITY.md"
+        text = parity.read_text()
+        old_digest = hashlib.sha256(self.manifest.read_bytes()).hexdigest()
+        parity.write_text(text.replace(old_digest, "0" * 64, 1))
+        check = self.run_command("python3", "-I", "hack/plans/parity.py", "--check", check=False)
+        self.assertNotEqual(0, check.returncode)
+        self.assertIn("stale dispositions digest", check.stderr)
+
     def test_guard_still_rejects_undeclared_edits_and_stale_locations(self):
         file = self.root / "docs/plans/c1-transport-and-tool-registry.md"
         file.write_text(file.read_text().replace("C1 owns HTTP", "C1 owns changed HTTP", 1))

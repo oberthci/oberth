@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -278,7 +279,9 @@ func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, holds []model.LiveH
 
 func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, holds []model.LiveHold) error {
 	waiting := false
-	for _, n := range w.Status.Nodes {
+	// A fixed order names the same sibling on every read.
+	for _, id := range slices.Sorted(maps.Keys(w.Status.Nodes)) {
+		n := w.Status.Nodes[id]
 		if n.Type != wf.NodeTypePod || slices.ContainsFunc(holds, func(h model.LiveHold) bool { return h.NodeID == n.ID }) {
 			continue
 		}
@@ -290,7 +293,7 @@ func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, holds []model.L
 			continue
 		}
 		if !slices.ContainsFunc(nodes, func(saved stateport.Node) bool { return saved.NodeID == n.ID && nodeReceiptEnded(saved) }) {
-			return resumeFinishing("a native attempt has no durable final receipt")
+			return resumeFinishing(fmt.Sprintf("Sibling step %s has no durable final receipt", nodePath(w, n)))
 		}
 	}
 	return siblingWait(waiting)

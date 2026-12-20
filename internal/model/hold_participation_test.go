@@ -16,9 +16,9 @@ func TestHoldParticipationWords(t *testing.T) {
 	}{
 		{"nobody", "held; no agent waiting; ends 10:20 UTC", nil, false},
 		{"waiting", "held; agent waiting; ends 10:20 UTC", nil, true},
-		{"told", "told lane@box 1 min ago", []HoldParticipant{{Label: p.Label, Host: p.Host, ToldAt: &p.At}}, false},
-		{"working", "lane@box is on it, last action 1 min ago", []HoldParticipant{p}, false},
-		{"ended", "lane@box session ended 09:59", []HoldParticipant{{Label: p.Label, Host: p.Host, Working: true, EndedAt: &p.At}}, false},
+		{"told", "told lane 1 min ago", []HoldParticipant{{Label: p.Label, Host: p.Host, ToldAt: &p.At}}, false},
+		{"working", "lane is on it, last action 1 min ago", []HoldParticipant{p}, false},
+		{"ended", "lane session ended 09:59", []HoldParticipant{{Label: p.Label, Host: p.Host, Working: true, EndedAt: &p.At}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := HoldReason(now, now.Add(20*time.Minute), tc.people, tc.waiting)
@@ -30,10 +30,10 @@ func TestHoldParticipationWords(t *testing.T) {
 	seconds := int64(120)
 	expected := now.Add(time.Minute)
 	p.ExpectS, p.ExpectedAt = &seconds, &expected
-	if got := HoldReason(now, expected, []HoldParticipant{p}, false); got != "lane@box is on it, expects 2 min" {
+	if got := HoldReason(now, expected, []HoldParticipant{p}, false); got != "lane is on it, expects 2 min" {
 		t.Fatal(got)
 	}
-	if got := HoldReason(now.Add(3*time.Minute), expected, []HoldParticipant{p}, false); got != "lane@box is on it, 2 min over" {
+	if got := HoldReason(now.Add(3*time.Minute), expected, []HoldParticipant{p}, false); got != "lane is on it, 2 min over" {
 		t.Fatal(got)
 	}
 }
@@ -58,5 +58,25 @@ func TestValidHoldClientName(t *testing.T) {
 		if ValidHoldClientName(name) {
 			t.Errorf("invalid client name accepted: %q", name)
 		}
+	}
+}
+
+func TestHoldReasonSeparatesSameLabelOnDifferentHosts(t *testing.T) {
+	now := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	looked := map[string]time.Time{"looked": now}
+	for _, tc := range []struct {
+		name, want string
+		people     []HoldParticipant
+	}{
+		{"working", "lane is on it, last action 0s ago; lane (2) is on it, last action 0s ago", []HoldParticipant{{Label: "lane", Host: "box-a", At: now, Working: true}, {Label: "lane", Host: "box-b", At: now, Working: true}}},
+		{"only the second works", "lane (2) is on it, last action 0s ago", []HoldParticipant{{Label: "lane", Host: "box-a", ToldAt: &now}, {Label: "lane", Host: "box-b", At: now, Working: true}}},
+		{"no label", "agent looked 0s ago; agent (2) looked 0s ago", []HoldParticipant{{Host: "box-a", At: now, Actions: looked}, {Host: "box-b", At: now, Actions: looked}}},
+		{"told", "told lane 0s ago; told lane (2) 0s ago; told helper 0s ago", []HoldParticipant{{Label: "lane", Host: "box-a", ToldAt: &now}, {Label: "lane", Host: "box-b", ToldAt: &now}, {Label: "helper", Host: "box-b", ToldAt: &now}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := HoldReason(now, now, tc.people, false); got != tc.want {
+				t.Fatal(got)
+			}
+		})
 	}
 }

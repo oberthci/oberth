@@ -378,3 +378,10 @@ produce no sample. Failed command launches still hold for repair and supply no C
 Holds and assisted reruns do not enter that interval. Native
 timing accepts only a declared wrapper output matched to its observed Pod UID.
 TestCPUWrapperReadsFakeStatAroundCommand and TestCPUReceiptRequiresWrapperAndPodIdentity guard collection.
+
+### Git inspection checkpoints
+
+If checkpoint creation fails, the inspection never starts and an explicit rerun
+can proceed without an inspection checkpoint to restore. If checkout replacement
+and rollback both fail, the `.oberth-git-*` stage retains the prior Git tree for
+recovery and the helper refuses capture.

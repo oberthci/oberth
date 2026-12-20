@@ -28,8 +28,12 @@ def inventory(text):
 
 def parity_contracts(api):
     root = api["ROOT"]
-    data = json.loads((root / "docs/plans/dispositions.json").read_text())
-    rows = inventory((root / "docs/plans/PARITY.md").read_text())
+    manifest = root / "docs/plans/dispositions.json"
+    data = json.loads(manifest.read_text())
+    text = (root / "docs/plans/PARITY.md").read_text()
+    header = next((line for line in text.splitlines() if line.startswith("Spec input: ")), "")
+    assert f"; SHA256 {digest(manifest)};" in header, "PARITY.md has a stale dispositions digest"
+    rows = inventory(text)
     baseline = data["baseline"]
     assert re.fullmatch(r"[0-9a-f]{40}", baseline["commit"]), "invalid parity baseline commit"
     declared = {}

@@ -79,7 +79,10 @@ function stepRetry(view, step, hold) {
 // The cause and remedy in a step's detail; the timing record after them stays in Raw and in oberth log --detail.
 // A live hold carries its own diagnosis and remedy.
 function stepDiagnosis(step, view, hold) {
- const text = (step.detail || "").split("Native timing (observation coverage may be incomplete):")[0].trimEnd();
+ let text = (step.detail || "").split("Native timing (observation coverage may be incomplete):")[0].trimEnd();
+ if (step.status === "passed" && step.assist_detail === "patched and resumed, passed") {
+  text = text.replace(/(?:^|\n)Passed before patch\. This check did not validate the patched source\.$/, "").trimEnd();
+ }
  return text === step.display_reason || hold && step.status === "held" ? "" : text;
 }
 function stepHeader(step, view = {}) {
@@ -121,7 +124,7 @@ function stepHeader(step, view = {}) {
  const next = hold ? [holdReasonShown || runHeld(view.run || {}) ? "" : "Held for a fix, ", view.holdsUnknown || hold.availability_unknown || !holdClock ? "" : holdClock + ". ", [hold.reason === "availability unknown" && (view.holdsUnknown || hold.availability_unknown) ? "" : hold.reason, hold.detail, unavailable || hold.remedy || "Push the fix with -o oberth.resume=1, or resume from here."].filter(value => value && value !== reason && !(value === "held for a fix" && runHeld(view.run || {}))).join(" · ")].join("") : step.status === "held" && !view.holdsUnknown ? (runHeld(view.run || {}) || reason === "held for a fix" ? "Availability unknown. Read the current hold before resuming." : "Held for a fix; availability unknown. Read the current hold before resuming.") : "";
  const diagnosis = stepDiagnosis(step, view, hold), assist = step.assist_detail, hasReason = reason || diagnosis || next || assist || step.status === "failed";
  const reasonStyle = hold || step.status === "held" ? " held" : assist && step.status === "passed" && !reason && !diagnosis ? " assist-outcome" : "";
- return [line, h("div", {class: "step-more"}), !hasReason && stepRefusal ? h("p", {class: "step-action-status muted"}, stepRefusal) : null, hasReason ? h("div", {class: "step-reason" + reasonStyle}, reason ? h("p", {class: step.hold_reason || hold?.hold_reason ? "hold-participation" : ""}, reason) : null, diagnosis ? h("p", {}, diagnosis) : null, assist ? h("p", {}, assist) : null, next ? h("p", {class: "step-next"}, next) : null, stepRefusal ? h("p", {class: "step-next"}, stepRefusal) : null, h("div", {class: "step-actions"}, release && globalThis.matchMedia?.("(max-width: 699px)")?.matches ? release : null, step.status === "failed" && view.run?.failure ? action("Rerun and hold failed step", () => call("run_rerun", {id: view.run.id, reason: "web UI", assist: true}, view.controller.signal), view, {rerun: true}) : null)) : null].filter(Boolean);
+ return [line, h("div", {class: "step-more"}), !hasReason && stepRefusal ? h("p", {class: "step-action-status muted"}, stepRefusal) : null, hasReason ? h("div", {class: "step-reason" + reasonStyle}, reason ? h("p", {class: step.hold_reason || hold?.hold_reason ? "hold-participation" : ""}, reason) : null, assist ? h("p", {}, assist) : null, diagnosis ? h("p", {}, diagnosis) : null, next ? h("p", {class: "step-next"}, next) : null, stepRefusal ? h("p", {class: "step-next"}, stepRefusal) : null, h("div", {class: "step-actions"}, release && globalThis.matchMedia?.("(max-width: 699px)")?.matches ? release : null, step.status === "failed" && view.run?.failure ? action("Rerun and hold failed step", () => call("run_rerun", {id: view.run.id, reason: "web UI", assist: true}, view.controller.signal), view, {rerun: true}) : null)) : null].filter(Boolean);
 }
 function fitStepHeader(line) {
  if (!line?.isConnected) return;

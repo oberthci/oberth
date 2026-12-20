@@ -37,13 +37,15 @@ class PortableTests(unittest.TestCase):
         root = Path(temporary.name)
         plans = root / "docs/plans"
         plans.mkdir(parents=True)
-        (plans / "PARITY.md").write_text(
-            "## Store tables\n\n| queue_cap | C7 | Retired scheduling | " + current + " | migration | |\n")
+        manifest = plans / "dispositions.json"
         delta = {"rows": [entry] if entry else []}
-        (plans / "dispositions.json").write_text(json.dumps({
+        manifest.write_text(json.dumps({
             "baseline": {"commit": "a" * 40, "dispositions": {"Store tables": {"queue_cap": "RETIRED"}}},
             "deltas": [delta],
         }))
+        (plans / "PARITY.md").write_text(
+            f"Spec input: docs/plans/dispositions.json; SHA256 {portable.digest(manifest)}; 1 marked Delta location.\n"
+            f"## Store tables\n\n| queue_cap | C7 | Retired scheduling | {current} | migration | |\n")
         return dict(PARITY, ROOT=root)
 
     def test_retired_row_cannot_become_keep_without_a_ruling(self):
@@ -72,7 +74,8 @@ class PortableTests(unittest.TestCase):
 
     def test_baseline_row_cannot_disappear(self):
         api = self.parity_fixture()
-        (api["ROOT"] / "docs/plans/PARITY.md").write_text("")
+        matrix = api["ROOT"] / "docs/plans/PARITY.md"
+        matrix.write_text(matrix.read_text().splitlines()[0] + "\n")
         with self.assertRaisesRegex(AssertionError, "missing baseline inventory row"):
             portable.parity_contracts(api)
 
