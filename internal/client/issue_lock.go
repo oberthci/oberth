@@ -54,11 +54,8 @@ func (c *Client) issueLockInput(input json.RawMessage, wire rpcExchange) (json.R
 	if !json.Valid(input) || decoder.Decode(&args) != nil {
 		return nil, failure("bridge_input", nil)
 	}
-	if wire.bridge {
-		// Tool arguments cannot replace the bridge's locally declared identity.
-		args.Account, args.Host = c.issueAccount, ""
-	}
-	if args.Account == "" {
+	// The bridge supplies its account independently of tool labels.
+	if wire.bridge || args.Account == "" {
 		args.Account = c.issueAccount
 	}
 	mask, err := MaskIssueAccount(args.Account)
@@ -66,11 +63,7 @@ func (c *Client) issueLockInput(input json.RawMessage, wire rpcExchange) (json.R
 		return nil, err
 	}
 	args.Account = mask
-	if args.Host == "" {
-		host, _ := os.Hostname()
-		args.Host = shortIssueHost(host)
-	}
-	session, err := localIssueSession(args.Agent, args.Host, wire.bridge)
+	session, err := localIssueSession(args.Agent, args.Host)
 	if err != nil {
 		return nil, err
 	}
@@ -89,13 +82,10 @@ func shortIssueHost(host string) string {
 
 // LocalIssueSession derives the same local session used by issue writes.
 func LocalIssueSession(agent string) (model.IssueSession, error) {
-	return localIssueSession(agent, "", false)
+	return localIssueSession(agent, "")
 }
 
-func localIssueSession(agent, host string, bridge bool) (model.IssueSession, error) {
-	if bridge {
-		agent, host = "", ""
-	}
+func localIssueSession(agent, host string) (model.IssueSession, error) {
 	if agent == "" {
 		agent = os.Getenv("OBERTH_AGENT")
 	}
@@ -110,7 +100,7 @@ func localIssueSession(agent, host string, bridge bool) (model.IssueSession, err
 	return session, nil
 }
 
-func (c *Client) issueSessionInput(tool string, input json.RawMessage, wire rpcExchange) (json.RawMessage, error) {
+func issueSessionInput(tool string, input json.RawMessage) (json.RawMessage, error) {
 	if tool != "issue_update" && tool != "issue_append" && tool != "issue_close" && tool != "issue_delete" {
 		return input, nil
 	}
@@ -119,7 +109,7 @@ func (c *Client) issueSessionInput(tool string, input json.RawMessage, wire rpcE
 	if json.Unmarshal(input, &fields) != nil || fields == nil || json.Unmarshal(input, &declared) != nil {
 		return input, nil
 	}
-	session, err := localIssueSession(declared.Agent, declared.Host, wire.bridge)
+	session, err := localIssueSession(declared.Agent, declared.Host)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +119,11 @@ func (c *Client) issueSessionInput(tool string, input json.RawMessage, wire rpcE
 		}
 	}
 	fields["agent"], _ = json.Marshal(session.Agent)
-	fields["host"], _ = json.Marshal(session.Host)
+	// Append can use transport host metadata for the lease when no host is declared.
+	if tool != "issue_append" {
+		declared.Host = session.Host
+	}
+	fields["host"], _ = json.Marshal(declared.Host)
 	return json.Marshal(fields)
 }
 
@@ -137,5 +131,5 @@ func (c *Client) prepareIssueInput(tool string, input json.RawMessage, wire rpcE
 	if tool == "issue_lock" {
 		return c.issueLockInput(input, wire)
 	}
-	return c.issueSessionInput(tool, input, wire)
+	return issueSessionInput(tool, input)
 }

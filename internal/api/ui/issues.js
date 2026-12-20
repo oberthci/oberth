@@ -22,13 +22,14 @@ function holder(issue, now) {
  if (!lock) return h("span", {class: "agent holder none"}, "—");
  const name = lock.agent || lock.owner || lock.host || "—", label = name + (lock.host && (lock.agent || lock.owner) ? "@" + lock.host : "");
  const live = issueHolderLive(issue, now);
- const left = lock.run_live ? "live run" : Math.ceil(Math.max(0, Date.parse(lock.expires_at) - now) / 60000) + "m left";
+ const minutes = Math.ceil((Date.parse(lock.expires_at) - now) / 60000);
+ const left = lock.run_id ? "live run" : minutes > 0 ? minutes + "m left" : "";
  const age = span(now - Date.parse(lock.ended_at || lock.expires_at));
  const title = [live ? label : "was " + label + ", " + age, lock.account, ...(live ? ["unverified", lock.run_id, lock.run_state, left] : [])].filter(Boolean).join(" · ");
  const cell = h("span", {class: "agent holder" + (live ? "" : " muted"), title}, vendorGlyph(lock.vendor || "other"),
   h("span", {class: "holder-name"}, (live ? "" : "was ") + name,
    lock.host && (lock.agent || lock.owner) ? h("span", {class: "holder-host"}, "@" + lock.host) : null),
-  h("span", {class: "holder-age muted"}, live ? " · " + left : ", " + age));
+  h("span", {class: "holder-age muted"}, live ? (left ? " · " + left : "") : ", " + age));
  return cell;
 }
 // Measure rendered glyphs, so hidden hosts and ages take no room in the fit.
@@ -234,7 +235,7 @@ function onlineAgentRow(agent, now) {
  const links = ids.length > 3 ? [number(ids.length) + " issues"] : ids.map(id => h("a", {href: "/issues/" + id}, "#" + id));
  const doing = agent.last_action ? agent.last_action.operation + " " + span(now - Date.parse(agent.last_action.at)) : "";
  return h("div", {class: "row online-agent"},
-  h("span", {class: "agent-identity", title: label}, vendorGlyph(agent.vendor), h("span", {}, label)),
+  h("span", {class: "agent-identity", title: label + " · unverified"}, vendorGlyph(agent.vendor), h("span", {}, label)),
   h("span", {class: "agent-issues", title: ids.map(id => "#" + id).join(", ")}, links),
   h("span", {class: "agent-doing", title: doing}, doing),
   h("span", {class: "agent-state"}, agent.state));

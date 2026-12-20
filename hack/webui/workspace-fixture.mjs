@@ -17,7 +17,7 @@ export function fixtureIssueCounts(rows, classify = fixtureIssueView) {
   counts[issue.priority]=(counts[issue.priority]||0)+1;
   if(view==='merged'&&issue.delivery==='released')counts.released++;
   const lock=issue.lock||issue.last_worker;
-  if(lock&&classify({lock})==='working')agents.add(JSON.stringify([lock.agent||lock.owner,lock.host,lock.account]));
+  if(lock&&view==='working'&&classify({lock})==='working')agents.add(JSON.stringify([lock.owner,lock.agent||lock.owner]));
  }
  counts.agents=agents.size;return counts;
 }

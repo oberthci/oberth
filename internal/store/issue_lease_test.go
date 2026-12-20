@@ -131,9 +131,46 @@ func TestIssueLeaseRunLivenessReadOnlyAndPaging(t *testing.T) {
 	}
 }
 
+// A lock shows a run only for an issue that run covers. The session's run
+// still keeps its other claims live, and another label shares nothing (#2614).
+func TestIssueLockShowsOnlyACoveringRun(t *testing.T) {
+	s := testStore(t)
+	covered, sibling, labelled := manualIssue(t, s), manualIssue(t, s), manualIssue(t, s)
+	lock := func(id int64, agent string) model.IssueLock {
+		a := stateport.Action{Actor: "operator", IssueSession: model.IssueSession{Agent: agent, Host: "node"}}
+		requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: id, Owner: a.Actor, Agent: agent, Display: model.IssueLockDisplay{Host: "node", Vendor: "claude"}}))
+		got, err := s.ScopedIssue(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, id)
+		requireOK(t, err)
+		return *got.Lock
+	}
+	lock(covered.ID, "lane")
+	r, _ := accepted(t, s, "covering-run")
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET ref=?,origin=json_set(origin,'$.actor','operator','$.trigger','branch') WHERE id=?`, fmt.Sprintf("refs/heads/fix/%d-work", covered.ID), r.ID)
+	requireOK(t, err)
+	got, err := s.ScopedIssue(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, covered.ID)
+	requireOK(t, err)
+	requireLockRun(t, *got.Lock, model.IssueLock{RunLive: true, RunID: r.ID, Agent: "lane"}, "covering run not shown")
+	requireLockRun(t, lock(sibling.ID, "lane"), model.IssueLock{RunLive: true, Agent: "lane"}, "unrelated run of the session shown on its lock")
+	requireLockRun(t, lock(labelled.ID, "helper-a"), model.IssueLock{Agent: "helper-a"}, "label lost or another label's run attached")
+}
+
+func requireLockRun(t *testing.T, lock, want model.IssueLock, why string) {
+	t.Helper()
+	if lock.RunLive != want.RunLive || lock.RunID != want.RunID || want.RunID == "" && lock.RunState != "" || lock.Agent != want.Agent || lock.Owner != "operator" || lock.Host != "node" || lock.Vendor != "claude" {
+		t.Fatal(why, lock)
+	}
+}
+
+// The listed issue is the session's sibling: the run keeps it live without
+// showing on it; the session's agent row still names the run (#2614).
 func assertLeaseRunPage(t *testing.T, page stateport.IssuePage, run string) {
-	if page.Total != 2 || len(page.Issues) != 1 || page.Counts.Working != 2 || page.Issues[0].Lock == nil || !page.Issues[0].Lock.RunLive || page.Issues[0].Lock.RunID != run {
+	if page.Total != 2 || len(page.Issues) != 1 || page.Counts.Working != 2 || page.Issues[0].Lock == nil || !page.Issues[0].Lock.RunLive || page.Issues[0].Lock.RunID != "" {
 		t.Fatal("live run did not keep set working before paging", page)
+	}
+	for _, row := range page.LeaseAgents {
+		if row.RunID != run {
+			t.Fatal("agent row lost the session's covering run", row)
+		}
 	}
 }
 
@@ -236,10 +273,11 @@ func TestIssueLeaseWorkspaceDistinctAgentsAndStaleDelay(t *testing.T) {
 	requireOK(t, err)
 	child, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueMilestone, Title: "child", Upstream: "origin", Milestones: []int64{root.ID}})
 	requireOK(t, err)
-	for _, parent := range []int64{root.ID, child.ID} {
+	for i, parent := range []int64{root.ID, child.ID} {
 		v := manualIssue(t, s)
-		a := stateport.Action{Actor: "operator", IssueSession: model.IssueSession{Agent: "lane", Host: "node"}}
-		requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor, Agent: "lane", Display: model.IssueLockDisplay{Host: "node"}}))
+		host := fmt.Sprintf("node-%d", i)
+		a := stateport.Action{Actor: "operator", IssueSession: model.IssueSession{Agent: "lane", Host: host}}
+		requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor, Agent: "lane", Display: model.IssueLockDisplay{Host: host}}))
 		_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Milestones: []int64{parent}, WorkStatus: new(model.IssueWorkStatus(""))})
 		requireOK(t, err)
 	}

@@ -21,7 +21,7 @@ Verify scoped CI reads and refused control calls before enabling pushes; revoke/
 through the operator profile. No launcher creates grants or falls back to operator access.
 
 ## Notes
-`issue append` starts each note with `[agent]` when a label is set and `[identity]` otherwise.
+`issue append` starts each note with `[agent · unverified]` when a label is set and `[identity]` otherwise.
 The header omits the host name.
 
 To remove hosts from older notes, an administrator with filesystem access should stop

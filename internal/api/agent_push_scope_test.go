@@ -54,7 +54,7 @@ func assertAgentPushObservation(t *testing.T, raw []byte, at time.Time) {
 	if err := json.Unmarshal(raw, &rows); err != nil {
 		t.Fatal(err)
 	}
-	row := rows[(model.IssueSession{Owner: "worker", Agent: "lane", Host: "node"}).Key()]
+	row := rows[(model.IssueSession{Owner: "worker", Agent: "lane", Host: "node"}).AgentKey()]
 	if row.State != "gone" || at.IsZero() && row.LastAction != nil {
 		t.Fatal("push changed connection state or crossed scopes", row)
 	}

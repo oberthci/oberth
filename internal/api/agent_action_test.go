@@ -45,9 +45,45 @@ func TestAgentLastActionAndSessionState(t *testing.T) {
 	}
 }
 
+// Helpers on one bridge name their own labels; their rows follow the bridge's
+// connection, not only a row with the connection's label (#2614).
+func TestAgentRowsFollowTheirClaimConnection(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := Server{config: Config{Registry: &Registry{entries: map[string]Tool{"issue_lock": {}}}, Runtime: Runtime{Now: func() time.Time { return now }}}}
+	s.presence.now = s.config.Runtime.Now
+	caller := presenceCaller("worker", "origin")
+	req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"name":"issue_lock","arguments":{"id":1,"agent":"helper-a"},"_meta":{"io.oberth/leaseSession":"shared-bridge-00001","io.oberth/clientHost":"node"}}`)}
+	c, err := s.rpcCaller(t.Context(), req, caller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := func(agent string) string {
+		return (model.IssueSession{Owner: "worker", Agent: agent, Host: "node"}).AgentKey()
+	}
+	rows := map[string]model.OnlineAgent{
+		key("helper-a"): {Agent: "helper-a", Host: "node", Issues: []int64{1}, SessionRefs: []string{c.LeaseSession}},
+		key("helper-b"): {Agent: "helper-b", Host: "node", Issues: []int64{2}, SessionRefs: []string{c.LeaseSession}},
+		key("other"):    {Agent: "other", Host: "node", Issues: []int64{3}, SessionRefs: []string{"another-bridge-0001"}},
+	}
+	s.presence.ObserveAgents(caller.Actor, now, rows)
+	for agent, want := range map[string]string{"helper-a": "connected", "helper-b": "connected", "other": "gone"} {
+		row := rows[key(agent)]
+		if row.State != want || (want == "connected") != (row.LastAction != nil && row.LastAction.Operation == "issue_lock") {
+			t.Fatalf("%s row follows the wrong connection: %+v", agent, row)
+		}
+	}
+	raw, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), c.LeaseSession) || strings.Contains(string(raw), "shared-bridge") {
+		t.Fatalf("connection reference serialized: %s", raw)
+	}
+}
+
 func agentObservationJSON(t *testing.T, p *agentPresence, a actor.Actor, now time.Time) []byte {
 	t.Helper()
-	rows := map[string]model.OnlineAgent{(model.IssueSession{Owner: "worker", Agent: "lane", Host: "node"}).Key(): {Agent: "lane", Host: "node", Issues: []int64{1}}}
+	rows := map[string]model.OnlineAgent{(model.IssueSession{Owner: "worker", Agent: "lane", Host: "display-host"}).AgentKey(): {Agent: "lane", Host: "display-host", Issues: []int64{1}}}
 	p.ObserveAgents(a, now, rows)
 	raw, err := json.Marshal(rows)
 	if err != nil {

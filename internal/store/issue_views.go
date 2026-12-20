@@ -42,7 +42,7 @@ func (l issueList) viewSet(set string, args []any) (string, []any) {
 	for id, view := range l.views {
 		agent := ""
 		if lock, ok := l.work[id]; ok && lock.Live(l.now) {
-			agent = lock.Session().Key()
+			agent = lock.Session().AgentKey()
 		}
 		observations[id] = map[string]string{"view": view, "agent": agent}
 	}

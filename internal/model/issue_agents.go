@@ -26,13 +26,17 @@ type OnlineAgent struct {
 	RunID      string       `json:"run_id,omitempty"`
 	RunState   string       `json:"run_state,omitempty"`
 	Step       string       `json:"step,omitempty"`
+	// Connections the claims were taken through; never serialized. Helpers that
+	// share one bridge keep their own labels but share its connection (#2614).
+	SessionRefs []string `json:"-"`
 }
 
 // IssueAgents groups the same observed claims used by the Working view.
 // It runs before issue filters and pagination, inside the scoped snapshot.
 func IssueAgents(work map[int64]IssueLock, now time.Time) map[string]OnlineAgent {
 	out := map[string]OnlineAgent{}
-	vendors := LiveIssueLeaseAgents(work, now)
+	display := map[string]int64{}
+	newest := map[string]*IssueLeaseRun{}
 	ids := make([]int64, 0, len(work))
 	for id := range work {
 		ids = append(ids, id)
@@ -43,21 +47,26 @@ func IssueAgents(work map[int64]IssueLock, now time.Time) map[string]OnlineAgent
 		if !lock.Live(now) {
 			continue
 		}
-		key := lock.Session().Key()
-		row, ok := out[key]
-		if !ok {
-			row = OnlineAgent{State: "gone", Agent: lock.Agent, Host: lock.Host, Vendor: vendors[key]}
-			if row.Agent == "" {
-				row.Agent = lock.Owner
-			}
+		session := lock.Session()
+		key := session.AgentKey()
+		row := out[key]
+		previous, found := display[key]
+		// Higher issue IDs break ties because ids are visited in descending order.
+		if !found || lock.AcquiredAt.After(work[previous].AcquiredAt) {
+			display[key] = id
+			row.State, row.Agent, row.Host, row.Vendor = "gone", session.AgentLabel(), lock.Host, lock.Vendor
 			if row.Vendor == "" {
 				row.Vendor = "other"
 			}
 		}
 		row.Issues = append(row.Issues, id)
+		if lock.SessionRef != "" && !slices.Contains(row.SessionRefs, lock.SessionRef) {
+			row.SessionRefs = append(row.SessionRefs, lock.SessionRef)
+		}
 		row.LastSeen = agentLastSeen(row.LastSeen, lock)
-		if row.RunID == "" && lock.RunLive {
-			row.RunID, row.RunState, row.Step = lock.RunID, lock.RunState, lock.RunStep
+		if run := lock.AgentRun; run != nil && run.NewerThan(newest[key]) {
+			newest[key] = run
+			row.RunID, row.RunState, row.Step = run.ID, run.State, run.Step
 		}
 		out[key] = row
 	}
@@ -97,8 +106,8 @@ func agentLastSeen(last time.Time, lock IssueLock) time.Time {
 	if seen.After(last) {
 		last = seen
 	}
-	if lock.RunActivity.After(last) {
-		last = lock.RunActivity
+	if run := lock.AgentRun; run != nil && run.ActivityAt.After(last) {
+		last = run.ActivityAt
 	}
 	return last
 }
