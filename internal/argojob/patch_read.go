@@ -74,15 +74,17 @@ func patchReadBinding(r stateport.Run, b nativebinding.RunBinding) (sourceFree b
 		}
 		return false, nil
 	}
+	err = checkSourceFreeRead(r, b)
+	return err == nil, err
+}
+
+func checkSourceFreeRead(r stateport.Run, b nativebinding.RunBinding) error {
 	if r.Status != stepmodel.RunRunning || r.Assistance.Patch.State != "" || r.Admission.SourceReceipt.Revision != b.Revision || r.Admission.Workflow == nil {
-		return false, assistpatch.Unavailable()
+		return assistpatch.Unavailable()
 	}
 	// A missing binding yields an empty patch only if the sealed workflow
 	// never declared a workspace to capture.
-	if err := eachTemplate(r.Admission.Workflow, checkNoPatchSource); err != nil {
-		return false, err
-	}
-	return true, nil
+	return eachTemplate(r.Admission.Workflow, checkNoPatchSource)
 }
 
 func checkNoPatchSource(t *wf.Template, _ string) error {
@@ -142,6 +144,12 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 	rows, err := e.observedHolds(ctx, p.binding)
 	if err != nil {
 		return model.LiveHold{}, err
+	}
+	if p.sourceFree && len(rows) == 0 {
+		problem := publicerr.New(publicerr.InvalidTransition, "No hold is confirmed for this workflow.", "Wait for a hold or the final result.", nil)
+		problem.ID = "assist_patch"
+		problem.Context = []string{"next: oberth run wait " + publicerr.ShellWord(p.run.ID) + " --until held"}
+		return model.LiveHold{}, problem
 	}
 	selected := patchHoldRows(rows, p.query.Step, p.run)
 	if p.query.Step == "" && len(rows) == 0 {
