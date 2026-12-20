@@ -112,7 +112,7 @@ func TestSSHForwardHandshakeNeverRepeatsChanges(t *testing.T) {
 func TestSSHForwardDirectChangesAndUnknownMethodsAreNotReads(t *testing.T) {
 	for _, req := range []rpcRequest{
 		{Method: "tasks/update"}, {Method: "tasks/cancel"}, {Method: "notifications/initialized"},
-		{Method: "server/discover"}, {Method: "tools/list"}, {Method: "ping"}, {Method: "initialize"},
+		{Method: "initialize"},
 		{Method: "tools/call", Params: json.RawMessage(`{"name":"fixture_unknown"}`)},
 		{Method: "tools/call", Params: json.RawMessage(`{"name":"run_resume"}`)},
 	} {
@@ -128,6 +128,37 @@ func TestSSHForwardDirectChangesAndUnknownMethodsAreNotReads(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A session that starts behind a forward while the server restarts waits for it.
+func TestSSHForwardStartWaits(t *testing.T) {
+	for _, method := range []string{"server/discover", "ping", "tools/list", "skills/list", "skills/get", "resources/list", "resources/read"} {
+		t.Run(method, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c, attempts, requests := forwardGapClient(t, io.EOF, 15*time.Second)
+				started := c.now()
+				b := &bridge{client: c}
+				_, err := b.direct(t.Context(), rpcRequest{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: method})
+				if err != nil || c.now().Sub(started) != 15*time.Second || attempts.Load() != 16 || requests.Load() != 1 {
+					t.Fatal(attempts.Load(), requests.Load(), c.now().Sub(started), err)
+				}
+			})
+		})
+	}
+	t.Run("host", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c, _, requests := forwardGapClient(t, io.EOF, 15*time.Second)
+			cfg := bridgeProfile(t, c.http.Transport)
+			cfg.Config.Now, cfg.Config.Wait = nil, nil
+			p := newBridgePeer(t, cfg)
+			p.hostSend(1, "initialize", map[string]any{"protocolVersion": "2025-11-25", "clientInfo": map[string]string{"name": "example-host", "version": "1"}})
+			var reply struct{ Error any }
+			data := <-p.frames
+			if json.Unmarshal(data, &reply) != nil || reply.Error != nil || requests.Load() == 0 {
+				t.Fatalf("a start behind a forward was refused: %s", data)
+			}
+		})
+	})
 }
 
 func TestSSHForwardReadCancellationAndMaintenance(t *testing.T) {

@@ -293,7 +293,9 @@ func (c *receivedConn) Read(p []byte) (int, error) {
 
 func reconnectRead(req *http.Request) bool {
 	switch req.Header.Get("Mcp-Method") {
-	case "tasks/get":
+	// A session start sends these. Discovery can also book the lease: the server
+	// answered no byte of the handshake, so there is no booking to repeat.
+	case "tasks/get", "server/discover", "ping", "tools/list", "skills/list", "skills/get", "resources/list", "resources/read":
 		return true
 	case "tools/call":
 		name, valid := apicontract.DecodeMCPHeader(req.Header.Get("Mcp-Name"))

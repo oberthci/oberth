@@ -70,8 +70,8 @@ func servedSkillText(t *testing.T, f *fixture) string {
 func TestSkillManifest(t *testing.T) {
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Version = "v1.2.3" })
 	entry := skillManifest(t, f)
-	if entry.URI != "skill://oberth/v1.2.3/oberth-ci/SKILL.md" || len(entry.Resources) != 7 {
-		t.Fatal("unversioned/incomplete manifest", entry)
+	if entry.URI != "skill://oberth/oberth-ci/SKILL.md" || len(entry.Resources) != 7 {
+		t.Fatal("wrong address or incomplete manifest", entry)
 	}
 	var got manifest
 	if json.Unmarshal(skillResult(t, f, "skills/get", map[string]string{"uri": entry.URI})["skill"], &got) != nil || !reflect.DeepEqual(got, entry) {
@@ -120,7 +120,7 @@ func checkSkillFrontmatter(t *testing.T, f *fixture, entry manifest, seen map[st
 func TestSkillDiscoveryAndUpgrade(t *testing.T) {
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Version = "S1" })
 	discovery := discover(f).Body.String()
-	for _, phrase := range []string{"io.modelcontextprotocol/skills", "skill://oberth/S1/oberth-ci/SKILL.md", "with host approval when available", "read the resource and follow its instructions", "unassisted", "uncertain", "Forms grant no authority", "display blocks whole"} {
+	for _, phrase := range []string{"io.modelcontextprotocol/skills", "skill://oberth/oberth-ci/SKILL.md", "with host approval when available", "read the resource and follow its instructions", "unassisted", "uncertain", "Forms grant no authority", "display blocks whole"} {
 		if !strings.Contains(discovery, phrase) {
 			t.Fatal("missing discovery invariant", phrase)
 		}
@@ -135,12 +135,19 @@ func TestSkillDiscoveryAndUpgrade(t *testing.T) {
 	checkNoSkillMutations(t, f)
 	upgraded := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Version = "S2" })
 	current := skillManifest(t, upgraded)
-	if old.URI == current.URI || old.Resources[0].Digest == current.Resources[0].Digest {
-		t.Fatal("upgrade retained old identity")
+	// A session that started before the upgrade loads every file at its old address.
+	for i, file := range old.Resources {
+		if current.Resources[i].URI != file.URI {
+			t.Fatal("upgrade moved a skill file", file.URI, current.Resources[i].URI)
+		}
+		_ = readSkillText(t, upgraded, file.URI)
 	}
-	checkOldSkillURIs(t, upgraded, old.URI, current.URI)
+	if old.URI != current.URI || old.Resources[0].Digest == current.Resources[0].Digest || !strings.Contains(readSkillText(t, upgraded, old.URI), `version: "S2"`) {
+		t.Fatal("the fixed address does not serve the new text")
+	}
+	checkUnservedSkillURIs(t, upgraded, current.URI)
 	text := servedSkillText(t, upgraded)
-	for _, phrase := range []string{"originating server", "complete manifest", "hash or size mismatch", "explicitly reload", "valid calls cannot detect", "Zero discovery TTL"} {
+	for _, phrase := range []string{"originating server", "complete manifest", "hash or size mismatch", "again when the server version changes", "valid calls cannot detect", "Zero discovery TTL"} {
 		if !strings.Contains(text, phrase) {
 			t.Fatal("upgrade/approval guard missing", phrase)
 		}
@@ -164,13 +171,22 @@ func checkNoSkillMutations(t *testing.T, f *fixture) {
 	}
 }
 
-func checkOldSkillURIs(t *testing.T, f *fixture, oldURI, currentURI string) {
+func checkUnservedSkillURIs(t *testing.T, f *fixture, served string) {
 	t.Helper()
-	for _, uri := range []string{"", oldURI, "skill://oberth/S2/oberth-ci/../SKILL.md", "skill://oberth/S2/oberth-ci/%2e%2e/SKILL.md", currentURI + "?old=1", strings.TrimSuffix(currentURI, "SKILL.md")} {
-		body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": map[string]string{"uri": uri}})
-		w := request(f, "POST", "/mcp", body)
-		if w.Code != 400 || !strings.Contains(w.Body.String(), `"code":-32602`) {
-			t.Fatal("unknown URI accepted", uri, w.Body.String())
+	for _, uri := range []string{"skill://oberth/S2/oberth-ci/SKILL.md", "skill://oberth/S1/oberth-ci/references/patch.md", "skill://oberth/oberth-ci/../SKILL.md", "skill://oberth/oberth-ci/%2e%2e/SKILL.md", served + "?old=1", strings.TrimSuffix(served, "SKILL.md"), "skill:"} {
+		for _, method := range []string{"resources/read", "skills/get"} {
+			body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": map[string]string{"uri": uri}})
+			w := request(f, "POST", "/mcp", body)
+			var reply struct {
+				Error struct {
+					Code    int
+					Message string
+					Data    struct{ Reason, Remedy string }
+				}
+			}
+			if json.Unmarshal(w.Body.Bytes(), &reply) != nil || w.Code != 400 || reply.Error.Code != -32602 || reply.Error.Message != "Skill address is not served." || reply.Error.Data.Reason != reply.Error.Message || reply.Error.Data.Remedy != "Read resource "+served+"." {
+				t.Fatal("unserved skill address does not name the served one", method, uri, w.Body.String())
+			}
 		}
 	}
 }

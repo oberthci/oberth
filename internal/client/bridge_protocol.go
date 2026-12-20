@@ -60,12 +60,17 @@ func publicProtocolMismatch(err error) bool {
 }
 
 func (b *bridge) checkProtocol(req rpcRequest, data []byte, err error) ([]byte, error) {
-	// Only discovery and Task exchanges establish the connection's Task protocol.
-	// Legacy probes may fail without saying anything about later Task requests.
 	var reply struct {
-		Result struct{ ProtocolVersion string }
+		Result struct {
+			ProtocolVersion string
+			Meta            map[string]json.RawMessage `json:"_meta"`
+		}
 	}
 	_ = json.Unmarshal(data, &reply)
+	// Every reply of the server passes here, so this is where a new version shows.
+	b.seeServerVersion(serverVersion(reply.Result.Meta))
+	// Only discovery and Task exchanges establish the connection's Task protocol.
+	// Legacy probes may fail without saying anything about later Task requests.
 	discovery := req.Method == "server/discover" || (req.Method == "initialize" && reply.Result.ProtocolVersion != "")
 	if !discovery && !taskRequest(req) {
 		return data, err

@@ -7,9 +7,9 @@ After restart reuse server/connection handle, or rediscover/reattach.
 Lost reply: read durable state before repeating an action.
 
 Approve the originating server's complete manifest with host skill approval;
-otherwise read its resources. On changed manifest, unknown old URI, hash or size mismatch or
-frontmatter mismatch: stop, rediscover, verify and reload or reread.
-After upgrades reconnect and explicitly reload the skill or read fresh resources before CI;
+otherwise read its resources. On hash or size mismatch or frontmatter mismatch: stop,
+rediscover and verify.
+Load the skill once per session and again when the server version changes;
 valid calls cannot detect stale prose. Zero discovery TTL retains prose;
 keep server origin on references. Protocol/header mismatch: end Task observation;
 show the update remedy once. Only on "Observation Tasks are required.", use

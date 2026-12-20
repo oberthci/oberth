@@ -46,6 +46,7 @@ type bridge struct {
 	footer         footer
 	protocol       bridgeProtocol
 	polls          taskPolls
+	changes        hostChanges
 	channelReady   bool
 	channelStarted bool
 	channelDisk    *channelDisk

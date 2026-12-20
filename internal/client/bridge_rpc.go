@@ -28,6 +28,10 @@ func (b *bridge) handle(ctx context.Context, req rpcRequest, hostInfo json.RawMe
 		b.footerRead(ctx, req)
 		return
 	}
+	if isListen(req) {
+		b.listen(ctx, req)
+		return
+	}
 	b.relay(ctx, req)
 }
 
@@ -69,9 +73,7 @@ func (b *bridge) relay(ctx context.Context, req rpcRequest) {
 		}
 		return
 	}
-	if req.Method == "tools/list" {
-		data = listedTools(data)
-	}
+	data = servedReply(req, data)
 	if req.Method == "tasks/get" {
 		data = b.displayTask(ctx, req, data)
 	}
@@ -310,6 +312,17 @@ func editToolReply(data, payload []byte, text string) []byte {
 	envelope["result"], _ = json.Marshal(result)
 	encoded, _ := json.Marshal(envelope)
 	return encoded
+}
+
+// servedReply adds what the bridge itself serves to the server's discovery and list.
+func servedReply(req rpcRequest, data []byte) []byte {
+	switch req.Method {
+	case "server/discover":
+		return announceChanges(data)
+	case "tools/list":
+		return listedTools(data)
+	}
+	return data
 }
 
 // listedTools lists tools without output schemas, because a host requires structured

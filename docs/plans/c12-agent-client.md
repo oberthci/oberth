@@ -97,16 +97,23 @@ Runs=0 performs no automatic reads. Profile setup and failed reads retain their 
 Plugin packaging follows C13's [guard naming policy](c13-own-pipelines.md#check-tooling).
 The bootstrap stays shared. Server skills/list and skills/get return one complete manifest
 with verbatim frontmatter, build version, every file URI/hash/size and zero discovery TTL.
-Exact embedded-file resources/read serves installed-version immutable bytes with public scope;
+The addresses start with skill://oberth/oberth-ci/ and hold no version, so a session keeps them
+through upgrades; digests and the version in the text name the release.
+Exact embedded-file resources/read serves the running version's bytes with public scope;
 no directory reader or filesystem traversal exists. Approval is scoped to origin and manifest;
-reading resources does not activate a skill. Unknown old URIs or integrity mismatch require
-rediscovery and approval. Upgrade requires reconnect plus explicit reload or a fresh conversation;
-already-loaded event-loop prose can remain valid syntax while becoming stale semantics.
+reading resources does not activate a skill. Every other skill address is refused with the one to
+read; an integrity mismatch requires rediscovery and approval. Load the skill once per session and
+again when the server version changes; already-loaded event-loop prose can remain valid syntax
+while becoming stale semantics. Each result names the server version. When it changes, the bridge
+sends one notifications/tools/list_changed: plain to a host that initialized, otherwise on the
+host's subscriptions/listen stream. The bridge answers that request itself, for this kind only, and
+keeps one stream per host; a newer one ends the older. A start while the server restarts waits as
+any later call does, up to 75 seconds.
 
 ### Push and wait
 
 The server-owned oberth-ci skill carries two independent observation phases per exact receipt run.
-Keep until:finished active throughout, and attach until:held for assistance-enabled runs; rearm with after_task before handling notices.
+With a channel, start no wait: its notices carry holds, their results and the end of the run. Otherwise keep until:finished active throughout, and attach until:held for assistance-enabled runs; rearm with after_task before handling notices.
 Initial holds include retained pre-attachment history and saved live holds. Drain pages at terminal; incomplete history never certifies holds_drained.
 Tasks/get retains handles across restart, wakes on stored changes or the wait deadline, and rechecks temporarily blocked holds each second. Declining inspection never ends finished coverage.
 No global event cursor, event-ID set, pre-push snapshot or promotion-triggered restart remains. Parked pushes have no run; request CI with oberth.run=1.
@@ -220,7 +227,7 @@ attempted interventions, including no-exec resume and unknown dispatch. Revert b
 before release. Never print secrets, credential files or the environment during assistance.
 Only current hold-exec authority permits patch reads; bytes may be unavailable after collection
 or restart. No observer, form or patch read starts work. The server skill owns these instructions;
-the setup skill names the flow and loads the complete versioned manifest before CI.
+the setup skill names the flow and loads the complete manifest before CI.
 
 Unknown tools and malformed calls book no lease. A well-formed call refused later may book one.
 If a lease gets HTTP 401 before dispatch, the bridge rebooks and sends the call

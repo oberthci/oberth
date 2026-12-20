@@ -24,8 +24,8 @@ existing run, hold, promotion and publication event cursor. Every start begins a
 and sends only holds still open on its owned runs; one diagnostic line names skipped history.
 A saved cursor adds one summary of older facts
 with a channel_catch_up command; it does not replay ended holds or finished runs.
-Do not start a second background
-`events_wait` watch in the tools connection. Push is a hint; the event list is the record. Do not
+With a channel, start no wait in the tools
+connection. Push is a hint; the event list is the record. Do not
 use `/fork` or continue a previous channel session: hosts can silently drop notifications after
 either or while idle. Avoid this launch command:
 ```sh

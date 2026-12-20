@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 )
@@ -23,10 +22,11 @@ func (b *bridge) acceptHost(parent context.Context, req rpcRequest) bool {
 		return false
 	}
 	b.hostInfo = init.ClientInfo
+	b.changes.initialize()
 	discovery := bridgeRequest(rpcRequest{JSONRPC: "2.0", ID: req.ID, Method: "server/discover"}, b.hostInfo)
-	ctx, cancel := context.WithTimeout(WithoutReconnect(parent), 5*time.Second)
-	defer cancel()
-	data, err := b.direct(ctx, discovery)
+	// A server that restarts now gets the wait of any later call: a host that
+	// is refused here has no tools for its whole session.
+	data, err := b.direct(parent, discovery)
 	if err != nil && (failedInitialDial(err) || errors.Is(err, context.DeadlineExceeded)) {
 		err = failure("bridge_initialize", err)
 	}
@@ -48,8 +48,8 @@ func (b *bridge) acceptHost(parent context.Context, req rpcRequest) bool {
 	} else {
 		b.rpcResult(req, map[string]any{
 			"protocolVersion": apicontract.ProtocolVersion,
-			"serverInfo":      reply.Result.Meta["io.modelcontextprotocol/serverInfo"],
-			"capabilities":    map[string]any{"tools": map[string]any{}, "resources": map[string]any{}},
+			"serverInfo":      reply.Result.Meta[serverInfoMeta],
+			"capabilities":    map[string]any{"tools": toolsCapability(), "resources": map[string]any{}},
 			"instructions":    reply.Result.Instructions,
 		})
 	}

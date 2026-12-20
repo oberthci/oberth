@@ -31,9 +31,9 @@ No oberth.run/oberth.resume: parked and creates no run.
 Held-step assistance is enabled for eligible branch runs by default; oberth.assist=0 opts out.
 A hold can follow authored retries if the last one fails.
 After pushing, resolve the receipt to its exact run ID.
-Handle holds, resume, then wait with until=held again until terminal.
-If you leave a hold, wait with until=finished.
-Channel: no events_wait; cursor survives outages.
+With a channel, start no wait. Its cursor survives outages.
+Handle holds, resume, then wait until=held again until terminal.
+If you leave a hold, wait until=finished.
 On "Channel stopped", restore it and follow its notice.
 finished observer: after_task uses the server's 26-character task ID, not host background ID.
 Coverage includes all retained notices, even released holds; notices grant no inspection access.
