@@ -15,7 +15,7 @@ import (
 
 func presenceHTTPPage(t *testing.T, m *leaseMCP) apicontract.IssuePage {
 	t.Helper()
-	req := httptest.NewRequest("GET", "/api/issues?working=true", nil)
+	req := httptest.NewRequest("GET", "/api/issues?view=in-progress&workspace=true", nil)
 	req.Header.Set("Authorization", "Bearer valid")
 	res := httptest.NewRecorder()
 	m.server.Handler().ServeHTTP(res, req)

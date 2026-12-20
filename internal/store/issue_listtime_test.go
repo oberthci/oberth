@@ -21,10 +21,7 @@ func listTimeRead(t *testing.T, s *Store, f model.IssueFilter) issueList {
 	if err != nil {
 		t.Fatal("facts unavailable")
 	}
-	facts, delivery, err := s.snapshotDelivery(t.Context(), tx, facts, scope)
-	requireOK(t, err)
-	l := issueList{tx: tx, filter: f, in: scope.in, now: s.options.Clock(), delivery: delivery}
-	l.set, l.args = issueSet(scope.sql, scope.args, f)
+	l := issueList{tx: tx, filter: f, in: scope.in, now: s.options.Clock()}
 	requireOK(t, l.observeWorkspace(t.Context(), s, scope, facts))
 	return l
 }
@@ -34,7 +31,11 @@ func TestIssueListPagePlan(t *testing.T) {
 	for _, f := range []model.IssueFilter{{Limit: 50}, {State: "open", Limit: 50}, {State: "closed", Limit: 50}, {Repo: "origin/team/repo", Limit: 50}} {
 		t.Run(fmt.Sprintf("%s-%s", f.State, f.Repo), func(t *testing.T) {
 			l := listTimeRead(t, s, f)
-			query, args := l.pageQuery()
+			keys, err := l.pageOrder(nil)
+			requireOK(t, err)
+			ids := orderIDs(keys)
+			start, end := model.IssueListWindow(ids, f)
+			query, args := issueRowsQuery(ids[start:end])
 			plan := boundQueryPlan(t, s, query, args)
 			t.Log(plan)
 			if !strings.Contains(plan, "USING INTEGER PRIMARY KEY") || strings.Contains(plan, "SCAN issues") {
@@ -45,7 +46,7 @@ func TestIssueListPagePlan(t *testing.T) {
 			if !strings.Contains(query, "json_each(?)") || len(picked) != f.Limit {
 				t.Fatal("body projection was not fenced by the ordered ID window", query, picked)
 			}
-			rows, err := l.rows(t.Context())
+			rows, err := l.readRows(t.Context(), ids[start:end])
 			requireOK(t, err)
 			if len(rows) != 50 {
 				t.Fatal("page size", len(rows))

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/stateport"
 )
 
 // issueFact is what list totals read from one issue revision.
@@ -222,11 +221,6 @@ func sameIssueKeys(ctx context.Context, tx *sql.Tx, facts []issueFact) (bool, er
 		i++
 	}
 	return i == len(facts), rows.Err()
-}
-
-func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact) bool {
-	l.facts = facts
-	return l.totals(context.Background(), page) == nil
 }
 
 // lists is the set rule: scope, repository, then kind; a malformed record in

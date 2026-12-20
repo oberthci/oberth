@@ -40,6 +40,12 @@ func (l *issueList) readViews(ctx context.Context, scope issueScope, facts []iss
 
 func (l *issueList) observeWorkspace(ctx context.Context, s *Store, scope issueScope, facts []issueFact) error {
 	var err error
+	if search := newIssueSearch(l.filter, scope); search != nil {
+		if err = search.readMatches(ctx, l.tx, facts); err != nil {
+			return err
+		}
+		l.searchMatches = search.matches
+	}
 	l.facts = facts
 	l.work, err = l.readWork(ctx, s, scope)
 	if err != nil {

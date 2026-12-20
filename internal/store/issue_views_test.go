@@ -31,8 +31,8 @@ func TestIssueWorkspaceViewsPartitionAndScan(t *testing.T) {
 			t.Fatalf("workspace=%v want %v", page.Workspace.Counts.Views, want)
 		}
 
-		compareViewTotals(t, s, upstreamIssueScope(scope), f)
-		compareViewTotals(t, s, upstreamIssueScope(stateport.IssueScope{Upstreams: []string{}}), f)
+		compareLeaseFactTotals(t, s, upstreamIssueScope(scope), f)
+		compareLeaseFactTotals(t, s, upstreamIssueScope(stateport.IssueScope{Upstreams: []string{}}), f)
 		if view != "backlog" {
 			total += page.Total
 		}
@@ -100,30 +100,6 @@ func viewFixtureLock(f viewClaimFixture, now time.Time) *model.IssueLock {
 		lock.EndedAt = &end
 	}
 	return lock
-}
-
-func compareViewTotals(t *testing.T, s *Store, scope issueScope, f model.IssueFilter) {
-	t.Helper()
-	tx, err := s.readers.BeginTx(t.Context(), nil)
-	requireOK(t, err)
-	defer func() { _ = tx.Rollback() }()
-	l := issueList{tx: tx, filter: f, in: scope.in, now: s.options.Clock()}
-	l.set, l.args = issueSet(scope.sql, scope.args, f)
-	facts, err := s.snapshotFacts(t.Context(), tx)
-	if err != nil {
-		t.Fatal("facts")
-	}
-	l.work, err = s.issueWork(t.Context(), tx, scope, l.now)
-	requireOK(t, err)
-	requireOK(t, l.readViews(t.Context(), scope, facts))
-	cached, scan := stateport.IssuePage{}, stateport.IssuePage{}
-	if !l.cachedTotals(&cached, facts) {
-		t.Fatal("cache declined")
-	}
-	requireOK(t, l.totals(t.Context(), &scan))
-	if fmt.Sprint(cached.Counts) != fmt.Sprint(scan.Counts) || cached.Total != scan.Total {
-		t.Fatalf("cached=%+v/%d scan=%+v/%d", cached.Counts, cached.Total, scan.Counts, scan.Total)
-	}
 }
 
 func TestIssueReleaseClosesAtomically(t *testing.T) {

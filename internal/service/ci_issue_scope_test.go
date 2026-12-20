@@ -55,7 +55,7 @@ func finishCI(t *testing.T, f *fixture, id string, status stepmodel.RunStatus) {
 
 func ciIssues(t *testing.T, f *fixture) []model.Issue {
 	t.Helper()
-	page, err := f.store.native.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{Kind: model.IssueCI, Limit: 50})
+	page, err := f.store.native.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{State: "all", Kind: model.IssueCI, Limit: 50})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,11 @@ func TestRunRepositorySetExactScopedReader(t *testing.T) {
 	server := serviceHTTPServer(t, p.f, apifake.NewAuth(who))
 	for _, path := range []string{"/api/runs?", "/api/runs/counts?by_repo=true&"} {
 		one := scopedHTTPRequest(server, "GET", path+"repo="+url.QueryEscape(repository), "")
-		set := scopedHTTPRequest(server, "GET", path+"repos="+url.QueryEscape(repository), "")
+		param := "repo="
+		if strings.Contains(path, "/counts") {
+			param = "repos="
+		}
+		set := scopedHTTPRequest(server, "GET", path+param+url.QueryEscape(repository), "")
 		if one.Code != 200 || set.Code != 200 || strings.Contains(set.Body.String(), neighboringRepository) {
 			t.Fatal(one.Code, set.Code, set.Body.String())
 		}
@@ -30,7 +34,7 @@ func TestRunRepositorySetExactScopedReader(t *testing.T) {
 		if string(aj) != string(bj) {
 			t.Fatal("single/set changed scope", string(aj), string(bj))
 		}
-		hidden := scopedHTTPRequest(server, "GET", path+"repos="+url.QueryEscape(repository)+"&repos="+url.QueryEscape(neighboringRepository), "")
+		hidden := scopedHTTPRequest(server, "GET", path+param+url.QueryEscape(repository)+"&"+param+url.QueryEscape(neighboringRepository), "")
 		if hidden.Code != 404 || strings.Contains(hidden.Body.String(), neighboringRepository) {
 			t.Fatal("same-upstream repository scope not preserved", hidden.Code, hidden.Body.String())
 		}

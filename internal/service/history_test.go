@@ -52,7 +52,7 @@ func TestRunListOneQueryNoPlanOrStepReads(t *testing.T) {
 	before := f.store.Calls()
 	_, err := f.s.RunList(t.Context(), caller(), viewQuery{})
 	after := f.store.Calls()
-	if err != nil || after["Runs"]-before["Runs"] != 1 || after["Steps"] != before["Steps"] || after["Run"] != before["Run"] {
+	if err != nil || after["ReadRunList"]-before["ReadRunList"] != 1 || after["Runs"] != before["Runs"] || after["Steps"] != before["Steps"] || after["Run"] != before["Run"] {
 		t.Fatalf("calls %v -> %v %v", before, after, err)
 	}
 }

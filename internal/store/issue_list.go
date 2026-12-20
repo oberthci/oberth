@@ -72,10 +72,7 @@ type issueList struct {
 	locks         map[int64]model.IssueLock
 	running       map[int64]string
 	work          map[int64]model.IssueLock
-	delivery      map[int64]string
 	tx            *sql.Tx
-	set           string
-	args          []any
 	filter        model.IssueFilter
 	in            func(*issueFact) bool
 	now           time.Time
@@ -98,12 +95,6 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	facts, err := s.snapshotFacts(ctx, tx)
 	if err != nil {
 		return page, databaseError(err)
-	}
-	if search := newIssueSearch(f, scope); search != nil {
-		if err := search.readMatches(ctx, tx, facts); err != nil {
-			return page, err
-		}
-		list.searchMatches = search.matches
 	}
 	err = list.observeWorkspace(ctx, s, scope, facts)
 	if err != nil {
@@ -133,46 +124,8 @@ func (list issueList) agentClaims(facts []issueFact) []stateport.AgentClaim {
 	return claims
 }
 
-const issueSearchMetadata = `'#' || id || ' ' || coalesce(json_extract(value,'$.title'),'') || ' ' || repo || ' ' || coalesce(json_extract(value,'$.short_title'),'') || ' ' || coalesce((SELECT group_concat(value,' ') FROM json_each(issues.value,'$.labels')),'')`
-
-// issueSet preselects word matches without narrowing the priority, view or
-// milestones. Metadata can satisfy each word without copying the body.
-func issueSet(scope string, args []any, f model.IssueFilter) (string, []any) {
-	query := `SELECT id FROM issues WHERE ` + scope
-	args = append([]any{}, args...)
-	if f.Repo != "" {
-		query += ` AND repo=?`
-		args = append(args, f.Repo)
-	}
-	for _, word := range strings.Fields(f.Query) {
-		query += ` AND CASE WHEN json_valid(value) THEN oberth_contains_fold(?,` + issueSearchMetadata + `) OR oberth_contains_fold(?,json_extract(value,'$.body')) END`
-		args = append(args, word, word)
-	}
-	return query, args
-}
-
-func (l issueList) pageQuery() (string, []any) {
-	keys, err := l.pageOrder(nil)
-	if err != nil {
-		return `SELECT value FROM issues WHERE 0`, nil
-	}
-	ids := orderIDs(keys)
-	start, end := model.IssueListWindow(ids, l.filter)
-	return issueRowsQuery(ids[start:end])
-}
-
 func issueRowsQuery(ids []int64) (string, []any) {
 	return `SELECT issues.value FROM json_each(?) AS page JOIN issues ON issues.id=page.value ORDER BY page.key`, []any{encode(ids)}
-}
-
-func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
-	keys, err := l.pageOrder(nil)
-	if err != nil {
-		return nil, err
-	}
-	ids := orderIDs(keys)
-	start, end := model.IssueListWindow(ids, l.filter)
-	return l.readRows(ctx, ids[start:end])
 }
 
 func (l issueList) readRows(ctx context.Context, ids []int64) ([]model.Issue, error) {
@@ -249,16 +202,6 @@ func (l issueList) pageOrder(counts *model.IssueCounts) ([]model.IssueListOrder,
 	}
 	slices.SortFunc(keys, l.filter.CompareListOrder)
 	return keys, nil
-}
-
-func (l issueList) totals(_ context.Context, page *stateport.IssuePage) error {
-	keys, err := l.pageOrder(&page.Counts)
-	if err != nil {
-		return err
-	}
-	page.Total = len(keys)
-	page.Offset, _ = model.IssueListWindow(orderIDs(keys), l.filter)
-	return nil
 }
 
 func validateIssueFilter(filter model.IssueFilter) error {

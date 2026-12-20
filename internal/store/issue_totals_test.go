@@ -20,18 +20,24 @@ func totalsPair(t *testing.T, s *Store, set issueScope, f model.IssueFilter) (ca
 	tx, err := s.readers.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
 	requireOK(t, err)
 	defer func() { _ = tx.Rollback() }()
-	list := issueList{tx: tx, filter: f, in: set.in}
-	list.set, list.args = issueSet(set.sql, set.args, f)
-	facts, factsErr := s.snapshotFacts(t.Context(), tx)
-	list.now = s.options.Clock()
-	requireOK(t, list.observeWorkspace(t.Context(), s, set, facts))
-	rows, err := list.rows(t.Context())
+	now := s.options.Clock()
+	facts, err := s.snapshotFacts(t.Context(), tx)
 	if err != nil {
 		return cached, scan, false, err
 	}
-	cached.Issues, scan.Issues = rows, rows
-	used = factsErr == nil && list.cachedTotals(&cached, facts)
-	return cached, scan, used, list.totals(t.Context(), &scan)
+	direct, err := readIssueFacts(t.Context(), tx, nil)
+	if err != nil {
+		return cached, scan, false, err
+	}
+	read := func(page *stateport.IssuePage, facts []issueFact) error {
+		list := issueList{tx: tx, filter: f, in: set.in, now: now}
+		if err := list.observeWorkspace(t.Context(), s, set, facts); err != nil {
+			return err
+		}
+		return list.readPage(t.Context(), page, facts)
+	}
+	used = read(&cached, facts) == nil
+	return cached, scan, used, read(&scan, direct)
 }
 
 func requireTotalsMatchScan(t *testing.T, s *Store, set issueScope, f model.IssueFilter) bool {

@@ -142,10 +142,10 @@ func TestRunningLiveFilterKeepsSummaryProjection(t *testing.T) {
 func TestRunningAndHeldFiltersIntersect(t *testing.T) {
 	f := heldFixture(t)
 	call, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{View: "running", Held: true})
-	page, err := execute(t.Context(), call, err)
-	if err != nil || len(page.Runs) != 0 {
-		t.Fatal("a run cannot be both Running and Held", page, err)
+	if call != nil {
+		t.Fatal("conflicting views prepared a query")
 	}
+	requireField(t, err, "view")
 }
 
 func TestRunningLiveFilterPagesAfterHeldCandidates(t *testing.T) {

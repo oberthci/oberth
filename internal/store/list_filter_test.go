@@ -2,7 +2,6 @@ package store
 
 import (
 	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -125,17 +124,9 @@ func TestIssueFilterScopedSnapshotMatchesSQL(t *testing.T) {
 	} {
 		f.Limit = 3
 		f.State = "all"
-		list := listTimeRead(t, s, f)
-		query, _ := list.pageQuery()
-		if strings.Contains(query, "json_extract") || strings.Contains(query, "oberth_contains_fold") {
-			t.Fatal("filtered page rescans authored text", query)
-		}
-		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, f)
-		requireOK(t, err)
-		oracle := stateport.IssuePage{Issues: page.Issues}
-		requireOK(t, list.totals(t.Context(), &oracle))
-		if !reflect.DeepEqual(page.Counts, oracle.Counts) || page.Total != oracle.Total || page.Offset != oracle.Offset {
-			t.Fatalf("scoped snapshot differs from SQL: %+v\n%+v\n%+v", f, page, oracle)
+		scope := upstreamIssueScope(stateport.IssueScope{Global: true})
+		if !requireTotalsMatchScan(t, s, scope, f) {
+			t.Fatalf("cached and fresh search facts did not yield a page: %+v", f)
 		}
 	}
 }

@@ -115,8 +115,11 @@ func TestResumeAdviceLatestLookupOnce(t *testing.T) {
 		}
 	}
 	after := f.store.Calls()
-	if calls := after["Runs"] - before["Runs"]; calls != 2 {
-		t.Fatalf("Runs calls=%d, want page + one latest lookup", calls)
+	if calls := after["Runs"] - before["Runs"]; calls != 1 {
+		t.Fatalf("Runs calls=%d, want one latest lookup", calls)
+	}
+	if calls := after["ReadRunList"] - before["ReadRunList"]; calls != 1 {
+		t.Fatalf("ReadRunList calls=%d, want one page", calls)
 	}
 	if after["Steps"] != before["Steps"] {
 		t.Fatal("list loaded steps")

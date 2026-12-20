@@ -18,6 +18,8 @@ func TestRunCountsSinceGroupsIntersectScopeBeforePaging(t *testing.T) {
 	f := setup(t)
 	r := f.seed(stepmodel.RunFailed)
 	now := r.CreatedAt
+	r.FinishedAt = &now
+	f.store.native.SeedRun(r)
 	f.store.native.SeedRepository(stateport.Repository{ID: 2, Upstream: "private", Name: "team/hidden", Canonical: "private/team/hidden"})
 	for i := 1; i <= 121; i++ {
 		r.ID = fmt.Sprintf("%032x", i)
@@ -27,6 +29,7 @@ func TestRunCountsSinceGroupsIntersectScopeBeforePaging(t *testing.T) {
 		if i == 121 {
 			r.CreatedAt = now.Add(-48 * time.Hour)
 		}
+		r.FinishedAt = new(r.CreatedAt)
 		f.store.native.SeedRun(r)
 	}
 	r.ID = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
@@ -39,6 +42,7 @@ func TestRunCountsSinceGroupsIntersectScopeBeforePaging(t *testing.T) {
 		r.ID = fmt.Sprintf("abcdabcd%024d", i)
 		r.Repo = repository
 		r.Status = status
+		r.FinishedAt = nil
 		f.store.native.SeedRun(r)
 	}
 	server := serviceHTTPServer(t, f, apifake.NewAuth(who))
@@ -55,8 +59,9 @@ func TestRunCountsSinceGroupsIntersectScopeBeforePaging(t *testing.T) {
 	since := now.Add(-24 * time.Hour).Format(time.RFC3339)
 	code, body = read("/api/runs/counts?by_repo=true&since=" + since + "&upstreams=origin,private")
 	assertWindowCounts(t, code, body)
-	code, body = read("/api/runs?since=" + since + "&status=failed&limit=1")
-	if code != 200 || strings.Contains(body, now.Add(-48*time.Hour).Format(time.RFC3339)) || strings.Contains(body, "private/team/hidden") {
+	code, body = read("/api/runs?view=failed-today&since=" + since + "&limit=1")
+	var page apicontract.RunPage
+	if code != 200 || json.Unmarshal([]byte(body), &page) != nil || page.Total != 121 || len(page.Runs) != 1 || strings.Contains(body, "private/team/hidden") {
 		t.Fatal(code, body)
 	}
 	code, body = read("/api/runs/counts?since=invalid")

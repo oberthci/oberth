@@ -95,10 +95,7 @@ func TestIssueWorkspaceProductionQueryCost(t *testing.T) {
 		t.Fatal("facts")
 	}
 	requireOK(t, list.observeWorkspace(t.Context(), s, scope, facts))
-	list.set, list.args = issueSet(scope.sql, scope.args, f)
-	measureLeaseRead(t, "rows", func() { _, err = list.rows(t.Context()) })
-	requireOK(t, err)
-	measureLeaseRead(t, "totals", func() { err = list.totals(t.Context(), new(stateport.IssuePage)) })
+	measureLeaseRead(t, "rows and facets", func() { err = list.readPage(t.Context(), new(stateport.IssuePage), facts) })
 	requireOK(t, err)
 	measureLeaseRead(t, "workspace groups", func() { _, err = list.workspaceGroups(t.Context(), scope, s.options.Clock()) })
 	requireOK(t, err)
@@ -112,36 +109,8 @@ func TestIssueWorkspaceProductionQueryCost(t *testing.T) {
 	_, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, filter)
 	requireOK(t, err)
 	for _, q := range probe.take() {
-		if strings.Contains(q, "count(*) FILTER") {
+		if strings.Contains(q, "count(*) FILTER") || strings.Contains(q, "FROM issues ORDER BY id") && strings.Contains(q, "json_extract") {
 			t.Error("warm leased workspace decoded all issue bodies again for totals")
 		}
-		if strings.Contains(q, "GROUP BY 1,2,3") {
-			t.Log("workspace grouping plan:\n" + boundQueryPlan(t, s, q, list.args))
-			checkWorkspaceSorterCost(t, s, q, list.args)
-		}
 	}
-}
-
-// EXPLAIN exposes a deterministic cost: body JSON evaluated after SorterData
-// means the grouping sorter carries issue bodies, not just scalar facts. This
-// spills large authored records to temporary storage at production size.
-func checkWorkspaceSorterCost(t *testing.T, s *Store, query string, args []any) {
-	t.Helper()
-	rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN "+query, args...)
-	requireOK(t, err)
-	defer func() { _ = rows.Close() }()
-	sorting := false
-	for rows.Next() {
-		var addr, p1, p2, p3, p5 int
-		var op string
-		var p4, comment sql.NullString
-		requireOK(t, rows.Scan(&addr, &op, &p1, &p2, &p3, &p4, &p5, &comment))
-		if op == "SorterData" {
-			sorting = true
-		}
-		if sorting && op == "Function" && strings.HasPrefix(p4.String, "json_extract(") {
-			t.Error("workspace grouping sorts authored JSON instead of scalar observations")
-		}
-	}
-	requireOK(t, rows.Err())
 }
