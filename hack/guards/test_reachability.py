@@ -117,6 +117,134 @@ class ReachabilityGuards(RepositoryFixture):
         self.assertTrue(any("[DEADCODE]" in row and "hidden" in row for row in rows), rows)
         self.assertEqual(rows, GUARDS.deadcode(self.module, report, shared=True))
 
+    def test_production_proof_keeps_dynamic_calls_and_rejects_test_only_functions(self):
+        self.fixture()
+        self.source("internal/release/release.go", """package release
+type runner interface { run() }
+type worker struct{}
+func (worker) run() { target() }
+func target() {}
+func callback() {}
+func choose() func() { return callback }
+func call(next func()) { next() }
+func invoke(r runner) { r.run() }
+type box[T any] struct { value T }
+func (b box[T]) get() T { return b.value }
+func keep[T any](value T) T { return func() T { return value }() }
+func Run() { call(choose()); invoke(worker{}); _ = keep(box[int]{}).get() }
+""")
+        report, rows = self.analyze()
+        self.assertFalse(any(GUARDS.RULE.search(row) for row in rows), rows)
+        with patch.object(GUARDS, "unreachable", side_effect=AssertionError("clean graph must use the shared proof")):
+            self.assertEqual(rows, GUARDS.deadcode(self.module, report, shared=True))
+
+        self.source("internal/release/testonly.go", "package release\nfunc TestOnly() {}\n")
+        self.write("internal/release/release_test.go", 'package release\nimport "testing"\n'
+                   'func TestRelease(t *testing.T) { TestOnly() }\n')
+        report, rows = self.analyze()
+        self.assertEqual(["TestOnly"], [row.rsplit("Detail: ", 1)[-1]
+                                      for row in rows if "[DEADCODE]" in row])
+        self.assertEqual(rows, GUARDS.deadcode(self.module, report, shared=True))
+
+    def test_shared_proof_matches_the_analyzer_for_each_dynamic_shape(self):
+        self.fixture()
+        self.source("internal/release/release.go", """package release
+import "reflect"
+type runner interface { run() }
+type getter interface { get() int }
+type worker struct{}
+func (worker) run() { viaInterface() }
+type pointer struct{}
+func (*pointer) run() { viaPointer() }
+type outer struct{ worker }
+type box[T any] struct{ value T }
+func (b box[T]) get() int { genericMethod(); return 0 }
+type Reflected struct{}
+func (Reflected) Exported() { viaReflectMethod() }
+func viaInterface() {}
+func viaPointer() {}
+func genericMethod() {}
+func viaReflectMethod() {}
+func reflectedFunc() {}
+func fromTable() {}
+func fromField() {}
+func fromInit() {}
+func fromVar() int { return 1 }
+func spawned() {}
+func deferred() {}
+func boundTarget() {}
+func thunkTarget() {}
+func iterTarget() {}
+func closureTarget() {}
+func constrained() {}
+type bound struct{}
+func (bound) call() { boundTarget() }
+type thunk struct{}
+func (thunk) call() { thunkTarget() }
+type caller struct{}
+func (caller) run() { constrained() }
+func each[T runner](items []T) { for _, item := range items { item.run() } }
+func seq(yield func(int) bool) { iterTarget(); yield(1) }
+var table = map[string]func(){"a": fromTable}
+var global = fromVar()
+type holder struct{ next func() }
+func init() { fromInit() }
+func invoke(r runner) { r.run() }
+func Run() {
+	invoke(worker{}); invoke(&pointer{}); invoke(outer{})
+	var g getter = box[int]{}; g.get()
+	each([]caller{{}})
+	reflect.ValueOf(reflectedFunc).Call(nil)
+	reflect.ValueOf(Reflected{}).MethodByName("Exported").Call(nil)
+	table["a"](); h := holder{next: fromField}; h.next()
+	go spawned(); defer deferred()
+	f := bound{}.call; f()
+	m := thunk.call; m(thunk{})
+	for range seq {}
+	func() { closureTarget() }()
+	_ = global
+}
+""")
+        report, rows = self.analyze()
+        self.assertFalse(any(GUARDS.RULE.search(row) for row in rows), rows)
+        with patch.object(GUARDS, "unreachable", side_effect=AssertionError("clean graph must use the shared proof")):
+            self.assertEqual(rows, GUARDS.deadcode(self.module, report, shared=True))
+        dead = {
+            "method without interface conversion": ("internal/release/dead.go",
+                "type lonely struct{}\nfunc (lonely) run() { viaInterface() }\nvar _ = lonely{}\n", {"lonely.run"}),
+            "unexported method behind reflection": ("internal/release/dead.go",
+                "func (Reflected) hidden() {}\n", {"Reflected.hidden"}),
+            "uninstantiated generic function": ("internal/release/dead.go",
+                "func unused[T any](T) {}\n", {"unused"}),
+            "generic method never converted": ("internal/release/dead.go",
+                "type crate[T any] struct{}\nfunc (crate[T]) get() int { return 0 }\nvar _ = crate[int]{}\n", {"crate.get"}),
+            "function value never taken": ("internal/release/dead.go",
+                "func neverTaken() {}\nvar _ = func(int) {}\n", {"neverTaken"}),
+            "callee of dead code only": ("internal/release/dead.go",
+                "func deadCaller() { helper() }\nfunc helper() {}\n", {"deadCaller", "helper"}),
+            "test-only through a browser test": ("internal/release/browser_test.go",
+                '//go:build !ci_go\n\npackage release\nimport "testing"\nfunc TestBrowser(t *testing.T) { browserOnly() }\n',
+                {"browserOnly"}),
+            "only called from a native test": ("internal/release/native_test.go",
+                '//go:build ci_go\n\npackage release\nimport "testing"\nfunc TestNative(t *testing.T) { nativeOnly() }\n',
+                {"nativeOnly"}),
+        }
+        for name, (path, body, expected) in dead.items():
+            with self.subTest(name=name):
+                if path.endswith("_test.go"):
+                    target = path.removesuffix("_test.go").rsplit("_", 1)[0] + "only.go"
+                    function = next(iter(expected))
+                    self.source(target, f"package release\nfunc {function}() {{}}\n")
+                    self.write(path, body)
+                    added = [target, path]
+                else:
+                    self.source(path, "package release\n" + body)
+                    added = [path]
+                report, rows = self.analyze()
+                self.assertEqual(expected, {row.rsplit("Detail: ", 1)[-1] for row in rows if "[DEADCODE]" in row}, rows)
+                self.assertEqual(rows, GUARDS.deadcode(self.module, report, shared=True))
+                self.git("rm", "-qf", *added)
+
     def test_module_root_library_uses_its_canonical_import_path(self):
         self.fixture()
         self.policy["shared"] = ["."]
