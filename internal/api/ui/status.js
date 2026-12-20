@@ -49,7 +49,7 @@ function statusScreen(view) {
   }}, summary, filter, stats);
   stack.append(panel);
   view.renderStats = async () => {
-   view.stats ||= call("run_hold_stats", view.statsQuery || selection.args, signal).catch(error => {view.stats = null; throw error;});
+   view.stats ||= call("run_hold_stats", {...(view.statsQuery || selection.args), view: "full"}, signal).catch(error => {view.stats = null; throw error;});
    const data = await view.stats;
    if (signal.aborted) return;
    const totals = data.totals;
@@ -184,7 +184,7 @@ function holdStatsRows(stats) {
   ...(c.skew_note ? [h("p", {}, c.skew_note)] : []),
   h("p", {}, (stats.repositories || []).length + " repositories in totals. Run duration medians use completed unassisted runs. Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
   h("p", {}, "Steps continued after a resume count observed continuations, whether they later pass or fail; terminal resumes require a resumed-step container start. Successful continuations count those that passed. Minutes not repeated (<=) are an upper bound; each resumed run still needs a clean run. They use the largest measured run-start-to-hold time per run."),
-  ...(stats.definitions || []).map(d => h("p", {}, d.metric + " (" + d.unit + "). " + d.meaning)),
+  ...(stats.definitions_url ? [h("p", {}, h("a", {href: stats.definitions_url}, "Metric definitions"))] : []),
   h("p", {}, "Covered through ", time(stats.covered_through) || "unknown", "; sequence " + stats.covered_sequence),
   ...(stats.partial ? [h("p", {}, "partial: " + stats.partial_reason)] : []),
   h("p", {}, "participants recorded since ", time(stats.participants_since) || "unknown", stats.participants_partial ? "; participant figures partial." : "."),

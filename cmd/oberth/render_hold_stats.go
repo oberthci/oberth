@@ -68,10 +68,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 }
 
 func holdStatsMethod(stats model.AssistStats) string {
-	var text string
-	for _, d := range stats.Definitions {
-		text += fmt.Sprintf("%s (%s). %s\n", d.Metric, d.Unit, d.Meaning)
-	}
+	text := fmt.Sprintf("Metric definitions: %s\n", stats.DefinitionsURL)
 	text += fmt.Sprintf("Per-run evidence cap: %d rows per kind.\n", stats.RowCap)
 	text += "Execs and live resumes count audited dispatch intents; terminal resumes count accepted continuations.\n"
 	text += "Holds offered count recorded openings and cycles, including holds never opened.\n"
@@ -180,8 +177,10 @@ func statsTopRows(title string, runs []model.AssistRunContribution) string {
 }
 
 func holdStatsSummary(stats model.AssistStats, detail bool) string {
-	text := ""
-	text += fmt.Sprintf("Totals across %d repositories", len(stats.Repositories))
+	text := "Totals"
+	if stats.Repositories != nil {
+		text += fmt.Sprintf(" across %d repositories", len(stats.Repositories))
+	}
 	if stats.Totals.SkewNote != "" {
 		text += ": " + statsLine(stats.Totals.SkewNote)
 	}

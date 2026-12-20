@@ -32,7 +32,9 @@ func TestUIHoldStatsSummaryAndCoverage(t *testing.T) {
  ` + source + `
  stats.totals.top_exec_runs.push({...stats.totals.top_exec_runs[0],id:'exec-two'});
  stats.totals.top_hold_runs.push({...stats.totals.top_hold_runs[0],id:'hold-two'});
+ stats.definitions_url='https://example.com/fix-resume-metrics.md';
  const panel=h('div',{},...holdStatsRows(stats)),rows=nodes(panel).filter(n=>String(n.attrs.class||'').split(' ').includes('setting-row'));
+ assert(nodes(panel).some(n=>n.tag==='a'&&n.attrs.href===stats.definitions_url&&text(n)==='Metric definitions'),'metric definitions link missing');
  assert(rows.length===170&&rows.every(n=>!/[\r\n]/.test(text(n))),'stats rows must remain on one line');
  for(const label of ['Top exec runs (up to 5)','Top hold runs (up to 5)'])assert(rows.filter(n=>text(n.children[0])===label).length===1,'stats heading must appear once: '+label);
  const words=holdStatsRows(stats).map(text).join(' ');

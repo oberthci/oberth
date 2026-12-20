@@ -184,9 +184,13 @@ func (r *Registry) cacheListings() {
 func (r *Registry) encodeListing(a actor.Actor, leased bool) json.RawMessage {
 	tools := []apicontract.Metadata{}
 	for _, entry := range r.entries {
-		if toolAllowed(a, entry.meta, leased) {
-			tools = append(tools, entry.meta)
+		m := entry.meta
+		// Renewal is invoked by the CLI after it generates a local CSR.
+		if m.Name == "client_renew" || !toolAllowed(a, m, leased) {
+			continue
 		}
+		m.OutputSchema = nil
+		tools = append(tools, m)
 	}
 	slices.SortFunc(tools, func(a, b apicontract.Metadata) int { return strings.Compare(a.Name, b.Name) })
 	data, _ := json.Marshal(struct {

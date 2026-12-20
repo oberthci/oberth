@@ -138,6 +138,7 @@ func TestRegistryInventoriesMatchTheApprovedOperationTable(t *testing.T) {
 	for _, name := range []string{"branch_delete_many", "branch_deletion_list", "branch_deletion_resolve", "ref_delete_many", "issue_close_many", "issue_unlock", "secretstore_plan", "secretstore_sync_receipt", "secretstore_verify", "promote_grant", "promote_grant_list", "promote_grant_revoke", "events_since", "events_subscribe"} {
 		delete(want, name)
 	}
+	delete(want, "client_renew") // The CLI calls the registered route directly.
 	want["publication_list"] = true
 	for _, m := range listTools(t, r, admin()) {
 		if !want[m.Name] {

@@ -37,7 +37,7 @@ func listTools(t *testing.T, r *api.Registry, caller apicontract.Caller) []apico
 		metadata.Description = m.Description
 		metadata.Annotations = m.Annotations
 		metadata.InputSchema = wireSchema(m.InputSchema).(apicontract.Schema)
-		metadata.OutputSchema = wireSchema(m.OutputSchema).(apicontract.Schema)
+		metadata.OutputSchema = r.TestToolMetadata(m.Name).OutputSchema
 		wire.Result.Tools[i] = metadata
 	}
 	return wire.Result.Tools

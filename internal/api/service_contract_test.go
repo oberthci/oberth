@@ -74,8 +74,12 @@ func TestServiceAuthorityMatchesBoundRuntimeCatalogue(t *testing.T) {
 		}
 		for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
 			need, ok := apicontract.Required(d.Name)
-			if !ok || visible[d.Name] != need.Allows(caller.Actor) {
-				t.Fatal("runtime visibility differs from service authority", d.Name, caller.Actor.Scope)
+			if !ok || need != d.Access {
+				t.Fatal("service authority differs from declaration", d.Name, need)
+			}
+			listed := d.Name != "client_renew" && need.Allows(caller.Actor)
+			if visible[d.Name] != listed {
+				t.Fatal("unexpected runtime visibility", d.Name, caller.Actor.Scope)
 			}
 		}
 	}

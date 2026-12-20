@@ -77,9 +77,6 @@ func assertStartWindow(t *testing.T, q apicontract.RunHoldStatsArgs, got apicont
 	if got.Totals.HoldsOffered != 1 || got.Totals.WindowRunCount != 1 || got.CoveredThrough == nil || !got.CoveredThrough.Equal(start) {
 		t.Errorf("window %+v: offered=%d runs=%d coverage=%v", q, got.Totals.HoldsOffered, got.Totals.WindowRunCount, got.CoveredThrough)
 	}
-	if len(got.Definitions) == 0 || got.Definitions[0].Meaning != "Runs started in [since, until), using creation time for runs that never started." {
-		t.Error("incorrect server window definition", got.Definitions)
-	}
 }
 
 func TestHoldStatsNeverStartedUsesCreation(t *testing.T) {

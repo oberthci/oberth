@@ -155,10 +155,11 @@ func TestAgentLeaseTokenRights(t *testing.T) {
 	lease := h.check(t, 1, 0)[0]
 	plain := leaseRPC(handler, "", "tools/list", nil).Body.Bytes()
 	scoped := leaseRPC(handler, lease.token, "tools/list", nil).Body.Bytes()
-	if !bytes.Contains(plain, []byte(`"name":"client_renew"`)) ||
-		bytes.Contains(scoped, []byte(`"name":"client_renew"`)) ||
-		!bytes.Contains(scoped, []byte(`"name":"run_logs"`)) {
-		t.Fatal("lease must retain run access and omit credential renewal")
+	for _, listing := range [][]byte{plain, scoped} {
+		if bytes.Contains(listing, []byte(`"name":"client_renew"`)) ||
+			!bytes.Contains(listing, []byte(`"name":"run_logs"`)) {
+			t.Fatal("listing must retain run access and omit credential renewal")
+		}
 	}
 	blocked := leaseRPC(handler, lease.token, "tools/call", map[string]any{
 		"name": "client_renew", "arguments": map[string]string{"csr": "unused"},

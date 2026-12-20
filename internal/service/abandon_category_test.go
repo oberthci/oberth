@@ -61,7 +61,7 @@ func TestAbandonCategoriesAuditedAndCounted(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkAbandonAudit(t, f, stateport.HoldAudit{Category: category, Reason: reason})
-			stats, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{})
+			stats, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{View: "full"})
 			got, err := execute(t.Context(), stats, err)
 			if err != nil {
 				t.Fatal(err)

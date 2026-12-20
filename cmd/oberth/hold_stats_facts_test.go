@@ -32,29 +32,43 @@ func checkRepairStatsSurfaces(t *testing.T, outcome string) {
 		t.Fatal(err)
 	}
 	recordRepairStats(t, f, h, outcome)
+	assertRepairStatsTransports(t, f, outcome)
+}
+
+func assertRepairStatsTransports(t *testing.T, f *heldStatusFixture, outcome string) {
+	t.Helper()
 	server := liveLogAPI(t, f.svc.Bindings())
-	mcp := heldStatusTool(t, server, "run_hold_stats", apicontract.RunHoldStatsArgs{})
-	request := httptest.NewRequest("GET", "/api/runs/hold-stats", nil)
+	compact := heldStatusTool(t, server, "run_hold_stats", apicontract.RunHoldStatsArgs{Since: "7d"})
+	full := heldStatusTool(t, server, "run_hold_stats", apicontract.RunHoldStatsArgs{Since: "7d", View: "full"})
+	request := httptest.NewRequest("GET", "/api/runs/hold-stats?since=7d&view=full", nil)
 	request.Header.Set("Authorization", "Bearer valid")
 	web := httptest.NewRecorder()
 	server.Handler().ServeHTTP(web, request)
 	if web.Code != 200 {
 		t.Fatal(web.Code, web.Body.String())
 	}
-	cli, diagnostic, code := runAgreementCLI(t, f, []string{"run", "hold", "stats", "--json"})
+	cli, diagnostic, code := runAgreementCLI(t, f, []string{"run", "hold", "stats", "--since", "7d", "--json"})
 	if code != 0 {
 		t.Fatal(code, diagnostic)
+	}
+	if len(compact) >= 12000 || bytes.Contains(compact, []byte(`"repositories"`)) || bytes.Contains(compact, []byte(`"repaired_runs"`)) {
+		t.Fatal("compact result includes detail rows or exceeds 12,000 bytes", len(compact))
 	}
 	successful := 0
 	if outcome == "passed" {
 		successful = 1
 	}
-	for _, raw := range [][]byte{mcp, web.Body.Bytes(), []byte(cli)} {
-		assertRepairStatsSurface(t, raw, successful)
+	assertRepairStatsSurface(t, compact, successful)
+	for _, raw := range [][]byte{full, web.Body.Bytes(), []byte(cli)} {
+		stats := assertRepairStatsSurface(t, raw, successful)
+		if len(stats.Repositories) != 1 || len(stats.RepairedRuns) != successful ||
+			successful == 1 && stats.RepairedRuns[0].RunID != f.run.ID {
+			t.Fatal("full statistics lost repository or repaired-run rows", stats.Repositories, stats.RepairedRuns)
+		}
 	}
 }
 
-func assertRepairStatsSurface(t *testing.T, raw []byte, successful int) {
+func assertRepairStatsSurface(t *testing.T, raw []byte, successful int) apicontract.RunHoldStats {
 	t.Helper()
 	var got apicontract.RunHoldStats
 	if err := json.Unmarshal(raw, &got); err != nil {
@@ -65,6 +79,7 @@ func assertRepairStatsSurface(t *testing.T, raw []byte, successful int) {
 	if !slices.Equal(values, []int{1, 1, 0, 0, 0, 1, 1, 1, successful}) || !bytes.Contains(raw, []byte(`"successful_continuations"`)) {
 		t.Fatal("surface changed continuation facts", c)
 	}
+	return got
 }
 
 func recordRepairStats(t *testing.T, f *heldStatusFixture, h model.LiveHold, outcome string) {

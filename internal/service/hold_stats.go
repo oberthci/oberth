@@ -11,6 +11,9 @@ import (
 )
 
 func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller, q apicontract.RunHoldStatsArgs) (apicontract.Call[apicontract.RunHoldStats], error) {
+	if q.View != "" && q.View != "summary" && q.View != "full" {
+		return nil, bad("view")
+	}
 	if _, err := holdStatsWindow(s.c.Now().UTC(), q); err != nil {
 		return nil, err
 	}
@@ -33,6 +36,10 @@ func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller,
 				// Current leases cannot describe claims at a past or future endpoint.
 				stats.Claims = nil
 			}
+			if q.View != "full" {
+				stats.Repositories, stats.RepairedRuns = nil, nil
+			}
+			stats.DefinitionsURL = "https://github.com/oberthci/oberth/blob/main/docs/fix-resume-metrics.md"
 			return apicontract.RunHoldStats{AssistStats: stats}, err
 		})
 	}), nil

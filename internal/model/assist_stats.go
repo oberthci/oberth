@@ -6,25 +6,25 @@ import "time"
 // CoveredThrough and CoveredSequence identify the last fully loaded run in
 // SQLite millisecond start/sequence descending order, not a collection watermark.
 type AssistStats struct {
-	Holds               []AssistStatsHold      `json:"holds,omitempty"`
-	Definitions         []AssistStatDefinition `json:"definitions"`
-	RunID               string                 `json:"run_id,omitempty"`
-	ExcludePlanted      bool                   `json:"exclude_planted"`
-	RedToGreen          RedToGreenStats        `json:"red_to_green"`
-	RepairedRuns        []RepairedRunStats     `json:"repaired_runs"`
-	Since               time.Time              `json:"since"`
-	Until               time.Time              `json:"until"`
-	RowCap              int                    `json:"row_cap"`
-	PartialReason       string                 `json:"partial_reason"`
-	CoveredSequence     int64                  `json:"covered_sequence"`
-	Partial             bool                   `json:"partial"`
-	CoveredThrough      *time.Time             `json:"covered_through"`
-	ParticipantsSince   *time.Time             `json:"participants_since"`
-	ParticipantsPartial bool                   `json:"participants_partial"`
-	RefusalsSince       *time.Time             `json:"refusals_since"`
-	Claims              *ClaimStats            `json:"claims"`
-	Totals              AssistStatsCounts      `json:"totals"`
-	Repositories        []AssistRepoStats      `json:"repositories"`
+	Holds               []AssistStatsHold  `json:"holds,omitempty"`
+	DefinitionsURL      string             `json:"definitions_url"`
+	RunID               string             `json:"run_id,omitempty"`
+	ExcludePlanted      bool               `json:"exclude_planted"`
+	RedToGreen          RedToGreenStats    `json:"red_to_green"`
+	RepairedRuns        []RepairedRunStats `json:"repaired_runs,omitzero"`
+	Since               time.Time          `json:"since"`
+	Until               time.Time          `json:"until"`
+	RowCap              int                `json:"row_cap"`
+	PartialReason       string             `json:"partial_reason"`
+	CoveredSequence     int64              `json:"covered_sequence"`
+	Partial             bool               `json:"partial"`
+	CoveredThrough      *time.Time         `json:"covered_through"`
+	ParticipantsSince   *time.Time         `json:"participants_since"`
+	ParticipantsPartial bool               `json:"participants_partial"`
+	RefusalsSince       *time.Time         `json:"refusals_since"`
+	Claims              *ClaimStats        `json:"claims"`
+	Totals              AssistStatsCounts  `json:"totals"`
+	Repositories        []AssistRepoStats  `json:"repositories,omitzero"`
 }
 
 // RedToGreenStats uses elapsed minutes across closed episodes.
@@ -70,12 +70,6 @@ type AssistStatsHoldAction struct {
 	ClientName string    `json:"client_name,omitempty"`
 	Delivery   string    `json:"delivery,omitempty"`
 	Refused    bool      `json:"refused,omitempty"`
-}
-
-type AssistStatDefinition struct {
-	Metric  string `json:"metric"`
-	Unit    string `json:"unit"`
-	Meaning string `json:"meaning"`
 }
 
 type AssistRepoStats struct {
