@@ -329,13 +329,6 @@ func issueNoteHeader(session model.IssueSession) string {
 	return "[" + label + "]"
 }
 
-func agentIssueLabel(c apicontract.Caller, agent, host string) (string, string) {
-	if c.AgentLease.ID != "" {
-		return c.Agent, c.Host
-	}
-	return agent, host
-}
-
 type issueAction struct {
 	ID             int64
 	Action, Reason string
