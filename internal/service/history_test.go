@@ -124,7 +124,7 @@ func TestListFiltersBeforeCursorPagination(t *testing.T) {
 func seedFilterRuns(f *fixture, r stateport.Run) {
 	for i := range 6 {
 		r.ID = fmt.Sprintf("abcdef%026x", i+1)
-		r.Sequence = int64(i + 1)
+		r.Sequence = int64(i + 2) // the seeded run has the first
 		r.Ref = "refs/heads/topic"
 		r.Origin.Actor = caller().Identity
 		r.Origin.AssistRequested = true
