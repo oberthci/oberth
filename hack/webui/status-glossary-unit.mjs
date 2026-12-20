@@ -27,7 +27,7 @@ test('every renderable server status has an explanation or an explicit plain lab
 
 test('qualified passes explain the run cause instead of reader permissions',async()=>{
  const app=await readFile(new URL('internal/api/ui/app.js',root),'utf8');
- const pill={h:(tag,attrs,...children)=>({tag,attrs,children}),assistMark:()=>null,statusGlossary:box.glossary};vm.createContext(pill);
+ const pill={h:(tag,attrs,...children)=>({tag,attrs,children}),assistMark:label=>label,statusGlossary:box.glossary};vm.createContext(pill);
  vm.runInContext(app.slice(app.indexOf('function state('),app.indexOf('setInterval(')),pill);
  const meanings={
   'resumed; not evidence':/resumed after a patch/,
@@ -41,6 +41,7 @@ test('qualified passes explain the run cause instead of reader permissions',asyn
   const rendered=pill.state('passed',reason),meaning=box.glossary[vm.runInContext('qualifiedPassMeanings',pill)[reason]];
   assert.match(meaning||'',expected,reason);assert.doesNotMatch(meaning,/Your access|private details/);
   assert.equal(rendered.attrs.class,'state other');assert.equal(rendered.attrs.title,meaning);
+  assert.equal(rendered.children[0]==='assisted: not evidence',reason==='assisted; not evidence','only an assisted pass shows the wrench');
  }
  assert.match(box.glossary['withheld detail'],/Your access.*private details/);
  assert.equal(pill.state('passed','').attrs.class,'state passed');
