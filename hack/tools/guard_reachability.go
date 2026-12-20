@@ -1,6 +1,6 @@
 //go:build ignore
 
-// Prove the clean case of both reachability guards from one loaded Go program.
+// Command guard_reachability proves both reachability checks from one loaded Go program.
 // Spec: docs/plans/dependencies.json
 package main
 
