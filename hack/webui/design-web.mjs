@@ -79,6 +79,9 @@ export function designWebData() {
   labels:['ready & safe'], view:i === 0 ? 'in-progress' : i<=156 ? 'idle' : 'todo', repo:'origin/team/api', milestones:[28],
   updated_at:at, ...(i===0?{...worker,lease_expires_at:'2026-11-16T21:40:00Z',lease_seconds:7080}:i<=156?{...worker,worked_seconds:1260,idle_since:at}:{})
  }));
+ issues[1].idle_since = new Date(time - 40 * 60_000).toISOString();
+ issues[2].idle_since = new Date(time - 12 * 60_000).toISOString();
+ issues[2].updated_at = new Date(time - 25 * 60_000).toISOString();
  issues.push(...[395,394].map(id=>({id,title:'Backlog sample '+id,priority:'backlog',view:'backlog',repo:'origin/team/api',updated_at:at})));
  const closedIssues = Array.from({length:51}, (_, i) => ({id:900-i,title:'Closed sample '+i,priority:'medium',view:'closed',...worker,closed_by:'releaser',
   repo:'origin/team/api',labels:['ready'],milestones:[7],closed_at:new Date(time-i*1000).toISOString()}));
@@ -331,7 +334,8 @@ export async function designWeb(client) {
   await action('document.querySelector(".msr").click()');
   await action('document.querySelector(".tab[title^=Started]").click()');
   await expect('document.querySelector(".tab[aria-current=page]").textContent','Idle150');
-  await expect('document.querySelector(".issues-table .foot > span").textContent','Sorted by priority, then last change');
+  await expect('document.querySelector(".issues-table .foot > span").textContent','Sorted by priority, then most recently left');
+  await expect('document.querySelector(".issues-table a.row").dataset.key','599');
   await action('document.querySelector(".tab").click()');
   await read('document.querySelector(".combo").click(); document.querySelector("#priority-options input:last-of-type").focus()');
   await read('scrollTo(0,340)');
@@ -381,6 +385,10 @@ export async function designWeb(client) {
   await expect('document.querySelector(".combo b").textContent','None');
   await client.loaded('/issues?q=is:closed+pri:medium+agent:builder+label:ready+repo:api+milestone:%237','.issues-table a.row');
   await expect('document.querySelector(".issues-table .thead").textContent.includes("Closed by")',true);
+  await read('document.querySelector(".combo").click()');
+  assert.deepEqual(await read('Array.from(document.querySelectorAll("#priority-options .popt .num"),cell=>[cell.textContent,cell.hidden])'),
+   [['0',false],['51',false],['0',false]], 'Closed displays the server priority counts');
+  await read('document.querySelector(".combo").click()');
   await expect('document.querySelector(".issues-table .foot > span").textContent','Sorted by closed time, newest first');
   await expect('document.querySelector(".issues-table a.row").textContent.includes("releaser")',true);
   await expect('document.querySelector(".combo .small").hidden',true);

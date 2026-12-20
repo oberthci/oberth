@@ -42,14 +42,15 @@ export function fixtureIssuePage(sample, q, paginate, countIssues) {
  const priority = row => !q.has('priority') || q.get('priority').split(',').includes(row.priority) || row.view === 'backlog';
  const selection = base.filter(row=>!ids.length || ids.some(id=>inMilestone(row,id)));
  const counts = countIssues(selection.filter(priority), row=>row.view);
- const priorityRows = selection.filter(row=>inView(row,view === 'backlog' ? 'open' : view) && view !== 'closed');
+ const priorityRows = selection.filter(row=>inView(row,view === 'backlog' ? 'open' : view));
  counts.priorities = Object.fromEntries(['high','medium','low'].map(name=>[name,priorityRows.filter(row=>row.priority===name).length]));
  const picked = base.filter(row=>inView(row,view) && priority(row));
+ const changeTime = view === 'idle' ? 'idle_since' : 'updated_at';
  const sorted = selection.filter(row=>inView(row,view) && priority(row)).sort((a,b) => view === 'closed' ?
   Date.parse(b.closed_at)-Date.parse(a.closed_at) || b.id-a.id :
   ['in-progress','idle','todo','backlog'].indexOf(a.view)-['in-progress','idle','todo','backlog'].indexOf(b.view) ||
   ['high','medium','low','backlog'].indexOf(a.priority)-['high','medium','low','backlog'].indexOf(b.priority) ||
-  Date.parse(b.updated_at)-Date.parse(a.updated_at) || b.id-a.id);
+  Date.parse(b[changeTime])-Date.parse(a[changeTime]) || b.id-a.id);
  const page = paginate(sorted,q,Number(q.get('limit')) || 50);
  const suggestions = {labels:[...new Set(rows.filter(row=>row.view!=='closed').flatMap(row=>row.labels || []))].slice(0,8),
   agents:[...new Set(rows.map(row=>[row.agent,row.host].filter(Boolean).join('@')).filter(Boolean))],
