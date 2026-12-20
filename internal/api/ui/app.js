@@ -149,8 +149,14 @@ function refreshTimes() {
  const now = Date.now();
  document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
  document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
- if (!document.hidden) document.querySelectorAll(".hold-timeline").forEach(node => node.updateClock?.(now));
+ tickHold(now);
  fitStepClocks();
+}
+// The held time of the header moves with "now": two clocks in one box must not disagree.
+function tickHold(now) {
+ if (document.hidden) return;
+ document.querySelectorAll(".hold-timeline").forEach(node => node.updateClock?.(now));
+ document.querySelectorAll(".hold-duration-facts [data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
 }
 function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice(10) : ref.replace(/^refs\/heads\//, ""); }
 // A qualified pass keeps its word and uses the neutral colour.
@@ -171,7 +177,8 @@ const qualifiedPassMeanings = {
 };
 const notEvidenceReasons = Object.keys(qualifiedPassMeanings);
 function notEvidence(reason) { return notEvidenceReasons.includes(reason); }
-setInterval(refreshTimes, 30000);
+let clockSeconds = 0;
+setInterval(() => { if (++clockSeconds % 30 === 0) refreshTimes(); else tickHold(Date.now()); }, 1000);
 function replace(region, nodes, fallback) {
  const active = region.contains(document.activeElement) ? document.activeElement : null;
  const key = active?.dataset.key;

@@ -132,7 +132,17 @@ export async function noticeHold(firstShot = false) {
   })()`);
   check(clock.before==='19:02:04'&&clock.hidden===clock.before&&clock.visible==='19:02:34'&&clock.siblings,
    'existing clock must update only the visible now row '+JSON.stringify(clock));
-  return {scenarios,widths,fold,clock};
+  const second = await client.evaluate(`new Promise(resolve=>{
+   const list=document.querySelector('.hold-timeline'), row=list.querySelector('[aria-current=time]'), held=document.querySelector('.hold-duration-facts');
+   const changed=[], watch=new MutationObserver(all=>all.forEach(item=>changed.push(item.target)));
+   watch.observe(document.querySelector('main'),{childList:true,subtree:true,characterData:true});
+   const before=[row.textContent,held.textContent];holdNowAt+=1000;
+   setTimeout(()=>{watch.disconnect();resolve({before,after:[row.textContent,held.textContent],
+    others:changed.filter(node=>!row.contains(node)&&!held.contains(node)).map(node=>node.className||node.nodeName)});},1500);
+  })`);
+  check(second.before[0]!==second.after[0]&&second.before[1]!==second.after[1]&&!second.others.length,
+   'now and the held time must move each second and change nothing else '+JSON.stringify(second));
+  return {scenarios,widths,fold,clock,second};
  } finally {await client.close();}
 }
 
