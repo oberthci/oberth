@@ -33,6 +33,7 @@ func (v IssueState) Valid() bool { return v == IssueOpen || v == IssueClosed }
 type Issue struct {
 	Priority IssuePriority       `json:"priority"`
 	RunAgent string              `json:"-"`
+	RunID    string              `json:"-"`
 	RunLive  bool                `json:"-"`
 	Next     *stepmodel.NextStep `json:"next,omitempty"`
 	// ReleasedIn records the release accepted by an explicit code link.

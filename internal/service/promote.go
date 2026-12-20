@@ -209,7 +209,7 @@ func (s *Service) createPromotion(ctx context.Context, d promotionDecision, opti
 	id := options.id
 	source := d.source
 	ctx = s.promotionContext(ctx, d.repo.Canonical, *source.CommitSHA, "promotion preparation")
-	prepared, err := s.c.MovingGit.PreparePromotion(ctx, gitport.PromotionRequest{Repository: d.repo.Canonical, Source: gitport.Revision{Repository: d.repo.Canonical, Commit: *source.CommitSHA}, Target: d.head, ActionReceipt: id})
+	prepared, mentions, err := preparePromotionGit(ctx, s.c.MovingGit, gitport.PromotionRequest{Repository: d.repo.Canonical, Source: gitport.Revision{Repository: d.repo.Canonical, Commit: *source.CommitSHA}, Target: d.head, ActionReceipt: id})
 	if err != nil {
 		return apicontract.PromoteResult{}, s.promotionGitFailure(ctx, err, options)
 	}
@@ -220,7 +220,7 @@ func (s *Service) createPromotion(ctx context.Context, d promotionDecision, opti
 	if result.Validate() != nil || result.Name != d.head.Name || result.ObjectSHA != result.CommitSHA {
 		return apicontract.PromoteResult{}, refuse(promotionEvidence)
 	}
-	p := model.Promotion{Commits: prepared.Commits, RevertedCommits: prepared.RevertedCommits, ID: id, Repo: d.repo.Canonical, SourceRunID: source.ID, SourceSHA: *source.CommitSHA, SourceRef: source.Ref, TargetRef: d.head.Name, BaseSHA: d.head.ObjectSHA, ResultSHA: result.CommitSHA, PredecessorID: options.predecessor, Actor: d.caller.Identity, Caller: d.caller, Successors: options.successors, Revision: 1, Status: model.PromotionPending}
+	p := model.Promotion{MentionedIssueIDs: mentions, Commits: prepared.Commits, RevertedCommits: prepared.RevertedCommits, ID: id, Repo: d.repo.Canonical, SourceRunID: source.ID, SourceSHA: *source.CommitSHA, SourceRef: source.Ref, TargetRef: d.head.Name, BaseSHA: d.head.ObjectSHA, ResultSHA: result.CommitSHA, PredecessorID: options.predecessor, Actor: d.caller.Identity, Caller: d.caller, Successors: options.successors, Revision: 1, Status: model.PromotionPending}
 	if err := s.c.Promotions.PreparePromotion(ctx, stateport.Action{Actor: d.caller.Identity, Reason: options.reason}, p); err != nil {
 		return apicontract.PromoteResult{}, err
 	}
@@ -286,4 +286,16 @@ func (s *Service) resumePromotionHint(ctx context.Context, repo, sha string, cau
 		}
 	}
 	return cause
+}
+
+type promotionIssueGit interface {
+	PreparePromotionWithIssues(context.Context, gitport.PromotionRequest) (gitport.Promotion, []int64, error)
+}
+
+func preparePromotionGit(ctx context.Context, git MovingGit, request gitport.PromotionRequest) (gitport.Promotion, []int64, error) {
+	if issues, ok := git.(promotionIssueGit); ok {
+		return issues.PreparePromotionWithIssues(ctx, request)
+	}
+	p, err := git.PreparePromotion(ctx, request)
+	return p, model.CommitIssueMentions(p.Commits, model.PromotionRevertedCommits(p.Commits)), err
 }

@@ -24,12 +24,18 @@ func PromotionCommitIssues(commits map[string]string) (map[int64]bool, bool) {
 func PromotionRevertedCommits(commits map[string]string) []string {
 	var out []string
 	for _, message := range commits {
-		for _, match := range revertedCommit.FindAllStringSubmatch(message, -1) {
-			out = append(out, match[1])
-		}
+		out = append(out, PromotionMessageReverts(message)...)
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+func PromotionMessageReverts(message string) []string {
+	var reverts []string
+	for _, match := range revertedCommit.FindAllStringSubmatch(message, -1) {
+		reverts = append(reverts, match[1])
+	}
+	return reverts
 }
 
 func promotionIssueCommits(commits map[string]string) (map[int64][]string, bool) {

@@ -28,7 +28,7 @@ func (v Issue) Content() Issue {
 	v.Lock, v.LastWorker = nil, nil
 	v.View, v.ClosedBy = "", ""
 	v.RunLive = false
-	v.RunAgent, v.Agent, v.Host = "", "", ""
+	v.RunID, v.RunAgent, v.Agent, v.Host = "", "", "", ""
 	v.LeaseExpiresAt, v.IdleSince = nil, nil
 	v.LeaseSeconds, v.WorkedSeconds = 0, 0
 	return v

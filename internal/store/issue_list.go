@@ -70,7 +70,7 @@ type issueList struct {
 	facts         []issueFact
 	views         map[int64]string
 	locks         map[int64]model.IssueLock
-	running       map[int64]string
+	running       map[int64]issueRun
 	work          map[int64]model.IssueLock
 	tx            *sql.Tx
 	filter        model.IssueFilter
@@ -149,7 +149,8 @@ func (l issueList) readRows(ctx context.Context, ids []int64) ([]model.Issue, er
 		if err := l.readRowLease(ctx, &v); err != nil {
 			return nil, err
 		}
-		v.RunAgent, v.RunLive = l.running[v.ID]
+		run, live := l.running[v.ID]
+		v.RunID, v.RunAgent, v.RunLive = run.id, run.actor, live
 		v.View = l.views[v.ID]
 		if err := readClosedBy(ctx, l.tx, &v); err != nil {
 			return nil, err

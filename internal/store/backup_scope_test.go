@@ -27,6 +27,7 @@ func essentialFixture(t *testing.T) *Store {
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, s.Close()) })
 	for _, statement := range []string{
+		`INSERT INTO run_issue_mentions VALUES('migration-run','[90]',0)`,
 		`INSERT INTO keys VALUES('backup-key','backup-account',1,'[]','operator',0,0,NULL,NULL)`,
 		`INSERT INTO credentials VALUES('backup-credential','backup-key','2027-01-01T00:00:00Z',0,NULL)`,
 		`INSERT INTO pins VALUES('backup-pin','backup-key')`,

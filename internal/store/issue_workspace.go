@@ -195,7 +195,7 @@ func (l issueList) milestoneFacets(facts []issueFact) (map[int64]model.IssueMile
 		if worker, ok := l.locks[f.id]; ok {
 			agent = model.IssueWorkerLabel(&worker)
 		}
-		suggestions.Add(l.views[f.id], f.repo, f.labels, agent, l.running[f.id])
+		suggestions.Add(l.views[f.id], f.repo, f.labels, agent, l.running[f.id].actor)
 		listed, known := l.lists(f, l.in)
 		if !known {
 			return nil, model.IssueSuggestions{}, undecodable(issueRecord, nil)

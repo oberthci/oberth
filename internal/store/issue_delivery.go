@@ -14,7 +14,7 @@ type deliveryPromotion struct {
 	batchUncertain                              bool
 	repo, id, ref, target, result, base, source string
 	created                                     sql.NullFloat64
-	issues                                      []int64
+	issues, mentioned                           []int64
 	issueCommits                                map[int64][]string
 	revertedCommits                             []string
 }
@@ -35,7 +35,7 @@ func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (m
 		filter = " AND id IN (SELECT value FROM json_each(?))"
 		args = append(args, encode(ids))
 	}
-	rows, err := tx.QueryContext(ctx, `WITH p AS MATERIALIZED (SELECT repo_id,id,jsonb(value) value FROM promotions WHERE status='passed' AND repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter+`) SELECT r.canonical,p.id,json_extract(p.value,'$.source_ref'),json_extract(p.value,'$.target_ref'),json_extract(p.value,'$.result_sha'),json_extract(p.value,'$.base_sha'),json_extract(p.value,'$.source_sha'),coalesce(json_extract(p.value,'$.issue_ids'),'[]'),coalesce(json_extract(p.value,'$.issue_commits'),'null'),coalesce(json_extract(p.value,'$.reverted_commits'),'[]'),coalesce(json_extract(p.value,'$.batch_uncertain'),0),
+	rows, err := tx.QueryContext(ctx, `WITH p AS MATERIALIZED (SELECT repo_id,id,jsonb(value) value FROM promotions WHERE status='passed' AND repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter+`) SELECT r.canonical,p.id,json_extract(p.value,'$.source_ref'),json_extract(p.value,'$.target_ref'),json_extract(p.value,'$.result_sha'),json_extract(p.value,'$.base_sha'),json_extract(p.value,'$.source_sha'),coalesce(json_extract(p.value,'$.issue_ids'),'[]'),coalesce(json_extract(p.value,'$.issue_commits'),'null'),coalesce(json_extract(p.value,'$.reverted_commits'),'[]'),coalesce(json_extract(p.value,'$.batch_uncertain'),0),coalesce(json_extract(p.value,'$.mentioned_issue_ids'),'[]'),
  CASE WHEN source.repo_id=p.repo_id AND json_extract(source.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha') THEN
  (SELECT julianday(json_extract(first.summary,'$.created_at')) FROM runs first INDEXED BY run_commit
  WHERE first.repo_id=p.repo_id AND json_extract(first.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha')
@@ -50,13 +50,16 @@ func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (m
 	out := map[string]*deliveryPromotion{}
 	for rows.Next() {
 		p := &deliveryPromotion{}
-		var ids, basis, reverts string
+		var ids, basis, reverts, mentioned string
 		if err = rows.Scan(&p.repo, &p.id, recordField[string]{promotionRecord, &p.ref}, recordField[string]{promotionRecord, &p.target},
 			recordField[string]{promotionRecord, &p.result}, recordField[string]{promotionRecord, &p.base}, recordField[string]{promotionRecord, &p.source},
-			&ids, &basis, &reverts, recordField[bool]{promotionRecord, &p.batchUncertain}, &p.created); err != nil {
+			&ids, &basis, &reverts, recordField[bool]{promotionRecord, &p.batchUncertain}, &mentioned, &p.created); err != nil {
 			return nil, databaseError(err)
 		}
 		if err = json.Unmarshal([]byte(ids), &p.issues); err != nil {
+			return nil, undecodable(promotionRecord, err)
+		}
+		if err = json.Unmarshal([]byte(mentioned), &p.mentioned); err != nil {
 			return nil, undecodable(promotionRecord, err)
 		}
 		if err = json.Unmarshal([]byte(basis), &p.issueCommits); err != nil {
@@ -160,9 +163,9 @@ func deliveryRows(rows *sql.Rows, err error, scan func(*sql.Rows) error) error {
 const issueDeliveryBudget = 250 * time.Millisecond
 
 type deliveryDate struct {
-	landed, released       float64
-	anyLanded, anyReleased bool
-	landings               []deliveryLanding
+	landed, released, mentioned float64
+	anyLanded, anyReleased      bool
+	landings                    []deliveryLanding
 }
 
 type deliveryLanding struct {
@@ -198,6 +201,12 @@ func deliveryDates(promotions map[string]*deliveryPromotion, receipts map[string
 				d.released = max(d.released, p.created.Float64)
 			}
 			newest[p.repo][ref] = d
+		}
+		for _, id := range p.mentioned {
+			key := model.IssueDeliveryKey(id)
+			d := newest[p.repo][key]
+			d.mentioned = max(d.mentioned, p.created.Float64)
+			newest[p.repo][key] = d
 		}
 	}
 	return newest

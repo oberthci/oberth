@@ -11,45 +11,51 @@ import (
 )
 
 func (c *Cache) PreparePromotion(ctx context.Context, r gitport.PromotionRequest) (gitport.Promotion, error) {
+	p, _, err := c.PreparePromotionWithIssues(ctx, r)
+	return p, err
+}
+
+func (c *Cache) PreparePromotionWithIssues(ctx context.Context, r gitport.PromotionRequest) (gitport.Promotion, []int64, error) {
 	if err := r.Validate(); err != nil {
-		return gitport.Promotion{}, err
+		return gitport.Promotion{}, nil, err
 	}
 	p, err := c.path(r.Repository)
 	if err != nil {
-		return gitport.Promotion{}, err
+		return gitport.Promotion{}, nil, err
 	}
 	if err = c.lock(ctx, p); err != nil {
-		return gitport.Promotion{}, err
+		return gitport.Promotion{}, nil, err
 	}
 	defer c.unlock(p)
 	result := gitport.Promotion{Request: r}
 	owner, err := c.preparePromotionOwner(ctx, p, r.ActionReceipt)
 	if err != nil {
-		return result, err
+		return result, nil, err
 	}
 	if err = c.keep(ctx, p, owner, promotionRoots(r)); err != nil {
-		return result, err
+		return result, nil, err
 	}
 	base, conflicts, err := c.mergeSource(ctx, p, r)
 	if err != nil {
-		return result, err
+		return result, nil, err
 	}
 	if len(conflicts) > 0 {
 		result.Conflicts = conflicts
-		return result, nil
+		return result, nil, nil
 	}
 
 	tree, err := c.capture(ctx, command{dir: p, args: []string{"rev-parse", "--verify", base + "^{tree}"}}, 128)
 	if err != nil {
-		return result, err
+		return result, nil, err
 	}
 	result.Tree = string(tree)
 	result.Result = gitport.Ref{Name: r.Target.Name, ObjectSHA: base, CommitSHA: base}
 	if err = c.keep(ctx, p, owner, []string{base}); err != nil {
-		return gitport.Promotion{}, err
+		return gitport.Promotion{}, nil, err
 	}
-	result.Commits, result.RevertedCommits, err = c.promotionCommits(ctx, p, r, base)
-	return result, err
+	evidence, err := c.readCommitRange(ctx, p, r.Target.CommitSHA, base)
+	result.Commits, result.RevertedCommits = evidence.strict, evidence.reverts
+	return result, evidence.mentions, err
 }
 
 // merge writes the merge of base and source. Its identity and date come only

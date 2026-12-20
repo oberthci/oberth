@@ -61,7 +61,8 @@ func (s *Store) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id 
 	if err != nil {
 		return v, err
 	}
-	v.RunAgent, v.RunLive = running[id]
+	run, live := running[id]
+	v.RunID, v.RunAgent, v.RunLive = run.id, run.actor, live
 	err = readClosedBy(ctx, tx, &v)
 	return v, err
 }
@@ -96,8 +97,31 @@ func (s *Store) IssueDelivery(ctx context.Context, scope stateport.IssueScope, i
 
 // RunIssues returns at most 50 open issue references, scoped before matching a branch.
 func (s *Store) RunIssues(ctx context.Context, scope stateport.IssueScope, branch stateport.IssueBranch) ([]model.Issue, error) {
+	return s.runIssueLinks(ctx, scope, branch, "")
+}
+
+// RunIssuesForRun adds stored commit mentions to the existing branch issues.
+func (s *Store) RunIssuesForRun(ctx context.Context, scope stateport.IssueScope, branch stateport.IssueBranch, runID string) ([]model.Issue, bool, error) {
+	issues, err := s.runIssueLinks(ctx, scope, branch, runID)
+	if err != nil || len(issues) == 0 {
+		return issues, false, err
+	}
+	var more bool
+	err = s.readers.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM run_issue_mentions WHERE run_id=? AND more=1)`, runID).Scan(&more)
+	return issues, more, databaseError(err)
+}
+
+func (s *Store) runIssueLinks(ctx context.Context, scope stateport.IssueScope, branch stateport.IssueBranch, runID string) ([]model.Issue, error) {
 	predicate, args := scopedIssuePredicate(scope)
-	rows, err := s.readers.QueryContext(ctx, `SELECT id,json_extract(value,'$.title'),coalesce(json_extract(value,'$.short_title'),'') FROM issues WHERE `+predicate+` AND repo=? AND json_extract(value,'$.branch')=? AND state='open' ORDER BY id DESC LIMIT 50`, append(args, branch.Repo, branch.Ref)...)
+	query := `WITH branch_issues AS (SELECT id FROM issues WHERE ` + predicate + `
+ AND repo=? AND nullif(json_extract(value,'$.branch'),'')=? AND state='open' ORDER BY id DESC LIMIT 50),
+ mentioned AS (SELECT i.id FROM run_issue_mentions m JOIN runs r ON r.id=m.run_id
+ CROSS JOIN json_each(m.issue_ids) j CROSS JOIN issues i ON i.id=j.value
+ WHERE m.run_id=? AND i.repo=? AND r.repo_id=(SELECT id FROM repositories WHERE canonical=i.repo) AND ` + predicate + `)
+ SELECT id,json_extract(value,'$.title'),coalesce(json_extract(value,'$.short_title'),'')
+ FROM issues WHERE id IN (SELECT id FROM branch_issues UNION SELECT id FROM mentioned) ORDER BY id DESC`
+	values := append(append([]any{}, args...), branch.Repo, branch.Ref, runID, branch.Repo)
+	rows, err := s.readers.QueryContext(ctx, query, append(values, args...)...)
 	if err != nil {
 		return nil, databaseError(err)
 	}

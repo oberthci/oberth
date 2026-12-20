@@ -251,7 +251,7 @@ func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 	if worker, ok := l.locks[v.id]; ok {
 		lock = &worker
 	}
-	if !f.MatchesAgent(lock, l.running[v.id]) {
+	if !f.MatchesAgent(lock, l.running[v.id].actor) {
 		return false, true
 	}
 	if f.Unassigned && len(v.milestones) > 0 {
@@ -296,7 +296,7 @@ func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueF
 				d = evidence[f.repo][f.branch]
 			}
 			batch := evidence[f.repo][model.IssueDeliveryKey(f.id)]
-			d.landed = max(d.landed, batch.landed)
+			d.landed = max(d.landed, batch.landed, batch.mentioned)
 			d.released = max(d.released, batch.released)
 			f.delivery = d.after(f.floor.Float64, false)
 		}

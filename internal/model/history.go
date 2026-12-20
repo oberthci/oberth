@@ -13,10 +13,11 @@ import (
 // identity that caused it, the schedule entry of a scheduled run, the run it
 // reruns and whether assistance was available at admission. Run views show it unchanged.
 type RunCause struct {
-	Actor           string     `json:"actor"`
-	Trigger         RunTrigger `json:"trigger"`
-	ScheduleEntry   string     `json:"schedule_entry"`
-	AssistRequested bool       `json:"assist_requested"`
+	MoreMentionedIssues bool       `json:"more_mentioned_issues,omitempty"`
+	Actor               string     `json:"actor"`
+	Trigger             RunTrigger `json:"trigger"`
+	ScheduleEntry       string     `json:"schedule_entry"`
+	AssistRequested     bool       `json:"assist_requested"`
 	// AssistDefault identifies an armed installation-default offer.
 	AssistDefault bool   `json:"assist_default,omitempty"`
 	RerunOf       string `json:"rerun_of"`
@@ -113,36 +114,39 @@ func (v Publication) Clone() Publication {
 // Promotion retains one source and the exact tested default-branch result.
 // Caller is private durable attribution for bounded successor preparation.
 type Promotion struct {
-	RequestedAt     *time.Time         `json:"requested_at,omitempty"`
-	FinishedAt      *time.Time         `json:"finished_at,omitempty"`
-	ID              string             `json:"id"`
-	Repo            string             `json:"repo"`
-	SourceRunID     string             `json:"source_run_id"`
-	SourceSHA       string             `json:"source_sha"`
-	SourceRef       string             `json:"source_ref"`
-	TargetRef       string             `json:"target_ref"`
-	BaseSHA         string             `json:"base_sha"`
-	ResultSHA       string             `json:"result_sha"`
-	RunID           string             `json:"run_id"`
-	PredecessorID   string             `json:"predecessor_id"`
-	Actor           string             `json:"actor"`
-	Reason          string             `json:"reason"`
-	Detail          string             `json:"detail,omitempty"`
-	Revision        int64              `json:"revision"`
-	Successors      int                `json:"successors"`
-	Status          PromotionStatus    `json:"status"`
-	Caller          actor.Actor        `json:"-"`
-	Commits         map[string]string  `json:"-"`
-	IssueIDs        []int64            `json:"issue_ids,omitempty"`
-	IssueCommits    map[int64][]string `json:"issue_commits,omitempty"`
-	BatchUncertain  bool               `json:"batch_uncertain,omitempty"`
-	RevertedCommits []string           `json:"reverted_commits,omitempty"`
+	RequestedAt         *time.Time         `json:"requested_at,omitempty"`
+	FinishedAt          *time.Time         `json:"finished_at,omitempty"`
+	ID                  string             `json:"id"`
+	Repo                string             `json:"repo"`
+	SourceRunID         string             `json:"source_run_id"`
+	SourceSHA           string             `json:"source_sha"`
+	SourceRef           string             `json:"source_ref"`
+	TargetRef           string             `json:"target_ref"`
+	BaseSHA             string             `json:"base_sha"`
+	ResultSHA           string             `json:"result_sha"`
+	RunID               string             `json:"run_id"`
+	PredecessorID       string             `json:"predecessor_id"`
+	Actor               string             `json:"actor"`
+	Reason              string             `json:"reason"`
+	Detail              string             `json:"detail,omitempty"`
+	Revision            int64              `json:"revision"`
+	Successors          int                `json:"successors"`
+	Status              PromotionStatus    `json:"status"`
+	Caller              actor.Actor        `json:"-"`
+	Commits             map[string]string  `json:"-"`
+	MentionedIssueIDs   []int64            `json:"mentioned_issue_ids,omitempty"`
+	MoreMentionedIssues bool               `json:"more_mentioned_issues,omitempty"`
+	IssueIDs            []int64            `json:"issue_ids,omitempty"`
+	IssueCommits        map[int64][]string `json:"issue_commits,omitempty"`
+	BatchUncertain      bool               `json:"batch_uncertain,omitempty"`
+	RevertedCommits     []string           `json:"reverted_commits,omitempty"`
 }
 
 func (p Promotion) Clone() Promotion {
 	p.Caller = p.Caller.Clone()
 	p.Commits = maps.Clone(p.Commits)
 	p.IssueIDs = slices.Clone(p.IssueIDs)
+	p.MentionedIssueIDs = slices.Clone(p.MentionedIssueIDs)
 	p.IssueCommits = maps.Clone(p.IssueCommits)
 	for id, commits := range p.IssueCommits {
 		p.IssueCommits[id] = slices.Clone(commits)

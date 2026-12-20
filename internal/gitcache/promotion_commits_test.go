@@ -1,7 +1,10 @@
 package gitcache
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,5 +73,60 @@ func TestPromotionMergeRangeDeclinesAttributionAndRetainsReverts(t *testing.T) {
 	commits, reverts := promotionCommitRecords([]byte(wire))
 	if commits != nil || len(reverts) != 1 || reverts[0] != a {
 		t.Fatal("merge provided positive evidence or lost its negative evidence", commits, reverts)
+	}
+}
+
+func promotionCommitRecords(data []byte) (map[string]string, []string) {
+	evidence := readCommitRecords(data)
+	return evidence.strict, evidence.reverts
+}
+
+func readCommitRecords(data []byte) commitRange {
+	scan := newCommitRangeScan()
+	_, _ = scan.Write(data)
+	return scan.result()
+}
+
+func TestPromotionWideMentionsSurviveStrictOutputLimit(t *testing.T) {
+	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	payload := a + "\x00\x00maintenance (#1)\n\n" + strings.Repeat("x", 4<<20) + "\x00\n" +
+		b + "\x00" + a + "\x00maintenance (#2)\x00"
+	scan := newCommitRangeScan()
+	for start := 0; start < len(payload); start += 8192 {
+		_, _ = scan.Write([]byte(payload[start:min(start+8192, len(payload))]))
+	}
+	got := scan.result()
+	if got.strict != nil || !slices.Equal(got.mentions, []int64{1, 2}) {
+		t.Fatalf("oversized strict evidence yielded %+v", got.mentions)
+	}
+}
+
+func TestPromotionDisplayAndReleaseOfExactDiscardingMerge(t *testing.T) {
+	dir := t.TempDir()
+	issueRangeGit(t, dir, "", "init", "--initial-branch=main")
+	issueRangeGit(t, dir, "", "commit", "--allow-empty", "-m", "Base")
+	base := issueRangeGit(t, dir, "", "rev-parse", "HEAD")
+	issueRangeGit(t, dir, "", "checkout", "-b", "repair")
+	if err := os.WriteFile(filepath.Join(dir, "repair"), []byte("repair\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	issueRangeGit(t, dir, "", "add", "repair")
+	issueRangeGit(t, dir, "", "commit", "-m", "fix: repair (#42)")
+	issueRangeGit(t, dir, "", "checkout", "main")
+	issueRangeGit(t, dir, "", "merge", "--no-ff", "-s", "ours", "repair", "-m", "Leave repair out (#43)")
+	result := issueRangeGit(t, dir, "", "rev-parse", "HEAD")
+	resultTree := issueRangeGit(t, dir, "", "rev-parse", result+"^{tree}")
+	if resultTree != issueRangeGit(t, dir, "", "rev-parse", base+"^{tree}") {
+		t.Fatal("merge changed the tree")
+	}
+	evidence := readCommitRecords([]byte(issueRangeGit(t, dir, "", commitRangeArgs(base, result)...)))
+	if !slices.Equal(evidence.mentions, []int64{42}) || evidence.strict != nil {
+		t.Fatalf("discarding merge evidence: %+v", evidence)
+	}
+	p := model.Promotion{ID: "landing", Repo: "origin/team/repo", Status: model.PromotionPassed, BaseSHA: base,
+		TargetRef: "refs/heads/main", ResultSHA: result, MentionedIssueIDs: evidence.mentions, Commits: evidence.strict}
+	p.RecordIssueCommits()
+	if got := model.PromotionReleaseIssues([]model.Promotion{p}, p.Repo, result); len(got) != 0 {
+		t.Fatalf("release of the exact result attributed the discarded repair: %v", got)
 	}
 }

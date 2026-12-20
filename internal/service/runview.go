@@ -98,15 +98,29 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	return record, nil
 }
 
+type runIssueReader interface {
+	RunIssuesForRun(context.Context, stateport.IssueScope, stateport.IssueBranch, string) ([]model.Issue, bool, error)
+}
+
 func (s *Service) runRecordIssues(ctx context.Context, a actor.Actor, r stateport.Run, record *apicontract.RunRecord) error {
-	if s.c.People.Issues == nil || !strings.HasPrefix(r.Ref, "refs/heads/") {
+	if s.c.People.Issues == nil {
 		return nil
 	}
 	reader, err := s.peopleAllow(ctx, a, "issue_list")
 	if err != nil {
 		return nil
 	}
-	issues, err := s.c.People.Issues.RunIssues(ctx, issueReadScope(reader), stateport.IssueBranch{Repo: r.Repo, Ref: r.Ref})
+	scope := issueReadScope(reader)
+	branch := stateport.IssueBranch{Repo: r.Repo, Ref: r.Ref}
+	if !strings.HasPrefix(r.Ref, "refs/heads/") {
+		branch.Ref = ""
+	}
+	var issues []model.Issue
+	if store, ok := s.c.People.Issues.(runIssueReader); ok {
+		issues, record.MoreMentionedIssues, err = store.RunIssuesForRun(ctx, scope, branch, r.ID)
+	} else if branch.Ref != "" {
+		issues, err = s.c.People.Issues.RunIssues(ctx, scope, branch)
+	}
 	if err != nil {
 		return err
 	}

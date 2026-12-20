@@ -183,23 +183,32 @@ func TestIssueBatchAttributionBound(t *testing.T) {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			s := testStore(t)
 			repo := atomicRepository(t, s)
+			now := s.options.Clock()
+			s.options.Clock = func() time.Time { return now }
 			commits := map[string]string{}
+			var issues []model.Issue
 			for i := range size {
 				v, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: fmt.Sprintf("repair %d", i), Upstream: "origin", Repo: repo.Canonical})
 				requireOK(t, err)
-				commits[fmt.Sprint(i)] = fmt.Sprintf("fix: repair (#%d)", v.ID)
+				issues = append(issues, v)
+				commits[fmt.Sprintf("%040x", i+1)] = fmt.Sprintf("fix: repair (#%d)", v.ID)
 			}
-			who := claimBatch(model.Issue{}, "", "").Actor
-			p := model.Promotion{ID: "p", Repo: repo.Canonical, Actor: who.Identity, Caller: who, ResultSHA: "result", Commits: commits}
-			requireOK(t, s.PreparePromotion(t.Context(), stateport.Action{Actor: who.Identity}, p))
-			got, err := s.Promotion(t.Context(), p.ID)
-			requireOK(t, err)
-			want := size
+			now = now.Add(time.Second)
+			got := batchRevertPromotion(t, s, model.Promotion{ID: "batch-bound", Repo: repo.Canonical,
+				TargetRef: "refs/heads/main", Commits: commits, MentionedIssueIDs: model.CommitIssueMentions(commits, nil)})
+			strict, afterRelease := size, "released"
 			if size > 10 {
-				want = 0
+				strict, afterRelease = 0, "merged"
 			}
-			if len(got.IssueIDs) != want {
-				t.Fatal("wrong attribution bound", len(got.IssueIDs), want)
+			if len(got.MentionedIssueIDs) != size || len(got.IssueIDs) != strict {
+				t.Fatalf("display matches = %d, strict matches = %d", len(got.MentionedIssueIDs), len(got.IssueIDs))
+			}
+			for _, v := range issues {
+				assertIssueDelivery(t, s, stateport.IssueBranch{IssueID: v.ID, Repo: v.Repo}, "merged")
+			}
+			batchRevertRelease(t, s, got, "v1")
+			for _, v := range issues {
+				assertIssueDelivery(t, s, stateport.IssueBranch{IssueID: v.ID, Repo: v.Repo}, afterRelease)
 			}
 		})
 	}

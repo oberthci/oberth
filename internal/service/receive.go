@@ -86,7 +86,11 @@ func (s *Service) Accept(ctx context.Context, b stateport.BatchAcceptance) (stat
 	}
 	b.Runs = slices.Clone(b.Runs)
 	b.Events = slices.Clone(b.Events)
+	lookup := model.ReceiveIssueLookup(ctx)
 	for i, a := range b.Runs {
+		if a.Prepared != nil && lookup != nil {
+			a.Request.CommitIssueIDs = lookup(ctx, a.Request)
+		}
 		b.Runs[i] = s.acceptance(a)
 	}
 	result, err := s.c.Runs.AcceptBatch(ctx, b)
