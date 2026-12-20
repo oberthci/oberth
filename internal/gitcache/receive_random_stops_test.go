@@ -106,8 +106,13 @@ func rsSeeds(t *testing.T, race bool, seeds []uint64) {
 }
 
 func rsBatch(t *testing.T, stats *rsStats, race bool, seeds []uint64) {
-	// Each scenario starts a server and its Git/hook process tree.
-	slots := make(chan struct{}, 2)
+	// Racing scenarios run two pushes inside each server and keep a lower
+	// concurrency limit than scenarios with one pusher.
+	workers := 3
+	if race {
+		workers = 2
+	}
+	slots := make(chan struct{}, workers)
 	t.Run(fmt.Sprintf("from-%d", seeds[0]), func(t *testing.T) {
 		fixture := rsNewFixture(t)
 		for _, seed := range seeds {
@@ -299,7 +304,7 @@ func rsSetup(t *testing.T, fixture rsFixture, sc rsScenario) *rsRun {
 	if sc.Packed {
 		f.Git(t, f.Store(), "pack-refs", "--all")
 	}
-	run.before = rsRefs(t, f)
+	run.before = fixture.refs
 	run.follow = fixture.commits[2]
 	run.pushes = rsPushes(sc, f.Commit, fixture.commits[0], fixture.commits[1])
 	for i, push := range run.pushes {
