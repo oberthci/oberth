@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"cmp"
 	"encoding/json"
 	"testing"
 	"time"
@@ -46,31 +47,37 @@ func helperLabelPage(t *testing.T) apicontract.IssuePage {
 func TestIssueAgentAcrossHosts(t *testing.T) {
 	for _, real := range []bool{false, true} {
 		for _, label := range []string{"helper-a", ""} {
-			p := issueUpstreamPeople(t, real)
-			c := workerCaller()
-			c.PassiveRead = true
-			for i, host := range []string{"node-a", "node-b"} {
-				issue := createTask(t, p, "origin", "Work on "+host)
-				vendor := []string{"chatgpt", "claude"}[i]
-				leaseClaim(t, p, c, apicontract.IssueLockArgs{ID: issue.ID, Agent: label, Host: host, Vendor: vendor})
-			}
-			call, err := p.f.s.PrepareIssueList(t.Context(), c, apicontract.IssueListArgs{Workspace: true})
-			page, err := execute(t.Context(), call, err)
-			if err != nil {
-				t.Fatal(err)
-			}
-			a := page.Agents
-			if a == nil || a.Count != 1 || a.ByVendor["claude"] != 1 || len(a.Rows) != 1 || page.Workspace.Counts.Agents != 1 || page.Workspace.Unassigned.Agents != 1 {
-				t.Fatalf("store=%t agent=%q: expected one agent in list and workspace, got %+v and %+v", real, label, a, page.Workspace)
-			}
-			want := label
-			if want == "" {
-				want = c.Actor.Identity
-			}
-			if row := a.Rows[0]; row.Agent != want || row.Host != "node-b" || row.Vendor != "claude" || len(row.Issues) != 2 {
-				t.Fatalf("store=%t agent=%q: wrong display claim: %+v", real, label, row)
-			}
+			checkIssueAgentAcrossHosts(t, real, label)
 		}
+	}
+}
+
+func checkIssueAgentAcrossHosts(t *testing.T, real bool, label string) {
+	t.Helper()
+	p := issueUpstreamPeople(t, real)
+	c := workerCaller()
+	c.PassiveRead = true
+	for i, host := range []string{"node-a", "node-b"} {
+		issue := createTask(t, p, "origin", "Work on "+host)
+		vendor := []string{"chatgpt", "claude"}[i]
+		leaseClaim(t, p, c, apicontract.IssueLockArgs{ID: issue.ID, Agent: label, Host: host, Vendor: vendor})
+	}
+	call, err := p.f.s.PrepareIssueList(t.Context(), c, apicontract.IssueListArgs{Workspace: true})
+	page, err := execute(t.Context(), call, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertIssueAgentAcrossHosts(t, page, real, cmp.Or(label, c.Actor.Identity))
+}
+
+func assertIssueAgentAcrossHosts(t *testing.T, page apicontract.IssuePage, real bool, label string) {
+	t.Helper()
+	a := page.Agents
+	if a == nil || a.Count != 1 || a.ByVendor["claude"] != 1 || len(a.Rows) != 1 || page.Workspace.Counts.Agents != 1 || page.Workspace.Unassigned.Agents != 1 {
+		t.Fatalf("store=%t agent=%q: expected one agent in list and workspace, got %+v and %+v", real, label, a, page.Workspace)
+	}
+	if row := a.Rows[0]; row.Agent != label || row.Host != "node-b" || row.Vendor != "claude" || len(row.Issues) != 2 {
+		t.Fatalf("store=%t agent=%q: wrong display claim: %+v", real, label, row)
 	}
 }
 

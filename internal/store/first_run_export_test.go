@@ -1,7 +1,6 @@
 package store
 
 import (
-	"database/sql"
 	"database/sql/driver"
 	"fmt"
 	"sync/atomic"
@@ -81,24 +80,19 @@ func setDistinctRunExports(t *testing.T, s *Store, count, tags int) {
 	requireOK(t, err)
 	defer func() { _ = tx.Rollback() }()
 	for i := 1; i <= count; i++ {
-		putDistinctRunExport(t, tx, export, count, i)
-	}
-	requireOK(t, tx.Commit())
-}
-
-func putDistinctRunExport(t *testing.T, tx *sql.Tx, export sourcecontract.Export, count, i int) {
-	t.Helper()
-	commit := fmt.Sprintf("%040x", i)
-	export.Ref = sourcecontract.Ref{Name: "refs/heads/topic", ObjectSHA: commit, CommitSHA: commit}
-	export.DefaultBranch = sourcecontract.Ref{Name: fmt.Sprintf("refs/heads/saved-%03d", i), ObjectSHA: commit, CommitSHA: commit}
-	binding := []byte(encode(map[string]any{"source_bindings": []map[string]any{{"export": export}}}))
-	stored, err := storePayloadJSON(t.Context(), tx, binding, "admission")
-	requireOK(t, err)
-	_, err = tx.ExecContext(t.Context(), `UPDATE runs SET admission=CAST(json_set(admission,'$.source_bindings',json(
+		commit := fmt.Sprintf("%040x", i)
+		export.Ref = sourcecontract.Ref{Name: "refs/heads/topic", ObjectSHA: commit, CommitSHA: commit}
+		export.DefaultBranch = sourcecontract.Ref{Name: fmt.Sprintf("refs/heads/saved-%03d", i), ObjectSHA: commit, CommitSHA: commit}
+		binding := []byte(encode(map[string]any{"source_bindings": []map[string]any{{"export": export}}}))
+		stored, err := storePayloadJSON(t.Context(), tx, binding, "admission")
+		requireOK(t, err)
+		_, err = tx.ExecContext(t.Context(), `UPDATE runs SET admission=CAST(json_set(admission,'$.source_bindings',json(
  (SELECT json_group_array(json_set(binding.value,'$.export',json_extract(?,'$.source_bindings[0].export'),'$.revision.commit',?))
   FROM json_each(runs.admission,'$.source_bindings') AS binding) )) AS BLOB), summary=json_set(summary,'$.commit_sha',?,'$.object_sha',?)
  WHERE sequence=(SELECT max(sequence) FROM runs)-?`, string(stored), commit, commit, commit, count-i)
-	requireOK(t, err)
+		requireOK(t, err)
+	}
+	requireOK(t, tx.Commit())
 }
 
 func TestMigratedRunListRefs(t *testing.T) {

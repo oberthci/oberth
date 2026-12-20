@@ -142,13 +142,13 @@ func checkProbeGraphChange(t *testing.T, scenario probeGraphScenario, failure er
 		t.Fatal("no confirmed rerun")
 	}
 	calls := 0
-	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error {
+	f.pods.ExecFunc = func(ctx context.Context, _ argojob.ExecRequest) error {
 		calls++
 		if calls == 1 || scenario.outcome == "changing" {
 			if nodes != nil {
 				w.Status.Nodes = nodes.DeepCopy()
 			}
-			nodes = publishProbeGraph(t, f, scenario, calls)
+			nodes = scenario.publishGraph(ctx, t, f, calls)
 			version = w.Status.OffloadNodeStatusVersion
 		}
 		return failure
@@ -167,7 +167,7 @@ func checkProbeGraphChange(t *testing.T, scenario probeGraphScenario, failure er
 	}
 }
 
-func publishProbeGraph(t *testing.T, f *liveResumeFixture, scenario probeGraphScenario, revision int) wf.Nodes {
+func (scenario probeGraphScenario) publishGraph(ctx context.Context, t *testing.T, f *liveResumeFixture, revision int) wf.Nodes {
 	t.Helper()
 	w := f.config.Cache.(*fake.Cache).WorkflowObject
 	if scenario.outcome == "passed" {
@@ -180,7 +180,7 @@ func publishProbeGraph(t *testing.T, f *liveResumeFixture, scenario probeGraphSc
 		w.Status.Nodes[nodeID] = n
 	}
 	nodes := w.Status.Nodes.DeepCopy()
-	setProbeNodeStorage(t, w, scenario.storage)
+	setProbeNodeStorage(ctx, t, w, scenario.storage)
 	if scenario.storage == "offloaded" {
 		w.Status.OffloadNodeStatusVersion = fmt.Sprintf("snapshot-%d", revision)
 	}

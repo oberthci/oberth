@@ -29,7 +29,7 @@ func TestCLIHoldPrintedPathWalk(t *testing.T) {
 	if err := checkWalkSource(workspace); !os.IsNotExist(err) {
 		t.Fatal("expected the original check to fail for missing ready.txt", err)
 	}
-	helper.Pods.ExecFunc = walkSourceExec(helper, workspace)
+	helper.ExecFunc = walkSourceExec(helper, workspace)
 	prepareRepairLog(t, f)
 	receipt := strings.Join((app.PushResult{Outcomes: []app.Outcome{{RunID: f.status.run.ID, Ref: "refs/heads/topic", State: "started"}}}).Lines(), "\n")
 	t.Logf("push receipt:\n%s", receipt)

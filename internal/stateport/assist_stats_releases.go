@@ -41,11 +41,7 @@ func (f AssistStatsRun) statsReleases(ctx context.Context, receipts holdEndRecei
 		r := releases[key]
 		switch a.Cycle.Operation {
 		case "abandon":
-			if r.intent.Category == "" && a.Category != "" {
-				r.intent = a
-			} else if a.Category != "" || r.intent.Category == "" {
-				r.intent = firstReleaseAudit(r.intent, a)
-			}
+			r.intent = categorizedReleaseAudit(r.intent, a)
 		case "abandon_ack":
 			r.acknowledgment = firstReleaseAudit(r.acknowledgment, a)
 		default:
@@ -65,6 +61,16 @@ func (f AssistStatsRun) statsReleases(ctx context.Context, receipts holdEndRecei
 		releases[key] = r
 	}
 	return releases, ctx.Err()
+}
+
+func categorizedReleaseAudit(old, next AssistStatsAudit) AssistStatsAudit {
+	if old.Category == "" && next.Category != "" {
+		return next
+	}
+	if next.Category == "" && old.Category != "" {
+		return old
+	}
+	return firstReleaseAudit(old, next)
 }
 
 func firstReleaseAudit(old, next AssistStatsAudit) AssistStatsAudit {

@@ -115,14 +115,7 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 		return page, err
 	}
 	page.LeaseAgents = model.IssueAgents(list.work, now)
-	for id, lock := range list.work {
-		if lock.SessionRef == "" || !lock.Live(now) {
-			continue
-		}
-		if i, ok := slices.BinarySearchFunc(facts, id, func(f issueFact, id int64) int { return cmp.Compare(f.id, id) }); ok {
-			page.AgentClaims = append(page.AgentClaims, stateport.AgentClaim{Issue: id, Upstream: facts[i].upstream, Repo: facts[i].repo, Lock: lock})
-		}
-	}
+	page.AgentClaims = list.agentClaims(facts)
 	list.delivery = delivery
 	if err = list.readPage(ctx, &page, facts); err != nil {
 		return page, err
@@ -131,6 +124,19 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 		page.Workspace, err = list.workspace(ctx, scope, now, page.DeliveryIncomplete)
 	}
 	return page, err
+}
+
+func (list issueList) agentClaims(facts []issueFact) []stateport.AgentClaim {
+	var claims []stateport.AgentClaim
+	for id, lock := range list.work {
+		if lock.SessionRef == "" || !lock.Live(list.now) {
+			continue
+		}
+		if i, ok := slices.BinarySearchFunc(facts, id, func(f issueFact, id int64) int { return cmp.Compare(f.id, id) }); ok {
+			claims = append(claims, stateport.AgentClaim{Issue: id, Upstream: facts[i].upstream, Repo: facts[i].repo, Lock: lock})
+		}
+	}
+	return claims
 }
 
 const issueSearchText = `'#' || id || ' ' || json_extract(value,'$.title') || ' ' || coalesce(json_extract(value,'$.body'),'') || ' ' || coalesce(repo,'') || ' ' || coalesce((SELECT group_concat(value,' ') FROM json_each(issues.value,'$.labels')),'') || coalesce(' ' || nullif(json_extract(value,'$.short_title'),''),'')`

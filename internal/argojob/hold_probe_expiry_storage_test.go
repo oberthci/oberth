@@ -60,7 +60,7 @@ func checkProbeExpiryStorage(t *testing.T, storage, name string, failure error) 
 	}
 	setProbeTerminalReceipt(t, f, "expired")
 	nodes = w.Status.Nodes.DeepCopy()
-	setProbeNodeStorage(t, w, storage)
+	setProbeNodeStorage(t.Context(), t, w, storage)
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return failure }
 	want := "DEBUG"
 	if name == "transport" {
@@ -72,9 +72,7 @@ func checkProbeExpiryStorage(t *testing.T, storage, name string, failure error) 
 		receipt = model.LiveHold{}
 		before := reads
 		compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-		if receipt.State != "expired" || receipt.Generation != f.request.Hold.Generation || receipt.PodUID != f.request.Hold.PodUID {
-			t.Fatalf("observer did not receive expiry: %s %d", receipt.State, receipt.Generation)
-		}
+		checkProbeExpiryReceipt(t, f.request.Hold, receipt)
 		if storage == "offloaded" && reads != before+1 {
 			t.Fatal("offloaded nodes were read more than once for the observation", reads-before)
 		}
@@ -85,13 +83,20 @@ func checkProbeExpiryStorage(t *testing.T, storage, name string, failure error) 
 	}
 }
 
-func setProbeNodeStorage(t *testing.T, w *wf.Workflow, storage string) {
+func checkProbeExpiryReceipt(t *testing.T, hold, receipt model.LiveHold) {
+	t.Helper()
+	if receipt.State != "expired" || receipt.Generation != hold.Generation || receipt.PodUID != hold.PodUID {
+		t.Fatalf("observer did not receive expiry: %s %d", receipt.State, receipt.Generation)
+	}
+}
+
+func setProbeNodeStorage(ctx context.Context, t *testing.T, w *wf.Workflow, storage string) {
 	t.Helper()
 	switch storage {
 	case "compressed":
 		raw, err := json.Marshal(w.Status.Nodes)
 		compositionOK(t, err)
-		w.Status.CompressedNodes = file.CompressEncodeString(t.Context(), string(raw))
+		w.Status.CompressedNodes = file.CompressEncodeString(ctx, string(raw))
 		w.Status.Nodes = nil
 	case "offloaded":
 		w.Status.OffloadNodeStatusVersion = "snapshot-1"

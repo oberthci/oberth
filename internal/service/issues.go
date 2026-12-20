@@ -490,11 +490,3 @@ func issueLockDisplayError(display model.IssueLockDisplay) error {
 	}
 	return nil
 }
-
-func (s *Service) checkIssueDelivery(ctx context.Context, a actor.Actor, id int64, err error) error {
-	if err != nil || !a.PushOnly() {
-		return err
-	}
-	_, err = s.issue(ctx, a, id)
-	return err
-}

@@ -101,7 +101,9 @@ func localIssueSession(agent, host string) (model.IssueSession, error) {
 }
 
 func issueSessionInput(tool string, input json.RawMessage) (json.RawMessage, error) {
-	if tool != "issue_update" && tool != "issue_append" && tool != "issue_close" && tool != "issue_delete" {
+	switch tool {
+	case "issue_update", "issue_append", "issue_close", "issue_delete":
+	default:
 		return input, nil
 	}
 	var fields map[string]json.RawMessage

@@ -36,7 +36,7 @@ func (w refusedHoldWriter) Write(p []byte) (int, error) { return 0, io.ErrClosed
 func TestHoldNoticeReceiptRequiresSuccessfulAnswerWrite(t *testing.T) {
 	for _, mode := range []string{"agent", "browser", "failed-write"} {
 		t.Run(mode, func(t *testing.T) {
-			checkHoldNoticeReceipt(t, mode, "oberth", "oberth", false)
+			checkHoldNoticeReceipt(t, holdDeliveryCase{mode: mode, clientName: "oberth", wantName: "oberth"})
 		})
 	}
 }
@@ -49,47 +49,83 @@ func TestHoldDeliveryClientNameBoundary(t *testing.T) {
 		{"control", "example\u0085client", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			checkHoldNoticeReceipt(t, "agent", test.input, test.want, false)
+			checkHoldNoticeReceipt(t, holdDeliveryCase{mode: "agent", clientName: test.input, wantName: test.want})
 		})
 	}
 }
 
 func TestOpenHoldReceiptRequiresSuccessfulChannelAnswer(t *testing.T) {
 	for _, mode := range []string{"agent", "browser", "failed-write", "ordinary"} {
-		t.Run(mode, func(t *testing.T) { checkHoldNoticeReceipt(t, mode, "oberth", "oberth", true) })
+		t.Run(mode, func(t *testing.T) {
+			checkHoldNoticeReceipt(t, holdDeliveryCase{mode: mode, clientName: "oberth", wantName: "oberth", startup: true})
+		})
 	}
 }
 
 var _ http.ResponseWriter = refusedHoldWriter{}
 
-func checkHoldNoticeReceipt(t *testing.T, mode, clientName, wantName string, startup bool) {
+type holdDeliveryCase struct {
+	mode, clientName, wantName string
+	startup                    bool
+}
+
+func checkHoldNoticeReceipt(t *testing.T, test holdDeliveryCase) {
 	t.Helper()
 	spy := &holdDeliverySpy{}
 	h := model.HeldNotice{RunID: "12345678", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1}
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		c.Observations = spy
-		if startup {
+		if test.startup {
 			b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{OpenHoldDeliveries: []model.HeldNotice{h}}}
 		} else {
 			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{HeldNotices: []model.HeldNotice{h}}}
 		}
 	})
+	r := test.request()
+	w := httptest.NewRecorder()
+	if test.mode == "failed-write" {
+		f.server.Handler().ServeHTTP(refusedHoldWriter{w}, r)
+	} else {
+		f.server.Handler().ServeHTTP(w, r)
+		assertSuccess(t, w)
+	}
+
+	if test.mode != "agent" {
+		if len(spy.notices) != 0 {
+			t.Fatal("undelivered notice counted", spy.notices)
+		}
+		return
+	}
+	if len(spy.notices) != 1 || spy.notices[0] != h {
+		t.Fatal(spy)
+	}
+	c := spy.caller
+	wantDelivery := "wait"
+	if test.startup {
+		wantDelivery = "notice"
+	}
+	if got := [4]string{c.Agent, c.Host, c.ClientName, c.HoldDelivery}; got != [4]string{"lane", "box", test.wantName, wantDelivery} || c.LeaseSession == "" || c.ChannelWatch != test.startup {
+		t.Fatal(spy)
+	}
+}
+
+func (test holdDeliveryCase) request() *http.Request {
 	meta := apicontract.ClientMetadata()
-	if clientName == "" {
+	if test.clientName == "" {
 		delete(meta, apicontract.ClientInfoMeta)
 	} else {
-		meta[apicontract.ClientInfoMeta], _ = json.Marshal(map[string]string{"name": clientName, "version": "1"})
+		meta[apicontract.ClientInfoMeta], _ = json.Marshal(map[string]string{"name": test.clientName, "version": "1"})
 	}
 	meta[apicontract.LeaseSessionMeta] = json.RawMessage(`"bridge-session-0001"`)
 	meta[apicontract.ClientAgentMeta] = json.RawMessage(`"lane"`)
 	meta[apicontract.ClientHostMeta] = json.RawMessage(`"box"`)
-	if mode == "browser" {
+	if test.mode == "browser" {
 		meta[apicontract.ObserverMeta] = json.RawMessage(`true`)
 	}
 	name, args := "run_wait", map[string]any{"id": "12345678", "until": "held"}
-	if startup {
+	if test.startup {
 		name, args = "events_wait", map[string]any{"own": true, "snapshot": true}
-		if mode != "ordinary" {
+		if test.mode != "ordinary" {
 			meta[apicontract.ChannelWatchMeta] = json.RawMessage(`true`)
 		}
 	}
@@ -103,29 +139,5 @@ func checkHoldNoticeReceipt(t *testing.T, mode, clientName, wantName string, sta
 	for name, values := range parsed.Headers() {
 		r.Header[name] = values
 	}
-	w := httptest.NewRecorder()
-	if mode == "failed-write" {
-		f.server.Handler().ServeHTTP(refusedHoldWriter{w}, r)
-	} else {
-		f.server.Handler().ServeHTTP(w, r)
-		assertSuccess(t, w)
-	}
-
-	if mode != "agent" {
-		if len(spy.notices) != 0 {
-			t.Fatal("undelivered notice counted", spy.notices)
-		}
-		return
-	}
-	if len(spy.notices) != 1 || spy.notices[0] != h {
-		t.Fatal(spy)
-	}
-	c := spy.caller
-	wantDelivery := "wait"
-	if startup {
-		wantDelivery = "notice"
-	}
-	if got := [4]string{c.Agent, c.Host, c.ClientName, c.HoldDelivery}; got != [4]string{"lane", "box", wantName, wantDelivery} || c.LeaseSession == "" || c.ChannelWatch != startup {
-		t.Fatal(spy)
-	}
+	return r
 }

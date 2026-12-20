@@ -81,9 +81,9 @@ func checkUnopenedHoldEndingAtCap(t *testing.T, backend, scenario string) {
 		observeEndingHold(t, f, h)
 	}
 	endUnopenedHold(t, f, h, want)
-	checkUnopenedStepPage(t, f, want, cycles, false)
+	checkUnopenedStepPage(t, f, want, unopenedStepPage{cycles: cycles})
 	fillHoldCountBudget(t, f.c.HoldStore)
-	checkUnopenedStepPage(t, f, want, cycles, true)
+	checkUnopenedStepPage(t, f, want, unopenedStepPage{cycles: cycles, omitted: true})
 	page := participationPage(t, t.Context(), f)
 	if len(page.HoldEnds) != cycles+1 || page.HoldEnds[cycles].Generation != h.Generation || page.HoldEnds[cycles].Outcome != want {
 		t.Fatal("unexpected list ending", page.HoldEnds)
@@ -128,8 +128,14 @@ func observeEndingHold(t *testing.T, f *fixture, h model.LiveHold) {
 	}
 }
 
-func checkUnopenedStepPage(t *testing.T, f *fixture, want string, cycles int, omitted bool) {
+type unopenedStepPage struct {
+	cycles  int
+	omitted bool
+}
+
+func checkUnopenedStepPage(t *testing.T, f *fixture, want string, page unopenedStepPage) {
 	t.Helper()
+	cycles, omitted := page.cycles, page.omitted
 	for after := range cycles + 1 {
 		call, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, AssistAfter: int64(after), AssistLimit: 1})
 		view, err := execute(t.Context(), call, err)

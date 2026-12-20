@@ -20,20 +20,25 @@ func (s *Store) RefuseHold(ctx context.Context, a stateport.Action, q stateport.
 		if err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE id=?`, q.RunID).Scan(&id); err != nil {
 			return databaseError(err)
 		}
-		return s.foldHoldRefusal(ctx, tx, a.Actor, q, v)
+		return s.foldHoldRefusal(ctx, tx, a.Actor, refusalWrite{q, v})
 	})
 }
 
-func (s *Store) foldHoldRefusal(ctx context.Context, tx *sql.Tx, actor string, q stateport.HoldRefusal, v stateport.HoldAudit) error {
-	fold, err := s.recentHoldRefusal(ctx, tx, actor, q)
+type refusalWrite struct {
+	refusal stateport.HoldRefusal
+	audit   stateport.HoldAudit
+}
+
+func (s *Store) foldHoldRefusal(ctx context.Context, tx *sql.Tx, actor string, write refusalWrite) error {
+	fold, err := s.recentHoldRefusal(ctx, tx, actor, write.refusal)
 	if err != nil || !fold.ReasonSeen {
 		return err
 	}
 	if fold.AttemptSeen {
 		return unchanged{}
 	}
-	v.FoldedRefusal = true
-	return auditOnlyMutation{v}
+	write.audit.FoldedRefusal = true
+	return auditOnlyMutation{write.audit}
 }
 
 // The partial index bounds repeat detection to one run's last minute.

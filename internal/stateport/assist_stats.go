@@ -109,7 +109,12 @@ func selectStatsResume(resumes map[statsCycleKey]AssistStatsAudit, v AssistStats
 	}
 }
 
-func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle, original *AssistStatsRun, receipts holdEndReceipts) (map[statsCycleKey]AssistStatsAudit, error) {
+type statsCycleEvidence struct {
+	original *AssistStatsRun
+	receipts holdEndReceipts
+}
+
+func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle, evidence statsCycleEvidence) (map[statsCycleKey]AssistStatsAudit, error) {
 	a.holdClaims(f)
 	resumes, err := a.cycleAudits(ctx, f)
 	if err != nil {
@@ -118,7 +123,7 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 	if err := a.agentHolds(ctx, f, resumes); err != nil {
 		return nil, err
 	}
-	if err := a.offers(ctx, f, holds, receipts); err != nil {
+	if err := a.offers(ctx, f, holds, evidence.receipts); err != nil {
 		return nil, err
 	}
 	resumed := len(resumes) > 0 || f.Run.Origin.Resumed()
@@ -131,7 +136,7 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 			}
 		}
 	}
-	if err := a.resumedCycles(ctx, f, resumes, original, receipts); err != nil {
+	if err := a.resumedCycles(ctx, f, resumes, evidence); err != nil {
 		return nil, err
 	}
 	if resumed {
@@ -140,7 +145,7 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 	return resumes, nil
 }
 
-func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit, original *AssistStatsRun, receipts holdEndReceipts) error {
+func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit, evidence statsCycleEvidence) error {
 	for _, c := range f.Cycles {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -149,7 +154,7 @@ func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun,
 			a.counts.PatchesCaptured++
 		}
 	}
-	history, cycles, err := statsResumeHistory(ctx, f, resumes, original)
+	history, cycles, err := statsResumeHistory(ctx, f, resumes, evidence.original)
 	if err != nil {
 		return err
 	}
@@ -168,7 +173,7 @@ func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun,
 			}
 			held := f.holdStartedAt(c)
 			a.resumedCycle(held, v.At)
-			outcome := receipts.outcome(c)
+			outcome := evidence.receipts.outcome(c)
 			if outcome == stepmodel.HoldResumedPassed {
 				elapsed = longestPassHold(elapsed, f.Run.StartedAt, held, c.StartedAt)
 				a.recordPassPatch(c, v, priorPatch)

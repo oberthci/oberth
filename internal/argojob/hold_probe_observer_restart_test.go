@@ -23,17 +23,18 @@ func probeDeadlineFailures() map[string]error {
 func TestHoldProbeEndAfterObserverRestart(t *testing.T) {
 	for _, observer := range []string{"warm", "restarted", "restarted with stale informer"} {
 		for _, end := range []string{"expired", "resume", "release"} {
-			for name, failure := range probeDeadlineFailures() {
+			for name := range probeDeadlineFailures() {
 				t.Run(observer+"/"+end+"/"+name, func(t *testing.T) {
-					checkProbeEndAfterObserverRestart(t, observer, end, name, failure)
+					checkProbeEndAfterObserverRestart(t, observer, end, name)
 				})
 			}
 		}
 	}
 }
 
-func checkProbeEndAfterObserverRestart(t *testing.T, observer, end, name string, failure error) {
+func checkProbeEndAfterObserverRestart(t *testing.T, observer, end, name string) {
 	t.Helper()
+	failure := probeDeadlineFailures()[name]
 	f, e, logs, now := probeActionFixture(t)
 	cache := f.config.Cache.(*fake.Cache)
 	cache.PodObjects[0] = f.pods.Object.DeepCopy()

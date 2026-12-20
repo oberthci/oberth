@@ -109,3 +109,11 @@ func issueDeliveryRefusal(a actor.Actor, v model.Issue, wanted string) error {
 	problem.Detail = detail
 	return problem
 }
+
+func (s *Service) checkIssueDelivery(ctx context.Context, a actor.Actor, id int64, err error) error {
+	if err != nil || !a.PushOnly() {
+		return err
+	}
+	_, err = s.issue(ctx, a, id)
+	return err
+}

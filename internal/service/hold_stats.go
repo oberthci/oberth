@@ -44,7 +44,10 @@ func (s *Service) holdStatsFilter(ctx context.Context, a actor.Actor, q apicontr
 		return f, err
 	}
 	if q.Run != "" || q.ID != "" {
-		return s.holdStatsRun(ctx, a, q, f, now)
+		if q.Run != "" {
+			f.Until = now
+		}
+		return s.holdStatsRun(ctx, a, q, f)
 	}
 	f.Repositories, err = s.listRepositories(ctx, a, runQuery{Repo: q.Repo})
 	return f, err
@@ -102,7 +105,7 @@ func holdStatsSince(until time.Time, value string) (time.Time, error) {
 	}
 }
 
-func (s *Service) holdStatsRun(ctx context.Context, a actor.Actor, q apicontract.RunHoldStatsArgs, f stateport.AssistStatsFilter, now time.Time) (stateport.AssistStatsFilter, error) {
+func (s *Service) holdStatsRun(ctx context.Context, a actor.Actor, q apicontract.RunHoldStatsArgs, f stateport.AssistStatsFilter) (stateport.AssistStatsFilter, error) {
 	selector := q.ID
 	if q.Run != "" {
 		selector = q.Run
@@ -113,7 +116,7 @@ func (s *Service) holdStatsRun(ctx context.Context, a actor.Actor, q apicontract
 	}
 	f.RunID, f.Repositories = r.ID, []string{r.Repo}
 	if q.Run != "" {
-		f.Until, f.OnlyRun = now, true
+		f.OnlyRun = true
 	}
 	if q.Run != "" || q.Since == "" {
 		f.Since = r.CreatedAt

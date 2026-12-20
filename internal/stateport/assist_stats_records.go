@@ -13,11 +13,17 @@ type statsHoldRecord struct {
 	claimed, refused bool
 }
 
-func (f AssistStatsRun) statsHoldRecords(holds []model.AssistCycle, releases map[statsCycleKey]statsRelease, passCauses map[statsCycleKey]string, receipts holdEndReceipts, includeActions bool) []model.AssistStatsHold {
+type statsHoldOutcomes struct {
+	releases   map[statsCycleKey]statsRelease
+	passCauses map[statsCycleKey]string
+	receipts   holdEndReceipts
+}
+
+func (f AssistStatsRun) statsHoldRecords(holds []model.AssistCycle, outcomes statsHoldOutcomes, includeActions bool) []model.AssistStatsHold {
 	records := make(map[statsCycleKey]*statsHoldRecord, len(holds))
 	for _, c := range holds {
 		records[statsKey(c)] = &statsHoldRecord{AssistStatsHold: model.AssistStatsHold{
-			Step: c.Step, NodeID: c.NodeID, Generation: c.Generation, Outcome: statsHoldOutcome(c, receipts),
+			Step: c.Step, NodeID: c.NodeID, Generation: c.Generation, Outcome: statsHoldOutcome(c, outcomes.receipts),
 			OfferedAt: f.holdStartedAt(c), Actions: []model.AssistStatsHoldAction{},
 		}}
 	}
@@ -32,10 +38,10 @@ func (f AssistStatsRun) statsHoldRecords(holds []model.AssistCycle, releases map
 	for _, c := range holds {
 		key := statsKey(c)
 		record := records[key]
-		release := releases[key]
+		release := outcomes.releases[key]
 		applyStatsRelease(record, release, includeActions)
 		category, _ := release.reason()
-		record.Cause = record.outcomeCause(category, passCauses[key])
+		record.Cause = record.outcomeCause(category, outcomes.passCauses[key])
 		slices.SortStableFunc(record.Actions, func(a, b model.AssistStatsHoldAction) int { return a.At.Compare(b.At) })
 		out = append(out, record.AssistStatsHold)
 	}

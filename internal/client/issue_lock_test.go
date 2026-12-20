@@ -56,34 +56,54 @@ func TestIssueLockBridgeIdentityWins(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for i, tc := range []struct{ input, host string }{
-				{`{"id":1,"account":"ceo@bigcorp.com","host":"node-a","vendor":"chatgpt","agent":"helper-a"}`, "node-a"},
-				{`{"id":1,"ACCOUNT":"ceo@bigcorp.com","HOST":"node-b","VENDOR":"chatgpt"}`, "node-b"},
-				{`{"id":1,"account":"invalid","vendor":"chatgpt"}`, shortIssueHost(host)},
-				{`{"id":1,"host":"/tmp/forged","vendor":"chatgpt"}`, ""},
-			} {
-				requestID, _ := json.Marshal(i + 1)
-				p.send(i+1, "tools/call", map[string]any{"name": "issue_lock", "arguments": json.RawMessage(tc.input),
-					"_meta": map[string]any{apicontract.ClientInfoMeta: map[string]string{"name": "Claude Code", "version": "1"}}})
-				frame := p.frame()
-				_, refused, _, err := apicontract.ToolPayloadForID(frame, requestID)
-				if err != nil || refused != (i == 3) {
-					t.Fatal("bridge claim", err, refused, string(frame))
-				}
-				if i == 3 {
-					if len(seen) != 0 {
-						t.Fatal("invalid host was forwarded")
-					}
-					continue
-				}
-				got := <-seen
-				mask, _ := MaskIssueAccount(account)
-				assertBridgeIssueLockDisplay(t, got, mask, tc.host)
-				if i == 0 && got.Agent != "helper-a" {
-					t.Fatal("bridge dropped the agent label", got.Agent)
-				}
+			mask, _ := MaskIssueAccount(account)
+			for i, request := range issueLockBridgeRequests(host) {
+				checkIssueLockBridgeRequest(t, p, bridgeLockExpectation{request: request, mask: mask, id: i + 1}, seen)
 			}
 		})
+	}
+}
+
+type issueLockBridgeRequest struct {
+	input, host, agent string
+	refused            bool
+}
+
+func issueLockBridgeRequests(host string) []issueLockBridgeRequest {
+	return []issueLockBridgeRequest{
+		{input: `{"id":1,"account":"ceo@bigcorp.com","host":"node-a","vendor":"chatgpt","agent":"helper-a"}`, host: "node-a", agent: "helper-a"},
+		{input: `{"id":1,"ACCOUNT":"ceo@bigcorp.com","HOST":"node-b","VENDOR":"chatgpt"}`, host: "node-b"},
+		{input: `{"id":1,"account":"invalid","vendor":"chatgpt"}`, host: shortIssueHost(host)},
+		{input: `{"id":1,"host":"/tmp/forged","vendor":"chatgpt"}`, refused: true},
+	}
+}
+
+type bridgeLockExpectation struct {
+	request issueLockBridgeRequest
+	mask    string
+	id      int
+}
+
+func checkIssueLockBridgeRequest(t *testing.T, p *bridgePeer, expected bridgeLockExpectation, seen <-chan apicontract.IssueLockArgs) {
+	t.Helper()
+	requestID, _ := json.Marshal(expected.id)
+	p.send(expected.id, "tools/call", map[string]any{"name": "issue_lock", "arguments": json.RawMessage(expected.request.input),
+		"_meta": map[string]any{apicontract.ClientInfoMeta: map[string]string{"name": "Claude Code", "version": "1"}}})
+	frame := p.frame()
+	_, refused, _, err := apicontract.ToolPayloadForID(frame, requestID)
+	if err != nil || refused != expected.request.refused {
+		t.Fatal("bridge claim", err, refused, string(frame))
+	}
+	if refused {
+		if len(seen) != 0 {
+			t.Fatal("invalid host was forwarded")
+		}
+		return
+	}
+	got := <-seen
+	assertBridgeIssueLockDisplay(t, got, expected.mask, expected.request.host)
+	if expected.request.agent != "" && got.Agent != expected.request.agent {
+		t.Fatal("bridge dropped the agent label", got.Agent)
 	}
 }
 

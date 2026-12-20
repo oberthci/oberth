@@ -134,3 +134,27 @@ func specListDifference(want, got []any, path string) string {
 	}
 	return ""
 }
+
+// withoutHoldPause undoes the observer's own writes before a spec comparison:
+// the hold pause and the stop that ended a held run do not change the sealed run.
+func withoutHoldPause(sealed, live *wf.Workflow) *wf.Workflow {
+	paused, ended := pausedOnlyByHold(live), heldRunEnd(live) != ""
+	if !paused && !ended {
+		return live
+	}
+	live = live.DeepCopy()
+	if paused {
+		live.Spec.Suspend = sealed.Spec.Suspend
+	}
+	if ended {
+		restoreCleanupTarget(sealed, live)
+		live.Spec.Shutdown = sealed.Spec.Shutdown
+		live.Spec.Suspend = sealed.Spec.Suspend
+	}
+	return live
+}
+
+// pausedOnlyByHold reports a suspend that only the hold pause owns.
+func pausedOnlyByHold(w *wf.Workflow) bool {
+	return w.Annotations[holdPauseAnnotation] != "" && w.Annotations[upstreamRetryAnnotation] == ""
+}

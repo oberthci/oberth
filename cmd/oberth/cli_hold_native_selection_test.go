@@ -94,6 +94,37 @@ func seedCLIHoldEarlierPatch(t *testing.T, f *heldStatusFixture) {
 }
 
 func TestCLIHoldExecNextWithSiblingContributions(t *testing.T) {
+	f, pods := siblingContributionFixture(t)
+
+	t.Run("unchanged", func(t *testing.T) {
+		out := inspectSiblingPatch(t, f, "other", 1)
+		if !strings.Contains(out, "step has no patch contribution") || !strings.Contains(out, "combined patch") || strings.Contains(out, "fresh run") {
+			t.Fatal(out)
+		}
+		list := followSiblingNext(t, f, cliHoldNext(t, out, "run hold list"), 0)
+		_ = cliHoldNext(t, list, "run resume")
+	})
+	t.Run("contributing", func(t *testing.T) {
+		out := inspectSiblingPatch(t, f, "build", 0)
+		if !strings.Contains(out, "+earlier fix") {
+			t.Fatal(out)
+		}
+		_ = followSiblingNext(t, f, cliHoldNext(t, out, "run hold list"), 0)
+	})
+	t.Run("ambiguous", func(t *testing.T) {
+		out, diag, code := runAgreementCLI(t, f, []string{"run", "patch", f.run.ID})
+		if code != 1 || !strings.Contains(diag, "select one held step") {
+			t.Fatal(code, out, diag)
+		}
+		_ = followSiblingNext(t, f, cliHoldNext(t, diag, "run hold list"), 0)
+	})
+	if pods.reruns != 0 || pods.Deletes != 0 {
+		t.Fatal("inspection or patch review changed a hold", pods.reruns, pods.Deletes)
+	}
+}
+
+func siblingContributionFixture(t *testing.T) (*heldStatusFixture, *holdListReleasePods) {
+	t.Helper()
 	document := strings.Replace(sourceFreeSiblingWorkflow, "      container:", `      inputs:
         artifacts:
           - name: source
@@ -119,32 +150,7 @@ func TestCLIHoldExecNextWithSiblingContributions(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &page); err != nil || code != 0 || len(page.Holds) != 2 || !page.Holds[0].Actionable || !page.Holds[1].Actionable {
 		t.Fatal("fixture needs two holds", raw, diag, code, err)
 	}
-
-	t.Run("unchanged", func(t *testing.T) {
-		out := inspectSiblingPatch(t, f, "other", 1)
-		if !strings.Contains(out, "step has no patch contribution") || !strings.Contains(out, "combined patch") || strings.Contains(out, "fresh run") {
-			t.Fatal(out)
-		}
-		list := followSiblingPatch(t, f, out, "run hold list", 0)
-		_ = cliHoldNext(t, list, "run resume")
-	})
-	t.Run("contributing", func(t *testing.T) {
-		out := inspectSiblingPatch(t, f, "build", 0)
-		if !strings.Contains(out, "+earlier fix") {
-			t.Fatal(out)
-		}
-		_ = followSiblingPatch(t, f, out, "run hold list", 0)
-	})
-	t.Run("ambiguous", func(t *testing.T) {
-		out, diag, code := runAgreementCLI(t, f, []string{"run", "patch", f.run.ID})
-		if code != 1 || !strings.Contains(diag, "select one held step") {
-			t.Fatal(code, out, diag)
-		}
-		_ = followSiblingPatch(t, f, diag, "run hold list", 0)
-	})
-	if pods.reruns != 0 || pods.Deletes != 0 {
-		t.Fatal("inspection or patch review changed a hold", pods.reruns, pods.Deletes)
-	}
+	return f, pods
 }
 
 func inspectSiblingPatch(t *testing.T, f *heldStatusFixture, step string, want int) string {
@@ -153,16 +159,16 @@ func inspectSiblingPatch(t *testing.T, f *heldStatusFixture, step string, want i
 	if code != 0 {
 		t.Fatal(out, diag, code)
 	}
-	fields, err := readPrinted(t, cliHoldNext(t, out, "run patch"))
+	line := cliHoldNext(t, out, "run patch")
+	fields, err := readPrinted(t, line)
 	if err != nil || fields["step"] != step {
 		t.Fatal(out, fields, err)
 	}
-	return followSiblingPatch(t, f, out, "run patch", want)
+	return followSiblingNext(t, f, line, want)
 }
 
-func followSiblingPatch(t *testing.T, f *heldStatusFixture, output, path string, want int) string {
+func followSiblingNext(t *testing.T, f *heldStatusFixture, line string, want int) string {
 	t.Helper()
-	line := cliHoldNext(t, output, path)
 	words, ok := shellWords(line)
 	if !ok {
 		t.Fatal("invalid next command", line)

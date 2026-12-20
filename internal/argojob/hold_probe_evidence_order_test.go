@@ -106,7 +106,7 @@ func (o probeEvidenceObserver) check(t *testing.T, order probeEvidenceOrder) {
 	publish := func() {
 		setProbeTerminalReceipt(t, f, outcome)
 		nodes = w.Status.Nodes.DeepCopy()
-		setProbeNodeStorage(t, w, o.storage)
+		setProbeNodeStorage(t.Context(), t, w, o.storage)
 	}
 	applyProbeEvidenceEvents(f, order.beforeDiscovery, publish)
 	calls := 0

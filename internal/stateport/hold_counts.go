@@ -21,7 +21,7 @@ func RunHoldCounts(ctx context.Context, f AssistStatsRun) (model.HoldCounts, err
 	if err != nil {
 		return model.HoldCounts{}, err
 	}
-	if err = a.resumedCycles(ctx, f, resumes, nil, receipts); err != nil {
+	if err = a.resumedCycles(ctx, f, resumes, statsCycleEvidence{receipts: receipts}); err != nil {
 		return model.HoldCounts{}, err
 	}
 	c := a.counts

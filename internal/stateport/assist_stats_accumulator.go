@@ -93,7 +93,7 @@ func assistContribution(ctx context.Context, r AssistStatsRun, excludePlanted, s
 		return nil, history, nil, err
 	}
 	receipts := r.holdEndReceipts()
-	resumes, err := delta.cycles(ctx, r, holds, original, receipts)
+	resumes, err := delta.cycles(ctx, r, holds, statsCycleEvidence{original: original, receipts: receipts})
 	if err != nil {
 		return nil, history, nil, err
 	}
@@ -105,7 +105,7 @@ func assistContribution(ctx context.Context, r AssistStatsRun, excludePlanted, s
 		return nil, history, nil, err
 	}
 	delta.countReleases(releases)
-	records := r.statsHoldRecords(holds, releases, delta.passCauses, receipts, selected)
+	records := r.statsHoldRecords(holds, statsHoldOutcomes{releases: releases, passCauses: delta.passCauses, receipts: receipts}, selected)
 	for _, record := range records {
 		delta.outcomeCauses[record.Cause]++
 	}
