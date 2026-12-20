@@ -39,7 +39,7 @@ test('hold reason keeps server words for nobody, told, working, ended session an
  const told = render(box,step,[{...first,participants:[{...repair,actions:{},working:false}]}]);
  assert.ok(labels(told).includes('repair-helper told'));
  const resumed = render(box,{...step,status:'failed'},[],[{...first,participants:[repair],at:iso('18:55:00'),outcome:'resumed, failed'}]);
- assert.equal(labels(resumed).at(-1),'resumed and failed');
+ assert.equal(labels(resumed).at(-1),'resumed, then failed');
  assert.ok(!labels(resumed).some(label=>/^(closes by itself|estimated end passed|now)/.test(label)));
  const older = render(box,{...step,attempt_count:2,attempts:[{node_id:'first'},{node_id:'second'}]},
   [{...first,node_id:'second'}],[{...first,at:iso('18:55:00'),outcome:'released'}],0);
@@ -55,8 +55,24 @@ test('hold header measures run time and the current hold from held_since',()=>{
  const again = {...first,held_since:iso('18:59:28'),hold_generation:2};
  const root = render(box,step,[again],[previous]);
  assert.equal(facts(root),'ran 13m 11s · held 2m 36s');
- assert.deepEqual(labels(root),['started','failed, kept open for repair','resumed and failed',
+ assert.deepEqual(labels(root),['started','failed, kept open for repair','resumed',
   'failed, kept open for repair','now','closes by itself if nobody goes on']);
+});
+
+test('a resume says who resumed and leaves the result to its own time',()=>{
+ const box = context(), at = iso('18:55:00'), finished_at = iso('18:56:10');
+ const end = {...first,participants:[{...repair,actions:{...repair.actions,resumed:at}}],at,outcome:'resumed, passed'};
+ const rows = ends => nodes(render(box,{...step,status:'passed',finished_at},[],ends)).filter(n=>n.attrs.class?.startsWith('hold-event '))
+  .map(n=>n.children[2].textContent);
+ assert.deepEqual(rows([end]).slice(-2),['resumed by repair-helper','passed']);
+ assert.ok(!rows([end]).some(text=>text.includes('requested resume')));
+ const two = {...end,participants:[...end.participants,{...repair,actor:'other',label:'other-helper',actions:{resumed:at}}]};
+ for (const unsure of [two,{...end,refusal_count:1}]) {
+  assert.ok(rows([unsure]).includes('resumed')&&rows([unsure]).includes('repair-helper requested resume'));
+ }
+ const released = {...first,participants:[{...repair,actions:{released:at}}],at,outcome:'released'};
+ assert.equal(rows([released]).at(-1),'hold released by repair-helper');
+ assert.equal(rows([{...first,at,outcome:'failed'}]).at(-1),'hold lost');
 });
 
 test('hold timeline puts elapsed estimates above now and coalesces repeated lookers',()=>{

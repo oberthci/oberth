@@ -88,7 +88,12 @@ function holdClockTime(at, planned = false) {
 function holdNow(started, now) {
  return started == null ? "now" : "now · repair running for " + duration(started, null, now);
 }
-function holdCycleEvents(hold, until) {
+// A refused attempt is in the participants too: name somebody only when no other reading is left.
+function holdActor(end, action) {
+ const people = (end.participants || []).filter(person => holdTime(person.actions?.[action]) != null);
+ return people.length === 1 && !end.refusal_count ? people[0] : null;
+}
+function holdCycleEvents(hold, until, closer) {
  const since = holdTime(hold.held_since);
  const events = [], looked = new Map(), claims = [];
  let active, started = null;
@@ -109,8 +114,10 @@ function holdCycleEvents(hold, until) {
   if (claim != null && claim <= until && (since == null || claim >= since)) claims.push({claim, name, identity, ended});
   add(holdTime(actions.exec), name + " ran a first command");
   add(holdTime(actions.patched), name + " patched");
-  add(holdTime(actions.resumed), name + " requested resume");
-  add(holdTime(actions.released), name + " requested release");
+  if (person !== closer) {
+   add(holdTime(actions.resumed), name + " requested resume");
+   add(holdTime(actions.released), name + " requested release");
+  }
   add(ended, name + " session ended");
   if (person.working && (ended == null || ended > until)) {
    const first = Math.min(...[actions.claimed, actions.exec, actions.patched, actions.resumed].map(holdTime)
@@ -130,20 +137,24 @@ function holdCycleEvents(hold, until) {
  return {events, started, estimate: estimatedAt == null ? null :
   {at: estimatedAt, name: active.label || active.actor || "agent"}};
 }
-function holdTimelineEvents(start, hold, ends, now) {
+function holdTimelineEvents(start, hold, ends, now, finished) {
  const at = holdTime(start);
  const past = at != null && at <= now ? [{at, text: "started", kind: "running"}] : [];
  const endings = {
-  released: "hold released", expired: "hold expired", cancelled: "hold cancelled",
-  resumed: "resumed", "resumed, passed": "resumed and passed", "resumed, failed": "resumed and failed"
+  released: "hold released", expired: "hold expired", cancelled: "hold cancelled", failed: "hold lost"
  };
  for (const end of ends) {
   const ended = holdTime(end.at);
   if (ended == null || ended > now) continue;
-  const history = holdCycleEvents(end, ended);
+  // The receipt has the time of the resume; its command passes or fails later.
+  const [resumed, result] = end.outcome?.split(", ") || [], goesOn = resumed === "resumed";
+  const closer = holdActor(end, goesOn ? "resumed" : end.outcome), by = closer ? " by " + (closer.label || closer.actor || "agent") : "";
+  const history = holdCycleEvents(end, ended, closer);
   past.push(...history.events);
   if (history.estimate?.at <= ended) past.push({at: history.estimate.at, text: "estimated end passed", kind: "estimate"});
-  past.push({at: ended, text: endings[end.outcome] || "hold ended", kind: "ended"});
+  const last = result && !hold && end === ends.at(-1), done = last ? holdTime(finished) : null;
+  past.push({at: ended, text: (goesOn ? "resumed" : endings[end.outcome] || "hold ended") + by + (last && done == null ? ", then " + result : ""), kind: "ended"});
+  if (done != null) past.push({at: Math.max(done, ended), text: result, kind: "ended"});
  }
  const planned = [];
  let current;
@@ -170,8 +181,8 @@ function holdTimelineRow({at, text, kind = ""}) {
   h("span", {class: "mark " + mark, "aria-hidden": "true"}),
   h("span", {class: "hold-event-text", title: text}, text));
 }
-function holdTimeline(start, hold, ends, now, open = false) {
- const {past, current, planned} = holdTimelineEvents(start, hold, ends, now);
+function holdTimeline(start, hold, ends, now, finished, open = false) {
+ const {past, current, planned} = holdTimelineEvents(start, hold, ends, now, finished);
  const room = 8 - planned.length - Number(!!current);
  const first = past.findIndex(row => row.kind === "held") + 1;
  const visible = [];
@@ -190,7 +201,7 @@ function holdTimeline(start, hold, ends, now, open = false) {
  const timeline = h("ol", {class: "hold-timeline", role: "list", "aria-label": "Hold timeline"}, visible);
  if (current) timeline.updateClock = time => {
   if (planned.some(row => row.kind === "estimate planned" && row.at <= time)) {
-   timeline.replaceWith(holdTimeline(start, hold, ends, time, timeline.querySelector("details")?.open));
+   timeline.replaceWith(holdTimeline(start, hold, ends, time, finished, timeline.querySelector("details")?.open));
    return;
   }
   const row = timeline.querySelector('[aria-current="time"]');
@@ -227,10 +238,11 @@ function stepHeader(step, view = {}) {
   !["hold cycle closed", "hold already released", "resume recorded"].includes(hold.reason) &&
   !ends.some(end => end.node_id === hold.node_id && end.pod_uid === hold.pod_uid &&
    end.hold_generation === hold.hold_generation) ? hold : null;
- const start = latest ? step.started_at : step.native_timing?.attempts?.find(item => item.node_id === native?.node_id)?.controller_node_started;
+ const timing = latest ? null : step.native_timing?.attempts?.find(item => item.node_id === native?.node_id);
+ const start = latest ? step.started_at : timing?.controller_node_started, finished = latest ? step.finished_at : timing?.controller_node_finished;
  const heldAt = holdTime(live?.held_since);
  const runTime = heldAt != null && holdTime(start) != null && holdTime(start) <= heldAt ? duration(start, heldAt) : "";
- const timeline = live || ends.length ? holdTimeline(start, live, ends, Date.now(),
+ const timeline = live || ends.length ? holdTimeline(start, live, ends, Date.now(), finished,
   view.logHeader?.querySelector("[data-hold-history]")?.open) : null;
  const historical = timeline && !latest;
  const status = historical ? native?.status || step.status : step.status;
