@@ -3,6 +3,7 @@ package installer
 import (
 	"context"
 	"crypto/ed25519"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -10,7 +11,9 @@ import (
 import "helm.sh/helm/v3/pkg/action"
 import "helm.sh/helm/v3/pkg/chart"
 import "helm.sh/helm/v3/pkg/storage/driver"
+import definitions "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 import typedcorev1 "k8s.io/client-go/kubernetes/typed/core/v1"
+import "sigs.k8s.io/yaml"
 
 // ChartForTest injects native action storage without exposing a production override.
 func ChartForTest(config *action.Configuration) ChartLibrary { return ChartLibrary{config: config} }
@@ -59,4 +62,22 @@ func (m *Maintenance) ShortenUnreadableServerProbeForTest(delays [3]time.Duratio
 // DefinitionHasPayloadForTest keeps reduced fixtures outside submitted-kind coverage.
 func DefinitionHasPayloadForTest(kind string) bool {
 	return definitionPayload(nil, kind) == "schema missing"
+}
+
+func AssertDefinitionCacheUnchangedForTest(t *testing.T) {
+	t.Helper()
+	definitionFiles.Lock()
+	defer definitionFiles.Unlock()
+	if len(definitionFiles.byContent) == 0 {
+		t.Fatal("workflow definitions did not reach the cache")
+	}
+	for input, cached := range definitionFiles.byContent {
+		var original definitions.CustomResourceDefinition
+		if err := yaml.Unmarshal([]byte(input), &original); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(original, cached) {
+			t.Errorf("cached workflow definition %s was changed", original.Name)
+		}
+	}
 }
