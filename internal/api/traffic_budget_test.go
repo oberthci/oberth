@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -65,6 +66,20 @@ func TestAgentSkillFileByteBudgets(t *testing.T) {
 			t.Errorf("%s: %d bytes exceeds %d", path, len(data), limit)
 		}
 	}
+}
+
+func TestRunGetFullViewGuidance(t *testing.T) {
+	const sentence = "View full adds step timing, log references and attempt history."
+	skill, err := os.ReadFile("skills/oberth-ci/references/display.md")
+	if err != nil || !strings.Contains(string(skill), sentence) {
+		t.Fatalf("display skill must explain view full: %v", err)
+	}
+	for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
+		if d.Name == "run_get" && strings.Contains(d.Description, sentence) {
+			return
+		}
+	}
+	t.Fatal("run_get description must explain view full")
 }
 
 func TestToolResultsOmitDiscoveryCacheHints(t *testing.T) {

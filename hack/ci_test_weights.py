@@ -1,6 +1,7 @@
 """Print shard weights from own-build logs, calibrated to RUN.json CPU seconds.
 
-Pass the run directory with RUN.json first, then any additional log directories.
+Capture RUN.json with `oberth run get <run> --view full --json`.
+Pass its run directory first, then any additional log directories.
 Use --scale SHARD_OR_TEST=FACTOR for separately measured CPU changes.
 Tests below one CPU second are left out: the runner counts a test without a weight as one second.
 """

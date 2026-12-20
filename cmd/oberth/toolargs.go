@@ -210,6 +210,21 @@ func (row command) toolArgs(ctx context.Context, args []string, in io.Reader, pr
 	return data, problems
 }
 
+// Human run advice uses --detail for view full. Explicit views and raw tools
+// keep the arguments supplied by the caller.
+func (row command) withDetailView(input []byte, detail bool) []byte {
+	if !detail || row.raw || row.definition.Name != "run_get" {
+		return input
+	}
+	var values map[string]json.RawMessage
+	if json.Unmarshal(input, &values) != nil || values == nil || values["view"] != nil {
+		return input
+	}
+	values["view"] = json.RawMessage(`"full"`)
+	input, _ = json.Marshal(values)
+	return input
+}
+
 func positionalArguments(fields []argumentField, values map[string]json.RawMessage, positionals, problems []string) []string {
 	for _, field := range fields {
 		if field.position > 0 && len(values[field.name]) == 0 && len(positionals) > 0 {

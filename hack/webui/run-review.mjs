@@ -62,7 +62,7 @@ export async function runReview(client) {
   await client.evaluate(`(async()=>{reviewScene='long';reviewPlanReads=[];await route();})()`);
   const plan=await client.evaluate(`({selected:screen.selected,reads:reviewPlanReads,notice:!!document.querySelector('.run-notice')})`),selected=plan.selected;check(selected==='p201','failed step past page 100 was not selected '+selected);
   check(!plan.notice,'paged failed step repeated a run-level cause');
-  check(JSON.stringify(plan.reads)===JSON.stringify([{view:'dashboard',limit:'100'},{view:'failed',limit:'1'}]),'failure selection read undisplayed plan pages '+JSON.stringify(plan));
+  check(JSON.stringify(plan.reads)===JSON.stringify([{view:'full',limit:'100'},{view:'failed',limit:'1'}]),'failure selection read undisplayed plan pages '+JSON.stringify(plan));
   const manual=await client.evaluate(`(async()=>{document.querySelector('.steps [data-key="p0"]').click();await screen.read();return {selected:screen.selected,reads:reviewPlanReads};})()`);
   check(manual.selected==='p0'&&manual.reads.length===3,'long-plan refresh overrode a manual step selection '+JSON.stringify(manual));
   const guidance=await client.evaluate(`(()=>{
