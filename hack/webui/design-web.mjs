@@ -230,7 +230,7 @@ async function backlogPriority(client) {
   })()`);
   await deadline('priority persisted',()=>read(`new Promise(resolve=>{
    const tick=()=>document.querySelector('select[aria-label=Priority]')?.value===${JSON.stringify(priority)}&&
-    !document.querySelector('select[aria-label=Priority]').disabled ? resolve() : requestAnimationFrame(tick);
+    !document.querySelector('select[aria-label=Priority]').hasAttribute('aria-busy') ? resolve() : requestAnimationFrame(tick);
    tick();
   })`));
  };
@@ -243,6 +243,7 @@ async function backlogPriority(client) {
  await read(`exchange('/api/issues/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:72,priority:'low'})}).then(()=>{})`);
  await read(`(() => {
   const select = document.querySelector('select[aria-label=Priority]');
+  window.refusedPriority = select; select.focus();
   select.value = 'high'; select.dispatchEvent(new Event('change'));
  })()`);
  await deadline('refused priority reads the issue again',()=>read(`new Promise(resolve=>{
@@ -251,6 +252,7 @@ async function backlogPriority(client) {
  })`));
  assert.notEqual(await read(`document.querySelector('#notice').textContent`),'','a refused priority keeps its reason on the page');
  await change('medium');
+ assert.equal(await read('document.activeElement === refusedPriority'),true,'priority retries keep the same focused control');
  await client.loaded(path,'.issues-table a.row');
  assert.equal(await read('document.querySelector(".tab[aria-current=page]").textContent'),'Backlog1','clearing backlog updates the facet');
  assert.ok(await read(`document.querySelector('.issues-table [data-key="72"]') === null`),'the updated issue leaves Backlog');

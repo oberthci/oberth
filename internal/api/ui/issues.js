@@ -59,32 +59,44 @@ function issueBackURL() {
 }
 function issuePainter(region, signal) {
  let shown, pending;
- function paint(next) {
+ function flush() {
+  if (!pending || signal.aborted || (document.activeElement && region.contains(document.activeElement))) return;
+  const snapshot = pending, {panes, title} = snapshot;
+  pending = null;
+  document.title = title;
+  if (!panes) {
+   shown = null;
+   region.replaceChildren(empty(copy.filteredIssues));
+   return;
+  }
   if (!shown) {
-   const [heading, content, facts] = next;
+   const [heading, content, facts] = panes;
    region.replaceChildren(heading, h("div", {class: "workspace pages-workspace issue-detail-workspace"}, content, facts));
-   shown = [...next];
+   shown = [...panes];
    return;
   }
   const selection = document.getSelection();
   const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null;
   const x = window.scrollX, y = window.scrollY;
-  pending = null;
-  for (const [index, node] of next.entries()) {
+  for (const [index, node] of panes.entries()) {
    const previous = shown[index];
    if (previous.isEqualNode(node)) continue;
-   if (range?.intersectsNode(previous)) { pending = next; continue; }
+   if (range?.intersectsNode(previous)) { pending = snapshot; continue; }
    previous.replaceWith(node);
    shown[index] = node;
   }
   if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
  }
- document.addEventListener("selectionchange", () => { if (pending) paint(pending); }, {signal});
- return {paint, clear: () => { shown = pending = null; region.replaceChildren(empty(copy.filteredIssues)); }};
+ document.addEventListener("selectionchange", flush, {signal});
+ document.addEventListener("focusout", event => {
+  // Focus can move to another control in this issue.
+  if (pending && region.contains(event.target)) requestAnimationFrame(flush);
+ }, {signal});
+ return (panes, title = "Oberth") => { pending = {panes, title}; flush(); };
 }
 function issueScreen(view, id) {
  const signal = view.controller.signal, region = h("div", {class: "issue"});
- const painter = issuePainter(region, signal);
+ const paint = issuePainter(region, signal);
  let issueIDs = new Set([Number(id)]), repo, branch;
  view.filter = {};
  view.eventsChanged = (events, gap) => gap || events.some(event => issueIDs.has(event.issue_id) ||
@@ -93,7 +105,8 @@ function issueScreen(view, id) {
  view.read = async () => {
   const issue = await readWorkspaceIssue(id, signal);
   if (signal.aborted) return;
-  if (!visibleIssue(issue)) { painter.clear(); return; }
+  view.priorityIssue = visibleIssue(issue) ? issue : null;
+  if (!view.priorityIssue) { paint(null); return; }
   issueIDs = new Set([issue.id, ...(issue.milestones || [])]);
   repo = issue.repo;
   branch = issue.branch ? refName(issue.branch) : null;
@@ -115,8 +128,7 @@ function issueScreen(view, id) {
   if (tab === "description") body.append(h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
   else body.append(issueActivity(issue, query));
   const heading = "#" + issue.id + " " + issue.title;
-  document.title = [heading, "oberth"].join(" · ");
-  painter.paint([h("div", {class: "issue-head"}, h("h1", {title: issue.title}, heading)),
+  paint([h("div", {class: "issue-head"}, h("h1", {title: issue.title}, heading)),
    h("div", {class: "issue-list list-panel"}, tabs, body),
     pageSide("This issue", [pageFact("Priority", issuePriority(view, issue)), pageFact("Status", workChip(issue.view, statusGlossary[issue.view])),
      issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", h("span", {class: "short-title"}, issue.short_title)) : null,
@@ -126,29 +138,33 @@ function issueScreen(view, id) {
      code.delivery ? pageFact("Delivery", h("span", {class: releasedText(issue) ? "release-version" : "delivery"}, code.delivery)) : null,
      pageFact("Labels", h("span", {class: "labels"}, issueLabels(issue).length ? issueLabels(issue) : "-")),
      pageFact("Source", (issue.kind === "ci" ? "CI" : issue.kind) + ", " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
-     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])]);
+     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])], [heading, "oberth"].join(" · "));
  };
 }
 
 function issuePriority(view, issue) {
  if (issue.state === "closed" || !issue.revision) return issue.priority;
  const signal = view.controller.signal;
- return h("select", {"aria-label": "Priority", "data-revision": issue.revision, onchange: async event => {
-  const select = event.target;
-  if (view.prioritySaving) { select.value = issue.priority; return; }
-  const args = {id: issue.id, priority: select.value, expected_revision: issue.revision};
-  view.prioritySaving = select.disabled = true;
+ return h("select", {"aria-label": "Priority", onchange: async event => {
+  const select = event.target, current = view.priorityIssue;
+  if (view.prioritySaving || !current?.revision || current.state === "closed") {
+   select.value = view.prioritySaving || current?.priority || issue.priority;
+   return;
+  }
+  const args = {id: current.id, priority: select.value, expected_revision: current.revision};
+  view.prioritySaving = args.priority;
+  select.setAttribute("aria-busy", "true");
   try {
    await exchange("/api/issues/update", {method: "POST", signal, headers: {"Content-Type": "application/json"}, body: JSON.stringify(args)});
   } catch (error) {
    if (!signal.aborted) showError(error);
   } finally {
-   view.prioritySaving = false;
-   select.value = issue.priority;
-   select.disabled = false;
+   // A refused write also needs the revision that the other writer saved.
+   if (!signal.aborted) await refresh(view);
+   select.value = view.priorityIssue?.priority || current.priority;
+   view.prioritySaving = null;
+   select.removeAttribute("aria-busy");
   }
-  // Also after a refusal: the next try needs the version that another writer saved.
-  if (!signal.aborted) await refresh(view);
  }}, [...priorityNames, "backlog"].map(priority => h("option", {value: priority, selected: priority === issue.priority ? "" : null}, priority)));
 }
 

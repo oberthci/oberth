@@ -20,8 +20,12 @@ export const controls=[
   to:'priorities.join(",") || "medium"',failure:'Closed with no priorities must zero its milestone counts'},
  {only:'design-web',name:'unknown-repo-copy',file:'lists.js',from:'page.emptyText || layout.empty',to:'layout.empty',
   failure:'unknown repository must be an ordinary empty list'},
- {only:'design-web',name:'priority-after-refusal',file:'issues.js',from:'   if (!signal.aborted) showError(error);\n  } finally',
-  to:'   if (!signal.aborted) showError(error);\n   return;\n  } finally',failure:'refused priority reads the issue again timed out'},
+ {only:'design-web',name:'priority-after-refusal',changes:[
+  {file:'issues.js',from:'  view.prioritySaving = args.priority;',to:'  let refused = false;\n  view.prioritySaving = args.priority;'},
+  {file:'issues.js',from:'  } catch (error) {\n   if (!signal.aborted) showError(error);',
+   to:'  } catch (error) {\n   refused = true;\n   if (!signal.aborted) showError(error);'},
+  {file:'issues.js',from:'   if (!signal.aborted) await refresh(view);',to:'   if (!signal.aborted && !refused) await refresh(view);'}
+ ],failure:'refused priority reads the issue again timed out'},
  {only:'captures',name:'issue-state-word',file:'issues.js',from:'const [, label] = issueStateBadge(view);',
   to:'const label = view === "in-progress" ? "Unexpected state" : issueStateBadge(view)[1];',failure:'issue detail uses the list state wording'},
 ];

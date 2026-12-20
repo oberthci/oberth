@@ -18,7 +18,7 @@ export async function issueTabs(client) {
 
 async function issueDetailLive(client) {
  const fixture = workspaceFixture(), issue = fixture.issues[0];
- Object.assign(issue, {title:'Inventory reconciliation', body:'Choose a line to inspect.\n'.repeat(90), lock:null});
+ Object.assign(issue, {title:'Inventory reconciliation', body:'Choose a line to inspect.\n'.repeat(90), lock:null, revision:1});
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:workspaceInjection(fixture)+`
   const liveFetch=fetch, liveIssue=workspaceData.issues[0];
   window.liveIssueTest={reads:0,waiting:null,cursor:0};
@@ -81,6 +81,31 @@ async function issueDetailLive(client) {
   check(await read(status)==='Closed','hidden issue retains its prior state');
   await read('hideLiveIssue(false)');
   await ready('visible issue rereads without another event', `${status}==="Idle" && liveIssueTest.waiting`);
+  await read(`{
+   window.priority = document.querySelector('select[aria-label=Priority]');
+   window.activityTab = document.querySelector('.ltab:last-child');
+   window.focusedBody = document.querySelector('.issue-body');
+   window.focusedTitle = document.title;
+   priority.focus();
+  }`);
+  const picker = await client.cdp('Runtime.evaluate',{expression:'priority.showPicker()',userGesture:true});
+  check(!picker.exceptionDetails,'Priority menu opens');
+  const held = await read('liveIssueTest.reads');
+  await read(`liveIssue.title='Update while choosing'; changeLiveIssue('claim')`);
+  await ready('new detail read completes with Priority open',`liveIssueTest.reads>${held} && !screen.reading && liveIssueTest.waiting`);
+  check(await read(`document.activeElement===priority && priority.isConnected && ${status}==='Idle' &&
+   document.title===focusedTitle && document.querySelector('.issue-body')===focusedBody`),'open Priority menu keeps the issue page intact');
+  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape'});
+  await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape'});
+  await read('activityTab.focus()');
+  const transferred = await read('liveIssueTest.reads');
+  await read(`liveIssue.title='Latest change'; changeLiveIssue('close')`);
+  await ready('new detail read completes with another control focused',`liveIssueTest.reads>${transferred} && !screen.reading && liveIssueTest.waiting`);
+  check(await read(`document.activeElement===activityTab && priority.isConnected && ${status}==='Idle' &&
+   document.title===focusedTitle && document.querySelector('.issue-body')===focusedBody`),'focus on an issue control keeps every pane intact');
+  await read('activityTab.blur()');
+  await ready('latest issue paints when focus leaves',`${status}==="Closed" && document.title.includes('Latest change') &&
+   document.querySelector('.issue-body')!==focusedBody && !priority.isConnected`);
  } finally { await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier}); }
 }
 
