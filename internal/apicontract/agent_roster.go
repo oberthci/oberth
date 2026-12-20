@@ -10,9 +10,10 @@ import (
 
 // AgentRosterQuery applies the reader's issue scope and optional issue selector.
 type AgentRosterQuery struct {
-	Scope stateport.IssueScope
-	Issue int64
-	Now   time.Time
+	Scope  stateport.IssueScope
+	Issue  int64
+	Now    time.Time
+	Claims []stateport.AgentClaim
 }
 
 type AgentRoster func(context.Context, AgentRosterQuery) (map[string]model.OnlineAgent, error)

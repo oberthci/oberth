@@ -67,7 +67,7 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 		}
 	}
 	page := filteredIssuePage(set, q, f.clock())
-	page.LeaseAgents = f.data.leaseAgents(ctx, scope, f.clock())
+	page.LeaseAgents, page.AgentClaims = f.data.leaseAgents(ctx, scope, f.clock())
 	if q.Workspace {
 		page.Workspace = f.data.issueWorkspace(ctx, scope, q, f.clock())
 	}
@@ -243,8 +243,9 @@ func (m *runMemory) workspaceMilestones(scope stateport.IssueScope, id int64) []
 	return out.Milestones
 }
 
-func (m *runMemory) leaseAgents(ctx context.Context, scope stateport.IssueScope, now time.Time) map[string]model.OnlineAgent {
+func (m *runMemory) leaseAgents(ctx context.Context, scope stateport.IssueScope, now time.Time) (map[string]model.OnlineAgent, []stateport.AgentClaim) {
 	work := map[int64]model.IssueLock{}
+	var claims []stateport.AgentClaim
 	for _, v := range m.issues {
 		if !issueInScope(v, scope) {
 			continue
@@ -252,9 +253,12 @@ func (m *runMemory) leaseAgents(ctx context.Context, scope stateport.IssueScope,
 		v = m.withIssueWork(ctx, v, scope, now)
 		if v.Lock != nil && v.Lock.Live(now) {
 			work[v.ID] = *v.Lock
+			if v.Lock.SessionRef != "" {
+				claims = append(claims, stateport.AgentClaim{Issue: v.ID, Upstream: v.Upstream, Repo: v.Repo, Lock: *v.Lock})
+			}
 		}
 	}
-	return model.IssueAgents(work, now)
+	return model.IssueAgents(work, now), claims
 }
 
 func (f *Runs) RunIssues(ctx context.Context, scope stateport.IssueScope, branch stateport.IssueBranch) ([]model.Issue, error) {

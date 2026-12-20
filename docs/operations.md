@@ -94,8 +94,8 @@ are plain text. Admins close with `oberth issue close <id> --reason '<why>'`. Vi
 runs/delivery. Author review/waiting only; waiting needs a reason. Clear work_status to end handoff.
 ## Issue work leases
 `OBERTH_AGENT` sets the CLI/bridge label ([lanes](dev/LANES.md)). Call `agent` wins. Push: `-o
-oberth.agent=lane`. Labels default to owner, grant no access. Agents online counts [live stdio
-bookings](agents.md#run-many-agents) even without claims. Push `fix/<n>[-<n>...]-slug` claims open
+oberth.agent=lane`. Labels default to owner, grant no access. Each [booked bridge](agents.md#run-many-agents)
+shows one row per live claim label or one if idle. Push `fix/<n>[-<n>...]-slug` claims open
 editable issues. Merged/deleted branches relink without takeover. With upstream access, manual
 issues there get pushed repo if unset. Holder writes/fix pushes renew 1h; queued/running/held/
 lock-waiting runs keep claims live. 8 scoped `--repos`/`--branches` mappings (`repo:branch`
