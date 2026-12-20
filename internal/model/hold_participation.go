@@ -52,10 +52,15 @@ func (p HoldParticipant) label() string {
 // HoldReason is computed from observations at read time. It starts no work.
 func HoldReason(now, end time.Time, participants []HoldParticipant, waiting bool) string {
 	var working, told []string
+	seen := map[string]int{}
 	for _, p := range participants {
 		label := p.label()
+		// The host stays in participants; a repeated label shows its place there.
+		if seen[label]++; seen[label] > 1 {
+			label = fmt.Sprintf("%s (%d)", label, seen[label])
+		}
 		if p.Working {
-			working = append(working, p.workingReason(now))
+			working = append(working, p.workingReason(now, label))
 		} else if _, looked := p.Actions["looked"]; looked {
 			text := label + " looked " + holdAge(now, p.At) + " ago"
 			if p.EndedAt != nil {
@@ -78,8 +83,7 @@ func HoldReason(now, end time.Time, participants []HoldParticipant, waiting bool
 	return fmt.Sprintf(reasonHoldUnwatched, end.UTC().Format("15:04"))
 }
 
-func (p HoldParticipant) workingReason(now time.Time) string {
-	label := p.label()
+func (p HoldParticipant) workingReason(now time.Time, label string) string {
 	switch {
 	case p.EndedAt != nil:
 		return label + " session ended " + p.EndedAt.UTC().Format("15:04")

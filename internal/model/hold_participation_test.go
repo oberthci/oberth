@@ -60,3 +60,23 @@ func TestValidHoldClientName(t *testing.T) {
 		}
 	}
 }
+
+func TestHoldReasonSeparatesSameLabelOnDifferentHosts(t *testing.T) {
+	now := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	looked := map[string]time.Time{"looked": now}
+	for _, tc := range []struct {
+		name, want string
+		people     []HoldParticipant
+	}{
+		{"working", "lane is on it, last action 0s ago; lane (2) is on it, last action 0s ago", []HoldParticipant{{Label: "lane", Host: "box-a", At: now, Working: true}, {Label: "lane", Host: "box-b", At: now, Working: true}}},
+		{"only the second works", "lane (2) is on it, last action 0s ago", []HoldParticipant{{Label: "lane", Host: "box-a", ToldAt: &now}, {Label: "lane", Host: "box-b", At: now, Working: true}}},
+		{"no label", "agent looked 0s ago; agent (2) looked 0s ago", []HoldParticipant{{Host: "box-a", At: now, Actions: looked}, {Host: "box-b", At: now, Actions: looked}}},
+		{"told", "told lane 0s ago; told lane (2) 0s ago; told helper 0s ago", []HoldParticipant{{Label: "lane", Host: "box-a", ToldAt: &now}, {Label: "lane", Host: "box-b", ToldAt: &now}, {Label: "helper", Host: "box-b", ToldAt: &now}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := HoldReason(now, now, tc.people, false); got != tc.want {
+				t.Fatal(got)
+			}
+		})
+	}
+}
