@@ -51,9 +51,9 @@ func (s *Store) closeRepoReleasedIssues(ctx context.Context, tx *sql.Tx, repo, a
 }
 
 // Guard both extractions with one validation of the saved issue.
-const releasedIssueCandidate = `CASE WHEN json_valid(i.value) THEN json_extract(i.value,'$.kind')='manual' AND coalesce(json_extract(i.value,'$.branch'),'')!='' END`
+const releasedIssueCandidate = `CASE WHEN json_valid(value) THEN json_extract(value,'$.kind')='manual' AND coalesce(json_extract(value,'$.branch'),'')!='' END`
 
-const releasedIssueIDsQuery = `SELECT i.id FROM issues i WHERE i.repo=? AND i.state='open' AND ` + releasedIssueCandidate
+const releasedIssueIDsQuery = `SELECT id FROM issues WHERE repo=? AND state='open' AND ` + releasedIssueCandidate
 
 func releasedIssueIDs(ctx context.Context, tx *sql.Tx, repo string) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, releasedIssueIDsQuery, repo)
