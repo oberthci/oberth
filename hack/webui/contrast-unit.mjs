@@ -46,8 +46,10 @@ function declaration(selector,property){
  return values.at(-1).slice(property.length+1).trim();
 }
 
-const normal=['fg','muted','accent','passed','failed','running','assist','merged','review'];
+const normal=['fg','fg2','muted','dim','accent','passed','failed','running','assist','merged','review'];
 const surfaces=['bg','panel','panel2','strip','row-hover'];
+const headerInk=['fg','muted','accent','passed','failed','running'].map(name=>'header-'+name);
+const terminalInk=['tfg','tmuted','taccent','tassist','tfailed'];
 test('shared restyle palette matches the selected design',()=>{
  const expected={
   bg:['#eceef5','#151821'],panel:['#ffffff','#202430'],panel2:['#f7f8fb','#262b39'],
@@ -73,16 +75,14 @@ test('shared restyle palette matches the selected design',()=>{
 for(const palette of ['light','dark'])test(`${palette}: text, semantic badges, selections and top bar meet 4.5:1`,()=>{
  const check=(name,surface)=>assert.ok(contrast(colour(name,palette),colour(surface,palette))>=4.5,palette+' '+name+' on '+surface);
  for(const surface of surfaces)for(const name of normal)check(name,surface);
- // The empty agent dash keeps its existing dark dim colour; other dim text
- // is checked on its actual strip or via the rendered browser audit.
- if(palette==='light')for(const surface of surfaces)check('dim',surface);
  check('strip-dim','strip');
- for(const name of ['fg','muted','accent'])check(name,'selected');
- for(const name of ['fg','muted','accent','passed','failed','running'])check('header-'+name,'header-bg');
- for(const name of ['fg','muted','accent'])check('header-'+name,'header-panel');
+ for(const name of ['fg','fg2','muted','accent'])check(name,'selected');
+ for(const name of headerInk)check(name,'header-bg');
+ for(const name of headerInk.slice(0,3))check(name,'header-panel');
  for(const [kind,name] of [['passed','passed'],['failed','failed'],['running','running'],['working','accent'],['merged','merged'],['review','review']])check(name,'fill-'+kind);
  check('muted','state-fill');
- for(const name of ['tfg','tmuted','taccent','tassist','tfailed'])check(name,'tbg');
+ for(const name of terminalInk)check(name,'tbg');
+ check('field-fg','field-bg');
  const logHighlight=tinted('var(--tfailed)',token('log-error-tint',palette),colour('tbg',palette),palette);
  assert.ok(contrast(colour('tfailed',palette),logHighlight)>=4.5,palette+' log error highlight');
  for(const name of ['failed','running']){
@@ -90,6 +90,15 @@ for(const palette of ['light','dark'])test(`${palette}: text, semantic badges, s
   const background=over(resolve(declaration(selector,'background'),palette),colour('panel',palette));
   for(const text of ['fg','muted','accent',name])assert.ok(contrast(colour(text,palette),background)>=4.5,palette+' reason '+text);
  }
+});
+
+test('every stylesheet text colour has a contrast check',()=>{
+ const checked=new Set([...normal,...headerInk,...terminalInk,'field-fg'].map(name=>`var(--${name})`));
+ const foregrounds=[...css.replace(/\.tree\s*\{\s*color:\s*var\(--edge\);\s*\}/g,'').matchAll(/(?:^|[;{])\s*color:\s*([^;}]+)/gm)]
+  .map(([,value])=>value.trim());
+ // The milestone tree fork is aria-hidden decoration. Inherited text uses its parent's checked colour.
+ const unchecked=[...new Set(foregrounds.filter(value=>value!=='inherit' && !checked.has(value)))];
+ assert.deepEqual(unchecked,[],'stylesheet foregrounds without contrast checks');
 });
 
 test('history bars meet 3:1 in both themes and failed has a darker lightness',()=>{

@@ -1,6 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+import {issueActivityProtection} from './list-loading-protection.mjs';
 
 async function releasedLink(client) {
  const fixture=workspaceFixture(),issue=fixture.issues[0];
@@ -27,6 +28,7 @@ async function releasedLink(client) {
 }
 
 export async function issueFollowup(client) {
+ await issueActivityProtection(client);
  step('released link version and closure geometry');
  await releasedLink(client);
  await client.cdp('Emulation.clearDeviceMetricsOverride');

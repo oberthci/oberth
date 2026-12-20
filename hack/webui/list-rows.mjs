@@ -1,7 +1,9 @@
 import {check} from './cdp.mjs';
 import {designWebData,designWebFixture} from './design-web.mjs';
+import {listLoadingProtection} from './list-loading-protection.mjs';
 
 export async function listRows(client) {
+ await listLoadingProtection(client);
  const fixture=designWebData(), title='A long & complete issue title '+ 'with a branch and labels '.repeat(9);
  fixture.lists.issues.issues[0].title=title;
  fixture.lists.issues.issues[0].short_title=title;

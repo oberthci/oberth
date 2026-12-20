@@ -21,7 +21,7 @@ export async function statusSettings(client) {
    })()`);
    check(facts.title===long&&facts.settings.includes('parallel runs8set'),'long settings keep the complete value and its origin');
    check(facts.remedy==='Check the database log.'&&!facts.overflow,'status remedy is visible and the page fits');
-   check(new URL(facts.failed,'http://fixture').searchParams.get('q')==='is:failed-today upstream:*','status failure link selects the current day across all upstreams');
+   check(new URL(facts.failed,'http://fixture').searchParams.get('q')==='is:failed-today upstream:*','status failure link selects the current day across upstreams');
    if(width===390)check(facts.scroll>facts.client,'phone settings scroll inside the card');
   }
   return {viewports:2,themes:2};

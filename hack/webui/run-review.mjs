@@ -1,8 +1,10 @@
 import {check,deadline} from './cdp.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
+import {runDetailProtection} from './run-detail-protection.mjs';
 
 // Round 3: exercise the first read, neutral notices, and detail without a selected step.
 export async function runReview(client) {
+ await runDetailProtection(client);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   window.reviewScene='attempt';window.reviewReads=[];const reviewFetch=fetch;
   window.fetch=async(path,options)=>{
