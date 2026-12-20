@@ -67,6 +67,7 @@ export async function listLoadingProtection(client) {
   await typingReadBudget(client, 'runs');
   await obsoleteRunRead(client);
   await runReadInvalidatedByEvent(client);
+  await runReadsUnderSteadyEvents(client);
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: injection.identifier});
  }
@@ -124,6 +125,30 @@ async function runReadInvalidatedByEvent(client) {
  await client.evaluate('releaseEventRunRead(); screen.reading');
  await waitForWebPage(client, 'the new Runs snapshot paints', `${settled} && ${runRows}[0] === 'run-current'`);
  assert.ok(!(await client.evaluate('runPaints')).includes('run-stale'), 'a Runs snapshot made obsolete by a live event painted');
+}
+
+async function runReadsUnderSteadyEvents(client) {
+ step('an event during every Runs read cannot stop a new filter');
+ await client.loaded('/runs', '.runs-table a.row');
+ await waitForWebPage(client, 'initial run rows and live subscription', `${settled} && !!webEvents.send`);
+ await client.evaluate(`{
+  const native = window.fetch;
+  window.steadyReads = 0;
+  window.fetch = async (path, options) => {
+   const url = new URL(path, location.href);
+   if (url.pathname !== '/api/runs' || url.searchParams.get('query') !== 'steady') return native(path, options);
+   const read = ++steadyReads;
+   while (!webEvents.send) await new Promise(requestAnimationFrame);
+   const cursor = webEvents.emit('run.updated');
+   while (screen.cursor !== cursor) await new Promise(requestAnimationFrame);
+   return new Response(JSON.stringify({total: 1, runs: [{
+    id: 'steady-' + read, repo: 'origin/team/api', ref: 'refs/heads/main', status: 'passed'
+   }]}));
+  };
+ }`);
+ await client.evaluate(change('"steady"'));
+ await waitForWebPage(client, 'four reads under steady events', 'steadyReads >= 4');
+ assert.match((await client.evaluate(runRows))[0] || '', /^steady-/, 'steady events kept the Runs filter from painting');
 }
 
 async function issueListState(client) {

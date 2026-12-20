@@ -1,15 +1,17 @@
 import {runSelectedControls,runsDirectly} from './removal-controls.mjs';
 
-const guard='if (request.aborted || signal.aborted || started !== generation) return;';
+const guard='if (request.aborted || signal.aborted) return;',outdated='skipped = started !== generation && !skipped;';
 export const controls=[
- {only:'list-rows',name:'obsolete-query',file:'lists.js',from:guard,to:'if (signal.aborted || started !== generation) return;',
+ {only:'list-rows',name:'obsolete-query',file:'lists.js',from:guard,to:'if (signal.aborted) return;',
   failure:'late run response replaced the newer query'},
  {only:'list-rows',name:'typing-pause',file:'lists.js',from:'refresh(view, false, true); }, 180);',to:'refresh(view, false, true); }, 0);',
   failure:'issues ten letters made'},
- {only:'design-web',name:'obsolete-event',file:'lists.js',from:guard,to:'if (request.aborted || signal.aborted) return;',
+ {only:'design-web',name:'obsolete-event',file:'lists.js',from:outdated,to:'skipped = false;',
   failure:'an obsolete cursor snapshot painted between events'},
  {only:'list-rows',name:'obsolete-run-event',file:'lists.js',from:'  invalidate(gap ? undefined : relevant);',
   to:'  if (reader.invalidate) invalidate(gap ? undefined : relevant);',failure:'a Runs snapshot made obsolete by a live event painted'},
+ {only:'list-rows',name:'steady-events',file:'lists.js',from:outdated,to:'skipped = started !== generation;',
+  failure:'steady events kept the Runs filter from painting'},
  {only:'design-web',name:'failed-closed-rail',file:'lists.js',from:'  if (rail) rail.hidden = true;\n  return true;',to:'  return true;',
   failure:'Closed failure must clear the previous tab'},
  {only:'design-web',name:'closed-priority-none',file:'issue-data.js',from:'item => closedPage.panel ? item.counts?.closed || 0 : 0',

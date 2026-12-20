@@ -85,7 +85,7 @@ function listScreen(view, kind) {
    h("div", {class: "tab-extra"}, priority?.node || (archive && h("label", {class: "combo chk"}, archive, "Show archived")))), search), table, rail);
  if (rail) rail.hidden = true;
  main.append(workspace);
- let page, timer, suggestionsKey, shown, stopLoading, generation = 0;
+ let page, timer, suggestionsKey, shown, stopLoading, generation = 0, skipped = false;
  const selection = () => JSON.stringify([input.value, history.state?.listPage || {}, upstreamSelection]);
  function showLoading() {
   stopLoading?.();
@@ -201,7 +201,10 @@ function listScreen(view, kind) {
   const state = {raw: input.value, query: parsed()}, started = generation, requested = selection();
   if (shown === undefined && !stopLoading) showLoading();
   state.page = await reader.read(state.query, history.state?.listPage || {}, upstreamSelection, request);
-  if (request.aborted || signal.aborted || started !== generation) return;
+  if (request.aborted || signal.aborted) return;
+  // An event outdates this answer. Drop one, never two in a row: a busy server must not stop the list.
+  skipped = started !== generation && !skipped;
+  if (skipped) return;
   if (kind === "repos") state.page = repositoryView(state.page, state.query);
   page = state.page;
   const items = page[kind === "repos" ? "repositories" : kind] || [];
