@@ -21,7 +21,7 @@ func TestUIBrowserFlowOverHTTP(t *testing.T) {
 	})
 	for _, path := range []string{
 		"/api/repos", "/api/runs?limit=50", "/api/runs?limit=50&repo=origin/team/widget&ref=main&status=passed&before=12345678",
-		"/api/runs/12345678?view=dashboard&step_limit=100&step_offset=0",
+		"/api/runs/12345678?view=full&step_limit=100&step_offset=0",
 		"/api/runs/12345678/logs?step=build&tail=true&limit=500",
 		"/api/runs/12345678/logs?step=build&tail=true&limit=500&byte_offset=0",
 		"/api/runs/12345678/containers", "/api/runs/12345678/containerlog?node_id=node&container=main&tail=true&limit=500",

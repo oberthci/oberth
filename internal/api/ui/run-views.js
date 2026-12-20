@@ -97,7 +97,7 @@ function runScreen(view, id) {
  signal.addEventListener("abort", () => issueFit.disconnect(), {once: true});
  main.append(header, h("div", {class: "run-workspace"}, steps, pane));
  view.read = async () => {
-  const run = await get(path + "?" + params({view: "dashboard", step_limit: 100, step_offset: view.offset}), signal);
+  const run = await get(path + "?" + params({view: "full", step_limit: 100, step_offset: view.offset}), signal);
   if (signal.aborted) return;
   if (!visibleRepo(run.repo)) { issueFit.disconnect(); view.logs?.abort(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
   const holds = await runHoldPage(id, signal);

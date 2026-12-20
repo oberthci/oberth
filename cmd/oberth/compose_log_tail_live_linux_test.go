@@ -145,7 +145,7 @@ func checkLiveTailOutput(t *testing.T, tc liveTailCase, code int, output string)
 func checkComposedTailJSON(t *testing.T, f *composedFixture, run stateport.Run, opens *atomic.Int32) {
 	t.Helper()
 	app, out, diagnostic := f.revokeApplication(t)
-	if code := app.run(t.Context(), []string{"run", "get", run.ID, "--json"}); code != 0 {
+	if code := app.run(t.Context(), []string{"run", "get", run.ID, "--view", "full", "--json"}); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
 	var want, got apicontract.RunRecord
