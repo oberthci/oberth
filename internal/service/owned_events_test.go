@@ -11,6 +11,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -430,6 +431,32 @@ func TestOwnedEventsPassAdviceTrigger(t *testing.T) {
 			}
 			if strings.HasPrefix(eventTestText(page.Events[0].NextCommand), "promote ") != (trigger == model.TriggerBranch) {
 				t.Fatal("wrong trigger advice", page.Events[0])
+			}
+		})
+	}
+}
+
+func TestOwnedEventsNameSavedPatch(t *testing.T) {
+	patch := model.AssistPatch{State: "sealed", Digest: head, Size: 9, Version: 1}
+	for before, scope := range map[string][]string{"": {"origin"}, "review_commit_push": {"origin", reponame.PushOnlyScope}} {
+		t.Run(strings.Join(scope, " "), func(t *testing.T) {
+			a := caller()
+			a.Scope = scope
+			f := setup(t)
+			f.store.Actors[a.Fingerprint] = a
+			r := f.seed(stepmodel.RunPassed)
+			nextSnapshot(&r)
+			r.Origin.AssistRequested, r.Origin.Assisted = true, true
+			r.FinishedAt = new(f.c.Now())
+			r.Assistance = model.AssistHistory{Count: 1, Patch: patch, Cycles: []model.AssistCycle{{Sequence: 1, Actor: a.Identity, BeforeDigest: "before", AfterDigest: head, Patch: patch}}}
+			f.store.native.SeedRun(r)
+			f.store.native.SeedEvent(model.AgentEvent{Kind: string(model.EventRunFinished), Repo: r.Repo, RunID: r.ID})
+			page, err := f.s.EventsSince(t.Context(), a, eventsInput{Own: true})
+			if err != nil || len(page.Events) != 1 {
+				t.Fatal(page, err)
+			}
+			if next := page.Events[0].NextCommand; next == nil || next.Name != "run_patch" || next.Before != before {
+				t.Fatalf("next command = %+v", next)
 			}
 		})
 	}
