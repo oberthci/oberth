@@ -3,6 +3,7 @@ package installer
 import (
 	"context"
 	"crypto/ed25519"
+	"testing"
 	"time"
 )
 
@@ -23,6 +24,16 @@ func (e *Engine) StorePodForTest(ctx context.Context, namespace string) (string,
 }
 
 func ReleaseChartForTest(r Release) *chart.Chart { return r.chart }
+
+func CopyReleaseForTest(t *testing.T, release Release) Release {
+	t.Helper()
+	ch, err := copyChartInput(release.chart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release.chart = ch
+	return release
+}
 
 func RevisionLabelsForTest(r ChartRequest) map[string]string { return revisionLabels(r) }
 

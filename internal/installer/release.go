@@ -1,7 +1,6 @@
 package installer
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io/fs"
@@ -37,7 +36,7 @@ func LoadRelease(ctx context.Context, files fs.FS, version string) (Release, err
 	if err != nil {
 		return Release{}, releaseProblem(err)
 	}
-	ch, err := loader.LoadArchive(bytes.NewReader(archive))
+	ch, err := loadReleaseChart(archive)
 	if err != nil {
 		return Release{}, releaseProblem(err)
 	}

@@ -7,7 +7,6 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"helm.sh/helm/v3/pkg/action"
 	"helm.sh/helm/v3/pkg/chart"
-	"helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
 )
 
@@ -47,12 +46,8 @@ func preparedChart(ch *chart.Chart, values map[string]any, namespace string) (*c
 	// Reload original files before dependency pruning. Historical charts are
 	// freshly decoded from native release storage, which omits Raw.
 	if len(ch.Raw) > 0 {
-		files := make([]*loader.BufferedFile, 0, len(ch.Raw))
-		for _, file := range ch.Raw {
-			files = append(files, &loader.BufferedFile{Name: file.Name, Data: file.Data})
-		}
 		var err error
-		ch, err = loader.LoadFiles(files)
+		ch, err = reloadChart(ch.Raw)
 		if err != nil {
 			return nil, nil, err
 		}

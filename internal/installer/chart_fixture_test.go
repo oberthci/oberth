@@ -23,6 +23,7 @@ import (
 var installerChartFixture struct {
 	sync.Once
 	directory, path string
+	release         installer.Release
 	err             error
 }
 
@@ -38,11 +39,20 @@ func fixtureChartPath(t *testing.T) string {
 			return
 		}
 		installerChartFixture.path, installerChartFixture.err = buildInstallerChart(installerChartFixture.directory)
+		if installerChartFixture.err == nil {
+			installerChartFixture.release, installerChartFixture.err = installer.LocalRelease(installerChartFixture.path)
+		}
 	})
 	if installerChartFixture.err != nil {
 		t.Fatal(installerChartFixture.err)
 	}
 	return installerChartFixture.path
+}
+
+func localFixtureRelease(t *testing.T) installer.Release {
+	t.Helper()
+	fixtureChartPath(t)
+	return installer.CopyReleaseForTest(t, installerChartFixture.release)
 }
 
 func buildInstallerChart(directory string) (string, error) {
@@ -201,5 +211,15 @@ func TestDefaultChartFixtureHasPrivateObjects(t *testing.T) {
 	first[0]["metadata"].(map[string]any)["name"] = "changed-fixture"
 	if !reflect.DeepEqual(second, rendered(t, nil)) {
 		t.Fatal("a test mutated another test's rendered defaults")
+	}
+	changed := installer.ReleaseChartForTest(localFixtureRelease(t))
+	version, schema := changed.Metadata.AppVersion, changed.Values["targetSchema"]
+	raw := bytes.Clone(changed.Raw[0].Data)
+	changed.Metadata.AppVersion = "another-fixture"
+	changed.Values["targetSchema"] = -1
+	changed.Raw[0].Data[0] ^= 1
+	other := installer.ReleaseChartForTest(localFixtureRelease(t))
+	if other.Metadata.AppVersion != version || other.Values["targetSchema"] != schema || !bytes.Equal(other.Raw[0].Data, raw) {
+		t.Fatal("a test mutated the shared chart input")
 	}
 }
