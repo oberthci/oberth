@@ -14,7 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
-	"k8s.io/utils/clock"
+	"k8s.io/client-go/util/exec"
 )
 
 // HoldResumeRequest reserves a receipt ID before preparing one explicit dispatch.
@@ -70,6 +70,10 @@ func (e *Executor) resumeHeld(ctx context.Context, q HoldResumeRequest, w *wf.Wo
 	if status.Type == "result" || status.Type == "rerunning" {
 		return nil
 	}
+	if status.Checking {
+		e.holdResumes.Store(q.Binding.RunID, q.Hold.ContinuationKey())
+		return e.resolveHoldDispatch(ctx, q, id, nil)
+	}
 	if status.Type != "held" || status.Generation != q.Hold.Generation {
 		return holdActionError(notHeld(nil))
 	}
@@ -110,6 +114,7 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 	}
 	h := q.Hold
 	command := holdOperation(h, "rerun", id)
+	e.holdResumes.Store(q.Binding.RunID, h.ContinuationKey())
 	if q.commitPatch != nil {
 		if err := e.holdDispatchReady(ctx, q); err != nil {
 			return err
@@ -128,6 +133,7 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 	}
 	frame, _, ok := holdReply(output.body.Bytes())
 	if err == nil && ok && holdReplyMatches(frame, h, id) {
+		e.refreshDispatchHold(h, holdFrame{})
 		return nil
 	}
 	if refusal := holdInputRefusal(frame, h, id); refusal != nil {
@@ -136,75 +142,6 @@ func (e *Executor) dispatchHeld(ctx context.Context, q HoldResumeRequest, id str
 	return e.resolveHoldDispatch(ctx, q, id, err)
 }
 
-func (e *Executor) resolveHoldDispatch(ctx context.Context, q HoldResumeRequest, id string, cause error) error {
-	h := q.Hold
-	// Helper and controller waits share a budget; durable lookup keeps its reserve.
-	recovery, cancel := holdDispatchRecovery(ctx)
-	defer cancel()
-	// Query the exact receipt after a lost reply. Never replay within recovery.
-	status, statusErr := e.recoverHoldDispatch(recovery, q, id)
-	if statusErr == nil && holdReplyMatches(status, h, id) {
-		return nil
-	}
-	if statusErr == nil {
-		if refusal := holdInputRefusal(status, h, id); refusal != nil {
-			return refusal
-		}
-		if status.Type == "held" {
-			return unknownHoldDispatch(cause, nil)
-		}
-	}
-	recorded, recordErr := e.recordedHoldDispatch(ctx, recovery, q, id)
-	if recorded {
-		return nil
-	}
-	return unknownHoldDispatch(cause, errors.Join(statusErr, recordErr))
-}
-
-func unknownHoldDispatch(cause, recovery error) error {
-	return publicerr.New(publicerr.Unavailable, "fix dispatch unknown", "Read the current hold before explicitly requesting another fix.", errors.Join(cause, recovery))
-}
-
-// Leave time for the service to checkpoint and return an unknown dispatch.
-func holdDispatchRecovery(ctx context.Context) (context.Context, context.CancelFunc) {
-	budget := holdRecoveryTimeout
-	if deadline, ok := ctx.Deadline(); ok {
-		budget = min(budget, deadline.Sub((clock.RealClock{}).Now())-holdRecordReserve)
-	}
-	return context.WithTimeout(ctx, budget)
-}
-
-func (e *Executor) recoverHoldDispatch(ctx context.Context, q HoldResumeRequest, id string) (holdFrame, error) {
-	ctx, cancel := context.WithTimeout(ctx, holdRecoveryTimeout)
-	defer cancel()
-	retry, cancelRetry := context.WithTimeout(ctx, holdRecoveryGrace)
-	defer cancelRetry()
-	waiting := retry
-	receiptTurn := e.config.TaskResults != nil
-	for {
-		if !waitHoldRecovery(waiting, holdRecoveryPoll) {
-			return holdFrame{}, waiting.Err()
-		}
-		if receiptTurn {
-			if recorded, _ := e.helperHoldDispatch(ctx, q, id); recorded {
-				return holdFrame{Type: "result", Generation: q.Hold.Generation, OperationID: id}, nil
-			}
-			receiptTurn = false
-			continue
-		}
-		receiptTurn = e.config.TaskResults != nil
-		frame, err := e.holdOperationStatus(ctx, q.Hold, id)
-		if err == nil && !frame.Checking {
-			return frame, nil
-		}
-		if err == nil {
-			waiting = ctx
-		}
-	}
-}
-
-// Cover the two-second sweep without turning an unavailable helper into a
-// full scan timeout. A confirmed in-progress scan keeps its own longer bound.
 const (
 	holdRecordReserve   = time.Second
 	holdRecoveryTimeout = 30 * time.Second
@@ -262,10 +199,24 @@ func (e *Executor) holdOperationStatus(ctx context.Context, h model.LiveHold, id
 		return holdFrame{}, err
 	}
 	frame, _, ok := holdReply(output.body.Bytes())
-	if !ok || err != nil && frame.Type != "refused" || !holdOperationMatches(frame, h, id) {
+	if !ok || !holdStatusReplyUsable(frame, err) {
 		return holdFrame{}, notHeld(err)
 	}
-	return frame, nil
+	if holdOperationMatches(frame, h, id) {
+		return frame, nil
+	}
+	if frame.Type == "refused" && frame.OperationID == id && frame.Generation > h.Generation && frame.Reason == "hold generation changed" {
+		return holdFrame{Type: "closed"}, nil
+	}
+	return holdFrame{}, notHeld(err)
+}
+
+func holdStatusReplyUsable(frame holdFrame, err error) bool {
+	if err == nil || frame.Type == "refused" {
+		return true
+	}
+	var exit exec.ExitError
+	return frame.Type == "closed" && errors.As(err, &exit) && exit.ExitStatus() == holdFrameCode(frame)
 }
 
 // actionableHold checks live authority for inspection and resume. Discovery

@@ -144,6 +144,8 @@ func (s *Service) ReconcileHold(ctx context.Context, h model.LiveHold) error {
 		return s.finishHoldCycle(ctx, r, cycle, result)
 	}
 	switch h.State {
+	case "rerunning":
+		return s.observeRerun(ctx, r, h, cycle)
 	case "held":
 		if h.Generation > cycle.Generation {
 			current, err := s.c.Runs.LookupRun(ctx, nil, r.ID)
@@ -155,6 +157,19 @@ func (s *Service) ReconcileHold(ctx context.Context, h model.LiveHold) error {
 	}
 	return nil
 }
+func (s *Service) observeRerun(ctx context.Context, r stateport.Run, h model.LiveHold, cycle model.AssistCycle) error {
+	if h.AvailabilityUnknown || h.PodUID != cycle.PodUID || h.Generation != cycle.Generation || cycle.Cause != "dispatch_unknown" {
+		return nil
+	}
+	q := holdCycleIntent(r, h, "observe")
+	q.Cycle.Cause = "dispatch_unknown"
+	event, err := s.holdEndEvent(ctx, r, q, model.HoldEnd{Outcome: stepmodel.HoldResumed})
+	if err != nil {
+		return err
+	}
+	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: "native", Events: []stateport.EventWrite{event}}, q)
+}
+
 func (s *Service) finishHoldCycle(ctx context.Context, r stateport.Run, cycle model.AssistCycle, result model.HoldResult) error {
 	current, err := s.c.Runs.LookupRun(ctx, nil, r.ID)
 	if err != nil {

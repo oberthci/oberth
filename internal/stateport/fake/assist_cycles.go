@@ -20,20 +20,41 @@ func applyAssistCycle(r *stateport.Run, actor string, q stateport.HoldAction, at
 	if c.Operation == "abandon" && index < 0 {
 		return nil
 	}
-	closed := closeMemoryNodeCycles(r, q, at)
-	if c.Operation == "observe" {
-		if !closed {
-			return noRunChange{}
-		}
-		return nil
-	}
-	if c.Operation == "finish" {
-		if !closed {
+	switch c.Operation {
+	case "observe":
+		return observeMemoryAssistCycle(r, q, at, index)
+	case "finish":
+		if !closeMemoryNodeCycles(r, q, at) {
 			return runProblem(publicerr.Conflict)
 		}
 		return nil
+	default:
+		closeMemoryNodeCycles(r, q, at)
+		return joinMemoryAssistCycle(r, actor, q, at)
 	}
-	return joinMemoryAssistCycle(r, actor, q, at)
+}
+
+func observeMemoryAssistCycle(r *stateport.Run, q stateport.HoldAction, at time.Time, index int) error {
+	if q.Cycle.Cause == "dispatch_unknown" {
+		return clearMemoryDispatch(r, q, index)
+	}
+	if !closeMemoryNodeCycles(r, q, at) {
+		return noRunChange{}
+	}
+	return nil
+}
+
+func clearMemoryDispatch(r *stateport.Run, q stateport.HoldAction, index int) error {
+	if index < 0 {
+		return noRunChange{}
+	}
+	cycle := &r.Assistance.Cycles[index]
+	if cycle.Step != q.Step || cycle.NativeUID != q.Cycle.NativeUID || cycle.Outcome != "open" || cycle.Cause != "dispatch_unknown" {
+		return noRunChange{}
+	}
+	cycle.Cause = ""
+	summarizeMemoryAssist(r)
+	return nil
 }
 
 func joinMemoryAssistCycle(r *stateport.Run, actor string, q stateport.HoldAction, at time.Time) error {

@@ -44,10 +44,10 @@ func (s *Service) evaluateRunObservation(ctx context.Context, a actor.Actor, v *
 	}
 	out := apicontract.WaitResult{Run: &view, UnarmedSteps: unarmedSteps(r)}
 	if state.Until == "held" {
-		return s.evaluateHoldObservation(ctx, holdEvaluation{v, state, r, out})
+		return s.evaluateHoldObservation(ctx, holdEvaluation{Record: v, State: state, Run: r, Result: out})
 	}
 	if state.Until == "any" {
-		return s.evaluateAnyObservation(ctx, holdEvaluation{v, state, r, out})
+		return s.evaluateAnyObservation(ctx, holdEvaluation{Record: v, State: state, Run: r, Result: out})
 	}
 	if terminal(r.Status) {
 		terminalObservation(&out, r, v.Deadline)

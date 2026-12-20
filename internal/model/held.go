@@ -10,13 +10,15 @@ import (
 )
 
 const (
-	MaxHoldStdin             = 64 << 10
-	HoldReleasePendingReason = "hold release pending"
-	HoldReleasedReason       = "hold already released"
-	HoldClosedReason         = "hold cycle closed"
-	HoldGoneRemedy           = "List holds; if none remain, read the run status."
-	HoldRetryRemedy          = "List holds, then retry with the current pod UID and generation."
-	HoldAbandonRemedy        = "Abandon the hold; this run cannot resume in place."
+	MaxHoldStdin                  = 64 << 10
+	HoldReleasePendingReason      = "hold release pending"
+	HoldReleasedReason            = "hold already released"
+	HoldClosedReason              = "hold cycle closed"
+	HoldResumeRecordedReason      = "resume recorded"
+	HoldAvailabilityUnknownReason = "availability unknown"
+	HoldGoneRemedy                = "List holds; if none remain, read the run status."
+	HoldRetryRemedy               = "List holds, then retry with the current pod UID and generation."
+	HoldAbandonRemedy             = "Abandon the hold; this run cannot resume in place."
 )
 
 // HeldNotice describes one observed hold entry. It carries no outcome or live countdown.
@@ -53,7 +55,7 @@ func (h HeldNotice) Blocked() bool { return !h.Actionable && h.Reason != "" }
 func (h HeldNotice) FixedBlockReason() string {
 	if h.Blocked() {
 		switch h.Reason {
-		case HoldSecretStepReason, HoldDeadlineReason:
+		case HoldSecretStepReason, HoldDeadlineReason, HoldResumeRecordedReason, HoldAvailabilityUnknownReason:
 			return h.Reason
 		}
 	}

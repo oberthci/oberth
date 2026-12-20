@@ -50,6 +50,11 @@ func (e *Executor) LiveHolds(ctx context.Context, r stateport.Run) ([]model.Live
 	if errors.As(err, new(ErrAbsent)) {
 		return []model.LiveHold{}, nil
 	}
+	if active, ok := e.holdResumes.Load(r.ID); ok {
+		holds = slices.DeleteFunc(holds, func(h model.LiveHold) bool {
+			return h.State == "held" && active == h.ContinuationKey()
+		})
+	}
 	return holds, err
 }
 

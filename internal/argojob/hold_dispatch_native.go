@@ -10,36 +10,6 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// The observer may not have closed the cycle yet. Read the controller's final
-// receipt directly: the informer can still contain the pre-dispatch node.
-func (e *Executor) nativeHoldDispatch(ctx context.Context, q HoldResumeRequest, id string) (bool, error) {
-	receiptTurn := e.config.TaskResults != nil
-	for {
-		if receiptTurn {
-			if recorded, _ := e.helperHoldDispatch(ctx, q, id); recorded {
-				return true, nil
-			}
-			receiptTurn = false
-			if !waitHoldRecovery(ctx, holdRecoveryPoll) {
-				return false, ctx.Err()
-			}
-			continue
-		}
-		receiptTurn = e.config.TaskResults != nil
-		results, pending, err := e.holdDispatchResults(ctx, q, nil)
-		if err != nil {
-			return false, err
-		}
-		if pending {
-			if !waitHoldRecovery(ctx, holdRecoveryPoll) {
-				return false, ctx.Err()
-			}
-			continue
-		}
-		return matchingHoldDispatch(results, q.Hold.Generation, id), nil
-	}
-}
-
 func (e *Executor) holdDispatchResults(ctx context.Context, q HoldResumeRequest, outputs *wf.Outputs) ([]model.HoldResult, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
