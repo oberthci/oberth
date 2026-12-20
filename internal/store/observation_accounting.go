@@ -5,6 +5,8 @@ import (
 	"database/sql"
 )
 
+// Schemas 26 to 29 kept per-owner Task counts for the owned events_wait standing
+// watch. The 25-to-26 step stays for older databases; 29-to-30 removes them.
 const observationAccountingSchema = `
 CREATE TABLE observation_owners(
  owner TEXT PRIMARY KEY,
@@ -33,5 +35,24 @@ func migrateObservationAccounting(ctx context.Context, tx *sql.Tx) error {
 		return databaseError(err)
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO observation_owners SELECT owner,count(*) FROM observations GROUP BY owner`)
+	return databaseError(err)
+}
+
+// The schema 30 layout drops the counts, their triggers and expiry indexes, and
+// the session reference that only owned events_wait Tasks stored.
+const observationAccountingRemoval = `
+DROP TRIGGER observation_owner_update;
+DROP TRIGGER observation_delete;
+DROP TRIGGER observation_insert;
+DROP INDEX observation_working_expiry;
+DROP INDEX observation_owner_expiry;
+DROP TABLE observation_owners;
+`
+
+func migrateObservationAccountingRemoval(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, observationAccountingRemoval); err != nil {
+		return databaseError(err)
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE observations SET value=json_remove(value,'$.Session') WHERE json_type(value,'$.Session') IS NOT NULL`)
 	return databaseError(err)
 }

@@ -327,8 +327,6 @@ advisory findings also persist in the existing runs.findings column so scoped
 metadata reads need no workflow body. TestCPUHistoryUsesFiveFinishedRepositoryStepSamples
 and TestCPUAdvisoryPersistsWithoutLoadingAdmission guard those reads and writes.
 
-Owned events_wait Tasks retain the server's session reference and count the retained cap per session; other Tasks count per identity. The 64 active Tasks per identity and global retained cap remain shared. TestStandingWatchEightSessionsRetention and TestObservationSessionRetentionBuckets pin accounting and release times.
-
 ### Schema 25 hold expiry causes
 
 Schema 25 adds `native deadline`, `notice window`, `assist window` and `4h hold cap`
@@ -354,3 +352,14 @@ records as format failures, reserving integrity and recovery advice for database
 integrity failures. Every stored-record decode failure names its record kind. `TestEventAdviceMigrationPreservesFacts`,
 `TestEventAdviceMigrationRollsBack`, `TestAssistStatsPreviousReleaseHoldEnd` and
 `TestAssistStatsDecodeFailureIsNotIntegrityFailure` guard these facts.
+
+### Schema 30 Task counts
+
+Schemas 26 to 29 kept per-owner Task counts for the owned `events_wait` standing
+watch in `observation_owners`, with insert, delete and owner-change triggers and two
+owner expiry indexes. The 29-to-30 migration drops them and removes the session
+reference from retained Task values in the transaction that advances the schema;
+every Task row, state and result remain. Admission counts the owner's unexpired Tasks
+directly. `TestObservationAccountingRemovalSchema30Upgrade` and
+`TestObservationAccountingRemovalSchema30Rollback` pin upgrade, reopen and rollback
+on the frozen schema 29 fixture.

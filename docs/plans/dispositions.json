@@ -9393,7 +9393,7 @@
     "docs/plans/c1-transport-and-tool-registry.md": "4c9a91ead0091fed66878695d782ba1008987937e6114dd414e2ee92beb76f99",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
     "docs/plans/c11-cli-and-server-composition.md": "d7afb1859619bb9440aa187d593c8bbe75daf1dffeb261f8d4ef86df47ebbfc6",
-    "docs/plans/c12-agent-client.md": "04104fda553a24f07cb68b6e8be645b44033a65382bb24b855845d9dbe6eff40",
+    "docs/plans/c12-agent-client.md": "dfa3f2b2995964a272f5e6a245aba73ba2a53829bf9dd45d32cc4b041ca7f7c7",
     "docs/plans/c13-own-pipelines.md": "3a0fd4ce5baa3ca2ef8a410be68752cf34c574cc0b592fc29862d359f0143c29",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
     "docs/plans/c2-service-actions-and-history.md": "994a5367f2a3cddf73c4ed694255611961b11c044b49a98fade20b4238b62e3a",
@@ -9401,7 +9401,7 @@
     "docs/plans/c4-admission-rules-and-plan.md": "80ae42266896cf445b5bf5f708e58d84dd67ce8125d07cf69223c1732434f240",
     "docs/plans/c5-native-execution.md": "8ea1864d6396abe37590b424dad2d021690a371294a8a5d945906de6da84959d",
     "docs/plans/c6-source-delivery.md": "c722291e1a355ed1f18de76cb400a2850c2f17bde265b588e9e645cddf97f64c",
-    "docs/plans/c7-durable-state.md": "41cabe85974a9e49ecc51a155a5365a4b8744171cd1c98cc8048a6719dbf4185",
+    "docs/plans/c7-durable-state.md": "a7663616f2cb2852f2552d3963b33c32c31f3396cc60d1ee324576f813a40b7c",
     "docs/plans/c8-logs.md": "a30e1faf1b5159dd6dff1dff011cbcaf6715aefade39163d0c0d4627fdd4cab9",
     "docs/plans/c9-install-and-upgrade.md": "c719f59d370b4e05009219aaaee561c2167ff538e385203c89573636bef58020"
   },

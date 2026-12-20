@@ -8,7 +8,6 @@ import (
 	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -37,8 +36,7 @@ func TestServerSkillTeachesPushWaitLogsFixPromoteRelease(t *testing.T) {
 		"a passed test alone is not delivery.",
 		"Never bypass it through a direct default-branch push.",
 		"Observe R2's exact receipt.", "Carried caches/effects are not fresh evidence.",
-		"parked and creates no run", "-o oberth.run=1", "keep exactly one standing watch per session",
-		"Start the next watch only from returned next_after_id", "all retained notices",
+		"parked and creates no run", "-o oberth.run=1", "all retained notices",
 		"Partial pages are never drained", "Follow the server's next line",
 		"run_rerun once per code change", "then stop and tell the person", "none: read run_logs",
 		"retry_hint.detail", "if the logs show a code fault", "show the reason, detail and log lines to the person and stop",
@@ -169,9 +167,7 @@ func TestEntrySkillTeachesBlockingHoldLoop(t *testing.T) {
 	text := readSkillText(t, f, skillManifest(t, f).URI)
 	for _, phrase := range []string{
 		"Handle holds, resume, then wait with until=held again until terminal.",
-		"Background Tasks:",
-		"keep exactly one standing watch per session",
-		`"timeout_s":86400`,
+		"If you leave a hold, wait with until=finished.",
 	} {
 		if !strings.Contains(text, phrase) {
 			t.Fatal("blocking/background observation guidance missing", phrase)
@@ -215,16 +211,15 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 	}
 }
 
-func TestStandingWatchSkillContract(t *testing.T) {
+func TestChannelSkillContract(t *testing.T) {
 	f := setup(t, nil)
 	text := servedSkillText(t, f)
-	phrases := []string{"Channel: no events_wait; cursor survives outages.", "Otherwise Background Tasks:", "keep exactly one standing watch per session", "Start the next watch only from returned next_after_id", "run.hold_ended"}
-	for _, phrase := range append(phrases, model.StandingWatchKinds()...) {
-		if !strings.Contains(text, phrase) {
-			t.Fatal("standing watch rule missing", phrase)
-		}
+	if !strings.Contains(text, "Channel: no events_wait; cursor survives outages.") {
+		t.Fatal("channel rule missing")
 	}
-	if strings.Contains(text, "No global event-ID sets or cursor loops for CI") {
-		t.Fatal("old per-run observation restriction remains")
+	for _, phrase := range []string{"standing watch", `"timeout_s":86400`, "No global event-ID sets or cursor loops for CI"} {
+		if strings.Contains(text, phrase) {
+			t.Fatal("removed observation rule remains", phrase)
+		}
 	}
 }

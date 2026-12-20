@@ -9,7 +9,6 @@ import (
 // ObservationRecord is private continuation data, never an execution record.
 type ObservationRecord struct {
 	ID, Owner, Tool, Repo, Target, Status string
-	Session                               string `json:",omitempty"`
 	Revision                              int64
 	Created, Updated, Deadline, Expires   time.Time
 	State                                 json.RawMessage

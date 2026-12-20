@@ -9,8 +9,8 @@ claude mcp add oberth-channel -- /absolute/path/to/oberth channel --profile work
 claude --dangerously-load-development-channels server:oberth-channel
 ```
 
-Restart Claude Code with that flag; an already running session needs a restart for pushes. Tools and
-the standing watch work without a restart. Accept the development-channel prompt. Organization
+Restart Claude Code with that flag; an already running session needs a restart for pushes. Tools
+work without a restart. Accept the development-channel prompt. Organization
 policy must allow channels. During the preview this requires an interactive session, without `-p`. A
 plugin wrapping the same executable and profile uses this launch variant:
 ```sh

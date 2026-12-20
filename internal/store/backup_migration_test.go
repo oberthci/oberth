@@ -119,3 +119,27 @@ func assertExactEssentialRestore(t *testing.T, path string, archive []byte, numb
 	requireOK(t, checkProtocol(t.Context(), db, options))
 	requireOK(t, checkSchema(t.Context(), db, number))
 }
+
+func TestEssentialArchivesWithObservationCounts(t *testing.T) {
+	for number := 26; number <= 29; number++ {
+		t.Run(fmt.Sprint(number), func(t *testing.T) {
+			path, _ := migrationFixturePath(t, number)
+			backup, err := NewBackup(path)
+			requireOK(t, err)
+			options := stateport.Options{Schema: number, Protocol: testOptions().Protocol}
+			var archive bytes.Buffer
+			report, err := backup.Snapshot(t.Context(), options, &archive)
+			requireOK(t, err)
+			options.Schema = Schema
+			inspected, err := backup.InspectRecorded(t.Context(), options, bytes.NewReader(archive.Bytes()))
+			requireOK(t, err)
+			dst := filepath.Join(t.TempDir(), "restored.sqlite")
+			restored, err := backup.Restore(t.Context(), stateport.RestoreRequest{Options: options, Destination: dst}, bytes.NewReader(archive.Bytes()))
+			requireOK(t, err)
+			if !report.Essential || report.Schema != number || inspected != report || restored != report {
+				t.Fatal("essential archive scope or identity changed", report, inspected, restored)
+			}
+			assertExactEssentialRestore(t, dst, archive.Bytes(), number)
+		})
+	}
+}

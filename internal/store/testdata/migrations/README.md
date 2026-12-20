@@ -45,8 +45,10 @@ revisions and audit history. Recovery uses the previous writer and its backup.
 advice in event envelopes and hold payloads. Hold facts, authored data and current
 structured advice are preserved; decoding failures do not imply database damage.
 
-`schema29` pins the public writer before the run-list export projection.
+`schema29` pins the v0.30.70 writer before the run-list export projection.
 The 29-to-30 step derives a compact default-ref record for each payload.
 Payload bytes, their digests and audit evidence stay intact. The same
 transaction that inserts a new payload also inserts its projection.
-Restore a verified schema 29 backup to return to the previous writer.
+The same migration drops the per-owner Task counts, their triggers and indexes,
+and strips session references from retained Tasks. Task rows, states and results
+are preserved. Restore a verified schema 29 backup to return to the previous writer.

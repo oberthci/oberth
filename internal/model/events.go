@@ -3,7 +3,6 @@ package model
 import (
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/stepmodel"
-	"slices"
 	"strings"
 	"time"
 )
@@ -28,14 +27,9 @@ type AgentEvent struct {
 	Data        json.RawMessage     `json:"data,omitempty"`
 }
 
-// StandingWatchKinds selects durable CI facts for an owned session watch.
-func StandingWatchKinds() []string {
-	return []string{string(EventRunHeld), string(EventRunFinished), string(EventPromotionFinished), string(EventPublicationFailed), string(EventReleasePublished)}
-}
-
 // CIFactKinds selects the owned CI facts used by CLI, channel and event policy.
 func CIFactKinds() []string {
-	return slices.Insert(StandingWatchKinds(), 1, string(EventRunHoldEnded))
+	return []string{string(EventRunHeld), string(EventRunHoldEnded), string(EventRunFinished), string(EventPromotionFinished), string(EventPublicationFailed), string(EventReleasePublished)}
 }
 
 // CIFactIdentifier bounds display identifiers in CI fact text and metadata.

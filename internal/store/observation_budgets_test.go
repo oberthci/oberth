@@ -153,7 +153,6 @@ func TestObservationRetentionEvictsLargestOwnersOldestFinished(t *testing.T) {
 	if count != 1024 {
 		t.Fatal("eviction did not preserve the retained ceiling", count)
 	}
-	assertObservationAccounting(t, s)
 }
 
 // A result that settled less than an hour ago keeps its promised hour.
@@ -355,7 +354,7 @@ func TestReviewLoweredRetentionReportsUsableSlot(t *testing.T) {
 			for i, minutes := range tc.expiries {
 				v := budgetObservation(s, "busy", i)
 				v.Status = "cancelled"
-				v.Tool, v.Session = "events_wait", fmt.Sprint("session-", i)
+				v.Tool = "events_wait"
 				v.Expires = now.Add(time.Duration(minutes) * time.Minute)
 				v.Created = v.Expires.Add(-25 * time.Hour)
 				v.Updated = v.Created.Add(time.Minute)
@@ -385,93 +384,19 @@ func TestReviewLoweredRetentionReportsUsableSlot(t *testing.T) {
 	}
 }
 
-func TestObservationSessionRetentionSharedByIdentity(t *testing.T) {
-	options := testOptions()
-	now := options.Clock()
-	options.Clock = func() time.Time { return now }
-	options.RetainedObservationsPerIdentity = new(2)
-	options.Capacity = &runtimeconfig.Capacity{ConcurrentRuns: 2}
-	path := baselineDatabase.Path(t)
-	s, err := Open(t.Context(), path, options)
-	requireOK(t, err)
-	for i, session := range []string{"watch-a", "watch-b"} {
-		row := budgetObservation(s, "owner", i)
-		row.Status = "completed"
-		row.Tool, row.Session = "events_wait", session
-		row.Expires = now.Add(time.Duration(7+i) * time.Minute)
-		requireOK(t, s.InsertObservation(t.Context(), row))
-	}
-	requireOK(t, s.Close())
-	s, err = Open(t.Context(), path, options)
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, s.Close()) })
-	for _, session := range []string{"watch-a", "watch-b", "fresh-session", ""} {
-		next := budgetObservation(s, "owner", 2)
-		next.Tool, next.Session = "events_wait", session
-		err = s.InsertObservation(t.Context(), next)
-		requireObservationRefusal(t, err, "Observation retention limit reached.")
-		if got := publicerr.Classify(err).Remedy(); got != "2/2 used; next slot frees in ~7m." {
-			t.Fatal("identity refusal lost its ceiling or earliest expiry", got)
-		}
-	}
-	for _, tool := range []string{"run_wait", "commit_wait"} {
-		next := budgetObservation(s, "owner", 2)
-		next.Tool = tool
-		requireObservationRefusal(t, s.InsertObservation(t.Context(), next), "Observation retention limit reached.")
-	}
-	// The refused identity cannot consume the other identity's retained share.
-	for i := range 2 {
-		next := budgetObservation(s, "other", i)
-		next.Tool, next.Session, next.Status = "events_wait", fmt.Sprint(i), "completed"
-		requireOK(t, s.InsertObservation(t.Context(), next))
-	}
-	requireObservationRefusal(t, s.InsertObservation(t.Context(), budgetObservation(s, "third", 0)), "Observation retention limit reached.")
-	var count int
-	requireOK(t, s.readers.QueryRowContext(t.Context(), observationCountQuery).Scan(&count))
-	if count != 4 {
-		t.Fatal("global retained bound changed", count)
-	}
-	now = now.Add(7 * time.Minute)
-	next := budgetObservation(s, "owner", 2)
-	next.Tool, next.Session = "events_wait", "fresh-session"
-	requireOK(t, s.InsertObservation(t.Context(), next))
-}
-
-func TestObservationSessionActiveBudgetShared(t *testing.T) {
+// Expired Tasks left by both bounded pruning batches never count toward the cap.
+func TestObservationRetentionIgnoresExpiredBacklog(t *testing.T) {
 	s := sizedObservationStore(t, 4)
-	for i := range 64 {
-		row := budgetObservation(s, "owner", i)
-		row.Tool, row.Session = "events_wait", fmt.Sprint("session-", i%8)
-		requireOK(t, s.InsertObservation(t.Context(), row))
-	}
-	next := budgetObservation(s, "owner", 64)
-	next.Tool, next.Session = "events_wait", "fresh-session"
-	requireObservationRefusal(t, s.InsertObservation(t.Context(), next), "Identity observation limit reached.")
-}
-
-func TestObservationSessionRetentionAdmissionRace(t *testing.T) {
-	options := testOptions()
-	options.RetainedObservationsPerIdentity = new(8)
-	options.Capacity = &runtimeconfig.Capacity{ConcurrentRuns: 2}
-	s, err := Open(t.Context(), baselineDatabase.Path(t), options)
+	s.options.RetainedObservationsPerIdentity = new(1)
+	tx, err := s.writer.BeginTx(t.Context(), nil)
 	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, s.Close()) })
-	var accepted atomic.Int64
-	var joined sync.WaitGroup
-	for i := range 24 {
-		joined.Go(func() {
-			row := budgetObservation(s, "owner", i)
-			row.Tool, row.Session, row.Status = "events_wait", fmt.Sprint(i), "cancelled"
-			if err := s.InsertObservation(t.Context(), row); err == nil {
-				accepted.Add(1)
-			} else {
-				requireObservationRefusal(t, err, "Observation retention limit reached.")
-			}
-		})
+	for i := range 2050 {
+		row := settledObservation(s, "owner", i, "completed")
+		row.Expires = s.options.Clock()
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO observations VALUES(?,?,?,?,?,?,?)`, row.ID, row.Owner, row.Status, row.Deadline.UTC().Format(timestampFormat), row.Expires.UTC().Format(timestampFormat), row.Revision, encode(row))
+		requireOK(t, err)
 	}
-	joined.Wait()
-	if got := accepted.Load(); got != 8 {
-		t.Fatal("sessions exceeded the identity's retained ceiling", got)
-	}
-	requireOK(t, s.InsertObservation(t.Context(), budgetObservation(s, "other", 0)))
+	requireOK(t, tx.Commit())
+	requireOK(t, s.InsertObservation(t.Context(), budgetObservation(s, "owner", 2050)))
+	requireObservationRefusal(t, s.InsertObservation(t.Context(), budgetObservation(s, "owner", 2051)), "Observation retention limit reached.")
 }

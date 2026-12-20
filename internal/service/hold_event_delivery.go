@@ -11,7 +11,7 @@ import (
 )
 
 // RecordHoldEventDelivery recovers native identity privately from delivered
-// journal IDs. Public own-watch answers contain no untrusted native hold data.
+// journal IDs. Public owned-event answers contain no untrusted native hold data.
 func (s *Service) RecordHoldEventDelivery(ctx context.Context, c apicontract.Caller, events []model.AgentEvent, at time.Time) error {
 	if c.PassiveRead {
 		return nil

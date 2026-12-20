@@ -2,12 +2,10 @@ package client
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"io"
 	"net/http"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -28,8 +26,6 @@ type Config struct {
 
 type Client struct {
 	channelIdentity     func() error
-	eventSessionUsed    atomic.Bool
-	eventSession        string
 	leaseSession        string
 	issueAccount        string
 	diagnostic          io.Writer
@@ -75,18 +71,11 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{eventSession: rand.Text(), issueAccount: account, diagnostic: &diagnosticWriter{out: cfg.Diagnostic}, http: h, endpoint: endpoint, tokenFile: cfg.Options.TokenFile, now: cfg.Time, wait: cfg.WaitFor, certificate: certificate, keyFile: cfg.Options.ClientKey}, nil
+	return &Client{issueAccount: account, diagnostic: &diagnosticWriter{out: cfg.Diagnostic}, http: h, endpoint: endpoint, tokenFile: cfg.Options.TokenFile, now: cfg.Time, wait: cfg.WaitFor, certificate: certificate, keyFile: cfg.Options.ClientKey}, nil
 }
 
-// Close ends a standalone watch session and releases idle connections.
-//
-//nolint:contextcheck,nolintlint // Cleanup has its own two-second context; contextcheck consumes this marker.
+// Close releases idle connections.
 func (c *Client) Close() {
-	if c.eventSessionUsed.Swap(false) && c.leaseSession == "" {
-		req := c.eventTaskRequest(apicontract.SessionEndMethod, nil)
-		req.ID = nil
-		c.endSession(context.Background(), req)
-	}
 	c.http.CloseIdleConnections()
 }
 
