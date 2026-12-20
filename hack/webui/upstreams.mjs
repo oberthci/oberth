@@ -1,4 +1,5 @@
 import {check,deadline} from './cdp.mjs';
+import {hiddenUpstreamDetails} from './upstream-protection.mjs';
 
 export async function upstreams(client) {
  const value=(expression)=>client.evaluate(expression);
@@ -21,5 +22,5 @@ export async function upstreams(client) {
  await ready();
  await value('document.querySelector("#upstream-toggle").click(); document.querySelector("#upstream-options .hrow button").click(); screen.reading');
  check(await value("localStorage.getItem('oberth.upstreams')===null"),'All clears the stored subset');
- return {scope:'mirror'};
+ return {scope:'mirror',details:await hiddenUpstreamDetails(client)};
 }
