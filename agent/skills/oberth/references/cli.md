@@ -18,7 +18,7 @@ Without oberth.run/oberth.resume, pushes park. Use the receipt's exact run ID.
 Follow the receipt's `next:` through the repair. Wait again after resume.
 Next: `oberth run wait <run> --until held --after-holds '[]'`; copy its printed keys.
 `oberth run hold list <run>` shows actionable, detail and remedy, including blocked holds.
-Held waits require resume readiness. Use listed step names; follow remedies.
+Held waits require resume readiness. Use step names exactly as listed. Follow remedies.
 Read failure: `oberth log <run> <step> --tail --pattern <pattern>`.
 Held logs offer exec or patch. `oberth log <run> <step> --follow` waits.
 Default offers: pusher/administrator.
@@ -34,7 +34,7 @@ Repeat: read a fresh hold list for pod_uid/hold_generation.
 Failure reholds the run and Pod.
 Holds deny or undo Git writes. Status, diff, log and show are allowed.
 Commit, push without a run with a park-on-push key, then resume with the full commit SHA
-after the run ID. Use a descendant on the original branch. Omit `--patch` and `--from-step`.
+after the run ID. Use a descendant on the original branch. Omit patch and upstream retry options.
 Capture/resume stop held-container processes, including exec, restore the delivered
 git index and remove stale .git/index.lock. Other .git changes refuse resume.
 Check exit_code: exit 1 means failed/refused inspection; lost exec replies are unknown.
@@ -42,7 +42,7 @@ A zero inspection exit never resumes the original command or proves its fix.
 Do not abandon before resuming.
 Release never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
-Holds keep Pod/run capacity. Explicit
+Holds use Pod/run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds); default offers use
 assist.default_ttl_seconds (shipped as 1800 seconds). remaining_seconds is remaining time;
 Read expiry; seconds_after_open is set.
@@ -64,7 +64,7 @@ apply and verify at base_commit.
 Never mix digests/partial patches. Show the complete patch to the person for
 review before committing. Make ONE fix commit; RF: -o oberth.run=1.
 An assisted run is never promotion evidence.
-Fix live in the held step; resume to learn whether the fix works; then
+For workspace fixes, fix live in the held step, resume to verify, then
 commit the fix and push unassisted.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
 Refusals without rerun dispatch count zero. Binary files use the same path and size checks.

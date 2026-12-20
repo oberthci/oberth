@@ -64,8 +64,9 @@ capacity for TTL. With a listener, a fixable hold pauses new steps. Running step
 `go-on` release continues. Other releases, expiry or final failure end the paused run.
 H=min(notice+assist, 4h). Pod budget N+H, command N. Init/source delivery may last
 N+H but cannot start the user command late. Timeout holds: patch-only (no exec); explicit resume
-resets N. Workflow deadlines and cancellation win. For workspace fixes, fix live in the held
-step and resume to verify. At the last hold before final resume, save
+resets N. Workflow deadlines and cancellation win.
+For workspace fixes, fix live in the held step, resume to verify, then
+commit the fix and push unassisted. At the last hold before final resume, save
 the complete combined patch with run_patch. Check sha256 against the final run_get patch_digest;
 apply and verify at base_commit C. Show the complete patch to the person for review before
 committing. Make ONE fix commit. Push unassisted for a fresh run with -o oberth.run=1. Assist opt-in with all steps passing and no
