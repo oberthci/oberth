@@ -8,7 +8,7 @@ function span(milliseconds, up) {
 }
 function workChip(word, explanation = null) {
  const view = currentIssueState(word);
- const label = Object.hasOwn(issueBadges, view) ? issueBadges[view][1] : view;
+ const [, label] = issueStateBadge(view);
  return h("span", {class: "state work " + view, title: explanation || statusGlossary[word] || label},
   h("span", {class: "mark " + view, "aria-hidden": "true"}), h("span", {class: "status-word"}, label));
 }
@@ -23,7 +23,7 @@ function holder(issue, now) {
  const live = issueHolderLive(issue, now);
  const minutes = Math.ceil((Date.parse(lock.expires_at) - now) / 60000);
  const left = lock.run_id && lock.run_live ? "live run" : minutes > 0 ? minutes + "m left" : "";
- const age = span(now - Date.parse(lock.ended_at || lock.expires_at));
+ const age = span(now - Date.parse(issueLeaseEnd(lock, now) || lock.expires_at));
  const title = [live ? label : "was " + label + ", " + age, lock.account, ...(live ? ["unverified", lock.run_id, lock.run_state, left] : [])].filter(Boolean).join(" · ");
  const cell = h("span", {class: "agent holder" + (live ? "" : " muted"), title}, vendorGlyph(lock.vendor || "other"),
   h("span", {class: "holder-name"}, (live ? "" : "was ") + name,
@@ -57,14 +57,46 @@ function issueBackURL() {
  const query = new URLSearchParams(location.search);
  return listURL("issues", ...(query.has("q") ? [query.get("q")] : []));
 }
+function issuePainter(region, signal) {
+ let shown, pending;
+ function paint(next) {
+  if (!shown) {
+   const [heading, content, facts] = next;
+   region.replaceChildren(heading, h("div", {class: "workspace pages-workspace issue-detail-workspace"}, content, facts));
+   shown = [...next];
+   return;
+  }
+  const selection = document.getSelection();
+  const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null;
+  const x = window.scrollX, y = window.scrollY;
+  pending = null;
+  for (const [index, node] of next.entries()) {
+   const previous = shown[index];
+   if (previous.isEqualNode(node)) continue;
+   if (range?.intersectsNode(previous)) { pending = next; continue; }
+   previous.replaceWith(node);
+   shown[index] = node;
+  }
+  if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
+ }
+ document.addEventListener("selectionchange", () => { if (pending) paint(pending); }, {signal});
+ return {paint, clear: () => { shown = pending = null; region.replaceChildren(empty(copy.filteredIssues)); }};
+}
 function issueScreen(view, id) {
- view.filter = null;
  const signal = view.controller.signal, region = h("div", {class: "issue"});
+ const painter = issuePainter(region, signal);
+ let issueIDs = new Set([Number(id)]), repo, branch;
+ view.filter = {};
+ view.eventsChanged = (events, gap) => gap || events.some(event => issueIDs.has(event.issue_id) ||
+  (branch && event.repo === repo && event.ref && refName(event.ref) === branch));
  main.append(h("a", {class: "back", href: issueBackURL()}, "< Issues"), region);
  view.read = async () => {
   const issue = await readWorkspaceIssue(id, signal);
   if (signal.aborted) return;
-  if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
+  if (!visibleIssue(issue)) { painter.clear(); return; }
+  issueIDs = new Set([issue.id, ...(issue.milestones || [])]);
+  repo = issue.repo;
+  branch = issue.branch ? refName(issue.branch) : null;
   const now = Date.now(), query = new URLSearchParams(location.search), tab = ["description", "activity"].includes(query.get("tab")) ? query.get("tab") : "description";
   const memberships = await Promise.all((issue.milestones || []).map((id, index) => issue.milestone_summary?.id === id ? {...issue.milestone_summary, milestone_summary: issue.milestone_summary} : index < 20 ? readWorkspaceIssue(id, signal).catch(() => ({id})) : {id}));
   if (signal.aborted) return;
@@ -82,9 +114,11 @@ function issueScreen(view, id) {
   const body = h("div", {class: "issue-tab-body"});
   if (tab === "description") body.append(h("pre", {class: "issue-body"}, issue.body), ...(issue.work_status === "waiting" && issue.waiting_detail ? [h("pre", {class:"issue-body waiting-detail"}, issue.waiting_detail)] : []), importedSource(issue));
   else body.append(issueActivity(issue, query));
-  region.replaceChildren(h("div", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title)),
-   h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
-    pageSide("This issue", [pageFact("Priority", issue.priority), pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status, statusGlossary[issue.view])),
+  const heading = "#" + issue.id + " " + issue.title;
+  document.title = [heading, "oberth"].join(" · ");
+  painter.paint([h("div", {class: "issue-head"}, h("h1", {title: issue.title}, heading)),
+   h("div", {class: "issue-list list-panel"}, tabs, body),
+    pageSide("This issue", [pageFact("Priority", issue.priority), pageFact("Status", workChip(issue.status, statusGlossary[issue.view])),
      issue.work_status === "waiting" ? h("p", {class:"fact-reason"}, issue.waiting_reason || "no reason given") : null,
      issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", h("span", {class: "short-title"}, issue.short_title)) : null,
      pageFact("Agent", issueAgentFact(issue, now)), ...issueBookingFacts(issue), ...milestoneFacts,
@@ -93,7 +127,7 @@ function issueScreen(view, id) {
      code.delivery ? pageFact("Delivery", h("span", {class: releasedText(issue) ? "release-version" : "delivery"}, code.delivery)) : null,
      pageFact("Labels", h("span", {class: "labels"}, issueLabels(issue).length ? issueLabels(issue) : "-")),
      pageFact("Source", (issue.kind === "ci" ? "CI" : issue.kind) + ", " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
-     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])));
+     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])]);
  };
 }
 

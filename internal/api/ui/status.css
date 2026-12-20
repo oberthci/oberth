@@ -23,7 +23,7 @@
 .issue-tab-body > .empty { border: 0; }
 .issue-tab-body .issue-body { border: 0; border-radius: 0; margin: 0; }
 .issue-tab-body .imported-source { padding: 0 12px; }
-@media (max-width: 1339px) {
+@media (max-width: 1000px) {
  .pages-workspace { grid-template-columns: minmax(0, 1fr); }
  .pages-workspace .page-side { position: static; }
 }
@@ -56,10 +56,6 @@
 .issue-detail-workspace .issue-code > a, .issue-detail-workspace .code-repo { overflow: visible; text-overflow: clip; white-space: normal; }
 .detail-milestone > span { flex: none; }
 .issue-detail-workspace .release-version { max-width: none; }
-@media (max-width: 1339px) {
- .issue-detail-workspace .page-side { order: -1; }
-}
-
 .issue-detail-workspace .page-fact .holder { min-width: 0; max-width: 100%; height: auto; gap: 3px; font-size: inherit; }
 .issue-detail-workspace .page-fact .holder .vendor-glyph { display: inline-block; flex: none; width: 12px; height: 12px; }
 .issue-detail-workspace .page-fact .holder-name { min-width: 0; flex: 1 1 0; white-space: normal; overflow-wrap: anywhere; }
@@ -90,5 +86,5 @@
 .cfg { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.8fr) 64px; column-gap: 12px; align-items: center; padding: 0 12px; }
 .cfgrow { min-height: 33px; border-bottom: 1px solid var(--inner-line); }
 @media (max-width: 759px) {
- main:has(.stats-details) { padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px)); }
+ body:has(main .stats-details) { --page-gutter: 8px; }
 }

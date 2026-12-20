@@ -88,6 +88,8 @@ function runScreen(view, id) {
   if (!visibleRepo(run.repo)) { issueFit.disconnect(); view.logs?.abort(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
   const holds = await call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}));
   if (signal.aborted) return;
+  const title = [shortIssueRepo(run.repo), refName(run.ref), runHeld(run) ? "held for a fix" : run.status].join(" ");
+  document.title = [title, "oberth"].join(" · ");
   view.run = run; view.holds = holds.holds; view.holdsUnknown = holds.unknown;
   const openList = header.querySelector(".run-issue-list:popover-open");
   const scrollTop = openList?.scrollTop, focused = openList?.contains(document.activeElement) && document.activeElement.href;

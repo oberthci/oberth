@@ -216,7 +216,7 @@ test('repositories filter, order and count the full catalog, and the request nev
 test('issue columns retain exact widths, name priority and disclose title text', () => {
  const state = view => ({query:parsed('issues','is:'+view),page:{milestones:[{id:7,title:'Plan'}]}});
  const widths = view => Array.from(box.issueColumns(state(view)),([label,width])=>[label,width]);
- assert.deepEqual(widths('open'),[['#','78px'],['Issue','minmax(0,1fr)'],['Repo','64px'],['State','112px'],['Agent','190px'],['Updated','76px']]);
+ assert.deepEqual(widths('open'),[['#','78px'],['Issue','minmax(0,1fr)'],['Repo','var(--issue-repo-width)'],['State','112px'],['Agent','190px'],['Updated','76px']]);
  assert.equal(widths('in-progress')[4][1],'150px');
  assert.deepEqual(widths('idle').slice(-2),[['Worked','64px'],['Idle for','72px']]);
  assert.equal(widths('closed').at(-2)[0],'Last agent');
@@ -225,6 +225,67 @@ test('issue columns retain exact widths, name priority and disclose title text',
  assert.equal(within(box.issueNumber(issue),'pri').attrs['aria-label'],'High priority');
  assert.equal(render(within(box.issueListCell(issue,state('open')),'ell ttl')),issue.short_title);
  assert.equal(within(box.issueListCell(issue,state('open')),'chip ms').attrs.title,'Milestone: Plan');
+});
+
+test('milestone rail groups three upstreams in page order and leaves the orphan unmarked', () => {
+ const records = [
+  [11,10,'origin'], [22,20,'mirror'], [30,null,'backup'], [20,null,'mirror'],
+  [12,10,'origin'], [41,40,'backup'], [10,null,'origin'], [31,30,'backup'], [21,20,'mirror']
+ ];
+ const milestones = records.map(([id,parent,upstream]) => ({id, milestones:parent ? [parent] : [], upstream, title:'Plan '+id}));
+ const page = box.milestoneListPage({milestones, offset:20, total:40, before:21, after:11}, () => 0);
+ const state = {query:parsed('issues','is:open upstream:origin upstream:mirror upstream:backup milestone:#22'), raw:'', page};
+ const rail = box.milestoneRail(state, () => {}, () => {});
+ const entries = Array.from(rail.filter(node => node?.attrs['data-key']), node => {
+  const tree = within(node,'tree');
+  return [node.attrs['data-key'], node.attrs['aria-pressed'], tree ? render(tree) : '', !!within(node,'msname child')];
+ });
+ assert.deepEqual(entries,[
+  ['30','false','',false], ['31','false','└',true], ['20','false','',false], ['22','true','├',true], ['21','false','└',true],
+  ['41','false','',false], ['10','false','',false], ['11','false','├',true], ['12','false','└',true], ['none','false','',false]
+ ]);
+ assert.equal(render(rail.at(-1)), '21–29 of 40NewerOlder');
+});
+
+const sortedIssues = [
+ {id:101, view:'working', priority:'low', updated_at:'2026-12-20T12:00:00Z'},
+ {id:102, view:'working', priority:'high', updated_at:'2026-12-20T10:00:00Z'},
+ {id:103, view:'working', priority:'high', updated_at:'2026-12-20T11:00:00Z'},
+ {id:104, view:'idle', priority:'high', updated_at:'2026-12-20T12:00:00Z', idleSince:'2026-12-20T08:00:00Z'},
+ {id:105, view:'idle', priority:'high', updated_at:'2026-12-20T11:00:00Z', idleSince:'2026-12-20T09:00:00Z'},
+ {id:106, view:'idle', priority:'low', updated_at:'2026-12-20T13:00:00Z', idleSince:'2026-12-20T10:00:00Z'},
+ {id:108, view:'idle', priority:'high', updated_at:'2026-12-20T07:00:00Z'},
+ {id:109, view:'backlog', priority:'medium', updated_at:'2026-12-20T14:00:00Z'}
+];
+
+for (const [view, order, ids] of [
+ ['open','state, priority, then recent',[103,102,101,104,105,108,106,109]],
+ ['in-progress','priority, then recent',[103,102,101]],
+ ['idle','priority, then most recently left',[105,104,108,106]],
+ ['backlog','priority, then recent',[]]
+]) test(`issue ${view} tab order matches its footer`, async () => {
+ const sort = vm.runInContext('listViews.issues.sort',box);
+ assert.equal(sort[view] || 'priority, then recent',order);
+ const query = parsed('issues','is:'+view+' pri:high,medium,low');
+ const issues = sortedIssues.map(issue => ({...box.listIssue(issue),idleSince:issue.idleSince}));
+ const page = box.issueBrowserPage({issues},query,{},new Map(),{});
+ assert.deepEqual(Array.from(page.issues,issue=>issue.id),ids);
+});
+
+test('issue closed tab describes descending issue numbers even when dates differ', async () => {
+ assert.equal(vm.runInContext('listViews.issues.sort.closed',box),'issue number, newest first');
+ const issue = (id, closed_at) => ({id, closed_at, view:'closed'});
+ const byRepo = {'origin/team/widget':[issue(110,'2026-12-11T00:00:00Z'),issue(107,'2026-12-13T00:00:00Z')],
+  'mirror/team/widget':[issue(109,'2026-12-12T00:00:00Z')]};
+ box.get = async path => {
+  const issues = byRepo[params(path).get('repo')];
+  return {issues,total:issues.length,offset:0};
+ };
+ const query = parsed('issues','is:closed');
+ for (const [repos, ids] of [[['origin/team/widget'],[110,107]],[Object.keys(byRepo),[110,109,107]]]) {
+  const page = await box.readClosedIssues({}, {milestone_limit:20}, query, {}, new AbortController().signal, repos);
+  assert.deepEqual(Array.from(page.issues,row=>row.id),ids);
+ }
 });
 
 test('lease bar is based on the wire expiry and full length', () => {

@@ -20,7 +20,7 @@ export const controls=[
   to:'return {filters, repos: names.slice(0, 1), count:',failure:'short Closed repository must include both upstreams'},
  {only:'design-web',name:'unknown-repo-copy',file:'lists.js',from:'page.emptyText || layout.empty',to:'layout.empty',
   failure:'unknown repository must be an ordinary empty list'},
- {only:'captures',name:'issue-state-word',file:'issues.js',from:'const label = Object.hasOwn(issueBadges, view)',
-  to:'const label = view === "in-progress" ? "Working" : Object.hasOwn(issueBadges, view)',failure:'issue detail uses the list state wording'},
+ {only:'captures',name:'issue-state-word',file:'issues.js',from:'const [, label] = issueStateBadge(view);',
+  to:'const label = view === "in-progress" ? "Working" : issueStateBadge(view)[1];',failure:'issue detail uses the list state wording'},
 ];
 if(runsDirectly(import.meta.url))await runSelectedControls(controls);

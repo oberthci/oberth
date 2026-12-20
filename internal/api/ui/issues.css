@@ -42,7 +42,7 @@
 .issue-detail-workspace .short-title { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 
 @media (max-width: 759px) {
- main:has(> .issue) { padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px)); }
+ body:has(main > .issue) { --page-gutter: 8px; }
 }
 @media (max-width: 679px) { .issue-head h1 { font-size: var(--text-base); } }
 .lens-tabs { flex-wrap: wrap; block-size: auto; min-block-size: var(--bar); }
@@ -64,8 +64,18 @@
  .ws { grid-template-columns: minmax(0,1fr); }
  .ws > * { grid-area: auto; }
 }
-.issues-table { min-width: 820px; }
-.runs-table, .repos-table { min-width: 900px; }
+.issues-table, .runs-table { min-width: 820px; }
+.repos-table { min-width: 900px; }
+.list-card:has(.issues-table) { container: issue-list / inline-size; }
+.issues-table { --issue-repo-width: 66px; }
+.issue-repo { display: flex; font-size: 12px; }
+.issue-repo-tail { flex: none; white-space: nowrap; }
+.issue-repo-tail::after { content: attr(data-compact); }
+@container issue-list (min-width: 1010px) {
+ .issues-table { --issue-repo-width: 132px; }
+ .issue-repo { font-size: inherit; }
+ .issue-repo-tail::after { content: attr(data-wide); }
+}
 .list-table > :is(.thead, .row) { grid-template-columns: var(--columns); column-gap: 12px; padding: 0 12px; }
 .list-table .row { line-height: inherit; }
 .thead { display: grid; align-items: center; height: 38px; padding: 0 12px; background: var(--panel2); border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
@@ -171,5 +181,5 @@
 @media (max-width: 700px) { .list-table .empty { text-align: left; } }
 @media (pointer: coarse) { .qbox input { font-size: 16px; } }
 @media (max-width: 359px) {
- main:has(> .issue) { padding-inline: max(4px, env(safe-area-inset-left, 0px)) max(4px, env(safe-area-inset-right, 0px)); }
+ body:has(main > .issue) { --page-gutter: 4px; }
 }

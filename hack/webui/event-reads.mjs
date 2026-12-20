@@ -2,9 +2,53 @@ import {check,deadline,pause} from './cdp.mjs';
 
 // Hold one snapshot while events arrive, then observe the latest page after release.
 export async function eventReads(client) {
+ await detailRefusals(client);
  const results=[];
  for(const path of ["/runs", "/runs/33333333"])results.push({path,...await viewEvents(client,path)});
  return results;
+}
+
+async function detailRefusals(client) {
+ const advice = 'Select a visible <b>issue</b>.';
+ const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:`
+  const refusalFetch=fetch, query=new URLSearchParams(location.search);
+  const reason='The requested item is unavailable.';
+  const remedies={structured:{name:'issue_list',arguments:{},message:${JSON.stringify(advice)}},plain:'Choose another item.'};
+  const refusal=()=>Response.json({reason,remedy:remedies[query.get('remedy')]},{status:404});
+  window.refusalWaits=0;
+  window.fetch=(path,options)=>{
+   const url=new URL(path,location.href);
+   if(url.pathname==='/api/events/wait'){refusalWaits++;return Promise.resolve(refusal());}
+   if(/^\\/api\\/(issues|runs)\\/missing$/.test(url.pathname))return Promise.resolve(refusal());
+   return refusalFetch(path,options);
+  };
+ `});
+ try {
+  for (const [view, kind, expected, width] of [
+   ['issues','structured',advice,390], ['runs','plain','Choose another item.',1280], ['issues','none',null,980]
+  ]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await client.loaded('/'+view+'/missing?remedy='+kind,'#notice p');
+   await client.evaluate('screen.reading');
+   const result = await client.evaluate(`({
+    paragraphs:[...notice.querySelectorAll('p')].map(p=>p.textContent), markup:!!notice.querySelector('b'),
+    waits:refusalWaits, left:notice.getBoundingClientRect().left,
+    contentEdge:main.getBoundingClientRect().left+parseFloat(getComputedStyle(main).paddingLeft)
+   })`);
+   const paragraphs = ['The requested item is unavailable.', ...(expected ? [expected] : [])];
+   check(JSON.stringify(result.paragraphs)===JSON.stringify(paragraphs)&&!result.markup&&!result.waits&&result.left===result.contentEdge,
+    'one escaped refusal with the page margin '+JSON.stringify({view,kind,result}));
+  }
+  await client.loaded('/issues/missing?remedy=structured','#notice p');
+  await client.evaluate(`main.append(action('Try this item', () => get('/api/issues/missing'), screen)); notice.replaceChildren(); main.lastElementChild.click()`);
+  await deadline('button shows the same structured remedy as text',()=>client.evaluate(`new Promise(resolve=>{
+   const test=()=>{if(notice.querySelector('p:last-child')?.textContent!==${JSON.stringify(advice)}||notice.querySelector('b'))return;observer.disconnect();resolve();};
+   const observer=new MutationObserver(test);observer.observe(notice,{childList:true,subtree:true});test();
+  })`));
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
+  await client.cdp('Emulation.clearDeviceMetricsOverride');
+ }
 }
 
 async function viewEvents(client,path) {
@@ -39,6 +83,7 @@ async function viewEvents(client,path) {
  try {
   await client.loaded(path,selector);
   await wait('initial event subscription','uiEventReads.next&&!screen.reading');
+  if (!list) check(await client.evaluate('document.title')==='web feature/search queued · oberth','run tab starts with repository, branch and state');
   const single=await deadline('single event is read immediately',()=>client.evaluate(`(async()=>{
    const state=uiEventReads,start=performance.now(),before=state.reads.length;
    state.emit('running','first event');
@@ -46,6 +91,7 @@ async function viewEvents(client,path) {
    return {elapsedMS:performance.now()-start,reads:state.reads.length-before};
   })()`),750);
   check(single.reads===1,'single event made extra reads '+JSON.stringify(single));
+  if (!list) check(await client.evaluate('document.title')==='web feature/search running · oberth','run tab follows its state on a live event');
   await wait('single event read settles','uiEventReads.next&&!screen.reading');
   await client.evaluate(`uiEventReads.burstStart=uiEventReads.reads.length;uiEventReads.hold=true;uiEventReads.emit('running','burst 0')`);
   await wait('burst first read is held','uiEventReads.pending.length===1');
@@ -61,6 +107,7 @@ async function viewEvents(client,path) {
   await wait('burst latest state is reflected',`document.querySelector(${JSON.stringify(selector+(list?' .badge':' .state'))}).textContent.trim()==='passed'&&document.querySelector(${JSON.stringify(selector+' '+message)}).textContent.endsWith('burst ${events-1}')&&!screen.reading`);
   const burst=await client.evaluate(`({reads:uiEventReads.reads.length-uiEventReads.burstStart,notice:notice.textContent})`);
   check(burst.reads<=2&&burst.notice==='','burst made more than two reads or showed an error '+JSON.stringify(burst));
+  if (!list) check(await client.evaluate('document.title')==='web feature/search passed · oberth','run tab follows its terminal state');
   await wait('held burst subscription resumes','uiEventReads.next&&!screen.reading');
   await client.evaluate(`uiEventReads.burstStart=uiEventReads.reads.length`);
   for(let index=0;index<events;index++) {
