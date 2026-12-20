@@ -12,4 +12,4 @@ const browser=[
  {only:'issues-followup',name:'kept-list',file:'app.js',from:'if (!view.readSucceeded) return route();',to:'return route();',failure:'a refused side read must leave the list alone'},
 ];
 export const controls=[...units,...browser];
-if(runsDirectly(import.meta.url)){await runUnitControls('hold-timeline',units);await runSelectedControls(browser);}
+if(runsDirectly(import.meta.url)){await runUnitControls(units);await runSelectedControls(browser);}

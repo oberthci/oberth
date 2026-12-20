@@ -964,3 +964,63 @@ webui:web-texts-controls.mjs:control:upstream # #2641 moves to upstream-noun in 
 webui:test:a rejected control restores the incoming fixture selection # #2641 a red control no longer stops the file; `a red control is reported, the rest still run and the file fails` checks the same restored selection after two red controls.
 go:internal/model:TestHoldParticipationEndTimeIsUTC # #2641 the sentence names no clock time any more; TestHoldReasonNamesNoClockTime pins that, TestHoldParticipationStatesAndReadOnlyBrowser the fields.
 go:internal/service:TestFooterStaysCurrentAfterAgentLeaseEnds # #2621 replaces the unleased footer expectation with TestFooterDoesNotRebookAnExpiredAgentLease.
+webui:function:checkIssueFacts # #2641 only uifinal called it; issueDetailWhole checks the same facts in issueTabs.
+webui:function:measureRuleLayout # #2641 ruleLayout measures and judges in one step.
+webui:function:statusFacts # #2641 no lane called it any more; ruleLayout in narrowViewport checks the Status facts (G1, G4).
+webui:rule-input-controls.mjs:control:M1 header breakpoint band # #2641 document overflow: body-width-floor in narrow-viewport-controls.mjs.
+webui:rule-input-controls.mjs:control:M2 nested issue title mutation # #2641 Issues titles on one line: list-name-one-line in page-rules-controls.mjs.
+webui:rule-input-controls.mjs:control:M3 hidden run ref mutation # #2641 Runs shows the branch at every width; its one line is list-name-one-line in page-rules-controls.mjs.
+webui:rule-input-controls.mjs:control:M4 long repository names # #2641 list-name-one-line in page-rules-controls.mjs.
+webui:rule-input-controls.mjs:control:M5 issue width mutation # #2641 a wide table scrolls inside its card; page overflow at 320px is phone-priority-button in page-rules-controls.mjs.
+webui:rule-input-controls.mjs:control:M6 repository phone minimum # #2641 a wide table scrolls inside its card; listRows checks that and the page width at 320px and 390px.
+webui:rule-input-controls.mjs:control:M7 issue-detail event rows # #2641 event-row-one-line in page-rules-controls.mjs.
+webui:rule-input-controls.mjs:control:M8 dark long repository names # #2641 row geometry has no theme rule; list-name-one-line in page-rules-controls.mjs.
+webui:rule-input-controls.mjs:control:M9 light header overflow # #2641 narrowViewport measures both themes: body-width-floor in narrow-viewport-controls.mjs.
+webui:rule-input-controls.mjs:control:dark workspace event rows # #2641 narrowViewport measures the event rows in both themes: event-row-one-line in page-rules-controls.mjs.
+webui:rule-page-controls.mjs:control:G4 detects a status chip clipped by its ancestor panel # #2641 ruleLayout now applies every page rule in narrowViewport (issue, activity, run, Status) and listRows (Issues, Runs, Repositories); cut-reason in page-rules-controls.mjs.
+webui:rule-page-controls.mjs:control:G4 observes real run trigger facts # #2641 the trigger is still measured; a renamed class fails "actual design A class-removal control: run trigger targets".
+webui:rule-page-controls.mjs:control:G4 observes the real Status From cell # #2641 setting-source in status-facts-controls.mjs decides the word; statusSettings checks that a narrow table scrolls inside its card.
+webui:rule-page-controls.mjs:control:G4 reads opened production stats reason rows # #2641 holdStats checks that every statistics row is whole on one line: stats-reason-columns in hold-stats-controls.mjs.
+webui:rule-page-controls.mjs:control:G5 counts hidden online Agent duplicates and reads holder Activity # #2641 the new pages have no link to online agents; ruleLayout now applies every page rule in narrowViewport (issue, activity, run, Status) and listRows (Issues, Runs, Repositories).
+webui:rule-page-controls.mjs:control:G5 reads Agent Activity hover titles # #2641 ruleLayout now applies every page rule in narrowViewport (issue, activity, run, Status) and listRows (Issues, Runs, Repositories), the activity titles included; agent-name in page-rules-controls.mjs.
+webui:rule-page-controls.mjs:control:G5 rendered issue labels share the Agent name # #2641 agent-name in page-rules-controls.mjs.
+webui:rule-page-controls.mjs:control:G8 lowercase image digests remain valid # #2641 the rule is unchanged and now runs on the pages.
+webui:rule-page-controls.mjs:control:G8 user text is out of fingerprint scope:  # #2641 the rule is unchanged and now runs on the pages.
+webui:rule-page-controls.mjs:control:G8 whole-page  # #2641 session-credential and key-fingerprint in page-rules-controls.mjs change the page source instead.
+webui:rule-page-controls.mjs:control:coverage class-removal control:  # #2641 ruleLayout applies the coverage floors to the pages; the unit test "renamed row, region, header, run, step and reason classes fail with the view" decides them.
+webui:rule-page-controls.mjs:control:production-state removal:  # #2641 it judged the fixture of the old rule matrix; holdStats opens the statistics and runDesignA and heldLog read runs with several logs and a hold.
+webui:rule-page-controls.mjs:control:repository API rows without latest default-branch runs satisfy coverage # #2641 the new list has no state words to count.
+webui:test:every matrix view has explicit nonempty measurement floors # #2641 the matrix and its tab counts are gone; "renamed row, region, header, run, step and reason classes fail with the view" keeps the floors.
+webui:test:input layout checks apply G1/G2/G10 while leaving other rules to the matrix # #2641 "a page is measured against every rule and the failure names the page" replaces it: there is no matrix to leave a rule to.
+webui:test:input layout checks reject empty measurement targets and name the input # #2641 now "a page without measured rows, regions or header labels fails".
+webui:test:production matrix requires open reason rows, real log sources and the held pill # #2641 see production-state removal.
+webui:test:renamed Status source cells fail even if other messages remain # #2641 see G4 observes the real Status From cell.
+webui:test:repository rows without default-branch runs need no state words # #2641 the new list has no state words to count.
+webui:uifinal-controls.mjs:control:D1  # #2641 issueDetailWhole checks every fact value in issueTabs; issue-detail-controls.mjs, issue-detail-r3-controls.mjs and issue-detail-review-controls.mjs change the page source.
+webui:uifinal-controls.mjs:control:D1 empty fact value # #2641 issueDetailWhole refuses an empty fact value in issueTabs.
+webui:uifinal-controls.mjs:control:D1 facts are whole values # #2641 the row rule still leaves the issue facts to issueDetailWhole.
+webui:uifinal-controls.mjs:control:D2 phone columns # #2641 Repositories keeps its columns and scrolls inside its card; listRows checks both at 320px and 390px.
+webui:uifinal-controls.mjs:control:Status facts remain G1 rows # #2641 status-fact-one-line in page-rules-controls.mjs.
+webui:uifinal-controls.mjs:control:Status facts retain font stress # #2641 the new Status facts use one font; both font sets draw them in the two browser shards.
+webui:uifinal-controls.mjs:control:Status keeps the beside predicate live # #2641 ruleLayout checks label and value side by side; "a page is measured against every rule and the failure names the page" decides it.
+webui:uifinal-controls.mjs:control:header all and none states # #2641 the header button is a mark with a number, not a text; upstreams and upstreams-unit check none, some and all.
+webui:run-actions-controls.mjs:control:entry # #2641 not a control: the name scan read a step name inside a check that ran only with this list; that check is now the unit test "resume, release and rerun send the step name the page shows".
+webui:function:cellOverlap # #2641 no lane called it after the old layout went.
+webui:function:columnAlignment # #2641 no lane called it after the old layout went.
+webui:function:headerButtonPadding # #2641 no lane called it after the old layout went.
+webui:function:headerRoomSweep # #2641 no lane called it after the old layout went.
+webui:function:strayText # #2641 no lane called it after the old layout went.
+webui:function:widerDraw # #2641 no lane called it after the old layout went.
+webui:function:headerRoom # #2641 no lane called it after the old layout went; its only caller was headerRoomSweep.
+webui:function:pageOverflow # #2641 no lane called it after the old layout went; ruleLayout measures page and region overflow (G2) on every page.
+webui:test:header room measures fractional deficits, flex auto space and grid brand space # #2641 tested headerRoom, which no lane called.
+webui:test:page overflow detects a one-pixel excess behind a fitting outer page # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:test:page overflow uses client width with a classic scrollbar # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:test:page overflow catches nested tab scrolling and ignores hidden containers # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:test:page overflow accepts exactly fitting containers # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:test:page overflow catches arbitrary visible scrollers inside main # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:test:page overflow exempts log output only, not ordinary pre scrollers # #2641 tested pageOverflow, which no lane called; the G2 cases are in rule-layout-unit and narrowViewport measures the page with a 17px scrollbar.
+webui:page-overflow-unit-controls.mjs:control:generic-scrollers # #2641 its target pageOverflow had no caller; G2 runs on the pages through ruleLayout.
+webui:test:issue detail checks the narrow panel and its breakpoint in the affected theme # #2641 tested the narrow-viewport width matrix, which no lane drew; narrowViewport measures the issue, run and Status pages at 320, 390, 700, 1000 and 1480px in both themes.
+webui:test:narrow viewport samples coarse interiors and every breakpoint edge # #2641 tested the narrow-viewport width matrix, which no lane drew; narrowViewport measures the issue, run and Status pages at 320, 390, 700, 1000 and 1480px in both themes.
+webui:test:viewport plan bounds repeated matrices and preserves route and fact coverage # #2641 tested the narrow-viewport width matrix, which no lane drew; narrowViewport measures the issue, run and Status pages at 320, 390, 700, 1000 and 1480px in both themes.

@@ -22,4 +22,4 @@ export const controls=[
  {name:'neutral-badge-border',file:'app.css',from:'--badge-border: light-dark(color-mix(in srgb, currentColor 12%, transparent)',to:'--badge-border: light-dark(color-mix(in srgb, currentColor 100%, transparent)',test:'contrast',failure:'shared restyle palette matches the selected design'},
  {name:'neutral-label-background',file:'app.css',from:'--issue-label-fill: light-dark(color-mix(in srgb, currentColor 5%, var(--panel))',to:'--issue-label-fill: light-dark(color-mix(in srgb, currentColor 90%, var(--panel))',test:'contrast',failure:'shared restyle palette matches the selected design'},
 ];
-if(runsDirectly(import.meta.url))await runUnitControls('theme',controls);
+if(runsDirectly(import.meta.url))await runUnitControls(controls);

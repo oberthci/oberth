@@ -1,5 +1,6 @@
 import {check} from './cdp.mjs';
 import {designWebData,designWebInjection} from './design-web.mjs';
+import {ruleLayout} from './rule-layout.mjs';
 import {listLoadingProtection} from './list-loading-protection.mjs';
 
 export async function listRows(client) {
@@ -24,6 +25,7 @@ export async function listRows(client) {
     check(!facts.overflow&&facts.height===37,'list rows fit on one line '+JSON.stringify({kind,width,facts}));
     if(kind==='issues')check(facts.title===title,'authored title remains visible in full on hover');
     if(width<800)check(facts.scroll>facts.client,'narrow table scrolls inside its card');
+    await ruleLayout(client,{path:'/'+kind,width});
    }
   }
   return {viewports:4,views:3};

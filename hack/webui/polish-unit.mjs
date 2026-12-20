@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-const source=name=>uiSource(name,{directory:process.env.POLISH_UI_DIR});
+const source=name=>uiSource(name);
 const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(n=>n!=null),style:{setProperty(k,v){this[k]=v;}},append(n){this.children.push(n);},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:n).join('');},set textContent(value){this.children=[value];}});
 const box={h,Date,fullTime:at=>new Date(at).toString(),time:(at,attrs,now)=>h('time',{...attrs,datetime:at,title:new Date(at).toString()},'2h ago')};vm.createContext(box);
 box.params=values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString();

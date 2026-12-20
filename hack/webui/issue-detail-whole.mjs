@@ -2,9 +2,7 @@ import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
-import {inlineFontDraw} from './layout-checks.mjs';
 
-// Shared by the dedicated detail suite and the long-content row generator.
 export function wholeDetailValue(node) {
  const visible=node=>node.checkVisibility({visibilityProperty:true,opacityProperty:true,contentVisibilityAuto:true});
  if(!visible(node))return false;
@@ -42,15 +40,6 @@ export function issueFactGeometry(whole) {
 export function assertIssueFacts(facts,context) {
  check(facts.length>=8&&facts.every(f=>f.text.trim()&&f.whole&&!f.ellipsis&&f.height>=37&&f.beside&&f.labelWhole&&f.fixedLabel&&f.minFont>=11&&!f.sideways&&f.chips.every(c=>c.text.trim()&&c.whole&&c.oneLine)),
   'every detail fact value is whole '+JSON.stringify({context,facts}));
-}
-
-export async function checkIssueFacts(client,context,stress=false) {
- const results=await client.evaluate(`(()=>{
-  const read=()=>(${issueFactGeometry.toString()})(${wholeDetailValue.toString()});
-  return ${stress}?(${inlineFontDraw.toString()})(document.querySelectorAll('.page-fact'),read):{normal:read()};
- })()`);
- for(const [draw,facts] of Object.entries(results))if(facts)assertIssueFacts(facts,{...context,draw});
- return results;
 }
 
 export async function issueDetailWhole(client,only) {

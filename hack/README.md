@@ -257,6 +257,8 @@ browser-check scripts are part of the trusted tooling bundle and must land
 on main before that merge gate can use them. No tools are installed by the
 check, and no native cluster walk is claimed by the fixture server.
 
+Removal controls (`hack/webui/*-controls.mjs`) that a unit decides run with the units; those that need a browser or Go are run by the reviewer of a page change, for the touched file: `node hack/webui/<list>-controls.mjs [name...]`.
+
 Inventory regeneration also requires an external source-map JSON file, supplied
 with `--source-map <file>` or `OBERTH_PARITY_SOURCE_MAP`. It contains the reference
 `aliases`, `public_replacements`, `client_paths` and `source_folders`; keep their

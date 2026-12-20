@@ -181,4 +181,5 @@
 @media (pointer: coarse) { .qbox input { font-size: 16px; } }
 @media (max-width: 359px) {
  body:has(main > .issue) { --page-gutter: 4px; }
+ .combo { gap: 4px; padding-inline: 6px; }
 }

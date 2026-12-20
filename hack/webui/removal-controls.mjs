@@ -1,9 +1,9 @@
 import {writableCopy} from './writable-copy-unit.mjs';
-import {cp,readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,mkdtemp,readdir} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {check} from './cdp.mjs';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 
 // The rules every control list and runner shares. A control changes a target
 // that must occur exactly as often as the control says (once unless
@@ -73,22 +73,23 @@ export async function eachControl(controls,run) {
  }
 }
 
-// Runs controls that a unit decides: `test` names the unit, `failure` its
-// test. The unit reads the pages relative to itself, so it runs in a copy.
-export async function runUnitControls(lane,controls) {
- const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui',lane+'-controls');
+// Runs controls that a unit decides: `test` names the unit, `failure` its test
+// and `says` a text its failure must contain. The unit reads the pages relative
+// to itself, so it runs in a copy. That the unit passes unchanged is its gate.
+export async function runUnitControls(controls,controlRoot=uiRoot) {
+ const base=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','unit-controls'),repo=new URL('../../',import.meta.url);
+ await mkdir(base,{recursive:true});
+ const root=await mkdtemp(base+'/');
+ for(const part of ['hack/webui','hack/test-support','internal/api/ui','internal/model'])await writableCopy(new URL(part,repo),resolve(root,part));
  await eachControl(controls,async control=>{
-  const path=resolve(root,control.name),file=path+'/internal/api/ui/'+control.file,unit=path+'/hack/webui/'+control.test+'-unit.mjs';
-  await mkdir(path+'/hack/webui',{recursive:true});await mkdir(path+'/internal/api',{recursive:true});
-  await cp(uiRoot,path+'/internal/api/ui',{recursive:true});await cp(new URL('./'+control.test+'-unit.mjs',import.meta.url),unit);
-  await cp(new URL('../test-support/',import.meta.url),path+'/hack/test-support',{recursive:true});
-  const source=await readFile(new URL(control.file,uiRoot),'utf8');
+  const file=resolve(root,fileURLToPath(new URL(control.file,controlRoot)).slice(fileURLToPath(repo).length));
+  const source=await readFile(file,'utf8');
   await writeFile(file,applyTarget(source,control,control.name));
-  const run=nodeTest(unit);await writeFile(path+'/failure.log',run.output);
-  check(run.status===1&&testFailed(run.output,control.failure),'removal did not fail its deciding test: '+control.name);
-  await writeFile(file,source);
-  const restored=nodeTest(unit);await writeFile(path+'/restored.log',restored.output);
-  check(restored.status===0,'unit must pass after restoring: '+control.name);
+  try {
+   const run=nodeTest(resolve(root,'hack/webui',control.test+'-unit.mjs'),{pattern:'^'+control.failure.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$'});
+   await writeFile(resolve(root,control.name+'.log'),run.output);
+   check(run.status===1&&testFailed(run.output,control.failure)&&run.output.includes(control.says??''),'removal did not fail its deciding test: '+control.test+'\n'+run.output);
+  } finally {await writeFile(file,source);}
   console.log('Removal control passed: '+control.name);
  });
 }

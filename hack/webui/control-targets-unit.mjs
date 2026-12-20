@@ -7,7 +7,8 @@ import {changesOf,laneFailed,targetProblem,testFailed,uiRoot} from './removal-co
 // is gone or ambiguous protects nothing, so its list fails here first. Every
 // list exports its controls and runs them only when executed directly.
 const here=new URL('.',import.meta.url);
-const names=(await readdir(here)).filter(name=>name.endsWith('-controls.mjs')&&name!=='removal-controls.mjs').sort();
+const files=await readdir(here),units=new Set(files.filter(name=>name.endsWith('-unit.mjs')));
+const names=files.filter(name=>name.endsWith('-controls.mjs')&&name!=='removal-controls.mjs').sort();
 const lists=await Promise.all(names.map(async name=>({name,...await import(new URL(name,here))})));
 
 test('every control list exports named controls with a target or a run-time injection',()=>{
@@ -23,6 +24,16 @@ test('every control list exports named controls with a target or a run-time inje
    if(Boolean(control.inject)===Boolean(targets.length))problems.push(name+' '+control.name+': needs either source targets or an injection');
    for(const change of targets)if(!change.file||typeof change.to!=='string')problems.push(name+' '+control.name+': incomplete target');
   }
+ }
+ assert.deepEqual(problems,[]);
+});
+
+test('every control names the one lane, unit or Go test that decides it',()=>{
+ const problems=[];
+ for(const {name,controls} of lists)for(const control of controls){
+  const deciders=['only','test','goTest','run'].filter(key=>control[key]);
+  if(deciders.length!==1)problems.push(name+' '+control.name+': '+(deciders.join(' and ')||'nothing')+' decides it');
+  if(control.test&&!units.has(control.test+'-unit.mjs'))problems.push(name+' '+control.name+': no unit '+control.test);
  }
  assert.deepEqual(problems,[]);
 });
