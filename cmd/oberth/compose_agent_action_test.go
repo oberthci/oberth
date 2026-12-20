@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/model"
 )
 
 func TestComposedPushClaimDoesNotBookAgent(t *testing.T) {
@@ -55,10 +57,13 @@ func assertComposedPushClaim(t *testing.T, f *composedFixture, id int64) {
 	if reply.StatusCode != 200 || page.Agents == nil || page.Agents.Count != 0 || len(page.Agents.Rows) != 0 {
 		t.Fatalf("roster: %d %+v", reply.StatusCode, page)
 	}
-	for _, issue := range page.Issues {
-		if issue.ID == id && issue.Lock != nil && issue.Lock.Agent == "lane" && issue.Lock.Host == "node" {
-			return
-		}
+	if !pushClaimListed(page.Issues, id) {
+		t.Fatalf("missing push claim for issue %d: %+v", id, page.Issues)
 	}
-	t.Fatalf("missing push claim for issue %d: %+v", id, page.Issues)
+}
+
+func pushClaimListed(issues []model.Issue, id int64) bool {
+	return slices.ContainsFunc(issues, func(issue model.Issue) bool {
+		return issue.ID == id && issue.Lock != nil && issue.Lock.Agent == "lane" && issue.Lock.Host == "node"
+	})
 }
