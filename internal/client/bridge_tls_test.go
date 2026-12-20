@@ -134,7 +134,7 @@ func tlsBridgeConfig(t *testing.T) (BridgeConfig, chan int64, tls.Certificate, [
 	peers := make(chan int64, 8)
 	l := &tlsMemoryListener{incoming: make(chan net.Conn), closed: make(chan struct{})}
 	serverConfig := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: roots, Time: clock.Now, VerifyConnection: func(s tls.ConnectionState) error { peers <- s.PeerCertificates[0].SerialNumber.Int64(); return nil }}
-	s := &http.Server{Handler: server(t, renewingBindings(t, pair, clock.Now)), ErrorLog: log.New(io.Discard, "", 0)}
+	s := &http.Server{Handler: fake.BridgeLeaseHandler(server(t, renewingBindings(t, pair, clock.Now))), ErrorLog: log.New(io.Discard, "", 0)}
 	served := make(chan error, 1)
 	go func() { served <- s.Serve(tls.NewListener(l, serverConfig)) }()
 	t.Cleanup(func() { _ = s.Close(); <-served })

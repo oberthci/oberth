@@ -16,7 +16,7 @@ import (
 
 type unavailableAgentBookings struct{ stateport.AgentLeases }
 
-func (unavailableAgentBookings) BookAgentLease(context.Context, string, stateport.AgentLease) (bool, error) {
+func (unavailableAgentBookings) BookAgentLease(context.Context, string, stateport.AgentLease, string) (bool, error) {
 	return false, errors.New("private storage fault")
 }
 

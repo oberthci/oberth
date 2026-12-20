@@ -247,6 +247,7 @@ func issueResult(v model.Issue, a actor.Actor, now time.Time) apicontract.IssueR
 	return apicontract.IssueResult{ID: v.ID, State: v.State, UpdatedAt: &v.UpdatedAt, Occurrences: v.Occurrences, Issue: &v}
 }
 func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, q apicontract.IssueUpdateArgs) (apicontract.Call[apicontract.IssueResult], error) {
+	q.Agent, q.Host = agentIssueLabel(c, q.Agent, q.Host)
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_update")
 	e = errors.Join(e, issueSessionError(q.Agent, q.Host), issueLockDisplayError(model.IssueLockDisplay{Vendor: q.Vendor}))
 	if e != nil {
@@ -289,6 +290,7 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 	}), nil
 }
 func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, q apicontract.IssueAppendArgs) (apicontract.Call[apicontract.IssueResult], error) {
+	q.Agent, q.Host = agentIssueLabel(c, q.Agent, q.Host)
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_append")
 	e = errors.Join(e, issueSessionError(q.Agent, q.Host))
 	if e != nil {
@@ -327,6 +329,13 @@ func issueNoteHeader(session model.IssueSession) string {
 	return "[" + label + "]"
 }
 
+func agentIssueLabel(c apicontract.Caller, agent, host string) (string, string) {
+	if c.AgentLease.ID != "" {
+		return c.Agent, c.Host
+	}
+	return agent, host
+}
+
 type issueAction struct {
 	ID             int64
 	Action, Reason string
@@ -348,6 +357,7 @@ func ciIssueClose(a actor.Actor, q issueAction) error {
 }
 
 func (s *Service) issueTransition(ctx context.Context, c apicontract.Caller, q issueAction) (apicontract.Call[apicontract.IssueResult], error) {
+	q.Session.Agent, q.Session.Host = agentIssueLabel(c, q.Session.Agent, q.Session.Host)
 	a, e := s.peopleAllow(ctx, c.Actor, q.Action)
 	e = errors.Join(e, issueSessionError(q.Session.Agent, q.Session.Host))
 	if e != nil {
@@ -396,6 +406,7 @@ func (s *Service) PrepareIssueDelete(ctx context.Context, c apicontract.Caller, 
 	return s.issueTransition(ctx, c, issueAction{ID: q.ID, Action: "issue_delete", Reason: q.Reason, Session: model.IssueSession{Agent: q.Agent, Host: q.Host}})
 }
 func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q apicontract.IssueLockArgs) (apicontract.Call[model.IssueLock], error) {
+	q.Agent, q.Host = agentIssueLabel(c, q.Agent, q.Host)
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_lock")
 	e = errors.Join(e, issueSessionError(q.Agent, q.Host))
 	if e != nil {

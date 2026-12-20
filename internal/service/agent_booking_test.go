@@ -267,7 +267,7 @@ func TestIssueBookingRowsKeepCompleteBodyReadableAtCapacity(t *testing.T) {
 	}
 	for i := range stateport.IssueSessionLimit + 1 {
 		booking.Label.Owner = fmt.Sprintf("uplink-%d", i/64)
-		got, err := p.state.BookAgentLease(t.Context(), strconv.Itoa(i), booking)
+		got, err := p.state.BookAgentLease(t.Context(), strconv.Itoa(i), booking, "")
 		if err != nil || got != (i < stateport.IssueSessionLimit) {
 			t.Fatalf("global booking limit at %d: accepted=%t %v", i, got, err)
 		}
@@ -396,7 +396,15 @@ func startBookingBridge(t *testing.T, handler http.Handler, vendor string, dropE
 
 func openBookingBridge(t *testing.T, handler http.Handler, dropEnd bool) *bookingBridge {
 	t.Helper()
+	return openBookingBridgeTransport(t, bookingTransport{handler, dropEnd})
+}
+
+func openBookingBridgeTransport(t *testing.T, transport http.RoundTripper) *bookingBridge {
+	t.Helper()
 	base := t.TempDir()
+	if err := os.Chmod(base, 0700); err != nil {
+		t.Fatal(err)
+	}
 	dir := filepath.Join(base, "agent")
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
@@ -409,7 +417,7 @@ func openBookingBridge(t *testing.T, handler http.Handler, dropEnd bool) *bookin
 	in, write := io.Pipe()
 	read, out := io.Pipe()
 	peer := &bookingBridge{in: write, out: bufio.NewScanner(read), done: make(chan error, 1)}
-	cfg := client.BridgeConfig{Base: base, Profile: "agent", Config: client.Config{Transport: bookingTransport{handler, dropEnd}, Now: apifake.NewClock().Now}}
+	cfg := client.BridgeConfig{Base: base, Profile: "agent", Config: client.Config{Transport: transport, Now: apifake.NewClock().Now}}
 	go func() {
 		err := client.Bridge(t.Context(), in, out, cfg)
 		_ = in.CloseWithError(err)
@@ -436,6 +444,12 @@ func (p *bookingBridge) requireInitialized(t *testing.T, vendor string) {
 
 func (p *bookingBridge) call(t *testing.T, method string, params any) map[string]json.RawMessage {
 	t.Helper()
+	p.send(t, method, params)
+	return p.receive(t)
+}
+
+func (p *bookingBridge) send(t *testing.T, method string, params any) {
+	t.Helper()
 	p.nextID++
 	frameIn := map[string]any{"jsonrpc": "2.0", "id": p.nextID, "method": method}
 	if params != nil {
@@ -444,6 +458,10 @@ func (p *bookingBridge) call(t *testing.T, method string, params any) map[string
 	if err := json.NewEncoder(p.in).Encode(frameIn); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (p *bookingBridge) receive(t *testing.T) map[string]json.RawMessage {
+	t.Helper()
 	var frame map[string]json.RawMessage
 	if !p.out.Scan() || json.Unmarshal(p.out.Bytes(), &frame) != nil {
 		t.Fatal("missing bridge reply", p.out.Err())

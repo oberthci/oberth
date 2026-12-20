@@ -16,7 +16,7 @@ type holdDeliveryRecorder interface {
 }
 
 func holdObservationCaller(c apicontract.Caller, req rpcRequest) apicontract.Caller {
-	c.PassiveRead = observerRequest(req)
+	c.PassiveRead = req.Observer()
 	if name, _ := req.RoutingName(); req.Method == "tools/call" && name == "events_wait" {
 		_ = json.Unmarshal(req.Metadata().Meta[apicontract.ChannelWatchMeta], &c.ChannelWatch)
 	}

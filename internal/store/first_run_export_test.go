@@ -100,6 +100,11 @@ func TestMigratedRunListRefs(t *testing.T) {
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, s.Close()) })
+	assertMigratedRunListRef(t, s, fixture)
+}
+
+func assertMigratedRunListRef(t *testing.T, s *Store, fixture migrationFixture) {
+	t.Helper()
 	want := fixture.Run.Admission.SourceBindings[0].Export.DefaultBranch.Name
 	if want == "" {
 		t.Fatal("the previous writer fixture must save a default ref")

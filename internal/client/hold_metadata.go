@@ -10,8 +10,13 @@ import (
 
 type channelPassiveReadKey struct{}
 
+type attribution struct {
+	session, label string
+	booking        *int64
+}
+
 // Attribution is display metadata. Standalone calls never acquire a bridge lease.
-func bridgeAttributedParams(ctx context.Context, raw json.RawMessage, session string, booking *int64) json.RawMessage {
+func attributedParams(ctx context.Context, raw json.RawMessage, by attribution) json.RawMessage {
 	var params map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &params)
 	if params == nil {
@@ -22,8 +27,11 @@ func bridgeAttributedParams(ctx context.Context, raw json.RawMessage, session st
 	if meta == nil {
 		meta = map[string]json.RawMessage{}
 	}
-	if session != "" {
-		meta[apicontract.LeaseSessionMeta], _ = json.Marshal(session)
+	if by.session != "" {
+		meta[apicontract.LeaseSessionMeta], _ = json.Marshal(by.session)
+	}
+	if ctx.Value(footerPollKey{}) == true {
+		meta[apicontract.ObserverMeta] = json.RawMessage(`true`)
 	}
 	if passive, channel := ctx.Value(channelPassiveReadKey{}).(bool); channel {
 		if passive {
@@ -33,11 +41,11 @@ func bridgeAttributedParams(ctx context.Context, raw json.RawMessage, session st
 		}
 	}
 	delete(meta, apicontract.AgentBookingMeta)
-	if booking != nil {
-		meta[apicontract.AgentBookingMeta], _ = json.Marshal(*booking)
+	if by.booking != nil {
+		meta[apicontract.AgentBookingMeta], _ = json.Marshal(*by.booking)
 	}
 	host, _ := os.Hostname()
-	meta[apicontract.ClientAgentMeta], _ = json.Marshal(os.Getenv("OBERTH_AGENT"))
+	meta[apicontract.ClientAgentMeta], _ = json.Marshal(by.label)
 	meta[apicontract.ClientHostMeta], _ = json.Marshal(shortIssueHost(host))
 	params["_meta"], _ = json.Marshal(meta)
 	raw, _ = json.Marshal(params)

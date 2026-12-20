@@ -37,6 +37,7 @@ func currentSchema() schemaDefinition {
 			return migrateObservationAccountingRemoval(ctx, tx)
 		}},
 		30: {baseline: baseline30, apply: migrateAgentLeases},
+		31: {baseline: baseline31, apply: migrateScopedAgentLeases},
 	}}
 }
 

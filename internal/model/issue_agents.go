@@ -7,6 +7,14 @@ import (
 	"time"
 )
 
+// AgentLeaseAttribution identifies the acting agent under the audit row's uplink.
+type AgentLeaseAttribution struct {
+	ID    string `json:"id"`
+	Agent string `json:"agent"`
+	Host  string `json:"host,omitempty"`
+	Issue int64  `json:"issue,omitempty"`
+}
+
 // AgentAction retains only the operation name and its observation time.
 type AgentAction struct {
 	Operation string    `json:"operation"`

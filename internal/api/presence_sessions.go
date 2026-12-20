@@ -31,27 +31,68 @@ type sessionWrite struct {
 func (p *agentPresence) session(ctx context.Context, req rpcRequest, c apicontract.Caller, now time.Time) (string, error) {
 	p.registration.Lock()
 	defer p.registration.Unlock()
+	if sessionEnding(req) && c.AgentLease.ID != "" && c.AgentLease.Bridge == "" {
+		return "", p.endBridgeSessions(ctx, c, now)
+	}
 	write := p.prepareSession(req, c, now)
+	return write.value.Ref, p.saveSession(ctx, write)
+}
+
+func (p *agentPresence) saveSession(ctx context.Context, write sessionWrite) error {
 	if write.key == "" {
-		return write.value.Ref, nil
+		return nil
 	}
 	// Store transactions observe leases through Ended; never hold p.mu over I/O.
 	if p.storage != nil && write.persist {
 		if err := p.storage.SaveIssueSession(ctx, write.key, write.value.IssueSessionRecord, write.forgotten); err != nil {
-			return "", err
+			return err
 		}
 	}
 	p.commitSession(write)
-	return write.value.Ref, nil
+	return nil
+}
+
+// Close every claim session under this credential and bridge, including
+// children whose shorter access lease has already expired.
+func (p *agentPresence) endBridgeSessions(ctx context.Context, c apicontract.Caller, now time.Time) error {
+	p.mu.Lock()
+	p.expireSessions(now)
+	var closing []sessionWrite
+	for key, v := range p.sessions {
+		if v.Ended != nil || v.Credential != c.CredentialID ||
+			key != issueSessionKey(c.CredentialID, v.Label, c.AgentLease.Session) {
+			continue
+		}
+		v.Ended, v.Last = &now, now
+		closing = append(closing, sessionWrite{key: key, value: v, persist: true})
+	}
+	p.mu.Unlock()
+	for _, write := range closing {
+		if err := p.saveSession(ctx, write); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func issueSessionKey(credential string, label model.IssueSession, session string) string {
+	digest := sha256.Sum256([]byte(credential + "\x00" + label.Key() + "\x00" + session))
+	return hex.EncodeToString(digest[:])
+}
+
+func sessionEnding(req rpcRequest) bool {
+	return req.Method == apicontract.SessionEndMethod && len(req.ID) == 0
 }
 
 func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now time.Time) sessionWrite {
 	id, label := leaseSessionLabel(req, c.Actor.Identity)
+	if c.AgentLease.ID != "" && (id != "" || sessionEnding(req)) {
+		id, label = c.AgentLease.Session, c.AgentLease.Label
+	}
 	if id == "" {
 		return sessionWrite{}
 	}
-	digest := sha256.Sum256([]byte(c.CredentialID + "\x00" + label.Key() + "\x00" + id))
-	key := hex.EncodeToString(digest[:])
+	key := issueSessionKey(c.CredentialID, label, id)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.sessions == nil {
@@ -59,8 +100,7 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 	}
 	p.expireSessions(now)
 	v, ok := p.sessions[key]
-	closing := req.Method == apicontract.SessionEndMethod && len(req.ID) == 0
-	if closing {
+	if sessionEnding(req) {
 		if !ok {
 			return sessionWrite{}
 		}

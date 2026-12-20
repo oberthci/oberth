@@ -59,9 +59,9 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		s.writeRPC(w, r, resp)
 		return
 	}
-	s.renewAgentLease(ctx)
 	if !p.meta.LongPoll {
 		value, err := p.call(ctx)
+		err = s.auditAgentRead(ctx, c, value, err)
 		if budget.expired {
 			return
 		}

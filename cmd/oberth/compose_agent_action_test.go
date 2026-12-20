@@ -39,6 +39,20 @@ func TestComposedPushClaimDoesNotBookAgent(t *testing.T) {
 
 func assertComposedPushClaim(t *testing.T, f *composedFixture, id int64) {
 	t.Helper()
+	page := composedWorkspace(t, f)
+	if page.Agents == nil || page.Agents.Count != 0 || len(page.Agents.Rows) != 0 {
+		t.Fatalf("roster: %+v", page)
+	}
+	for _, issue := range page.Issues {
+		if issue.ID == id && issue.Lock != nil && issue.Lock.Agent == "lane" && issue.Lock.Host == "node" {
+			return
+		}
+	}
+	t.Fatalf("missing push claim for issue %d: %+v", id, page.Issues)
+}
+
+func composedWorkspace(t *testing.T, f *composedFixture) apicontract.IssuePage {
+	t.Helper()
 	request, err := http.NewRequestWithContext(t.Context(), "GET", f.config.Public.URL+"/api/issues?workspace=true", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -49,16 +63,8 @@ func assertComposedPushClaim(t *testing.T, f *composedFixture, id int64) {
 	}
 	defer func() { _ = reply.Body.Close() }()
 	var page apicontract.IssuePage
-	if err := json.NewDecoder(reply.Body).Decode(&page); err != nil {
-		t.Fatal(err)
+	if err := json.NewDecoder(reply.Body).Decode(&page); err != nil || reply.StatusCode != http.StatusOK {
+		t.Fatal("workspace", reply.StatusCode, err)
 	}
-	if reply.StatusCode != 200 || page.Agents == nil || page.Agents.Count != 0 || len(page.Agents.Rows) != 0 {
-		t.Fatalf("roster: %d %+v", reply.StatusCode, page)
-	}
-	for _, issue := range page.Issues {
-		if issue.ID == id && issue.Lock != nil && issue.Lock.Agent == "lane" && issue.Lock.Host == "node" {
-			return
-		}
-	}
-	t.Fatalf("missing push claim for issue %d: %+v", id, page.Issues)
+	return page
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 const rpcResponseBytes = 3*apicontract.ResponseBytes + apicontract.RPCEnvelopeBytes
@@ -73,26 +74,88 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 	if !s.validateMCP(w, r, req) {
 		return
 	}
-	c, err = s.rpcCaller(r.Context(), req, c)
+	s.mcpCall(w, r, c, rpcExchange{req, resp})
+}
+
+func (s *Server) mcpCall(w http.ResponseWriter, r *http.Request, c apicontract.Caller, x rpcExchange) {
+	req := x.req
+	if !s.admitAgentRPC(w, r, req, c) {
+		return
+	}
+	c = holdObservationCaller(c, req)
+	c, err := s.rpcCaller(r.Context(), req, c)
 	if err != nil {
 		s.writeError(w, r, err, 0)
 		return
 	}
-	c = holdObservationCaller(c, req)
-	lease := s.prepareAgentLease(r.Context(), req, c)
 	if len(req.ID) == 0 {
-		w.WriteHeader(202)
+		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	if vendor, agent := presenceVendor(req, c); agent {
+	if c.AgentLease.ID != "" {
+		if c.LeaseSession != "" {
+			s.presence.call(c, c.Host, c.AgentVendor, s.config.Runtime.Now())
+		}
+	} else if vendor, agent := presenceVendor(req, c); agent {
 		c.AgentVendor = vendor
 		s.presence.call(c, presenceHost(req, r.RemoteAddr), vendor, s.config.Runtime.Now())
 	}
 	ctx := context.WithValue(r.Context(), holdDeliveryKey{}, c)
 	ctx = context.WithValue(ctx, nextFormKey{}, c)
-	ctx = context.WithValue(ctx, agentLeaseCallKey{}, lease)
-	r = r.WithContext(ctx)
-	s.dispatchRPC(w, r, c, rpcExchange{req, resp})
+	s.dispatchRPC(w, r.WithContext(ctx), c, x)
+}
+
+func (s *Server) admitAgentRPC(w http.ResponseWriter, r *http.Request, req rpcRequest, c apicontract.Caller) bool {
+	if s.config.AgentLeases != nil && r.Header.Get(apicontract.AgentLeaseHeader) == apicontract.AgentLeaseRegister &&
+		(req.Method != "server/discover" || len(req.ID) == 0 || req.Observer()) {
+		s.writeError(w, r, refusal("auth"), http.StatusUnauthorized)
+		return false
+	}
+	if c.AgentLease.ID == "" {
+		return true
+	}
+	err := s.endOrRenewAgentLease(r.Context(), req, c)
+	if err != nil {
+		if s.config.Classify(err).Code() == publicerr.Forbidden {
+			s.writeError(w, r, refusal("auth"), http.StatusUnauthorized)
+		} else {
+			s.writeError(w, r, err, 0)
+		}
+	}
+	return err == nil
+}
+
+func (s *Server) endOrRenewAgentLease(ctx context.Context, req rpcRequest, c apicontract.Caller) error {
+	if sessionEnding(req) {
+		ended, err := s.config.AgentLeases.EndAgentLease(ctx, c.AgentLease)
+		if err == nil && !ended {
+			err = refusal("auth")
+		}
+		return err
+	}
+	if len(req.ID) > 0 && agentLeaseActivity(req, c) {
+		return s.renewAgentLease(ctx, c, s.agentRPCOperation(req))
+	}
+	return nil
+}
+
+func agentLeaseActivity(req rpcRequest, c apicontract.Caller) bool {
+	session, _ := leaseSessionLabel(req, c.Actor.Identity)
+	return session != "" && !req.Observer()
+}
+
+func (s *Server) agentRPCOperation(req rpcRequest) string {
+	switch req.Method {
+	case "ping":
+		if decode(req.Params, new(apicontract.MCPParams), apicontract.RequestBytes) != nil {
+			return ""
+		}
+	case "tools/call":
+		if _, err := readCallParams(req.Params); err != nil {
+			return ""
+		}
+	}
+	return s.rpcOperation(req)
 }
 
 func jsonMedia(header http.Header) bool {
@@ -137,9 +200,6 @@ func (s *Server) dispatchRPC(w http.ResponseWriter, r *http.Request, c apicontra
 	s.writeRPC(w, r, resp)
 }
 func (s *Server) writeRPC(w http.ResponseWriter, r *http.Request, resp rpcResponse) {
-	if result, _ := resp.Result.(toolResult); resp.Error == nil && resp.Result != nil && !result.IsError {
-		s.renewAgentLease(r.Context())
-	}
 	resp.serverVersion = s.config.Version
 	resp.Error = s.nextError(r.Context(), resp.Error)
 	status := 200
@@ -182,14 +242,18 @@ func (s *Server) rpcCaller(ctx context.Context, req rpcRequest, c apicontract.Ca
 		c.ClientName = name
 	}
 	c.HoldDelivery = holdDeliveryType(s.rpcOperation(req))
-	if vendor, agent := presenceVendor(req, c); agent {
-		c.AgentVendor = vendor
+	if c.AgentLease.ID == "" {
+		if vendor, agent := presenceVendor(req, c); agent {
+			c.AgentVendor = vendor
+		}
+		_, label := leaseSessionLabel(req, c.Actor.Identity)
+		c.Agent, c.Host = label.Agent, label.Host
+		if !(model.IssueSession{Agent: c.Agent, Host: c.Host}).Valid() {
+			c.Agent, c.Host = "", ""
+		}
 	}
-	_, label := leaseSessionLabel(req, c.Actor.Identity)
-	c.Agent, c.Host = label.Agent, label.Host
-	if !(model.IssueSession{Agent: c.Agent, Host: c.Host}).Valid() {
-		c.Agent = ""
-		c.Host = ""
+	if c.AgentLease.ID != "" && len(req.ID) > 0 && !agentLeaseActivity(req, c) {
+		return c, nil
 	}
 	var err error
 	c.LeaseSession, err = s.presence.session(ctx, req, c, s.config.Runtime.Now())
@@ -197,12 +261,6 @@ func (s *Server) rpcCaller(ctx context.Context, req rpcRequest, c apicontract.Ca
 		s.presence.action(c, s.rpcOperation(req), s.config.Runtime.Now())
 	}
 	return c, err
-}
-
-func observerRequest(req rpcRequest) bool {
-	var observer bool
-	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ObserverMeta], &observer)
-	return observer
 }
 
 func (s *Server) rpcOperation(req rpcRequest) string {

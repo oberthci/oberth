@@ -16,6 +16,9 @@ func (s *Server) authenticate(r *http.Request) (apicontract.Caller, error) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	c, err := s.credentials(ctx, r)
+	if err == nil {
+		c, err = s.authenticateAgentLease(ctx, r, c)
+	}
 	if ctx.Err() != nil {
 		return apicontract.Caller{}, refusal("authbusy")
 	}
@@ -96,5 +99,5 @@ func bearerToken(r *http.Request, hasCert bool) (string, error) {
 
 func (s *Server) stillAuthorized(r *http.Request, c apicontract.Caller) bool {
 	current, err := s.authenticate(r)
-	return err == nil && current.CredentialID == c.CredentialID && sameAuthority(c, current)
+	return err == nil && current.CredentialID == c.CredentialID && current.AgentLease.ID == c.AgentLease.ID && sameAuthority(c, current)
 }

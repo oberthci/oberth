@@ -26,7 +26,8 @@ func (s *Service) allow(ctx context.Context, a actor.Actor, action string) (acto
 	if err != nil {
 		return actor.Actor{}, err
 	}
-	if current.Identity != a.Identity || !authenticated(current) {
+	if current.Identity != a.Identity || !authenticated(current) ||
+		stateport.AgentLeaseAttribution(ctx, a.Identity).ID != "" && !sameReadAuthority(a, current) {
 		return actor.Actor{}, refuse(forbidden)
 	}
 	need, ok := apicontract.Required(action)

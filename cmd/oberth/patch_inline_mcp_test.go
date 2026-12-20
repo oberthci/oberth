@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/client"
@@ -26,6 +27,7 @@ import (
 // Real stdio bridge, HTTP/MCP handler, service, SQLite and native patch reader;
 // only the held Pod transport and authored command results are simulated.
 func TestProductionMCPInlineHoldChain(t *testing.T) {
+	t.Setenv("OBERTH_AGENT", "root")
 	f, helper := productionHoldChain(t, true, "inline")
 	call, base := inlinePatchMCP(t, f)
 	var digest string
@@ -37,14 +39,15 @@ func TestProductionMCPInlineHoldChain(t *testing.T) {
 			t.Fatal("MCP lost actionable hold")
 		}
 		h := holds.Holds[0]
+		call("run_hold_claim", apicontract.RunHoldClaimArgs{Agent: "worker", ID: f.status.run.ID, Step: h.Step, HoldGeneration: h.Generation})
 		var result apicontract.ExecResult
-		decodeInlineMCP(t, call("run_hold_exec", apicontract.RunHoldExecArgs{ID: f.status.run.ID, Step: h.Step, Argv: []string{"true"}}), &result)
+		decodeInlineMCP(t, call("run_hold_exec", apicontract.RunHoldExecArgs{Agent: "worker", ID: f.status.run.ID, Step: h.Step, Argv: []string{"true"}}), &result)
 		if result.ExitCode != 0 {
 			t.Fatal("MCP inspection failed")
 		}
 		payload := call("run_patch", apicontract.RunPatchArgs{ID: f.status.run.ID, Step: h.Step})
 		digest = checkInlineMCPPatch(t, payload, *f.status.run.CommitSHA, generation)
-		call("run_resume", apicontract.RunResumeArgs{ID: f.status.run.ID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation})
+		call("run_resume", apicontract.RunResumeArgs{Agent: "worker", ID: f.status.run.ID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation})
 		f.checkCheckpoint(t, generation, digest)
 		helper.results = append(helper.results, model.HoldResult{Generation: generation, OperationID: fmt.Sprintf("cycle-%d", generation), Outcome: "failed", ExitCode: 1})
 		helper.generation++
@@ -56,8 +59,38 @@ func TestProductionMCPInlineHoldChain(t *testing.T) {
 	if record.Status != stepmodel.RunPassed || helper.execs != 2 || helper.reruns != 2 || helper.Deletes != 0 {
 		t.Fatal("MCP chain did not pass in the same Pod")
 	}
+	assertInlineHoldLease(t, f)
 	if _, err := os.Stat(filepath.Join(base, "credentials")); !os.IsNotExist(err) {
 		t.Fatal("MCP wrote patch credentials", err)
+	}
+}
+
+func assertInlineHoldLease(t *testing.T, f *productionChain) {
+	t.Helper()
+	leases, err := f.status.owner.c.store.LiveAgentLeases(t.Context(), fake.NewClock().Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workerLease string
+	for _, lease := range leases {
+		if lease.Label.Agent == "worker" {
+			workerLease = lease.ID
+		}
+	}
+	if len(leases) != 2 || workerLease == "" {
+		t.Fatal("expected a registered root and hold worker")
+	}
+	want := map[string]int{"claim": 2, "exec": 2, "resume": 2}
+	for _, row := range holdLeaseRows(t, f) {
+		if row.actor != f.status.run.Origin.Actor || row.lease.ID != workerLease || row.lease.Agent != "worker" {
+			t.Errorf("%s audit lost the worker lease", row.operation)
+		}
+		want[row.operation]--
+	}
+	for operation, remaining := range want {
+		if remaining != 0 {
+			t.Errorf("%s audit count differs by %d", operation, remaining)
+		}
 	}
 }
 
@@ -135,9 +168,10 @@ func inlinePatchMCP(t *testing.T, f *productionChain) (func(string, any) json.Ra
 
 func inlinePatchMCPProfile(t *testing.T, f *productionChain) client.BridgeConfig {
 	t.Helper()
-	caller := f.status.caller()
-	caller.CredentialID = "operator"
-	app, _, _ := fixtureCaller(t, f.status.svc.Bindings(), caller)
+	caller := f.status.pusher()
+	caller.Actor.Kind, caller.Actor.Admin = "agent", false
+	caller.CredentialID = "hold-uplink"
+	app, _, _ := fixtureAgentLeases(t, f.status.svc.Bindings(), caller, f.status.owner.c.store)
 	base := t.TempDir()
 	// TempDir permissions depend on umask; installed profile roots are private.
 	if err := os.Chmod(base, 0700); err != nil {

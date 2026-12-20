@@ -69,6 +69,7 @@ func Bridge(ctx context.Context, in io.Reader, out io.Writer, config BridgeConfi
 	if remote != nil {
 		remote.leaseSession = rand.Text()
 		remote.bookAgent = !config.Channel
+		remote.bridgeAgent = os.Getenv("OBERTH_AGENT")
 		remote.bookingIssue = bridgeBookingIssue()
 		defer remote.Close()
 		defer remote.endLease(ctx)

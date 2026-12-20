@@ -269,6 +269,11 @@ func pinnedMCPApplication(t *testing.T) (application, *bytes.Buffer) {
 func boundMCPApplication(t *testing.T, bindings apicontract.Bindings) (application, *bytes.Buffer) {
 	t.Helper()
 	a, _, diag := fixture(t, bindings)
+	return withMCPProfile(t, a), diag
+}
+
+func withMCPProfile(t *testing.T, a application) application {
+	t.Helper()
 	base := t.TempDir()
 	if err := os.Chmod(base, 0700); err != nil {
 		t.Fatal(err)
@@ -289,7 +294,7 @@ func boundMCPApplication(t *testing.T, bindings apicontract.Bindings) (applicati
 		}
 		return "https://wrong.invalid"
 	}
-	return a, diag
+	return a
 }
 
 func assertDefaultRegistration(t *testing.T, a application, out *bytes.Buffer) {

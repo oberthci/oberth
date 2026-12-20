@@ -30,12 +30,15 @@ func (s *Service) PrepareRunPatch(ctx context.Context, c apicontract.Caller, q a
 			if err = holdToolPolicy(a, r); err != nil {
 				return apicontract.RunPatch{}, err
 			}
-			out, err := s.c.Holds.Patch(ctx, r, q)
+			patch, err := s.c.Holds.Patch(ctx, r, q)
+			if c.AgentLease.ID != "" {
+				patch.RunID = r.ID
+			}
 			var refusal *stateport.HoldRefusalError
 			if errors.As(err, &refusal) {
 				err = s.recordHoldRefusal(holdCallerContext(ctx, c), stateport.Action{Actor: a.Identity}, holdRefusal(r, refusal.Hold), err)
 			}
-			return out, err
+			return patch, err
 		})
 	}, nil
 }

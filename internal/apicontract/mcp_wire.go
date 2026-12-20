@@ -14,6 +14,10 @@ const (
 	ProtocolVersion        = "2026-07-28"
 	ProtocolVersionMeta    = "io.modelcontextprotocol/protocolVersion"
 	LeaseSessionMeta       = "io.oberth/leaseSession"
+	AgentLeaseHeader       = "Oberth-Agent-Lease"
+	AgentLeaseIDHeader     = "Oberth-Agent-Lease-Id"
+	AgentLeaseLabelHeader  = "Oberth-Agent-Lease-Label"
+	AgentLeaseRegister     = "register"
 	AgentBookingMeta       = "io.oberth/agentBooking"
 	ObserverMeta           = "io.oberth/observer"
 	ChannelWatchMeta       = "io.oberth/channelWatch"
@@ -75,6 +79,13 @@ func (r MCPRequest) Version() string {
 	var version string
 	_ = json.Unmarshal(r.Metadata().Meta[ProtocolVersionMeta], &version)
 	return version
+}
+
+// Observer reports whether the MCP request declares background observation.
+func (r MCPRequest) Observer() bool {
+	var observer bool
+	_ = json.Unmarshal(r.Metadata().Meta[ObserverMeta], &observer)
+	return observer
 }
 
 func (r MCPRequest) ValidMetadata() bool {

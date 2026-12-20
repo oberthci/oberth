@@ -17,11 +17,13 @@ func holdCallerContext(ctx context.Context, c apicontract.Caller) context.Contex
 	return stateport.WithHoldParticipant(ctx, p)
 }
 
-// holdAgentCaller records the agent label a call names, else the session's:
-// one identity and one bridge can serve several agents.
+// Standalone calls may declare a participant. Bridge calls use the booked label.
 func holdAgentCaller(c apicontract.Caller, agent string) (apicontract.Caller, error) {
-	if agent == "" {
+	if agent == "" || c.AgentLease.ID != "" && agent == c.Agent {
 		return c, nil
+	}
+	if c.AgentLease.ID != "" {
+		return c, refuse(forbidden)
 	}
 	if !(model.IssueSession{Agent: agent}).Valid() {
 		return c, bad("agent")

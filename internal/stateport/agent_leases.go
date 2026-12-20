@@ -9,14 +9,16 @@ import (
 
 const AgentLeaseTTL = 15 * time.Minute
 
-// AgentLease is a bridge booking. Its storage key is private transport metadata.
+// AgentLease binds a bridge booking to its authenticated uplink.
 type AgentLease struct {
-	Started time.Time
-	Action  model.AgentAction
-	Label   model.IssueSession
-	Vendor  string
-	Scope   []string
-	Issue   int64
+	ID, Credential, Session  string
+	Key, Bridge, TokenDigest string `json:"-"`
+	Started                  time.Time
+	Action                   model.AgentAction
+	Label                    model.IssueSession
+	Vendor                   string
+	Scope                    []string
+	Issue                    int64
 	// SessionRef links claims to this booking's server-owned session generation.
 	SessionRef string `json:",omitempty"`
 }
@@ -31,19 +33,36 @@ type AgentClaim struct {
 // AgentLeaseObservation supplies the current issue scope beside the booking.
 type AgentLeaseObservation struct {
 	AgentLease
-	Key, Upstream, Repo string
-}
-
-type AgentLeaseRenewal struct {
-	Key    string
-	Scope  []string
-	Action model.AgentAction
+	Upstream, Repo string
 }
 
 type AgentLeases interface {
-	// BookAgentLease returns false without error when capacity prevents registration.
-	BookAgentLease(context.Context, string, AgentLease) (bool, error)
-	RenewAgentLease(context.Context, AgentLeaseRenewal) error
-	EndAgentLease(context.Context, string) error
+	// BookAgentLease checks the parent digest for children and returns false when
+	// capacity or the bridge lifetime prevents registration.
+	BookAgentLease(context.Context, string, AgentLease, string) (bool, error)
+	AgentLeaseByToken(context.Context, string, time.Time) (AgentLease, error)
+	RenewAgentLease(context.Context, AgentLease, model.AgentAction) error
+	EndAgentLease(context.Context, AgentLease) (bool, error)
 	LiveAgentLeases(context.Context, time.Time) ([]AgentLeaseObservation, error)
+	RecordLeaseRunRead(context.Context, string, string, string) error
+}
+
+type agentLeaseAttributionKey struct{}
+
+type agentLeaseAudit struct {
+	owner string
+	value model.AgentLeaseAttribution
+}
+
+// WithAgentLease attributes audit facts to a lease already verified at admission.
+func WithAgentLease(ctx context.Context, owner string, a model.AgentLeaseAttribution) context.Context {
+	return context.WithValue(ctx, agentLeaseAttributionKey{}, agentLeaseAudit{owner, a})
+}
+
+func AgentLeaseAttribution(ctx context.Context, owner string) model.AgentLeaseAttribution {
+	a, _ := ctx.Value(agentLeaseAttributionKey{}).(agentLeaseAudit)
+	if owner == a.owner {
+		return a.value
+	}
+	return model.AgentLeaseAttribution{}
 }

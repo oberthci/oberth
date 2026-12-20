@@ -44,7 +44,7 @@ func bridgeProfile(t *testing.T, rt http.RoundTripper) BridgeConfig {
 		t.Fatal(err)
 	}
 	clock := fake.NewClock()
-	return BridgeConfig{Base: base, Profile: "test", Config: Config{Transport: rt, Now: clock.Now, Wait: func(context.Context, time.Duration) error { return nil }}}
+	return BridgeConfig{Base: base, Profile: "test", Config: Config{Transport: withBridgeFixtureLease(rt), Now: clock.Now, Wait: func(context.Context, time.Duration) error { return nil }}}
 }
 
 func newBridgePeer(t *testing.T, cfg BridgeConfig) *bridgePeer {

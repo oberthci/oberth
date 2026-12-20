@@ -92,8 +92,8 @@ no run data. Reads obey scope. Actions need state/authority. TTL: 1h. Revoke:
 are plain text. Admins close with `oberth issue close <id> --reason '<why>'`. Views use claims/live
 runs/delivery. Author review/waiting only; waiting needs a reason. Clear work_status to end handoff.
 ## Issue work leases
-`OBERTH_AGENT` sets the CLI/bridge label ([lanes](dev/LANES.md)). Call `agent` wins. Push: `-o
-oberth.agent=lane`. Labels default to owner, grant no access. Each [booked
+`OBERTH_AGENT` defaults to the owner. Push: `-o oberth.agent=lane`. Call metadata, then `agent`,
+selects the label and child lease, including on issue tools. Labels grant no access. Each [booked
 bridge](agents.md#run-many-agents) shows one row per live claim label or one if idle. A push of
 `fix/<n>[-<n>...]-slug` claims open editable issues. Merged/deleted refs relink without takeover.
 With upstream access, manual issues there get pushed repo if unset. Holder writes/fix pushes renew
