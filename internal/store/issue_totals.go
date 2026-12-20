@@ -59,17 +59,23 @@ const issueFactColumns = `SELECT id, revision, upstream, repo, state, priority, 
 FROM (SELECT id, revision, upstream, repo, state, priority, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
 
-// readIssueFacts reads the facts of the given issues (nil: all), ordered by
-// ID. A malformed record is marked instead of failing the read.
-func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, error) {
-	query, args := issueFactColumns+`) AS i`, []any{}
+func issueFactQuery(ids []int64) (string, []any) {
+	query, args := issueFactColumns, []any{}
 	if ids != nil {
-		query = issueFactColumns + ` WHERE id IN (` + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + `)) AS i`
+		query += ` WHERE id IN (` + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + `)`
 		for _, id := range ids {
 			args = append(args, id)
 		}
 	}
-	rows, err := tx.QueryContext(ctx, query+` ORDER BY id`, args...)
+	// OFFSET prevents flattening, which would inline json_valid at every use of ok.
+	return query + ` LIMIT -1 OFFSET 0) AS i ORDER BY id`, args
+}
+
+// readIssueFacts reads the facts of the given issues (nil: all), ordered by
+// ID. A malformed record is marked instead of failing the read.
+func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, error) {
+	query, args := issueFactQuery(ids)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
