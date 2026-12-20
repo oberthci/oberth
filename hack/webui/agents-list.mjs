@@ -84,7 +84,7 @@ async function checkIssueBookings(client,width,want) {
   const count=[...row.querySelectorAll('[title]')].find(n=>n.textContent.includes(' online'));
   const labels=[...document.querySelectorAll('.issue-booking-label')];
   return {holder:row.querySelector('.holder-name')?.textContent,count:count?.textContent.trim(),vendors:count?.title.match(/\\d+/g),
-   names:labels.map(n=>n.textContent),fit:document.documentElement.scrollWidth===document.documentElement.clientWidth,
+   names:labels.map(n=>n.textContent),fit:document.documentElement.scrollWidth<=document.documentElement.clientWidth,
    oneLine:labels.every(n=>n.clientWidth>=n.scrollWidth&&n.getClientRects().length===1&&getComputedStyle(n).whiteSpace==='nowrap')};
  })()`);
  const count=want.length ? '· '+want.length+' agent'+(want.length===1?'':'s')+' online' : undefined;
