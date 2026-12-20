@@ -34,7 +34,14 @@ func TestTerminalRetryNextReachesSkillAndDisplay(t *testing.T) {
 	}
 	f := newHeldStatusFixture(t)
 	r := f.run
-	failure := &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Step: "build", Retry: stepmodel.RetryHint{Action: stepmodel.RetryNone}}
+	steps, err := f.owner.c.store.Steps(t.Context(), r.ID)
+	if err != nil || len(steps) != 1 || len(steps[0].Attempts) != 1 {
+		t.Fatal("expected one recorded step and attempt", err)
+	}
+	failure := &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Step: steps[0].Path, Retry: stepmodel.RetryHint{Action: stepmodel.RetryNone}}
+	steps[0].Status = stepmodel.StepFailed
+	steps[0].Attempts[0].Status = stepmodel.StepFailed
+	saveReaderStep(t, serverLogs{f.owner}, r, steps[0])
 	if err := f.owner.c.store.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed, Failure: failure}); err != nil {
 		t.Fatal(err)
 	}
@@ -46,18 +53,48 @@ func TestTerminalRetryNextReachesSkillAndDisplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(nextStepText(view.Next), "# run_resume "+r.ID) {
-		t.Fatalf("real failed run lost terminal retry offer: %q", view.Next)
+	if nextStepText(view.Next) != "git push oberth HEAD -o oberth.run=1" || !strings.HasSuffix(view.Advisory, "Fix and push with -o oberth.run=1.") {
+		t.Fatalf("real failed run needs full-run advice: %q, %q", nextStepText(view.Next), view.Advisory)
 	}
+	requireFailedRunDisplay(t, view)
+	requireFullRunAfterWait(t, f)
+	if !strings.Contains(string(skill), "Follow the server's next line") {
+		t.Fatalf("skill does not follow the displayed advice %q", view.Advisory)
+	}
+}
+
+func requireFailedRunDisplay(t *testing.T, view apicontract.RunRecord) {
+	t.Helper()
 	data, err := json.Marshal(view)
 	if err != nil {
 		t.Fatal(err)
 	}
 	display, ok := Display("run_get", data)
-	if !ok || strings.Count(display, "next: "+nextStepText(view.Next)) != 1 {
+	if !ok || strings.Count(strings.Join(strings.Fields(display), " "), "next: "+view.Advisory) != 1 {
 		t.Fatal(display)
 	}
-	if !strings.Contains(string(skill), "only when the next line names run_resume") {
-		t.Fatalf("displayed advice %q cannot select terminal retry reference", view.Next)
+}
+
+func requireFullRunAfterWait(t *testing.T, f *heldStatusFixture) {
+	t.Helper()
+	wait, err := f.svc.PrepareWait(t.Context(), f.caller(), apicontract.WaitArgs{ID: f.run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := wait(t.Context())
+	if err != nil || result.Run == nil {
+		t.Fatal(result, err)
+	}
+	const command = "git push oberth HEAD -o oberth.run=1"
+	if got := nextStepText(result.Run.Next); got != command {
+		t.Fatalf("wait next=%q want %q", got, command)
+	}
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, ok := Display("run_wait", data)
+	if !ok || strings.Count(text, "next: "+command) != 1 {
+		t.Fatal(text)
 	}
 }

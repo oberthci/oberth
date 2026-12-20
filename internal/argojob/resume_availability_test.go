@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -83,10 +82,22 @@ func TestResumeAvailabilityDiscoveryAfterNativePatch(t *testing.T) {
 	compositionOK(t, err)
 	page, err := list(t.Context())
 	compositionOK(t, err)
-	if len(page.Runs) != 1 || !strings.Contains(detail.Advisory, "-o oberth.resume=1") || !strings.Contains(page.Runs[0].Advisory, "-o oberth.resume=1") {
-		t.Fatal("recreated service lost recovered advice", detail, page)
+	if detail.Advisory != "No hold recorded. Fix and push with -o oberth.run=1." {
+		t.Fatalf("recovered availability without passed work needs a full run, got %q", detail.Advisory)
 	}
+	requireRecoveredRunList(t, page, got.ID)
 	assertResumeFactRetained(t, db, got)
+}
+
+func requireRecoveredRunList(t *testing.T, page apicontract.RunPage, id string) {
+	t.Helper()
+	if len(page.Runs) != 1 || page.Runs[0].ID != id {
+		t.Fatal("missing recovered run in list", page)
+	}
+	row := page.Runs[0]
+	if row.Advisory != "" || row.Next == nil || row.Next.Name != "run_logs" || row.Next.Arguments["id"] != id || row.Next.Before != "" {
+		t.Fatalf("want scoped log action without detail advice, got next=%+v advisory=%q", row.Next, row.Advisory)
+	}
 }
 
 func (p *resumeFactProgress) SaveProgress(ctx context.Context, id string, value stateport.Progress) error {

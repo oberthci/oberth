@@ -12,14 +12,15 @@ import (
 type nextReadKey struct{}
 
 type nextRead struct {
-	mu          sync.Mutex
-	deadline    time.Time
-	policies    map[string]promotionPolicySnapshot
-	defaults    map[string]defaultBranchSnapshot
-	refs        map[nextRefKey]nextRefSnapshot
-	latest      map[nextRefKey]string
-	durableOnly bool
-	single      bool
+	mu            sync.Mutex
+	deadline      time.Time
+	policies      map[string]promotionPolicySnapshot
+	defaults      map[string]defaultBranchSnapshot
+	refs          map[nextRefKey]nextRefSnapshot
+	latest        map[nextRefKey]string
+	durableOnly   bool
+	single        bool
+	failureTiming bool
 }
 
 // A fresh frame belongs to one authorized read, never to a prepared call,
@@ -32,7 +33,7 @@ func withNextRead(ctx context.Context, action string) context.Context {
 		budget = min(budget, deadline.Sub(now)/2)
 	}
 	single := action == "run_get" || action == "commit_status" || action == "run_wait" || action == "commit_wait"
-	return context.WithValue(ctx, nextReadKey{}, &nextRead{deadline: now.Add(budget), single: single})
+	return context.WithValue(ctx, nextReadKey{}, &nextRead{deadline: now.Add(budget), single: single, failureTiming: action == "run_get" || action == "run_wait" || action == "commit_wait"})
 }
 
 func nextPolicyKey(repo string) string { return "next-policy:" + repo }

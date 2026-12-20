@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -192,7 +193,7 @@ func TestPushResumeMultiRefAcceptsTogether(t *testing.T) {
 		if u.Ref == "refs/heads/second" {
 			d := decision(u, "")
 			if u.Resume {
-				d.ResumeReason = "no failed latest run; full run"
+				d.ResumeReason = "latest run still running; full run"
 			}
 			return d, nil
 		}
@@ -212,8 +213,16 @@ func TestPushResumeMultiRefAcceptsTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := s.Deliver(t.Context(), r)
-	if err != nil || len(out.Outcomes) != 2 || n.applies != 1 || f.creates.Load() != 2 || out.Outcomes[1].Reason != "no failed latest run; full run" {
+	if err != nil || len(out.Outcomes) != 2 || n.applies != 1 || f.creates.Load() != 2 || out.Outcomes[1].Reason != "latest run still running; full run" {
 		t.Fatal(out, err, n.applies, f.creates.Load())
+	}
+	requirePushFallbackLine(t, out.Lines()[1], "  latest run still running; full run")
+}
+
+func requirePushFallbackLine(t *testing.T, receipt, want string) {
+	t.Helper()
+	if !slices.Contains(strings.Split(receipt, "\n"), want) {
+		t.Fatal(receipt)
 	}
 }
 

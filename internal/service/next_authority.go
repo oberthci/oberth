@@ -16,6 +16,7 @@ type nextPermissions struct {
 	newer                                         string
 	savedPatch                                    bool
 	savedPatchReason                              string
+	failureTiming, failurePush, resumePush        bool
 }
 
 func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run, v stepmodel.RunSummary) nextPermissions {
@@ -23,17 +24,25 @@ func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.
 	if _, ok := ctx.Value(nextReadKey{}).(*nextRead); !ok {
 		ctx = withNextRead(ctx, "run_wait")
 	}
+	frame := ctx.Value(nextReadKey{}).(*nextRead)
 	var latest string
-	if r.Status == stepmodel.RunFailed && r.Failure != nil && r.Failure.Class == stepmodel.FailureAuthor && resumableBranch(r) && r.HasAdmission {
+	if r.Status == stepmodel.RunFailed && authorFailureForAdvice(r, frame.failureTiming) && resumableBranch(r) && r.HasAdmission {
 		latest = s.adviceLatestRun(ctx, r.Repo, r.Ref)
 	}
 	p := nextPermissions{newer: newerRun(r.ID, latest)}
-	if !ctx.Value(nextReadKey{}).(*nextRead).single {
+	if !frame.single {
 		return p
 	}
 	advice := s.actionAdvice(ctx, a, r, v)
 	advice.newer = p.newer
-	advice.resume = advice.resume && latest == r.ID && (!a.PushOnly() || pushResumable(a, r, s.c.Now()))
+	advice.failureTiming = frame.failureTiming
+	if r.Status == stepmodel.RunFailed {
+		if frame.failureTiming {
+			s.failurePushPermissions(ctx, a, r, &advice)
+		} else {
+			advice.resume = latest == r.ID && s.manualResumeAdvice(ctx, a, r, advice.push)
+		}
+	}
 	return advice
 }
 
@@ -50,9 +59,6 @@ func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.R
 		return p
 	}
 	p.push = s.advicePush(ctx, a, r)
-	p.resume = p.push && nextResume(r) && resumePolicy(a, r) == nil && checkResumeBranch(r, func() (string, error) {
-		return s.adviceDefaultBranch(ctx, r.Repo)
-	}) == nil
 	p.rerun = s.adviceRerun(ctx, a, r)
 	if r.Status == stepmodel.RunPassed && !r.Origin.HasAssistance() && nextPromotion(r) {
 		head, _, err := s.advicePromotionPolicy(ctx, a, r.Repo, *r.CommitSHA)
@@ -61,16 +67,31 @@ func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.R
 	return p
 }
 
+func (s *Service) manualResumeAdvice(ctx context.Context, a actor.Actor, r stateport.Run, push bool) bool {
+	return push && nextResume(r) && resumePolicy(a, r) == nil &&
+		(!a.PushOnly() || pushResumable(a, r, s.c.Now())) &&
+		checkResumeBranch(r, func() (string, error) {
+			return s.adviceDefaultBranch(ctx, r.Repo)
+		}) == nil
+}
+
 func (s *Service) advicePush(ctx context.Context, a actor.Actor, r stateport.Run) bool {
 	if !strings.HasPrefix(r.Ref, "refs/heads/") {
 		return false
 	}
-	failure := r.Status == stepmodel.RunFailed && r.Failure != nil && r.Failure.Class == stepmodel.FailureAuthor
+	failure := r.Status == stepmodel.RunFailed && authorFailureForAdvice(r, ctx.Value(nextReadKey{}).(*nextRead).failureTiming)
 	patch := r.Status == stepmodel.RunPassed && r.Origin.HasAssistance() && !r.Origin.Resumed()
 	if !failure && !patch {
 		return false
 	}
 	return s.pushAllowed(ctx, a, r)
+}
+
+func authorFailureForAdvice(r stateport.Run, failureTiming bool) bool {
+	if r.Failure != nil {
+		return r.Failure.Class == stepmodel.FailureAuthor
+	}
+	return failureTiming && r.Failed > 0
 }
 
 // Delegated release reruns need additional live grants and audit. Advice uses

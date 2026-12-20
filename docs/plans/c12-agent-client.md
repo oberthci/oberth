@@ -112,8 +112,8 @@ Tasks/get retains handles across restart, wakes on stored changes or the wait de
 No global event cursor, event-ID set, pre-push snapshot or promotion-triggered restart remains. Parked pushes have no run; request CI with oberth.run=1.
 Explicit event/issue browsing retains events_wait, whose deadline ends waiting rather than ID-page eligibility.
 
-Read a finished run; if cancelled, show who cancelled and stop without fixing code or rerunning. Otherwise use its typed retry hint. A rerun hint permits unchanged
-retry. For none, read the failed step's logs and retry_hint.detail; fix a shown code fault and commit/push with consent, or show the reason, detail and log lines to the person and stop. Held-step assistance is enabled for eligible branch runs by default. On run.held, list and fix in the held step,
+Read a finished run; if cancelled, show who cancelled and stop without fixing code or rerunning. Otherwise follow the server's next action and use its typed retry hint to diagnose the failure. A rerun hint permits an unchanged
+retry when the server advises it. For none, read the failed step's logs and retry_hint.detail; fix a shown code fault and commit/push with consent, or show the reason, detail and log lines to the person and stop. Held-step assistance is enabled for eligible branch runs by default. On run.held, list and fix in the held step,
 explicitly rerun its generation and repeat. Read the complete combined patch at the last hold,
 confirm its final digest, show it to the person and make one commit for fresh unassisted CI. Commands
 run with the step identity and mounts and may change files and downstream
@@ -201,7 +201,13 @@ push, wait, promotion and release, without host trust changes.
 
 ### Fix and resume
 
-For a late failure, obtain consent, push the committed fix parked, call run_resume and keep its finished observation. Its resumed_from data selects the resume loop: fix and resume again on failure, or after consent run_rerun once on a pass. Promote only the passing unassisted run. The run box keeps its existing status, reason and grey other kind.
+Follow the server's next action after each failure. With consent, fix and commit
+for an advised push. The default is a full run with `oberth.run=1`. Use
+`oberth.resume=1` when the server recommends it based on saved step time. A
+parked push followed by `run_resume` requires an explicit `run_resume` next
+action. Keep the finished observation. After a resumed pass, use `run_rerun`
+once with consent. Promote only the passing unassisted run. The run box keeps
+its existing status, reason and grey other kind.
 
 Only unresolved fresh-run consent after a resumed pass uses run_next. Its form returns an exact R2/F decision and never submits work; explicit later run_rerun owns admission. Already-given exact consent skips the form.
 Live held-step assistance is enabled for eligible branch runs by default under the assist and secret-route

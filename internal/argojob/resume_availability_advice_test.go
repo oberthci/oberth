@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -59,7 +60,12 @@ func TestResumeAvailabilityReachesAdvice(t *testing.T) {
 			a.Children = []string{b.ID}
 			root := wf.NodeStatus{ID: w.Name, Name: w.Name, TemplateName: "main", Type: wf.NodeTypeDAG, Phase: wf.NodeFailed, Children: []string{a.ID}, OutboundNodes: []string{b.ID}, FinishedAt: finished}
 			w.Status.Nodes = wf.Nodes{root.ID: root, a.ID: a, b.ID: b}
-			compositionOK(t, db.SaveProgress(t.Context(), binding.RunID, stateport.Progress{Steps: []stepmodel.RunStep{{Path: "a", Status: stepmodel.StepPassed}, {Path: "b", Status: stepmodel.StepFailed}, {Path: "c", Status: stepmodel.StepPending}}}))
+			steps := []stepmodel.RunStep{
+				{Path: "a", Status: stepmodel.StepPassed, StartedAt: new(compositionClock().Add(-10 * time.Minute)), FinishedAt: new(compositionClock().Add(-2 * time.Minute))},
+				{Path: "b", Status: stepmodel.StepFailed, StartedAt: new(compositionClock().Add(-2 * time.Minute)), FinishedAt: &finished.Time},
+				{Path: "c", Status: stepmodel.StepPending},
+			}
+			compositionOK(t, db.SaveProgress(t.Context(), binding.RunID, stateport.Progress{Steps: steps}))
 			r, err := db.Run(t.Context(), binding.RunID)
 			compositionOK(t, err)
 			compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
@@ -91,10 +97,11 @@ func TestResumeAvailabilityReachesAdvice(t *testing.T) {
 			decision, err := svc.Decide(t.Context(), service.RefUpdate{ID: "fixed", Repo: r.Repo, Ref: r.Ref, ObjectSHA: fixed, CommitSHA: fixed, Actor: request.Actor, Resume: true})
 			compositionOK(t, err)
 			t.Logf("native planner=%v; get=%q; list=%q; receive_resume=%t fallback=%q", planErr, detail.Advisory, page.Runs[0].Advisory, decision.Resume != nil, decision.ResumeReason)
-			for _, record := range []apicontract.RunRecord{detail, page.Runs[0]} {
-				if strings.Contains(record.Advisory, "-o oberth.resume=1") != expected {
-					t.Errorf("advice contradicts native eligibility: %q, want resume=%t", record.Advisory, expected)
-				}
+			if strings.Contains(detail.Advisory, "-o oberth.resume=1") != expected {
+				t.Errorf("detail advice contradicts native eligibility: %q, want resume=%t", detail.Advisory, expected)
+			}
+			if strings.Contains(page.Runs[0].Advisory, "-o oberth.resume=1") {
+				t.Error("summary lacks the step timing needed for resume advice", page.Runs[0].Advisory)
 			}
 			if (decision.Resume != nil) != expected {
 				t.Errorf("receive selection contradicts native eligibility: resume=%t want=%t", decision.Resume != nil, expected)
