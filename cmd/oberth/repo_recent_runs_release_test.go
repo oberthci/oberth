@@ -20,7 +20,7 @@ import (
 // answers, including each input to the browser's mark and strip titles.
 func TestRepoListKeepsReleaseMarksAndReasons(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.sqlite")
-	s, err := store.Create(t.Context(), path, store.DefaultOptions(serverReadClock))
+	s, err := openDefaultFixtureStore(t, path, store.DefaultOptions(serverReadClock))
 	if err != nil {
 		t.Fatal(err)
 	}

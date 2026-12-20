@@ -15,7 +15,7 @@ import (
 
 func TestValidateDefaultAndJSONMatchFiveActualPushRefusals(t *testing.T) {
 	t.Parallel()
-	f := composeFixture(t, composeBinary(t))
+	f := composeFixtureFromCopy(t, composeBinary(t))
 	f.prepareCommit(t)
 	cancel, done := f.run(t)
 	defer cancel()

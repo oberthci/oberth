@@ -62,7 +62,7 @@ func newDeliveryFixtureWithArming(t *testing.T, id string, armed bool) deliveryF
 	t.Helper()
 	c := testComposition(t)
 	c.config.DatabaseFile = filepath.Join(t.TempDir(), "state.db")
-	db, err := store.Create(t.Context(), c.config.DatabaseFile, store.DefaultOptions(c.clock.Now))
+	db, err := openDefaultFixtureStore(t, c.config.DatabaseFile, store.DefaultOptions(c.clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}

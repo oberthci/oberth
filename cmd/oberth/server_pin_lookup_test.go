@@ -24,7 +24,7 @@ func TestComposedPinsResolveRegistrationOnce(t *testing.T) {
 	clock.Store(2000000000000000000)
 	now := func() time.Time { return time.Unix(0, clock.Load()) }
 	dbpath := filepath.Join(t.TempDir(), "state.db")
-	db, err := store.Create(t.Context(), dbpath, store.DefaultOptions(now))
+	db, err := openDefaultFixtureStore(t, dbpath, store.DefaultOptions(now))
 	if err != nil {
 		t.Fatal(err)
 	}

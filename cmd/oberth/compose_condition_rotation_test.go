@@ -11,7 +11,7 @@ import (
 )
 
 func TestComposedSecretRotationCannotDropCondition(t *testing.T) {
-	f := composeFixture(t, composeBinary(t))
+	f := composeFixtureFromCopy(t, composeBinary(t))
 	f.secretBackend(t)
 	f.prepareSecretCommit(t)
 	f.prepareAdministrator(t)

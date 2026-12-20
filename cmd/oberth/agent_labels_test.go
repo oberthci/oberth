@@ -22,7 +22,7 @@ import (
 func TestBridgeHelpersKeepTheirAgentLabels(t *testing.T) {
 	t.Setenv("OBERTH_AGENT", "root")
 	now := fake.NewClock().Now()
-	db, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(func() time.Time { return now }))
+	db, err := openDefaultFixtureStore(t, filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(func() time.Time { return now }))
 	reviewClaimOK(t, err)
 	t.Cleanup(func() { reviewClaimOK(t, db.Close()) })
 	action := stateport.Action{Actor: "operator"}

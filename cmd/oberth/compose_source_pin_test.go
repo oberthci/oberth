@@ -13,7 +13,7 @@ import (
 )
 
 func TestComposedSourcePinChangesWithoutDrainingRuns(t *testing.T) {
-	f := composeFixture(t, composeBinary(t))
+	f := composeFixtureFromCopy(t, composeBinary(t))
 	seed := f.prepareCommit(t)
 	descriptor := fmt.Sprintf(`{"version":1,"kind":"pin","repository":%q,"commit":%q}`, gittest.Repository, seed)
 	document := strings.ReplaceAll(composedWorkflow, "/work/src", "/work/sources/lib")

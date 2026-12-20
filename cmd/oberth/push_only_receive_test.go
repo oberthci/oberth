@@ -30,7 +30,7 @@ func TestPushOnlyScopeReplacesStoredReceiveAuthority(t *testing.T) {
 
 func pushOnlyReceiveFixture(t *testing.T, kind string, admin bool) (*service.Service, currentAuthority, *store.Store) {
 	t.Helper()
-	db, err := store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(serverReadClock))
+	db, err := openDefaultFixtureStore(t, filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(serverReadClock))
 	if err != nil {
 		t.Fatal(err)
 	}

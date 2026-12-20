@@ -35,7 +35,7 @@ func realServerLogReaderFor(t *testing.T, document string, ids ...string) (serve
 func serverLogFixture(t *testing.T, document string, ids ...string) (serverLogs, stateport.Run, *admissioncontract.PreparedAdmission, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "state.db")
-	db, err := store.Create(t.Context(), path, store.DefaultOptions(fake.NewClock().Now))
+	db, err := openDefaultFixtureStore(t, path, store.DefaultOptions(fake.NewClock().Now))
 	if err != nil {
 		t.Fatal(err)
 	}

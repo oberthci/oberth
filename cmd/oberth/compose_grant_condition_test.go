@@ -18,7 +18,7 @@ import (
 )
 
 func TestComposedGrantConditionUsesFreshForgeHistory(t *testing.T) {
-	f := composeFixture(t, composeBinary(t))
+	f := composeFixtureFromCopy(t, composeBinary(t))
 	f.prepareCommit(t)
 	document := strings.Replace(composedWorkflow, "  - name: build\n", "  - name: build\n    metadata:\n      annotations:\n        "+argoworkflow.SecretPathsAnnotation+": ci/private\n", 1)
 	f.git.Write(t, ".oberth/build.yaml", []byte(document))

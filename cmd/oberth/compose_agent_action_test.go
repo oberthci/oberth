@@ -15,7 +15,7 @@ import (
 )
 
 func TestComposedPushClaimDoesNotBookAgent(t *testing.T) {
-	f := composeFixture(t, composeBinary(t))
+	f := composeFixtureFromCopy(t, composeBinary(t))
 	f.prepareCommit(t)
 	f.prepareAdministrator(t)
 	cancel, done := f.run(t)

@@ -36,7 +36,7 @@ func systemStatusBlockedProbesShareRequestBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.store, err = store.Create(t.Context(), t.TempDir()+"/state.db", store.DefaultOptions(c.clock.Now))
+	c.store, err = openDefaultFixtureStore(t, t.TempDir()+"/state.db", store.DefaultOptions(c.clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}

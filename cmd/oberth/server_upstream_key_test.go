@@ -38,7 +38,7 @@ func upstreamKeyAdministration(t *testing.T, names ...string) serverAdministrati
 	t.Helper()
 	clock := fake.NewClock()
 	dir := t.TempDir()
-	db, err := store.Create(t.Context(), filepath.Join(dir, "state.db"), store.DefaultOptions(clock.Now))
+	db, err := openDefaultFixtureStore(t, filepath.Join(dir, "state.db"), store.DefaultOptions(clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}

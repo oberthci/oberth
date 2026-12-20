@@ -20,7 +20,6 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
-	"github.com/oberthci/oberth/internal/store"
 	"github.com/oberthci/oberth/internal/testdb"
 )
 
@@ -29,7 +28,7 @@ import (
 func TestIssueBatchDeliveryCLIWebMCP(t *testing.T) {
 	now := serverReadClock().Add(-time.Hour)
 	path := filepath.Join(t.TempDir(), "batch.sqlite")
-	s, err := store.Create(t.Context(), path, testdb.Options(func() time.Time { return now }))
+	s, err := openDefaultFixtureStore(t, path, testdb.Options(func() time.Time { return now }))
 	serverReadOK(t, err)
 	db := openServerReads(t, path)
 	t.Cleanup(func() { serverReadOK(t, db.Close()); serverReadOK(t, s.Close()) })

@@ -45,7 +45,7 @@ func newReviewClaimFixture(t *testing.T, agent string) *reviewClaimFixture {
 	t.Setenv("OBERTH_AGENT", agent)
 	f := &reviewClaimFixture{now: time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)}
 	var err error
-	f.db, err = store.Create(t.Context(), filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(func() time.Time { return f.now }))
+	f.db, err = openDefaultFixtureStore(t, filepath.Join(t.TempDir(), "state.db"), store.DefaultOptions(func() time.Time { return f.now }))
 	reviewClaimOK(t, err)
 	t.Cleanup(func() { reviewClaimOK(t, f.db.Close()) })
 	action := stateport.Action{Actor: "operator"}
