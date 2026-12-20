@@ -103,7 +103,7 @@ func TestNextAuthorityOwnerAndAdminAcrossReads(t *testing.T) {
 			r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
 			r.Origin.AssistDefault = true
 			a := caller()
-			want := "git push oberth HEAD # run_resume " + r.ID
+			want := "oberth log " + r.ID
 			if kind != "owner resume" {
 				a = admin()
 			}

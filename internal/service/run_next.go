@@ -66,6 +66,14 @@ func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *st
 		next.Message = "Push for a full run."
 		return next
 	}
+	if p.failurePush {
+		next := nextReadCommand(r)
+		next.Before = "push_full_run"
+		if p.resumePush {
+			next.Before = "push_resume"
+		}
+		return next
+	}
 	if r.Failure == nil {
 		return nextReadCommand(r)
 	}
@@ -81,6 +89,11 @@ func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *st
 }
 
 func nextAuthorFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *stepmodel.NextStep {
+	// The timed choice above handled observed step failures. An admitted run
+	// without that evidence still has a scoped read. A refusal can name a fix.
+	if p.failureTiming && (r.HasAdmission || r.Origin.NativeUID() != "") {
+		return nextReadCommand(r)
+	}
 	if !nextResume(r) || !p.resume {
 		next := nextReadCommand(r)
 		if p.push && p.patch {

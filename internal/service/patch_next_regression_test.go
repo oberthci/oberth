@@ -24,11 +24,9 @@ func TestUnavailableSavedPatchPreservesTerminalAdvice(t *testing.T) {
 			want := "oberth log " + runID
 			if class != "" {
 				r.Failure = &stepmodel.FailureRecord{Class: class}
-				if class == stepmodel.FailureInfrastructure {
-					want = "oberth run rerun " + runID
-				} else {
-					want = "git push oberth HEAD # run_resume " + runID
-				}
+			}
+			if class == stepmodel.FailureInfrastructure {
+				want = "oberth run rerun " + runID
 			}
 			f.store.native.SeedRun(r)
 			f.holds.PatchFunc = func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error) {

@@ -28,7 +28,15 @@ func (s *Service) pushResume(ctx context.Context, q model.CIRequest) (*stateport
 	if err != nil {
 		return nil, "resume unavailable; full run"
 	}
-	if latest.ID == "" || latest.Status != stepmodel.RunFailed {
+	switch latest.Status {
+	case stepmodel.RunRunning:
+		return nil, "latest run still running; full run"
+	case stepmodel.RunQueued:
+		return nil, "latest run still queued; full run"
+	case stepmodel.RunCancelled:
+		return nil, "latest run cancelled; full run"
+	}
+	if latest.Status != stepmodel.RunFailed {
 		return nil, "no failed latest run; full run"
 	}
 	r, err := s.c.Runs.Run(ctx, latest.ID)

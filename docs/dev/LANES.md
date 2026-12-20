@@ -47,6 +47,12 @@ For an authorized lane task, park `fix/<id>-slug` at the base before editing; re
 Append a concise result and next step after each check/fix round and before handoff; resolve uncertain replies from the issue.
 After an authorized CI push, follow the receipt’s exact run with `run_wait`, read failure logs and repair eligible own holds via the loaded `oberth-ci` skill using existing consent.
 Push each committed fix. Request CI explicitly with `-o oberth.run=1`; an ordinary agent push parks. Read the returned run ID and observe it with `oberth run wait <run>` and
-`oberth log <run> <step>`. To retry a failed branch after a committed fix, push with
-`-o oberth.resume=1`; use `-o oberth.run=1` for the final full unassisted evidence run.
+`oberth log <run> <step>`. For a failed run, use the push option named in its advice.
+Use `-o oberth.run=1` for the full unassisted evidence run.
 Surface refusals for operator action. Keep the host identity and lane label distinct.
+
+## Failed run advice
+For a local fix, advice defaults to a full push. It names a resume push for an eligible branch
+with passed work only when all failed steps started after the midpoint of the recorded run.
+Missing timing calls for a full run. The retry estimate counts steps that never started.
+When a resume push takes the full-run route, its receipt gives the reason on one line.

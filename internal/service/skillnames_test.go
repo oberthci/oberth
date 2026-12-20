@@ -38,12 +38,12 @@ func TestUnifiedRunLogsResolvesBothSelectors(t *testing.T) {
 
 func TestTerminalRetryGuidanceMatchesProducedAdvice(t *testing.T) {
 	f := setup(t)
-	r := f.seed(stepmodel.RunFailed)
+	r := seedResumeAdvice(f)
 	r.CommitSHA, r.ObjectSHA = new(strings.Repeat("b", 40)), strings.Repeat("b", 40)
 	r.Origin.AssistRequested, r.Origin.AssistDefault = true, true
-	r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Step: "build", Retry: stepmodel.RetryHint{Action: stepmodel.RetryNone}}
-	nextSnapshot(&r)
+	r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Step: "test", Retry: stepmodel.RetryHint{Action: stepmodel.RetryNone}}
 	f.store.native.SeedRun(r)
+	seedLateFailureSteps(f, r)
 	f.c.Git = resumeGit{f.c.Git, true}
 	spy := &resumeStarterSpy{Starter: f.c.Starter}
 	f.c.Starter = spy
@@ -52,7 +52,7 @@ func TestTerminalRetryGuidanceMatchesProducedAdvice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(nextTestText(view.Next), "# run_resume "+r.ID) || spy.calls != 0 {
+	if view.Advisory != pushResumeAdvice || nextTestText(view.Next) != "git push oberth HEAD -o oberth.resume=1" || spy.calls != 0 {
 		t.Fatal("missing read-only retry advice", nextTestText(view.Next), spy.calls)
 	}
 	call, err := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: r.ID, Commit: head})
@@ -64,7 +64,7 @@ func TestTerminalRetryGuidanceMatchesProducedAdvice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(skill), "only when the next line names run_resume") {
+	if !strings.Contains(string(skill), "only when the next line names run_resume or oberth.resume=1") {
 		t.Fatalf("terminal retry guidance does not recognize produced offer %q", nextTestText(view.Next))
 	}
 }

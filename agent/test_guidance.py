@@ -356,9 +356,16 @@ class GuidanceContract(unittest.TestCase):
                        "Assisted pass: review patch, commit, push -o oberth.run=1."):
             self.assertIn(phrase, skill)
 
-    def test_next_terminal_retry_uses_the_stable_manual_route(self):
-        skill = (ROOT / "internal/api/skills/oberth-ci/references/display.md").read_text()
-        self.assertIn("Terminal retry: fix/commit, push parked; run_resume with id and pushed SHA.", skill)
+    def test_failed_run_guidance_follows_the_displayed_action(self):
+        skill = ROOT / "internal/api/skills/oberth-ci"
+        entry = " ".join((skill / "SKILL.md").read_text().split())
+        display = (skill / "references/display.md").read_text()
+        self.assertIn("get commit/push consent and follow the server's next line.", entry)
+        self.assertIn("[retry](references/retry.md) only when the next line names run_resume or oberth.resume=1.", entry)
+        self.assertIn("Push for a full run with oberth.run=1.", display)
+        self.assertIn("Park and call run_resume with id and pushed SHA only if next: names it.", display)
+        self.assertNotIn("follow terminal retry", entry)
+        self.assertNotIn("Terminal retry: fix/commit, push parked", display)
 
     def test_operator_help_requires_additional_failure_detail(self):
         skill = (ROOT / "internal/api/skills/oberth-ci/references/display.md").read_text()

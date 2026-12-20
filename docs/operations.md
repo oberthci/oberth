@@ -33,7 +33,7 @@ settings](install.md#review-and-install) and [Workflow TTL settings](../charts/o
 All bodies count; protected ones stay. Timing expires 30 days after finish during daily maintenance.
 Passing and publication are separate; check publication if a tag has not reached the forge.
 ## Wait, retry and assist
-Local fixes: push `-o oberth.resume=1`; receipts explain full-run fallback. [Retry](agents.md).
+Failed runs: follow the [run advice](dev/LANES.md#failed-run-advice). Receipts explain fallback.
 Rerun: `oberth run rerun <run>`. `--timeout-s` spans 600s waits plus 30s for summary; MCP calls
 again. Timeout leaves work running (exit 0); failure/refusal/unavailability: 1. Caller interruption
 wins. Save and review the patch before resuming. Held exec refuses or undoes Git metadata writes.
