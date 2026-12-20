@@ -8,6 +8,9 @@ const (
 	CommandLeaseEndPath      = "/api/agent-command/end"
 )
 
+// AgentLeaseRequiredReason is also the only refusal text a channel notice repeats.
+const AgentLeaseRequiredReason = "This request needs an agent lease."
+
 // CommandNeedsLease classifies real tool declarations. Local commands and
 // installation entry points keep their own dispatch and authority.
 func CommandNeedsLease(name string) bool {

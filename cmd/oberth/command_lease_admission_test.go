@@ -72,6 +72,10 @@ func TestComposedCommandLeaseRefusesOldWorkAndAllowsRecovery(t *testing.T) {
 	if old.status != http.StatusForbidden || !strings.Contains(old.body, "sh fetch-oberth --force") {
 		t.Fatalf("old CLI refusal: HTTP %d: %s", old.status, old.body)
 	}
+	resource := map[string]any{"uri": "run://" + strings.Repeat("a", 32), "_meta": apicontract.ClientMetadata()}
+	if read := leaseFixtureRPC(t, server, leaseFixtureCall{method: "resources/read", params: resource}); read.status != http.StatusForbidden || !strings.Contains(read.body, "needs an agent lease") {
+		t.Fatalf("a run was read as a resource without a lease: HTTP %d: %s", read.status, read.body)
+	}
 	for _, name := range []string{"system_status", "access_revoke", "uplink_revoke"} {
 		request := map[string]any{"name": name, "arguments": map[string]any{}, "_meta": apicontract.ClientMetadata()}
 		reply := leaseFixtureRPC(t, server, leaseFixtureCall{method: "tools/call", params: request})

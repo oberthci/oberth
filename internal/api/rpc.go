@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -82,7 +83,7 @@ func (s *Server) mcpCall(w http.ResponseWriter, r *http.Request, c apicontract.C
 	if !s.admitAgentRPC(w, r, req, c) {
 		return
 	}
-	if operation := s.rpcOperation(req); len(req.ID) > 0 && rpcWorkMethod(req.Method) && operation != "" {
+	if operation := s.rpcWork(req); operation != "" {
 		var err error
 		c, err = s.admitWork(w, r, c, operation)
 		if err != nil {
@@ -113,13 +114,29 @@ func (s *Server) mcpCall(w http.ResponseWriter, r *http.Request, c apicontract.C
 	s.dispatchRPC(w, r.WithContext(ctx), c, x)
 }
 
-func rpcWorkMethod(method string) bool {
-	switch method {
-	case "tools/call", "tasks/get", "tasks/update", "tasks/cancel":
-		return true
-	default:
-		return false
+// rpcWork names the operation of a request that needs an agent lease. Only what a
+// client asks before it has a lease is free: an unknown method needs one.
+func (s *Server) rpcWork(req rpcRequest) string {
+	if len(req.ID) == 0 {
+		return ""
 	}
+	switch req.Method {
+	case "server/discover", "ping", "tools/list", "skills/list", "skills/get", "resources/list":
+		return ""
+	case "tools/call":
+		// An unknown tool has no operation and gets its own refusal.
+		return s.rpcOperation(req)
+	case "tasks/get", "tasks/update", "tasks/cancel":
+		return req.Method
+	case "resources/read":
+		var params struct{ URI string }
+		_ = json.Unmarshal(req.Params, &params)
+		if strings.HasPrefix(params.URI, "skill:") {
+			return ""
+		}
+		return "run_get"
+	}
+	return "unknown"
 }
 
 func (s *Server) admitAgentRPC(w http.ResponseWriter, r *http.Request, req rpcRequest, c apicontract.Caller) bool {
