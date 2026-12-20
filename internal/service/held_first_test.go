@@ -71,7 +71,7 @@ func checkHeldFirstStep(t *testing.T, step stepmodel.RunStep, phase, reason stri
 	t.Helper()
 	want := stepmodel.StepHeld
 	if phase == "verified" {
-		reason = "held; not picked up yet, 20 min left"
+		reason = "held; not opened yet, 20 min left"
 	}
 	if phase == "unverified" {
 		if step.Status != stepmodel.StepQueued || step.DisplayReason != "starting containers" || step.Attempts[len(step.Attempts)-1].Status != stepmodel.StepQueued {

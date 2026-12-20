@@ -1,7 +1,9 @@
 package model
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"strconv"
 	"time"
@@ -56,6 +58,17 @@ func (h HeldNotice) FixedBlockReason() string {
 		}
 	}
 	return ""
+}
+
+// Identity is the durable event key for this exact held step and attempt.
+func (h HeldNotice) Identity() string {
+	identity, _ := json.Marshal([]string{h.RunID, h.Step, h.NodeID, h.PodUID, strconv.FormatInt(h.Generation, 10)})
+	return fmt.Sprintf("%x", sha256.Sum256(identity))
+}
+
+// EndEventKey shares one durable journal entry for the end of each hold.
+func (h HeldNotice) EndEventKey() string {
+	return string(EventRunHoldEnded) + ":" + h.RunID + ":hold-end:" + h.Identity()
 }
 
 // ContinuationKey identifies the exact helper entry across blocking wait requests.

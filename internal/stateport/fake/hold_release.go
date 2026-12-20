@@ -63,10 +63,11 @@ func (m *runMemory) releaseHoldCycle(r *stateport.Run, actor string, q stateport
 		case "released":
 			return noRunChange{}
 		case "pending":
-			return nil
-		default:
-			return runProblem(publicerr.Conflict)
+			if !m.releaseCancelled(q) {
+				return nil
+			}
 		}
+		return runProblem(publicerr.Conflict)
 	}
 	if state == "released" {
 		return stateport.CheckHoldRelease(state)
@@ -81,6 +82,16 @@ func (m *runMemory) releaseHoldCycle(r *stateport.Run, actor string, q stateport
 		}
 	}
 	return applyAssistCycle(r, actor, q, m.now)
+}
+
+func (m *runMemory) releaseCancelled(q stateport.HoldAction) bool {
+	for _, row := range m.audits {
+		a, ok := releaseAudit(row, q)
+		if ok && a.Step == q.Step && a.Kind == "offer" && a.Cycle.Outcome == "canceled" {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *Runs) HoldReleased(ctx context.Context, runID string, step *string, nativeUID string) (bool, error) {

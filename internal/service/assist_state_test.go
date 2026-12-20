@@ -2,9 +2,12 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
@@ -45,7 +48,7 @@ func TestAssistStateMultipleCycles(t *testing.T) {
 	f.holds.setLive(runID, []model.LiveHold{h})
 	assistState(t, f, "")
 	pickUpLog(t, f)
-	assistState(t, f, "picked-up")
+	assistState(t, f, "opened")
 	f.restart(t)
 	pickUpLog(t, f)
 	r, _ := f.store.Run(t.Context(), runID)
@@ -61,11 +64,14 @@ func TestAssistStateMultipleCycles(t *testing.T) {
 		if err = f.s.ReconcileHold(t.Context(), h); err != nil {
 			t.Fatal(err)
 		}
-		want := "picked-up"
+		want := "resumed, failed"
 		if generation == 2 {
-			want = "fixed"
+			want = "resumed, passed"
 		}
 		assistState(t, f, want)
+		checkPublicCycleWord(t, f, generation, want)
+		checkListedEndWord(t, f, generation, want)
+		checkHoldEndEventWord(t, f, generation, want)
 	}
 	// An early page must not hide the second cycle's success.
 	r, _ = f.store.Run(t.Context(), runID)
@@ -76,9 +82,10 @@ func TestAssistStateMultipleCycles(t *testing.T) {
 		t.Fatal("live fix lost run taint")
 	}
 	checkPassedRepairHeader(t, f)
-	// The final native step failure outranks an earlier successful helper receipt.
+	checkResumeOutcomeCounts(t, f)
+	// Native step status and the recorded hold outcome are independent.
 	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepFailed}})
-	assistState(t, f, "gave-up")
+	assistState(t, f, "resumed, passed")
 }
 
 func checkPassedRepairHeader(t *testing.T, f *fixture) {
@@ -124,6 +131,15 @@ func TestAssistStateAbandonAndExpiry(t *testing.T) {
 	}
 }
 
+func TestClaimedExpiryCycleOutcome(t *testing.T) {
+	f, _, h := endingFixture(t)
+	if _, err := claimHold(t, f, holdWorker(), nil); err != nil {
+		t.Fatal(err)
+	}
+	endHoldAction(t, f, h, "expired")
+	checkPublicCycleWord(t, f, h.Generation, "expired")
+}
+
 func checkAssistEnding(t *testing.T, ending string, pickup bool) {
 	t.Helper()
 	f := heldFixture(t)
@@ -147,11 +163,7 @@ func checkAssistEnding(t *testing.T, ending string, pickup bool) {
 	case "failed":
 		f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepFailed}})
 	}
-	want := "gave-up"
-	if !pickup {
-		want = ""
-	}
-	assistState(t, f, want)
+	assistState(t, f, expectedAssistEnding(ending, pickup))
 	r, err := f.store.Run(t.Context(), runID)
 	wantCount := int64(0)
 	if pickup {
@@ -159,6 +171,18 @@ func checkAssistEnding(t *testing.T, ending string, pickup bool) {
 	}
 	if err != nil || r.Origin.Assisted != pickup || r.Assistance.Count != wantCount {
 		t.Fatal("untouched ending invented assistance", r, err)
+	}
+}
+
+// ReconcileHold alone sees cycles. ObserveHold records unopened expiry.
+func expectedAssistEnding(ending string, opened bool) string {
+	switch {
+	case ending == "abandon":
+		return "released"
+	case ending == "expired" && opened:
+		return "expired"
+	default:
+		return ""
 	}
 }
 
@@ -195,7 +219,7 @@ func checkPickupRead(t *testing.T, read string) {
 	}
 	want := ""
 	if read == "log" {
-		want = "picked-up"
+		want = "opened"
 	}
 	// Restore authority solely for the assertion read.
 	f.store.Actors[caller().Fingerprint] = caller()
@@ -274,11 +298,94 @@ func checkResolvedLogPickup(t *testing.T, name string) {
 	if err != nil || len(out.Steps) != 2 {
 		t.Fatal(out, err)
 	}
-	want := "picked-up"
+	want := "opened"
 	if name == "unknown selection" {
 		want = ""
 	}
 	if out.Steps[0].AssistState != "" || out.Steps[1].AssistState != want {
 		t.Fatal("pickup did not match resolved selection", out.Steps)
+	}
+}
+
+func checkPublicCycleWord(t *testing.T, f *fixture, generation int64, want string) {
+	t.Helper()
+	view := readHoldRun(t, f)
+	for _, c := range view.AssistCycles {
+		if c.Generation == generation && c.Outcome == want {
+			return
+		}
+	}
+	t.Fatalf("cycle %d want %q: %+v", generation, want, view.AssistCycles)
+}
+
+func checkListedEndWord(t *testing.T, f *fixture, generation int64, want string) {
+	t.Helper()
+	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
+	page, err := execute(t.Context(), call, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, end := range page.HoldEnds {
+		if end.Generation == generation && end.Outcome == want {
+			return
+		}
+	}
+	t.Fatalf("generation %d want %q: %+v", generation, want, page.HoldEnds)
+}
+
+func checkHoldEndEventWord(t *testing.T, f *fixture, generation int64, want string) {
+	t.Helper()
+	for _, own := range []bool{false, true} {
+		q := apicontract.EventsWaitArgs{Own: own, Snapshot: true, AfterID: new(int64(0)), RunIDs: []string{runID}, Kinds: []string{"run.hold_ended"}}
+		call, err := f.s.PrepareEventsWait(t.Context(), workerCaller(), q)
+		page, err := execute(t.Context(), call, err)
+		if err != nil || len(page.Events) != int(generation) {
+			t.Fatal("event history has a missing or duplicate hold end", page.Events, err)
+		}
+		event := page.Events[len(page.Events)-1]
+		if own {
+			if !strings.HasPrefix(event.Summary, "Run "+runID+" step build hold "+want) {
+				t.Fatal("standing watch lost the outcome", event.Summary)
+			}
+			continue
+		}
+		var end model.HoldEnd
+		if err := json.Unmarshal(event.Data, &end); err != nil || end.Generation != generation || end.Outcome != want || event.Summary != "hold "+want {
+			t.Fatal("event history lost the exact hold outcome", end, event.Summary, err)
+		}
+	}
+}
+
+func checkResumeOutcomeCounts(t *testing.T, f *fixture) {
+	t.Helper()
+	f.offset.Store(int64(time.Minute))
+	call, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{Since: "7d"})
+	stats, err := execute(t.Context(), call, err)
+	if c := stats.Totals; err != nil || c.HoldsResumed != 2 || c.HoldsPassed != 1 || c.HoldsFailed != 1 || c.HoldsOpened != 2 {
+		t.Fatal("resumed holds did not retain both results and the opened total", c, err)
+	}
+}
+
+func TestCancelledHoldUsesSameWordInRunListEventsAndStats(t *testing.T) {
+	f, db, h := observationHoldFixture(t)
+	if err := f.s.ObserveHold(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	r, err := db.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Cancel(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: runID, Revision: r.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	f.holds.setLive(runID, nil)
+	assistState(t, f, "cancelled")
+	checkListedEndWord(t, f, h.Generation, "cancelled")
+	checkHoldEndEventWord(t, f, h.Generation, "cancelled")
+	f.offset.Store(int64(time.Minute))
+	call, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{Since: "7d"})
+	stats, err := execute(t.Context(), call, err)
+	if c := stats.Totals; err != nil || c.CancelledWhileHeld != 1 || c.HoldsOpened != 0 || !slices.Equal(c.NotOpenedReasons, []model.AssistReasonCount{{Reason: "cancelled", Count: 1}}) {
+		t.Fatal("cancelled hold did not retain its outcome and unopened count", c, err)
 	}
 }

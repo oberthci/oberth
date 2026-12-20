@@ -55,7 +55,7 @@ func TestFixResumeAccountingFollowsLastAnswerAndAgentLabel(t *testing.T) {
 	if err != nil || len(got.AssistCycles) != 1 {
 		t.Fatal(got, err)
 	}
-	if cycle := got.AssistCycles[0]; cycle.Outcome != "passed" || cycle.Cause != "" || cycle.RefusalCount != 1 {
+	if cycle := got.AssistCycles[0]; cycle.Outcome != "resumed, passed" || cycle.Cause != "" || cycle.RefusalCount != 1 {
 		t.Fatalf("cycle outcome %q cause %q refusals %d; want passed, no cause, the refusal kept", cycle.Outcome, cycle.Cause, cycle.RefusalCount)
 	}
 	assertFixResumeAgents(t, f, db)

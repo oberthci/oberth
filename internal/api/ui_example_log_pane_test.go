@@ -56,7 +56,7 @@ func logPaneRuns(base apicontract.RunRecord) []apicontract.RunRecord {
 		step.Attempts = []stepmodel.StepAttempt{{NodeID: "command-one", PodName: logPanePod, Attempt: 1, Status: stepmodel.StepFailed}, {NodeID: "command-two", PodName: logPanePod, Status: status, Attempt: 2}}
 		step.Logs = append(logPaneSelectors("command-one"), logPaneSelectors("command-two")...)
 		if i == 3 {
-			step.AssistCount, step.AssistState = 1, "fixed"
+			step.AssistCount, step.AssistState = 1, "resumed, passed"
 			run.AssistCount = 1
 		}
 		run.Steps = []stepmodel.RunStep{step}

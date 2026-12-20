@@ -2,10 +2,8 @@ package service
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base32"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"sort"
 
@@ -46,11 +44,6 @@ func taskWaitCursorError(q apicontract.RunWaitArgs, field string) error {
 	return problem
 }
 
-func heldIdentity(h model.HeldNotice) string {
-	identity, _ := json.Marshal([]string{h.RunID, h.Step, h.NodeID, h.PodUID, fmt.Sprint(h.Generation)})
-	return fmt.Sprintf("%x", sha256.Sum256(identity))
-}
-
 func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run, omitPending bool) ([]model.HeldNotice, map[string]bool, bool) {
 	if !r.Origin.AssistRequested {
 		return nil, nil, false
@@ -68,7 +61,7 @@ func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run, omitPe
 			continue
 		}
 		if holdResumePending(r, h) {
-			pending[heldIdentity(h.HeldNotice)] = true
+			pending[h.Identity()] = true
 			if omitPending {
 				continue
 			}
@@ -152,7 +145,7 @@ func mergeSavedHolds(state *observationState, previous observationState) {
 	seen := map[string]bool{}
 	saved := []model.HeldNotice{}
 	for _, h := range append(state.Saved, previous.Saved...) {
-		identity := heldIdentity(h)
+		identity := h.Identity()
 		if seen[identity] || slices.Contains(state.Delivered, identity) {
 			continue
 		}
@@ -232,7 +225,7 @@ func (s *Service) accountJournalHolds(ctx context.Context, e *holdEvaluation, pa
 
 func (s *Service) accountRemainingHolds(ctx context.Context, e *holdEvaluation, live []model.HeldNotice, pending map[string]bool) (bool, error) {
 	remaining := append(slices.Clone(e.State.Saved), live...)
-	sort.Slice(remaining, func(i, j int) bool { return heldIdentity(remaining[i]) < heldIdentity(remaining[j]) })
+	sort.Slice(remaining, func(i, j int) bool { return remaining[i].Identity() < remaining[j].Identity() })
 	blocked := false
 	for _, h := range remaining {
 		accounted, err := s.accountUnendedHold(ctx, e, h, pending)
@@ -285,7 +278,7 @@ func (s *Service) accountUnendedHold(ctx context.Context, e *holdEvaluation, h m
 
 func accountHold(e *holdEvaluation, h model.HeldNotice, pending map[string]bool) bool {
 	state, out, deadline := e.State, &e.Result, e.Record.Deadline
-	identity := heldIdentity(h)
+	identity := h.Identity()
 	// A deadline ends this wait, but leaves recovery armed for its successor.
 	if slices.Contains(state.Delivered, identity) || (pending == nil && slices.Contains(state.Rearmed, identity)) {
 		return true

@@ -39,7 +39,7 @@ func checkHoldListExpiry(t *testing.T, passive bool) {
 		t.Fatal(page, err)
 	}
 	assertNoticeCountdown(t, page.Holds[0])
-	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held; not picked up yet, 3 min left", 150000, "notice window"})
+	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held; not opened yet, 3 min left", 150000, "notice window"})
 	r, err := runs.Run(t.Context(), "abcdef01")
 	if err != nil || r.Origin.Assisted || len(r.Assistance.Cycles) != 0 {
 		t.Error("read changed assistance", r.Assistance, err)
@@ -100,9 +100,9 @@ func (noticeReadLogs) Read(context.Context, stateport.Run, apicontract.RunLogsAr
 func TestDeliberateHeldLogPicksUpAssistWindow(t *testing.T) {
 	o, clock := noticeOwner(t, 1800, int(admissioncontract.DefaultHoldNoticeTTL/time.Second))
 	svc, runs, caller := noticeReadService(t, o, clock)
-	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held; not picked up yet, 5 min left", 300000, "notice window"})
+	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held; not opened yet, 5 min left", 300000, "notice window"})
 	clock.advance(150 * time.Second)
-	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held; not picked up yet, 3 min left", 150000, "notice window"})
+	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held; not opened yet, 3 min left", 150000, "notice window"})
 	call, err := svc.PrepareRunLogs(t.Context(), caller, apicontract.RunLogsArgs{ID: "abcdef01", Step: "build"})
 	if err != nil {
 		t.Fatal(err)

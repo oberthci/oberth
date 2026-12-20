@@ -61,15 +61,17 @@ type AssistStatsCounts struct {
 	HoldsWithExecPatchOrResume int                 `json:"holds_with_exec_patch_or_resume"`
 	HoldsOnlyOpened            int                 `json:"holds_only_opened"`
 	ExpiredHoldReasons         []AssistReasonCount `json:"expired_hold_reasons"`
-	HoldsPickedUp              int                 `json:"holds_picked_up"`
-	HoldsNotPickedUpTold       int                 `json:"holds_not_picked_up_told"`
-	HoldsNotPickedUpUntold     int                 `json:"holds_not_picked_up_untold"`
-	HoldsNotPickedUp           int                 `json:"holds_not_picked_up"`
-	NotPickedUpReasons         []AssistReasonCount `json:"not_picked_up_reasons"`
+	// HoldsOpened counts holds with a claim, look, exec or resume.
+	HoldsOpened          int                 `json:"holds_opened" desc:"Holds with a claim, look, exec or resume."`
+	HoldsNotOpenedTold   int                 `json:"holds_not_opened_told"`
+	HoldsNotOpenedUntold int                 `json:"holds_not_opened_untold"`
+	HoldsNotOpened       int                 `json:"holds_not_opened"`
+	NotOpenedReasons     []AssistReasonCount `json:"not_opened_reasons"`
 	// SupersededWhileHeld is the explicitly attributed subset of cancellations.
 	SupersededWhileHeld            int                 `json:"superseded_while_held"`
 	CancelledWhileHeld             int                 `json:"cancelled_while_held"`
 	HoldsResumed                   int                 `json:"holds_resumed"`
+	HoldsFailed                    int                 `json:"holds_failed"`
 	HoldsPassed                    int                 `json:"holds_passed"`
 	MinutesNotRepeated             *float64            `json:"minutes_not_repeated"`
 	MinutesNotRepeatedSamples      int                 `json:"minutes_not_repeated_samples"`
@@ -87,7 +89,7 @@ type AssistStatsCounts struct {
 	ResumedUnknownRuns             int                 `json:"resumed_unknown_runs"`
 	PatchesCaptured                int                 `json:"patches_captured"`
 	ReleasedHolds                  int                 `json:"released_holds"`
-	AbandonReasons                 []AssistReasonCount `json:"abandon_reasons"`
+	ReleaseReasons                 []AssistReasonCount `json:"release_reasons"`
 	ExpiredHolds                   int                 `json:"expired_holds"`
 	Refusals                       []AssistReasonCount `json:"refusals"`
 	HoldToResumeSeconds            *float64            `json:"hold_to_resume_seconds"`

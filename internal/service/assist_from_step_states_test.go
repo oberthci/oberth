@@ -13,11 +13,11 @@ func TestFromStepAssistKeepsOrdinaryPendingAndTerminalStates(t *testing.T) {
 		active        bool
 		outcome, want string
 	}{
-		{"ordinary pending", stepmodel.StepPending, 1, true, "open", "gave-up"},
-		{"ordinary queued", stepmodel.StepQueued, 1, true, "open", "gave-up"},
-		{"ended run", stepmodel.StepQueued, 2, false, "open", "gave-up"},
-		{"abandoned", stepmodel.StepQueued, 2, true, "abandoned", "gave-up"},
-		{"expired", stepmodel.StepQueued, 2, true, "expired", "gave-up"},
+		{"ordinary pending", stepmodel.StepPending, 1, true, "open", ""},
+		{"ordinary queued", stepmodel.StepQueued, 1, true, "open", ""},
+		{"ended run", stepmodel.StepQueued, 2, false, "open", ""},
+		{"abandoned", stepmodel.StepQueued, 2, true, "abandoned", "released"},
+		{"expired", stepmodel.StepQueued, 2, true, "expired", "expired"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := stepmodel.RunStep{Status: tc.status, AssistCount: 1, Attempts: []stepmodel.StepAttempt{{Attempt: tc.attempt}}}

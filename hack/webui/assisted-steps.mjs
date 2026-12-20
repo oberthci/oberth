@@ -5,17 +5,17 @@ import {tallerDraw} from './one-line-rows.mjs';
 export async function assistedSteps(client) {
  await client.loaded('/runs/22222222', '.steps .row');
  const results=[];
- // The wrench survived design A: retain its four-state labels, tokens and exact size.
+ // The wrench survived design A: retain its colour tokens and exact size.
  for(const width of [320,375,700,1000,1440])for(const palette of ['dark','light']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   const marks=await client.evaluate(`(()=>{
-   theme(${JSON.stringify(palette)});const probe=h('div',{class:'steps'}),states=['picked-up','fixed','gave-up',''];
+   theme(${JSON.stringify(palette)});const probe=h('div',{class:'steps'}),states=['opened','resumed, passed','resumed, failed','released','expired','cancelled',''];
    probe.append(...stepRows({},states.map((assist_state,i)=>({plan_path:'probe'+i,name:'long-step-name-for-the-rail',status:'passed',assist_state,credential_intent:true})),'',null));
    const live=document.querySelector('.steps');live.replaceWith(probe);
    const rows=[...probe.querySelectorAll('.row')].map(row=>{const mark=row.querySelector('.assist-mark'),svg=mark?.querySelector('svg'),path=svg?.querySelector('path');return {label:mark?.getAttribute('aria-label')||'',title:mark?.title||'',count:row.querySelectorAll('.assist-mark').length,colour:mark?getComputedStyle(mark).color:null,fill:path?getComputedStyle(path).fill:null,size:svg?[svg.getBoundingClientRect().width,svg.getBoundingClientRect().height]:null};});
    const token=h('span');document.body.append(token);const colours=['--muted','--assist','--failed'].map(name=>{token.style.color='var('+name+')';return getComputedStyle(token).color;});token.remove();probe.replaceWith(live);return {rows,colours};
   })()`);
-  check(marks.rows.map(row=>row.label).join('|')==='assist: picked up|assist: fixed|assist: gave up|'&&marks.rows.map(row=>row.count).join('|')==='1|1|1|0','wrong four wrench states '+JSON.stringify({width,palette,marks}));
+  check(marks.rows.map(row=>row.label).join('|')==='assist: opened|assist: resumed, passed|assist: resumed, failed|assist: released|assist: expired|assist: cancelled|'&&marks.rows.map(row=>row.count).join('|')==='1|1|1|1|1|1|0','wrong wrench states '+JSON.stringify({width,palette,marks}));
   check(marks.rows.slice(0,3).every((row,i)=>row.title===row.label&&row.fill===row.colour&&row.colour===marks.colours[i]&&row.size.every(size=>size===11)),'wrench is not tiny, labelled and coloured '+JSON.stringify({width,palette,marks}));
   check(new Set(marks.rows.slice(0,3).map(row=>row.colour)).size===3,'wrench states have indistinguishable colours '+JSON.stringify(marks));
   results.push({width,palette,marks});

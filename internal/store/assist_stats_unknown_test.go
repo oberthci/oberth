@@ -23,7 +23,7 @@ func TestAssistStatsMissingHoldHistory(t *testing.T) {
 			got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)})
 			requireOK(t, err)
 			want := []model.AssistReasonCount{{Reason: "outcome unknown", Count: 2}}
-			if got.Totals.HoldsOffered != 2 || got.Totals.HoldsNotPickedUp != 2 || got.Totals.CancelledWhileHeld != 0 || !reflect.DeepEqual(got.Totals.NotPickedUpReasons, want) {
+			if got.Totals.HoldsOffered != 2 || got.Totals.HoldsNotOpened != 2 || got.Totals.CancelledWhileHeld != 0 || !reflect.DeepEqual(got.Totals.NotOpenedReasons, want) {
 				t.Fatalf("missing per-hold outcome inferred from %s run: %+v", status, got.Totals)
 			}
 		})

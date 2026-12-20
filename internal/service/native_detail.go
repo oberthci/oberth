@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -177,11 +178,20 @@ func projectFailureDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic,
 			if safe == nil {
 				safe = &stepmodel.NativeDiagnostic{}
 			}
-			safe.FailureFacts = facts
 			evidence += failureFactsDetail(facts)
+			safe.FailureFacts = publicFailureFacts(facts)
 		}
 	}
 	return strings.TrimSpace(detail + "\nFailure evidence:\n" + evidence), safe
+}
+
+func publicFailureFacts(facts []stepmodel.FailureFact) []stepmodel.FailureFact {
+	for i := range facts {
+		if facts[i].IsHoldEnding() {
+			facts[i].Reason = cmp.Or(stepmodel.HoldEndOutcome(facts[i].Reason), facts[i].Reason)
+		}
+	}
+	return facts
 }
 
 func failureFactsDetail(facts []stepmodel.FailureFact) string {
@@ -191,7 +201,11 @@ func failureFactsDetail(facts []stepmodel.FailureFact) string {
 			if fact.ExitCode != nil {
 				detail.WriteString("\ncommand exited with code " + strconv.FormatInt(int64(*fact.ExitCode), 10))
 			}
-			detail.WriteString("\nhold ended: " + fact.Reason)
+			outcome := cmp.Or(stepmodel.HoldEndOutcome(fact.Reason), fact.Reason)
+			detail.WriteString("\nhold ended: " + outcome)
+			if stepmodel.HoldExpiryReason(fact.Reason) {
+				detail.WriteString(" (" + fact.Reason + ")")
+			}
 			continue
 		}
 		detail.WriteString("\n" + fact.Kind)

@@ -108,11 +108,9 @@ func TestAssistWrenchFinalAndLiveStates(t *testing.T) {
 					r.Status = stepmodel.RunCancelled
 					f.store.native.SeedRun(r)
 				}
-				want := "gave-up"
-				if status == stepmodel.StepPassed {
-					want = "fixed"
-				} else if active && (status == stepmodel.StepRunning || status == stepmodel.StepHeld) {
-					want = "picked-up"
+				want := ""
+				if active && (status == stepmodel.StepRunning || status == stepmodel.StepHeld) {
+					want = "opened"
 				}
 				assistState(t, f, want)
 			})

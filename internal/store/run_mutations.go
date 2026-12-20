@@ -177,11 +177,11 @@ func (s *Store) saveVerdict(ctx context.Context, tx *sql.Tx, r *stateport.Run, u
 		return err
 	}
 	if r.Origin.AssistRequested || r.Origin.Assisted {
-		outcome := "unknown"
 		if update.Status == stepmodel.RunCancelled {
-			outcome = "canceled"
-		}
-		if err := s.closeRunAssistCycles(ctx, tx, r.ID, outcome); err != nil {
+			if _, err := s.cancelRunHolds(ctx, tx, holdCancellation{run: *r, actor: "native"}); err != nil {
+				return err
+			}
+		} else if err := s.closeRunAssistCycles(ctx, tx, r.ID, "unknown"); err != nil {
 			return err
 		}
 	}

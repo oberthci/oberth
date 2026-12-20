@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestFromStepQueuedAssistStaysPickedUp(t *testing.T) {
+func TestFromStepQueuedAssistShowsResume(t *testing.T) {
 	for _, status := range []stepmodel.StepStatus{stepmodel.StepPending, stepmodel.StepQueued} {
 		t.Run(string(status), func(t *testing.T) {
 			f := heldFixture(t)
@@ -23,7 +23,7 @@ func TestFromStepQueuedAssistStaysPickedUp(t *testing.T) {
 			}
 			f.holds.setLive(runID, nil)
 			f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "build", Status: status, Attempts: []stepmodel.StepAttempt{{NodeID: "node", Attempt: 1, Status: stepmodel.StepFailed}, {NodeID: "node", Attempt: 2, Status: status}}}})
-			assistState(t, f, "picked-up")
+			assistState(t, f, "resumed")
 		})
 	}
 }

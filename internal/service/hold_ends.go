@@ -7,6 +7,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport.HoldAction, end model.HoldEnd) (stateport.EventWrite, error) {
@@ -20,10 +21,6 @@ func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport
 	}
 	if h.OpenBy.IsZero() {
 		h.OpenBy = q.OpenBy
-	}
-	end.Refusals, end.RefusalCount = record.Refusals, record.RefusalCount
-	if record.SecondsAfterOpen > 0 {
-		end.SecondsAfterOpen = new(record.SecondsAfterOpen)
 	}
 	e, ended, err := s.holdEndRecord(ctx, r, h)
 	if err != nil {
@@ -40,11 +37,11 @@ func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport
 	if q.Participant != nil {
 		people = stateport.MergeHoldParticipant(people, *q.Participant, q.Cycle.Operation)
 	}
-	for i := range people {
-		people[i].Session = ""
+	record.HeldNotice = h
+	if end.Outcome == stepmodel.HoldReleased && record.ReleaseCategory != "" {
+		end.Category, end.Reason = record.ReleaseCategory, record.ReleaseReason
 	}
-	end.HeldNotice, end.At, end.Participants = h, s.c.Now().UTC(), people
-	body, err := marshalHoldEnd(end)
+	body, err := stateport.MarshalHoldEnd(end, record, people, s.c.Now().UTC())
 	if err != nil {
 		return stateport.EventWrite{}, err
 	}
@@ -54,7 +51,8 @@ func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport
 
 // holdEndRecord uses the writer's exact generation identity, independently of wait acknowledgments.
 func (s *Service) holdEndRecord(ctx context.Context, r stateport.Run, h model.HeldNotice) (stateport.EventWrite, bool, error) {
-	e := s.event(r, model.EventRunHoldEnded, "", "hold-end:"+heldIdentity(h))
+	e := s.event(r, model.EventRunHoldEnded, "", "")
+	e.Dedupe = h.EndEventKey()
 	page, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Dedupe: e.Dedupe, Limit: 1, InitialHistory: true})
 	if err != nil {
 		return e, false, err
@@ -67,7 +65,7 @@ func (s *Service) holdEndRecord(ctx context.Context, r stateport.Run, h model.He
 }
 
 func (s *Service) expiredHoldEvent(ctx context.Context, r stateport.Run, h model.LiveHold) error {
-	e, err := s.holdEndEvent(ctx, r, holdCycleIntent(r, h, "finish"), model.HoldEnd{Outcome: "expired", Reason: h.ClockReason})
+	e, err := s.holdEndEvent(ctx, r, holdCycleIntent(r, h, "finish"), model.HoldEnd{Outcome: stepmodel.HoldExpired, Reason: h.ClockReason})
 	if err != nil {
 		return err
 	}
@@ -75,7 +73,9 @@ func (s *Service) expiredHoldEvent(ctx context.Context, r stateport.Run, h model
 }
 
 func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64) ([]model.HoldEnd, int64, error) {
-	page, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, After: after, Limit: 32, InitialHistory: true})
+	filter := holdEndFilter(r)
+	filter.After = after
+	page, err := s.c.Events.Events(ctx, filter)
 	if err != nil {
 		return nil, after, err
 	}
@@ -83,11 +83,43 @@ func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64
 	for _, event := range page.Events {
 		var end model.HoldEnd
 		if json.Unmarshal(event.Data, &end) == nil && end.RunID == r.ID {
-			end.Step = r.StepNames().StepSelector(end.Step)
+			s.projectHoldEnd(ctx, r, &end)
 			out = append(out, end)
 		}
 	}
 	return out, page.NextAfterID, nil
+}
+
+func holdEndFilter(r stateport.Run) stateport.EventFilter {
+	return stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Limit: 32, InitialHistory: true}
+}
+
+// Read only this run's end receipts in bounded pages through the first page's
+// journal head. Keep one answer per step even when counters exceed their cap.
+func (s *Service) newerStepHoldEnds(ctx context.Context, r stateport.Run, cycles map[string]model.AssistCycle) (map[string]string, error) {
+	filter := holdEndFilter(r)
+	ends := map[string]string{}
+	for {
+		page, err := s.c.Events.Events(ctx, filter)
+		if err != nil {
+			return nil, err
+		}
+		for _, event := range page.Events {
+			var end model.HoldEnd
+			if json.Unmarshal(event.Data, &end) == nil {
+				if outcome := stateport.NewerStepHoldEnd(r.ID, cycles, end); outcome != "" {
+					ends[end.Step] = outcome
+				}
+			}
+		}
+		if !page.HasMore {
+			return ends, nil
+		}
+		if filter.Through == 0 {
+			filter.Through = page.LatestID
+		}
+		filter.After = page.NextAfterID
+	}
 }
 
 func (s *Service) recordResumedEnd(ctx context.Context, r stateport.Run, q stateport.HoldAction) error {
@@ -96,7 +128,7 @@ func (s *Service) recordResumedEnd(ctx context.Context, r stateport.Run, q state
 		return err
 	}
 	defer release()
-	event, err := s.holdEndEvent(ctx, r, q, model.HoldEnd{Outcome: "resumed"})
+	event, err := s.holdEndEvent(ctx, r, q, model.HoldEnd{Outcome: stepmodel.HoldResumed})
 	if err != nil {
 		return err
 	}
@@ -109,14 +141,16 @@ func holdEndContains(ends []model.HoldEnd, h model.HeldNotice) bool {
 	})
 }
 
-// Keep the newest refusal details that fit the event, with the exact total.
-// The complete refusal journal remains in the generation's audits.
-func marshalHoldEnd(end model.HoldEnd) ([]byte, error) {
-	for {
-		body, err := json.Marshal(end)
-		if err != nil || len(body) <= model.MaxEventDataBytes || len(end.Refusals) == 0 {
-			return body, err
+// The journal acknowledges dispatch immediately. The exact cycle supplies a
+// result on later reads without moving the journal cursor or replacing its time.
+func (s *Service) projectHoldEnd(ctx context.Context, r stateport.Run, end *model.HoldEnd) {
+	end.Outcome = stepmodel.HoldEndOutcome(end.Outcome)
+	if end.Outcome == stepmodel.HoldResumed {
+		q := holdCycleIntent(r, model.LiveHold{HeldNotice: end.HeldNotice}, "")
+		cycle, err := s.c.HoldStore.AssistCycle(ctx, q)
+		if err == nil && cycle.Sequence > 0 && stateport.HoldEndMatches(cycle, *end, q.Cycle.NativeUID) {
+			end.Outcome = stateport.HoldEnding(cycle.Outcome, end.Outcome, false)
 		}
-		end.Refusals = end.Refusals[1:]
 	}
+	end.Step = r.StepNames().StepSelector(end.Step)
 }

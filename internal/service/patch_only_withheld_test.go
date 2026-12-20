@@ -37,7 +37,7 @@ func TestPatchOnlyHoldKeepsWithheldReason(t *testing.T) {
 			if err != nil || got.Steps[0].DisplayReason != admissioncontract.CredentialWithheldReason || !strings.Contains(got.Steps[0].Detail, "armed: patch-only") {
 				t.Fatal("withholding or patch-only fact lost", got, err)
 			}
-			if got.Steps[0].AssistState != "picked-up" {
+			if got.Steps[0].AssistState != "opened" {
 				t.Fatal("credential qualification ended live assistance", got.Steps[0])
 			}
 			if !unknown && got.Steps[0].Status != stepmodel.StepHeld {

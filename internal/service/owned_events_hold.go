@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // Keep the line bounded and use only fixed words and validated display IDs.
@@ -15,18 +17,14 @@ import (
 func (s *Service) watchHoldEnd(ctx context.Context, a actor.Actor, e model.AgentEvent) (string, json.RawMessage) {
 	var end model.HoldEnd
 	_ = json.Unmarshal(e.Data, &end)
-	end.Step = s.watchStep(ctx, a, e, end.Step)
-	outcome := "ended"
-	switch end.Outcome {
-	case "released", "resumed", "expired":
-		outcome = end.Outcome
+	if r, err := s.resolveRun(ctx, a, runQuery{ID: e.RunID}); err == nil && r.Repo == e.Repo && end.RunID == r.ID {
+		s.projectHoldEnd(ctx, r, &end)
 	}
-	step := end.Step
-	if step == "" {
-		step = "unknown"
-	}
+	end.Step = admissioncontract.StepIdentifier(end.Step)
+	outcome := cmp.Or(stepmodel.HoldEndOutcome(end.Outcome), "ended")
+	step := cmp.Or(end.Step, "unknown")
 	line := "Run " + e.RunID + " step " + step + " hold " + outcome
-	if end.Outcome == "released" && end.Category != "" {
+	if outcome == stepmodel.HoldReleased && end.Category != "" {
 		line += "; category " + watchIdentifier(end.Category)
 	}
 	labels := []string{}

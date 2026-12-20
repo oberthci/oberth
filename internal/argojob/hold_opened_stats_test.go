@@ -112,21 +112,17 @@ func assertNativeOpenedStats(t *testing.T, db interface {
 	compositionOK(t, err)
 	var counts struct {
 		Offered   int                       `json:"holds_offered"`
-		Picked    int                       `json:"holds_picked_up"`
-		Unpicked  int                       `json:"holds_not_picked_up"`
+		Picked    int                       `json:"holds_opened"`
+		Unpicked  int                       `json:"holds_not_opened"`
 		Cancelled int                       `json:"cancelled_while_held"`
-		Reasons   []model.AssistReasonCount `json:"not_picked_up_reasons"`
+		Reasons   []model.AssistReasonCount `json:"not_opened_reasons"`
 	}
 	compositionOK(t, json.Unmarshal(raw, &counts))
-	wantReason := "expired"
-	if outcome == "cancelled" {
-		wantReason = "run cancelled"
-	}
 	wantCancelled := 0
 	if outcome == "cancelled" {
 		wantCancelled = 1
 	}
-	if !reflect.DeepEqual([]int{counts.Offered, counts.Picked, counts.Unpicked, counts.Cancelled}, []int{1, 0, 1, wantCancelled}) || !reflect.DeepEqual(counts.Reasons, []model.AssistReasonCount{{Reason: wantReason, Count: 1}}) {
+	if !reflect.DeepEqual([]int{counts.Offered, counts.Picked, counts.Unpicked, counts.Cancelled}, []int{1, 0, 1, wantCancelled}) || !reflect.DeepEqual(counts.Reasons, []model.AssistReasonCount{{Reason: outcome, Count: 1}}) {
 		t.Fatal("opened hold missing from offered/unpicked outcomes", string(raw))
 	}
 

@@ -18,7 +18,7 @@ func TestAssistStatsMissingHoldOutcomesStayUnknown(t *testing.T) {
 			}
 			got, repos := aggregateStats(t, []AssistStatsRun{f})
 			want := []model.AssistReasonCount{{Reason: "outcome unknown", Count: 2}}
-			if got.HoldsOffered != 2 || got.HoldsNotPickedUp != 2 || got.CancelledWhileHeld != 0 || !reflect.DeepEqual(got.NotPickedUpReasons, want) || len(repos) != 1 || !reflect.DeepEqual(got, repos[0].AssistStatsCounts) {
+			if got.HoldsOffered != 2 || got.HoldsNotOpened != 2 || got.CancelledWhileHeld != 0 || !reflect.DeepEqual(got.NotOpenedReasons, want) || len(repos) != 1 || !reflect.DeepEqual(got, repos[0].AssistStatsCounts) {
 				t.Fatalf("run status supplied unrecorded hold outcomes: %+v", got)
 			}
 		})

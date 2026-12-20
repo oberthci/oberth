@@ -338,6 +338,8 @@ maximum 200, using next_assist_after. Optional assist_detail describes the lates
 release or completed resume. Zero-cycle taint retains `assisted; not evidence`, never `×0`.
 Run steps carry optional assist_count, assist_state and assist_detail from complete C7 cycle facts.
 The fixed-width wrench keeps the existing colors and exposes the outcome on hover and by name.
+It uses the [hold history vocabulary](../pipelines.md#ordering-retries-and-deadlines).
+Grey marks an open hold or pending resume result, yellow a passing resume, and red the other known ends.
 The wrench stays empty without an assistance mark.
 The browser uses the existing message and step header and shows current failures beside passes.
 `TestUIStepAssistanceMarks` and the assisted-steps browser check guard all states and alignment.

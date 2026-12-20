@@ -137,7 +137,7 @@ func (s *Service) recordHoldPickup(ctx context.Context, a actor.Actor, r statepo
 	}
 	intent.Revision = current.Revision
 	intent.Participant = s.holdParticipant(ctx, request.actor.Identity)
-	event := s.event(current, model.EventRunUpdated, reasonAssisted, "pickup:"+heldIdentity(h.HeldNotice))
+	event := s.event(current, model.EventRunUpdated, reasonAssisted, "pickup:"+h.Identity())
 	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: request.actor.Identity, Events: []stateport.EventWrite{event}}, intent)
 }
 

@@ -28,15 +28,15 @@ func TestHoldWaitReasonFollowsCurrentPickup(t *testing.T) {
 			t.Fatalf("hold reason = %+v, %v; want %q", page, err, want)
 		}
 	}
-	check("held; not picked up yet, 3 min left")
+	check("held; not opened yet, 3 min left")
 	h.RemainingMS = 58_001
 	f.holds.setLive(runID, []model.LiveHold{h})
-	check("held; not picked up yet, 59 sec left")
+	check("held; not opened yet, 59 sec left")
 	openFixtureCycle(t, f, runID)
 	check("held for a fix")
 	h.Generation++
 	f.holds.setLive(runID, []model.LiveHold{h})
-	check("held; not picked up yet, 59 sec left")
+	check("held; not opened yet, 59 sec left")
 	f.holds.setLive(runID, nil)
 	run, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
 	if err != nil || run.Steps[0].DisplayReason != "" {
@@ -47,7 +47,7 @@ func TestHoldWaitReasonFollowsCurrentPickup(t *testing.T) {
 func TestHoldWaitReasonUnclaimedReservation(t *testing.T) {
 	f, _ := undispatchedResumeFixture(t)
 	run, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
-	if err != nil || run.Steps[0].DisplayReason != "held; not picked up yet, 20 min left" {
+	if err != nil || run.Steps[0].DisplayReason != "held; not opened yet, 20 min left" {
 		t.Fatal("an unclaimed reservation hid the wait", run.Steps, err)
 	}
 	if err := readPickup(t, f, "log"); err != nil {

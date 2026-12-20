@@ -22,17 +22,17 @@ const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat().filter(c=>
 const notEvidence=()=>false,clock=()=>h('time',{},'1s');
 const document={querySelector:s=>({content:{cloneNode:()=>({tag:'svg'})}})};
 ` + source + `
-const steps=['picked-up','fixed','gave-up',''].map((assist_state,i)=>({plan_path:['build','','build/child','plain'][i],name:'build',status:'running',assist_count:3,assist_state,credential_intent:true}));
+const steps=['opened','released','expired','cancelled','resumed','resumed, passed','resumed, failed',''].map((assist_state,i)=>({plan_path:'step-'+i,name:'build',status:'running',assist_count:3,assist_state,credential_intent:true}));
 process.stdout.write(JSON.stringify(stepRows({},steps,'',null).map(row=>({columns:row.children.length,marks:row.children[1].children.filter(mark=>(mark.attrs?.class||'').startsWith('assist-mark')).map(mark=>mark.attrs),secret:row.children[1].children.some(mark=>mark.attrs?.class==='secret')}))));`
 	raw, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput()
 	if err != nil {
 		t.Fatal(string(raw), err)
 	}
 	var rows []stepMarkRow
-	if err := json.Unmarshal(raw, &rows); err != nil || len(rows) != 4 {
+	if err := json.Unmarshal(raw, &rows); err != nil || len(rows) != 8 {
 		t.Fatal(string(raw), err)
 	}
-	for i, want := range []string{"picked-up", "fixed", "gave-up", ""} {
+	for i, want := range []string{"opened", "released", "expired", "cancelled", "resumed", "resumed, passed", "resumed, failed", ""} {
 		checkStepAssistanceMark(t, rows[i], want)
 	}
 }

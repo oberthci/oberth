@@ -50,7 +50,7 @@ func checkReleasedHoldView(t *testing.T, phase stepmodel.RunStatus) {
 
 func checkClosedHoldView(t *testing.T, got apicontract.RunRecord) {
 	t.Helper()
-	if got.DisplayReason == "held for a fix" || got.Steps[0].Status == stepmodel.StepHeld || got.Steps[0].Attempts[0].Status == stepmodel.StepHeld || got.AssistanceExclusion.Reason != model.AssistanceHeld || got.Steps[0].AssistState != "gave-up" {
+	if got.DisplayReason == "held for a fix" || got.Steps[0].Status == stepmodel.StepHeld || got.Steps[0].Attempts[0].Status == stepmodel.StepHeld || got.AssistanceExclusion.Reason != model.AssistanceHeld || got.Steps[0].AssistState != "released" {
 		t.Fatal("closed cycle still displayed as held", got)
 	}
 }

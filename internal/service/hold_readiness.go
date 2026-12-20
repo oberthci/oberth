@@ -50,6 +50,6 @@ func unpickedHold(h model.LiveHold) model.LiveHold {
 	if seconds >= 60 {
 		left, unit = (seconds+59)/60, "min"
 	}
-	h.Reason = fmt.Sprintf("held; not picked up yet, %d %s left", left, unit)
+	h.Reason = fmt.Sprintf("held; not opened yet, %d %s left", left, unit)
 	return h
 }

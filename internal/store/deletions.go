@@ -41,7 +41,7 @@ func (s *Store) cancelDeleted(ctx context.Context, tx *sql.Tx, id, actor string)
 		return stateport.Obligation{}, err
 	}
 	if r.Origin.AssistRequested || r.Origin.Assisted {
-		if _, err := s.cancelRunHolds(ctx, tx, stateport.Action{Actor: actor}, stateport.RunCancellation{ID: id}); err != nil {
+		if _, err := s.cancelRunHolds(ctx, tx, holdCancellation{run: r, actor: actor}); err != nil {
 			return stateport.Obligation{}, err
 		}
 	}

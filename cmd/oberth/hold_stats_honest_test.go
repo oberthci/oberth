@@ -8,7 +8,7 @@ import (
 )
 
 func TestHoldStatsHonestNamesAndNoticeSplit(t *testing.T) {
-	text := holdStatsRows(model.AssistStatsCounts{MinutesNotRepeated: new(30.0), HoldsNotPickedUpTold: 3, HoldsNotPickedUpUntold: 1}, false)
+	text := holdStatsRows(model.AssistStatsCounts{MinutesNotRepeated: new(30.0), HoldsNotOpenedTold: 3, HoldsNotOpenedUntold: 1}, false)
 	for _, want := range []string{"Notice returned to an agent: 3", "Notice returned to nobody: 1", "Holds with an exec, patch or resume: 0"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in %s", want, text)

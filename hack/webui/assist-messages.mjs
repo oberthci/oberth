@@ -3,9 +3,9 @@ import {check} from './cdp.mjs';
 import {noRowScrollbars} from './one-line-rows.mjs';
 
 const cases=[
- {id:'assist-released',status:'failed',mark:'gave-up',passed:30,failed:1,text:'held, claimed by repair-agent, released without a patch'},
- {id:'assist-passed',status:'passed',mark:'fixed',passed:31,failed:0,text:'patched and resumed, passed'},
- {id:'assist-failed',status:'failed',mark:'gave-up',passed:30,failed:2,text:'patched and resumed, failed again'},
+ {id:'assist-released',status:'failed',mark:'released',passed:30,failed:1,text:'held, claimed by repair-agent, released without a patch'},
+ {id:'assist-passed',status:'passed',mark:'resumed, passed',passed:31,failed:0,text:'patched and resumed, passed'},
+ {id:'assist-failed',status:'failed',mark:'resumed, failed',passed:30,failed:2,text:'patched and resumed, failed again'},
 ];
 
 export async function assistMessages(client, assert=true) {

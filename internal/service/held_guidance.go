@@ -23,7 +23,7 @@ func heldCommand(r stateport.Run, h model.HeldNotice) model.HeldNotice {
 func (s *Service) heldGuidance(ctx context.Context, r stateport.Run, h model.HeldNotice) (model.HeldNotice, *model.HeldNotice, error) {
 	h = heldCommand(r, h)
 	h.Guidance = ""
-	query := stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHeld}, Dedupe: "run.held:" + heldIdentity(h), Limit: 1, InitialHistory: true}
+	query := stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHeld}, Dedupe: "run.held:" + h.Identity(), Limit: 1, InitialHistory: true}
 	page, err := s.c.Events.Events(ctx, query)
 	if err != nil {
 		return h, nil, err
@@ -56,7 +56,7 @@ func heldNoticePage(h model.HeldNotice, page model.EventPage) (int, *model.HeldN
 		if json.Unmarshal(e.Data, &prior) != nil || prior.RunID != h.RunID || prior.Step != h.Step {
 			continue
 		}
-		if heldIdentity(prior) == heldIdentity(h) {
+		if prior.Identity() == h.Identity() {
 			return count, &prior
 		}
 		if !prior.HeldSince.After(h.HeldSince) {

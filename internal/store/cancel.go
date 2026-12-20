@@ -34,7 +34,7 @@ func (s *Store) Cancel(ctx context.Context, action stateport.Action, input state
 		}
 		details["obligation"] = result
 		if r.Origin.AssistRequested || r.Origin.Assisted {
-			count, err := s.cancelRunHolds(ctx, tx, action, input)
+			count, err := s.cancelRunHolds(ctx, tx, holdCancellation{run: r, actor: action.Actor, supersededBy: input.SupersededBy})
 			if err != nil {
 				return err
 			}

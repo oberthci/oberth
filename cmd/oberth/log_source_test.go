@@ -128,7 +128,7 @@ func TestMCPSourceCursorStopsAtHold(t *testing.T) {
 	q := apicontract.RunLogsArgs{ID: f.run.ID, NodeID: "node", Container: "main", SourceOffset: new(int64(0))}
 	payload := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_logs", q)
 	var page apicontract.LogResult
-	if err := json.Unmarshal(payload, &page); err != nil || page.Meta.Follow || page.Meta.Reason != "held; not picked up yet, 1 min left" {
+	if err := json.Unmarshal(payload, &page); err != nil || page.Meta.Follow || page.Meta.Reason != "held; not opened yet, 1 min left" {
 		t.Fatal("MCP kept following a verified live hold", string(payload), err)
 	}
 }
