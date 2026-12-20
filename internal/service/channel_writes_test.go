@@ -71,10 +71,12 @@ func TestChannelWritesNoTaskRowsPerFact(t *testing.T) {
 	}
 }
 
+//nolint:gochecknoglobals // Both channel identities start with private copies of the same full quota.
+var channelQuotaBaseline = seedLandedBaseline(realNoticeBaseline, fillChannelTaskQuota)
+
 func checkChannelWritesNoTaskRowsPerFact(t *testing.T, pushOnly bool) {
 	t.Helper()
-	f, db, _, notice := realNoticeFixture(t)
-	fillChannelTaskQuota(t, db)
+	f, db, _, notice := noticeFixtureFromBaseline(t, channelQuotaBaseline)
 	meter := &channelWriteStore{Store: db, subscribed: make(chan struct{}, 16), queried: make(chan int64, 64)}
 	f.c.Events = meter
 	f.restart(t)

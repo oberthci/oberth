@@ -13,19 +13,29 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/store/storetest"
 )
 
-func realNoticeFixture(t *testing.T) (*fixture, *store.Store, string, model.HeldNotice) {
-	t.Helper()
-	f := setup(t)
-	state, path := landedStoreWithPath(t, f)
-	landedRepository(t, state)
+//nolint:gochecknoglobals // Each notice test gets its own copy of this accepted run.
+var realNoticeBaseline = seedLandedBaseline(landedRepositoryBaseline, func(t *testing.T, state *store.Store) {
 	b := batch(t)
 	b.Runs[0].Request.Assist = new(true)
 	b.Runs[0].Prepared = landedAdmission(t, runID, b.Runs[0].Request)
 	if _, err := state.AcceptBatch(t.Context(), b); err != nil {
 		t.Fatal(err)
 	}
+})
+
+func realNoticeFixture(t *testing.T) (*fixture, *store.Store, string, model.HeldNotice) {
+	t.Helper()
+	return noticeFixtureFromBaseline(t, realNoticeBaseline)
+}
+
+func noticeFixtureFromBaseline(t *testing.T, baseline *storetest.Baseline) (*fixture, *store.Store, string, model.HeldNotice) {
+	t.Helper()
+	f := setup(t)
+	path := baseline.Path(t)
+	state := openLandedStore(t, f, path)
 	useNoticeStore(t, f, state)
 	return f, state, path, model.HeldNotice{Generation: 1, RunID: runID, Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", HeldSince: at().Add(-5 * time.Minute), SecondsAfterOpen: 1200, OpenBy: at(), FirstCommand: stepmodel.NextCall("run_logs", map[string]any{"id": runID, "step": "build"})}
 }

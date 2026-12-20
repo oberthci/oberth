@@ -51,11 +51,11 @@ func setup(t *testing.T, change func(*api.Config, *apicontract.Bindings)) *fixtu
 			return b.IssueList.Handler.Prepare(ctx, who, q)
 		})
 	}
-	registry, err := api.Builtin(b)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if c.Registry == nil {
+		registry, err := api.Builtin(b)
+		if err != nil {
+			t.Fatal(err)
+		}
 		c.Registry = registry
 	}
 	if c.Observations == nil {
