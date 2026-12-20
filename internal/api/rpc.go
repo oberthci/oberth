@@ -82,7 +82,7 @@ func (s *Server) mcpCall(w http.ResponseWriter, r *http.Request, c apicontract.C
 	if !s.admitAgentRPC(w, r, req, c) {
 		return
 	}
-	if operation := s.rpcOperation(req); len(req.ID) > 0 && req.Method == "tools/call" && operation != "" {
+	if operation := s.rpcOperation(req); len(req.ID) > 0 && rpcWorkMethod(req.Method) && operation != "" {
 		var err error
 		c, err = s.admitWork(w, r, c, operation)
 		if err != nil {
@@ -111,6 +111,15 @@ func (s *Server) mcpCall(w http.ResponseWriter, r *http.Request, c apicontract.C
 	ctx := context.WithValue(withAgentLease(r.Context(), c), holdDeliveryKey{}, c)
 	ctx = context.WithValue(ctx, nextFormKey{}, c)
 	s.dispatchRPC(w, r.WithContext(ctx), c, x)
+}
+
+func rpcWorkMethod(method string) bool {
+	switch method {
+	case "tools/call", "tasks/get", "tasks/update", "tasks/cancel":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Server) admitAgentRPC(w http.ResponseWriter, r *http.Request, req rpcRequest, c apicontract.Caller) bool {

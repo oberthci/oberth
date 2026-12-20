@@ -199,7 +199,7 @@ func leaseFixtureGit(t *testing.T, state *store.Store, binary string, afterPack 
 }
 
 func runLeaseFixturePack(ctx context.Context, f *leaseGitFixture, session sshserver.Session) error {
-	cmd := exec.CommandContext(ctx, f.Binary, strings.TrimPrefix(session.Command.Service, "git-"), f.Bare)
+	cmd := exec.CommandContext(ctx, f.Binary, "-c", "receive.advertisePushOptions=true", strings.TrimPrefix(session.Command.Service, "git-"), f.Bare)
 	cmd.Env, cmd.Stdout, cmd.Stderr = leaseGitEnv(), session.Output, session.Diagnostics
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
