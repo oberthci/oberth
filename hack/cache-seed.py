@@ -8,21 +8,42 @@ import sys
 import tempfile
 import time
 
+
 def last_used(directory, directory_info, entry_info):
     # Go marks executable use on the enclosing -d directory, not its file.
     return directory_info.st_mtime if directory.name.endswith("-d") else entry_info.st_mtime
 
 
+def newest_use(root):
+    newest = float("-inf")
+    for folder, _, files in os.walk(root):
+        if not files:
+            continue
+        directory = Path(folder)
+        directory_info = directory.stat()
+        for name in files:
+            if directory == root and name in ("README", "trim.txt"):
+                continue  # Go housekeeping is not evidence of artifact reuse.
+            newest = max(newest, last_used(directory, directory_info, (directory / name).stat()))
+    return newest
+
+
 started = time.monotonic()
 verify = '--verify' in sys.argv[1:]
-source, destination = map(Path, (arg for arg in sys.argv[1:] if arg != '--verify'))
+build = '--build' in sys.argv[1:]
+source, destination = map(Path, (arg for arg in sys.argv[1:] if arg not in ('--verify', '--build')))
 # Shared readers and an exclusive writer keep pruning from racing other copies.
 source_lock = os.open(source, os.O_RDONLY)
 destination_lock = os.open(destination, os.O_RDONLY)
 fcntl.flock(source_lock, fcntl.LOCK_SH)
 fcntl.flock(destination_lock, fcntl.LOCK_EX)
-cutoff = time.time() - 48 * 60 * 60
-copied = skipped = copied_bytes = 0
+if build:
+    # Allow for Go's one-hour touch interval and the 90-minute own-build deadline.
+    # Consider both trees so an older concurrent run cannot roll back the seed.
+    cutoff = max(newest_use(source), newest_use(destination)) - 3 * 60 * 60
+else:
+    cutoff = time.time() - 48 * 60 * 60
+copied = skipped = copied_bytes = omitted_bytes = 0
 with tempfile.TemporaryDirectory(prefix=".cache-seed-", dir=destination.parent) as staging:
     temporary = Path(staging) / "entry"
     for directory, _, files in os.walk(source, topdown=False):
@@ -37,6 +58,7 @@ with tempfile.TemporaryDirectory(prefix=".cache-seed-", dir=destination.parent) 
             used = last_used(directory, directory_info, info)
             if used < cutoff:
                 skipped += 1
+                omitted_bytes += info.st_size
                 continue
             try:
                 existing = entry.stat()
@@ -68,5 +90,6 @@ with tempfile.TemporaryDirectory(prefix=".cache-seed-", dir=destination.parent) 
             entry = directory / name
             if not any(entry.iterdir()):
                 entry.rmdir()
+omitted = f", MiB left out: {omitted_bytes / (1024 * 1024):.3f}" if build else ""
 print(f"files copied: {copied}, files skipped: {skipped}, "
-      f"MiB: {copied_bytes / (1024 * 1024):.3f}, seconds: {time.monotonic() - started:.3f}")
+      f"MiB: {copied_bytes / (1024 * 1024):.3f}, seconds: {time.monotonic() - started:.3f}{omitted}")

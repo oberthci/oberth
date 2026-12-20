@@ -86,14 +86,17 @@ from pathlib import Path
 original = shutil.copy2
 def overlap(source, target, **kwargs):
     # The first copy holds its locks and owns target's staging directory.
+    Path(target).write_text('first copy in progress')
     subprocess.run([sys.executable, '-I', sys.argv[0], sys.argv[1],
-                    str(Path(sys.argv[2]).with_name('other'))], check=True, timeout=10)
+                    str(Path(sys.argv[2]).with_name('other')), '--build'], check=True, timeout=10)
+    if Path(target).read_text() != 'first copy in progress':
+        raise AssertionError('overlapping copy changed the first staging file')
     return original(source, target, **kwargs)
 shutil.copy2 = overlap
 sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0], run_name='__main__')
 `
-	command := exec.CommandContext(t.Context(), "python3", "-I", "-c", code, "../../hack/cache-seed.py", filepath.Join(dir, "source"), filepath.Join(dir, "destination"))
+	command := exec.CommandContext(t.Context(), "python3", "-I", "-c", code, "../../hack/cache-seed.py", filepath.Join(dir, "source"), filepath.Join(dir, "destination"), "--build")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatal(err, string(output))
 	}
@@ -230,7 +233,7 @@ func cacheSeedAgedEntries(t *testing.T, dir string) (time.Time, []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := info.ModTime().Add(-24 * time.Hour)
+	old := info.ModTime().Add(-time.Hour)
 	// Go expires executable entries by directory mtime, other entries by file mtime.
 	for _, leaf := range []string{"00/unused-a", "00/tool-d/tool"} {
 		path := filepath.Join(dir, "seed/build", leaf)
@@ -271,7 +274,7 @@ func TestCacheSeedDoesNotResurrectEvictedEntries(t *testing.T) {
 			old, leaves := cacheSeedAgedEntries(t, dir)
 			runCacheSeedCommand(t, w, "cache-warm", dir)
 			// The seed entry becomes unused for over 48 hours before Go trims the run.
-			expired := old.Add(-25 * time.Hour)
+			expired := old.Add(-48 * time.Hour)
 			for _, leaf := range leaves {
 				if err := os.Chtimes(filepath.Join(dir, "seed/build", leaf), expired, expired); err != nil {
 					t.Fatal(err)
@@ -415,7 +418,7 @@ func assertSeedModuleDirectory(t *testing.T, container *core.Container) {
 	}
 }
 
-func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) {
+func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) string {
 	t.Helper()
 	step := w.GetTemplateByName(name)
 	if step == nil {
@@ -429,9 +432,11 @@ func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) {
 	command := exec.CommandContext(t.Context(), step.Container.Command[0], args...)
 	command.Dir = "../.."
 	command.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "DOWNLOAD_LOG="+filepath.Join(dir, "downloads"), "NATIVE_MODULE="+filepath.Join(dir, "native"))
-	if output, err := command.CombinedOutput(); err != nil {
+	output, err := command.CombinedOutput()
+	if err != nil {
 		t.Fatalf("%s: %v\n%s", name, err, output)
 	}
+	return string(output)
 }
 
 func TestCacheSeedKeepsCompleteEntriesOnCopyFailure(t *testing.T) {
@@ -460,7 +465,7 @@ for path in sys.argv[1:]:
         raise AssertionError('cache copy is not locked: ' + path)
 '''
 def partial(source, target, **kwargs):
-    subprocess.run([sys.executable, '-I', '-c', probe, *sys.argv[1:]], check=True)
+    subprocess.run([sys.executable, '-I', '-c', probe, *sys.argv[1:3]], check=True)
     Path(target).write_text('partial')
     raise OSError('copy failed')
 shutil.copyfile = partial
@@ -472,7 +477,7 @@ except OSError:
 else:
     raise AssertionError('copy failure was not exercised')
 `
-	command := exec.CommandContext(t.Context(), "python3", "-I", "-c", code, "../../hack/cache-seed.py", filepath.Join(dir, "source"), filepath.Join(dir, "destination"))
+	command := exec.CommandContext(t.Context(), "python3", "-I", "-c", code, "../../hack/cache-seed.py", filepath.Join(dir, "source"), filepath.Join(dir, "destination"), "--build")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatal(err, string(output))
 	}
