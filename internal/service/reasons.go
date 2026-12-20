@@ -367,9 +367,6 @@ func resumeDetail(r stateport.Run, detail string) string {
 	if detail != "" {
 		text += "; " + detail
 	}
-	if r.Status == stepmodel.RunPassed {
-		text += "; next: run_rerun " + r.ID
-	}
 	return text
 }
 

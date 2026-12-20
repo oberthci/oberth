@@ -309,3 +309,20 @@ func TestOwnedEventPageSharesOneAdviceBudget(t *testing.T) {
 		}
 	})
 }
+
+// The next command is one decision. The detail line of a resumed pass must not
+// name another one, least of all a rerun that this caller may not start.
+func TestResumedPassDetailNamesNoSecondNextCommand(t *testing.T) {
+	f := nextForgeFixture(t, "rerun")
+	f.git.Resolve = func(context.Context, string, string) (gitport.Ref, error) {
+		return gitport.Ref{ObjectSHA: strings.Repeat("d", 40), CommitSHA: strings.Repeat("d", 40)}, nil
+	}
+	run, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireNextAdvice(t, run.RunSummary, "oberth log "+runID)
+	if !strings.Contains(run.Detail, "steps carried") || strings.Contains(run.Detail, "next:") {
+		t.Fatalf("detail of a moved branch: %q", run.Detail)
+	}
+}
