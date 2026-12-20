@@ -122,7 +122,7 @@ type AssistAgentCount struct {
 }
 
 // ClaimStats counts issue claims, not transport sessions or agent heartbeats.
-// A nil Claims value means the snapshot could not be completed.
+// A nil Claims value means unknown: the snapshot failed, or the window does not end now.
 type ClaimStats struct {
 	LiveBySource      map[string]int `json:"live_by_source"`
 	EndedUnrenewed24h int            `json:"ended_unrenewed_24h"`

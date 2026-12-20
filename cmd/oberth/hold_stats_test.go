@@ -172,6 +172,9 @@ func checkHoldStatsHumanDurations(t *testing.T, output string) {
 
 func checkHoldStatsHumanFooter(t *testing.T, text string, detail bool) {
 	t.Helper()
+	if !strings.Contains(text, "Live claims: unknown\n") {
+		t.Fatal("absent claims must read as unknown", text)
+	}
 	if !strings.Contains(text, "refusal reasons recorded since 2026-12-12T18:26:51Z\n") {
 		t.Fatal("human refusal time must use RFC3339", text)
 	}

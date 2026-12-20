@@ -56,6 +56,8 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 	}
 	if stats.Claims != nil {
 		text += fmt.Sprintf("Live claims: push %d; run %d; explicit %d\nClaims ended unrenewed, last 24h: %d\n", stats.Claims.LiveBySource["push"], stats.Claims.LiveBySource["run"], stats.Claims.LiveBySource["explicit"], stats.Claims.EndedUnrenewed24h)
+	} else {
+		text += "Live claims: unknown\n"
 	}
 	if detail {
 		text += "Window: run start in [since, until); creation time for never-started runs.\n"
