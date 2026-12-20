@@ -308,20 +308,7 @@ func (f *liveFixFixture) configureExec(t *testing.T, config *argojob.Config) {
 				kind = "rerunning"
 			}
 		case "stage-commit":
-			if sha := readArg(q.Command, "--fix-sha"); sha != liveFixSHA || q.In == nil {
-				t.Fatal("staging lost its exact fix checkout", q.Command)
-			}
-			n, err := io.Copy(io.Discard, q.In)
-			if err != nil || n <= 0 {
-				t.Fatal("empty checkout upload", n, err)
-			}
-			f.stages++
-			if f.stopAfterStage {
-				run, err := f.o.c.store.Run(ctx, f.run.ID)
-				requireLiveFix(t, err)
-				_, err = f.o.c.store.Cancel(ctx, stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: run.ID, Revision: run.Revision})
-				requireLiveFix(t, err)
-			}
+			f.receiveStage(t, q)
 			kind = "exit"
 		case "rerun":
 			if f.dropDispatch {
@@ -339,6 +326,24 @@ func (f *liveFixFixture) configureExec(t *testing.T, config *argojob.Config) {
 		}
 		_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":%q,\"generation\":1,\"operation_id\":%q}\n", kind, id)
 		return err
+	}
+}
+
+func (f *liveFixFixture) receiveStage(t *testing.T, q argojob.ExecRequest) {
+	t.Helper()
+	if sha := readArg(q.Command, "--fix-sha"); sha != liveFixSHA || q.In == nil {
+		t.Fatal("staging lost its exact fix checkout", q.Command)
+	}
+	n, err := io.Copy(io.Discard, q.In)
+	if err != nil || n <= 0 {
+		t.Fatal("empty checkout upload", n, err)
+	}
+	f.stages++
+	if f.stopAfterStage {
+		run, err := f.o.c.store.Run(t.Context(), f.run.ID)
+		requireLiveFix(t, err)
+		_, err = f.o.c.store.Cancel(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: run.ID, Revision: run.Revision})
+		requireLiveFix(t, err)
 	}
 }
 

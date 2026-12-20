@@ -31,10 +31,10 @@ func TestRecordedPatchFormatsApplyExactly(t *testing.T) {
 
 func TestCommitPatchBinaryUsesRepositoryObjectFormat(t *testing.T) {
 	base := Base{Files: map[string]File{"binary": {Data: []byte{0, 1}}}}
-	fix := Base{Files: map[string]File{"binary": {Data: []byte{0, 2}}}}
+	fix := CommitFiles{Files: map[string]File{"binary": {Data: []byte{0, 2}}}, Paths: map[string]bool{"binary": true}}
 	for _, size := range []int{40, 64} {
-		key := strings.Repeat("a", size)
-		state, err := Empty().Replace(1, base, fix, map[string]bool{"binary": true}, key)
+		fix.Commit = strings.Repeat("a", size)
+		state, err := Empty().Replace(1, base, fix)
 		if err != nil {
 			t.Fatal(err)
 		}

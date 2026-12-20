@@ -49,9 +49,7 @@ func (q AssistCycleChange) Valid() bool {
 		return false
 	}
 	if q.FixSHA != "" {
-		return q.Operation == "resume" && gitoid.Valid(q.FixSHA) &&
-			q.Patch != nil && q.Patch.State == "sealed" && q.BeforeDigest != "" && q.AfterDigest != "" &&
-			q.Outcome == "" && q.Exit == nil && q.Cause == ""
+		return q.validFix()
 	}
 	switch q.Operation {
 	case "claim", "pickup", "reserve", "resume_refused", "exec", "resume", "observe", "abandon", "abandon_ack":
@@ -62,6 +60,18 @@ func (q AssistCycleChange) Valid() bool {
 		return q.validOutcome()
 	}
 	return false
+}
+
+func (q AssistCycleChange) validFix() bool {
+	return q.Operation == "resume" && gitoid.Valid(q.FixSHA) &&
+		q.Patch != nil && q.Patch.State == "sealed" && q.BeforeDigest != "" && q.AfterDigest != "" &&
+		q.Outcome == "" && q.Exit == nil && q.Cause == ""
+}
+
+// ReplacesFix reports a change to a recorded commit fix, or a commit fix on a
+// cycle that already sealed another patch. Neither may be recorded.
+func (q AssistCycleChange) ReplacesFix(c model.AssistCycle) bool {
+	return c.FixSHA != "" && (q.Operation == "resume" || q.Patch != nil) || q.FixSHA != "" && c.Patch.State == "sealed"
 }
 
 func (q AssistCycleChange) validExecIdentity() bool {

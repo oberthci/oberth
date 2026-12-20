@@ -90,12 +90,19 @@ func (s State) FoldForFormat(seq int64, c Capture, base Base, format PatchFormat
 	return out.sealPatch(s.Chain, seq, format)
 }
 
+// CommitFiles holds the changed paths of one commit and their content in it.
+type CommitFiles struct {
+	Commit string
+	Files  map[string]File
+	Paths  map[string]bool
+}
+
 // Replace seals the complete base-to-commit delta, dropping earlier workspace edits
 // while retaining the current checkpoint as the predecessor.
-func (s State) Replace(seq int64, base, fix Base, paths map[string]bool, commit string) (State, error) {
+func (s State) Replace(seq int64, base Base, fix CommitFiles) (State, error) {
 	out := Empty()
 	out.Ignores, out.IgnoredTracked, out.Tracked = base.Ignores, base.IgnoredTracked, base.Tracked
-	for p := range paths {
+	for p := range fix.Paths {
 		a, old := base.Files[p]
 		b, added := fix.Files[p]
 		if err := submittedPath(p); err != nil {
@@ -118,7 +125,7 @@ func (s State) Replace(seq int64, base, fix Base, paths map[string]bool, commit 
 		out.SealedFormats = recordFormat(s.SealedFormats, s.Chain, s.PatchFormat)
 	}
 	format := PatchFormatUnified
-	if len(commit) == 64 {
+	if len(fix.Commit) == 64 {
 		format = PatchFormatUnifiedSHA256
 	}
 	return out.sealPatch(s.Chain, seq, format)

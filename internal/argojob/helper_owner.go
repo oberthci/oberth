@@ -229,7 +229,7 @@ func validHoldRequest(r holdRequest) bool {
 }
 func validHoldOperation(r holdRequest) bool {
 	if r.FixSHA != "" || r.Op == "stage-commit" {
-		return (r.Op == "stage-commit" || r.Op == "rerun") && gitoid.Valid(r.FixSHA) && r.Generation > 0 && r.OperationID != ""
+		return validCommitOperation(r)
 	}
 	switch r.Op {
 	case "status":
@@ -242,6 +242,10 @@ func validHoldOperation(r holdRequest) bool {
 		return r.Generation > 0 && r.OperationID != ""
 	}
 	return false
+}
+
+func validCommitOperation(r holdRequest) bool {
+	return (r.Op == "stage-commit" || r.Op == "rerun") && gitoid.Valid(r.FixSHA) && r.Generation > 0 && r.OperationID != ""
 }
 
 // Command start, inspection shutdown and input validation share the close mutex.

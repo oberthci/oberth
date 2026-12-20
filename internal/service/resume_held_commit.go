@@ -35,6 +35,9 @@ func (s *Service) heldCommitHead(ctx context.Context, caller actor.Actor, r stat
 }
 
 func (a *heldResumeAttempt) prepareCommit(ctx context.Context, r stateport.Run, fix string, q *HoldResumption) error {
+	if fix == "" {
+		return nil
+	}
 	caller, err := a.service.heldCommitHead(ctx, a.caller, r, fix)
 	if err != nil {
 		return err

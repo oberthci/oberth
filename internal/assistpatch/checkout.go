@@ -13,27 +13,34 @@ import (
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
-// UnpackCheckout extracts a delivered main archive into an empty private
-// directory. Source delivery writes regular files only, including Git metadata.
-func UnpackCheckout(ctx context.Context, body io.Reader, dir, commit string, limit int64) error {
+// CheckoutTarget names an empty private directory, the commit that its HEAD must
+// hold and the most bytes that its archive may unpack.
+type CheckoutTarget struct {
+	Dir, Commit string
+	MaxBytes    int64
+}
+
+// UnpackCheckout extracts a delivered main archive. Source delivery writes
+// regular files only, including Git metadata.
+func UnpackCheckout(ctx context.Context, body io.Reader, to CheckoutTarget) error {
 	z, err := gzip.NewReader(body)
 	if err != nil {
 		return Unavailable(err)
 	}
 	defer z.Close()
-	bounded := &io.LimitedReader{R: &contextReader{ctx: ctx, r: z}, N: limit + 1}
-	if err = unpackCheckoutFiles(ctx, tar.NewReader(bounded), dir); err != nil {
+	bounded := &io.LimitedReader{R: &contextReader{ctx: ctx, r: z}, N: to.MaxBytes + 1}
+	if err = unpackCheckoutFiles(ctx, tar.NewReader(bounded), to.Dir); err != nil {
 		return err
 	}
 	n, err := io.Copy(io.Discard, bounded)
 	if err != nil || n != 0 || bounded.N == 0 {
 		return Unavailable(err)
 	}
-	head, err := checkoutHEAD(dir, len(commit)+2)
-	if err != nil || string(head) != commit+"\n" {
+	head, err := checkoutHEAD(to.Dir, len(to.Commit)+2)
+	if err != nil || string(head) != to.Commit+"\n" {
 		return Refuse("fix checkout HEAD mismatch")
 	}
-	info, err := os.Stat(filepath.Join(dir, ".git", "index"))
+	info, err := os.Stat(filepath.Join(to.Dir, ".git", "index"))
 	if err != nil || !info.Mode().IsRegular() {
 		return Refuse("fix checkout index unavailable")
 	}

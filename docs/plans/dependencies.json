@@ -126,6 +126,7 @@
       "internal/publicerr",
       "internal/pushretry",
       "internal/reponame",
+      "internal/sourcecontract",
       "internal/stateport",
       "internal/stepmodel",
       "internal/strictjson",
@@ -711,6 +712,7 @@
       "kind": "shared",
       "contents": "Pure revision, descriptor, binding and receipt values and canonical JSON encoding; C6 owns encoding and C4 consumes it",
       "consumers": [
+        "C2",
         "C3",
         "C4",
         "C5",
@@ -1273,6 +1275,7 @@
       "internal/publicerr",
       "internal/pushretry",
       "internal/reponame",
+      "internal/sourcecontract",
       "internal/stateport",
       "internal/stepmodel",
       "internal/strictjson",

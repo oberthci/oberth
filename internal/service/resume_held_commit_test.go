@@ -46,31 +46,34 @@ func TestLiveCommitRequiresDeliveredDescendant(t *testing.T) {
 				newer.ID, newer.Sequence = "bbbbbbbb", r.Sequence+1
 				f.store.native.SeedRun(newer)
 			}
-			launches := 0
-			f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
-				if err := dispatchFixtureCommit(ctx, q); err != nil {
-					return err
-				}
-				launches++
-				return nil
-			}
-			result, err := requestFixtureCommit(t, f)
-			if tc.reason != "" {
-				if publicerr.Classify(err).Reason() != tc.reason || launches != 0 {
-					t.Fatal("invalid commit reached dispatch", err, launches)
-				}
-				return
-			}
-			run, readErr := f.store.Run(t.Context(), r.ID)
-			checkFixtureCommit(t, result, err, launches, run, readErr)
+			checkFixtureCommit(t, f, tc.reason)
 		})
 	}
 }
 
-func checkFixtureCommit(t *testing.T, out apicontract.ResumeResult, err error, launches int, r stateport.Run, readErr error) {
+func checkFixtureCommit(t *testing.T, f *fixture, refusal string) {
 	t.Helper()
-	if err != nil || readErr != nil || out.Run != r.ID || out.Cycle != 1 || launches != 1 {
-		t.Fatal(out, err, launches, readErr)
+	launches := 0
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		err := dispatchFixtureCommit(ctx, q)
+		if err == nil {
+			launches++
+		}
+		return err
+	}
+	out, err := requestFixtureCommit(t, f)
+	if refusal != "" {
+		if publicerr.Classify(err).Reason() != refusal || launches != 0 {
+			t.Fatal("invalid commit reached dispatch", err, launches)
+		}
+		return
+	}
+	if err != nil || out.Run != runID || out.Cycle != 1 || launches != 1 {
+		t.Fatal(out, err, launches)
+	}
+	r, err := f.store.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].FixSHA != head || !r.Origin.HasAssistance() || *r.CommitSHA == head {
 		t.Fatal("dispatch changed run identity or lost assistance", r)
@@ -79,41 +82,43 @@ func checkFixtureCommit(t *testing.T, out apicontract.ResumeResult, err error, l
 
 func TestLiveCommitRechecksPushAndHeadAfterStaging(t *testing.T) {
 	for _, tc := range []string{"push denied", "revoked while staging", "moved while staging"} {
-		t.Run(tc, func(t *testing.T) {
-			f, r, current := liveCommitFixture(t, true)
-			parkFixtureCommit(t, f, r)
-			denial := publicerr.New(publicerr.Forbidden, "Push is denied.", "Ask the repository administrator.", nil)
-			if tc == "push denied" {
-				f.store.PolicyError = denial
-			}
-			f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
-				if tc == "push denied" {
-					t.Fatal("denied caller reached native preflight")
-				}
-				if tc == "revoked while staging" {
-					f.store.PolicyError = denial
-				} else {
-					*current = strings.Repeat("c", 40)
-				}
-				err := dispatchFixtureCommit(ctx, q)
-				if err == nil {
-					t.Fatal("stale authorization permitted dispatch")
-				}
-				return err
-			}
-			_, err := requestFixtureCommit(t, f)
-			want := "Push is denied."
-			if tc == "moved while staging" {
-				want = "fix must be the new branch head"
-			}
-			if publicerr.Classify(err).Reason() != want {
-				t.Fatal(err)
-			}
-			currentRun, err := f.store.Run(t.Context(), r.ID)
-			if err != nil || currentRun.Assistance.Patch.Version != 0 {
-				t.Fatal("refusal published a patch", currentRun.Assistance, err)
-			}
-		})
+		t.Run(tc, func(t *testing.T) { checkStaleCommitAuthority(t, tc) })
+	}
+}
+
+func checkStaleCommitAuthority(t *testing.T, change string) {
+	t.Helper()
+	f, r, current := liveCommitFixture(t, true)
+	parkFixtureCommit(t, f, r)
+	denial := publicerr.New(publicerr.Forbidden, "Push is denied.", "Ask the repository administrator.", nil)
+	want := "Push is denied."
+	switch change {
+	case "push denied":
+		f.store.PolicyError = denial
+	case "moved while staging":
+		want = "fix must be the new branch head"
+	}
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		switch change {
+		case "push denied":
+			t.Fatal("denied caller reached native preflight")
+		case "revoked while staging":
+			f.store.PolicyError = denial
+		default:
+			*current = strings.Repeat("c", 40)
+		}
+		err := dispatchFixtureCommit(ctx, q)
+		if err == nil {
+			t.Fatal("stale authorization permitted dispatch")
+		}
+		return err
+	}
+	if _, err := requestFixtureCommit(t, f); publicerr.Classify(err).Reason() != want {
+		t.Fatal(err)
+	}
+	after, err := f.store.Run(t.Context(), r.ID)
+	if err != nil || after.Assistance.Patch.Version != 0 {
+		t.Fatal("refusal published a patch", after.Assistance, err)
 	}
 }
 

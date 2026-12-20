@@ -137,7 +137,7 @@ func updateAssistCycle(cycle *model.AssistCycle, c stateport.AssistCycleChange, 
 	if err := stateport.CheckAssistCycleOpen(*cycle); err != nil {
 		return err
 	}
-	if cycle.FixSHA != "" && (c.Operation == "resume" || c.Patch != nil) || c.FixSHA != "" && cycle.Patch.State == "sealed" {
+	if c.ReplacesFix(*cycle) {
 		return runProblem(publicerr.Conflict)
 	}
 	if c.FixSHA != "" {

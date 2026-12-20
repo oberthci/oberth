@@ -48,15 +48,17 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 		case <-done:
 		}
 	}()
-	if err = writeHoldFrame(conn, request); err != nil {
+	if err = sendHoldRequest(conn, request, streams.In); err != nil {
 		return holdDiagnostic(streams.Err, 124, err)
 	}
-	if request.Op == "stage-commit" {
-		if err = sendCommitArchive(conn, streams.In); err != nil {
-			return holdDiagnostic(streams.Err, 124, err)
-		}
-	}
 	return readHoldClient(conn, streams, probe)
+}
+
+func sendHoldRequest(conn net.Conn, request holdRequest, in io.Reader) error {
+	if err := writeHoldFrame(conn, request); err != nil || request.Op != "stage-commit" {
+		return err
+	}
+	return sendCommitArchive(conn, in)
 }
 
 func readHoldClient(conn net.Conn, streams HoldIO, probe bool) int {

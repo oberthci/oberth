@@ -101,7 +101,7 @@ func advanceAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite, cycle *mo
 	if err := stateport.CheckAssistCycleOpen(*cycle); err != nil {
 		return err
 	}
-	if cycle.FixSHA != "" && (c.Operation == "resume" || c.Patch != nil) || c.FixSHA != "" && cycle.Patch.State == "sealed" {
+	if c.ReplacesFix(*cycle) {
 		return refuse(conflict, nil)
 	}
 	if c.BeforeDigest != "" && cycle.BeforeDigest != "" && cycle.BeforeDigest != c.BeforeDigest {

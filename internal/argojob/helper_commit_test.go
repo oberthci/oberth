@@ -104,8 +104,16 @@ func checkClosedCommitStage(t *testing.T, outcome string) {
 	words := liveCheckoutArgs("rerun", fix, generation)
 	words[6] = operation
 	rc := r.client(t.Context(), words, HoldIO{Out: io.Discard, Err: &diagnostic})
-	if rc == 0 || len(o.dispatch) != 0 || strings.TrimSpace(string(indexGit(t, root, "show", "HEAD:a.txt"))) != "before" {
-		t.Fatal("refused dispatch changed the native checkout", outcome, rc, diagnostic.String())
+	if rc == 0 || len(o.dispatch) != 0 {
+		t.Fatal("refused dispatch launched", outcome, rc, diagnostic.String())
+	}
+	requireFirstCommit(t, root)
+}
+
+func requireFirstCommit(t *testing.T, root string) {
+	t.Helper()
+	if body := strings.TrimSpace(string(indexGit(t, root, "show", "HEAD:a.txt"))); body != "before" {
+		t.Fatal("refused dispatch changed the native checkout", body)
 	}
 }
 
@@ -122,7 +130,7 @@ func TestLiveCommitCheckoutRestoresOriginalAfterFailedSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeIndexFile(t, filepath.Join(dir, "stage/new/a"), []byte("after"))
-	if broken, err := switchCheckout(t.Context(), root, "stage", []string{"a"}, []string{"a", "missing"}); broken || err == nil {
+	if broken, err := switchCheckout(t.Context(), checkoutMove{root: root, names: []string{"a"}, from: ".", to: "stage/old"}, checkoutMove{root: root, names: []string{"a", "missing"}, from: "stage/new", to: "."}); broken || err == nil {
 		t.Fatal("expected a recoverable partial install", broken, err)
 	}
 	body, err := os.ReadFile(old)

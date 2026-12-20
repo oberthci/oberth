@@ -32,7 +32,7 @@ func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding
 			if err != nil {
 				return assistpatch.Recovery{}, err
 			}
-			if _, err = assistpatch.DecodeManifest(encoded); err != nil || m.Run != r.ID || m.Commit != b.Revision.Commit || m.NativeUID != b.Workflow.UID || m.PodUID != head.PodUID || m.Version != r.Assistance.Patch.Version || m.Patch != r.Assistance.Patch.Digest {
+			if _, err = assistpatch.DecodeManifest(encoded); err != nil || !recordedManifest(m, b, r) || m.PodUID != head.PodUID {
 				return assistpatch.Recovery{}, assistpatch.Unavailable()
 			}
 			return rec, nil
@@ -47,6 +47,11 @@ func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding
 	rec.ExportParts = nil
 	rec.CheckedDigest = "" // A Pod cannot attest its own patch is safe to export.
 	return rec, err
+}
+
+func recordedManifest(m assistpatch.Manifest, b nativebinding.RunBinding, r stateport.Run) bool {
+	patch := r.Assistance.Patch
+	return m.Run == r.ID && m.Commit == b.Revision.Commit && m.NativeUID == b.Workflow.UID && m.Version == patch.Version && m.Patch == patch.Digest
 }
 
 // Collection releases memory; the checkpoint sweep owns durable retention.

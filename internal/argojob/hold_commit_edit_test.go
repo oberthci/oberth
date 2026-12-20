@@ -3,6 +3,7 @@ package argojob
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type commitArchiveBody struct{ *bytes.Reader }
@@ -49,13 +51,34 @@ func TestLiveCommitThenLiveEditRecordsBoth(t *testing.T) {
 	requirePatchStep(t, err)
 	head, err := f.runs.AssistPatchHead(t.Context(), h.RunID)
 	requirePatchStep(t, err)
-	if head.FixSHA != fix || !(patchRead{run: r}).editedBeside(head) {
-		t.Fatal("a patch read would omit the live edit", head, r.Assistance.Cycles)
+	if head.FixSHA != fix {
+		t.Fatal("the commit does not head the patch chain", head)
 	}
+	f.requirePatchReadsPod(t, r)
 	requirePatchStep(t, f.fold(t, h))
 	requirePatchStep(t, f.e.patches.With(t.Context(), h.RunID, func(s *assistpatch.State, _ bool) error {
 		if !bytes.Contains(s.Patch, []byte("+F a")) || !bytes.Contains(s.Patch, []byte("+live b")) {
 			t.Fatal("the sealed patch lost a part", string(s.Patch))
+		}
+		return nil
+	}))
+}
+
+type offlineWorkflows struct{ Workflows }
+
+func (offlineWorkflows) Get(context.Context, string, meta.GetOptions) (*wf.Workflow, error) {
+	return nil, errors.New("the read asks the cluster for the hold")
+}
+
+// The recorded commit patch alone would hide the edit from its reader.
+func (f *patchFixture) requirePatchReadsPod(t *testing.T, r stateport.Run) {
+	t.Helper()
+	before := f.e.config.Workflows
+	f.e.config.Workflows = offlineWorkflows{}
+	defer func() { f.e.config.Workflows = before }()
+	requirePatchStep(t, f.e.patches.With(t.Context(), r.ID, func(s *assistpatch.State, present bool) error {
+		if _, err := f.e.patchCandidate(t.Context(), patchRead{binding: f.binding, run: r}, s, present); err == nil {
+			t.Fatal("a patch read omitted the live edit")
 		}
 		return nil
 	}))
@@ -100,9 +123,10 @@ func (f *patchFixture) failLiveCommit(t *testing.T, h model.LiveHold, fix string
 	requirePatchStep(t, err)
 	r, err := f.runs.Run(t.Context(), h.RunID)
 	requirePatchStep(t, err)
-	base, _, before, err := f.e.commitPatchInputs(t.Context(), q, w, r)
+	in, err := f.e.commitPatchInputs(t.Context(), q, w, r)
 	requirePatchStep(t, err)
-	next, err := f.e.buildCommitPatch(t.Context(), r, cycle.Sequence, base, binding, before)
+	before := in.before
+	next, err := f.e.buildCommitPatch(t.Context(), r, cycle.Sequence, in)
 	requirePatchStep(t, err)
 	requirePatchStep(t, f.e.checkpointPatch(t.Context(), q, before, next))
 	f.sendLiveCommit(t, h, binding, next)

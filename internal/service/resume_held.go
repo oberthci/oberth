@@ -49,7 +49,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 		}
 	}()
 	out = apicontract.ResumeResult{Run: r.ID, Mode: "held"}
-	if q.Commit != "" && (q.Patch != "" || q.FromStep != "") {
+	if mixedCommitResume(q) {
 		if h, err := s.heldForResume(ctx, r, q.Step); err == nil {
 			refusal = holdRefusal(r, h)
 		}
@@ -68,11 +68,8 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 		return out, err
 	}
 	refusal = holdRefusal(r, h)
-	if h.Generation != q.HoldGeneration {
-		return out, heldResumeRefusal("hold generation changed", model.HoldRetryRemedy)
-	}
-	if h.PodUID != q.PodUID {
-		return out, heldResumeRefusal("hold pod changed", model.HoldRetryRemedy)
+	if err = checkResumeHold(h, q); err != nil {
+		return out, err
 	}
 	if err = s.ReconcileHold(ctx, h); err != nil {
 		return out, err
@@ -80,14 +77,26 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	attempt := heldResumeAttempt{service: s, actor: a.Identity, caller: a, intent: heldResumeIntent(r, h, q.Note)}
 	attempt.intent.FromStep = q.FromStep
 	resume := HoldResumption{ExportNote: func(note string) { out.Detail = note }, Patch: q.Patch, FromStep: q.FromStep, BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch, SecretPush: s.secretStepPush(a, r)}
-	if q.Commit != "" {
-		if err = attempt.prepareCommit(ctx, r, q.Commit, &resume); err != nil {
-			return out, err
-		}
+	if err = attempt.prepareCommit(ctx, r, q.Commit, &resume); err != nil {
+		return out, err
 	}
 	err = s.c.Holds.Resume(ctx, r, h, resume)
 	out.Cycle = attempt.sequence
 	return out, attempt.result(ctx, holdLease{run: r, hold: h}, err)
+}
+
+func mixedCommitResume(q apicontract.RunResumeArgs) bool {
+	return q.Commit != "" && (q.Patch != "" || q.FromStep != "")
+}
+
+func checkResumeHold(h model.LiveHold, q apicontract.RunResumeArgs) error {
+	if h.Generation != q.HoldGeneration {
+		return heldResumeRefusal("hold generation changed", model.HoldRetryRemedy)
+	}
+	if h.PodUID != q.PodUID {
+		return heldResumeRefusal("hold pod changed", model.HoldRetryRemedy)
+	}
+	return nil
 }
 
 func heldResumeIntent(r stateport.Run, h model.LiveHold, note string) stateport.HoldAction {

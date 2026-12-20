@@ -31,27 +31,24 @@ func (o *holdOwner) installHeldCommit(ctx context.Context, staged *heldCommitArc
 		}
 	}()
 	newDir := filepath.Join(dir, "new")
-	if err = os.Mkdir(newDir, 0700); err != nil {
-		return err
-	}
-	if _, err = staged.file.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	if err = assistpatch.UnpackCheckout(ctx, staged.file, newDir, staged.request.FixSHA, sourcedelivery.MaxMainArchiveBytes); err != nil {
+	if err = staged.unpack(ctx, newDir); err != nil {
 		return err
 	}
 	if err = o.checkCheckoutCWD(newDir); err != nil {
 		return err
 	}
-	old, err := checkoutMembers(root, ".", filepath.Base(dir))
+	stage := filepath.Base(dir)
+	old, err := checkoutMembers(root, ".", stage)
 	if err != nil {
 		return err
 	}
-	fresh, err := checkoutMembers(root, filepath.Join(filepath.Base(dir), "new"), "")
+	prepared := filepath.Join(stage, "new")
+	fresh, err := checkoutMembers(root, prepared, "")
 	if err != nil {
 		return err
 	}
-	keep, err = switchCheckout(ctx, root, filepath.Base(dir), old, fresh)
+	save := checkoutMove{root: root, names: old, from: ".", to: filepath.Join(stage, "old")}
+	keep, err = switchCheckout(ctx, save, checkoutMove{root: root, names: fresh, from: prepared, to: "."})
 	if keep {
 		// If even rollback failed, no command may run against the mixed tree.
 		o.closeLocked()
@@ -61,12 +58,22 @@ func (o *holdOwner) installHeldCommit(ctx context.Context, staged *heldCommitArc
 	}
 	// The staged backup is inside the source mount. A failed cleanup must
 	// never leave an authored rerun able to read those discarded Pod edits.
-	if err = removeCheckout(root, filepath.Base(dir)); err != nil {
+	if err = removeCheckout(root, stage); err != nil {
 		o.closeLocked()
 		return err
 	}
 	keep = true // The staging directory was removed successfully.
 	return nil
+}
+
+func (c *heldCommitArchive) unpack(ctx context.Context, dir string) error {
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return err
+	}
+	if _, err := c.file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return assistpatch.UnpackCheckout(ctx, c.file, assistpatch.CheckoutTarget{Dir: dir, Commit: c.request.FixSHA, MaxBytes: sourcedelivery.MaxMainArchiveBytes})
 }
 
 // Tool caches such as a Go module cache keep read-only directories, which
@@ -112,40 +119,47 @@ func checkoutMembers(root *os.Root, dir, skip string) ([]string, error) {
 	return slices.DeleteFunc(names, func(name string) bool { return name == skip }), nil
 }
 
-func switchCheckout(ctx context.Context, root *os.Root, stage string, old, fresh []string) (bool, error) {
-	saved, prepared := filepath.Join(stage, "old"), filepath.Join(stage, "new")
-	if err := root.Mkdir(saved, 0700); err != nil {
+// checkoutMove renames top-level members within one private source directory.
+type checkoutMove struct {
+	root     *os.Root
+	names    []string
+	from, to string
+}
+
+// switchCheckout reports true when a failed switch could not be undone.
+func switchCheckout(ctx context.Context, save, install checkoutMove) (bool, error) {
+	if err := save.root.Mkdir(save.to, 0700); err != nil {
 		return false, err
 	}
-	n, err := moveCheckoutMembers(ctx, root, old, ".", saved)
+	n, err := save.run(ctx)
 	if err != nil {
-		undo := undoCheckoutMoves(root, old[:n], saved, ".")
+		undo := save.undo(n)
 		return undo != nil, errors.Join(err, undo)
 	}
-	n, err = moveCheckoutMembers(ctx, root, fresh, prepared, ".")
+	n, err = install.run(ctx)
 	if err == nil {
 		return false, nil
 	}
-	undo := errors.Join(undoCheckoutMoves(root, fresh[:n], ".", prepared), undoCheckoutMoves(root, old, saved, "."))
+	undo := errors.Join(install.undo(n), save.undo(len(save.names)))
 	return undo != nil, errors.Join(err, undo)
 }
 
-func moveCheckoutMembers(ctx context.Context, root *os.Root, names []string, from, to string) (int, error) {
-	for index, name := range names {
+func (m checkoutMove) run(ctx context.Context) (int, error) {
+	for index, name := range m.names {
 		if err := ctx.Err(); err != nil {
 			return index, err
 		}
-		if err := root.Rename(filepath.Join(from, name), filepath.Join(to, name)); err != nil {
+		if err := m.root.Rename(filepath.Join(m.from, name), filepath.Join(m.to, name)); err != nil {
 			return index, err
 		}
 	}
-	return len(names), ctx.Err()
+	return len(m.names), ctx.Err()
 }
 
-func undoCheckoutMoves(root *os.Root, names []string, from, to string) error {
+func (m checkoutMove) undo(n int) error {
 	var failures error
-	for _, name := range slices.Backward(names) {
-		failures = errors.Join(failures, root.Rename(filepath.Join(from, name), filepath.Join(to, name)))
+	for _, name := range slices.Backward(m.names[:n]) {
+		failures = errors.Join(failures, m.root.Rename(filepath.Join(m.to, name), filepath.Join(m.from, name)))
 	}
 	return failures
 }

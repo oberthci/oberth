@@ -24,7 +24,9 @@ func Diff(base, overlay map[string]File) ([]byte, error) {
 // DiffForFormat reconstructs the exact recorded encoding before checking its digest.
 func DiffForFormat(base, overlay map[string]File, format PatchFormat) ([]byte, error) {
 	switch format {
-	case PatchFormatWhole, PatchFormatUnified, PatchFormatUnifiedSHA256:
+	case PatchFormatUnified:
+		return Diff(base, overlay)
+	case PatchFormatWhole, PatchFormatUnifiedSHA256:
 		return format.diff(base, overlay)
 	default:
 		return nil, Unavailable()
