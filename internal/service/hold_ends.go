@@ -96,24 +96,26 @@ func holdEndFilter(r stateport.Run) stateport.EventFilter {
 
 // Read only this run's end receipts in bounded pages through the first page's
 // journal head. Keep one answer per step even when counters exceed their cap.
-func (s *Service) newerStepHoldEnds(ctx context.Context, r stateport.Run, cycles map[string]model.AssistCycle) (map[string]string, error) {
+func (s *Service) newerStepHoldEnds(ctx context.Context, r stateport.Run, cycles map[string]model.AssistCycle) (map[string]string, map[string]string, error) {
 	filter := holdEndFilter(r)
 	ends := map[string]string{}
+	var causes map[string]string
 	for {
 		page, err := s.c.Events.Events(ctx, filter)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, event := range page.Events {
 			var end model.HoldEnd
 			if json.Unmarshal(event.Data, &end) == nil {
 				if outcome := stateport.NewerStepHoldEnd(r.ID, cycles, end); outcome != "" {
 					ends[end.Step] = outcome
+					causes = stateport.RecordStepLossCause(causes, end.Step, outcome, end.Reason)
 				}
 			}
 		}
 		if !page.HasMore {
-			return ends, nil
+			return ends, causes, nil
 		}
 		if filter.Through == 0 {
 			filter.Through = page.LatestID
@@ -144,12 +146,12 @@ func holdEndContains(ends []model.HoldEnd, h model.HeldNotice) bool {
 // The journal acknowledges dispatch immediately. The exact cycle supplies a
 // result on later reads without moving the journal cursor or replacing its time.
 func (s *Service) projectHoldEnd(ctx context.Context, r stateport.Run, end *model.HoldEnd) {
-	end.Outcome = stepmodel.HoldEndOutcome(end.Outcome)
+	end.Outcome = stateport.HoldReceiptOutcome(*end)
 	if end.Outcome == stepmodel.HoldResumed {
 		q := holdCycleIntent(r, model.LiveHold{HeldNotice: end.HeldNotice}, "")
 		cycle, err := s.c.HoldStore.AssistCycle(ctx, q)
 		if err == nil && cycle.Sequence > 0 && stateport.HoldEndMatches(cycle, *end, q.Cycle.NativeUID) {
-			end.Outcome = stateport.HoldEnding(cycle.Outcome, end.Outcome, false)
+			end.Outcome = stateport.HoldEnding(cycle.Outcome, *end, false)
 		}
 	}
 	end.Step = r.StepNames().StepSelector(end.Step)

@@ -1,6 +1,7 @@
 package stateport
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -77,7 +78,11 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 		key := statsKey(c)
 		value := activity[key]
 		outcome := receipts.outcome(c)
-		a.offerPickup(c, value, outcome, cancelled[key])
+		reason := unpickedHoldReason(outcome)
+		if outcome == string(stepmodel.StepFailed) {
+			reason = receipts.matchingEnd(c).Reason
+		}
+		a.offerPickup(c, value, cmp.Or(cancelled[key], reason))
 		if outcome == stepmodel.HoldExpired {
 			a.counts.ExpiredHolds++
 			reason := c.Cause
@@ -176,7 +181,7 @@ func repairAttempt(v AssistStatsAudit) (wide, narrow bool) {
 	return false, false
 }
 
-func (a *assistAccumulator) offerPickup(c model.AssistCycle, activity holdActivity, outcome, cancellation string) {
+func (a *assistAccumulator) offerPickup(c model.AssistCycle, activity holdActivity, reason string) {
 	if activity.submitted {
 		a.counts.HoldsWithPatchOrResume++
 	}
@@ -194,10 +199,6 @@ func (a *assistAccumulator) offerPickup(c model.AssistCycle, activity holdActivi
 			a.counts.HoldsNotOpenedTold++
 		} else {
 			a.counts.HoldsNotOpenedUntold++
-		}
-		reason := unpickedHoldReason(outcome)
-		if cancellation != "" {
-			reason = cancellation
 		}
 		a.notPickedUp[reason]++
 	}

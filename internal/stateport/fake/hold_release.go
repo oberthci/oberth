@@ -50,7 +50,7 @@ func (m *runMemory) applyHoldCycle(r *stateport.Run, actor string, q stateport.H
 	case "abandon", "abandon_ack":
 		return m.releaseHoldCycle(r, actor, q)
 	}
-	if runTerminal(*r) {
+	if runTerminal(*r) || (q.Cycle.OpensCycle() && m.hasHoldOfferEnding(q, "lost")) {
 		return runProblem(publicerr.Conflict)
 	}
 	return applyAssistCycle(r, actor, q, m.now)
@@ -63,7 +63,7 @@ func (m *runMemory) releaseHoldCycle(r *stateport.Run, actor string, q stateport
 		case "released":
 			return noRunChange{}
 		case "pending":
-			if !m.releaseCancelled(q) {
+			if !m.hasHoldOfferEnding(q, "canceled") && !m.hasHoldOfferEnding(q, "lost") {
 				return nil
 			}
 		}
@@ -84,10 +84,10 @@ func (m *runMemory) releaseHoldCycle(r *stateport.Run, actor string, q stateport
 	return applyAssistCycle(r, actor, q, m.now)
 }
 
-func (m *runMemory) releaseCancelled(q stateport.HoldAction) bool {
+func (m *runMemory) hasHoldOfferEnding(q stateport.HoldAction, outcome string) bool {
 	for _, row := range m.audits {
 		a, ok := releaseAudit(row, q)
-		if ok && a.Step == q.Step && a.Kind == "offer" && a.Cycle.Outcome == "canceled" {
+		if ok && a.Step == q.Step && a.Kind == "offer" && a.Cycle.Outcome == outcome {
 			return true
 		}
 	}

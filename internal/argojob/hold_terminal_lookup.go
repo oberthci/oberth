@@ -48,10 +48,10 @@ func (e *Executor) terminalHoldsChecked(t *tracking, w *wf.Workflow, pods []*cor
 	return true
 }
 
-func terminalHoldNodes(t *tracking, w *wf.Workflow) []wf.NodeStatus {
+func terminalHoldNodes(t *tracking, w *wf.Workflow, pods []*core.Pod) []wf.NodeStatus {
 	nodes := []wf.NodeStatus{}
 	for _, n := range w.Status.Nodes {
-		if n.Type == wf.NodeTypePod && n.Fulfilled() && holdArmed(w, n) {
+		if n.Type == wf.NodeTypePod && holdArmed(w, n) && holdEndCandidate(t, w, n, pods) {
 			nodes = append(nodes, n)
 		}
 	}
@@ -65,13 +65,26 @@ func terminalHoldNodes(t *tracking, w *wf.Workflow) []wf.NodeStatus {
 	return nodes
 }
 
+func holdEndCandidate(t *tracking, w *wf.Workflow, n wf.NodeStatus, pods []*core.Pod) bool {
+	if n.Fulfilled() {
+		return true
+	}
+	p := boundPod(w, n, pods)
+	if p != nil {
+		return nativeHoldPodLoss(p) != ""
+	}
+	// A cache miss warrants an API read only when this attempt had a bound Pod.
+	uid, _ := holdFailurePod(projectionInput{previousNodes: t.previousNodes}, n, nil)
+	return uid != "" && n.Phase == wf.NodeRunning
+}
+
 func (e *Executor) terminalHoldPod(ctx context.Context, pass *terminalHoldScan, n wf.NodeStatus) (*core.Pod, bool, error) {
 	if e.config.Pods == nil {
 		return nil, false, nil
 	}
 	key, now := terminalHoldIdentity(n), e.config.Now()
 	previous, checked := pass.tracking.terminalHoldChecks[key]
-	// An authoritative absence is final only for these fulfilled attempts.
+	// An authoritative absence is final for this previously bound attempt.
 	if checked && (previous.pod == nil && previous.err == nil || now.Before(previous.at.Add(terminalHoldRetryInterval))) {
 		return previous.pod, false, previous.err
 	}

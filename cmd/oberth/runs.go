@@ -215,7 +215,7 @@ func renderSteps(out io.Writer, steps []any, detail bool) error {
 		name := marks[index] + stepName(step)
 		row := []string{name, publicText(step["status"])}
 		if assisted {
-			row = append(row, publicText(step["assist_state"]))
+			row = append(row, stepAssistText(step))
 		}
 		reason := publicText(step["hold_reason"])
 		if reason == "" {

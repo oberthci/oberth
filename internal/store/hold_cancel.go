@@ -35,7 +35,7 @@ func (s *Store) cancelHoldOffers(ctx context.Context, tx *sql.Tx, cancellation h
 		return 0, err
 	}
 	for _, h := range holds {
-		closure, err := cancelOfferClosure(ctx, tx, id, h)
+		closure, err := holdOfferClosure(ctx, tx, stateport.CancelHoldAction(id, h), stateport.HoldAudit.ClosesHeldInterval)
 		if err != nil {
 			return 0, err
 		}
@@ -56,7 +56,7 @@ func (s *Store) cancelHoldOffers(ctx context.Context, tx *sql.Tx, cancellation h
 		if err != nil {
 			return 0, err
 		}
-		if err := s.recordCancelledHoldEnd(ctx, tx, event); err != nil {
+		if _, err := s.insertHoldEnd(ctx, tx, event); err != nil {
 			return 0, err
 		}
 	}
@@ -78,14 +78,14 @@ func (s *Store) cancelledHoldEvent(ctx context.Context, tx *sql.Tx, r stateport.
 	return stateport.CancelledHoldEvent(r, record, people, s.options.Clock().UTC())
 }
 
-func (s *Store) recordCancelledHoldEnd(ctx context.Context, tx *sql.Tx, event stateport.EventWrite) error {
+func (s *Store) insertHoldEnd(ctx context.Context, tx *sql.Tx, event stateport.EventWrite) (bool, error) {
 	var recorded bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE dedupe=?)`, event.Dedupe).Scan(&recorded)
 	if err != nil || recorded {
-		return databaseError(err)
+		return false, databaseError(err)
 	}
 	_, err = s.insertEvent(ctx, tx, event)
-	return err
+	return err == nil, err
 }
 
 const cancelOfferAuditsSQL = `SELECT coalesce(json_extract(details,'$.Kind'),''),
@@ -138,18 +138,18 @@ const cancelOfferClosuresSQL = `SELECT coalesce(json_extract(details,'$.Kind'),'
  AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=?
  AND (json_extract(details,'$.Kind')='offer' OR json_extract(details,'$.Cycle.Operation') IN ('resume','abandon_ack'))`
 
-func cancelOfferClosure(ctx context.Context, tx *sql.Tx, id string, h stateport.HoldAudit) (*stateport.HoldAudit, error) {
-	rows, err := tx.QueryContext(ctx, cancelOfferClosuresSQL, id, h.NodeID, h.PodUID, h.Cycle.Generation, h.Cycle.NativeUID)
+func holdOfferClosure(ctx context.Context, tx *sql.Tx, q stateport.HoldAction, closes func(stateport.HoldAudit) bool) (*stateport.HoldAudit, error) {
+	rows, err := tx.QueryContext(ctx, cancelOfferClosuresSQL, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID)
 	if err != nil {
 		return nil, databaseError(err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		a := stateport.HoldAudit{NodeID: h.NodeID, PodUID: h.PodUID, Cycle: &stateport.AssistCycleChange{NativeUID: h.Cycle.NativeUID, Generation: h.Cycle.Generation}}
+		a := stateport.HoldAudit{NodeID: q.NodeID, PodUID: q.PodUID, Cycle: &stateport.AssistCycleChange{NativeUID: q.Cycle.NativeUID, Generation: q.Cycle.Generation}}
 		if err := rows.Scan(&a.Kind, &a.Cycle.Operation, &a.Cycle.Outcome); err != nil {
 			return nil, databaseError(err)
 		}
-		if a.ClosesHeldInterval() {
+		if closes(a) {
 			return &a, nil
 		}
 	}

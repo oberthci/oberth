@@ -77,6 +77,9 @@ func (s *Service) assistSummary(ctx context.Context, r stateport.Run, v *stepmod
 }
 
 func stepAssistState(step stepmodel.RunStep, outcome string, active bool) string {
+	if outcome == string(stepmodel.StepFailed) {
+		return outcome
+	}
 	if end := stepmodel.HoldEndOutcome(outcome); end != "" {
 		return end
 	}
@@ -103,7 +106,7 @@ func liveAssistStep(step stepmodel.RunStep) bool {
 }
 
 func (s *Service) stepAssistance(ctx context.Context, r stateport.Run, h model.AssistHistory, out *apicontract.RunRecord) error {
-	ends, err := s.stepHoldEndings(ctx, r, h, out)
+	ends, causes, err := s.stepHoldEndings(ctx, r, h, out)
 	if err != nil {
 		return err
 	}
@@ -113,9 +116,13 @@ func (s *Service) stepAssistance(ctx context.Context, r stateport.Run, h model.A
 		step.AssistCount = h.StepCounts[step.Path]
 		outcome := ends[step.Path]
 		if outcome == "" {
-			outcome = stateport.HoldEnding(h.StepOutcomes[step.Path], "", false)
+			outcome = stateport.HoldEnding(h.StepOutcomes[step.Path], model.HoldEnd{}, false)
 		}
 		step.AssistState = stepAssistState(*step, outcome, active)
+		if cause := causes[step.Path]; cause != "" {
+			step.AssistDetail = holdLossDetail(cause)
+			continue
+		}
 		latest := h.LatestCycles[step.Path]
 		if stepmodel.HoldEndOutcome(latest.Outcome) != step.AssistState {
 			continue
@@ -129,44 +136,46 @@ func (s *Service) stepAssistance(ctx context.Context, r stateport.Run, h model.A
 	return nil
 }
 
-func (s *Service) stepHoldEndings(ctx context.Context, r stateport.Run, h model.AssistHistory, out *apicontract.RunRecord) (map[string]string, error) {
+func (s *Service) stepHoldEndings(ctx context.Context, r stateport.Run, h model.AssistHistory, out *apicontract.RunRecord) (map[string]string, map[string]string, error) {
 	if out.HoldCounts != nil {
-		return out.HoldCounts.StepEnds, nil
+		return out.HoldCounts.StepEnds, out.HoldCounts.StepEndCauses, nil
 	}
 	if len(out.Steps) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
-	ends, err := s.newerStepHoldEnds(ctx, r, h.StepCycles)
+	ends, causes, err := s.newerStepHoldEnds(ctx, r, h.StepCycles)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, step := range out.Steps {
 		c, ok := h.StepCycles[step.Path]
 		if !ok || ends[step.Path] != "" {
 			continue
 		}
-		ends[step.Path], err = s.stepCycleEnding(ctx, r, c)
+		outcome, receipt, err := s.stepCycleEnding(ctx, r, c)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		ends[step.Path] = outcome
+		causes = stateport.RecordStepLossCause(causes, step.Path, outcome, receipt.Reason)
 	}
-	return ends, nil
+	return ends, causes, nil
 }
 
-func (s *Service) stepCycleEnding(ctx context.Context, r stateport.Run, c model.AssistCycle) (string, error) {
+func (s *Service) stepCycleEnding(ctx context.Context, r stateport.Run, c model.AssistCycle) (string, model.HoldEnd, error) {
 	receipt, err := s.cycleEndReceipt(ctx, r, c)
 	if err != nil {
-		return "", err
+		return "", receipt, err
 	}
 	var release string
 	if receipt.Outcome == "" && c.NativeUID == r.Origin.NativeUID() && stepmodel.HoldEndOutcome(c.Outcome) == stepmodel.HoldReleased {
 		q := holdCycleIntent(r, model.LiveHold{HeldNotice: cycleNotice(r, c)}, "")
 		release, err = s.c.HoldStore.HoldRelease(ctx, q)
 		if err != nil {
-			return "", err
+			return "", receipt, err
 		}
 	}
-	return stateport.HoldEnding(c.Outcome, receipt.Outcome, release == "released"), nil
+	return stateport.HoldEnding(c.Outcome, receipt, release == "released"), receipt, nil
 }
 
 func cycleNotice(r stateport.Run, c model.AssistCycle) model.HeldNotice {
@@ -223,9 +232,11 @@ func (s *Service) resolveCycleEnding(ctx context.Context, r stateport.Run, c mod
 }
 
 func applyCycleEnding(c model.AssistCycle, record model.HoldRecord, receipt model.HoldEnd) model.AssistCycle {
-	end := stateport.HoldEnding(c.Outcome, receipt.Outcome, record.ReleaseAcknowledged)
-	receiptOutcome := stepmodel.HoldEndOutcome(receipt.Outcome)
+	end := stateport.HoldEnding(c.Outcome, receipt, record.ReleaseAcknowledged)
+	receiptOutcome := stateport.HoldReceiptOutcome(receipt)
 	switch {
+	case end == string(stepmodel.StepFailed):
+		c.Cause, c.FinishedAt = receipt.Reason, &receipt.At
 	case end == stepmodel.HoldResumed:
 		c.Cause, c.FinishedAt = "", nil
 	case end == stepmodel.HoldReleased:

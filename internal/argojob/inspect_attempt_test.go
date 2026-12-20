@@ -188,10 +188,10 @@ func checkFinalRetryDeclarationCallers(t *testing.T, policy wf.RetryPolicy) {
 		n.Outputs = &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(`{"pod_uid":"` + id + `","cpu":{"cpu_seconds":0.8,"wall_seconds":10}}`)}}}
 		w.Status.Nodes[id] = n
 		tr := &tracking{terminalHoldChecks: map[string]terminalHoldCheck{}}
-		if wrapperCPUResult(w, n) == nil || len(terminalHoldNodes(tr, w)) != i+1 || e.terminalHoldsChecked(tr, w, nil) {
+		if wrapperCPUResult(w, n) == nil || len(terminalHoldNodes(tr, w, nil)) != i+1 || e.terminalHoldsChecked(tr, w, nil) {
 			t.Fatal("early native exit lost CPU or terminal evidence", i)
 		}
-		for _, ended := range terminalHoldNodes(tr, w) {
+		for _, ended := range terminalHoldNodes(tr, w, nil) {
 			tr.terminalHoldChecks[terminalHoldIdentity(ended)] = terminalHoldCheck{}
 		}
 		if !e.terminalHoldsChecked(tr, w, nil) {

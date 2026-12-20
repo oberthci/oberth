@@ -10,9 +10,9 @@ import (
 
 // HoldEnding reconciles facts already scoped to one hold. A resume receipt
 // closes the held interval. Only its command result can refine that ending.
-func HoldEnding(cycle, receipt string, releaseAcknowledged bool) string {
+func HoldEnding(cycle string, receipt model.HoldEnd, releaseAcknowledged bool) string {
 	result := stepmodel.HoldEndOutcome(cycle)
-	switch end := stepmodel.HoldEndOutcome(receipt); end {
+	switch end := HoldReceiptOutcome(receipt); end {
 	case stepmodel.HoldResumed:
 		if result == stepmodel.HoldResumedPassed || result == stepmodel.HoldResumedFailed {
 			return result
@@ -66,7 +66,7 @@ func (r holdEndReceipts) matchingEnd(c model.AssistCycle) model.HoldEnd {
 }
 
 func (r holdEndReceipts) outcome(c model.AssistCycle) string {
-	return HoldEnding(c.Outcome, r.matchingEnd(c).Outcome, r.acknowledgements[statsKey(c)])
+	return HoldEnding(c.Outcome, r.matchingEnd(c), r.acknowledgements[statsKey(c)])
 }
 
 // MarshalHoldEnd keeps the newest refusal details that fit the event. The
@@ -91,4 +91,12 @@ func MarshalHoldEnd(end model.HoldEnd, record model.HoldRecord, people []model.H
 			end.Participants = end.Participants[:len(end.Participants)-1]
 		}
 	}
+}
+
+func HoldEndEvent(r Run, end model.HoldEnd, record model.HoldRecord, people []model.HoldParticipant, at time.Time) (EventWrite, error) {
+	body, err := MarshalHoldEnd(end, record, people, at)
+	if err != nil {
+		return EventWrite{}, err
+	}
+	return EventWrite{Dedupe: record.EndEventKey(), Event: model.AgentEvent{Kind: string(model.EventRunHoldEnded), At: at, Repo: r.Repo, RunID: r.ID, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Summary: "hold " + HoldReceiptOutcome(end), Data: body}}, nil
 }

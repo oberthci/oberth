@@ -84,10 +84,14 @@ func saveTerminalResult(root string, result holdTerminalResult) {
 }
 
 func readHoldResult(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveHold) *holdTerminalResult {
-	if timingRestart(p, "main") != 0 {
-		return nil
+	uid := h.PodUID
+	if p != nil {
+		if timingRestart(p, "main") != 0 {
+			return nil
+		}
+		uid = string(p.UID)
 	}
-	result := nativeHoldResult(w, n, string(p.UID))
+	result := nativeHoldResult(w, n, uid)
 	if result == nil {
 		return nil
 	}
