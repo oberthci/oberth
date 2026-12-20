@@ -52,7 +52,8 @@ function fitIssueHolders(root) {
    if (!title.checkVisibility() || title.scrollWidth <= title.clientWidth) return false;
    if (innerWidth >= 1280 && title.hasAttribute("data-short-title")) return true;
    measure.font = getComputedStyle(title).font;
-   const minimum = innerWidth < 520 ? measure.measureText("0".repeat(18) + "…").width : 16 * measure.measureText("0").width;
+   // Reserve room for the trailing truncation mark on phones.
+   const minimum = innerWidth < 520 ? measure.measureText("0".repeat(18) + "\u2026").width : 16 * measure.measureText("0").width;
    return title.clientWidth < Math.min(title.scrollWidth, minimum);
   });
   const clipped = () => list.scrollWidth > list.clientWidth || [...list.querySelectorAll(".issue-title")].some(cell => cell.scrollWidth > cell.clientWidth) || squeezed();

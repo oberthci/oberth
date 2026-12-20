@@ -9,7 +9,7 @@ Consent does not bind a previously displayed Pod UID.
 Ask again before commit, push or promote; release needs exact consent.
 Reuse that action's consent.
 The stdio tools bridge books a 15m lease. Set OBERTH_ISSUE before launch to link an issue.
-Calls renew the booking. Reconnect after expiry.
+Calls renew it. Reconnect after expiry.
 Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.
