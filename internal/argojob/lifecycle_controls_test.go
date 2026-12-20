@@ -321,6 +321,6 @@ func (b bindingRefusal) HoldRelease(ctx context.Context, q stateport.HoldAction)
 	return b.owner.HoldRelease(ctx, q)
 }
 
-func (b bindingRefusal) HoldEndRecorded(ctx context.Context, q stateport.HoldAction) (bool, error) {
+func (b bindingRefusal) HoldEndRecorded(ctx context.Context, q stateport.HoldEndQuery) (bool, error) {
 	return b.owner.HoldEndRecorded(ctx, q)
 }

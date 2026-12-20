@@ -23,6 +23,8 @@ type probeEndBudgetCache struct {
 
 func (c probeEndBudgetCache) Pods(string) []*core.Pod { return c.pods }
 
+func (probeEndBudgetCache) Workflow(string) (*wf.Workflow, bool) { return nil, false }
+
 type slowProbeEndState struct{ Pods }
 
 func (slowProbeEndState) Get(ctx context.Context, _ string, _ meta.GetOptions) (*core.Pod, error) {
@@ -75,7 +77,7 @@ func TestHoldProbeEndedRetainsParentCancellation(t *testing.T) {
 			cancel()
 			return probe.Err()
 		}}
-		f.e.discoverHold(ctx, t.Context(), f.candidate.observation, f.candidate.key)
+		f.e.discoverHold(ctx, t.Context(), f.candidate)
 		if !strings.Contains(f.logs.String(), `"level":"DEBUG"`) {
 			t.Fatalf("ended main during parent cancellation lost DEBUG: %s", f.logs.String())
 		}

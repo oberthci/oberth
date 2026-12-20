@@ -13,8 +13,8 @@ import (
 	kexec "k8s.io/client-go/util/exec"
 )
 
-func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservation, key holdPodKey, previous holdObservation) (error, bool) {
-	h := &candidate.hold
+func (e *Executor) queryHoldProbe(ctx context.Context, attempt *holdProbe, previous holdObservation) (error, bool) {
+	h := &attempt.observation.hold
 	timeout := errors.New("hold probe timeout")
 	probe, cancel := context.WithTimeoutCause(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout), timeout)
 	defer cancel()
@@ -26,10 +26,11 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 		kind := holdProbeFailure(err)
 		ended := false
 		if kind != holdProbeUnknown {
-			attempt := *candidate
-			attempt.hold.Generation = previous.logGeneration
-			attempt.hold.RestartCount = key.restart
-			ended = e.probeCandidateState(ctx, probe, holdProbe{observation: attempt, key: key}, kind)
+			failed := *attempt
+			failed.observation.hold.Generation = previous.logGeneration
+			failed.observation.hold.RestartCount = attempt.key.restart
+			failed.observation.logRerunning = previous.logRerunning
+			ended = e.probeCandidateState(ctx, probe, failed, kind)
 		}
 		switch {
 		case endedHoldContainer(err), ended:
@@ -68,46 +69,54 @@ func holdProbeFailureSince(previous holdObservation, err error, now time.Time) t
 	return previous.failedSince
 }
 
-// Read fresh informer facts after exec; a replacement or restart is a different attempt.
-// Pod reads share the exec deadline; ctx retains the parent's cancellation state.
 func (e *Executor) probeCandidateState(ctx, probe context.Context, attempt holdProbe, kind holdProbeFailureKind) bool {
-	candidate, key := attempt.observation, attempt.key
-	if e.config.Cache == nil {
+	pod, state, err := e.freshProbeMainState(probe, attempt)
+	if pod == nil {
 		return false
 	}
-	for _, p := range e.config.Cache.Pods(candidate.workflow) {
-		state, ok := probeMainState(p, key)
-		if !ok {
-			continue
-		}
-		if kind == holdProbeDeadline {
-			// Outside a confirmed hold, only cancellation explains a deadline at exit.
-			w, found := e.config.Cache.Workflow(candidate.workflow)
-			if candidate.hold.Generation < 1 || !found || !controlledBy(w, p) {
-				return state.Terminated != nil && (ctx.Err() == context.Canceled || found && w.Spec.Shutdown != "")
-			}
-		}
-		return e.freshProbeMainState(probe, attempt, p, state)
+	if err != nil {
+		return apierrors.IsNotFound(err) && e.probeDisappearance(probe, attempt, pod, kind)
 	}
-	return false
+	knownHold := attempt.observation.hold.Generation > 0
+	terminated := state.Terminated != nil
+	if terminated && (kind != holdProbeDeadline || ctx.Err() == context.Canceled) {
+		return true
+	}
+	if kind == holdProbeDeadline && !terminated && !knownHold {
+		return false
+	}
+	return e.recordedProbeEnd(probe, attempt, pod, terminated)
 }
 
-// A resume can finish before the informer receives the terminated main state.
-// This read shares the exec deadline.
-func (e *Executor) freshProbeMainState(ctx context.Context, attempt holdProbe, pod *core.Pod, state core.ContainerState) bool {
-	if state.Running != nil && ctx.Err() == nil {
-		fresh, err := e.config.Pods.Get(ctx, attempt.observation.hold.PodName, meta.GetOptions{})
-		if err != nil {
-			return apierrors.IsNotFound(err)
+func (e *Executor) probeDisappearance(ctx context.Context, attempt holdProbe, pod *core.Pod, kind holdProbeFailureKind) bool {
+	return kind != holdProbeDeadline || attempt.observation.hold.Generation > 0 && e.recordedProbeEnd(ctx, attempt, pod, true)
+}
+
+// Read fresh informer facts after exec. The API read shares the exec deadline.
+func (e *Executor) freshProbeMainState(ctx context.Context, attempt holdProbe) (*core.Pod, core.ContainerState, error) {
+	if e.config.Cache != nil {
+		for _, pod := range e.config.Cache.Pods(attempt.observation.workflow) {
+			if state, ok := probeMainState(pod, attempt.key); ok {
+				return e.refreshProbeMain(ctx, attempt, pod, state)
+			}
 		}
-		var ok bool
-		state, ok = probeMainState(fresh, attempt.key)
-		if !ok {
-			return false
-		}
-		pod = fresh
 	}
-	return state.Terminated != nil || e.recordedProbeEnd(ctx, attempt.observation, pod)
+	return nil, core.ContainerState{}, nil
+}
+
+func (e *Executor) refreshProbeMain(ctx context.Context, attempt holdProbe, pod *core.Pod, state core.ContainerState) (*core.Pod, core.ContainerState, error) {
+	if state.Running == nil || ctx.Err() != nil {
+		return pod, state, nil
+	}
+	fresh, err := e.config.Pods.Get(ctx, attempt.observation.hold.PodName, meta.GetOptions{})
+	if err != nil {
+		return pod, state, err
+	}
+	state, ok := probeMainState(fresh, attempt.key)
+	if !ok {
+		return nil, core.ContainerState{}, nil
+	}
+	return fresh, state, nil
 }
 
 func probeMainState(p *core.Pod, key holdPodKey) (core.ContainerState, bool) {

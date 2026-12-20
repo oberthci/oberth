@@ -19,9 +19,9 @@ func TestHoldEndAuditCarriesContainerRestart(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			q := stateport.HoldAction{RunID: r.ID, NodeID: h.NodeID, PodUID: h.PodUID, Cycle: &stateport.AssistCycleChange{NativeUID: r.Origin.NativeUID(), Generation: h.Generation}}
+			q := stateport.HoldEndQuery{RunID: r.ID, NodeID: h.NodeID, PodUID: h.PodUID, NativeUID: r.Origin.NativeUID(), Generation: h.Generation}
 			for _, restart := range []int32{0, 1, 2} {
-				q.Cycle.RestartCount = restart
+				q.RestartCount = restart
 				recorded, err := db.HoldEndRecorded(t.Context(), q)
 				if err != nil || recorded != (restart == 1) {
 					t.Fatal("service end intent lost the native attempt", restart, recorded, err)

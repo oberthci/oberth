@@ -41,7 +41,7 @@ func interruptAmbiguousProbe(t *testing.T, f *ambiguousProbeFixture, cutoff bool
 	defer cancel()
 	if !cutoff {
 		cancel()
-		f.e.discoverHold(t.Context(), ctx, f.candidate.observation, f.candidate.key)
+		f.e.discoverHold(t.Context(), ctx, f.candidate)
 		return
 	}
 	pods := f.e.config.Pods
@@ -49,6 +49,6 @@ func interruptAmbiguousProbe(t *testing.T, f *ambiguousProbeFixture, cutoff bool
 		cancel()
 		return context.Canceled
 	}}
-	f.e.discoverHold(ctx, t.Context(), f.candidate.observation, f.candidate.key)
+	f.e.discoverHold(ctx, t.Context(), f.candidate)
 	f.e.config.Pods = pods
 }

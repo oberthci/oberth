@@ -37,6 +37,7 @@ type holdObservation struct {
 	backoff       time.Duration
 	failedSince   time.Time // First completed failure; bounds tentative end logging.
 	logGeneration int64     // Last confirmed helper generation for this UID/restart only.
+	logRerunning  bool      // Last confirmed helper state, retained across failed probes.
 	probed        time.Time // Last completed probe; shared cutoffs do not move backoff.
 	attempted     time.Time // Includes interrupted attempts, for fair worker ordering.
 }
@@ -45,6 +46,7 @@ type holdProbe struct {
 	index       int
 	key         holdPodKey
 	observation holdObservation
+	workflow    *wf.Workflow // Expanded discovery snapshot, used only during this probe.
 	next        time.Time
 	attempted   time.Time
 	priority    int
@@ -141,7 +143,7 @@ func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflo
 		p := boundPod(w, w.Status.Nodes[h.NodeID], pods)
 		key, ready := holdPodIdentity(p)
 		active[key] = true
-		probes = append(probes, holdProbe{index: i, key: key, observation: holdObservation{workflow: w.Name, hold: h, ready: ready}})
+		probes = append(probes, holdProbe{index: i, key: key, workflow: w, observation: holdObservation{workflow: w.Name, hold: h, ready: ready}})
 	}
 	for key, memo := range e.holdObservations {
 		if memo.workflow == w.Name && !active[key] {
@@ -171,14 +173,15 @@ func (e *Executor) probeHolds(ctx context.Context, holds []model.LiveHold, probe
 	for range min(holdDiscoveryWorkers, len(probes)) {
 		workers.Go(func() {
 			for probe := range jobs {
-				holds[probe.index] = e.discoverHold(ctx, batch, probe.observation, probe.key)
+				holds[probe.index] = e.discoverHold(ctx, batch, probe)
 			}
 		})
 	}
 	workers.Wait()
 }
 
-func (e *Executor) discoverHold(ctx, batch context.Context, candidate holdObservation, key holdPodKey) model.LiveHold {
+func (e *Executor) discoverHold(ctx, batch context.Context, attempt holdProbe) model.LiveHold {
+	candidate, key := &attempt.observation, attempt.key
 	e.holdMu.Lock()
 	memo, seen := e.holdObservations[key]
 	e.holdMu.Unlock()
@@ -194,13 +197,13 @@ func (e *Executor) discoverHold(ctx, batch context.Context, candidate holdObserv
 	// The deadline may have passed while its cancellation timer waits to run.
 	deadline, limited := batch.Deadline()
 	if batch.Err() != nil || limited && !(clock.RealClock{}).Now().Before(deadline) {
-		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, false)
+		return e.deferHoldProbe(attempt, memo, false)
 	}
 	candidate.attempted = now
-	err, cutoff := e.queryHoldProbe(ctx, &candidate, key, memo)
+	err, cutoff := e.queryHoldProbe(ctx, &attempt, memo)
 	if cutoff {
 		// A shared cutoff is scheduling pressure, not evidence of a pod failure.
-		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, true)
+		return e.deferHoldProbe(attempt, memo, true)
 	}
 	candidate.probeError = err
 	if candidate.hold.AvailabilityUnknown {
@@ -214,15 +217,17 @@ func (e *Executor) discoverHold(ctx, batch context.Context, candidate holdObserv
 	candidate.probed = e.config.Now()
 	candidate.failedSince = holdProbeFailureSince(memo, err, candidate.probed)
 	candidate.next = candidate.probed.Add(interval)
-	e.saveHoldProbe(key, candidate, memo)
+	e.saveHoldProbe(key, *candidate, memo)
 	e.queue.AddAfter(candidate.workflow, interval)
 	return candidate.hold
 }
 
 func (e *Executor) saveHoldProbe(key holdPodKey, candidate, memo holdObservation) {
 	candidate.logGeneration = memo.logGeneration
+	candidate.logRerunning = memo.logRerunning
 	if candidate.hold.Generation > 0 && !candidate.hold.AvailabilityUnknown {
 		candidate.logGeneration = candidate.hold.Generation
+		candidate.logRerunning = candidate.hold.State == "rerunning"
 	}
 	// Sibling eligibility uses the raw receipt. Readers keep the last complete
 	// snapshot until observeLiveHold computes and publishes the new eligibility.

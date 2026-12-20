@@ -150,7 +150,7 @@ func (f *ambiguousProbeFixture) probeAfter(t *testing.T, failure error, want str
 	// Advance a logical clock past every existing discovery/backoff interval;
 	// this tests receipt ordering, not a new polling or timing promise.
 	f.clock.Step(delay)
-	f.e.discoverHold(t.Context(), t.Context(), f.candidate.observation, f.candidate.key)
+	f.e.discoverHold(t.Context(), t.Context(), f.candidate)
 	memo := f.e.holdObservations[f.candidate.key]
 	if (memo.probeError == nil) != (failure == nil) || failure != nil && !errors.Is(memo.probeError, failure) {
 		t.Fatal("logging changed the probe result", memo.probeError, failure)
