@@ -51,6 +51,7 @@ func TestHoldStatsFixedOutcomeCauses(t *testing.T) {
 		outcome, operation, category, want string
 	}{
 		{"passed", "resume", "", "flake resumed"},
+		{"failed", "resume", "", "resumed step failed"},
 		{"abandoned", "abandon_ack", "needs-design", "released: needs design"},
 		{"abandoned", "abandon_ack", "outside-container", "released: cannot be fixed in a hold"},
 		{"abandoned", "abandon_ack", "refused", "refused"},

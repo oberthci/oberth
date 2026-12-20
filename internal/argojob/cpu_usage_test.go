@@ -118,34 +118,102 @@ func checkWrapperCPUResult(t *testing.T, root string, tc cpuWrapperCase) {
 	}
 }
 
+func TestCPUWrapperCountsOriginalAndResumedCommands(t *testing.T) {
+	for _, resumeStat := range []string{"usage_usec 460000000", "unavailable"} {
+		t.Run(resumeStat, func(t *testing.T) { checkResumedCPU(t, resumeStat) })
+	}
+}
+
+func checkResumedCPU(t *testing.T, resumeStat string) {
+	t.Helper()
+	r, clock := testHoldCommandRuntime(t)
+	r.cpuStatPath = filepath.Join(r.root, "cpu.stat")
+	writeCPUCounter(t, r.cpuStatPath, "usage_usec 100")
+	start, known := readCPUStat(r.cpuStatPath)
+	started := clock.Now()
+	original := []string{"sh", "-c", `printf 'usage_usec 48000100' > "$1"; printf x; exit 7`, "sh", r.cpuStatPath}
+	result, canceled, launched := r.runOriginal(t.Context(), original, HoldIO{Out: &cpuElapsedWriter{clock: clock}, Err: io.Discard})
+	if result.code != 7 || !launched || canceled {
+		t.Fatal("original command did not fail as expected", result)
+	}
+	r.commandDuration = clock.Now().Sub(started)
+	r.finishCPUUsage(start, known, canceled, "uid")
+	// CPU consumed by the container during the hold must stay out of the total.
+	writeCPUCounter(t, r.cpuStatPath, "usage_usec 60000000")
+	r.command = []string{"sh", "-c", `printf '%s' "$2" > "$1"; printf x`, "sh", r.cpuStatPath, resumeStat}
+	r.streams = HoldIO{Out: &cpuElapsedWriter{clock: clock}, Err: io.Discard}
+	config, err := r.configuration()
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := newHoldOwner(t.Context(), r, config, result.code)
+	request := fixRequest(1, "resume")
+	owner.rerun = &request
+	owner.startAuthored(t.Context(), request)
+	if !owner.finishAuthored(t.Context(), <-owner.completed) || owner.authoredExit() != 0 {
+		t.Fatal("resumed command did not pass")
+	}
+	owner.saveResult()
+	body, err := os.ReadFile(filepath.Join(r.root, "result.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := projectCPUReceipt(t, body)
+	if resumeStat == "unavailable" {
+		if got != nil {
+			t.Fatalf("partial CPU was reported as a total: %+v", got)
+		}
+	} else if want := (stepmodel.CPUUsage{CPUSeconds: 448, WallSeconds: 20}); got == nil || *got != want {
+		t.Fatalf("stored attempt CPU = %+v, want %+v", got, want)
+	}
+}
+
+func writeCPUCounter(t *testing.T, path, counter string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(counter), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCPUTimingSnapshotJoinsOutputBeforePod(t *testing.T) {
+	body, err := json.Marshal(holdTerminalResult{PodUID: "uid", CPU: &stepmodel.CPUUsage{CPUSeconds: .8, WallSeconds: 10}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := projectCPUReceipt(t, body); got == nil || got.CPUSeconds != .8 {
+		t.Fatal("output/Pod reordering lost CPU sample", got)
+	}
+}
+
+func projectCPUReceipt(t *testing.T, body []byte) *stepmodel.CPUUsage {
+	t.Helper()
 	e, tr, m, w := timingFixture(t)
 	w.Spec.Templates[0].Container.Command = []string{"true"}
 	if err := wrapHold(t.Context(), nativeLeaf{template: &w.Spec.Templates[0]}, nativebinding.Preparation{HelperImage: "helper", HoldTTL: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
 	node := w.Status.Nodes["n"]
-	body, err := json.Marshal(holdTerminalResult{PodUID: "pod-one", CPU: &stepmodel.CPUUsage{CPUSeconds: .8, WallSeconds: 10}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	node.Outputs = &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(string(body))}}}
 	w.Status.Nodes["n"] = node
 	e.timingSnapshot(tr, w, nil)
-	p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: "pod", Namespace: "ci", UID: "pod-one", Annotations: map[string]string{"workflows.argoproj.io/node-id": "n", "workflows.argoproj.io/node-name": "workflow.build"}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}, Status: core.PodStatus{ContainerStatuses: []core.ContainerStatus{{Name: "main"}}}}
+	p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: "pod", Namespace: "ci", UID: "uid", Annotations: map[string]string{"workflows.argoproj.io/node-id": "n", "workflows.argoproj.io/node-name": "workflow.build"}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}}}, Status: core.PodStatus{ContainerStatuses: []core.ContainerStatus{{Name: "main"}}}}
 	e.timingSnapshot(tr, w, []*core.Pod{p})
 	if err := e.flushTiming(t.Context(), tr, true); err != nil {
 		t.Fatal(err)
 	}
 	value := m.writes[len(m.writes)-1].Steps["build"]
-	if len(value.Attempts) != 1 || len(value.Attempts[0].Containers) != 1 || value.Attempts[0].Containers[0].CPU == nil || value.Attempts[0].Containers[0].CPU.CPUSeconds != .8 {
-		t.Fatal("output/Pod reordering lost CPU sample", value)
+	if len(value.Attempts) != 1 || len(value.Attempts[0].Containers) != 1 {
+		t.Fatal("output/Pod reordering lost the attempt", value)
 	}
-	copy := value.Clone()
-	copy.Attempts[0].Containers[0].CPU.CPUSeconds = 100
-	if value.Attempts[0].Containers[0].CPU.CPUSeconds != .8 {
-		t.Fatal("clone shared sample")
+	cpu := value.Attempts[0].Containers[0].CPU
+	if cpu != nil {
+		copy := value.Clone()
+		copy.Attempts[0].Containers[0].CPU.CPUSeconds++
+		if *copy.Attempts[0].Containers[0].CPU == *cpu {
+			t.Fatal("timing clone mutated the stored CPU sample")
+		}
 	}
+	return cpu
 }
 
 func TestCPUReceiptRequiresWrapperAndPodIdentity(t *testing.T) {

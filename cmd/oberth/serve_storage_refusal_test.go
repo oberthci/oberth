@@ -16,7 +16,7 @@ func TestServeReportsStoreOpenRefusals(t *testing.T) {
 		{"newer", "Database schema is newer.", "Use the executable that supports this database version."},
 		{"damaged", "database integrity verification failed", "Preserve the damaged database and select an independently verified recovery archive."},
 		{"installation binding", "Database belongs to another installation.", "Use the installation this database belongs to."},
-		{"read only", "Database volume is read-only.", "Use a writable database volume, then restart."},
+		{"read only", "Database cannot be written.", "Check the database path, mount and write permissions, then restart."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := fixtureServer(t)

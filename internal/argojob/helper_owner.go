@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 type holdOwner struct {
@@ -70,6 +71,7 @@ type holdCommandResult struct {
 	request        holdRequest
 	code           int
 	duration       time.Duration
+	cpu            *stepmodel.CPUUsage
 	infrastructure bool
 	timedOut       bool
 	cleanupErr     error

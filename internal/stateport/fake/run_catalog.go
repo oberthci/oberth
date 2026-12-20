@@ -3,6 +3,7 @@ package fake
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -73,6 +74,14 @@ func (f *Runs) Repositories(ctx context.Context, q stateport.CatalogFilter) ([]s
 		return 1
 	})
 	return out[:min(len(out), q.Limit)], nil
+}
+
+func (f *Runs) FailedStepStarts(ctx context.Context, id string) ([]*time.Time, error) {
+	if err := f.before(ctx, "FailedStepStarts", false); err != nil {
+		return nil, err
+	}
+	steps, err := f.Steps(ctx, id)
+	return stepmodel.FailedStepStarts(steps), err
 }
 
 func (f *Runs) Steps(ctx context.Context, id string) ([]stepmodel.RunStep, error) {

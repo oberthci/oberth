@@ -61,7 +61,7 @@ func identicalExecReceipts(t *testing.T, lost bool) {
 	if len(ids) != 2 || count != 2 {
 		t.Fatal(ids, count)
 	}
-	banner := stateport.AssistBanner(model.AssistCycle{NodeID: "node", PodUID: "pod-uid", NativeUID: "workflow-uid", Generation: 1}, audits)
+	banner := stateport.AssistBanner(model.AssistCycle{NodeID: "node", PodUID: "pod-uid", NativeUID: "workflow-uid", Generation: 1}, audits, "")
 	first := "7"
 	if lost {
 		first = "unknown"
@@ -127,7 +127,7 @@ func assertRefusedExecBanner(t *testing.T, f *fixture, c model.AssistCycle, reas
 	if len(ids) != 2 {
 		t.Fatal("missing exec audit", ids)
 	}
-	banner := stateport.AssistBanner(c, audits)
+	banner := stateport.AssistBanner(c, audits, "")
 	for _, id := range ids {
 		if !strings.Contains(banner, fmt.Sprintf("audit %d] -> refused: %s\n", id, reason)) {
 			t.Fatal("banner lost the recorded refusal", banner)
