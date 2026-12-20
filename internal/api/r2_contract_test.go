@@ -167,8 +167,8 @@ func TestEntrySkillTeachesBlockingHoldLoop(t *testing.T) {
 	f := setup(t, nil)
 	text := readSkillText(t, f, skillManifest(t, f).URI)
 	for _, phrase := range []string{
-		"Handle holds, resume, then wait with until=held again until terminal.",
-		"If you leave a hold, wait with until=finished.",
+		"Handle holds, resume, then wait until=held again until terminal.",
+		"If you leave a hold, wait until=finished.",
 	} {
 		if !strings.Contains(text, phrase) {
 			t.Fatal("blocking/background observation guidance missing", phrase)
@@ -181,7 +181,7 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 	uri := skillManifest(t, f).URI
 	text := strings.Join(strings.Fields(readSkillText(t, f, uri)), " ")
 	for _, phrase := range []string{
-		"If you leave a hold, wait with until=finished.",
+		"If you leave a hold, wait until=finished.",
 		"Reuse that action's consent.",
 		"With consent:",
 		"With exact-SHA/destination consent:",
@@ -215,7 +215,7 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 func TestChannelSkillContract(t *testing.T) {
 	f := setup(t, nil)
 	text := servedSkillText(t, f)
-	if !strings.Contains(text, "Channel: no events_wait; cursor survives outages.") {
+	if !strings.Contains(text, "With a channel, start no wait. Its cursor survives outages.") {
 		t.Fatal("channel rule missing")
 	}
 	for _, phrase := range []string{"standing watch", `"timeout_s":86400`, "No global event-ID sets or cursor loops for CI"} {

@@ -113,7 +113,7 @@ any later call does, up to 75 seconds.
 ### Push and wait
 
 The server-owned oberth-ci skill carries two independent observation phases per exact receipt run.
-Keep until:finished active throughout, and attach until:held for assistance-enabled runs; rearm with after_task before handling notices.
+With a channel, start no wait: its notices carry holds, their results and the end of the run. Otherwise keep until:finished active throughout, and attach until:held for assistance-enabled runs; rearm with after_task before handling notices.
 Initial holds include retained pre-attachment history and saved live holds. Drain pages at terminal; incomplete history never certifies holds_drained.
 Tasks/get retains handles across restart, wakes on stored changes or the wait deadline, and rechecks temporarily blocked holds each second. Declining inspection never ends finished coverage.
 No global event cursor, event-ID set, pre-push snapshot or promotion-triggered restart remains. Parked pushes have no run; request CI with oberth.run=1.

@@ -250,7 +250,7 @@ class GuidanceContract(unittest.TestCase):
         guide = " ".join(source.split())
         for phrase in ("claude mcp add oberth-channel -- /absolute/path/to/oberth channel --profile work",
                        "claude --dangerously-load-development-channels server:oberth-channel",
-                       "Restart Claude Code with that flag", "Do not start a second background",
+                       "Restart Claude Code with that flag", "With a channel, start no wait",
                        "own identity", "fixed words and IDs", "hold_deadline", "untrusted data",
                        "step attribute carries the plan step selector", "repo and ref attributes",
                        "Finished notices describe the whole run and leave step empty",
@@ -561,6 +561,14 @@ class GuidanceContract(unittest.TestCase):
                 self.assertNotRegex(text, r"(?i)do not reload|reload the (?:skill|originating)|versioned (?:skill|manifest|resource|SKILL)")
                 # A host keeps the address for a whole session, so no text may show one with a version.
                 self.assertNotRegex(text, r"skill://oberth/(?!oberth-ci/)")
+
+    def test_one_rule_for_waits_with_a_channel(self):
+        for path in ("agent/skills/oberth/SKILL.md", "internal/api/skills/oberth-ci/SKILL.md",
+                     "agent/channel.md", "docs/plans/c12-agent-client.md"):
+            with self.subTest(path=path):
+                text = " ".join((ROOT / path).read_text().split())
+                self.assertEqual(text.count("With a channel, start no wait"), 1)
+                self.assertNotRegex(text, r"no events_wait|second background")
 
     def test_not_found_troubleshooting_names_both_connections(self):
         phrase = "MCP and CLI disagree? Compare `oberth system status` with the MCP server identity."

@@ -9,7 +9,7 @@ import (
 func TestSkillUsesToolTimeoutRuleAndNamesRepairTools(t *testing.T) {
 	f := setup(t, nil)
 	text := servedSkillText(t, f)
-	for _, phrase := range []string{"Channel:", "run_hold_claim", "follow the tool answer"} {
+	for _, phrase := range []string{"With a channel", "run_hold_claim", "follow the tool answer"} {
 		if !strings.Contains(text, phrase) {
 			t.Errorf("skill omits %q", phrase)
 		}
