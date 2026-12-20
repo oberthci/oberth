@@ -160,10 +160,12 @@ func mergeSavedHolds(state *observationState, previous observationState) {
 }
 
 type holdEvaluation struct {
-	Record *stateport.ObservationRecord
-	State  *observationState
-	Run    stateport.Run
-	Result apicontract.WaitResult
+	Record  *stateport.ObservationRecord
+	State   *observationState
+	Run     stateport.Run
+	Result  apicontract.WaitResult
+	live    []model.HeldNotice
+	pending map[string]bool
 }
 
 func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation) (any, bool, error) {
@@ -183,11 +185,12 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 	if !s.c.Now().Before(v.Deadline) {
 		pending = nil
 	}
-	blocked, err := s.accountJournalHolds(ctx, &e, page, pending)
+	e.live, e.pending = live, pending
+	blocked, err := s.accountJournalHolds(ctx, &e, page)
 	if err != nil {
 		return nil, false, err
 	}
-	more, err := s.accountRemainingHolds(ctx, &e, live, pending)
+	more, err := s.accountRemainingHolds(ctx, &e)
 	if err != nil {
 		return nil, false, err
 	}
@@ -213,7 +216,7 @@ func currentHoldAvailability(notice model.HeldNotice, live []model.HeldNotice) m
 	return notice
 }
 
-func (s *Service) accountJournalHolds(ctx context.Context, e *holdEvaluation, page model.EventPage, pending map[string]bool) (bool, error) {
+func (s *Service) accountJournalHolds(ctx context.Context, e *holdEvaluation, page model.EventPage) (bool, error) {
 	var err error
 	reader := model.HoldCaller{Actor: e.Record.Owner, Label: e.State.Watcher.Agent, Host: e.State.Watcher.Host}
 	e.Result.HoldEnds, e.State.EndCursor, err = s.readHoldEnds(ctx, e.Run, e.State.EndCursor, func(end model.HoldEnd) bool {
@@ -223,15 +226,15 @@ func (s *Service) accountJournalHolds(ctx context.Context, e *holdEvaluation, pa
 		return false, err
 	}
 	e.Result.HeldNotices = []model.HeldNotice{}
-	return s.accountHoldPage(ctx, page, e, pending)
+	return s.accountHoldPage(ctx, page, e)
 }
 
-func (s *Service) accountRemainingHolds(ctx context.Context, e *holdEvaluation, live []model.HeldNotice, pending map[string]bool) (bool, error) {
-	remaining := append(slices.Clone(e.State.Saved), live...)
+func (s *Service) accountRemainingHolds(ctx context.Context, e *holdEvaluation) (bool, error) {
+	remaining := append(slices.Clone(e.State.Saved), e.live...)
 	sort.Slice(remaining, func(i, j int) bool { return remaining[i].Identity() < remaining[j].Identity() })
 	blocked := false
 	for _, h := range remaining {
-		accounted, err := s.accountUnendedHold(ctx, e, h, pending)
+		accounted, err := s.accountUnendedHold(ctx, e, h)
 		if err != nil {
 			return false, err
 		}
@@ -242,7 +245,7 @@ func (s *Service) accountRemainingHolds(ctx context.Context, e *holdEvaluation, 
 	return blocked, nil
 }
 
-func (s *Service) accountHoldPage(ctx context.Context, page model.EventPage, e *holdEvaluation, pending map[string]bool) (bool, error) {
+func (s *Service) accountHoldPage(ctx context.Context, page model.EventPage, e *holdEvaluation) (bool, error) {
 	blocked := false
 	for _, event := range page.Events {
 		var h model.HeldNotice
@@ -251,7 +254,7 @@ func (s *Service) accountHoldPage(ctx context.Context, page model.EventPage, e *
 			blocked = true
 			continue
 		}
-		accounted, err := s.accountUnendedHold(ctx, e, h, pending)
+		accounted, err := s.accountUnendedHold(ctx, e, h)
 		if err != nil {
 			return false, err
 		}
@@ -268,7 +271,7 @@ func (s *Service) accountHoldPage(ctx context.Context, page model.EventPage, e *
 	return blocked, nil
 }
 
-func (s *Service) accountUnendedHold(ctx context.Context, e *holdEvaluation, h model.HeldNotice, pending map[string]bool) (bool, error) {
+func (s *Service) accountUnendedHold(ctx context.Context, e *holdEvaluation, h model.HeldNotice) (bool, error) {
 	if holdEndContains(e.Result.HoldEnds, h) {
 		return true, nil
 	}
@@ -276,7 +279,18 @@ func (s *Service) accountUnendedHold(ctx context.Context, e *holdEvaluation, h m
 	if err != nil || ended {
 		return ended, err
 	}
-	return accountHold(e, h, pending), nil
+	if !slices.ContainsFunc(e.live, func(current model.HeldNotice) bool {
+		return current.ContinuationKey() == h.ContinuationKey()
+	}) {
+		recorded, err := s.holdResumeRecorded(ctx, e.Run, h)
+		if err != nil {
+			return false, err
+		}
+		if recorded {
+			return terminal(e.Run.Status), nil
+		}
+	}
+	return accountHold(e, h, e.pending), nil
 }
 
 func accountHold(e *holdEvaluation, h model.HeldNotice, pending map[string]bool) bool {
@@ -297,6 +311,23 @@ func accountHold(e *holdEvaluation, h model.HeldNotice, pending map[string]bool)
 	state.Rearmed = slices.DeleteFunc(state.Rearmed, func(id string) bool { return id == identity })
 	out.HeldNotices = append(out.HeldNotices, h)
 	return true
+}
+
+func (s *Service) deliverHeldNotices(ctx context.Context, r stateport.Run, notices []model.HeldNotice, live holdSnapshot) []model.HeldNotice {
+	if len(notices) == 0 {
+		return notices
+	}
+	current := s.unendedLiveHolds(ctx, r, live.holds)
+	out := slices.Clone(notices)
+	for i, h := range out {
+		verified := live.err == nil && slices.ContainsFunc(current, func(row model.LiveHold) bool {
+			return verifiedHoldNotice(r.ID, h, row)
+		})
+		if !verified {
+			out[i] = s.historicalHold(ctx, r, h)
+		}
+	}
+	return out
 }
 
 func (s *Service) holdObservationReady(e *holdEvaluation, complete bool) bool {

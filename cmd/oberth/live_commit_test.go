@@ -109,17 +109,19 @@ func TestLiveCommitRepeatsDispatchThatNeverArrived(t *testing.T) {
 	f.dropDispatch = true
 	q := apicontract.RunResumeArgs{ID: f.run.ID, Commit: liveFixSHA, Step: f.hold.Step, PodUID: f.hold.PodUID, HoldGeneration: f.hold.Generation}
 	server := liveLogAPI(t, f.svc.Bindings())
-	if reply, refused := heldStatusToolReply(t, server, "run_resume", q); !refused || f.launches != 0 || !bytes.Contains(reply, []byte("fix dispatch unknown")) {
-		t.Fatal("lost dispatch was not reported", string(reply), f.launches)
-	}
-	f.denyPush.Store(true)
-	if reply, refused := heldStatusToolReply(t, server, "run_resume", q); !refused || f.launches != 0 {
-		t.Fatal("a revoked key repeated the dispatch", string(reply), f.launches)
-	}
-	f.denyPush.Store(false)
-	if reply, refused := heldStatusToolReply(t, server, "run_resume", q); refused || f.launches != 1 {
-		t.Fatal("the recorded fix can no longer run", string(reply), f.launches)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		if reply, refused := heldStatusToolReply(t, server, "run_resume", q); !refused || f.launches != 0 || !bytes.Contains(reply, []byte("resume recorded without dispatch proof")) {
+			t.Fatal("lost dispatch was not reported", string(reply), f.launches)
+		}
+		f.denyPush.Store(true)
+		if reply, refused := heldStatusToolReply(t, server, "run_resume", q); !refused || f.launches != 0 {
+			t.Fatal("a revoked key repeated the dispatch", string(reply), f.launches)
+		}
+		f.denyPush.Store(false)
+		if reply, refused := heldStatusToolReply(t, server, "run_resume", q); refused || f.launches != 1 {
+			t.Fatal("the recorded fix can no longer run", string(reply), f.launches)
+		}
+	})
 	f.verifyRestartedPatch(t)
 }
 

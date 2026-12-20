@@ -222,11 +222,16 @@ func (s *Service) deliverObservation(ctx context.Context, c apicontract.Caller, 
 		if err != nil {
 			return apicontract.Task{}, err
 		}
-		view, err := s.view(ctx, a, r)
+		live, err := s.viewHolds(ctx, a, r)
+		if err != nil {
+			return apicontract.Task{}, err
+		}
+		view, err := s.viewWithHolds(ctx, a, r, live)
 		if err != nil {
 			return apicontract.Task{}, err
 		}
 		out := *state.RunResult
+		out.HeldNotices = s.deliverHeldNotices(ctx, r, out.HeldNotices, live)
 		view.Next = taskWaitNext(v, state.Until, view.Next)
 		out.Run = &view
 		v.Result, _, err = encodeObservationResult(out)

@@ -16,6 +16,9 @@ type cycleWrite struct {
 
 func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
 	q, c := w.q, *w.q.Cycle
+	if c.Operation == "observe" && c.Cause == "dispatch_unknown" {
+		return clearObservedDispatch(ctx, tx, w)
+	}
 	if c.Operation == "finish" || c.Operation == "observe" {
 		return s.closeAssistCycles(ctx, tx, w)
 	}
@@ -45,6 +48,23 @@ func (s *Store) assistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) error
 	}
 	w.run.Origin.Assisted = true
 	_, err = tx.ExecContext(ctx, `UPDATE runs SET origin=?,revision=revision+1 WHERE id=?`, encode(w.run.Origin), q.RunID)
+	return databaseError(err)
+}
+
+func clearObservedDispatch(ctx context.Context, tx *sql.Tx, w cycleWrite) error {
+	q := w.q
+	result, err := tx.ExecContext(ctx, `UPDATE assist_cycles SET cause='' WHERE run_id=? AND step=? AND node_id=? AND pod_uid=? AND native_uid=? AND hold_generation=? AND outcome='open' AND cause='dispatch_unknown'`, q.RunID, q.Step, q.NodeID, q.PodUID, q.Cycle.NativeUID, q.Cycle.Generation)
+	if err != nil {
+		return databaseError(err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return databaseError(err)
+	}
+	if n == 0 {
+		return unchanged{}
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE runs SET revision=revision+1 WHERE id=?`, q.RunID)
 	return databaseError(err)
 }
 

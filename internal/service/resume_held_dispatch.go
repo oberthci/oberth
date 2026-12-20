@@ -66,7 +66,20 @@ func (a *heldResumeAttempt) result(ctx context.Context, lease holdLease, err err
 	if !a.dispatched || inspectionRefused(err) {
 		return errors.Join(err, a.service.refuseHeldResume(ctx, a.actor, lease, err))
 	}
-	return errors.Join(err, a.service.checkpointHold(ctx, a.actor, lease, stateport.AssistCycleChange{Cause: "dispatch_unknown"}))
+	return errors.Join(err, a.checkpointUnconfirmed(ctx, lease))
+}
+
+func (a *heldResumeAttempt) checkpointUnconfirmed(ctx context.Context, lease holdLease) error {
+	s, r, h := a.service, lease.run, lease.hold
+	release, err := s.acquire(ctx, "hold:"+r.ID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if _, ended, err := s.holdEndRecord(ctx, r, h.HeldNotice); err != nil || ended {
+		return err
+	}
+	return s.checkpointHold(ctx, a.actor, lease, stateport.AssistCycleChange{Cause: "dispatch_unknown"})
 }
 
 func (s *Service) refuseHeldResume(ctx context.Context, actor string, lease holdLease, cause error) error {

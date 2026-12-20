@@ -18,7 +18,7 @@ func (s *Service) projectEvents(ctx context.Context, a actor.Actor, page *model.
 	// One page is one read: its finished runs share one advice budget.
 	watch := withNextRead(ctx, "run_get")
 	for i := range page.Events {
-		if s.projectWatchEvent(watch, a, &page.Events[i]) {
+		if s.projectWatchEvent(watch, a, &page.Events[i], true) {
 			continue
 		}
 		entry := model.EventPage{Events: page.Events[i : i+1]}
@@ -27,23 +27,12 @@ func (s *Service) projectEvents(ctx context.Context, a actor.Actor, page *model.
 }
 
 // Watch summaries use fixed words and bounded identifiers.
-func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model.AgentEvent) bool {
+func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model.AgentEvent, journal bool) bool {
 	var data json.RawMessage
 	switch model.EventKind(e.Kind) {
 	case model.EventRunHeld:
-		var h model.HeldNotice
-		_ = json.Unmarshal(e.Data, &h)
-		e.Summary = "Run " + e.RunID + " held"
-		if h.Blocked() {
-			e.Summary += "; not actionable"
-			if reason := h.FixedBlockReason(); reason != "" {
-				e.Summary += ": " + reason
-			}
-		} else if !h.OpenBy.IsZero() {
-			e.Summary += "; open by " + h.OpenBy.UTC().Format(time.RFC3339)
-		}
+		e.Summary, data = s.watchHeldEvent(ctx, a, *e, journal)
 		e.NextCommand = stepmodel.NextCall("run_hold_list", map[string]any{"id": e.RunID})
-		data, _ = json.Marshal(model.HeldNotice{Step: s.watchStep(ctx, a, *e, h.Step), NodeID: watchIdentifier(h.NodeID), HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, HoldDeadline: h.HoldDeadline, Actionable: h.Actionable, Reason: h.FixedBlockReason()})
 	case model.EventRunHoldEnded:
 		e.Summary, data = s.watchHoldEnd(ctx, a, *e)
 		e.NextCommand = stepmodel.NextCall("run_get", map[string]any{"id": e.RunID})
@@ -69,6 +58,28 @@ func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model
 	}
 	e.Data = data
 	return true
+}
+
+func (s *Service) watchHeldEvent(ctx context.Context, a actor.Actor, event model.AgentEvent, journal bool) (string, json.RawMessage) {
+	var h model.HeldNotice
+	_ = json.Unmarshal(event.Data, &h)
+	if journal && h.RunID == event.RunID && h.Generation > 0 {
+		r, err := s.resolveRun(ctx, a, runQuery{ID: event.RunID, View: true})
+		if err == nil && r.Repo == event.Repo {
+			h = s.journalHoldAvailability(ctx, r, h)
+		}
+	}
+	summary := "Run " + event.RunID + " held"
+	if h.Blocked() {
+		summary += "; not actionable"
+		if reason := h.FixedBlockReason(); reason != "" {
+			summary += ": " + reason
+		}
+	} else if !h.OpenBy.IsZero() {
+		summary += "; open by " + h.OpenBy.UTC().Format(time.RFC3339)
+	}
+	data, _ := json.Marshal(model.HeldNotice{Step: s.watchStep(ctx, a, event, h.Step), NodeID: watchIdentifier(h.NodeID), HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, HoldDeadline: h.HoldDeadline, Actionable: h.Actionable, Reason: h.FixedBlockReason()})
+	return summary, data
 }
 
 func (s *Service) watchFinished(ctx context.Context, a actor.Actor, e *model.AgentEvent) stepmodel.RunStatus {

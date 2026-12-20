@@ -44,7 +44,7 @@ func checkBudgetResumeService(t *testing.T, f *heldStatusFixture, h model.LiveHo
 			t.Fatal("late receipt was not accepted", result, elapsed, err)
 		}
 	} else {
-		if publicerr.Classify(err).Reason() != "fix dispatch unknown" || elapsed != 9*time.Second {
+		if publicerr.Classify(err).Reason() != "resume recorded without dispatch proof" || elapsed != 9*time.Second {
 			t.Error("service exhausted its recording budget", elapsed, err)
 		}
 		assertBudgetUnknownRecord(t, f)
@@ -84,11 +84,11 @@ func checkBudgetTransport(t *testing.T, f *heldStatusFixture, h model.LiveHold, 
 	if transport == "CLI" {
 		status := app.run(t.Context(), []string{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1", "--json"})
 		text := out.String() + diagnostic.String()
-		if status == 0 || !strings.Contains(text, "fix dispatch unknown") || strings.Contains(text, "Several problems") || strings.Contains(text, "database access failed") {
+		if status == 0 || !strings.Contains(text, "resume recorded without dispatch proof") || strings.Contains(text, "Several problems") || strings.Contains(text, "database access failed") {
 			t.Fatal("CLI lost clean unknown answer", status, text)
 		}
 	} else {
-		checkHoldRefusalMCP(t, server, holdRefusalCase{name: "run_resume", args: resumeBudgetArgs(f, h), reason: "fix dispatch unknown", remedy: "Read the current hold before explicitly requesting another fix."})
+		checkHoldRefusalMCP(t, server, holdRefusalCase{name: "run_resume", args: resumeBudgetArgs(f, h), reason: "resume recorded without dispatch proof", remedy: "Run oberth run wait " + f.run.ID + " --until held and do not send the patch again."})
 	}
 }
 
@@ -117,7 +117,7 @@ func budgetResumeFixture(t *testing.T, complete bool) (*heldStatusFixture, model
 	store := &resumeBudgetStore{HoldStore: delivery.o.c.store}
 	f := heldStatusForStore(t, &heldStatusFixture{owner: delivery.o, config: config}, "abcdef1234567890abcdef1234567890", store)
 	checkpointTransport(t, &f.config)
-	f.pickUp(t)
+	f.observe(t)
 	holds, err := f.observed.LiveHolds(t.Context(), f.run)
 	if err != nil || len(holds) != 1 {
 		t.Fatal(holds, err)
@@ -231,7 +231,7 @@ func TestResumeExhaustedHelperRecordsOnce(t *testing.T) {
 				start := (clock.RealClock{}).Now()
 				result, err := call(ctx)
 				elapsed := (clock.RealClock{}).Now().Sub(start)
-				if result.Cycle != 1 || publicerr.Classify(err).Reason() != "fix dispatch unknown" || elapsed != tc.wait+tc.write {
+				if result.Cycle != 1 || publicerr.Classify(err).Reason() != "resume recorded without dispatch proof" || elapsed != tc.wait+tc.write {
 					t.Error("lost clean unknown answer or checkpoint budget", result, elapsed, err)
 				}
 				if store.reserves != 1 || store.dispatches != 1 || store.checkpoints != 1 {
