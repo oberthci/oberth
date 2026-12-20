@@ -93,6 +93,23 @@ func TestMirrorRefWritesDoNotFlushEachRef(t *testing.T) {
 	}
 }
 
+// A mirror deletion rewrites packed-refs, which also holds packed run pins and
+// accepted heads, so its rewrite is flushed before it replaces the old file.
+func TestMirrorDeletionFlushesPackedRefs(t *testing.T) {
+	cache, store := durabilityCache(t)
+	commit := durabilityOutput(t, cache, store, "commit-tree", durabilityOutput(t, cache, store, "mktree"), "-m", "fixture")
+	durabilityOutput(t, cache, store, "update-ref", "refs/oberth/upstream/heads/gone", commit)
+	durabilityOutput(t, cache, store, "update-ref", "refs/heads/accepted", commit)
+	durabilityOutput(t, cache, store, "pack-refs", "--all")
+	write := refTransactionCommand(store, []RefUpdate{{Ref: "refs/oberth/upstream/heads/gone", OldSHA: commit}})
+	if flushes := durabilityFlushes(t, cache, mirrorRefCommand(write)); flushes == 0 {
+		t.Error("a mirror deletion replaced packed-refs without a flush")
+	}
+	if got := durabilityOutput(t, cache, store, "rev-parse", "refs/heads/accepted"); got != commit {
+		t.Fatalf("packed accepted head: %q", got)
+	}
+}
+
 func durabilityCache(t *testing.T) (*Cache, string) {
 	t.Helper()
 	binary := os.Getenv("OBERTH_TEST_GIT")

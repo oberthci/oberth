@@ -38,8 +38,9 @@ func (c *Cache) refresh(ctx context.Context, repo string, force bool) error {
 // the cache lifetime and the background bound, one per repository at a time,
 // so a fetch with much to transfer finishes even when no caller waits that
 // long. A caller that stops waiting is told the forge copy is still updating
-// on a forced refresh or once the forge starts sending a pack or completes
-// its fetch. A fetch every caller left announces the refs it moved itself.
+// once the forge starts sending a pack or completes its fetch, and that the
+// forge did not answer before that. A fetch every caller left announces the
+// refs it moved itself.
 func (c *Cache) refreshQuietly(ctx context.Context, repo string, force bool) ([]RefUpdate, error) {
 	if c.unscoped != nil {
 		return c.unscoped.refreshQuietly(ctx, repo, force)
@@ -62,9 +63,6 @@ func (c *Cache) refreshQuietly(ctx context.Context, repo string, force bool) ([]
 	fetch := c.startFetch(ctx, repo, p, force)
 	result, ended := c.awaitTransfer(wait, key, fetch)
 	if !ended {
-		if force {
-			return nil, &gitport.FetchUnfinishedError{Cause: context.Cause(wait)}
-		}
 		return nil, unanswered(wait, fetch)
 	}
 	var refusal *RefusalError

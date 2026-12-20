@@ -169,7 +169,12 @@ func (c *Cache) writeMirrorRefs(ctx context.Context, write command) error {
 	return nil
 }
 
+// A deletion rewrites packed-refs, which also holds packed refs Oberth has the
+// only copy of, so it keeps Git's flush before the rename (one per
+// transaction). Only creates and updates skip the per-ref flush.
 func mirrorRefCommand(write command) command {
-	write.args = append([]string{"-c", "core.fsync=-reference"}, write.args...)
+	if !write.refDeletes {
+		write.args = append([]string{"-c", "core.fsync=-reference"}, write.args...)
+	}
 	return write
 }
