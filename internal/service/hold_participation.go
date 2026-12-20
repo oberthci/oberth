@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -77,9 +78,20 @@ func (s *Service) presentHoldParticipants(ctx context.Context, r stateport.Run, 
 		if err != nil {
 			return err
 		}
-		h.HoldReason = model.HoldReason(s.c.Now(), h.End, people, waiting)
+		h.HoldReason = publicHoldReason(s.c.Now(), h, waiting)
 	}
 	return nil
+}
+
+// The public observation already provides End and each participant's EndedAt.
+func publicHoldReason(now time.Time, h *model.LiveHold, waiting bool) string {
+	reason := model.HoldReason(now, h.End, h.Participants, waiting)
+	for _, participant := range h.Participants {
+		if participant.EndedAt != nil {
+			reason = strings.ReplaceAll(reason, " session ended "+participant.EndedAt.UTC().Format("15:04"), " session ended")
+		}
+	}
+	return strings.TrimSuffix(reason, "; ends "+h.End.UTC().Format("15:04")+" UTC")
 }
 
 // RecordHoldDelivery is called by the transport only after a complete answer
