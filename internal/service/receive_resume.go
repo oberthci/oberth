@@ -1,7 +1,6 @@
 package service
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -53,8 +52,11 @@ func (s *Service) resumePushAtHead(ctx context.Context, q model.CIRequest, r sta
 		return nil, "run cannot resume; full run"
 	}
 	available, finishing := s.resumeAvailability(ctx, r)
+	if finishing > 0 {
+		return nil, fmt.Sprintf("run is still finishing; this push runs in full (a resume is possible in about %d s)", finishing)
+	}
 	if !available {
-		return nil, cmp.Or(finishing, "run cannot resume; full run")
+		return nil, "run cannot resume; full run"
 	}
 	if s.resumeHead(ctx, r, *q.CommitSHA) != nil {
 		return nil, "fix cannot resume; full run"
@@ -68,15 +70,17 @@ func pushResumeCandidate(a actor.Actor, r stateport.Run) bool {
 	return resumableBranch(r) && r.HasAdmission && r.Failed > 0 && resumePolicy(a, r) == nil
 }
 
-func (s *Service) resumeAvailability(ctx context.Context, r stateport.Run) (bool, string) {
+// resumeAvailability reads the recorded fact. Without one, it returns the
+// seconds until collection is expected to release the run (0: no estimate).
+func (s *Service) resumeAvailability(ctx context.Context, r stateport.Run) (bool, int64) {
 	fact := r.Origin.ResumeAvailability
 	if fact.UID != "" {
-		return fact.Allows(r.Origin.NativeUID(), s.c.Now()), ""
+		return fact.Allows(r.Origin.NativeUID(), s.c.Now()), 0
 	}
 	if r.Origin.NativeUID() != "" && s.c.ResumeCollectionDelay != nil {
 		if delay, ok := s.c.ResumeCollectionDelay(ctx, r); ok {
-			return false, fmt.Sprintf("run is still finishing; resume possible in about %d s", (delay+time.Second-1)/time.Second)
+			return false, int64((delay + time.Second - 1) / time.Second)
 		}
 	}
-	return false, ""
+	return false, 0
 }

@@ -42,8 +42,10 @@ func TestEarlyResumeAdviceWhileEvidenceIsPending(t *testing.T) {
 	q := service.RefUpdate{ID: "fixed", Repo: f.advice.run.Repo, Ref: f.advice.run.Ref, ObjectSHA: f.fix, CommitSHA: f.fix, Actor: f.advice.actor, Resume: true}
 	d, err := f.advice.service.Decide(t.Context(), q)
 	compositionOK(t, err)
-	if d.Resume != nil || d.ResumeReason != want {
-		t.Fatalf("pending resume decision = %+v, want %q", d, want)
+	// The push answer says what this push does: it runs in full.
+	const push = "run is still finishing; this push runs in full (a resume is possible in about 57 s)"
+	if d.Resume != nil || d.ResumeReason != push {
+		t.Fatalf("pending resume decision = %+v, want %q", d, push)
 	}
 	r, err = f.db.Run(t.Context(), f.runID)
 	compositionOK(t, err)

@@ -295,7 +295,7 @@ func TestPushResumeRetainsPriorAssistMode(t *testing.T) {
 
 func TestPushResumeReportsPendingCollection(t *testing.T) {
 	f, s, native, _, r := pushResumeFixture(t)
-	const want = "run is still finishing; resume possible in about 57 s"
+	const want = "run is still finishing; this push runs in full (a resume is possible in about 57 s)"
 	f.runs.DecideFunc = func(_ context.Context, u service.RefUpdate) (service.Decision, error) {
 		d := decision(u, "")
 		if u.Resume {

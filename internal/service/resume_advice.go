@@ -33,7 +33,11 @@ func (s *Service) failurePushPermissions(ctx context.Context, a actor.Actor, r s
 	if lateFailure(starts, midpoint, *r.FinishedAt) && checkResumeBranch(r, func() (string, error) {
 		return s.adviceDefaultBranch(ctx, r.Repo)
 	}) == nil && s.adviceLatestRun(ctx, r.Repo, r.Ref) == r.ID {
-		p.resumePush, p.resumeFinishing = s.resumeAvailability(ctx, r)
+		var finishing int64
+		p.resumePush, finishing = s.resumeAvailability(ctx, r)
+		if finishing > 0 {
+			p.resumeFinishing = fmt.Sprintf("run is still finishing; resume possible in about %d s", finishing)
+		}
 	}
 }
 
