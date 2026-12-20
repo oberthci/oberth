@@ -5,11 +5,26 @@ export const waitForWebPage = (client, label, condition) => deadline(label, () =
  ready();
 })`));
 
+export async function pressWebKey(client, key, code = key) {
+ await client.cdp('Input.dispatchKeyEvent', {type: 'keyDown', key, code});
+ await client.cdp('Input.dispatchKeyEvent', {type: 'keyUp', key, code});
+}
+
+export async function deliverWebEvent(client, kind) {
+ await waitForWebPage(client, 'live subscription', '!!webEvents.send && !screen.reading');
+ const cursor = await client.evaluate(`webEvents.emit(${JSON.stringify(kind)})`);
+ await waitForWebPage(client, 'live refresh', `screen.cursor === ${cursor} && !!webEvents.send && !screen.reading`);
+}
+
 // Let each test deliver one live event after the page subscribes. Other reads
 // go to the example server unless the test installs a response control.
 export function observeWebPage(client) {
  return client.cdp('Page.addScriptToEvaluateOnNewDocument', {source: `{
  const native = window.fetch;
+ const BrowserDate = Date;
+ window.Date = class extends BrowserDate {
+  constructor(...args) { super(...(args.length ? args : [BrowserDate.now()])); }
+ };
  window.webEvents = {cursor: 0, emit(kind) {
   if (!this.send) throw new Error('page has no pending event subscription');
   const id = ++this.cursor;
