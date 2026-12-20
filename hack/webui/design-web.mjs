@@ -67,7 +67,8 @@ export function designWebFixture(data) {
   const panelArgs = new URLSearchParams();
   for (const key of ['before','after']) if (q.has('milestone_'+key)) panelArgs.set(key,q.get('milestone_'+key));
   const workspace = q.has('workspace') ? page(milestones,panelArgs,'milestones',Number(q.get('milestone_limit'))) : undefined;
-  return Promise.resolve(reply({issues:out.issues.map(row=>({...row,body:''})), counts, workspace, total:out.total,
+  const total = closed && size === 1 && !words && !q.has('label') && !q.has('repo') && !selected.length ? counts.closed : out.total;
+  return Promise.resolve(reply({issues:out.issues.map(row=>({...row,body:''})), counts, workspace, total,
    offset:out.offset,next_before:out.before,next_after:out.after}));
  };
 }
@@ -83,7 +84,7 @@ export function designWebData() {
   labels:['ready & safe'], view:i === 0 ? views[0] : views[1+(i-1)%5], repo:'origin/team/api', milestones:[28],
   updated_at:at, ...(i === 0 ? {lock:worker} : {last_worker:{...worker,ended_at:at}})
  }));
- const closedIssues = Array.from({length:51}, (_, i) => ({id:900-i,title:'Closed sample '+i,priority:'medium',view:'closed',closer:'operator',
+ const closedIssues = Array.from({length:51}, (_, i) => ({id:900-i,title:'Closed sample '+i,priority:'medium',view:'closed',last_worker:{...worker,ended_at:at},
   repo:'origin/team/api',labels:['ready'],milestones:[7],closed_at:new Date(time+i*1000).toISOString()}));
  const milestones = Array.from({length:23}, (_, i) => ({id:7+i, title:'Milestone '+(i+1), milestones:i > 0 ? [7] : [],
   state:i===22?'closed':'open', counts:{closed:2,open:8}}));
@@ -105,7 +106,7 @@ export function designWebData() {
   catalog:{repositories, upstreams:[{name:'origin'}, {name:'mirror'}]},
   runCounts:{repositories:[{repo:'origin/team/api',counts:{passed:545,failed:2,running:59}},{repo:'mirror/team/docs',counts:{passed:1}}],views:{held:[]}},
   runDay:{repositories:[{repo:'origin/team/api',counts:{passed:10,failed:2,running:1}}]},
-  lists:{issues:{issues:[...issues,...closedIssues],closedTotal:1789,milestones},runs:{runs,total:607},repos:{repositories}}};
+  lists:{issues:{issues:[...issues,...closedIssues],milestones},runs:{runs,total:607},repos:{repositories}}};
 }
 async function eventDuringOpenRead(client) {
  const read = expression => client.evaluate(expression);
@@ -150,6 +151,33 @@ async function eventDuringOpenRead(client) {
  })`));
  assert.ok(!paints.includes('First refresh title'),'an obsolete cursor snapshot painted between events');
 }
+async function loadingAndRetry(client) {
+ const read = expression => client.evaluate(expression);
+ await read(`(() => {
+  const original = window.fetch;
+  const params = path => new URL(path,location.href);
+  window.rejectClosed = null;
+  window.fetch = (path,options) => {
+   const url = params(path);
+   if (url.pathname !== "/api/issues" || url.searchParams.get("view") !== "closed" || window.rejectClosed) return original(path,options);
+   return new Promise(resolve => {
+    window.rejectClosed = () => resolve(new Response(JSON.stringify({reason:"Closed list was refused."}),{status:403}));
+   });
+  };
+  document.querySelectorAll(".tab").item(4).click();
+ })()`);
+ await deadline('closed request pending', () => read(`new Promise(resolve=>{
+  const tick=()=>window.rejectClosed ? resolve() : requestAnimationFrame(tick); tick();
+ })`));
+ assert.equal(await read('document.querySelector(".list-card").getAttribute("aria-busy")'),'true');
+ assert.equal(await read('getComputedStyle(document.querySelector(".list-card .scroll")).opacity'),'0.46');
+ await read('window.rejectClosed(); screen.reading');
+ assert.equal(await read('document.querySelector(".list-feedback p").textContent'),'Closed list was refused.');
+ assert.equal(await read('document.querySelector(".list-card .scroll").hidden'),true);
+ await read('document.querySelector(".list-feedback button").click(); screen.reading');
+ assert.equal(await read('document.querySelector(".list-card .scroll").hidden'),false);
+ assert.equal(await read('document.querySelector(".issues-table .ttl").textContent'),'Closed sample 0');
+}
 export async function designWeb(client) {
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:'('+designWebFixture+')('+JSON.stringify(designWebData())+')'});
  const read = expression => client.evaluate(expression);
@@ -175,24 +203,25 @@ export async function designWeb(client) {
   await expect('document.querySelector(".tab[aria-current=page]").textContent','Open194');
   await expect('document.querySelector(".combo b").textContent','High, Medium');
   await expect('document.querySelector(".combo .small").textContent','· 6 low hidden');
-  await expect('document.querySelector(".list-pages .num").textContent','1-50 of 194');
+  await expect('document.querySelector(".tab:last-child").textContent','Closed51');
+  await expect('document.querySelector(".list-pages .num").textContent','1–50 of 194');
   await expect('document.querySelector(".list-limit").textContent',' · first 200 of 206');
-  await expect('designReads.filter(([kind,args])=>kind==="issues" && !args.some(([key])=>key==="kind")).length',4);
-  await expect('designReads.filter(([kind])=>kind==="issues").every(([,args])=>!args.some(([key])=>key==="priority"))',true);
+  await expect('designReads.filter(([kind,args])=>kind==="issues" && args.some(([key,value])=>key==="view" && value==="all") && !args.some(([key])=>key==="kind")).length',4);
+  await expect('designReads.filter(([kind,args])=>kind==="issues" && args.some(([key,value])=>key==="view" && value==="all")).every(([,args])=>!args.some(([key])=>key==="priority"))',true);
   await expect('document.querySelector(".issues-rail .msr .num.b").textContent','194');
   await expect(`(() => {const target=document.querySelector(".list-card .scroll");target.focus();return target.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true,cancelable:true}));})()`,true);
-  await expect('document.querySelector(".list-pages .num").textContent','1-50 of 194');
+  await expect('document.querySelector(".list-pages .num").textContent','1–50 of 194');
   await expect('document.querySelector(".ttl").textContent','<b>Invoice & routing</b>');
   await expect('document.querySelector(".ttl b") === null && document.querySelector(".list-table").style.getPropertyValue("--columns").length > 0',true);
   await expect('document.querySelector(".list-table .row").getBoundingClientRect().height',37);
   await expect('document.querySelector(".list-card").getBoundingClientRect().top === document.querySelector(".list-rail").getBoundingClientRect().top',true);
   await action('document.querySelector(".list-pages button:last-child").click()');
-  await expect('document.querySelector(".list-pages .num").textContent','51-100 of 194');
-  await expect('designReads.filter(([kind,args])=>kind==="issues" && !args.some(([key])=>key==="kind")).length',4);
+  await expect('document.querySelector(".list-pages .num").textContent','51–100 of 194');
+  await expect('designReads.filter(([kind,args])=>kind==="issues" && args.some(([key,value])=>key==="view" && value==="all") && !args.some(([key])=>key==="kind")).length',4);
   await action('document.querySelector(".list-pages button").click()');
-  await expect('document.querySelector(".list-pages .num").textContent','1-50 of 194');
+  await expect('document.querySelector(".list-pages .num").textContent','1–50 of 194');
   await action('document.querySelector(".issues-rail .list-pages button:last-child").click()');
-  await expect('document.querySelector(".issues-rail .list-pages .num").textContent','21-22 of 22');
+  await expect('document.querySelector(".issues-rail .list-pages .num").textContent','21–22 of 22');
   await action('document.querySelector(".issues-rail .list-pages button").click()');
   await action('document.querySelector(".msr").click()');
   await expect('new URL(location.href).searchParams.get("q")?.trim()','is:open pri:high,medium milestone:#7');
@@ -205,7 +234,7 @@ export async function designWeb(client) {
   const menu = await read('({y:scrollY,key:document.activeElement.getAttribute("aria-label")})');
   const readsBeforeEvent = await read('designReads.length');
   await live();
-  await expect('designReads.length',readsBeforeEvent + 4);
+  await expect('designReads.length',readsBeforeEvent + 5);
   await expect('({y:scrollY,key:document.activeElement.getAttribute("aria-label"),open:!document.querySelector("#priority-options").hidden})',{...menu,open:true});
   await eventDuringOpenRead(client);
   await read('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
@@ -227,24 +256,29 @@ export async function designWeb(client) {
   await expect('document.querySelectorAll(".issues-table a.row").length',1);
   await client.loaded('/issues?q=is:open+pri:none+milestones:closed','.list-card .empty');
   await expect('designReads.some(([kind,args])=>kind==="issues" && args.some(([key,value])=>key==="milestone_state"&&value==="closed"))',true);
-  await expect('designReads.every(([kind,args])=>kind!=="issues" || !args.some(([key])=>key==="priority"))',true);
+  await expect('designReads.every(([kind,args])=>kind!=="issues" || !args.some(([key,value])=>key==="priority" && value==="none"))',true);
   await expect('document.querySelectorAll(".issues-table a.row").length',0);
   await expect('document.querySelector(".issues-rail .msr").textContent.includes("Milestone 23")',true);
   await client.loaded('/issues?q=is:backlog+pri:none','.issues-table .empty');
   await expect('document.querySelector(".issues-table .empty").textContent','Backlog is empty. Backlog is for issues nobody picks up unless asked.');
   await expect('document.querySelector(".combo b").textContent','None');
   await client.loaded('/issues?q=is:closed+pri:medium+agent:builder+label:ready+repo:api+milestone:%237','.issues-table a.row');
-  await expect('document.querySelector(".list-note").textContent','Closed cannot filter by agent:.');
+  await expect('document.querySelector(".list-note").textContent','Unavailable for Closed: Agent filtering.');
+  await expect('document.querySelector(".issues-table .thead").textContent.includes("Last agent")',true);
+  await expect('document.querySelector(".issues-table a.row").textContent.includes("builder@worker")',true);
+  await expect('document.querySelector(".combo .small").hidden',true);
   await expect('document.querySelector(".ttl").textContent','Closed sample 0');
   await action('document.querySelector(".list-card .list-pages button:last-child").click()');
   await expect('document.querySelector(".ttl").textContent','Closed sample 50');
   await expect('designReads.filter(([kind,args])=>kind==="issues"&&args.some(([key,value])=>key==="view"&&value==="closed")).every(([,args])=>!args.some(([key])=>key==="agent"))',true);
+  await client.loaded('/issues','.issues-table a.row');
+  await loadingAndRetry(client);
   await client.loaded('/runs?q=is:all','.runs-table a.row');
   await expect('document.querySelector(".badge").title','Patched and resumed: passed, but not evidence');
   await expect('document.querySelectorAll(".runs-table .row .badge")[2].title','Resumed: passed, but not evidence');
   await expect('document.querySelectorAll(".runs-table .row")[2].lastChild.textContent','resumed, passed · not evidence');
   await action('document.querySelector(".list-pages button:last-child").click()');
-  await expect('document.querySelector(".list-pages .num").textContent','51-60 of 607');
+  await expect('document.querySelector(".list-pages .num").textContent','51–60 of 607');
   await expect('designReads.filter(([kind])=>kind==="runs").at(-1)[1].find(([key])=>key==="before")?.[1]','run-49');
   await action('document.querySelector(".list-pages button").click()');
   await action('document.querySelector(".runs-rail .msr").click()');
@@ -268,12 +302,18 @@ export async function designWeb(client) {
   await read('document.querySelector("#upstream-options .hrow button").click()');
   await client.loaded('/repos?q=is:healthy+upstream:mirror','.repos-table a.row');
   await expect('document.querySelector(".tab[aria-current=page]").textContent','Healthy1');
+  await expect('document.title','oberth · repositories');
+  await action(`document.querySelector('header nav a[href^="/runs"]').click()`);
+  await expect('new URL(location.href).searchParams.get("q")','branch:fix/invoice');
+  await expect('document.title','oberth · runs');
+  await action(`document.querySelector('header nav a[href^="/repos"]').click()`);
+  await expect('new URL(location.href).searchParams.get("q")','is:healthy upstream:mirror');
   for (const [width,height] of [[1480,900],[390,844]]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
    for (const path of ['/issues','/runs','/repos','/status']) for (const palette of ['light','dark']) {
     await client.loaded(path,path === '/status' ? '.cfgrow' : '.list-table a.row');
     await read(`theme("${palette}")`);
-    await expect('document.documentElement.scrollWidth === innerWidth',true);
+    await expect('document.documentElement.scrollWidth <= innerWidth',true);
     if (width === 390 && path !== '/status') {
      await expect('getComputedStyle(document.querySelector(".list-card .scroll")).overflowX','auto');
      await expect('document.querySelector(".list-card .scroll").scrollWidth > document.querySelector(".list-card .scroll").clientWidth',true);

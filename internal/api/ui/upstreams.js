@@ -44,8 +44,9 @@ function paintUpstreams() {
   input.setAttribute("aria-label", name + " " + total);
   input.parentElement.lastChild.textContent = total;
  });
- if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle, true);
+ if (!upstreamOptions.hidden) placeUpstreamMenu();
 }
+function placeUpstreamMenu() { placePopover(upstreamOptions, upstreamToggle, true, 10); }
 const allUpstreams = selection => selection === null ||
  (upstreamNames?.length > 0 && upstreamNames.every(name => selection.includes(name)));
 function chooseUpstreams(selection) {
@@ -70,9 +71,9 @@ function initUpstreams() {
  upstreamToggle.addEventListener("click", () => {
   upstreamOptions.hidden = !upstreamOptions.hidden;
   upstreamToggle.setAttribute("aria-expanded", String(!upstreamOptions.hidden));
-  if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle, true);
+  if (!upstreamOptions.hidden) placeUpstreamMenu();
  });
- for (const event of ["resize", "scroll"]) window.addEventListener(event, () => { if (!upstreamOptions.hidden) placePopover(upstreamOptions, upstreamToggle, true); });
+ for (const event of ["resize", "scroll"]) window.addEventListener(event, () => { if (!upstreamOptions.hidden) placeUpstreamMenu(); });
  document.addEventListener("click", event => { if (!event.target.closest("#upstream-picker")) closeUpstreams(); });
  document.addEventListener("keydown", event => {
   if (event.key === "Escape" && !upstreamOptions.hidden) { event.preventDefault(); event.stopImmediatePropagation(); closeUpstreams(); upstreamToggle.focus(); }

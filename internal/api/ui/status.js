@@ -33,6 +33,15 @@ function statusScreen(view) {
  const query = new URLSearchParams(location.search);
  const stack = h("div", {class: "stack"}, statusCard("h-srv", "This server", general), settingsCard(settings));
  main.append(h("div", {class: "ws status-design"}, stack, parts));
+ const loading = () => h("div", {class: "list-feedback", role: "status", hidden: ""}, loadingText);
+ const generalLoading = loading(), settingsLoading = loading(), partsLoading = loading();
+ general.append(generalLoading); settings.append(settingsLoading);
+ parts.append(statusCard("h-parts", "Server parts", partsLoading));
+ const placeholders = [generalLoading, settingsLoading, partsLoading];
+ const stopLoading = loadingAfter(() => placeholders.forEach(item => { item.hidden = false; }), signal);
+ const finishLoading = () => { stopLoading(); placeholders.forEach(item => { item.hidden = true; }); };
+ signal.addEventListener("abort", finishLoading, {once: true});
+ view.readFailure = () => { finishLoading(); return false; };
  if (query.has("run") || query.has("since")) {
   const selection = holdStatsSelection(location.search), stats = h("div"), summary = h("summary", {}, "Fix-resume");
   const filter = holdStatsFilter(args => { view.statsQuery = args; view.stats = null; refresh(view); });
@@ -52,6 +61,7 @@ function statusScreen(view) {
   const [status, repositories, presence, counts] = await Promise.all([
    get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal)]);
   if (signal.aborted) return;
+  finishLoading();
   const online = presence.agents?.count, services = status.parts || [], bad = services.filter(part => !part.ready);
   const items = [["Version", status.version],
    ["Repositories", [h("a", {class: "acc", href: listURL("repos", "is:all", "upstream:*"), "data-key": "repos"}, fmt(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],

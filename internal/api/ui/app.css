@@ -29,7 +29,7 @@
  --review: light-dark(#a42188, #e9a1db);
  --other-status: light-dark(#475066, #b4bdd2);
  --state-fill: light-dark(#f0f2f7, #303647);
- --shadow: light-dark(rgb(34 42 65 / .08), rgb(0 0 0 / .28));
+ --shadow: rgb(34 42 65 / .08);
  --window-edge: light-dark(#e2e5ed, #373e50);
  --strip: light-dark(#f7f8fb, #262b39);
  --strip-line: light-dark(#e2e5ed, #373e50);
@@ -88,6 +88,7 @@
 }
 [data-theme="dark"] {
  --progress-height: 4px;
+ --shadow: rgb(0 0 0 / .28);
  color-scheme: dark;
  --header-shadow: rgb(0 0 0 / .18);
  --header-bg: #191a21; --header-line: #44475a; --header-current: #3a3450;
@@ -97,7 +98,7 @@
  --header-passed: #50fa7b; --header-failed: #ff5555; --header-running: #f0c040;
 }
 * { box-sizing: border-box; }
-:root { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+:root { scrollbar-gutter: stable; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 :root[data-ui-auth-pending] > body > header[hidden] { display: flex !important; visibility: hidden; pointer-events: none; }
 button, input, select, a, [role="button"] { touch-action: manipulation; }
 @media (pointer: coarse) {
@@ -110,7 +111,7 @@ button[data-pointer-pressed] { transform: scale(.97); transition-duration: var(-
 }
 body { margin: 0; background: var(--bg); -webkit-font-smoothing: antialiased; }
 a { color: var(--accent); text-decoration: none; }
-@media (hover: hover) and (pointer: fine) { a:hover { text-decoration: underline; } }
+@media (hover: hover) and (pointer: fine) { a:not(.brand, .milestone-archive):hover { text-decoration: underline; } }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
 [hidden] { display: none !important; }
 small, .muted { color: var(--muted); }

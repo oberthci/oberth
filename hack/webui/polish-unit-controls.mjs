@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import assert from 'node:assert/strict';
 import {applyTarget,nodeTest,runsDirectly,testFailed} from './removal-controls.mjs';
 export const controls=[
- {name:'row-icons',file:'issues.js',from:'h("span", {class: "mark " + word, "aria-hidden": "true"})',to:'statusInfo(word)',failure:'status descriptions are short, plain and row pills contain no info buttons'},
+ {name:'row-icons',file:'issues.js',from:'h("span", {class: "mark " + view, "aria-hidden": "true"})',to:'statusInfo(view)',failure:'status descriptions are short, plain and row pills contain no info buttons'},
  {name:'run-row-icons',file:'app.js',from:'}, mark, status + " ");',to:'}, statusInfo(status) || mark, status + " ");',failure:'status descriptions are short, plain and row pills contain no info buttons'},
  {name:'activity-tick',file:'app.js',from:'relativeAge(node.dateTime, now, node.dataset.compact)',to:'relativeAge(node.dateTime, now)',failure:'last activity is neutral, compact and local with an offset for every issue'},
  {name:'digits',file:'issues.js',from:'useGrouping: false',to:'useGrouping: true',failure:'all shared counts use plain digits, including fractions and tab badges'},

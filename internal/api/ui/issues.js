@@ -7,7 +7,11 @@ function span(milliseconds, up) {
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
 const issueStatusName = {"in-progress": "In progress", todo: "Not started", review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog", released: "Merged", closed: "Closed"};
-function workChip(word) { return h("span", {class: "state work " + word, title: statusGlossary[word === "released" ? "merged" : word] || issueStatusName[word] || word}, h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[word] || word)); }
+function workChip(word) {
+ const view = word === "released" ? "merged" : word === "waiting" ? "blocked" : word;
+ return h("span", {class: "state work " + view, title: statusGlossary[view] || issueStatusName[view] || view},
+  h("span", {class: "mark " + view, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[view] || view));
+}
 function issueHolderLive(issue, now) {
  const lock = issue.lock;
  return !!lock && !lock.ended_at && (lock.run_live || Date.parse(lock.expires_at) > now);

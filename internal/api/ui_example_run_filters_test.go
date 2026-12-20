@@ -11,7 +11,9 @@ import (
 
 func exampleRunScope(run apicontract.RunRecord, q apicontract.RunListArgs) bool {
 	upstream, _, _ := strings.Cut(run.Repo, "/")
-	return (q.Repo == "" || q.Repo == run.Repo) && (len(q.Repos) == 0 || slices.Contains(q.Repos, run.Repo)) && (q.Ref == "" || q.Ref == run.Ref) && (q.Status == "" || q.Status == string(run.Status)) && (len(q.Upstreams) == 0 || slices.Contains(q.Upstreams, upstream))
+	return (q.Repo == "" || q.Repo == run.Repo) && (len(q.Repos) == 0 || slices.Contains(q.Repos, run.Repo)) &&
+		(q.Ref == "" || q.Ref == run.Ref) && (q.RefGlob == "" || stateport.MatchRefGlob(q.RefGlob, run.Ref)) &&
+		(q.Status == "" || q.Status == string(run.Status)) && (len(q.Upstreams) == 0 || slices.Contains(q.Upstreams, upstream))
 }
 func exampleRunHeld(run apicontract.RunRecord) bool { return strings.HasPrefix(run.ID, "22222222") }
 func exampleRunMatches(run apicontract.RunRecord, q apicontract.RunListArgs) bool {
@@ -19,7 +21,7 @@ func exampleRunMatches(run apicontract.RunRecord, q apicontract.RunListArgs) boo
 	if run.CommitSHA != nil {
 		commit = *run.CommitSHA
 	}
-	if !exampleRunScope(run, q) || q.RefGlob != "" && !stateport.MatchRefGlob(q.RefGlob, run.Ref) || !strings.Contains(strings.ToLower(run.ID+" "+commit+" "+run.Repo+" "+run.Ref), strings.ToLower(q.Query)) {
+	if !exampleRunScope(run, q) || !strings.Contains(strings.ToLower(run.ID+" "+commit+" "+run.Repo+" "+run.Ref), strings.ToLower(q.Query)) {
 		return false
 	}
 	if q.View == "running" && (!slices.Contains([]stepmodel.RunStatus{stepmodel.RunQueued, stepmodel.RunRunning}, run.Status) || exampleRunHeld(run)) {

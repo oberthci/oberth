@@ -17,8 +17,7 @@ function issueListCell(issue, state) {
    (issue.milestones || []).map(id => h("span", {class: "chip ms" + (state.query.values("milestone").includes(String(id)) ? " on" : ""), title: names.has(String(id)) ? "Milestone: " + names.get(String(id)) : null}, "#" + id)),
    (issue.labels || []).map(label => h("span", {class: "chip", title: label}, label))));
 }
-function issueListAgent(issue, closed) {
- if (closed) return h("span", {class: "ell sec"}, issue.closedBy || "—");
+function issueListAgent(issue) {
  const {agent, host} = issue;
  return agent ? h("span", {class: "ell sec", title: agent + (host ? "@" + host : "")}, agent, host && h("span", {class: "muted"}, "@" + host)) : h("span", {class: "muted"}, "—");
 }
@@ -35,11 +34,11 @@ function issueColumns(state) {
   ["Issue", "minmax(0,1fr)", issue => issueListCell(issue, state)],
   ["Repo", "64px", issue => cellText(issue.repo ? shortIssueRepo(issue.repo) : "—", "sec", issue.repo)]
  ];
- const agent = [view === "idle" ? "Last agent" : view === "closed" ? "Closed by" : "Agent", "190px", issue => issueListAgent(issue, view === "closed")];
+ const agent = [view === "idle" || view === "closed" ? "Last agent" : "Agent", "190px", issueListAgent];
  const updated = [view === "closed" ? "Closed" : "Updated", "76px", issue => time(view === "closed" ? issue.closed_at : issue.updated_at, {class: "sec num", "data-compact": "true"}), "r"];
  if (view === "in-progress") return [...columns, agent, ["Lease", "150px", leaseCell, "r"], updated];
  if (view === "idle") return [...columns, agent,
-  ["Worked", "64px", issue => Number.isFinite(issue.workedSeconds) ? span(issue.workedSeconds * 1000) : "", "r"],
+  ["Worked", "64px", issue => Number.isFinite(issue.workedSeconds) ? h("span", {class: "sec"}, span(issue.workedSeconds * 1000)) : "", "r"],
   ["Idle for", "72px", issue => issue.idleSince ? h("span", {class: "idlefor"}, span(Date.now() - Date.parse(issue.idleSince))) : "", "r"]];
  if (view === "backlog") return [...columns, updated];
  if (view === "closed") return [...columns, agent, updated];
@@ -60,6 +59,6 @@ function milestoneRail(state, filter, turn) {
  entries.push(railButton(state, "milestone", "none", "none", "Issues without a milestone", filter,
   h("span", {class: "ell muted no-milestone"}, "No milestone"), h("span"), h("span"), facetCount(page.unassignedCount)));
  return [sectionHeading("Milestones", {open: "open", "in-progress": "in prog."}[state.query.view] || state.query.view), ...entries,
-  h("div", {class: "foot"}, h("span", {}, "Click to filter · again to clear"), h("a", {class: "acc", href: listURL("issues", changeQualifier(state.raw, "milestones", archived ? [] : ["closed"]).trim()), "data-key": "archive"}, archived ? "Active" : "Archived")),
+  h("div", {class: "foot"}, h("span", {}, "Click to filter · again to clear"), h("a", {class: "acc milestone-archive", href: listURL("issues", changeQualifier(state.raw, "milestones", archived ? [] : ["closed"]).trim()), "data-key": "archive"}, archived ? "Active" : "Archived")),
   scope.next_after || scope.next_before ? listPager(scope, milestones.length, turn, "Milestone pages", "milestone_") : null];
 }

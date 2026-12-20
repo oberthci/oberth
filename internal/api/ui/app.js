@@ -107,10 +107,10 @@ function pager(position, newerHref, olderHref, label = "Pages", words = ["Newer"
 function countText(count, noun) { return count + " " + noun + (count === 1 ? "" : "s"); }
 function pagePosition(page, length, exact = true) { return (length ? number((page.offset || 0) + 1) + "-" + number((page.offset || 0) + length) : "0") + " of " + (exact ? "" : ">=") + number(page.total); }
 
-function placePopover(popup, trigger, right = false) {
+function placePopover(popup, trigger, right = false, gap = right ? 6 : 4) {
  const box = trigger.getBoundingClientRect(), size = popup.getBoundingClientRect();
  popup.style.left = Math.max(8, Math.min(right ? box.right - size.width : box.left, document.documentElement.clientWidth - size.width - 8)) + "px";
- popup.style.top = Math.max(8, Math.min(box.bottom + (right ? 6 : 4), innerHeight - size.height - 8)) + "px";
+ popup.style.top = Math.max(8, Math.min(box.bottom + gap, innerHeight - size.height - 8)) + "px";
 }
 function params(values) { return new URLSearchParams(Object.entries(values).filter(([,v]) => v !== undefined && v !== null && v !== "")).toString(); }
 function time(value, attrs = {}, now = Date.now()) {
@@ -205,7 +205,7 @@ async function live(view) {
     view.cursor = page.next_after_id; view.liveError?.remove();
     const changed = view.listEvents?.(page.events, page.gap) ?? (page.events.length || page.gap);
     if (changed || view.runStatus === "running") {
-     if (!signal.aborted) refresh(view, !page.gap && !page.events.some(event => event.kind === "run.finished"));
+     if (!signal.aborted) refresh(view, !page.gap && !page.events.some(event => event.kind === "run.finished"), true);
     }
     if (!page.events.length) await waitRetry(readSpacing, signal);
    } catch (error) {
@@ -217,7 +217,7 @@ async function live(view) {
      view.liveError.append(empty(copy.live)); notice.append(view.liveError);
     }
     await waitRetry(Math.max(readSpacing, error.retry ?? readSpacing), signal);
-    if (!signal.aborted) { view.invalidateList?.(); await refresh(view); }
+    if (!signal.aborted) await refresh(view);
    }
   }
  } finally {
@@ -228,7 +228,7 @@ async function live(view) {
 document.addEventListener("visibilitychange", async () => {
  if (!screen || (!screen.filter && !screen.dirty)) return;
  if (document.hidden) screen.waiting?.abort();
- else { const view = screen; view.invalidateList?.(); await refresh(view); if (view.filter) live(view); }
+ else { const view = screen; await refresh(view); if (view.filter) live(view); }
 });
 async function route(inPlace = false) {
  releasePointer();
@@ -240,6 +240,8 @@ async function route(inPlace = false) {
  readUpstreamURL();
  updateReloadLinks();
  const parts = location.pathname.split("/").filter(Boolean);
+ const title = {issues: "issues", runs: "runs", repos: "repositories", status: "status"}[parts[0]];
+ document.title = parts.length === 1 && title ? "oberth · " + title : "Oberth";
  document.querySelectorAll("nav a").forEach(link => { if (link.pathname === "/" + parts[0]) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
  try {
   if (parts.length === 1 && Object.hasOwn(listQueries, parts[0])) listScreen(view, parts[0]);
@@ -360,7 +362,7 @@ document.addEventListener("keydown", event => {
  if (event.target.closest("input,textarea,select,[contenteditable]")) return;
  const paths = ["/runs", "/repos", "/issues", "/status"];
  if (event.key === "/" && screen?.listInput) { event.preventDefault(); screen.listInput.focus(); }
- else if (/^[1-4]$/.test(event.key)) { event.preventDefault(); navigate(paths[Number(event.key) - 1]); }
+ else if (/^[1-4]$/.test(event.key)) { event.preventDefault(); navigate(rememberedListURL(paths[Number(event.key) - 1].slice(1))); }
  else if (event.key === "Escape" && !screen?.listInput && !main.querySelector(".run-issue-list:popover-open")) {
   const kind = location.pathname.split("/")[1];
   if (kind === "issues") navigate(issueBackURL());
@@ -421,4 +423,5 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) conne
 document.querySelectorAll("#server .reload, #upgrade a").forEach(link => link.addEventListener("click", event => { event.preventDefault(); location.reload(); }));
 if (stored("oberth.token")) readStatus();
 initUpstreams();
+paintListNavigation();
 route();

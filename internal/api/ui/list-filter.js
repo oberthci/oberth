@@ -67,6 +67,23 @@ function resetQuery(kind, query) {
 function listURL(kind, ...tokens) {
  return "/" + kind + (tokens.length ? "?" + new URLSearchParams({q: tokens.join(" ")}) : "");
 }
+const lastListQueries = new Map();
+function rememberedListURL(kind) {
+ if (!Object.hasOwn(listQueries, kind)) return listURL(kind);
+ let raw = lastListQueries.get(kind);
+ if (raw === undefined) {
+  try { raw = sessionStorage.getItem("oberth.q." + kind) ?? undefined; } catch { /* use the current tab's in-memory values */ }
+ }
+ return raw === undefined ? listURL(kind) : listURL(kind, raw);
+}
+function paintListNavigation() {
+ document.querySelectorAll("header nav a, header a.brand").forEach(link => { link.href = rememberedListURL(link.pathname.slice(1)); });
+}
+function rememberListQuery(kind, raw) {
+ lastListQueries.set(kind, raw);
+ try { sessionStorage.setItem("oberth.q." + kind, raw); } catch { /* navigation still uses the in-memory values */ }
+ paintListNavigation();
+}
 const issueRunURL = (repo, ref) => listURL("runs", ...(repo ? [qualifier("repo", repo)] : []), ...(ref ? [qualifier("branch", ref)] : []));
 const issueMilestoneURL = id => listURL("issues", qualifier("milestone", "#" + id));
 function localMidnight(now = new Date(Date.now())) {
@@ -82,7 +99,7 @@ function listScope(query, selected) {
  return selected === null ? (narrowed.length ? [...new Set(narrowed)].join(",") : null) :
   selected.filter(name => !narrowed.length || narrowed.includes(name)).join(",");
 }
-function readList(path, fields, signal) {
+async function readList(path, fields, signal) {
  if (fields.upstreams && fields.upstreams.split(",").length > upstreamListLimit) {
   throw Object.assign(new Error(), {reason: "Select up to 32 upstreams.", remedy: "Choose All to include every upstream."});
  }
@@ -121,16 +138,17 @@ async function readRunsList(query, cursor, upstreams, signal) {
  const [page, all, today] = await Promise.all([
   readList("/api/runs", rowArgs, signal),
   readList("/api/runs/counts", {...base, by_repo: true}, signal),
-  readTodayRuns(signal, {...base, by_repo: true}, midnight)
+  text ? null : readTodayRuns(signal, {...base, by_repo: true}, midnight)
  ]);
- const held = runCountMap(all.views?.held), recent = runCountMap(today.repositories), grouped = runCountMap(all.repositories);
+ const held = runCountMap(all.views?.held), grouped = runCountMap(all.repositories);
+ const failed = runCountMap(today?.repositories ?? all.views?.failed), passed = runCountMap(today?.repositories ?? all.views?.passed);
  const selected = name => !repos.length || repos.some(repo => repo === name || (!repo.includes("/") && repo === shortIssueRepo(name)));
  const views = {all: 0, running: 0, held: 0, "failed-today": 0, "passed-today": 0};
  const repositories = Object.create(null);
  for (const [name, counts] of grouped) {
-  const holding = held.get(name), current = recent.get(name);
+  const holding = held.get(name);
   const stats = {all: sumRunCounts(counts), running: Math.max(0, activeRunCount(counts) - activeRunCount(holding)),
-   held: sumRunCounts(holding), "failed-today": current?.failed || 0, "passed-today": current?.passed || 0};
+   held: sumRunCounts(holding), "failed-today": failed.get(name)?.failed || 0, "passed-today": passed.get(name)?.passed || 0};
   repositories[name] = stats[query.view];
   if (selected(name)) for (const key of Object.keys(views)) views[key] += stats[key];
  }

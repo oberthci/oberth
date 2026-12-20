@@ -13,7 +13,7 @@ func TestUIStatusMarksUseBasicText(t *testing.T) {
 	// This checks owned copy; authored issue bodies and log text retain Unicode.
 	for _, source := range []string{html, js, css} {
 		for _, character := range source {
-			if character > 127 && !strings.ContainsRune("·×›—├└", character) {
+			if character > 127 && !strings.ContainsRune("·×›—–├└", character) {
 				t.Fatalf("UI-owned text depends on an unlisted character: U+%04X", character)
 			}
 		}

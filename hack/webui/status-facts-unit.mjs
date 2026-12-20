@@ -14,7 +14,7 @@ const h = (tag, attrs = {}, ...items) => ({
 const walk=node=>node&&typeof node==='object'?[node,...node.children.flatMap(walk)]:[];
 async function context() {
  const reads=[];
- const box={h, window:{}, location:{search:''}, Date, URLSearchParams, upstreamSelection:['mirror'], main:h('main'),
+ const box={h, window:{}, location:{search:''}, Date, URLSearchParams, setTimeout, clearTimeout, upstreamSelection:['mirror'], main:h('main'),
   countText:(count,noun)=>count+' '+noun+(count===1?'':'s'), fmt:String,
   cellText:(value)=>h('span',{title:value},value), detail:value=>value?h('details',{},value):null,
   replace:(parent,children)=>parent.replaceChildren(...children),
@@ -27,7 +27,7 @@ async function context() {
    throw Error(path);
   }};
  vm.createContext(box);
- for(const file of ['list-filter.js','status.js'])vm.runInContext(await uiSource(file),box);
+ for(const file of ['list-filter.js','page-read.js','status.js'])vm.runInContext(await uiSource(file),box);
  return {box,reads};
 }
 test('Runs today counts and links to the same local-midnight failed view', async()=>{

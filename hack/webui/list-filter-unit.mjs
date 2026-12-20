@@ -58,7 +58,8 @@ test('closed issue reads use current priority, label, repo, milestone and cursor
  let request;
  box.get = async path => { request = params(path); return {issues:[], counts:{}}; };
  const query = parsed('issues','is:closed pri:medium milestone:#7 ms:8 milestone:none label:one label:two agent:Builder repo:api #21 fix');
- const page = await box.readClosedIssues({upstreams:'origin',query:query.text.join(' ')},{workspace:true,milestone_after:19},query,{before:123},new AbortController().signal);
+ const filters = box.closedIssueFilters({upstreams:'origin',query:query.text.join(' ')},query);
+ const page = await box.readClosedIssues(filters,{workspace:true,milestone_after:19},query,{before:123},new AbortController().signal);
  assert.deepEqual(request.getAll('milestones'),['7','8','0']);
  assert.equal(request.get('label'),'two');
  assert.equal(request.get('view'),'closed');
@@ -72,7 +73,7 @@ test('closed issue reads use current priority, label, repo, milestone and cursor
  assert.equal(request.get('workspace'),'true');
  assert.equal(box.listScope(parsed('issues','upstream:origin'),['mirror','origin']),'origin');
  assert.equal(box.listScope(parsed('issues','upstream:missing'),['origin']),'');
- assert.equal(page.listNote,'Closed cannot filter by agent:, extra label:.');
+ assert.equal(page.listNote,'Unavailable for Closed: Agent filtering, multiple label filters.');
 });
 
 test('open lists at 50, 51, 200 and 201 issues cap at four cursor reads', async () => {
@@ -81,6 +82,7 @@ test('open lists at 50, 51, 200 and 201 issues cap at four cursor reads', async 
   box.get = async path => {
    const q = params(path);
    requests.push(q);
+   if (q.get('view')==='closed') return {issues:[],total:q.has('label')?0:10};
    const start = Number(q.get('before')) || 0, end = Math.min(start+50,size);
    const issues = Array.from({length:end-start},(_,i)=>({id:start+i+1, priority:'high', view:'backlog', updated_at:'2026-11-16T20:00:00Z'}));
    return {issues, total:size, next_before:end<size?end:undefined, counts:{closed:10}, workspace:{}};
@@ -91,12 +93,15 @@ test('open lists at 50, 51, 200 and 201 issues cap at four cursor reads', async 
   assert.equal(first.issues.length,50);
   assert.equal(first.next_before, size === 50 ? null : 50);
   assert.equal(first.listLimit?.total,size === 201 ? 201 : undefined);
-  assert.equal(requests.length,pages);
-  assert.ok(requests.every(q=>q.get('view')==='all' && q.get('limit')==='50' && !q.has('priority')));
+  assert.equal(requests.length,pages+1);
+  assert.equal(first.counts.views.closed,10);
+  assert.ok(requests.filter(q=>q.get('view')==='all').every(q=>q.get('limit')==='50' && !q.has('priority')));
+  assert.equal(requests.find(q=>q.get('view')==='closed').get('limit'),'1');
   const empty = await read.read(parsed('issues','is:open label:unmatched'),{},null,signal);
   assert.equal(empty.total,0);
   assert.equal(empty.issues.length,0);
-  assert.equal(requests.length,pages);
+  assert.equal(empty.counts.views.closed,0);
+  assert.equal(requests.length,pages+2);
  }
 });
 
@@ -116,9 +121,9 @@ test('run reads apply the current status, literal ref pattern, repository select
  assert.equal(q.get('since'),box.localMidnight());
  assert.equal(new Date(q.get('since')).getHours(),0);
  const counts = requests.filter(url=>url.pathname==='/api/runs/counts');
- assert.equal(counts.length,2);
+ assert.equal(counts.length,1);
  assert.ok(counts.every(url=>url.searchParams.get('by_repo')==='true' && !url.searchParams.has('ref_glob')));
- assert.equal(counts[1].searchParams.get('since'),q.get('since'));
+ assert.equal(counts[0].searchParams.get('query'),q.get('query'));
 });
 
 test('repositories filter, order and count the full catalog, and the request never pages it', async () => {
@@ -149,7 +154,7 @@ test('issue columns retain exact widths, name priority and disclose title text',
  assert.deepEqual(widths('open'),[['#','78px'],['Issue','minmax(0,1fr)'],['Repo','64px'],['State','112px'],['Agent','190px'],['Updated','76px']]);
  assert.equal(widths('in-progress')[4][1],'150px');
  assert.deepEqual(widths('idle').slice(-2),[['Worked','64px'],['Idle for','72px']]);
- assert.equal(widths('closed').at(-2)[0],'Closed by');
+ assert.equal(widths('closed').at(-2)[0],'Last agent');
  const issue = {id:21,title:'Full title',short_title:'<p>Widget & fix</p>',priority:'high',milestones:[7],labels:['checks']};
  assert.equal(render(box.issueNumber(issue)),'#21');
  assert.equal(within(box.issueNumber(issue),'pri').attrs['aria-label'],'High priority');

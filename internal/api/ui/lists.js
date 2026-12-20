@@ -25,7 +25,7 @@ function progressBar(css, done, total) {
 }
 function listPosition(page, length) {
  const offset = page.offset || 0;
- return (length ? fmt(offset + 1) + "-" + fmt(offset + length) : "0") + " of " + fmt(page.total);
+ return (length ? fmt(offset + 1) + "–" + fmt(offset + length) : "0") + " of " + fmt(page.total);
 }
 function listPager(page, length, turn, label, prefix = "") {
  const link = (word, direction, cursor, key) => {
@@ -77,13 +77,33 @@ function listScreen(view, kind) {
  const rows = h("div", {class: "list-table " + kind + "-table"});
  const rail = layout.rail && h("aside", {class: "card rail list-rail " + kind + "-rail", tabindex: "-1", "aria-label": kind === "issues" ? "Milestones" : "Repositories"});
  const scroller = h("div", {class: "scroll", tabindex: "0", role: "region", "aria-label": capitalize(kind === "repos" ? "repositories" : kind) + " table"}, rows);
- const table = h("section", {class: "card list-card", hidden: ""}, scroller);
+ const feedback = h("div", {class: "list-feedback", role: "status", hidden: ""});
+ const table = h("section", {class: "card list-card", hidden: ""}, scroller, feedback);
  const workspace = h("div", {class: "ws results" + (rail ? "" : " norail")},
   h("div", {class: "stack list-controls"}, h("div", {class: "tabrow"}, tabs,
    h("div", {class: "tab-extra"}, priority?.node || (archive && h("label", {class: "combo chk"}, archive, "Show archived")))), search), table, rail);
  if (rail) rail.hidden = true;
  main.append(workspace);
- let page, timer, suggestionsKey, generation = 0;
+ let page, timer, suggestionsKey, shown, stopLoading, generation = 0;
+ const selection = () => JSON.stringify([input.value, history.state?.listPage || {}, upstreamSelection]);
+ function showLoading() {
+  stopLoading?.();
+  table.setAttribute("aria-busy", "true");
+  if (shown !== undefined && !scroller.hidden) return;
+  stopLoading = loadingAfter(() => {
+   feedback.replaceChildren(loadingText);
+   feedback.hidden = false; scroller.hidden = true; table.hidden = false;
+  }, signal);
+ }
+ view.readFailure = error => {
+  if (shown === selection()) return false;
+  stopLoading?.();
+  const retry = button("Retry", () => { feedback.hidden = true; table.hidden = true; showLoading(); refresh(view); });
+  feedback.replaceChildren(h("p", {}, error.reason || "Could not load this list.", error.remedy ? " " + error.remedy : ""), retry);
+  table.removeAttribute("aria-busy");
+  scroller.hidden = true; feedback.hidden = false; table.hidden = false;
+  return true;
+ };
  function parsed() { return readListQuery(kind, input.value); }
  function paintControls() {
   const query = parsed();
@@ -132,11 +152,13 @@ function listScreen(view, kind) {
   view.readController?.abort();
   view.reading = null;
   view.filterPending = typing;
+  rememberListQuery(kind, input.value);
   readUpstreamURL();
   paintControls();
   updateReloadLinks();
-  if (typing) timer = setTimeout(() => { view.filterPending = false; refresh(view); }, 180);
-  else return refresh(view);
+  if (shown !== selection()) showLoading();
+  if (typing) timer = setTimeout(() => { view.filterPending = false; refresh(view, false, true); }, 180);
+  else return refresh(view, false, true);
  }
  function turn(cursor, prefix) {
   const other = Object.fromEntries(Object.entries(history.state?.listPage || {}).filter(([key]) => prefix ? !key.startsWith(prefix) : key.startsWith("milestone_")));
@@ -145,12 +167,13 @@ function listScreen(view, kind) {
   updateRead();
  }
  input.value = addressQuery(kind);
+ rememberListQuery(kind, input.value);
  const canonical = listURL(kind) + "?" + new URLSearchParams({q: input.value});
  if (location.pathname + location.search !== canonical) history.replaceState(history.state, "", canonical);
  input.addEventListener("input", () => setQuery(input.value, true));
  input.addEventListener("focus", () => { priority?.close(); paintSuggestions(); suggestions.hidden = false; });
  search.addEventListener("focusout", event => { if (!search.contains(event.relatedTarget)) suggestions.hidden = true; });
- signal.addEventListener("abort", () => clearTimeout(timer), {once: true});
+ signal.addEventListener("abort", () => { clearTimeout(timer); feedback.hidden = true; }, {once: true});
  view.changeUpstreams = () => { history.replaceState(null, ""); return updateRead(); };
  view.listInput = input;
  view.dismissListMenu = () => {
@@ -173,7 +196,8 @@ function listScreen(view, kind) {
  };
  view.read = async () => {
   const request = view.readController?.signal || signal;
-  const state = {raw: input.value, query: parsed()}, started = generation;
+  const state = {raw: input.value, query: parsed()}, started = generation, requested = selection();
+  if (shown === undefined && !stopLoading) showLoading();
   state.page = await reader.read(state.query, history.state?.listPage || {}, upstreamSelection, request);
   if (request.aborted || signal.aborted || started !== generation) return;
   if (kind === "repos") state.page = repositoryView(state.page, state.query);
@@ -193,7 +217,10 @@ function listScreen(view, kind) {
   const scrollY = window.scrollY, scrollX = scroller.scrollLeft;
   replace(rows, [head, ...(display.length ? display : [h("div", {class: "empty"}, layout.empty[state.query.view] || "No " + (kind === "repos" ? "repositories" : kind) + " match these filters.")]),
    page.listNote && h("div", {class: "list-note", role: "status"}, page.listNote), foot], scroller);
-  table.hidden = false;
+  shown = requested;
+  stopLoading?.(); stopLoading = null;
+  table.removeAttribute("aria-busy");
+  feedback.hidden = true; scroller.hidden = false; table.hidden = false;
   scroller.scrollLeft = scrollX;
   if (rail) { replace(rail, layout.rail(state, filter, turn), rail); rail.hidden = false; }
   paintControls();
@@ -241,7 +268,9 @@ function priorityBox(filter, signal) {
   summary.textContent = selected.length === 3 ? "Any" : selected.map(capitalize).join(", ") || "None";
   hidden.textContent = !selected.includes("low") && counts?.low ? "· " + fmt(counts.low) + " low hidden" : "";
   hidden.hidden = !hidden.textContent;
-  for (const {name, input, count} of selectors) { input.checked = selected.includes(name); count.textContent = fmt(counts?.[name]); }
+  for (const {name, input, count} of selectors) {
+   input.checked = selected.includes(name); count.hidden = !counts; count.textContent = counts ? fmt(counts[name]) : "";
+  }
   if (!options.hidden) placePopover(options, trigger, true);
  }};
 }
@@ -271,7 +300,7 @@ function repoColumns(state) {
   ["Upstream", "84px", item => cellText(upstreamOf(item.repo), "sec")],
   ["Default branch", "108px", item => cellText(refName(item.default_branch || ""))],
   ["Latest on main", "164px", item => item.latest_run ? runListBadge(item.latest_run) : h("span", {class: "sec"}, "no default branch run")],
-  ["When", "64px", item => time(item.latest_run?.created_at, {class: "sec num", "data-compact": "true"}) || "—", "r"],
+  ["When", "64px", item => time(item.latest_run?.created_at, {class: "sec num", "data-compact": "true"}) || cellText("—", "sec num"), "r"],
   ["Last runs", "214px", item => recentRuns(item.recent_runs || []), "r"],
   ["Reason", "minmax(0,1fr)", repoReason]
  ];

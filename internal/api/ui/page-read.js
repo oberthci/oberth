@@ -1,5 +1,12 @@
 "use strict";
 const initialReadTimeout = 30_000;
+const loadingText = "Loading\u2026";
+function loadingAfter(show, signal) {
+ const timer = setTimeout(show, 300);
+ const stop = () => { clearTimeout(timer); signal.removeEventListener("abort", stop); };
+ signal.addEventListener("abort", stop, {once: true});
+ return stop;
+}
 const loadTimedOut = error => error.name === "TimeoutError" || error.status === 504 || error.reason === "Observation timed out.";
 function showInitialTimeout(view) {
  view.initialTimedOut = true;
@@ -17,8 +24,9 @@ async function readPage(view, signal) {
  try { return await Promise.race([view.read(), ended]); }
  finally { attempt.removeEventListener("abort", stop); }
 }
-function refresh(view, spaced = false) {
+function refresh(view, spaced = false, reuseList = false) {
  if (view.controller.signal.aborted) return Promise.resolve(false);
+ if (!reuseList) view.invalidateList?.();
  if (view.filterPending) { view.dirty = true; return view.reading || Promise.resolve(); }
  view.dirty = true; view.urgent ||= !spaced;
  if (!spaced) view.readPause?.abort();
@@ -26,7 +34,7 @@ function refresh(view, spaced = false) {
   const reading = redraw(view, spaced).finally(() => {
    if (view.reading !== reading) return;
    view.reading = null;
-   if (view.dirty && !document.hidden && !view.controller.signal.aborted) refresh(view);
+   if (view.dirty && !document.hidden && !view.controller.signal.aborted) refresh(view, false, true);
   });
   view.reading = reading;
  }
@@ -63,6 +71,7 @@ async function redraw(view, spaced) {
   // Connection trouble shows only the Reconnecting notice (first read); a server that answered shows its read error.
   if (!signal.aborted) {
    if (!view.readSucceeded && loadTimedOut(error)) showInitialTimeout(view);
+   else if (view.readFailure?.(error)) return false;
    else if (!trouble(error) && !connection.notice?.isConnected) view.readError = showError(error);
    else if (!view.readSucceeded) reconnecting();
   }
