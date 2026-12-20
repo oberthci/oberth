@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/oberthci/oberth/internal/apicontract"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -100,16 +100,23 @@ func checkChannelRestartHistory(t *testing.T, decoder *json.Decoder, before int6
 }
 
 func TestChannelRealJournalSurvivesFiveMinuteOutage(t *testing.T) {
-	for _, status := range []int{0, http.StatusOK, http.StatusServiceUnavailable} {
-		name := http.StatusText(status)
-		if status == 0 {
-			name = "connection-refused"
-		}
-		t.Run(name, func(t *testing.T) { testChannelRealJournalOutage(t, status) })
+	for _, outage := range []struct {
+		name   string
+		status int
+		cause  error
+	}{
+		{name: "connection-refused", cause: &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}},
+		{name: "read-timeout", cause: &net.OpError{Op: "read", Err: syscall.ETIMEDOUT}},
+		{name: "RPC-restart", status: http.StatusOK},
+		{name: "HTTP-restart", status: http.StatusServiceUnavailable},
+	} {
+		t.Run(outage.name, func(t *testing.T) {
+			testChannelRealJournalOutage(t, outage.status, outage.cause)
+		})
 	}
 }
 
-func testChannelRealJournalOutage(t *testing.T, status int) {
+func testChannelRealJournalOutage(t *testing.T, status int, cause error) {
 	t.Helper()
 	f := newHeldStatusFixture(t)
 	f.observe(t)
@@ -123,7 +130,7 @@ func testChannelRealJournalOutage(t *testing.T, status int) {
 	if err := client.WritePrivate(path, cursor); err != nil {
 		t.Fatal(err)
 	}
-	outage := &channelServerOutage{status: status, fixture: f, now: f.owner.c.clock.Now(), started: f.owner.c.clock.Now()}
+	outage := &channelServerOutage{status: status, cause: cause, fixture: f, now: f.owner.c.clock.Now(), started: f.owner.c.clock.Now()}
 	a.config.Now = func() time.Time { return outage.now }
 	a.config.Wait = outage.wait
 	a.config.Transport = outage.transport(a.config.Transport)
@@ -145,6 +152,7 @@ func testChannelRealJournalOutage(t *testing.T, status int) {
 
 type channelServerOutage struct {
 	status       int
+	cause        error
 	fixture      *heldStatusFixture
 	now, started time.Time
 	recorded     bool
@@ -179,8 +187,8 @@ func (o *channelServerOutage) transport(next http.RoundTripper) http.RoundTrippe
 		}
 		_ = json.Unmarshal(req.Params, &params)
 		if params.Name == "events_wait" && !params.Arguments.Snapshot && o.now.Sub(o.started) < 5*time.Minute {
-			if o.status == 0 {
-				return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+			if o.cause != nil {
+				return nil, o.cause
 			}
 			return o.restartResponse(r, req), nil
 		}

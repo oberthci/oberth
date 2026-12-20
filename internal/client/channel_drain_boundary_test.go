@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,12 +41,18 @@ func TestChannelDrainLeavesOrdinaryReadsBounded(t *testing.T) {
 }
 
 func TestChannelDrainStopsOnTerminalResponse(t *testing.T) {
-	for _, mode := range []string{"access", "protocol", "hold-unavailable", "malformed"} {
-		t.Run(mode, func(t *testing.T) { testChannelTerminalResponse(t, mode) })
+	for _, tc := range []struct{ mode, reason string }{
+		{"access", "Watch refused."},
+		{"token", "Caller credentials are invalid."},
+		{"protocol", "MCP protocol request was refused."},
+		{"hold-unavailable", "Hold state unknown."},
+		{"malformed", "Server reply is invalid."},
+	} {
+		t.Run(tc.mode, func(t *testing.T) { testChannelTerminalResponse(t, tc.mode, tc.reason) })
 	}
 }
 
-func testChannelTerminalResponse(t *testing.T, mode string) {
+func testChannelTerminalResponse(t *testing.T, mode, reason string) {
 	t.Helper()
 	now := time.Unix(1, 0)
 	calls := 0
@@ -75,6 +82,9 @@ func testChannelTerminalResponse(t *testing.T, mode string) {
 	err = b.watchChannel()
 	if err == nil || channelOutage(err) || mode != "malformed" && calls != 2 {
 		t.Fatal("terminal response retried or classified as outage", calls, err)
+	}
+	if !strings.Contains(err.Error(), reason) {
+		t.Fatal("terminal response lost its reason", err)
 	}
 	b.stopChannel(err)
 	b.stopChannel(err)
@@ -113,6 +123,8 @@ func channelTerminalResponse(r *http.Request, req rpcRequest, mode string) *http
 	switch mode {
 	case "access":
 		return protocolResponse(r, 403, map[string]string{"code": "forbidden", "reason": "Watch refused.", "remedy": "Check access."})
+	case "token":
+		return protocolResponse(r, 401, map[string]string{"code": "forbidden", "reason": "Caller credentials are invalid.", "remedy": "Reconnect with a current bearer or verified client certificate."})
 	case "protocol":
 		return protocolResponse(r, 503, map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32020, "data": map[string]string{"code": "unavailable", "reason": "Protocol refused.", "remedy": "Update the client."}}})
 	case "hold-unavailable":

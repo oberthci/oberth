@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"net"
 	"path/filepath"
 	"time"
 
@@ -20,6 +21,9 @@ func (b *bridge) channelRead(read func() error) error {
 			return err
 		}
 		err := read()
+		if stopped := b.backgroundCtx.Err(); stopped != nil {
+			return stopped
+		}
 		if !channelOutage(err) {
 			return err
 		}
@@ -90,6 +94,11 @@ func channelRestartFailure(data []byte, refused bool) error {
 }
 
 func channelOutage(err error) bool {
+	if errors.Is(err, context.Canceled) {
+		return false
+	}
 	var restarting *channelRestart
-	return errors.As(err, &restarting) || restartretry.Transient(err) || errors.Is(err, context.DeadlineExceeded)
+	var timeout net.Error
+	return errors.As(err, &restarting) || restartretry.Transient(err) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.As(err, &timeout) && timeout.Timeout()
 }
