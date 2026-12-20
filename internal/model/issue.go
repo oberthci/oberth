@@ -124,6 +124,9 @@ type IssueLock struct {
 	// AgentRun carries the newest visible run for the claimant session.
 	AgentRun *IssueLeaseRun `json:"-"`
 
+	// Merged marks an end that a landing proves. It is observed on read and never stored.
+	Merged bool `json:"-"`
+
 	Migrated    bool       `json:"migrated,omitempty"`
 	SessionRef  string     `json:"lease_session,omitempty" schema:"-"`
 	EndedAt     *time.Time `json:"ended_at,omitempty"`

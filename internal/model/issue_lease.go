@@ -138,7 +138,7 @@ func (l *IssueLock) ObserveMerge(end time.Time) {
 	if end.Before(l.AcquiredAt) {
 		end = l.AcquiredAt
 	}
-	l.EndedAt = &end
+	l.EndedAt, l.Merged = &end, true
 	l.AgentRun = nil
 	l.RunLive, l.RunID, l.RunState, l.SecondsLeft = false, "", "", 0
 }

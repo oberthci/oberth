@@ -11,9 +11,9 @@ func NewClaimStats() model.ClaimStats {
 }
 
 // ObserveClaimStats consumes the same observed lock as issue list/get. Released
-// claims and migrated history are excluded by callers before observation.
+// claims are excluded by callers before observation. Merged work needs no renewal.
 func ObserveClaimStats(out *model.ClaimStats, lock model.IssueLock, now time.Time, runEnds map[model.IssueSession]time.Time) bool {
-	if lock.Migrated {
+	if lock.Migrated || lock.Merged {
 		return true
 	}
 	if lock.Live(now) {

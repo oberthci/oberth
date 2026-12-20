@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"testing"
@@ -279,6 +280,31 @@ func TestLandingKeepsEarlierLeaseEnd(t *testing.T) {
 			p.f.offset.Add(int64(5 * time.Hour))
 			landIssueForTiming(t, p, real, issue)
 			assertIssueWorkTime(t, issueCursorServer(t, p), []issueWorkReceipt{{issue.ID, model.IssueViewIdle, &expiresAt, model.IssueLeaseDuration}})
+		})
+	}
+}
+
+func TestMergedClaimIsNotUnrenewed(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Merged fix", Repo: repository})
+			changeTimingClaim(t, p, issue.ID, false)
+			p.f.offset.Add(int64(10 * time.Minute))
+			landIssueForTiming(t, p, real, issue)
+			p.f.offset.Add(int64(time.Minute))
+			var stats interface {
+				AssistStats(context.Context, stateport.AssistStatsFilter) (model.AssistStats, error)
+			} = p.f.store.native
+			if real {
+				stats = p.state
+			}
+			now := p.f.c.Now()
+			got, err := stats.AssistStats(t.Context(), stateport.AssistStatsFilter{Repositories: []string{repository}, Since: now.Add(-time.Hour), Until: now})
+			requireTimingStep(t, err)
+			if got.Claims == nil || got.Claims.EndedUnrenewed24h != 0 || got.Claims.LiveBySource["explicit"] != 0 {
+				t.Fatalf("merged claim counts in the claim totals: %+v", got.Claims)
+			}
 		})
 	}
 }
