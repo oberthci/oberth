@@ -109,16 +109,21 @@ func (s *Server) bookAgentLease(w http.ResponseWriter, r *http.Request, req rpcR
 
 func (s *Server) saveAgentBooking(ctx context.Context, req rpcRequest, c apicontract.Caller, booking stateport.AgentLease) (bool, error) {
 	parentDigest := c.AgentLease.TokenDigest
-	if booking.Bridge != "" {
-		// Discovery authenticates with the root. The child's claims use its own session.
-		c.AgentLease, c.AgentVendor = booking, booking.Vendor
-		ref, err := s.presence.session(ctx, req, c, booking.Started)
-		if err != nil {
-			return false, err
-		}
-		booking.SessionRef = ref
+	if booking.Bridge == "" {
+		return s.config.AgentLeases.BookAgentLease(ctx, booking.Key, booking, parentDigest)
 	}
-	return s.config.AgentLeases.BookAgentLease(ctx, booking.Key, booking, parentDigest)
+	// Discovery authenticates with the root. Publish its child's claim session only after booking.
+	presence := &s.presence
+	presence.registration.Lock()
+	defer presence.registration.Unlock()
+	c.AgentLease, c.AgentVendor = booking, booking.Vendor
+	write := presence.prepareSession(req, c, booking.Started)
+	booking.SessionRef = write.value.Ref
+	accepted, err := s.config.AgentLeases.BookAgentLease(ctx, booking.Key, booking, parentDigest)
+	if err != nil || !accepted {
+		return accepted, err
+	}
+	return true, presence.saveSession(ctx, write)
 }
 
 func agentBookingKey(booking *stateport.AgentLease, root stateport.AgentLease) (string, bool) {

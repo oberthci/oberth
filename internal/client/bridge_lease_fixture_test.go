@@ -19,7 +19,8 @@ func withBridgeFixtureLease(rt http.RoundTripper) http.RoundTripper {
 	return roundTrip(func(req *http.Request) (*http.Response, error) {
 		token := req.Header.Get(apicontract.AgentLeaseHeader)
 		if token == fake.BridgeLeaseToken {
-			req.Header.Set(apicontract.AgentLeaseHeader, apicontract.AgentLeaseRegister)
+			token = apicontract.AgentLeaseRegister
+			req.Header.Set(apicontract.AgentLeaseHeader, token)
 		}
 		discover := req.Header.Get("Mcp-Method") == "server/discover" && token == apicontract.AgentLeaseRegister
 		if discover && req.GetBody != nil {
