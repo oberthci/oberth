@@ -126,26 +126,36 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 }
 
 func addBookedHelpers(rows map[string]model.OnlineAgent, sessions map[string]stateport.AgentLeaseObservation, q apicontract.AgentRosterQuery) {
+	// A booking supplies its own row only while it has no visible live claims.
+	active := map[string]bool{}
 	for _, claim := range q.Claims {
 		v, booked := sessions[claim.Lock.SessionRef]
 		if !booked || claim.Lock.Owner != v.Label.Owner || !claim.Lock.Live(q.Now) {
 			continue
 		}
-		label := claim.Lock.Session().AgentLabel()
-		if label == v.Label.Agent || !q.Scope.IncludesIssue(claim.Upstream, claim.Repo) || !bookingIssueScope(v).IncludesIssue(claim.Upstream, claim.Repo) {
+		if !q.Scope.IncludesIssue(claim.Upstream, claim.Repo) || !bookingIssueScope(v).IncludesIssue(claim.Upstream, claim.Repo) {
 			continue
 		}
+		active[v.Key] = true
+		label := claim.Lock.Session().AgentLabel()
 		key := v.Key + "\x00" + label
 		row, ok := rows[key]
 		if !ok {
 			row = rows[v.Key]
-			row.Agent, row.Issues = label, nil
+			if row.Agent != label {
+				row.Agent, row.Issues = label, nil
+			}
 		}
 		row.Issues = append(row.Issues, claim.Issue)
 		rows[key] = row
 	}
-	for _, row := range rows {
+	for key := range active {
+		delete(rows, key)
+	}
+	for key, row := range rows {
 		slices.SortFunc(row.Issues, func(a, b int64) int { return cmp.Compare(b, a) })
+		row.Issues = slices.Compact(row.Issues)
+		rows[key] = row
 	}
 }
 

@@ -96,8 +96,7 @@ Only review and waiting are authored; waiting requires a reason. Clear work_stat
 ## Issue work leases
 `OBERTH_AGENT` sets the CLI/bridge label ([lanes](dev/LANES.md)). A call's `agent` wins.
 Push uses `-o oberth.agent=lane`. Labels default to the owner and grant no access.
-Agents online counts [live stdio bookings](agents.md#run-many-agents), even without claims.
-Each distinct helper label with a live claim on the same booked session also has a row.
+Each [booked bridge](agents.md#run-many-agents) shows one row per live claim label or one if idle.
 Push `fix/<n>[-<n>...]-slug` claims open issues you may edit. Merged or deleted branches can relink
 without takeover. With upstream access, a manual issue there gets the pushed repo if none was set.
 Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
