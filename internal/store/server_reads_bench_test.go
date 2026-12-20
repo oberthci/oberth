@@ -87,7 +87,7 @@ func seedServerReads(b testing.TB, s *Store) string {
 		seedServerRun(exec, i, now, admission)
 	}
 	for i := 1; i <= 600; i++ {
-		v := model.Issue{ID: int64(i), Revision: 1, Upstream: "origin", Repo: "origin/team/repo", Kind: model.IssueManual, Title: "task", Body: strings.Repeat("b", 1024), State: model.IssueOpen, WorkStatus: model.IssueWorkStatus(""), CreatedAt: now, UpdatedAt: now}
+		v := model.Issue{ID: int64(i), Revision: 1, Upstream: "origin", Repo: "origin/team/repo", Kind: model.IssueManual, Title: "task", Body: strings.Repeat("b", 1024), State: model.IssueOpen, CreatedAt: now, UpdatedAt: now}
 		exec(`INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(?,1,'origin','origin/team/repo','open',?)`, i, encode(v))
 	}
 	if e := tx.Commit(); e != nil {

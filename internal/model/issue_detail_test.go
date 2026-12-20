@@ -42,7 +42,7 @@ func TestMilestonePanelFiltersBeforeWindow(t *testing.T) {
 		rows = append(rows, MilestoneProgress{Issue: Issue{ID: i, Title: "Example phase", State: state}, Counts: &IssueCounts{Open: 1, Views: map[string]int{"backlog": 1}}})
 	}
 	page := IssueWorkspace{Milestones: rows}
-	page.PageMilestones(IssueFilter{MilestoneState: "open", MilestoneLimit: 2, View: "all"})
+	page.PageMilestones(IssueFilter{MilestoneState: "open", MilestoneLimit: 2, View: "open"})
 	if page.Total != 3 || len(page.Milestones) != 2 || page.Before == 0 {
 		t.Fatal(page)
 	}

@@ -37,7 +37,7 @@ func TestIssueAgentsCountOnlyLiveClaims(t *testing.T) {
 
 func checkIssueClaimCount(t *testing.T, m *leaseMCP, want int) {
 	t.Helper()
-	for _, q := range []apicontract.IssueListArgs{{}, {Limit: 1, Working: true}, {Workspace: true}} {
+	for _, q := range []apicontract.IssueListArgs{{}, {Limit: 1, View: "in-progress"}, {Workspace: true}} {
 		var page apicontract.IssuePage
 		if err := json.Unmarshal(m.call("issue_list", q), &page); err != nil {
 			t.Fatal(err)
@@ -82,7 +82,7 @@ func TestBridgeEOFReleaseDurableWithoutPresence(t *testing.T) {
 	m.server.BeginDrain()
 	m = newLeaseMCP(t, p)
 	var page apicontract.IssuePage
-	if err := json.Unmarshal(m.call("issue_list", apicontract.IssueListArgs{Working: true}), &page); err != nil {
+	if err := json.Unmarshal(m.call("issue_list", apicontract.IssueListArgs{View: "in-progress"}), &page); err != nil {
 		t.Fatal(err)
 	}
 	if len(page.Issues) != 0 || page.Agents == nil || page.Agents.Count != 0 {

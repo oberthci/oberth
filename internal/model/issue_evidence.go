@@ -60,6 +60,12 @@ func (m *MilestoneProgress) ObserveClosedAt(at *time.Time) {
 	}
 }
 
+type IssueMilestoneCount struct {
+	Count int `json:"count"`
+	Done  int `json:"done"`
+	Total int `json:"total"`
+}
+
 type IssueWorkspace struct {
 	Total      int                 `json:"total"`
 	Offset     int                 `json:"offset"`
@@ -70,13 +76,10 @@ type IssueWorkspace struct {
 	Unassigned IssueCounts         `json:"unassigned"`
 }
 
-// IssueFinished counts delivered open issues and their oldest update.
-type IssueFinished struct {
-	Count    int        `json:"count"`
-	OldestAt *time.Time `json:"oldest_at,omitempty"`
-}
-
 func (c *IssueCounts) Add(v IssueCounts) {
+	for p, n := range v.Priorities {
+		c.CountPriority("", IssuePriority(p), n)
+	}
 	if v.Views != nil {
 		next := map[string]int{}
 		for k, n := range c.Views {
@@ -91,18 +94,10 @@ func (c *IssueCounts) Add(v IssueCounts) {
 		c.AddAgent(key)
 	}
 	c.Working += v.Working
-	c.High += v.High
-	c.Medium += v.Medium
-	c.Low += v.Low
 	c.Open += v.Open
 	c.Closed += v.Closed
-	c.Blocked += v.Blocked
 	c.Idle += v.Idle
 	c.Backlog += v.Backlog
-	c.Review += v.Review
-	c.Merged += v.Merged
-	c.Released += v.Released
-	c.DeliveryIncomplete = c.DeliveryIncomplete || v.DeliveryIncomplete
 }
 
 func (c *IssueCounts) AddAgent(key string) {

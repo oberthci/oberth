@@ -77,15 +77,15 @@ func (s IssueScope) IncludesIssue(upstream, repo string) bool {
 // filter; Offset those of Total newer than the page's newest issue, or than
 // its cursor when the page is empty.
 type IssuePage struct {
-	LeaseAgents        map[string]model.OnlineAgent
-	AgentClaims        []AgentClaim
-	DeliveryIncomplete bool
-	Finished           *model.IssueFinished
-	Workspace          *model.IssueWorkspace
-	Issues             []model.Issue
-	Counts             model.IssueCounts
-	Total              int
-	Offset             int
+	Suggestions     model.IssueSuggestions
+	MilestoneCounts map[int64]model.IssueMilestoneCount
+	LeaseAgents     map[string]model.OnlineAgent
+	AgentClaims     []AgentClaim
+	Workspace       *model.IssueWorkspace
+	Issues          []model.Issue
+	Counts          model.IssueCounts
+	Total           int
+	Offset          int
 }
 
 // CertificateBinding renews the uplink lifetime with its public certificate pin.

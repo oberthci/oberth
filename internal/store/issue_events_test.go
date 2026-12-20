@@ -17,7 +17,7 @@ func TestIssueAllActivityScopeAndDelivery(t *testing.T) {
 	v, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "worker"}, model.Issue{Title: "Work", Kind: model.IssueManual, Upstream: r.Upstream, Repo: r.Canonical, Branch: "refs/heads/topic"})
 	requireOK(t, err)
 	a := stateport.Action{Actor: "worker", Events: []stateport.EventWrite{{Dedupe: "issue-status", Event: model.AgentEvent{Kind: string(model.EventIssueUpdated), At: now, Summary: "Issue updated"}}}}
-	v, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueReview)})
+	v, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Title: new("renamed")})
 	requireOK(t, err)
 	p := model.Promotion{ID: "p-history", Repo: r.Canonical, SourceRef: v.Branch, TargetRef: "refs/heads/main", ResultSHA: "result", Status: model.PromotionPassed}
 	seedIssuePromotion(t, s, p)

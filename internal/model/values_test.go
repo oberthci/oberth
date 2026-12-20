@@ -160,13 +160,12 @@ func TestOptionalIssuePatchAndFlatInvitationFile(t *testing.T) {
 
 func TestIssuePatchReportsEveryOffender(t *testing.T) {
 	revision := int64(0)
-	status := IssueWorkStatus("unknown")
-	err := (IssuePatch{ExpectedRevision: &revision, WorkStatus: &status}).Validate()
+	err := (IssuePatch{ExpectedRevision: &revision}).Validate()
 	var public *publicerr.Error
 	if !errors.As(err, &public) {
 		t.Fatal("missing public refusal")
 	}
-	for _, reason := range []string{"invalid issue ID", "invalid expected revision", "invalid work_status"} {
+	for _, reason := range []string{"invalid issue ID", "invalid expected revision"} {
 		if !strings.Contains(public.Error(), reason) {
 			t.Fatal("offender lost", reason)
 		}
@@ -175,8 +174,7 @@ func TestIssuePatchReportsEveryOffender(t *testing.T) {
 
 func TestEveryIssuePatchDiagnosticFits(t *testing.T) {
 	revision := int64(0)
-	status := IssueWorkStatus("bad")
-	for _, patch := range []IssuePatch{{}, {ID: 1, ExpectedRevision: &revision}, {ID: 1, WorkStatus: &status}, {ExpectedRevision: &revision, WorkStatus: &status}} {
+	for _, patch := range []IssuePatch{{}, {ID: 1, ExpectedRevision: &revision}, {ExpectedRevision: &revision}} {
 		e := publicerr.Classify(patch.Validate())
 		for text, limit := range map[string]int{e.Reason(): 80, e.Remedy(): 120} {
 			if err := publicerr.CheckMessage(text, limit); err != nil {

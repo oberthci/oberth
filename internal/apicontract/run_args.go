@@ -17,10 +17,9 @@ type RunGetArgs struct {
 }
 
 type RunListArgs struct {
-	Query     string   `json:"query,omitempty" desc:"Filter run ID, commit, repository and branch; case insensitive." sensitive:"false" position:"0"`
+	Query     string   `json:"query,omitempty" desc:"All words in repo, branch, message, run ID or commit." sensitive:"false" position:"0"`
 	After     string   `json:"after,omitempty" desc:"Page newer runs by cursor." sensitive:"false" position:"0"`
-	Repos     []string `json:"repos,omitempty" desc:"Select repos you may read." maxItems:"32" sensitive:"false" position:"0"`
-	Since     string   `json:"since,omitempty" desc:"Created since this RFC3339 instant." sensitive:"false" position:"0"`
+	Since     string   `json:"since,omitempty" desc:"Start of today (RFC3339); tested against finish time." sensitive:"false" position:"0"`
 	Before    string   `json:"before,omitempty" desc:"Older runs before this cursor." sensitive:"false" position:"0"`
 	Held      bool     `json:"held,omitempty" desc:"Runs with live assistance holds." sensitive:"false" position:"0"`
 	Latest    bool     `json:"latest,omitempty" desc:"Latest run for each ref." sensitive:"false" position:"0"`
@@ -28,10 +27,12 @@ type RunListArgs struct {
 	Own       bool     `json:"own,omitempty" desc:"Only runs from this identity." sensitive:"false" position:"0"`
 	Ref       string   `json:"ref,omitempty" desc:"Branch, tag or exact revision." sensitive:"false" position:"0"`
 	RefGlob   string   `json:"ref_glob,omitempty" desc:"Shell-pattern ref filter before paging." sensitive:"false" position:"0"`
-	Repo      string   `json:"repo,omitempty" desc:"Visible bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	Repo      []string `json:"repo,omitempty" desc:"Visible repositories; repeat to select several." maxItems:"32" format:"repos" sensitive:"false" position:"0"`
+	Branch    string   `json:"branch,omitempty" desc:"Part of a branch ref." sensitive:"false" position:"0"`
+	Agent     string   `json:"agent,omitempty" desc:"Identity that pushed or patched the run." sensitive:"false" position:"0"`
 	Status    string   `json:"status,omitempty" desc:"Run state; a pass does not prove delivery." sensitive:"false" position:"0"`
 	Upstreams []string `json:"upstreams,omitempty" desc:"Visible upstreams before paging; omit for all." maxItems:"32" sensitive:"false" position:"0"`
-	View      string   `json:"view,omitempty" desc:"all/history/running/held; running excludes open cycles, held includes them." default:"all" sensitive:"false" position:"0"`
+	View      string   `json:"view,omitempty" desc:"all, running, held, failed-today or passed-today." default:"all" sensitive:"false" position:"0"`
 }
 
 type RunLogsArgs struct {

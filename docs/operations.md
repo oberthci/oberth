@@ -89,8 +89,8 @@ privately. Paste only in this installation's Sign in form, never a URL or argume
 auth headers stay on this origin. Sign out; use trusted shared-machine profiles. Public shell has
 no run data. Reads obey scope. Actions need state/authority. TTL: 1h. Revoke:
 `oberth uplink revoke browser-reader --reason 'End browser access'`. Copied data stays. Issue bodies
-are plain text. Admins close with `oberth issue close <id> --reason '<why>'`. Views use claims/live
-runs/delivery. Author review/waiting only; waiting needs a reason. Clear work_status to end handoff.
+are plain text. Admins close with `oberth issue close <id> --reason '<why>'`. Views use claims, live
+runs and priority. End a claim with `oberth issue lock <id> --release`.
 ## Issue work leases
 `OBERTH_AGENT` defaults to the owner. Push: `-o oberth.agent=lane`. Call metadata, then `agent`,
 selects the label and child lease, including on issue tools. Labels grant no access. Each [booked
@@ -98,15 +98,15 @@ bridge](agents.md#run-many-agents) shows one row per live claim label or one if 
 `fix/<n>[-<n>...]-slug` claims open editable issues. Merged/deleted refs relink without takeover.
 With upstream access, manual issues there get pushed repo if unset. Holder writes/fix pushes renew
 1h; queued/running/held/lock-waiting runs keep claims live. 8 scoped `--repos`/`--branches`
-mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat. Review/waiting/close, release,
+mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat. Close, release,
 deletion or proven `fix/` merge by leading ID (slug optional) ends the claim. New work gets a new
 claim. Issue bridge generations survive restart and idle out in 1h. EOF/INT/TERM/HUP asks to close.
-Only holders set status/close/delete. Admins need reasons. [Appends label
+Only holders close or delete claimed issues. Admins need reasons. [Appends label
 authors](dev/LANES.md#notes). Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`.
 Omit `--release` to claim. Receipts name claim/refusal. Issue answers warn at ≤15m or ended.
 `issue.leased`/`issue.released` record leases. `issue.updated` records edits. Ended claims are Idle.
-Untouched work stays Backlog. `oberth issue list --working` / `issue_list {"working":true}` shows
-agent/host and run/state/time left.
+Untouched work shows as Not started. Backlog priority is reserved for explicitly requested work.
+`oberth issue list --view in-progress` shows the agent, host and remaining lease time.
 ## Grants and secrets
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.

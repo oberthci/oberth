@@ -6,9 +6,10 @@ import "strings"
 type IssuePriority string
 
 const (
-	IssueHigh   IssuePriority = "high"
-	IssueMedium IssuePriority = "medium"
-	IssueLow    IssuePriority = "low"
+	IssueHigh    IssuePriority = "high"
+	IssueMedium  IssuePriority = "medium"
+	IssueLow     IssuePriority = "low"
+	IssueBacklog IssuePriority = "backlog"
 )
 
 func (p IssuePriority) Default() IssuePriority {
@@ -19,19 +20,19 @@ func (p IssuePriority) Default() IssuePriority {
 }
 
 func (p IssuePriority) Validate() error {
-	if p != IssueHigh && p != IssueMedium && p != IssueLow {
-		return workspaceInvalid("invalid issue priority", "Use high, medium or low.")
+	if p != IssueHigh && p != IssueMedium && p != IssueLow && p != IssueBacklog {
+		return workspaceInvalid("invalid issue priority", "Use high, medium, low or backlog.")
 	}
 	return nil
 }
 
 func (f IssueFilter) ValidatePriority() error {
-	if f.Priority == "" {
+	if f.Priority == "" || f.Priority == "none" {
 		return nil
 	}
 	for p := range strings.SplitSeq(f.Priority, ",") {
-		if err := IssuePriority(p).Validate(); err != nil {
-			return err
+		if p == string(IssueBacklog) || IssuePriority(p).Validate() != nil {
+			return workspaceInvalid("invalid issue priority filter", "Use high, medium, low or none.")
 		}
 	}
 	return nil
@@ -49,9 +50,17 @@ func (f IssueFilter) IncludesPriority(p IssuePriority) bool {
 	return false
 }
 
-// CountPriority splits open issues by priority; closed issues stay separate.
+// IncludesViewPriority keeps backlog selectable independently of the priority toggles.
+func (f IssueFilter) IncludesViewPriority(view string, p IssuePriority) bool {
+	return view == IssueViewBacklog || f.IncludesPriority(p)
+}
+
+// CountPriority tracks all three choices, even when a selection currently contains no rows.
 func (c *IssueCounts) CountPriority(view string, p IssuePriority, n int) {
-	if view == "closed" {
+	if c.Priorities == nil {
+		c.Priorities = map[string]int{"high": 0, "medium": 0, "low": 0}
+	}
+	if view == IssueViewClosed {
 		return
 	}
 	switch p {
@@ -61,5 +70,8 @@ func (c *IssueCounts) CountPriority(view string, p IssuePriority, n int) {
 		c.Medium += n
 	case IssueLow:
 		c.Low += n
+	default:
+		return
 	}
+	c.Priorities[string(p)] += n
 }

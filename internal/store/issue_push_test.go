@@ -114,7 +114,7 @@ func assertPushClaimExpiry(t *testing.T, s *Store, b stateport.BatchAcceptance, 
 	now = now.Add(time.Hour)
 	fresh.options.Clock = func() time.Time { return now }
 	head := independentHead(t, s.readers)
-	page, err := fresh.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Working: true, Limit: 20})
+	page, err := fresh.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{View: "in-progress", Limit: 20})
 	requireOK(t, err)
 	if page.Total != 0 || len(page.LeaseAgents) != 0 || independentHead(t, s.readers) != head {
 		t.Fatal("claim did not expire read-only", page)
@@ -127,7 +127,7 @@ func assertPushClaimExpiry(t *testing.T, s *Store, b stateport.BatchAcceptance, 
 }
 
 func TestPushClaimRefusalsAndNonFixControls(t *testing.T) {
-	for _, mode := range []string{"foreign-repo", "scope", "held", "closed", "review", "waiting", "branch", "non-fix", "tag", "numeric-only", "id-in-slug"} {
+	for _, mode := range []string{"foreign-repo", "scope", "held", "closed", "branch", "non-fix", "tag", "numeric-only", "id-in-slug"} {
 		t.Run(mode, func(t *testing.T) {
 			s := testStore(t)
 			atomicRepository(t, s)
@@ -171,10 +171,6 @@ func configureClaimRefusal(t *testing.T, s *Store, v model.Issue, mode string) (
 	case "closed":
 		requireOK(t, s.CloseIssue(t.Context(), stateport.Action{Actor: "operator"}, stateport.IssueClose{ID: v.ID, Revision: v.Revision}))
 		reason = "closed"
-	case "review", "waiting":
-		_, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueWorkStatus(mode)), WaitingReason: new("review needed")})
-		requireOK(t, err)
-		reason = map[string]string{"review": "in review", "waiting": "waiting"}[mode]
 	case "branch":
 		_, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.IssuePatch{ID: v.ID, Branch: new("different")})
 		requireOK(t, err)
@@ -192,7 +188,7 @@ func configureClaimRefusal(t *testing.T, s *Store, v model.Issue, mode string) (
 }
 
 func TestPushClaimEndsOnHandoffReleaseAndDeletion(t *testing.T) {
-	for _, mode := range []string{"review", "waiting", "close", "release", "delete"} {
+	for _, mode := range []string{"close", "release", "delete"} {
 		t.Run(mode, func(t *testing.T) {
 			s := testStore(t)
 			atomicRepository(t, s)
@@ -201,9 +197,6 @@ func TestPushClaimEndsOnHandoffReleaseAndDeletion(t *testing.T) {
 			acceptClaim(t, s, b, fmt.Sprintf("#%d claimed for 60m", v.ID))
 			a := stateport.Action{Actor: "pusher", IssueSession: model.IssueSession{Agent: "lane"}}
 			switch mode {
-			case "review", "waiting":
-				_, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueWorkStatus(mode)), WaitingReason: new("review needed")})
-				requireOK(t, err)
 			case "close":
 				v.Revision++
 				requireOK(t, s.CloseIssue(t.Context(), a, stateport.IssueClose{ID: v.ID, Revision: v.Revision}))
@@ -283,7 +276,7 @@ func TestPushClaimsDistinctKeysAndAtomicRefusal(t *testing.T) {
 	b.Received[0].Ref = fmt.Sprintf("refs/heads/fix/%d-%d-work", one.ID, two.ID)
 	_, err := s.AcceptBatch(t.Context(), b)
 	requireOK(t, err)
-	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Working: true, Limit: 1})
+	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{View: "in-progress", Limit: 1})
 	requireOK(t, err)
 	if page.Total != 2 || len(page.LeaseAgents) != 1 {
 		t.Fatal("same pusher key counted twice", page)

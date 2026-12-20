@@ -90,7 +90,7 @@ func issueCASAndLock(t *testing.T, p *peopleFixture) {
 		t.Fatal(e)
 	}
 	assertIssueReadDoesNotExtend(t, p, v, lock)
-	update, e := p.f.s.PrepareIssueUpdate(ctx, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("review")})
+	update, e := p.f.s.PrepareIssueUpdate(ctx, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Title: new("edited")})
 	if _, e = execute(ctx, update, e); e == nil {
 		t.Fatal("foreign lock bypassed")
 	}
@@ -133,7 +133,7 @@ func issueManualLifecycle(t *testing.T, p *peopleFixture, id int64) {
 	}
 }
 func issueReadBudgets(t *testing.T, p *peopleFixture) {
-	for _, q := range []apicontract.IssueListArgs{{Kind: "other"}, {State: "other"}, {WorkStatus: "other"}, {WorkStatus: "todo"}, {WorkStatus: "active"}} {
+	for _, q := range []apicontract.IssueListArgs{{Kind: "other"}, {State: "other"}, {View: "other"}, {View: "todo"}, {View: "active"}} {
 		if _, e := p.f.s.PrepareIssueList(t.Context(), workerCaller(), q); e == nil {
 			t.Fatal("invalid selector accepted", q)
 		}

@@ -42,11 +42,11 @@ func TestClaimNextOnHolderIssueAnswers(t *testing.T) {
 	}
 	// An authored handoff advises only that the claim ended, since pushes cannot reclaim review.
 	p.f.offset.Store(int64(30 * time.Minute))
-	_, err = p.state.UpdateIssue(t.Context(), stateport.Action{Actor: caller().Identity, IssueSession: model.IssueSession{Agent: "lane"}}, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueReview)})
+	err = p.state.ChangeIssueLock(t.Context(), stateport.Action{Actor: caller().Identity}, stateport.IssueLockRequest{ID: v.ID, Owner: caller().Identity, Agent: "lane", Release: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next := model.ClaimNext(model.Issue{ID: v.ID, State: model.IssueOpen, WorkStatus: model.IssueReview, LastWorker: &model.IssueLock{Owner: caller().Identity, EndedAt: new(p.f.c.Now())}}, caller().Identity, p.f.c.Now()); strings.Contains(next.Message, "push") {
+	if next := model.ClaimNext(model.Issue{ID: v.ID, State: model.IssueOpen, LastWorker: &model.IssueLock{Owner: caller().Identity, EndedAt: new(p.f.c.Now())}}, caller().Identity, p.f.c.Now()); strings.Contains(next.Message, "push") {
 		t.Fatal("handoff advertised reclaim", next)
 	}
 }

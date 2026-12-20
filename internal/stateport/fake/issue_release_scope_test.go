@@ -28,7 +28,7 @@ func TestIssueUpdateReleaseClosesOnlyEditedIssue(t *testing.T) {
 	f, now := importReleaseFixture(t)
 	f.data.receivedHeads["origin/team/repo\x00refs/heads/topic"] = receivedEvidence{ObjectSHA: "sha"}
 	for id := int64(1); id <= 2; id++ {
-		v := model.Issue{ID: id, Revision: 1, Kind: model.IssueManual, Title: "old work", State: model.IssueOpen, Upstream: "origin", Repo: "origin/team/repo", Branch: "refs/heads/topic", CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour), WorkStatus: model.IssueWorkStatus(""), Occurrences: 1}
+		v := model.Issue{ID: id, Revision: 1, Kind: model.IssueManual, Title: "old work", State: model.IssueOpen, Upstream: "origin", Repo: "origin/team/repo", Branch: "refs/heads/topic", CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour), Occurrences: 1}
 		if id == 1 {
 			v.Branch = ""
 		}
@@ -53,7 +53,7 @@ func TestIssueUpdateReleaseClosesOnlyEditedIssue(t *testing.T) {
 
 func TestIssueImportReleaseActorMatchesStore(t *testing.T) {
 	f, now := importReleaseFixture(t)
-	record := model.IssueImportRecord{ID: 50, Title: "imported", State: model.IssueOpen, Kind: model.IssueManual, Upstream: "origin", Repo: "origin/team/repo", Branch: "refs/heads/topic", CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour), WorkStatus: model.IssueWorkStatus(""), Occurrences: 1}
+	record := model.IssueImportRecord{ID: 50, Title: "imported", State: model.IssueOpen, Kind: model.IssueManual, Upstream: "origin", Repo: "origin/team/repo", Branch: "refs/heads/topic", CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour), Occurrences: 1}
 	second := record
 	second.ID++
 	q := stateport.IssueImport{Records: []model.IssueImportRecord{record, second}, FileSHA256: strings.Repeat("a", 64)}
@@ -100,7 +100,7 @@ func assertFakeImportReleaseActor(t *testing.T, f *Runs) {
 
 func TestIssueImportPreservesExistingCoveredIssue(t *testing.T) {
 	f, now := importReleaseFixture(t)
-	old := model.Issue{ID: 10, Revision: 1, Kind: model.IssueManual, Title: "existing covered issue", State: model.IssueOpen, Upstream: "origin", Repo: "origin/team/repo", Branch: "refs/heads/topic", CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour), WorkStatus: model.IssueWorkStatus(""), Occurrences: 1}
+	old := model.Issue{ID: 10, Revision: 1, Kind: model.IssueManual, Title: "existing covered issue", State: model.IssueOpen, Upstream: "origin", Repo: "origin/team/repo", Branch: "refs/heads/topic", CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour), Occurrences: 1}
 	if err := f.data.saveIssue(old); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestIssueImportPreservesExistingCoveredIssue(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := f.data.issues[old.ID].Clone()
-	record := model.IssueImportRecord{ID: 50, Title: "imported", State: model.IssueOpen, Kind: model.IssueManual, Upstream: "origin", Repo: old.Repo, Branch: old.Branch, CreatedAt: old.CreatedAt, UpdatedAt: old.UpdatedAt, WorkStatus: model.IssueWorkStatus(""), Occurrences: 1}
+	record := model.IssueImportRecord{ID: 50, Title: "imported", State: model.IssueOpen, Kind: model.IssueManual, Upstream: "origin", Repo: old.Repo, Branch: old.Branch, CreatedAt: old.CreatedAt, UpdatedAt: old.UpdatedAt, Occurrences: 1}
 	q := stateport.IssueImport{Records: []model.IssueImportRecord{record}, FileSHA256: strings.Repeat("a", 64)}
 	a := stateport.Action{Actor: "administrator", Caller: actor.Actor{Identity: "administrator", Admin: true}}
 	if _, err := f.ImportIssues(t.Context(), a, q); err != nil {

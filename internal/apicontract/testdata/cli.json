@@ -336,11 +336,6 @@
         "Position": 0
       },
       {
-        "Name": "repos",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
         "Name": "since",
         "Sensitive": false,
         "Position": 0
@@ -382,6 +377,16 @@
       },
       {
         "Name": "repo",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "branch",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "agent",
         "Sensitive": false,
         "Position": 0
       },
@@ -1015,6 +1020,11 @@
         "Position": 0
       },
       {
+        "Name": "agent",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "after",
         "Sensitive": false,
         "Position": 0
@@ -1046,11 +1056,6 @@
       },
       {
         "Name": "state",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "work_status",
         "Sensitive": false,
         "Position": 0
       }
@@ -1154,16 +1159,6 @@
         "Position": 0
       },
       {
-        "Name": "waiting_reason",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "waiting_detail",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
         "Name": "agent",
         "Sensitive": false,
         "Position": 0
@@ -1236,11 +1231,6 @@
       },
       {
         "Name": "upstream",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "work_status",
         "Sensitive": false,
         "Position": 0
       },

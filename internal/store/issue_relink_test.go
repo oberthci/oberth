@@ -168,49 +168,6 @@ func TestPushRelinkPreservesNewWorkOnMergedBranch(t *testing.T) {
 	}
 }
 
-func TestPushRelinkHandoffRequiresAuthoredClear(t *testing.T) {
-	for _, status := range []model.IssueWorkStatus{model.IssueReview, model.IssueWaiting} {
-		t.Run(string(status), func(t *testing.T) {
-			s := testStore(t)
-			atomicRepository(t, s)
-			now := s.options.Clock()
-			s.options.Clock = func() time.Time { return now }
-			v := manualIssue(t, s)
-			first := claimBatch(v, "first", "lane")
-			acceptClaim(t, s, first, fmt.Sprintf("#%d claimed for 60m", v.ID))
-			now = now.Add(time.Second)
-			promotion, pub := prepareClaimLanding(t, s, v.Repo, first.Received[0].Ref)
-			requireOK(t, s.FinishPromotion(t.Context(), stateport.Action{Actor: "promoter"}, promotion))
-			requireOK(t, s.SettlePublication(t.Context(), stateport.Action{Actor: "publisher"}, pub))
-			_, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "pusher", IssueSession: model.IssueSession{Agent: "lane"}}, model.IssuePatch{ID: v.ID, WorkStatus: &status, WaitingReason: new("Needs review")})
-			requireOK(t, err)
-			second := claimBatch(v, "second", "lane")
-			second.Received[0].Ref = fmt.Sprintf("refs/heads/fix/%d-next", v.ID)
-			_, err = s.AcceptBatch(t.Context(), second)
-			requireOK(t, err)
-			lines, err := s.ReceiveClaims(t.Context(), second.ReceiveID)
-			requireOK(t, err)
-			if len(lines) != 1 || !strings.Contains(lines[0], "--work-status ''") {
-				t.Fatal("no handoff-clearing command", lines)
-			}
-			got, err := s.Issue(t.Context(), v.ID)
-			requireOK(t, err)
-			if got.WorkStatus != status || got.Branch != first.Received[0].Ref {
-				t.Fatal("push cleared handoff or relinked", got)
-			}
-			_, err = s.UpdateIssue(t.Context(), stateport.Action{Actor: "pusher", IssueSession: model.IssueSession{Agent: "lane"}}, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueWorkStatus(""))})
-			requireOK(t, err)
-			second.ReceiveID = "after-clear"
-			second.Received[0].ReceiveID = second.ReceiveID
-			acceptClaim(t, s, second, fmt.Sprintf("#%d claimed for 60m", v.ID))
-			got = relinkIssue(t, s, v.ID)
-			if got.Branch != second.Received[0].Ref || got.WorkspaceView(now) != "working" {
-				t.Fatal("clear then push did not relink", got)
-			}
-		})
-	}
-}
-
 func TestPushRelinkDoesNotUseForeignDeletion(t *testing.T) {
 	s := testStore(t)
 	atomicRepository(t, s)

@@ -30,7 +30,7 @@ func TestIssueLockStopsBlockingEditsAtExpiry(t *testing.T) {
 			now := before.Lock.ExpiresAt.Add(tc.offset)
 			s.options.Clock = func() time.Time { return now }
 			got, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "other"}, model.IssuePatch{
-				ID: issue.ID, ExpectedRevision: &issue.Revision, WorkStatus: new(model.IssueReview), Title: new("updated"),
+				ID: issue.ID, ExpectedRevision: &issue.Revision, Title: new("updated"),
 			})
 			if tc.locked {
 				if err == nil || !strings.Contains(err.Error(), "held by owner") {

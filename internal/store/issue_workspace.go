@@ -13,7 +13,7 @@ import (
 
 // One grouped read supplies every milestone bar. The issue view restricts
 // the grouped read to its milestone; its parent supplies the display prefix.
-func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Time, incomplete bool) (*model.IssueWorkspace, error) {
+func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Time) (*model.IssueWorkspace, error) {
 	groups, err := l.workspaceGroups(ctx, scope, now)
 	if err != nil {
 		return nil, err
@@ -29,8 +29,7 @@ func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Tim
 	if total := groups[-1]; total.Counts != nil {
 		out.Counts = *total.Counts
 	}
-	out.Counts.DeliveryIncomplete, out.Unassigned.DeliveryIncomplete = incomplete, incomplete
-	l.fillMilestoneCounts(out, groups, incomplete)
+	l.fillMilestoneCounts(out, groups)
 	out.PageMilestones(l.filter)
 	if err := l.readMilestonePage(ctx, out); err != nil {
 		return nil, err
@@ -38,14 +37,14 @@ func (l issueList) workspace(ctx context.Context, scope issueScope, now time.Tim
 	return out, nil
 }
 
-func (l issueList) fillMilestoneCounts(out *model.IssueWorkspace, groups map[int64]model.MilestoneProgress, incomplete bool) {
+func (l issueList) fillMilestoneCounts(out *model.IssueWorkspace, groups map[int64]model.MilestoneProgress) {
 	for i := range out.Milestones {
 		m := &out.Milestones[i]
 		if l.filter.WorkspaceMilestone > 0 && m.ID != l.filter.WorkspaceMilestone {
 			continue
 		}
 		group := groups[m.ID]
-		c := model.IssueCounts{DeliveryIncomplete: incomplete}
+		c := model.IssueCounts{}
 		if group.Counts != nil {
 			c.Add(*group.Counts)
 		}
@@ -84,9 +83,9 @@ func (l issueList) countWorkspaceFact(group *model.MilestoneProgress, f issueFac
 		group.Counts = &model.IssueCounts{}
 	}
 	view := l.views[f.id]
-	group.Counts.CountIssue(view, f.observedStatus(), 1)
+	group.Counts.CountIssue(view, "", 1)
 	group.Counts.CountPriority(view, f.priority, 1)
-	if lock, ok := l.work[f.id]; ok && view == "working" && lock.Live(now) {
+	if lock, ok := l.work[f.id]; ok && view == model.IssueViewInProgress && lock.Live(now) {
 		group.Counts.AddAgent(lock.Session().AgentKey())
 	}
 	at, err := f.closingTime()
@@ -172,4 +171,48 @@ func (l issueList) membershipScopes(f issueFact) map[int64]bool {
 	}
 
 	return ids
+}
+
+// milestoneFacets counts matching rows and unfiltered progress in the same scope.
+func (l issueList) milestoneFacets(facts []issueFact) (map[int64]model.IssueMilestoneCount, model.IssueSuggestions, error) {
+	facets := map[int64]model.IssueMilestoneCount{0: {}}
+	for i := range facts {
+		f := &facts[i]
+		if f.kind == string(model.IssueMilestone) && l.in(f) {
+			facets[f.id] = model.IssueMilestoneCount{}
+		}
+	}
+	l.filter = l.filter.ForMilestoneCounts()
+	suggestions := model.NewIssueSuggestionSet()
+	for i := range facts {
+		f := &facts[i]
+		if !l.in(f) || f.kind == string(model.IssueMilestone) {
+			continue
+		}
+		agent := l.running[f.id]
+		if worker, ok := l.locks[f.id]; ok {
+			agent = model.IssueWorkerLabel(&worker)
+		}
+		suggestions.Add(f.state, f.repo, agent, f.labels)
+		listed, known := l.lists(f, l.in)
+		if !known {
+			return nil, model.IssueSuggestions{}, undecodable(issueRecord, nil)
+		}
+		matched := listed && l.selects(f) && l.filter.IncludesViewPriority(l.views[f.id], f.priority)
+		for id := range l.membershipScopes(*f) {
+			facet, visible := facets[id]
+			if !visible {
+				continue
+			}
+			facet.Total++
+			if f.state == string(model.IssueClosed) {
+				facet.Done++
+			}
+			if matched {
+				facet.Count++
+			}
+			facets[id] = facet
+		}
+	}
+	return facets, suggestions.Values(), nil
 }

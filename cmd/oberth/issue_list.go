@@ -9,8 +9,7 @@ import (
 	"strings"
 )
 
-// renderIssues leads with the list's counts on one line, then a notice when
-// delivery was not observed, the workspace's milestones one to a line, the
+// renderIssues leads with the list counts, the workspace milestones, the
 // page's place in the filtered total, its issues and the commands that continue.
 func renderIssues(out io.Writer, page map[string]any, detail bool) error {
 	counts, _ := page["counts"].(map[string]any)
@@ -58,43 +57,19 @@ func renderIssueCursors(out io.Writer, page map[string]any) error {
 	return nil
 }
 
-// issueRows are the delivery notice and the workspace's progress rows.
+// issueRows are the workspace progress rows.
 func issueRows(page map[string]any) []string {
-	rows := []string{}
-	if page["delivery_incomplete"] == true {
-		rows = append(rows, "delivery unknown: evidence was not read in time; read again")
+	milestones, _ := page["milestones"].([]any)
+	rows := make([]string, 0, len(milestones))
+	for _, row := range milestones {
+		m, _ := row.(map[string]any)
+		title := strings.Join(strings.Fields(issueListTitle(m)), " ")
+		rows = append(rows, "milestone #"+pageNumber(m["id"])+" "+title+" "+pageNumber(m["done"])+"/"+pageNumber(m["total"])+" done")
 	}
-	if workspace, ok := page["workspace"].(map[string]any); ok {
-		milestones, _ := workspace["milestones"].([]any)
-		for _, row := range milestones {
-			m, _ := row.(map[string]any)
-			label := "milestone #" + pageNumber(m["id"]) + " " + strings.Join(strings.Fields(issueListTitle(m)), " ")
-			if due, _ := m["due"].(string); due != "" {
-				label += " (due " + due + ")"
-			}
-			rows = append(rows, issueProgress(label, m["counts"]))
-		}
-		rows = append(rows, issueProgress("unassigned", workspace["unassigned"]))
+	if n := pageNumber(page["unassigned_count"]); n != "" {
+		rows = append(rows, n+" unassigned")
 	}
 	return rows
-}
-
-// issueProgress is a milestone's or the unassigned issues' counts on one line.
-func issueProgress(label string, value any) string {
-	counts, ok := value.(map[string]any)
-	if !ok {
-		return label
-	}
-	row := label + ": " + pageNumber(counts["open"]) + " open, " + pageNumber(counts["closed"]) + " closed, "
-	// A count is null while delivery is unknown and absent at zero.
-	for _, key := range []string{"merged", "released"} {
-		if n, ok := counts[key]; ok && n == nil {
-			return row + "delivery unknown"
-		} else if !ok {
-			counts[key] = json.Number("0")
-		}
-	}
-	return row + pageNumber(counts["merged"]) + " merged, " + pageNumber(counts["released"]) + " released"
 }
 
 func pageNumber(value any) string {
@@ -145,46 +120,28 @@ func issueHolder(issue map[string]any) string {
 }
 
 func renderIssueListFacts(out io.Writer, page map[string]any, detail bool) error {
-	for _, key := range []string{"agents", "finished"} {
-		if values, ok := page[key].(map[string]any); ok {
-			if key == "agents" {
-				values = maps.Clone(values)
-				delete(values, "rows")
-			}
-			if err := renderFacts(out, key, values, detail); err != nil {
-				return err
-			}
-		}
+	if values, ok := page["agents"].(map[string]any); ok {
+		values = maps.Clone(values)
+		delete(values, "rows")
+		return renderFacts(out, "agents", values, detail)
 	}
 	return nil
 }
 
 func issueCountSummary(counts map[string]any) string {
-	count := func(key string) string { return pageNumber(counts[key]) + " " + key }
-	summary := count("open") + " ("
-	for i, key := range []string{"working", "review", "blocked", "idle", "merged", "backlog"} {
-		if i > 0 {
-			summary += ", "
-		}
-		n, present := counts[key]
-		if present && n == nil {
-			summary += key + " unknown"
-			continue
-		}
-		if !present {
-			n = json.Number("0")
-		}
-		summary += pageNumber(n) + " " + key
-	}
-	summary += "), " + count("closed")
-	for _, key := range []string{"high", "medium", "low"} {
-		n := pageNumber(counts[key])
+	views, _ := counts["views"].(map[string]any)
+	priorities, _ := counts["priorities"].(map[string]any)
+	count := func(values map[string]any, key string) string {
+		n := pageNumber(values[key])
 		if n == "" {
-			n = "0"
+			return "0"
 		}
-		summary += "; " + n + " " + key
+		return n
 	}
-	return summary
+	return count(views, "open") + " open (" + count(views, "in-progress") + " in-progress, " +
+		count(views, "idle") + " idle, " + count(views, "todo") + " not started), " +
+		count(views, "backlog") + " backlog, " + count(views, "closed") + " closed, " +
+		count(priorities, "high") + " high, " + count(priorities, "medium") + " medium, " + count(priorities, "low") + " low"
 }
 
 func issueListTitle(issue map[string]any) string {

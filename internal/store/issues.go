@@ -30,9 +30,9 @@ func (s *Store) CreateIssue(ctx context.Context, action stateport.Action, issue 
 	issue.Lock = nil
 	issue.LastWorker = nil
 	issue.State = model.IssueOpen
-	issue.WorkStatus = ""
 	issue.Occurrences = 1
 	issue.ClosedAt = nil
+	issue.ClosedBy = ""
 	issue.CreatedAt = s.options.Clock().UTC()
 	issue.UpdatedAt = issue.CreatedAt
 	err = s.change(ctx, mutation{action.Actor, "issue.create", "issue", "", issue.Title}, func(tx *sql.Tx) error {
@@ -160,11 +160,6 @@ func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (mo
 		return issue, err
 	}
 	action.RenewLease(&issue, now)
-	if patch.ReleasesLease() {
-		if err := s.releaseIssueLease(ctx, tx, &issue, action); err != nil {
-			return issue, err
-		}
-	}
 	if err := s.renewEditedIssue(ctx, tx, issue, action); err != nil {
 		return issue, err
 	}
@@ -195,18 +190,13 @@ func (s *Store) saveUnchangedIssue(ctx context.Context, tx *sql.Tx, issue model.
 		}
 	}
 	action := edit.action
-	kind := model.EventIssueLeased
-	if edit.patch.ReleasesLease() && issue.Release(s.options.Clock()) {
-		kind = model.EventIssueReleased
-	} else {
-		if !action.RenewLease(&issue, s.options.Clock()) {
-			return issue, unchanged{}
-		}
-		if err := s.renewIssueLease(ctx, tx, issue); err != nil {
-			return issue, err
-		}
+	if !action.RenewLease(&issue, s.options.Clock()) {
+		return issue, unchanged{}
 	}
-	action.LeaseOnly(kind)
+	if err := s.renewIssueLease(ctx, tx, issue); err != nil {
+		return issue, err
+	}
+	action.LeaseOnly(model.EventIssueLeased)
 	action.ObserveIssue(issue)
 	return issue, s.saveIssueLease(ctx, tx, issue)
 }
@@ -283,6 +273,7 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		}
 		issue.State = model.IssueClosed
 		issue.ClosedAt = &now
+		issue.ClosedBy = action.Actor
 		issue.UpdatedAt = now
 		issue.Revision++
 		action.ObserveIssueChange(previous, issue)
@@ -299,7 +290,7 @@ func (s *Store) checkIssueEdit(ctx context.Context, tx *sql.Tx, issue model.Issu
 	if edit.patch.ExpectedRevision != nil && *edit.patch.ExpectedRevision != issue.Revision {
 		return refuse(issueChanged, nil)
 	}
-	if edit.patch.WorkStatus == nil && !edit.action.Caller.PushOnly() {
+	if !edit.action.Caller.PushOnly() {
 		return nil
 	}
 	work, err := s.issueWork(ctx, tx, issueLeaseScope(issue.ID), s.options.Clock())
@@ -308,13 +299,7 @@ func (s *Store) checkIssueEdit(ctx context.Context, tx *sql.Tx, issue model.Issu
 	}
 	lock := work[issue.ID]
 	issue.Lock = &lock
-	if err := edit.action.CheckIssueClaim(issue, s.options.Clock()); err != nil {
-		return err
-	}
-	if edit.patch.WorkStatus == nil || issue.State == model.IssueClosed {
-		return nil
-	}
-	return edit.action.CheckWorkHolder(&lock, s.options.Clock())
+	return edit.action.CheckIssueClaim(issue, s.options.Clock())
 }
 func (s *Store) renewEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, action stateport.Action) error {
 	if !action.CanRenewLease(issue.Lock) {
@@ -329,9 +314,6 @@ func applyIssuePatch(issue model.Issue, patch model.IssuePatch) model.Issue {
 	}
 	if patch.Body != nil {
 		issue.Body = *patch.Body
-	}
-	if patch.WorkStatus != nil {
-		issue.WorkStatus = *patch.WorkStatus
 	}
 	if patch.Upstream != nil {
 		issue.Upstream = *patch.Upstream
@@ -365,6 +347,7 @@ func (s *Store) ReopenIssue(ctx context.Context, action stateport.Action, reques
 		issue.ReopenedAt = &now
 		issue.ReleasedIn = ""
 		issue.ClosedAt = nil
+		issue.ClosedBy = ""
 		issue.UpdatedAt = now
 		issue.Revision++
 		action.ObserveIssueChange(previous, issue)

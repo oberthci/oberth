@@ -8,50 +8,33 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func (s *Service) runListPage(ctx context.Context, a actor.Actor, f stateport.RunFilter) (apicontract.RunPage, error) {
-	rows, err := s.c.Runs.Runs(ctx, f)
-	if err != nil {
-		return apicontract.RunPage{}, err
-	}
-	page := apicontract.RunPage{Runs: []apicontract.RunRecord{}, ServerTime: s.c.Now()}
-	for _, r := range rows {
-		r.Steps = nil
-		r.NextStepOffset = nil
-		live := s.listedHolds(ctx, r)
-		record, err := s.record(ctx, a, r, runRecordOptions{holds: &live})
-		if err != nil {
-			return apicontract.RunPage{}, err
+func (s *Service) runListPage(ctx context.Context, a actor.Actor, f stateport.RunListFilter) (apicontract.RunPage, error) {
+	snapshots := map[string]holdSnapshot{}
+	result, err := s.c.Runs.ReadRunList(ctx, f, func(r stateport.Run) bool {
+		if !r.HoldCandidate() {
+			return false
 		}
-		page.Runs = append(page.Runs, record)
-	}
-	all := f
-	all.Cursor = ""
-	all.Before = 0
-	all.Newer = false
-	page.Total, err = s.runPageCount(ctx, all)
+		live := s.listedHolds(ctx, r)
+		snapshots[r.ID] = live
+		return live.present()
+	})
+	page := apicontract.RunPage{Runs: []apicontract.RunRecord{}, Counts: result.Counts, Suggestions: result.Suggestions, ServerTime: s.c.Now(), Total: result.Total, Offset: result.Offset}
 	if err != nil {
 		return page, err
 	}
-	if len(rows) > 0 {
-		all.AfterSequence = rows[0].Sequence
-		page.Offset, err = s.runPageCount(ctx, all)
+	for _, r := range result.Runs {
+		r.Steps = nil
+		r.NextStepOffset = nil
+		live := snapshots[r.ID]
+		record, err := s.record(ctx, a, r, runRecordOptions{holds: &live})
 		if err != nil {
 			return page, err
 		}
-	} else if !f.Newer && f.Cursor != "" {
-		page.Offset = page.Total
+		record.Patched = r.Status == "passed" && r.Patched
+		page.Runs = append(page.Runs, record)
 	}
 	runPageCursors(&page)
 	return page, nil
-}
-
-func (s *Service) runPageCount(ctx context.Context, f stateport.RunFilter) (int, error) {
-	groups, err := s.c.Runs.RunCountGroups(ctx, f)
-	total := 0
-	for _, group := range groups {
-		total += group.Count
-	}
-	return total, err
 }
 
 func runPageCursors(page *apicontract.RunPage) {

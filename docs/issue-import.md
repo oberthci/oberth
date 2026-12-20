@@ -36,8 +36,7 @@ Use `repo add --upstream <name>` before import, or map every source name with `-
 keep that mapping on replay. Map empty or `global` explicitly. Closed issues require `closed_at`;
 open issues omit it or use null. Optional `body`, `author` and `closer`
 preserve source text, never credentials. Source attribution stays distinct after local edits.
-Omitted `kind`, `work_status` and `occurrences` default to `manual`, empty and 1. Work status
-accepts empty, `review`, or `waiting` with a required `waiting_reason`. `updated_at` defaults to the
+Omitted `kind` and `occurrences` default to `manual` and 1. `updated_at` defaults to the
 latest supplied time. Supplied timestamps/offsets survive; history is never sorted by time. History
 entries have `kind` (`comment`, `append`, `state`), nonzero `at`, author, optional `text`, and
 `state` (`open`, `closed`) only for state entries. Missing attribution/text stays empty.

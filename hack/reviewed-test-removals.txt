@@ -399,3 +399,20 @@ go:internal/apicontract:TestIssuePresenceGuidanceCountsClaimants # #2621 renamed
 go:internal/service:TestFromStepQueuedAssistStaysPickedUp # #2625 renamed TestFromStepQueuedAssistShowsResume; the queued step shows the resume in the new words.
 go:internal/store:TestSchema29MigratesTo32 # Extended the same fixture and assertions through schema 33 in TestSchema29MigratesTo33.
 go:internal/service:TestIssueBrowserNodeCapabilities # BUILD2499R2 review P3-1: the upstream viewer browser test exercises the actual Node DevTools pipes.
+
+go:cmd/oberth:TestIssueBlockedReasonFlags # Final issue views contract replaces the retired work-status behavior.
+go:internal/model:TestCIIssueKeepsBlockedReason # Final issue views contract replaces the retired work-status behavior.
+go:internal/model:TestCIOutcomeDefaultsOnlyInvalidWorkStatus # Final issue views contract replaces the retired work-status behavior.
+go:internal/model:TestIssueWaitingReason # Final issue views contract replaces the retired work-status behavior.
+go:internal/service:TestIssueBlockedReasonAndView # Final issue views contract replaces the retired work-status behavior.
+go:internal/service:TestIssueDeliveryRefusalsNameNextCall # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/service:TestIssueIncompleteDeliverySurvivesAllReads # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/service:TestIssueWaitingReasonPersistsAcrossEdits # Final issue views contract replaces the retired work-status behavior.
+go:internal/service:TestIssueWorkspaceDeliveryAcrossPages # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/service:TestReviewWaitingImportBoundary # Final issue views contract replaces the retired work-status behavior.
+go:internal/service:TestWaitingImportRemainsEditable # Final issue views contract replaces the retired work-status behavior.
+go:internal/store:TestIssueDeliveryIncompleteIsExplicit # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/store:TestIssueListTimeRetainedReleasedRows # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/store:TestIssueListTimeRetainedReleasedWorkspace # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/store:TestPushRelinkHandoffRequiresAuthoredClear # Final issue views contract replaces the retired work-status behavior.
+go:cmd/oberth:TestReviewCLIUnknownMergedCount # Final issue lists no longer report delivery counts.

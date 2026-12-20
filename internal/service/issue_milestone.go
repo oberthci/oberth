@@ -64,11 +64,6 @@ func (s *Service) workspaceUpstream(ctx context.Context, a actor.Actor, issue mo
 }
 
 func (s *Service) issueCodePatch(ctx context.Context, a actor.Actor, issue model.Issue, q apicontract.IssueUpdateArgs) (apicontract.IssueUpdateArgs, error) {
-	if q.WorkStatus != nil && (*q.WorkStatus == "merged" || *q.WorkStatus == "released") {
-		rows := []model.Issue{issue}
-		s.observeDelivery(ctx, a, rows)
-		return q, issueDeliveryRefusal(a, rows[0], *q.WorkStatus)
-	}
 	q, err := s.issueCodeRepository(ctx, a, issue, q)
 	if err != nil {
 		return q, err
@@ -135,7 +130,7 @@ func (s *Service) issueMilestoneSummary(ctx context.Context, a actor.Actor, id *
 	if id == nil {
 		return nil, nil
 	}
-	page, err := s.c.People.Issues.ScopedIssues(ctx, issueReadScope(a), model.IssueFilter{Workspace: true, View: "all", WorkspaceMilestone: *id, Milestone: *id, Limit: 1})
+	page, err := s.c.People.Issues.ScopedIssues(ctx, issueReadScope(a), model.IssueFilter{Workspace: true, State: "all", WorkspaceMilestone: *id, Milestone: *id, Limit: 1})
 	if err != nil {
 		return nil, err
 	}

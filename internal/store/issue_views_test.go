@@ -14,18 +14,21 @@ import (
 func TestIssueWorkspaceViewsPartitionAndScan(t *testing.T) {
 	s := testStore(t)
 	now := s.options.Clock().UTC()
-	want := map[string]int{}
-	for _, status := range []string{"", "review", "waiting"} {
+	want := map[string]int{"open": 0, "in-progress": 0, "idle": 0, "todo": 0, "backlog": 0, "closed": 0}
+	for _, status := range []string{"medium", "backlog"} {
 		for _, claim := range []string{"live", "ended", "expired", "recent", "never"} {
 			for _, migrated := range []bool{false, true} {
 				view := seedViewFixture(t, s, viewClaimFixture{status: status, claim: claim, migrated: migrated}, now)
 				want[view]++
+				if (model.IssueFilter{}).MatchesView(view) {
+					want["open"]++
+				}
 			}
 		}
 	}
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
 	total := 0
-	for _, view := range []string{"working", "review", "blocked", "idle", "merged", "backlog"} {
+	for _, view := range []string{"in-progress", "idle", "backlog"} {
 		f := model.IssueFilter{View: view, State: "open", Limit: 200, Workspace: true}
 		page, err := s.ScopedIssues(t.Context(), scope, f)
 		requireOK(t, err)
@@ -41,11 +44,13 @@ func TestIssueWorkspaceViewsPartitionAndScan(t *testing.T) {
 
 		compareViewTotals(t, s, upstreamIssueScope(scope), f)
 		compareViewTotals(t, s, upstreamIssueScope(stateport.IssueScope{Upstreams: []string{}}), f)
-		total += page.Total
+		if view != "backlog" {
+			total += page.Total
+		}
 	}
-	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "all", State: "open", Limit: 200})
+	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "open", State: "open", Limit: 200})
 	requireOK(t, err)
-	if total != page.Counts.Open {
+	if total+page.Counts.Views["todo"] != page.Counts.Open {
 		t.Fatalf("partition=%d all=%d", total, page.Counts.Open)
 	}
 }
@@ -57,9 +62,8 @@ type viewClaimFixture struct {
 
 func seedViewFixture(t *testing.T, s *Store, f viewClaimFixture, now time.Time) string {
 	t.Helper()
-	issue, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: fmt.Sprint(f), Upstream: "origin"})
+	issue, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: fmt.Sprint(f), Upstream: "origin", Priority: model.IssuePriority(f.status)})
 	requireOK(t, err)
-	issue.WorkStatus = model.IssueWorkStatus(f.status)
 	lock := viewFixtureLock(f, now)
 	if lock != nil {
 		_, err = s.writer.ExecContext(t.Context(), `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?)`, issue.ID, encode(lock), lock.EndedAt != nil, !f.migrated && lock.EndedAt == nil)
@@ -67,7 +71,7 @@ func seedViewFixture(t *testing.T, s *Store, f viewClaimFixture, now time.Time) 
 	}
 	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET value=? WHERE id=?`, encode(issue.Content()), issue.ID)
 	requireOK(t, err)
-	return (model.Issue{State: issue.State, WorkStatus: model.IssueWorkStatus(f.status), Lock: lock}).WorkspaceView(now)
+	return (model.Issue{State: issue.State, Priority: issue.Priority, Lock: lock}).WorkspaceView(now)
 }
 
 func viewFixtureLock(f viewClaimFixture, now time.Time) *model.IssueLock {

@@ -42,6 +42,7 @@ func currentSchema() schemaDefinition {
 			_, err := tx.ExecContext(ctx, assistFixSchema)
 			return databaseError(err)
 		}},
+		33: {baseline: baseline33, apply: migrateIssueViews},
 	}}
 }
 

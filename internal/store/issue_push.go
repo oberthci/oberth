@@ -138,12 +138,6 @@ func pushIssueRefusal(v model.Issue) string {
 	if v.State != model.IssueOpen {
 		return "closed"
 	}
-	if v.WorkStatus == model.IssueReview {
-		return "in review"
-	}
-	if v.WorkStatus == model.IssueWaiting {
-		return "waiting"
-	}
 	return ""
 }
 

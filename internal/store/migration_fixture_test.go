@@ -292,11 +292,6 @@ func migrationIssues(ctx context.Context, s *Store) ([]model.Issue, error) {
 func migrationIssueStates(number int, issues []model.Issue) []model.Issue {
 	if number >= 23 {
 		issues = append([]model.Issue{}, issues...)
-		for i := range issues {
-			if issues[i].WorkStatus == "todo" || issues[i].WorkStatus == "active" {
-				issues[i].WorkStatus = ""
-			}
-		}
 	}
 	if number >= 24 {
 		for i := range issues {

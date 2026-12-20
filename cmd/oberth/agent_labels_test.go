@@ -62,7 +62,7 @@ func TestBridgeHelpersKeepTheirAgentLabels(t *testing.T) {
 		}
 	}
 	// A holder write names the same label; a lost label would refuse it as another holder's.
-	call("issue_update", map[string]any{"id": issues["helper-a"].ID, "agent": "helper-a", "host": "node-a", "work_status": ""})
+	call("issue_update", map[string]any{"id": issues["helper-a"].ID, "agent": "helper-a", "host": "node-a"})
 	assertHelperClaims(t, db, issues, now)
 }
 
@@ -83,8 +83,7 @@ func bridgeHelperIssueTools(db *store.Store) apicontract.Bindings {
 	})
 	b.IssueUpdate.Handler = apicontract.HandlerFunc[apicontract.IssueUpdateArgs, apicontract.IssueResult](func(_ context.Context, c apicontract.Caller, q apicontract.IssueUpdateArgs) (apicontract.Call[apicontract.IssueResult], error) {
 		return func(ctx context.Context) (apicontract.IssueResult, error) {
-			status := model.IssueWorkStatus(*q.WorkStatus)
-			got, err := db.UpdateIssue(ctx, stateport.Action{Actor: c.Actor.Identity, IssueSession: model.IssueSession{Agent: c.Agent, Host: c.Host}}, model.IssuePatch{ID: q.ID, WorkStatus: &status})
+			got, err := db.UpdateIssue(ctx, stateport.Action{Actor: c.Actor.Identity, IssueSession: model.IssueSession{Agent: c.Agent, Host: c.Host}}, model.IssuePatch{ID: q.ID, Title: q.Title})
 			return apicontract.IssueResult{Issue: &got}, err
 		}, nil
 	})
@@ -93,7 +92,7 @@ func bridgeHelperIssueTools(db *store.Store) apicontract.Bindings {
 
 func assertHelperClaims(t *testing.T, db *store.Store, issues map[string]model.Issue, now time.Time) {
 	t.Helper()
-	page, err := db.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Working: true, Workspace: true, State: "open", Limit: 20})
+	page, err := db.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "in-progress", Workspace: true, State: "open", Limit: 20})
 	reviewClaimOK(t, err)
 	online := model.OnlineAgents(page.LeaseAgents, true)
 	if online.Count != 2 || online.ByVendor["claude"] != 2 || len(online.Rows) != 2 {

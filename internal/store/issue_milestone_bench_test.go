@@ -84,7 +84,7 @@ func workspaceBenchmarkStore(b *testing.B) *Store {
 	defer func() { _ = tx.Rollback() }()
 	for id := int64(1); id <= 5051; id++ {
 		v := model.Issue{ID: id, Revision: 1, Kind: model.IssueManual, Title: "task", Body: strings.Repeat("b", 1024),
-			Upstream: "origin", State: model.IssueOpen, WorkStatus: model.IssueWorkStatus(""), CreatedAt: testOptions().Clock(), UpdatedAt: testOptions().Clock()}
+			Upstream: "origin", State: model.IssueOpen, CreatedAt: testOptions().Clock(), UpdatedAt: testOptions().Clock()}
 		if id <= 51 {
 			v.Kind, v.Milestones = model.IssueMilestone, []int64{1}
 		} else {

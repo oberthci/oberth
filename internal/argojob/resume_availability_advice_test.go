@@ -87,7 +87,7 @@ func TestResumeAvailabilityReachesAdvice(t *testing.T) {
 			compositionOK(t, err)
 			detail, err := get(t.Context())
 			compositionOK(t, err)
-			list, err := svc.PrepareRunList(t.Context(), caller, apicontract.RunListArgs{Repo: r.Repo})
+			list, err := svc.PrepareRunList(t.Context(), caller, apicontract.RunListArgs{Repo: []string{r.Repo}})
 			compositionOK(t, err)
 			page, err := list(t.Context())
 			compositionOK(t, err)

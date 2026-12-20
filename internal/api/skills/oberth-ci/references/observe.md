@@ -19,7 +19,7 @@ run_wait: pass back after_holds and hold_end_cursor. Tasks pass after_task inste
 Held Tasks also accept hold_end_cursor from run_hold_list.
 Push fix/<id>-slug claims open issues you may edit. With upstream access, it fills a manual issue's
 empty repo from the push in that upstream. Writes/fix pushes renew 1h; live runs keep it.
-Review/waiting/close/release/delete/merge ends it; reads never renew.
+Close/release/delete/merge ends it; reads never renew.
 Browse: select issue.updated with events_wait; refresh issue_list or issue_get.
 Continue next_after_id; keep filters or start new history. Deadlines end waiting, not ID-page
 eligibility. Gaps need state and incomplete-history reporting.

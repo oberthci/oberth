@@ -1,6 +1,6 @@
 Entity	Model	Fields	MCP read	MCP write	CLI read	CLI write	Ownership
 issue	Issue	id revision created_at updated_at closed_at reopened_at	issue_get	-	issue get	-	service timestamps and revision; import can preserve source timestamps
-issue	Issue	priority kind title short_title body upstream repo work_status	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored; kind is create-only
+issue	Issue	priority kind title short_title body upstream repo	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored; kind is create-only
 milestone	Issue	due	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored milestone date, no scheduling
 nesting	Issue	milestones	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored member/parent link; one level of milestone nesting
 label	Issue	labels	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored complete set, per occasion
@@ -15,11 +15,10 @@ activity	IssueActivity	time kind summary status actor run_id promotion_id calls 
 presence	AgentsOnline	count by_vendor rows	issue_list	-	issue list	-	distinct visible live claim labels per booked bridge, or the bridge itself when idle; Working counts claims; recent traffic is activity only
 online agent	OnlineAgent	agent host vendor issues last_seen started_at run_id run_state step last_action state	issue_list	-	issue list	-	web workspace and issue detail reads; label and host confer no authority
 agent action	AgentAction	operation at	issue_list	-	issue list	-	web booking rows carry the stored operation name and time; no arguments or target identifiers
-workspace	IssuePage	workspace counts issues total offset next_before next_after finished agents delivery_incomplete	issue_list	-	issue list	-	workspace=true includes milestone progress; unknown counts are null
+workspace	IssuePage	milestones milestones_offset milestones_total milestone_next_before milestone_next_after unassigned_count suggestions counts issues total offset next_before next_after agents	issue_list	-	issue list	-	workspace=true includes milestone progress
 milestone	IssueWorkspace	milestones counts unassigned total offset before after	issue_list	-	issue list	-	workspace=true; workspace_milestone selects one milestone; unassigned filters rows
 milestone	MilestoneProgress	counts last_closed_at	issue_list	-	issue list	-	inherited Issue fields above; grouped progress and latest child closure are read-time observations; close/reopen and parent via issue calls
-counts	IssueCounts	high medium low merged released open closed blocked idle backlog review working agents views	issue_list	-	issue list	-	derived counts; merged/released null when delivery_incomplete
-finished	IssueFinished	count oldest_at	issue_list	-	issue list	-	delivered open work; null when incomplete
+counts	IssueCounts	priorities views	issue_list	-	issue list	-	derived view and priority facets
 delivery	Issue	delivery	issue_get	-	issue get	-	observed none/merged/released; unknown when incomplete; promote/publication receipts own evidence
 activity	Issue	activity	issue_get	-	issue get	-	observed with activity=6h, no authored activity
 presence	Issue	agents	issue_get	-	issue get	-	count and vendor totals for visible live bridge bookings linked to the issue; web reads also carry their rows
@@ -29,11 +28,14 @@ live work	IssueLock	run_id run_state run_live seconds_left	issue_get	-	issue get
 lease mapping	IssueLock	repos branches	issue_get	issue_lock	issue get	issue lock	authored extra run mappings; repository scope applies on writes and public reads
 lease end	IssueLock	ended_at	issue_get	-	issue get	-	explicit release timestamp or observed session end; no read-time writes
 session reference	IssueLock	lease_session	issue_get	-	issue get	-	private persisted correlation used by get liveness; schema omits it and public replies redact it
-view	Issue	view	issue_get	-	issue get	-	read-only workspace view over handoffs, delivery, claims and live runs
-blocked	Issue	waiting_reason waiting_detail	issue_get	issue_update	issue get	issue update	authored compact reason and separate detail; reason required when setting waiting
+view	Issue	view	issue_get	-	issue get	-	read-only view from priority, claims and live runs
 migration	IssueLock	migrated	issue_get	-	issue get	-	legacy lock history; no claim authority
 release association	Issue	released_in	issue_get	issue_update	issue get	issue update	accepted delivered release on an explicit repo/branch link; cleared by reopen or a different code association
 milestone	Issue	milestone_summary milestone_summary_reason	issue_get	-	issue get	-	best-effort scoped milestone progress on activity=all; never authored
 milestone	IssueMilestoneSummary	id title short_title counts	issue_get	-	issue get	-	read-time summary scoped to the issue reader
 issue	Issue	next	issue_get	-	issue get	-	read-only holder claim advice; no renewal or authority
 guidance	NextStep	name arguments before message	issue_get	-	issue get	-	server advice and workflow context; never action authority
+work facts	Issue	agent host lease_expires_at lease_seconds worked_seconds idle_since closed_by	issue_list	-	issue list	-	observed worker and closing facts
+suggestions	IssueSuggestions	labels agents repos	issue_list	-	issue list	-	authorized list suggestions
+milestone	IssueMilestoneRow	id title short_title parent state due	issue_list	-	issue list	-	visible milestone metadata
+milestone	IssueMilestoneCount	count done total	issue_list	-	issue list	-	filtered count and unfiltered progress

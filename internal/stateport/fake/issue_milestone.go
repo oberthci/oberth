@@ -6,7 +6,6 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"slices"
-	"time"
 )
 
 func (m *runMemory) milestoneAccess(a stateport.Action, ids []int64) error {
@@ -74,7 +73,7 @@ func (m *runMemory) editIssue(ctx context.Context, v model.Issue, p model.IssueP
 		return v, runProblem(publicerr.Conflict)
 	}
 	observed := m.withIssueWork(ctx, v, stateport.IssueScope{Global: true}, now)
-	if err := checkIssueWorkEdit(observed, p, a, now); err != nil {
+	if err := a.CheckIssueClaim(observed, now); err != nil {
 		return v, err
 	}
 	if err := m.milestoneAccess(a, p.AddedMilestones()); err != nil {
@@ -99,23 +98,14 @@ func (m *runMemory) editIssue(ctx context.Context, v model.Issue, p model.IssueP
 func (m *runMemory) finishIssueEdit(v model.Issue, p model.IssuePatch, a stateport.Action) (model.Issue, error) {
 	now := m.now
 	if jsonValue(v) == jsonValue(m.issues[v.ID]) {
-		kind := model.EventIssueLeased
-		if p.ReleasesLease() && v.Release(now) {
-			kind = model.EventIssueReleased
-		} else if !a.RenewLease(&v, now) {
+		if !a.RenewLease(&v, now) {
 			return m.closeUnchangedIssueLink(v, p, a)
 		}
-		a.LeaseOnly(kind)
+		a.LeaseOnly(model.EventIssueLeased)
 	} else {
 		v.Revision++
 		v.UpdatedAt = now
-		if p.ReleasesLease() && v.Release(now) {
-			if err := m.appendEvents(a.LeaseEvent(v, model.EventIssueReleased)); err != nil {
-				return v, err
-			}
-		} else {
-			a.RenewLease(&v, now)
-		}
+		a.RenewLease(&v, now)
 	}
 	if a.CanRenewLease(v.Lock) {
 		m.renewIssueLease(v.Lock.Session(), now, v.Lock.SessionRef)
@@ -137,17 +127,4 @@ func (m *runMemory) inWorkspace(v model.Issue, q model.IssueFilter) bool {
 		}
 	}
 	return false
-}
-
-func checkIssueWorkEdit(v model.Issue, p model.IssuePatch, a stateport.Action, now time.Time) error {
-	if err := a.CheckIssueClaim(v, now); err != nil {
-		return err
-	}
-	if p.WorkStatus == nil {
-		return nil
-	}
-	if v.State == model.IssueClosed {
-		return nil
-	}
-	return a.CheckWorkHolder(v.Lock, now)
 }

@@ -96,7 +96,7 @@ func scopedTransactionFacts(t *testing.T, s *Store, r stateport.Run) {
 		if err := s.saveVerdict(t.Context(), tx, &r, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}); err != nil {
 			return err
 		}
-		v := model.Issue{Kind: model.IssueManual, Title: "scope", Upstream: "other", State: model.IssueOpen, WorkStatus: model.IssueWorkStatus("")}
+		v := model.Issue{Kind: model.IssueManual, Title: "scope", Upstream: "other", State: model.IssueOpen}
 		if err := s.saveAuthoredIssue(t.Context(), tx, &v, true); err != nil {
 			return err
 		}

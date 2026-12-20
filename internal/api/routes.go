@@ -101,8 +101,20 @@ func queryObject(r *http.Request, schema apicontract.Schema) ([]byte, error) {
 	properties, _ := schema["properties"].(apicontract.Schema)
 	for k, values := range query {
 		prop, ok := properties[k].(apicontract.Schema)
-		if ok && k == "repos" && prop["type"] == "array" {
+		if ok && (k == "repos" || k == "repo" || k == "label") && prop["type"] == "array" {
 			obj[k] = values
+			continue
+		}
+		if ok && k == "milestones" && prop["type"] == "array" {
+			ids := []any{}
+			for _, value := range values {
+				parts, err := queryArray(value, prop)
+				if err != nil {
+					return nil, argumentError(k)
+				}
+				ids = append(ids, parts...)
+			}
+			obj[k] = ids
 			continue
 		}
 		if !ok || len(values) != 1 {

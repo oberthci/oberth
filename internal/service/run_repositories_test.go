@@ -55,7 +55,7 @@ func assertRepositorySetCLIParity(t *testing.T, f *fixture, counts apicontract.R
 	// The CLI and HTTP share handlers: sum each single-repository CLI read.
 	sum := 0
 	for _, repo := range []string{repository, "origin/team/second"} {
-		call, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{Repo: repo})
+		call, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{Repo: []string{repo}})
 		got, err := execute(t.Context(), call, err)
 		if err != nil {
 			t.Fatal(err)

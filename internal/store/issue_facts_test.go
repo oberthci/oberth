@@ -9,10 +9,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 const legacyIssueFactColumns = `SELECT id, revision, upstream, repo, state, priority, ok,
- CASE WHEN ok THEN json_extract(value,'$.work_status') END,
  CASE WHEN ok THEN json_extract(value,'$.kind') END,
  CASE WHEN ok THEN julianday(json_extract(value,'$.updated_at')) END,
  CASE WHEN ok THEN json_extract(value,'$.branch') END,
@@ -21,7 +21,9 @@ const legacyIssueFactColumns = `SELECT id, revision, upstream, repo, state, prio
  CASE WHEN ok THEN json_extract(value,'$.released_in') END,
  ` + issueMembershipJSON + `,
  CASE WHEN ok THEN coalesce(json_extract(value,'$.labels'),'[]') END,
- CASE WHEN ok THEN json_extract(value,'$.closed_at') END
+ CASE WHEN ok THEN json_extract(value,'$.closed_at') END,
+ CASE WHEN ok THEN substr(json_extract(value,'$.title'),1,1024) END,
+ CASE WHEN ok THEN json_extract(value,'$.short_title') END
 FROM (SELECT id, revision, upstream, repo, state, priority, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
 
@@ -43,9 +45,9 @@ func readLegacyIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issue
 	for rows.Next() {
 		var f issueFact
 		var ok bool
-		var status, kind, branch, updated, releasedIn, labels, closed any
+		var kind, branch, updated, releasedIn, labels, closed, title, shortTitle any
 		var memberships string
-		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &f.priority, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &memberships, &labels, &closed); err != nil {
+		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &f.priority, &ok, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &memberships, &labels, &closed, &title, &shortTitle); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(memberships), &f.milestones); err != nil {
@@ -55,12 +57,15 @@ func readLegacyIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issue
 			f.milestones = nil
 		}
 		f.malformed = !ok
-		f.workStatus, _ = status.(string)
 		f.kind, _ = kind.(string)
 		f.branch, _ = branch.(string)
 		f.updatedAt, _ = updated.(string)
 		f.releasedIn, _ = releasedIn.(string)
 		f.closedAt, _ = closed.(string)
+ f.title, _ = title.(string)
+ f.shortTitle, _ = shortTitle.(string)
+		f.changed, _ = time.Parse(time.RFC3339Nano, f.updatedAt)
+		f.closed, _ = time.Parse(time.RFC3339Nano, f.closedAt)
 		labelJSON, _ := labels.(string)
 		f.labelsKnown = json.Unmarshal([]byte(labelJSON), &f.labels) == nil
 		facts = append(facts, f)

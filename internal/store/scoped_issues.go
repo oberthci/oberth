@@ -61,7 +61,7 @@ func (s *Store) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id 
 	if err != nil {
 		return v, err
 	}
-	v.RunLive = running[id]
+	v.RunAgent, v.RunLive = running[id]
 	return v, nil
 }
 

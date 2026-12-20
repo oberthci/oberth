@@ -197,7 +197,7 @@ func (f *heldStatusFixture) checkHeld(t *testing.T) {
 	server := liveLogAPI(t, f.svc.Bindings())
 	raw := heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID})
 	assertHeldGet(t, raw)
-	raw = heldStatusTool(t, server, "run_list", apicontract.RunListArgs{Held: true, Repo: f.run.Repo, Limit: 1})
+	raw = heldStatusTool(t, server, "run_list", apicontract.RunListArgs{Held: true, Repo: []string{f.run.Repo}, Limit: 1})
 	f.assertHeldPage(t, raw)
 	f.checkCLI(t)
 }

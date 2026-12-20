@@ -20,7 +20,6 @@ func legacyLeaseRecord(t *testing.T, full bool) (string, model.Issue, string) {
 	var v model.Issue
 	requireOK(t, json.Unmarshal([]byte(raw), &v))
 	now := testOptions().Clock()
-	v.WorkStatus = ""
 	v.Lock = &model.IssueLock{Owner: "holder", Host: "node", AcquiredAt: now, ExpiresAt: now.Add(5 * time.Minute)}
 	if full {
 		v.Body = ""
@@ -60,7 +59,7 @@ func TestIssueLeaseMaximumLegacyContentRemainsOperable(t *testing.T) {
 	if unchanged != raw {
 		t.Fatal("operational lease writes rewrote authored content")
 	}
-	got, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: before.ID, WorkStatus: new(model.IssueWorkStatus(""))})
+	got, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: before.ID})
 	requireOK(t, err)
 	if got.Body != before.Body || !reflect.DeepEqual(got.History, before.History) {
 		t.Fatal("lease operations truncated retained content")
@@ -75,7 +74,7 @@ func TestIssueLeaseReleasedActiveKeepsStaleWindow(t *testing.T) {
 	v := manualIssue(t, s)
 	a := stateport.Action{Actor: "holder"}
 	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor}))
-	_, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueWorkStatus(""))})
+	_, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID})
 	requireOK(t, err)
 	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor, Release: true}))
 	for _, delta := range []time.Duration{2 * time.Hour, time.Nanosecond} {

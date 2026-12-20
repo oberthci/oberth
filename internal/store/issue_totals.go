@@ -19,15 +19,17 @@ import (
 type issueFact struct {
 	id, revision                int64
 	upstream, repo, state       string
-	workStatus, kind            string
+	kind                        string
 	priority                    model.IssuePriority
 	branch, delivery, updatedAt string
 	closedAt                    string
+	changed, closed             time.Time
 	releasedIn                  string
 	milestones                  []int64
 	updated, floor              sql.NullFloat64
 	malformed                   bool
 	labels                      []string
+ title, shortTitle string
 	labelsKnown                 bool
 }
 
@@ -46,7 +48,6 @@ type issueFacts struct {
 }
 
 const issueFactColumns = `SELECT id, revision, upstream, repo, state, priority, ok,
- CASE WHEN ok THEN json_extract(value,'$.work_status') END,
  CASE WHEN ok THEN json_extract(value,'$.kind') END,
  CASE WHEN ok THEN julianday(json_extract(value,'$.updated_at')) END,
  CASE WHEN ok THEN json_extract(value,'$.branch') END,
@@ -55,7 +56,9 @@ const issueFactColumns = `SELECT id, revision, upstream, repo, state, priority, 
  CASE WHEN ok THEN json_extract(value,'$.released_in') END,
  ` + issueMembershipJSON + `,
  CASE WHEN ok THEN coalesce(json_extract(value,'$.labels'),'[]') END,
- CASE WHEN ok THEN json_extract(value,'$.closed_at') END
+ CASE WHEN ok THEN json_extract(value,'$.closed_at') END,
+ CASE WHEN ok THEN substr(json_extract(value,'$.title'),1,1024) END,
+ CASE WHEN ok THEN json_extract(value,'$.short_title') END
 FROM (SELECT id, revision, upstream, repo, state, priority, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
 
@@ -84,9 +87,9 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 	for rows.Next() {
 		var f issueFact
 		var ok bool
-		var status, kind, branch, updated, releasedIn, labels, closed any
+		var kind, branch, updated, releasedIn, labels, closed, title, shortTitle any
 		var memberships string
-		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &f.priority, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &memberships, &labels, &closed); err != nil {
+		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &f.priority, &ok, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &memberships, &labels, &closed, &title, &shortTitle); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(memberships), &f.milestones); err != nil {
@@ -96,12 +99,15 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 			f.milestones = nil
 		}
 		f.malformed = !ok
-		f.workStatus, _ = status.(string)
 		f.kind, _ = kind.(string)
 		f.branch, _ = branch.(string)
 		f.updatedAt, _ = updated.(string)
 		f.releasedIn, _ = releasedIn.(string)
 		f.closedAt, _ = closed.(string)
+ f.title, _ = title.(string)
+ f.shortTitle, _ = shortTitle.(string)
+		f.changed, _ = time.Parse(time.RFC3339Nano, f.updatedAt)
+		f.closed, _ = time.Parse(time.RFC3339Nano, f.closedAt)
 		labelJSON, _ := labels.(string)
 		f.labelsKnown = json.Unmarshal([]byte(labelJSON), &f.labels) == nil
 		facts = append(facts, f)
@@ -218,44 +224,9 @@ func sameIssueKeys(ctx context.Context, tx *sql.Tx, facts []issueFact) (bool, er
 	return i == len(facts), rows.Err()
 }
 
-// cachedTotals applies the scan's totals rules to facts. It declines a
-// malformed issue in the set, which only the scan reports.
 func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact) bool {
-	newer := newerThan(page.Issues, l.filter)
-	var c model.IssueCounts
-	var oldest string
-	var oldestDay float64
-	total, offset := 0, 0
-	for i := range facts {
-		v := facts[i]
-		listed, known := l.lists(&v, l.in)
-		if !known {
-			return false
-		}
-		if !listed {
-			continue
-		}
-		c.CountIssue(l.views[v.id], v.observedStatus(), 1)
-		c.CountPriority(l.views[v.id], v.priority, 1)
-		if v.finished() && (oldest == "" || v.updated.Float64 < oldestDay) {
-			oldest, oldestDay = v.updatedAt, v.updated.Float64
-		}
-		if l.selects(&v) {
-			total++
-			if v.id > newer {
-				offset++
-			}
-		}
-	}
-	page.Counts, page.Total, page.Offset = c, total, offset
-	if oldest != "" {
-		at, err := time.Parse(time.RFC3339Nano, oldest)
-		if err != nil {
-			return false
-		}
-		page.Finished = &model.IssueFinished{Count: c.Merged, OldestAt: &at}
-	}
-	return true
+	l.facts = facts
+	return l.totals(context.Background(), page) == nil
 }
 
 // lists is the set rule: scope, repository, then kind; a malformed record in
@@ -267,7 +238,7 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 	if v.malformed {
 		return false, false
 	}
-	if !l.filter.IncludesKind(model.IssueKind(v.kind)) || !l.filter.IncludesPriority(v.priority) || l.filter.Query != "" && !l.searchMatches[v.id] {
+	if !l.filter.IncludesKind(model.IssueKind(v.kind)) || l.filter.Query != "" && !l.searchMatches[v.id] {
 		return false, true
 	}
 	return l.metadataMatches(v)
@@ -276,13 +247,18 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 // metadataMatches shares exact label and milestone scope with page selection and totals.
 func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 	f := l.filter
-	if f.Label != "" {
-		if !v.labelsKnown {
-			return false, false
-		}
-		if !slices.Contains(v.labels, f.Label) {
-			return false, true
-		}
+	if (f.Label != "" || len(f.Labels) != 0) && !v.labelsKnown {
+		return false, false
+	}
+	if !f.MatchesLabels(v.labels) {
+		return false, true
+	}
+	var lock *model.IssueLock
+	if worker, ok := l.locks[v.id]; ok {
+		lock = &worker
+	}
+	if !f.MatchesAgent(lock, l.running[v.id]) {
+		return false, true
 	}
 	if f.Unassigned && len(v.milestones) > 0 {
 		return false, true
@@ -299,13 +275,15 @@ func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 // selects is the selection rule over a listed record.
 func (l issueList) selects(v *issueFact) bool {
 	f := l.filter
-	state := f.State == "" || f.State == "all" || v.state == f.State
-	view := f.MatchesView(l.views[v.id])
-	status := l.views[v.id]
-	if f.WorkStatus == "released" && status == "merged" && v.observedStatus() == "released" {
-		status = "released"
+	view := l.views[v.id]
+	return f.MatchesState(v.state) && f.MatchesView(view)
+}
+
+func (l issueList) prioritySelects(v *issueFact) bool {
+	if l.filter.View == model.IssueViewBacklog {
+		l.filter.View = model.IssueViewOpen
 	}
-	return view && state && (f.WorkStatus == "" || status == string(f.WorkStatus)) && (!f.Working || l.views[v.id] == "working")
+	return l.selects(v)
 }
 
 // snapshotDelivery applies scope and each issue's floor to repository evidence.
@@ -365,12 +343,4 @@ func (v *issueFact) visibleRepository(scope issueScope) bool {
 
 func (v issueFact) finished() bool {
 	return v.state == "open" && (v.delivery == "merged" || v.delivery == "released")
-}
-
-// observedStatus matches the delivery projection used by SQL selections.
-func (v issueFact) observedStatus() string {
-	if v.delivery != "" && v.delivery != "none" {
-		return v.delivery
-	}
-	return v.workStatus
 }

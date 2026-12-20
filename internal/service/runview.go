@@ -17,6 +17,7 @@ import (
 
 type runQuery struct {
 	HoldEndCursor                 int64
+	ListView, Branch, Agent       string
 	AfterHolds                    []string
 	Repos                         []string
 	Since                         string
@@ -176,25 +177,39 @@ func advisoryFindings(findings []admissioncontract.Finding) []apicontract.Findin
 	return out
 }
 
-func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (stateport.RunFilter, error) {
+func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (stateport.RunListFilter, error) {
 	if err := runPageSelectors(q); err != nil {
-		return stateport.RunFilter{}, err
+		return stateport.RunListFilter{}, err
 	}
 	if q.Status != "" && !q.Status.Valid() {
-		return stateport.RunFilter{}, bad("status")
+		return stateport.RunListFilter{}, bad("status")
 	}
 	if !stateport.ValidRefGlob(q.RefGlob) {
-		return stateport.RunFilter{}, bad("ref_glob")
+		return stateport.RunListFilter{}, bad("ref_glob")
 	}
-	scope, err := s.listRepositories(ctx, a, q)
+	base := q
+	base.Repo, base.Repos = "", nil
+	scope, err := s.listRepositories(ctx, a, base)
 	if err != nil {
-		return stateport.RunFilter{}, err
+		return stateport.RunListFilter{}, err
 	}
 	since, err := runTimeBound(q.Since, "since")
 	if err != nil {
-		return stateport.RunFilter{}, err
+		return stateport.RunListFilter{}, err
 	}
-	f := stateport.RunFilter{CurrentRefs: q.Latest, Since: since, Active: q.Active, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Query: q.Query, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}
+	selected, err := s.selectedRepositories(ctx, a, scope, q)
+	if err != nil {
+		return stateport.RunListFilter{}, err
+	}
+	if q.Repo == "" && len(q.Repos) == 0 {
+		selected = nil
+	}
+	f := stateport.RunListFilter{RunFilter: stateport.RunFilter{CurrentRefs: q.Latest, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}, SelectedRepos: selected, TodaySince: since, View: q.ListView, Branch: q.Branch, Agent: q.Agent, Words: q.Query}
+	if f.View == "failed-today" || f.View == "passed-today" {
+		if q.Since == "" {
+			return stateport.RunListFilter{}, bad("since")
+		}
+	}
 	if q.After != "" {
 		f.Cursor = q.After
 		f.Newer = true
@@ -252,9 +267,6 @@ func (s *Service) prepareRunList(ctx context.Context, a actor.Actor, q runQuery)
 			f, err := s.listFilter(ctx, a, q)
 			if err != nil {
 				return apicontract.RunPage{}, err
-			}
-			if q.Held || q.Active {
-				return s.liveRunPage(ctx, a, f, q.Held)
 			}
 			return s.runListPage(ctx, a, f)
 		})

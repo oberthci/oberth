@@ -119,20 +119,13 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		}
 		q.Repo = r.Canonical
 	}
-	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
+	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Label: q.Label, Labels: slices.Clone(q.Labels), Agent: q.Agent, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
 	f.MilestoneState = q.MilestoneState
 	f.MilestoneQuery, f.MilestoneLimit, f.MilestoneBefore, f.MilestoneAfter = q.MilestoneQuery, q.MilestoneLimit, q.MilestoneBefore, q.MilestoneAfter
-	f.Working = q.Working
 	f.Unassigned = q.Unassigned
 	f.Workspace, f.WorkspaceMilestone = q.Workspace, q.WorkspaceMilestone
 	if f.Limit == 0 {
-		f.Limit = 20
-	}
-	if f.State == "" {
-		f.State = "open"
-		if f.View == "closed" {
-			f.State = "closed"
-		}
+		f.Limit = 50
 	}
 	if err := issueSelectors(f); err != nil {
 		return nil, err
@@ -167,10 +160,12 @@ func selectedIssueScope(a actor.Actor, selected []string) stateport.IssueScope {
 // only when issues lie beyond the page in its direction.
 func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f model.IssueFilter, c apicontract.Caller) (apicontract.IssuePage, error) {
 	page, err := s.c.People.Issues.ScopedIssues(ctx, scope, f)
-	out := apicontract.IssuePage{Issues: []model.Issue{}, Counts: page.Counts, Total: page.Total, Offset: page.Offset, Finished: page.Finished, Workspace: page.Workspace, DeliveryIncomplete: page.DeliveryIncomplete}
+	out := apicontract.IssuePage{Issues: []model.Issue{}, Counts: page.Counts, Suggestions: page.Suggestions,
+		Total: page.Total, Offset: page.Offset, Workspace: page.Workspace}
 	if err != nil {
 		return out, err
 	}
+	fillMilestoneList(&out, page)
 	now := s.c.Now()
 	includeRows := f.Workspace && c.PassiveRead
 	agents := page.LeaseAgents
@@ -187,7 +182,6 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 	out.Agents = &online
 	for _, v := range page.Issues {
 		v.Body = ""
-		v.WaitingDetail = ""
 		v.History = nil
 		v = withoutExpiredLock(publicIssueLease(v, c.Actor), now)
 		v.Next = model.ClaimNext(v, c.Actor.Identity, now)
@@ -202,6 +196,26 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 		}
 	}
 	return out, nil
+}
+
+func fillMilestoneList(out *apicontract.IssuePage, page stateport.IssuePage) {
+	workspace := page.Workspace
+	if workspace == nil {
+		return
+	}
+	rows := make([]apicontract.IssueMilestoneRow, 0, len(workspace.Milestones))
+	for _, m := range workspace.Milestones {
+		row := apicontract.IssueMilestoneRow{ID: m.ID, Title: m.Title, ShortTitle: m.ShortTitle, State: m.State, Due: m.Due,
+			IssueMilestoneCount: page.MilestoneCounts[m.ID]}
+		if len(m.Milestones) != 0 {
+			row.Parent = new(m.Milestones[0])
+		}
+		rows = append(rows, row)
+	}
+	out.Milestones = &rows
+	out.MilestonesOffset, out.MilestonesTotal = &workspace.Offset, &workspace.Total
+	out.MilestoneNextBefore, out.MilestoneNextAfter = workspace.Before, workspace.After
+	out.UnassignedCount = new(page.MilestoneCounts[0].Count)
 }
 
 func (s *Service) PrepareIssueCreate(ctx context.Context, c apicontract.Caller, q apicontract.IssueCreateArgs) (apicontract.Call[apicontract.IssueResult], error) {
@@ -269,11 +283,7 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 	if e != nil {
 		return nil, e
 	}
-	p := model.IssuePatch{Priority: issuePriority(q.Priority), WaitingReason: q.WaitingReason, WaitingDetail: q.WaitingDetail, Repo: q.Repo, Branch: q.Branch, Labels: q.Labels, Milestones: q.Milestones, AddMilestones: q.AddMilestones, RemoveMilestones: q.RemoveMilestones, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream}
-	if q.WorkStatus != nil {
-		v := model.IssueWorkStatus(*q.WorkStatus)
-		p.WorkStatus = &v
-	}
+	p := model.IssuePatch{Priority: issuePriority(q.Priority), Repo: q.Repo, Branch: q.Branch, Labels: q.Labels, Milestones: q.Milestones, AddMilestones: q.AddMilestones, RemoveMilestones: q.RemoveMilestones, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream}
 	p = p.Clone()
 	return bounded(func(ctx context.Context) (apicontract.IssueResult, error) {
 		if p.Upstream != nil && *p.Upstream != "global" {
@@ -459,11 +469,8 @@ func issueSelectors(f model.IssueFilter) error {
 	if f.Kind != "" && !f.Kind.Valid() {
 		errs = append(errs, bad("kind"))
 	}
-	if f.State != "all" && !model.IssueState(f.State).Valid() {
+	if f.State != "" && f.State != "all" && !model.IssueState(f.State).Valid() {
 		errs = append(errs, bad("state"))
-	}
-	if f.WorkStatus != "" && !f.WorkStatus.ValidFilter() {
-		errs = append(errs, bad("work_status"))
 	}
 	return errors.Join(errs...)
 }
@@ -472,7 +479,7 @@ func issuePagingSelectors(f model.IssueFilter) error {
 	if !f.ValidMilestonePaging() {
 		return bad("milestone paging")
 	}
-	if f.Limit < 1 || f.Limit > 200 || f.Before < 0 || f.After < 0 {
+	if f.Limit < 1 || f.Limit > 50 || f.Before < 0 || f.After < 0 {
 		return bad("limit or cursor")
 	}
 	if f.Before > 0 && f.After > 0 {

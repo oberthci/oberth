@@ -2,7 +2,7 @@ package store
 
 import "strings"
 
-const Schema = 33
+const Schema = 34
 
 const assistFixSchema = "\nALTER TABLE assist_cycles ADD COLUMN fix_sha TEXT CHECK(length(fix_sha) IN (40,64) AND fix_sha NOT GLOB '*[^0-9a-f]*');\n"
 
@@ -376,5 +376,6 @@ var (
 	baseline30 = baseline29 + payloadListRefsSchema + observationAccountingRemoval
 	baseline31 = baseline30 + agentLeaseSchema
 	baseline32 = baseline30 + scopedAgentLeaseSchema
-	baseline   = baseline32 + assistFixSchema
+	baseline33 = baseline32 + assistFixSchema
+	baseline   = baseline33 + issueBacklogSchema
 )

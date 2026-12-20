@@ -46,10 +46,9 @@ func workspacePerformanceStore(b testing.TB) *Store {
 }
 
 func workspacePerformanceIssue(i int64, now time.Time) model.Issue {
-	v := model.Issue{ID: i, Revision: 1, Kind: model.IssueManual, Title: "workspace performance", Body: strings.Repeat("b", 4096), State: model.IssueClosed, WorkStatus: model.IssueWorkStatus(""), Upstream: "origin", Repo: "origin/team/repo", CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-24 * time.Hour), Milestones: []int64{2231 + i%10}}
+	v := model.Issue{ID: i, Revision: 1, Kind: model.IssueManual, Title: "workspace performance", Body: strings.Repeat("b", 4096), State: model.IssueClosed, Upstream: "origin", Repo: "origin/team/repo", CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-24 * time.Hour), Milestones: []int64{2231 + i%10}}
 	if i > 2035 {
 		v.State = model.IssueOpen
-		v.WorkStatus = totalsStatus(int(i))
 	}
 	if i > 2230 {
 		v.Kind, v.Repo, v.Milestones = model.IssueMilestone, "", nil
@@ -97,19 +96,12 @@ func TestIssueWorkspaceProductionQueryCost(t *testing.T) {
 	}
 	requireOK(t, list.observeWorkspace(t.Context(), s, scope, facts))
 	list.set, list.args = issueSet(scope.sql, scope.args, f)
-	observed, observedArgs := list.observedSet()
-	query := `SELECT id,working FROM (` + observed + `)`
-	plan := boundQueryPlan(t, s, query, observedArgs)
-	t.Logf("%d observations; workspace observation plan:\n%s", len(work), plan)
 	measureLeaseRead(t, "rows", func() { _, err = list.rows(t.Context()) })
 	requireOK(t, err)
 	measureLeaseRead(t, "totals", func() { err = list.totals(t.Context(), new(stateport.IssuePage)) })
 	requireOK(t, err)
 	measureLeaseRead(t, "workspace groups", func() { _, err = list.workspaceGroups(t.Context(), scope, s.options.Clock()) })
 	requireOK(t, err)
-	if strings.Contains(plan, "SCAN w LEFT-JOIN") {
-		t.Fatal("each issue scans all lease observations")
-	}
 	requireOK(t, tx.Rollback())
 	filter := model.IssueFilter{State: "open", Limit: 50, Workspace: true}
 	for range 2 {

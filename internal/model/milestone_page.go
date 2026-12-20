@@ -97,7 +97,7 @@ func milestoneViewCount(c *IssueCounts, view string) int {
 	if view == "closed" {
 		return c.Closed
 	}
-	if view == "all" || view == "" {
+	if view == IssueViewOpen || view == "" {
 		return c.Open
 	}
 	return c.Views[view]

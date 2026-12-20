@@ -2,7 +2,6 @@ package service_test
 
 import (
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"testing"
 	"time"
@@ -37,10 +36,10 @@ func checkReleasedBridge(t *testing.T, real bool, operation string) {
 	holder.LeaseSession = "open-bridge"
 	v := createTask(t, p, "origin", operation)
 	leaseClaim(t, p, holder, apicontract.IssueLockArgs{ID: v.ID, Agent: "lane", Host: "node"})
-	leaseStatus(t, p, holder, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane", Host: "node", WorkStatus: new("")})
+	leaseStatus(t, p, holder, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane", Host: "node"})
 	(coordinatorLeaseCase{p: p, holder: holder, v: v}).release(t, operation)
 	ctx := stateport.WithSessionEnds(t.Context(), openLeaseBridge{})
-	call, err := p.f.s.PrepareIssueList(ctx, holder, apicontract.IssueListArgs{State: "all", Working: true, Workspace: true})
+	call, err := p.f.s.PrepareIssueList(ctx, holder, apicontract.IssueListArgs{State: "all", View: "in-progress", Workspace: true})
 	page, err := execute(ctx, call, err)
 	if err != nil || page.Total != 0 || page.Counts.Working != 0 {
 		t.Fatal("released bridge returned working work", page, err)
@@ -51,6 +50,6 @@ func checkReleasedBridge(t *testing.T, real bool, operation string) {
 		t.Fatal("released bridge lost its recorded end", after, err)
 	}
 	if operation != "holder-close" {
-		leaseStatus(t, p, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new(string(model.IssueWorkStatus("")))})
+		leaseStatus(t, p, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID})
 	}
 }

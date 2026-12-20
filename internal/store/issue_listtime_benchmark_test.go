@@ -47,7 +47,7 @@ func listTimeStore(t testing.TB) *Store {
 }
 
 func BenchmarkListTime(b *testing.B) {
-	for _, kind := range []string{"default", "open", "closed", "repository", "workspace-open", "workspace-all", "working", "merged"} {
+	for _, kind := range []string{"default", "open", "closed", "repository", "workspace-open", "workspace-all", "in-progress", "backlog"} {
 		for _, mode := range []string{"after-commit", "cached"} {
 			b.Run(kind+"/"+mode, func(b *testing.B) {
 				benchmarkListTime(b, kind, mode)
@@ -64,12 +64,6 @@ func listTimeIssue(id int64, now time.Time) model.Issue {
 	v := model.Issue{ID: id, Revision: 1, Kind: model.IssueManual, Title: fmt.Sprintf("Invented task %d", id), Body: strings.Repeat("Invented description. ", 800), State: state, Upstream: "origin", Repo: "origin/team/repo", CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-time.Hour), Milestones: []int64{2091 + id%10}}
 	if id%4 == 0 {
 		v.Repo = "origin/team/other"
-	}
-	if state == model.IssueOpen {
-		v.WorkStatus = []model.IssueWorkStatus{"", "review", "waiting"}[id%3]
-		if v.WorkStatus == "waiting" {
-			v.WaitingReason = "Needs an invented input"
-		}
 	}
 	if id > 2090 {
 		v.Kind = model.IssueMilestone
@@ -95,10 +89,10 @@ func listTimeFilter(kind string) model.IssueFilter {
 	case "workspace-all":
 		f.State = "all"
 		f.Workspace = true
-	case "working":
-		f.View = "working"
-	case "merged":
-		f.View = "merged"
+	case "in-progress":
+		f.View = "in-progress"
+	case "backlog":
+		f.View = "backlog"
 	}
 	return f
 }

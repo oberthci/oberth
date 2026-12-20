@@ -12,6 +12,7 @@ import (
 // Run joins one summary to its durable admission, origin and revision.
 // Revision fences run-control facts; native observations do not advance it.
 type Run struct {
+	Patched bool `json:"-"`
 	// RerunAdmin is derived from the immutable receive actor, never current authority.
 	// Nil means no rerun or missing acceptance proof; it is not persisted on the run.
 	RerunAdmin *bool `json:"-"`

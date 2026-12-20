@@ -102,7 +102,7 @@ func TestIdleBridgeFreshClaimThroughMCP(t *testing.T) {
 	fresh := createTask(t, p, "origin", "fresh work after idle")
 	m.claim(fresh.ID)
 	var page apicontract.IssuePage
-	if err := json.Unmarshal(m.call("issue_list", apicontract.IssueListArgs{Working: true}), &page); err != nil {
+	if err := json.Unmarshal(m.call("issue_list", apicontract.IssueListArgs{View: "in-progress"}), &page); err != nil {
 		t.Fatal(err)
 	}
 	if len(page.Issues) != 1 || page.Issues[0].ID != fresh.ID {

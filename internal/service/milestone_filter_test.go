@@ -46,10 +46,7 @@ func seedFilteredMilestones(t *testing.T, p *peopleFixture) {
 		priority := []string{"high", "medium", "low"}[i%3]
 		issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Needle member", Repo: repository, Milestones: []int64{milestone.ID}, Priority: &priority, Labels: []string{"ready"}})
 		if i%4 == 0 {
-			call, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: issue.ID, WorkStatus: new("review")})
-			if _, err = execute(t.Context(), call, err); err != nil {
-				t.Fatal(err)
-			}
+			leaseClaim(t, p, workerCaller(), apicontract.IssueLockArgs{ID: issue.ID})
 		}
 		if i%5 == 0 {
 			call, err := p.f.s.PrepareIssueClose(t.Context(), adminCaller(), apicontract.IssueCloseArgs{ID: issue.ID})
@@ -63,12 +60,12 @@ func seedFilteredMilestones(t *testing.T, p *peopleFixture) {
 
 func checkFilteredMilestone(t *testing.T, p *peopleFixture, priority string, milestone model.MilestoneProgress) {
 	t.Helper()
-	for _, view := range []string{"all", "review", "closed"} {
+	for _, view := range []string{"open", "in-progress", "closed"} {
 		q := apicontract.IssueListArgs{Priority: priority, Repo: repository, Label: "ready", Query: "Needle", Kind: "manual", Milestone: milestone.ID, View: view, Limit: 50}
 		page, _ := listIssueIDs(t, p, q)
 		counts := milestone.Counts
 		want := counts.Views[view]
-		if view == "all" {
+		if view == "open" {
 			want = counts.Open
 		}
 		if view == "closed" {

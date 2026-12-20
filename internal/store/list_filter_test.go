@@ -41,7 +41,7 @@ func filterIssueFixture(t *testing.T, count int) *Store {
 func TestIssueListFilterFieldsAndViewCounts(t *testing.T) {
 	s := filterIssueFixture(t, 12)
 	for _, q := range []string{"CACHE", "needletext", "TEAM/WIDGET", "ready", "#1"} {
-		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{Query: q, State: "open", View: "all", Limit: 2})
+		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{Query: q, State: "open", View: "open", Limit: 2})
 		requireOK(t, err)
 		if len(page.Issues) == 0 || page.Counts.Open == 0 || page.Counts.Closed == 0 {
 			t.Fatalf("query %q lost matches/counts: %+v", q, page)
@@ -145,7 +145,7 @@ func TestListFilterUnicodeCase(t *testing.T) {
 	_, err := issues.writer.ExecContext(t.Context(), `UPDATE issues SET value=json_set(value,'$.title','Café transport','$.labels',json('["ready"]')),revision=revision+1`)
 	requireOK(t, err)
 	for _, label := range []string{"", "ready"} {
-		page, err := issues.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{Query: "CAFÉ", Label: label, State: "open", View: "all", Limit: 50})
+		page, err := issues.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{Query: "CAFÉ", Label: label, State: "open", View: "open", Limit: 50})
 		requireOK(t, err)
 		if len(page.Issues) != 1 {
 			t.Fatalf("Unicode issue filter label=%q: %+v", label, page)
@@ -166,12 +166,12 @@ func TestListFilterCopySizeMeasurement(t *testing.T) {
 	s := filterIssueFixture(t, 2000)
 	var bodyBytes int
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT length(CAST(json_extract(value,'$.body') AS BLOB)) FROM issues WHERE id=1`).Scan(&bodyBytes))
-	_, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{State: "open", View: "all", Limit: 50})
+	_, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{State: "open", View: "open", Limit: 50})
 	requireOK(t, err)
 	for _, q := range []string{"needletext", "widget", "no invented match"} {
 		start := time.Now() //nolint:forbidigo // Measure actual query cost without a wall-clock assertion.
 		for range 5 {
-			_, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{Query: q, State: "open", View: "all", Workspace: true, Limit: 50})
+			_, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{Query: q, State: "open", View: "open", Workspace: true, Limit: 50})
 			requireOK(t, err)
 		}
 		t.Logf("issues=2000 body_bytes=%d query=%q list+counts+workspace mean=%s", bodyBytes, q, time.Since(start)/5) //nolint:forbidigo // Record measured query cost.

@@ -22,7 +22,7 @@ func TestIssueLeaseDeliveredFactExpiry(t *testing.T) {
 	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "delivered work", Upstream: "origin", Repo: repo.Canonical, Branch: "topic"})
 	requireOK(t, err)
 	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor}))
-	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, WorkStatus: new(model.IssueWorkStatus(""))})
+	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID})
 	requireOK(t, err)
 	now = now.Add(time.Second)
 	run := deliveryRun(t, s, issueDeliveryRun{"delivered", "sha", stepmodel.RunPassed})
@@ -66,13 +66,13 @@ func TestIssueLeaseFactTotalsMatchScan(t *testing.T) {
 func leaseTotalsFilters() []model.IssueFilter {
 	filters := []model.IssueFilter{
 		{State: "open"}, {State: "closed"}, {State: "all"},
-		{Working: true}, {Working: true},
+		{View: "in-progress"},
 		{}, {},
 		{Before: 2043}, {After: 2040}, {Before: 1}, {After: 2240},
 		{Kind: model.IssueMilestone}, {Repo: "origin/team/repo"},
 	}
-	for _, status := range []model.IssueWorkStatus{"backlog", "working", "blocked", "review", "merged", "released", "idle"} {
-		filters = append(filters, model.IssueFilter{WorkStatus: status}, model.IssueFilter{WorkStatus: status, Working: true})
+	for _, status := range []string{"backlog", "in-progress", "idle", "closed", "open"} {
+		filters = append(filters, model.IssueFilter{View: status})
 	}
 	for i := range filters {
 		filters[i].Limit = 3
@@ -105,9 +105,7 @@ func compareLeaseFactTotals(t *testing.T, s *Store, scope issueScope, f model.Is
 		t.Fatal("lease observations disabled fact totals")
 	}
 	requireOK(t, list.totals(t.Context(), &scan))
-	requireOK(t, list.finishPage(t.Context(), &scan, false))
-	requireOK(t, list.finishPage(t.Context(), &cached, true))
 	if !reflect.DeepEqual(cached, scan) {
-		t.Fatalf("lease totals differ at %s, scope=%s filter=%+v\ncached=%+v total=%d offset=%d finished=%+v\nscan=%+v total=%d offset=%d finished=%+v", now, scope.sql, f, cached.Counts, cached.Total, cached.Offset, cached.Finished, scan.Counts, scan.Total, scan.Offset, scan.Finished)
+		t.Fatalf("lease totals differ at %s, scope=%s filter=%+v\ncached=%+v total=%d offset=%d\nscan=%+v total=%d offset=%d", now, scope.sql, f, cached.Counts, cached.Total, cached.Offset, scan.Counts, scan.Total, scan.Offset)
 	}
 }

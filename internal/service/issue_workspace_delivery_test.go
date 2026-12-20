@@ -1,8 +1,6 @@
 package service_test
 
 import (
-	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -13,83 +11,6 @@ import (
 	"github.com/oberthci/oberth/internal/stateport/contracttest"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
-
-func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
-	t.Parallel()
-	p := issueUpstreamPeople(t, true)
-	p.f.restart(t)
-	root := seedWorkspaceDeliveries(t, p)
-	seedWorkspacePromotion(t, p, "merged", false)
-	seedWorkspacePromotion(t, p, "released", true)
-	page := workspaceRead(t, p, apicontract.IssueListArgs{Milestone: root.ID, Limit: 1})
-	want := model.IssueCounts{Medium: 136, Open: 136, Closed: 69, Backlog: 68, Merged: 68, Views: map[string]int{"backlog": 68, "closed": 69, "merged": 68}}
-	if !reflect.DeepEqual(page.Counts, want) || page.Total != 136 || page.Finished.Count != 68 || page.Finished.OldestAt == nil {
-		t.Fatal(page)
-	}
-	for _, m := range page.Workspace.Milestones {
-		if m.Counts == nil || !reflect.DeepEqual(*m.Counts, want) {
-			t.Fatal("milestone progress differs", m)
-		}
-	}
-	checkWorkspaceDeliveryPages(t, p, root.ID)
-}
-
-func checkWorkspaceDeliveryPages(t *testing.T, p *peopleFixture, milestone int64) {
-	t.Helper()
-	q := apicontract.IssueListArgs{Milestone: milestone, WorkStatus: "merged", Limit: 1}
-	first := workspaceRead(t, p, q)
-	if first.Total != 68 || first.Issues[0].Delivery != "merged" || first.NextBefore == 0 {
-		t.Fatal(first)
-	}
-	q.Before = first.NextBefore
-	second := workspaceRead(t, p, q)
-	if second.Offset != 1 || second.NextAfter == 0 || second.Issues[0].ID >= first.Issues[0].ID {
-		t.Fatal(second)
-	}
-	q.Before, q.After = 0, second.NextAfter
-	back := workspaceRead(t, p, q)
-	if back.Offset != 0 || back.Issues[0].ID != first.Issues[0].ID {
-		t.Fatal(back)
-	}
-	checkEmptyWorkspaceDelivery(t, p, q, first.Issues[0].ID)
-}
-
-func seedWorkspaceDeliveries(t *testing.T, p *peopleFixture) model.Issue {
-	t.Helper()
-	root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Root", Kind: "milestone", Upstream: "origin"})
-	child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Child", Kind: "milestone", Upstream: "origin", Milestones: []int64{root.ID}})
-	var first model.Issue
-	for i := range 205 {
-		v := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: fmt.Sprintf("Task %d", i), Repo: repository, Branch: []string{"merged", "released", "todo"}[i%3], Milestones: []int64{child.ID}})
-		if i == 0 {
-			first = v
-		}
-	}
-	closeCall, err := p.f.s.PrepareIssueClose(t.Context(), adminCaller(), apicontract.IssueCloseArgs{ID: first.ID})
-	if _, err = execute(t.Context(), closeCall, err); err != nil {
-		t.Fatal(err)
-	}
-	return root
-}
-
-func checkEmptyWorkspaceDelivery(t *testing.T, p *peopleFixture, q apicontract.IssueListArgs, firstID int64) {
-	t.Helper()
-	q.After = firstID + 1000
-	empty := workspaceRead(t, p, q)
-	if len(empty.Issues) != 0 || empty.Total != 68 || empty.Offset != 0 {
-		t.Fatal(empty)
-	}
-	q.After, q.WorkStatus = 0, "backlog"
-	todo := workspaceRead(t, p, q)
-	if todo.Total != 68 || todo.Issues[0].Delivery != "none" {
-		t.Fatal(todo)
-	}
-	q.WorkStatus, q.Unassigned = "", true
-	none := workspaceRead(t, p, q)
-	if none.Total != 0 {
-		t.Fatal(none)
-	}
-}
 
 func seedWorkspacePromotion(t *testing.T, p *peopleFixture, branch string, release bool) {
 	t.Helper()

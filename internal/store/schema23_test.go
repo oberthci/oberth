@@ -21,7 +21,9 @@ func TestIssueWaitingMigrationKeepsReasonedFacts(t *testing.T) {
 	defer func() { requireOK(t, db.Close()) }()
 	_, err := db.ExecContext(t.Context(), `UPDATE issues SET value=json_set(value,'$.work_status','waiting','$.waiting_reason',CASE id WHEN 90 THEN '' ELSE 'Needs input' END)`)
 	requireOK(t, err)
-	requireOK(t, migrate(t.Context(), db, testOptions().Protocol, currentSchema()))
+	target := currentSchema()
+	target.number, target.baseline = 23, baseline23
+	requireOK(t, migrate(t.Context(), db, testOptions().Protocol, target))
 	for id, want := range map[int]string{90: "", 50: "waiting"} {
 		var status string
 		requireOK(t, db.QueryRowContext(t.Context(), `SELECT json_extract(value,'$.work_status') FROM issues WHERE id=?`, id).Scan(&status))

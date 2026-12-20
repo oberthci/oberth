@@ -35,7 +35,7 @@ func renewedPresenceBridge(t *testing.T) (*leaseMCP, model.Issue) {
 	m := newLeaseMCP(t, p)
 	issue := createTask(t, p, "origin", "recently renewed work")
 	m.claim(issue.ID)
-	m.call("issue_update", apicontract.IssueUpdateArgs{ID: issue.ID, Agent: "lane", Host: "node", WorkStatus: new("")})
+	m.call("issue_update", apicontract.IssueUpdateArgs{ID: issue.ID, Agent: "lane", Host: "node"})
 	p.f.offset.Add(int64(40 * time.Minute))
 	m.call("issue_get", apicontract.IssueGetArgs{ID: issue.ID})
 	p.f.offset.Add(int64(40 * time.Minute))

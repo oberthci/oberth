@@ -18,7 +18,7 @@ func importRecord(id int64) model.IssueImportRecord {
 	at := time.Date(2021, 2, 3, 4, 5, 6, 123456789, time.FixedZone("offset", 3600))
 	return model.IssueImportRecord{ID: id, Upstream: "origin", Title: "imported task", Body: "retained body", State: model.IssueClosed,
 		CreatedAt: at, UpdatedAt: at.Add(time.Hour), ClosedAt: new(at.Add(time.Hour)), Author: "source author", Closer: "source closer",
-		Kind: model.IssueManual, WorkStatus: model.IssueReview, Occurrences: 2,
+		Kind: model.IssueManual, Occurrences: 2,
 		History: []model.IssueHistory{{Kind: "append", At: at, Author: "source author", Text: "first"}, {Kind: "state", At: at.Add(time.Hour), Author: "source closer", State: model.IssueClosed}}}
 }
 func importArgs(t *testing.T, rows ...model.IssueImportRecord) apicontract.IssueImportArgs {

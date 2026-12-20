@@ -13,7 +13,7 @@ import (
 
 func TestReviewMCPIssueListMachineShapeUnchanged(t *testing.T) {
 	b := fake.Bindings()
-	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Issues: []model.Issue{{ID: 1, Milestones: []int64{7, 9}, State: model.IssueOpen, WorkStatus: model.IssueWorkStatus(""), Title: "task", ShortTitle: "Brief name", Body: "body-SENTINEL"}}, Total: 1}}
+	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Issues: []model.Issue{{ID: 1, Milestones: []int64{7, 9}, State: model.IssueOpen, Title: "task", ShortTitle: "Brief name", Body: "body-SENTINEL"}}, Total: 1}}
 	a, diag := boundMCPApplication(t, b)
 	encoder, decoder := mcpPeer(t, a, []string{"mcp", "--profile", "pinned"})
 	var reply struct {

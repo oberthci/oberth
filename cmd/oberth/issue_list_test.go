@@ -11,8 +11,8 @@ import (
 
 func TestIssueListLeadsWithCountsAndContinuesBothWays(t *testing.T) {
 	b := fake.Bindings()
-	page := apicontract.IssuePage{Issues: []model.Issue{{Priority: model.IssueMedium, ID: 51, Title: "queued work", View: "backlog", State: model.IssueOpen, WorkStatus: model.IssueWorkStatus("")}},
-		Counts: model.IssueCounts{Medium: 1236, Open: 1236, Closed: 480, Backlog: 900, Working: 12, Blocked: 4, Review: 320}, Total: 1236, Offset: 50, NextBefore: 51, NextAfter: 51}
+	page := apicontract.IssuePage{Issues: []model.Issue{{Priority: model.IssueMedium, ID: 51, Title: "queued work", View: "backlog", State: model.IssueOpen}},
+		Counts: model.IssueCounts{Priorities: map[string]int{"medium": 1236}, Views: map[string]int{"open": 1236, "closed": 480, "backlog": 900, "in-progress": 12, "idle": 320, "todo": 904}}, Total: 1236, Offset: 50, NextBefore: 51, NextAfter: 51}
 	list := &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: page}
 	b.IssueList.Handler = list
 	app, out, diagnostic := fixture(t, b)
@@ -20,7 +20,7 @@ func TestIssueListLeadsWithCountsAndContinuesBothWays(t *testing.T) {
 		t.Fatal(code, diagnostic.String())
 	}
 	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
-	if lines[0] != "1236 open (12 working, 320 review, 4 blocked, 0 idle, 0 merged, 900 backlog), 480 closed; 0 high; 1236 medium; 0 low" || lines[1] != "Showing 51-51 of 1236." {
+	if lines[0] != "1236 open (12 in-progress, 320 idle, 904 not started), 900 backlog, 480 closed, 0 high, 1236 medium, 0 low" || lines[1] != "Showing 51-51 of 1236." {
 		t.Fatalf("count summary is not first:\n%s", out.String())
 	}
 	// Commands stand on lines of their own, whole and copyable.

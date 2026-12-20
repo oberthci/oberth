@@ -12,14 +12,14 @@ func TestNativeCIIssueIsBoundedByConstruction(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	previous := Issue{ID: 42, Revision: 7, Kind: IssueCI, Title: strings.Repeat("<", 30000),
 		Body: strings.Repeat("<", 30000), Lock: &IssueLock{Owner: "operator"},
-		WorkStatus: IssueReview, CreatedAt: at.Add(-time.Hour), Occurrences: 3}
+		CreatedAt: at.Add(-time.Hour), Occurrences: 3}
 	for _, passed := range []bool{false, true} {
 		got := previous.WithCIOutcome(CIIssueOutcome{Repo: "origin/team/repo", Ref: "refs/heads/main", RunID: "native-run", Body: strings.Repeat("<", 30000), Passed: passed, At: at})
 		raw, err := json.Marshal(got)
 		if err != nil || len(raw) > IssueBytes {
 			t.Fatal("native projection can exceed its save budget", len(raw), err)
 		}
-		if got.ID != 42 || got.Revision != 8 || got.WorkStatus != IssueReview || got.CreatedAt != previous.CreatedAt || !strings.Contains(got.Body, "run_get") || got.Lock != previous.Lock || got.Title != "CI failed" {
+		if got.ID != 42 || got.Revision != 8 || got.CreatedAt != previous.CreatedAt || !strings.Contains(got.Body, "run_get") || got.Lock != previous.Lock || got.Title != "CI failed" {
 			t.Fatal("native projection lost its bounded identity or run remedy")
 		}
 	}
@@ -83,16 +83,6 @@ func TestCIOutcomePreservesReleasedWorker(t *testing.T) {
 		*got.LastWorker.EndedAt = at.Add(time.Hour)
 		if issue.LastWorker.Agent != "lane" || !issue.LastWorker.EndedAt.Equal(at) {
 			t.Fatal("CI outcome aliases released worker")
-		}
-	}
-}
-
-func TestCIIssueKeepsBlockedReason(t *testing.T) {
-	previous := Issue{WorkStatus: IssueWaiting, WaitingReason: "Needs owner input", WaitingDetail: "Longer detail"}
-	for _, passed := range []bool{false, true} {
-		got := previous.WithCIOutcome(CIIssueOutcome{Passed: passed})
-		if got.WaitingReason != previous.WaitingReason || got.WaitingDetail != previous.WaitingDetail {
-			t.Fatal("CI outcome lost authored reason", got)
 		}
 	}
 }

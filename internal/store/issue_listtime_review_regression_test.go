@@ -29,26 +29,6 @@ func TestIssueListTimeScopedMilestoneScalar(t *testing.T) {
 	}
 }
 
-func TestIssueListTimeRetainedReleasedRows(t *testing.T) {
-	s := testStore(t)
-	seedViewFixture(t, s, viewClaimFixture{status: "released", claim: "never"}, s.options.Clock())
-	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Limit: 10, WorkStatus: "released"})
-	requireOK(t, err)
-	if len(page.Issues) != 1 {
-		t.Fatalf("released row missing: %d rows", len(page.Issues))
-	}
-}
-
-func TestIssueListTimeRetainedReleasedWorkspace(t *testing.T) {
-	s := testStore(t)
-	seedViewFixture(t, s, viewClaimFixture{status: "released", claim: "never"}, s.options.Clock())
-	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Limit: 10, Workspace: true})
-	requireOK(t, err)
-	if page.Workspace.Counts.Released != 1 {
-		t.Fatalf("released workspace count = %d", page.Workspace.Counts.Released)
-	}
-}
-
 func TestIssueListTimeNestedMilestoneScope(t *testing.T) {
 	s := testStore(t)
 	a := stateport.Action{Actor: "operator"}

@@ -43,9 +43,9 @@ func TestLandedUnrelatedBranchPreservesClaim(t *testing.T) {
 			if !reflect.DeepEqual(before, after) || !after.Lock.Live(now) {
 				t.Fatal("landing unrelated to a named fix claim changed the issue", before, after)
 			}
-			page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Working: true, Limit: 20})
+			page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{View: "in-progress", Limit: 20})
 			requireOK(t, err)
-			if page.Total != 0 || page.Counts.Working != 0 || page.Counts.Merged != 1 || len(page.LeaseAgents) != 1 || independentHead(t, s.readers) != head {
+			if page.Total != 0 || page.Counts.Working != 0 || len(page.LeaseAgents) != 1 || independentHead(t, s.readers) != head {
 				t.Fatal("landing changed working claims or observation wrote", page)
 			}
 		})
@@ -104,7 +104,7 @@ func assertNamedClaimMergeEnd(t *testing.T, s *Store, v model.Issue, branch stri
 	if got.Lock == nil || got.Lock.Live(now) || got.Lock.RunLive || got.Lock.EndedAt == nil {
 		t.Fatal("complete named-ID merge did not end the run-backed claim", got)
 	}
-	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Working: true, Limit: 20})
+	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{View: "in-progress", Limit: 20})
 	requireOK(t, err)
 	if page.Total != 0 || len(page.LeaseAgents) != 0 || independentHead(t, s.readers) != head {
 		t.Fatal("merged claim still counted or observation wrote", page)
@@ -162,7 +162,7 @@ func checkClaimLandingEvidence(t *testing.T, receiptFirst, foreign bool) {
 	if got.Lock == nil || got.Lock.Live(now) != foreign {
 		t.Fatal("complete landing evidence used the wrong repository", got)
 	}
-	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Working: true, Limit: 20})
+	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{View: "in-progress", Limit: 20})
 	requireOK(t, err)
 	if (page.Total == 1) != foreign || independentHead(t, s.readers) != head {
 		t.Fatal("working selection differs or observation wrote", page)
