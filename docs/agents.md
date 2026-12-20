@@ -43,17 +43,10 @@ For negotiated waits, retain Task handles, honor pollIntervalMs and follow capab
 Use `--priority` on issue create, update and list; list accepts a comma-separated set. REST: POST
 `/api/issues`, POST `/api/issues/update` (ID in body), GET `/api/issues?priority=high`.
 ## Run many agents
-The tools bridge books a 15m lease. Set `OBERTH_AGENT` to 1–24 ASCII letters, digits, dots,
-hyphens or underscores, starting with a letter or digit. An unset label uses the uplink
-identity. Set `OBERTH_ISSUE` to an issue number before launch to link the booking.
-Agent calls renew the lease. Background reads leave its expiry and last action unchanged.
-After expiry, the next agent call starts a new lease. Exit ends the bridge lease and its sub-leases.
-For a subagent, send its label in MCP request metadata `io.oberth/agent`. The bridge
-uses one lease per label and keeps the uplink credential and lease tokens in its
-HTTPS transport. A lease inherits the uplink's repo scope and cannot renew its certificate.
-Audit records show the lease ID, agent and declared issue. An existing local checkout
-stays readable when a lease ends.
-CLI, channel bridge and Git record the uplink only. Their lease attribution belongs to part 3.
+The tools bridge books a 15m lease as `OBERTH_AGENT` (1–24 ASCII letters, digits, dots, hyphens,
+underscores; first a letter or digit; default: uplink identity). `OBERTH_ISSUE` links an issue.
+Calls renew it, background reads do not; a call after expiry books again. Exit ends it and its
+sub-leases (metadata `io.oberth/agent`). It has the uplink's scope. CLI and Git record the uplink.
 Keep per-agent scoped profiles and private keys. Join an SSH invite or add a local bearer:
 `oberth uplink add --identity agent --scope '["<upstream/org/repo>"]' --bearer-file <private-file>`.
 Size install/upgrade with `--source-concurrent-runs N` (1..100, default 4) or the chart's
