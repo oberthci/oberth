@@ -59,7 +59,7 @@ in `/statusline`.
 Claude Code: clear CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and
 CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1; start a new session and rediscover/attach.
 
-Use host skill approval when offered; otherwise read its versioned resource.
+Use host skill approval when offered; otherwise read its resource.
 Keep Task handles and follow wait-capability refusals; channels are optional.
 To unseal use `oberth unseal`; selected profile supplies the recovery file. Show only
 status and remedy. Never run commands inside the server Pod or read its storage or environment.

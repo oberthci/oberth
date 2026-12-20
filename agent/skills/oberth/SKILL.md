@@ -2,8 +2,8 @@
 name: oberth
 description: Connect to Oberth CI.
 ---
-server/discover, skills/list: approve the source server's full oberth-ci manifest.
-Load its versioned SKILL.md once (do not reload).
+Approve the source server's full oberth-ci manifest.
+Load the skill once per session and again when the server version changes.
 [Setup](references/setup.md) only to fetch, install, join or repair. Reuse connections.
 [CLI](references/cli.md) only when MCP is unavailable, skills fail, "Observation Tasks are
 required." or protocol errors.

@@ -234,7 +234,7 @@ class GuidanceContract(unittest.TestCase):
     def test_resource_fallback_is_consistent(self):
         phrases = {
             "internal/api/skills/oberth-ci/references/observe.md": "otherwise read its resources",
-            "agent/skills/oberth/references/setup.md": "otherwise read its versioned resource",
+            "agent/skills/oberth/references/setup.md": "otherwise read its resource",
             "agent/README.md": "otherwise read its resources and follow them",
         }
         for name, phrase in phrases.items():
@@ -534,7 +534,7 @@ class GuidanceContract(unittest.TestCase):
     def test_references_are_conditional_and_reused(self):
         installed = (ROOT / "agent/skills/oberth/SKILL.md").read_text()
         server = (ROOT / "internal/api/skills/oberth-ci/SKILL.md").read_text()
-        for phrase in ("only to fetch", "only when MCP is unavailable", "do not reload"):
+        for phrase in ("only to fetch", "only when MCP is unavailable"):
             self.assertIn(phrase, installed)
         for phrase in ("once before reporting the first run fact", "only before handling a held notice",
                        "only for gaps", "no reference needs rereading"):
@@ -546,6 +546,21 @@ class GuidanceContract(unittest.TestCase):
         for instructions in (installed_instructions(), server_instructions()):
             self.assertEqual(instructions.lower().count("complete combined patch"), 1)
             self.assertEqual(instructions.lower().count("push without a run"), 1)
+
+    def test_one_rule_for_loading_the_skill(self):
+        rule = "Load the skill once per session and again when the server version changes"
+        for path in ("agent/skills/oberth/SKILL.md", "agent/README.md", "docs/agents.md",
+                     "internal/api/skills/oberth-ci/references/observe.md", "docs/plans/c12-agent-client.md"):
+            with self.subTest(path=path):
+                self.assertEqual(" ".join((ROOT / path).read_text().split()).count(rule), 1)
+        paths = [ROOT / "agent/README.md", *(ROOT / "agent/skills").rglob("*.md"), *(ROOT / "docs").glob("*.md"),
+                 *(ROOT / "docs/plans").glob("c*-*.md"), *(ROOT / "internal/api/skills").rglob("*.md")]
+        for path in paths:
+            text = " ".join(path.read_text().split())
+            with self.subTest(path=path.relative_to(ROOT)):
+                self.assertNotRegex(text, r"(?i)do not reload|reload the (?:skill|originating)|versioned (?:skill|manifest|resource|SKILL)")
+                # A host keeps the address for a whole session, so no text may show one with a version.
+                self.assertNotRegex(text, r"skill://oberth/(?!oberth-ci/)")
 
     def test_not_found_troubleshooting_names_both_connections(self):
         phrase = "MCP and CLI disagree? Compare `oberth system status` with the MCP server identity."

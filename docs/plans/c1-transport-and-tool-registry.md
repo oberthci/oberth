@@ -349,7 +349,7 @@ The browser uses the existing message and step header and shows current failures
 Pages never truncate the complete patch. List and wait show count, steps and availability.
 Counts mean attempted interventions, including no-exec resume and unknown dispatch.
 No patch bytes enter logs, events, notices or durable history.
-The versioned skill requires last-hold complete read, final digest confirmation, person review,
+The server skill requires last-hold complete read, final digest confirmation, person review,
 one fix commit and an unassisted pushed run before exact-commit promotion.
 `TestAssistPatchReviewBeforeCommit` and the manifest/guidance contracts guard that text.
 

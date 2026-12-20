@@ -59,8 +59,8 @@ Tasks and streams. Follow quota notices later. Promotion success is preserved.
 ## Push, observe and respond
 Review the commit and obtain consent, then request CI with `git push oberth HEAD:refs/heads/change
 -o oberth.run=1`. Without oberth.run or oberth.resume, pushes are parked (no run). Use the table's
-handshake for the versioned skill and references. Upgrade the server first, then install the
-verified client, repoint pinned helpers and reconnect both bridges. Reload the skill and references.
+handshake. Load the skill once per session and again when the server version changes. Upgrade the
+server first, then install the verified client, repoint pinned helpers and reconnect both bridges.
 Verify origin, complete manifest, hashes and sizes before CI. Without MCP Tasks, background
 `oberth run wait <run>`. Read logs with `oberth log <run>`. On timeout, follow the tool answer.
 See [hold waits](../internal/api/skills/oberth-ci/references/observe.md).

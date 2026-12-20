@@ -27,7 +27,7 @@ func messages() map[string]message {
 		"originConfig":       {publicerr.InvalidInput, "MCP browser origin is invalid.", "Configure the server's public HTTP or HTTPS URL."},
 		"mcpMethod":          {publicerr.InvalidInput, "Only POST is supported for MCP.", "Use MCP 2026-07-28 through the pinned stdio bridge or CLI."},
 		"origin":             {publicerr.Forbidden, "MCP browser origin is not allowed.", "Use a configured browser origin or the pinned stdio bridge."},
-		"skill":              {publicerr.InvalidInput, "Skill or embedded file is unavailable.", "Rediscover skills/list, approve the current origin and manifest, then reload the skill."},
+		"skill":              {publicerr.InvalidInput, "Skill address is not served.", "Read resource skill://oberth/oberth-ci/SKILL.md."},
 		"headers":            {publicerr.InvalidInput, "MCP 2026-07-28 headers do not match.", apicontract.MCPVersionRemedy},
 		"version":            {publicerr.InvalidInput, "MCP 2026-07-28 is required.", apicontract.MCPVersionRemedy},
 		"metadata":           {publicerr.InvalidInput, "MCP request metadata is invalid.", "Send protocolVersion and clientCapabilities in each request metadata object."},

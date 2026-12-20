@@ -5,7 +5,6 @@ import (
 	"embed"
 	"encoding/hex"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -34,7 +33,9 @@ type ciSkill struct {
 }
 
 func loadCISkill(version string) (ciSkill, error) {
-	root := "skill://oberth/" + url.PathEscape(version) + "/oberth-ci/"
+	// Hosts keep this address for a whole session, so it must outlive an upgrade.
+	// The digests and the version in the text tell one release from another.
+	const root = "skill://oberth/oberth-ci/"
 	out := ciSkill{entry: skillEntry{URI: root + "SKILL.md"}, files: map[string]string{}}
 	for _, file := range []string{"SKILL.md", "references/fix-resume.md", "references/display.md", "references/observe.md", "references/hold-details.md", "references/patch.md", "references/retry.md"} {
 		raw, err := ciSkillFiles.ReadFile("skills/oberth-ci/" + file)
