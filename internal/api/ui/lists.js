@@ -85,7 +85,7 @@ function listScreen(view, kind) {
    h("div", {class: "tab-extra"}, priority?.node || (archive && h("label", {class: "combo chk"}, archive, "Show archived")))), search), table, rail);
  if (rail) rail.hidden = true;
  main.append(workspace);
- let page, timer, suggestionsKey, shown, stopLoading, generation = 0, skippedRunResult = false;
+ let page, timer, suggestionsKey, shown, stopLoading, generation = 0, skipped = false;
  const selection = () => JSON.stringify([input.value, history.state?.listPage || {}, upstreamSelection]);
  function showLoading() {
   stopLoading?.();
@@ -150,7 +150,7 @@ function listScreen(view, kind) {
  }
  function updateRead(typing = false) {
   clearTimeout(timer);
-  skippedRunResult = false;
+  skipped = false;
   view.revision = (view.revision || 0) + 1;
   view.readController?.abort();
   view.reading = null;
@@ -203,11 +203,9 @@ function listScreen(view, kind) {
   if (shown === undefined && !stopLoading) showLoading();
   state.page = await reader.read(state.query, history.state?.listPage || {}, upstreamSelection, request);
   if (request.aborted || signal.aborted) return;
-  if (started !== generation && (kind !== "runs" || !skippedRunResult)) {
-   skippedRunResult = kind === "runs";
-   return;
-  }
-  skippedRunResult = false;
+  // Drop one event-outdated result in a row so continuous activity cannot prevent a paint.
+  skipped = started !== generation && !skipped;
+  if (skipped) return;
   if (kind === "repos") state.page = repositoryView(state.page, state.query);
   page = state.page;
   const items = page[kind === "repos" ? "repositories" : kind] || [];

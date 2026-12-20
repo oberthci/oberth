@@ -66,7 +66,7 @@ export async function listLoadingProtection(client) {
   await typingReadBudget(client, 'runs');
   await obsoleteRunRead(client);
   await runReadInvalidatedByEvent(client);
-  await runFilterPaintsDuringEvents(client);
+  await runReadsUnderSteadyEvents(client);
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: injection.identifier});
  }
@@ -126,37 +126,28 @@ async function runReadInvalidatedByEvent(client) {
  assert.ok(!(await client.evaluate('runPaints')).includes('run-stale'), 'a Runs snapshot made obsolete by a live event painted');
 }
 
-async function runFilterPaintsDuringEvents(client) {
- step('a new Runs filter appears during continuous events');
+async function runReadsUnderSteadyEvents(client) {
+ step('an event during every Runs read cannot stop a new filter');
  await client.loaded('/runs', '.runs-table a.row');
  await waitForWebPage(client, 'initial run rows and live subscription', `${settled} && !!webEvents.send`);
  await client.evaluate(`{
   const native = window.fetch;
-  window.eventRunReads = [];
-  window.fetch = (path, options) => {
-   const url = new URL(path,location.href);
-   if (url.pathname !== '/api/runs' || url.searchParams.get('query') !== 'new-filter') return native(path, options);
-   return new Promise(resolve => {
-    const id = 'filtered-' + eventRunReads.length;
-    eventRunReads.push(() => resolve(new Response(JSON.stringify({total:1,runs:[{
-     id, repo:'origin/team/api', ref:'refs/heads/main', status:'passed'
-    }],counts:{views:{all:1},repositories:{}},suggestions:{}}))));
-   });
+  window.steadyReads = 0;
+  window.fetch = async (path, options) => {
+   const url = new URL(path, location.href);
+   if (url.pathname !== '/api/runs' || url.searchParams.get('query') !== 'steady') return native(path, options);
+   const read = ++steadyReads;
+   while (!webEvents.send) await new Promise(requestAnimationFrame);
+   const cursor = webEvents.emit('run.updated');
+   while (screen.cursor !== cursor) await new Promise(requestAnimationFrame);
+   return new Response(JSON.stringify({total: 1, runs: [{
+    id: 'steady-' + read, repo: 'origin/team/api', ref: 'refs/heads/main', status: 'passed'
+   }]}));
   };
  }`);
- await client.evaluate(change('"new-filter"'));
- for (let index = 0; index < 2; index++) {
-  await waitForWebPage(client, 'filtered read in flight', `eventRunReads.length === ${index + 1} && !!webEvents.send`);
-  const cursor = await client.evaluate('webEvents.emit("run.finished")');
-  await waitForWebPage(client, 'event invalidates filtered read', `screen.cursor === ${cursor} && screen.dirty`);
-  await client.evaluate(`eventRunReads[${index}]()`);
-  if (index === 0) {
-   await waitForWebPage(client, 'first invalidated result was skipped', 'eventRunReads.length === 2');
-   assert.ok(!(await client.evaluate(runRows)).includes('filtered-0'));
-  }
- }
- await waitForWebPage(client, 'second invalidated result paints the new filter', `${runRows}[0] === 'filtered-1'`);
- await client.evaluate('eventRunReads[2]?.()');
+ await client.evaluate(change('"steady"'));
+ await waitForWebPage(client, 'four reads under steady events', 'steadyReads >= 4');
+ assert.match((await client.evaluate(runRows))[0] || '', /^steady-/, 'steady events kept the Runs filter from painting');
 }
 
 async function issueListState(client) {

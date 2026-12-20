@@ -105,24 +105,6 @@ test('one run read forwards literal branch, agent, repeated repositories and loc
  for (const key of ['runs','counts','suggestions','total','offset','next_after']) assert.equal(page[key],response[key]);
 });
 
-test('a repository registered after discovery is resolved by one fresh catalogue read', async () => {
- const requests = [];
- const list = ['origin/team/known'];
- box.get = async path => {
-  requests.push(new URL(path,'http://example.test'));
-  if (path.startsWith('/api/repos')) return {repositories:list.map(repo=>({repo}))};
-  return {runs:[],total:0};
- };
- const signal = new AbortController().signal, catalog = box.listCatalog(signal);
- await catalog(true);
- list.push('origin/team/new');
- await box.readRunsList(parsed('runs','repo:New'),{},null,signal,catalog);
- assert.deepEqual(requests.map(url=>url.pathname),['/api/repos','/api/repos','/api/runs']);
- assert.equal(requests.at(-1).searchParams.get('repo'),'origin/team/new');
- const mark = requests.length;
- await box.readRunsList(parsed('runs','repo:new'),{},null,signal,catalog);
- assert.deepEqual(requests.slice(mark).map(url=>url.pathname),['/api/runs']);
-});
 test('empty scope is sent to both list endpoints even for an all-upstreams copied link', async () => {
  const signal = new AbortController().signal, requests = [];
  box.get = async path => {
@@ -138,6 +120,27 @@ test('empty scope is sent to both list endpoints even for an all-upstreams copie
  assert.deepEqual(requests.map(url=>[url.pathname,url.searchParams.get('upstreams')]),[['/api/issues',''],['/api/runs','']]);
  assert.equal(box.listScope(parsed('issues','upstream:origin'),['mirror','origin']),'origin');
  assert.equal(box.listScope(parsed('issues','upstream:missing'),['origin']),'');
+});
+
+test('a repository registered after the page opened is found, with one catalog read per unknown name', async () => {
+ let names = ['origin/team/api'], catalogs = 0;
+ const signal = new AbortController().signal;
+ box.get = async path => {
+  if (path.startsWith('/api/repos?')) { catalogs++; return {repositories:names.map(repo=>({repo}))}; }
+  if (path.startsWith('/api/runs/counts')) return {repositories:names.map(repo=>({repo,counts:{passed:3}}))};
+  return {runs:[{id:'run',repo:params(path).get('repos'),status:'passed'}],total:1};
+ };
+ vm.runInContext('listRepositoryNames = undefined',box);
+ const reader = box.listReader('runs',box.listCatalog(signal));
+ const read = raw => reader.read(parsed('runs',raw),{},null,signal);
+ await read('repo:api');
+ assert.equal(catalogs,1);
+ names = [...names,'origin/team/fresh'];
+ assert.equal((await read('repo:origin/team/fresh')).runs[0]?.repo,'origin/team/fresh');
+ await read('repo:api repo:fresh');
+ assert.equal(catalogs,2,'a known name uses the kept catalog');
+ assert.equal((await read('repo:fre')).emptyText,'No runs match repo:fre.');
+ assert.equal(catalogs,3);
 });
 
 test('repositories filter, order and count the full catalog, and the request never pages it', async () => {
