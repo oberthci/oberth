@@ -8,7 +8,10 @@ export async function milestoneFocus(client) {
  fixture.milestones.push({id:107,title:'Finished work',state:'open',kind:'milestone'});
  fixture.issues.push({...fixture.issues[0],id:12000,milestone:107,state:'closed'});
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`
- window.focusPending=[];window.holdIssueReads=false;
+ window.focusPending=[];window.holdIssueReads=false;window.pickerChanged=false;
+ addEventListener('change',event=>{
+  if(event.target.matches('.milestone-picker'))pickerChanged=event.isTrusted;
+ });
  const focusFetch=fetch;window.fetch=async(path,options)=>{
   const reply=await focusFetch(path,options);
   if(holdIssueReads&&new URL(path,location.href).pathname==='/api/issues')await new Promise(resolve=>focusPending.push(resolve));
@@ -28,6 +31,8 @@ export async function milestoneFocus(client) {
   for(const width of [1280,375])for(const activation of ['Enter','Space'])for(const [view,id] of [['all',102],['working',102],['closed',107]]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view='+view+'&upstreams=*','.ms-row');await client.evaluate('screen.reading');
+   const rendererPicker=width===375&&process.platform==='darwin';
+   if(rendererPicker)await rendererMilestonePicker(client);
    const selector=width===1280?'.ms-row[data-key="'+id+'"]':'.milestone-picker';
    await client.evaluate(`document.querySelector(${JSON.stringify(selector)}).focus();holdIssueReads=true;`);
    const before=await snapshot();
@@ -35,11 +40,13 @@ export async function milestoneFocus(client) {
    if(width===375){
     const index=await client.evaluate(`[...document.querySelector('.milestone-picker').options].findIndex(n=>new URL(n.value,location.href).searchParams.get('milestone')===${JSON.stringify(String(id))})`);
     check(index>0,'keyboard target missing from picker');
+    if(rendererPicker&&!await client.evaluate("document.querySelector('.milestone-picker').matches(':open')"))await key('ArrowDown','ArrowDown',40);
     await key('Home','Home',36);for(let i=0;i<index;i++)await key('ArrowDown','ArrowDown',40);await key('Enter','Enter',13);
    }
    const immediate=await snapshot();await finish();
    const after=await snapshot();
    check(await client.evaluate(`new URLSearchParams(location.search).get('milestone')===${JSON.stringify(String(id))}`),'keyboard did not select the target milestone');
+   if(width===375)check(await client.evaluate('pickerChanged'),'picker selection must come from a trusted keyboard change');
    await client.evaluate('holdIssueReads=true');
    await client.evaluate(`new Promise(resolve=>{addEventListener('popstate',resolve,{once:true});history.back();})`);
    const backImmediate=await snapshot();await finish();const back=await snapshot();
@@ -94,6 +101,14 @@ export async function milestoneFocus(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
  return results;
+}
+
+// macOS puts the native select popup outside the DevTools Input target.
+async function rendererMilestonePicker(client) {
+ await client.cdp('DOM.enable');await client.cdp('CSS.enable');
+ const {frameTree}=await client.cdp('Page.getFrameTree');
+ const {styleSheetId}=await client.cdp('CSS.createStyleSheet',{frameId:frameTree.frame.id,force:true});
+ await client.cdp('CSS.setStyleSheetText',{styleSheetId,text:'.milestone-picker, .milestone-picker::picker(select) { appearance: base-select; }'});
 }
 
 export async function clearMilestones(client) {

@@ -54,6 +54,7 @@ console.log('Shared Agent renderer: live, expired and ended leases, all tabs, ac
 
 for(const [evidence,expires,expected] of [
  [{run_live:true,run_id:'covering-run',run_state:'held'},'2026-11-16T20:20:00Z','agent-b@builder · live run'],
+ [{run_live:false,run_id:'cancelled-run',run_state:'cancelled'},'2026-11-16T20:25:00Z','agent-b@builder · 3m left'],
  [{run_live:true},'2026-11-16T20:25:00Z','agent-b@builder · 3m left'],
  [{run_live:true},'2026-11-16T20:20:00Z','agent-b@builder'],
 ]){
@@ -62,7 +63,7 @@ for(const [evidence,expires,expected] of [
  const detail=box.holder(claim,now);
  for(const holder of [row,detail]){
   assert.equal(holder.textContent,expected);
-  assert.equal(holder.attrs.title.includes('live run'),!!evidence.run_id);
+  assert.equal(holder.attrs.title.includes('live run'),!!(evidence.run_live && evidence.run_id));
   assert.ok(holder.attrs.title.includes('unverified'));
   assert.doesNotMatch(holder.attrs.class,/muted/);
  }

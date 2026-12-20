@@ -23,7 +23,7 @@ function holder(issue, now) {
  const name = lock.agent || lock.owner || lock.host || "—", label = name + (lock.host && (lock.agent || lock.owner) ? "@" + lock.host : "");
  const live = issueHolderLive(issue, now);
  const minutes = Math.ceil((Date.parse(lock.expires_at) - now) / 60000);
- const left = lock.run_id ? "live run" : minutes > 0 ? minutes + "m left" : "";
+ const left = lock.run_id && lock.run_live ? "live run" : minutes > 0 ? minutes + "m left" : "";
  const age = span(now - Date.parse(lock.ended_at || lock.expires_at));
  const title = [live ? label : "was " + label + ", " + age, lock.account, ...(live ? ["unverified", lock.run_id, lock.run_state, left] : [])].filter(Boolean).join(" · ");
  const cell = h("span", {class: "agent holder" + (live ? "" : " muted"), title}, vendorGlyph(lock.vendor || "other"),
@@ -52,7 +52,8 @@ function fitIssueHolders(root) {
    if (!title.checkVisibility() || title.scrollWidth <= title.clientWidth) return false;
    if (innerWidth >= 1280 && title.hasAttribute("data-short-title")) return true;
    measure.font = getComputedStyle(title).font;
-   return title.clientWidth < Math.min(title.scrollWidth, (innerWidth < 520 ? 18 : 16) * measure.measureText("0").width);
+   const minimum = innerWidth < 520 ? measure.measureText("0".repeat(18) + "…").width : 16 * measure.measureText("0").width;
+   return title.clientWidth < Math.min(title.scrollWidth, minimum);
   });
   const clipped = () => list.scrollWidth > list.clientWidth || [...list.querySelectorAll(".issue-title")].some(cell => cell.scrollWidth > cell.clientWidth) || squeezed();
   const cutTitle = () => [...list.querySelectorAll(".issue-title .title")].some(title => title.checkVisibility() && title.scrollWidth > title.clientWidth);
