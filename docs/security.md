@@ -1,6 +1,5 @@
 # Security boundary
-Oberth admits an exact Workflow and steps; Argo and Kubernetes execute them. This small boundary
-does not make granted pipeline code trustworthy.
+Oberth admits exact workflows and steps. Argo and Kubernetes execute the granted code.
 
 ## The six things Oberth protects
 
@@ -9,16 +8,21 @@ does not make granted pipeline code trustworthy.
 2. **What moves the default branch and releases.** An agent promotes an exact tested commit;
    it cannot push the default branch directly. The administrator may move it themselves.
    Releases use the default-branch release pipeline. An assisted run is never promotion evidence.
-3. **Who gets credentials.** A step receives a stored secret or release credential through an
-   administrator-approved grant for the exact repository, file and step; branch CI cannot reach
-   release credentials. Declarations grant nothing, and a step's declared path names are on its Pod.
-4. **What was tested.** A run receives the exact admitted commit.
-   A later branch update cannot replace it. A pinned extra source has an exact commit too.
+3. **Who gets credentials.** Administrator grants bind secrets to the exact repo, file and step.
+   Branch CI cannot reach release credentials. Paths declared on the Pod grant no access.
+4. **What was tested.** The admitted commit and pinned extra sources stay fixed throughout a run.
 5. **Oberth's state.** Runs cannot read or change the server database, keys, credentials or other
    repositories' data. Admission refuses node paths, host namespaces, privileged containers,
    server-owned accounts and protected volumes that would cross that boundary.
 6. **Oberth's endpoints.** Git, HTTP and tool requests have bounds and checks against path and
    argument injection. Large or malformed requests are refused with a reason and remedy.
+## Agent leases
+CLI repository and CI commands and Git book and end leases. Killed commands stay visible up to
+15 minutes after their last covered request. Browsers book only when using an agent uplink.
+Help, version, catalogue, local `whoami`, `init`, `validate`, local checks and `join` need no lease.
+Neither do `renew`, invite and uplink admin, status, diagnostics, install, upgrade or rollback.
+Backup and verify, restore, restore-database, unseal and removal of access, repo keys, upstreams or
+workflow capabilities need no lease. Build, publication and backup keep their existing identities.
 ## What this does not protect
 Pipeline code can use every granted permission, disclose its secrets or attack reachable services.
 Branch code can poison a shared cache; use a separate release cache. Source delivery is no sandbox.
@@ -34,8 +38,7 @@ A NetworkPolicy-capable plugin must enforce it. Pod defaults use `--no-pod-defau
 Bundled-store ingress allows server/run/labelled backup Pods on TCP 8200; only store peers get 8201.
 External stores have no chart policy. Installer unseal/restore/maintenance use API port forwarding.
 Install, upgrade and `install --verify` require `pod-security.kubernetes.io/enforce=baseline` or
-`restricted` on existing pipeline namespaces. New server namespaces enforce `restricted`.
-Existing namespaces retain their labels, shown in review.
+`restricted` on pipeline namespaces. Review shows kept labels. New servers enforce `restricted`.
 ## Assisted edits and patch reads
 Each patch page, including terminal reads, requires current hold-exec authority for that run;
 ordinary readers get metadata, never file lists or patch bytes. Whole-buffer exact run-secret
@@ -61,5 +64,4 @@ paste secrets, tokens, invitations, private keys or recovery values into reports
 
 ## Report a boundary failure
 
-Report boundary failures through the repository's private vulnerability reporting. Include the
-version and a minimal reproduction; never disclose credentials or exploits publicly.
+Use private vulnerability reporting. Include the version and minimal reproduction. Omit credentials.
