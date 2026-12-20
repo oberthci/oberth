@@ -99,15 +99,20 @@ func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64
 	}
 }
 
+// resumedBy reports a hold that identity resumed and was told so. A receipt that
+// itself carries the rerun's result followed a lost reply: its caller has no answer
+// yet. An earlier refused attempt is no resume, so only the last one counts.
 func resumedBy(end model.HoldEnd, identity string) bool {
-	switch stepmodel.HoldEndOutcome(end.Outcome) {
-	case stepmodel.HoldResumed, stepmodel.HoldResumedPassed, stepmodel.HoldResumedFailed:
-		return identity != "" && slices.ContainsFunc(end.Participants, func(p model.HoldParticipant) bool {
-			return p.Actor == identity && !p.Actions["resumed"].IsZero()
-		})
-	default:
+	if identity == "" || end.Outcome != stepmodel.HoldResumed {
 		return false
 	}
+	var last model.HoldParticipant
+	for _, p := range end.Participants {
+		if p.Actions["resumed"].After(last.Actions["resumed"]) {
+			last = p
+		}
+	}
+	return last.Actor == identity
 }
 
 func holdEndFilter(r stateport.Run) stateport.EventFilter {
