@@ -146,6 +146,9 @@ func New(ctx context.Context, config Config) (*Cache, error) {
 		activeMu:  &sync.Mutex{},
 		active:    make(map[string]bool),
 	}
+	if err := cache.cleanUploadPins(); err != nil {
+		return nil, unavailable("clean upload pins", err)
+	}
 	if err := cache.recoverMirrors(ctx); err != nil {
 		return nil, err
 	}
@@ -416,10 +419,11 @@ func writeManagedConfig(config *Config) error {
 	return os.WriteFile(filepath.Join(config.Root, "oberth.gitconfig"), []byte(managed), 0600)
 }
 
-// Batch loose-object writes without changing how receive-pack stores small pushes.
+// Objects and refs reach the disk before a command succeeds. unpackLimit keeps
+// every transfer one pack: five flushes, where loose objects need one for each
+// commit and tree. The hourly GC joins the packs.
 const managedGitConfig = `[core]
  fsync=committed,reference,pack-metadata
- fsyncMethod=batch
 [gc]
  autoDetach=false
 [maintenance]
@@ -427,6 +431,7 @@ const managedGitConfig = `[core]
 [transfer]
  fsckObjects=true
  hideRefs=refs/oberth/
+ unpackLimit=1
 [receive]
  maxInputSize=%d
  autogc=false

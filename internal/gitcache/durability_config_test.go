@@ -77,7 +77,7 @@ func assertGitDurabilityTrace(t *testing.T, cache *Cache, operation command) {
 	trace := filepath.Join(t.TempDir(), "trace.jsonl")
 	operation.env = []string{
 		"GIT_TRACE2_EVENT=" + trace,
-		"GIT_TRACE2_CONFIG_PARAMS=core.fsync,core.fsyncMethod",
+		"GIT_TRACE2_CONFIG_PARAMS=core.fsync",
 	}
 	cmd, detail := cache.nativeCommand(operation, &commandProgress{}, func(error) {})
 	// Exercise the command builder on both platforms. The supervisor is Linux-only.
@@ -115,7 +115,7 @@ func checkGitDurabilityTrace(t *testing.T, decoder *json.Decoder) {
 		}
 	}
 	for name, want := range map[string]string{
-		"core.fsync": "committed,reference,pack-metadata", "core.fsyncmethod": "batch",
+		"core.fsync": "committed,reference,pack-metadata",
 	} {
 		if got[name] != want {
 			t.Errorf("native Git saw %s=%q, want %q", name, got[name], want)

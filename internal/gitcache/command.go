@@ -29,10 +29,12 @@ type command struct {
 	args       []string
 	input      io.Reader
 	// client is input from a peer that may stay open after the process exits.
-	client      io.Reader
-	output      io.Writer
-	remote      *Remote
-	hooks       bool
+	client io.Reader
+	output io.Writer
+	remote *Remote
+	hooks  bool
+	// transient marks refs in a store that nothing needs after a restart.
+	transient   bool
 	env         []string
 	diagnostics io.Writer
 	exchange    func(io.Writer, io.Reader) error
@@ -119,8 +121,12 @@ func (
 	if s.hooks {
 		hooks = filepath.Join(s.dir, "hooks")
 	}
-	args := append([]string{"-c", "core.hooksPath=" + hooks}, s.args...)
-	cmd := exec.Command(c.config.Binary, args...)
+	args := []string{"-c", "core.hooksPath=" + hooks}
+	if s.transient || strings.HasPrefix(s.dir, filepath.Join(c.config.Scratch, "oberth-export-")) {
+		// A scratch repository holds one file per ref and is deleted after use.
+		args = append(args, "-c", "core.fsync=none")
+	}
+	cmd := exec.Command(c.config.Binary, append(args, s.args...)...)
 	cmd.Dir = s.dir
 	if s.input != nil {
 		cmd.Stdin = commandReader{Reader: s.input, progress: progress}

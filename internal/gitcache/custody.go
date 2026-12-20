@@ -106,6 +106,10 @@ func sourceGone(err error) bool {
 	return errors.As(err, &refusal) && refusal.Field == goneField
 }
 func (c *Cache) pinObjects(ctx context.Context, p, owner string, objects []string) error {
+	return c.run(ctx, pinCommand(p, owner, objects))
+}
+
+func pinCommand(p, owner string, objects []string) command {
 	slices.Sort(objects)
 	objects = slices.Compact(objects)
 	var names []string
@@ -116,8 +120,8 @@ func (c *Cache) pinObjects(ctx context.Context, p, owner string, objects []strin
 		fmt.Fprintf(&tx, "update refs/oberth/keep/%s/%s %s\n", owner, oid, oid)
 	}
 	tx.WriteString("prepare\ncommit\n")
-	return c.run(ctx, command{dir: p, args: []string{"update-ref", "--stdin"}, input: strings.NewReader(tx.String()),
-		refWrites: names})
+	return command{dir: p, args: []string{"update-ref", "--stdin"}, input: strings.NewReader(tx.String()),
+		refWrites: names}
 }
 
 func (c *Cache) keepRefs(ctx context.Context, p string) ([]string, error) {
