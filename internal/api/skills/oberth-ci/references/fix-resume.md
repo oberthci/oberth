@@ -15,7 +15,7 @@ Held logs end unless `oberth log <run> <step> --follow`. Operators fix `pods/exe
 Pod-only consent: do not dispatch against a replacement; obtain a current-step decision first.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run.
-Check step/argv/timeout. Keep mount modes. mv sibling temporary file over source:
+Check step/argv/timeout. Keep mounts. mv sibling temporary file over source:
 cat f > f.tmp && mv f.tmp f.
 Git status, diff, log and show are allowed. Holds deny/undo Git writes. Commit outside the hold.
 Source holds: one exec at a time; patch reads refuse during exec. Exec stops its group.
@@ -28,20 +28,19 @@ Resolve uncertain resume by generation/operation receipt. Bound waits; native de
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
 Pass agent, even for step-only from_step. Fresh hold list: match pod_uid/hold_generation.
 Rehold: inspect/fix/resume. Never commit or push between live fixes.
-`"from_step":"gen"`: armed upstream plan path. Path/dependants get fresh Pods, combined patch;
+`"from_step":"gen"`: armed upstream plan path. Path/dependants: fresh Pods, combined patch;
 unrelated passes stay. Cleanup waits up to 5s. Paused: repeat from_step/pod_uid/hold_generation;
 no retry starts on its own. Do not abandon before resume. Patch-only: no exec. Reviewed
 /work/src diff in run_resume.patch; omit to rerun. Abandon only when the fix needs a change
 outside the container:
 `run_hold_release {"id":"11111111","step":"test","category":"outside-container"}`.
 Release never reruns. Fixable hold + listener pauses new steps. Pass/`go-on` continues.
-Other release/expiry/final failure ends run.
+Other release, expiry or final failure ends run.
 Capture/resume stop held-container processes (including exec), undo exec Git edits,
 restore delivered index and remove stale .git/index.lock; other .git edits refuse resume.
 
 An assisted run is never promotion evidence, even on land/*.
-Fix in the hold, resume to test, then commit and push unassisted. See [patch review](patch.md)
-before final resume. Never replace input artifacts.
+Fix in hold, resume to test, then commit and push unassisted. See [patch review](patch.md)
+before final resume. Keep input artifacts intact.
 `run_hold_stats` uses run start (creation if never started).
-`run_hold_stats {"since":"7d"}`: run/time, `exclude_planted`, sealed captures. Missing: unknown;
-row cap: partial.
+`run_hold_stats {"since":"7d"}`: run/time, `exclude_planted`, sealed captures. Missing: unknown; cap: partial.

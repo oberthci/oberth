@@ -14,7 +14,7 @@ Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.
 :push: Git/existing reads; get/append own live claims.
-Read own events; list/exec/resume/patch/release own holds; cancel own runs; else ask operator.
+Own events; list/exec/resume/patch/release own holds; cancel own runs; else ask operator.
 Read:
 [display](references/display.md) once before reporting the first run fact.
 [fix](references/fix-resume.md) only before handling a held notice.
