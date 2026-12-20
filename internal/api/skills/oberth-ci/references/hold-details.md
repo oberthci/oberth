@@ -9,12 +9,11 @@ generation cycle. Competing resume adds zero. A refusal after acceptance counts 
 rerun was dispatched: refused after accept, no dispatch.
 Read unknown dispatch receipts. Show steps, actors, outcomes, causes. Assist opt-in with all
 steps passing and no interventions stays ordinary evidence. Never rely on zero assist_count alone.
-Web messages distinguish release and resume outcomes. A recovered step drops from failed totals.
-Read run_get assistance_exclusion's frozen reason and step; promotion refusals identify both.
+Web messages distinguish release and resume outcomes. Recovered steps leave failed totals.
+Read run_get assistance_exclusion's frozen reason and step; promotion refusals name both.
 Upgrades freeze causes; missing facts show hold state unknown and (unknown) step. Native receipts
 decide outcomes; only recorded expiry proves hold expired. Receipt errors add a hold-report
-warning in run_get detail;
-evidence settling and patch cleanup continue.
+warning in run_get detail; evidence settling and patch cleanup continue.
 
 Pending/running siblings allow resume once native receipts settle. Sibling activity pauses idle TTL,
 capped at four hours from first failure. Native deadlines keep counting and allow arming. Resume
