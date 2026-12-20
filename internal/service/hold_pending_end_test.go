@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -138,9 +139,10 @@ func acknowledgeWithoutReceipt(t *testing.T, db *store.Store, h model.LiveHold) 
 
 func fillHoldCountBudget(t *testing.T, db service.HoldStore) {
 	t.Helper()
+	// A new actor for each row keeps the repeat scan from decoding every earlier row.
 	for i := range stateport.AssistStatsRowCap {
 		q := stateport.HoldRefusal{RunID: runID, Step: "test", Reason: "hold pod changed", NodeID: "test-node", PodUID: "test-pod", NativeUID: "uid", Generation: int64(i + 1)}
-		if err := db.RefuseHold(t.Context(), stateport.Action{Actor: "reader"}, q); err != nil {
+		if err := db.RefuseHold(t.Context(), stateport.Action{Actor: "reader-" + strconv.Itoa(i)}, q); err != nil {
 			t.Fatal(err)
 		}
 	}
