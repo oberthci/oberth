@@ -1,6 +1,6 @@
 # Install and maintain
 Use the [first-build commands](../README.md#first-green-build) on Kubernetes 1.30 or newer.
-The server runs on Linux with its bundled, patched Git.
+The Linux server bundles patched Git. Any custom seccomp allowlist must permit `fdatasync`.
 ## Obtain the CLI
 On macOS or Linux, with Git 2.51 or newer, curl, OpenSSL and a SHA-256 tool, run:
 ```sh
