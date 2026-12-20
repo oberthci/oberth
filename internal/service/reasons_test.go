@@ -54,7 +54,7 @@ func TestReasonCatalog(t *testing.T) {
 	}
 	steptest.AssertReasons(t, reasonQueued, reasonRunning, reasonPassed, reasonFailed, reasonCancelled, reasonUnknown, reasonParked, reasonDeleted, reasonPurged, reasonRelease, reasonHeld)
 	now := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
-	steptest.AssertReasons(t, model.HoldReason(now, now, nil, false), model.HoldReason(now, now, nil, true))
+	steptest.AssertReasons(t, model.HoldReason(now, nil, false), model.HoldReason(now, nil, true))
 	for i, d := range diagnostics() {
 		if err := publicerr.CheckMessage(d.reason, 80); err != nil {
 			t.Fatal(err)
@@ -207,7 +207,7 @@ func TestHoldReasonCatalogRejectsLongerForms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"held; agent waiting; ends %s UTC", "held; no agent waiting; ends %s UTC"} {
+	for _, text := range []string{"held; agent waiting", "held; no agent waiting"} {
 		changed := strings.Replace(string(src), strconv.Quote(text), strconv.Quote(strings.Repeat("x", 41)), 1)
 		if changed == string(src) {
 			t.Fatal("hold reason missing from catalogue", text)
