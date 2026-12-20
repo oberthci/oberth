@@ -144,6 +144,14 @@ func (l *IssueLock) ObserveMerge(end time.Time) {
 	l.RunLive, l.RunID, l.RunState, l.SecondsLeft = false, "", "", 0
 }
 
+// WorkEndedAt is the observed end of an inactive lease or its natural expiry.
+func (l IssueLock) WorkEndedAt() time.Time {
+	if l.EndedAt != nil {
+		return *l.EndedAt
+	}
+	return l.ExpiresAt
+}
+
 // FixBranchIssues shares leading-ID parsing with run evidence. Claimable also
 // requires canonical positive IDs and a slug; existing run mappings keep their scope.
 func FixBranchIssues(ref string) (ids []int64, claimable bool) {

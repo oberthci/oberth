@@ -61,8 +61,8 @@ func TestIssuePriorityFilter(t *testing.T) {
 func TestIssuePriorityCounts(t *testing.T) {
 	var counts IssueCounts
 	for _, p := range []IssuePriority{IssueHigh, IssueMedium, IssueLow} {
-		counts.CountPriority("backlog", p, 1)
-		counts.CountPriority("closed", p, 2)
+		counts.CountOpenPriority("backlog", p, 1)
+		counts.CountOpenPriority("closed", p, 2)
 	}
 	counts.Add(counts)
 	if counts.High != 2 || counts.Medium != 2 || counts.Low != 2 {

@@ -56,16 +56,23 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 	return func(_ context.Context, _ apicontract.Caller, q apicontract.IssueListArgs) (apicontract.Call[apicontract.IssuePage], error) {
 		return func(context.Context) (apicontract.IssuePage, error) {
 			page, selected := apicontract.IssuePage{Issues: []model.Issue{}}, []model.Issue{}
+			filter := model.IssueFilter{View: q.View, State: q.State, Priority: q.Priority}
+			priority := filter.ForPriorityCounts()
+			page.Counts.CountPriority("", 0)
 			for i := len(issues) - 1; i >= 0; i-- {
 				v := issues[i]
-				if q.View != "" {
-					v.View = v.WorkspaceView(browserNow())
-				}
+				v.View = v.WorkspaceView(browserNow())
 				if !exampleIssueMatches(v, q) {
 					continue
 				}
+				if exampleIssueSelected(v, priority) {
+					page.Counts.CountPriority(v.Priority, 1)
+				}
+				if !filter.IncludesViewPriority(v.View, v.Priority) {
+					continue
+				}
 				exampleCount(&page.Counts, v)
-				if exampleIssueSelected(v, q) {
+				if exampleIssueSelected(v, filter) {
 					selected = append(selected, v)
 				}
 			}
@@ -80,9 +87,6 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 }
 
 func exampleIssueMatches(v model.Issue, q apicontract.IssueListArgs) bool {
-	if !(model.IssueFilter{Priority: q.Priority}).IncludesPriority(v.Priority) {
-		return false
-	}
 	if q.Milestone > 0 || len(q.Milestones) > 0 && !slices.Contains(q.Milestones, int64(0)) {
 		return false
 	}
@@ -92,11 +96,9 @@ func exampleIssueMatches(v model.Issue, q apicontract.IssueListArgs) bool {
 	return strings.Contains(strings.ToLower("#"+strconv.FormatInt(v.ID, 10)+" "+v.Title+" "+v.Body+" "+v.Repo+" "+strings.Join(v.Labels, " ")), strings.ToLower(q.Query))
 }
 
-func exampleIssueSelected(v model.Issue, q apicontract.IssueListArgs) bool {
-	if !(model.IssueFilter{View: q.View}).MatchesView(v.WorkspaceView(browserNow())) {
-		return false
-	}
-	return (q.State == "all" || (q.State == "closed") == (v.State == model.IssueClosed)) && exampleIssueWorkSelected(v, q)
+func exampleIssueSelected(v model.Issue, f model.IssueFilter) bool {
+	return f.MatchesView(v.View) && f.MatchesState(string(v.State)) &&
+		(f.View != model.IssueViewInProgress || v.Lock != nil && v.Lock.Live(browserNow()))
 }
 
 // examplePage cuts the newest-first selection at the request's cursor.
@@ -127,8 +129,7 @@ func examplePage(page *apicontract.IssuePage, selected []model.Issue, q apicontr
 }
 
 func exampleCount(c *model.IssueCounts, v model.Issue) {
-	c.CountIssue(v.WorkspaceView(browserNow()), 1)
-	c.CountPriority(v.WorkspaceView(browserNow()), v.Priority, 1)
+	c.CountIssue(v.View, 1)
 	if v.Lock != nil && v.Lock.Live(browserNow()) {
 		c.AddAgent(v.Lock.Session().AgentKey())
 	}
@@ -164,10 +165,6 @@ func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 	}
 }
 
-func exampleIssueWorkSelected(v model.Issue, q apicontract.IssueListArgs) bool {
-	return (q.View != "in-progress" || v.Lock != nil && v.Lock.Live(browserNow()))
-}
-
 func TestUIExampleIssuesWorkspace(t *testing.T) {
 	for _, workspace := range []bool{false, true} {
 		for _, upstreams := range [][]string{nil, {"origin"}, {"mirror"}} {
@@ -181,6 +178,23 @@ func TestUIExampleIssuesWorkspace(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertExampleIssueWorkspace(t, page, workspace)
+		}
+	}
+}
+
+func TestUIExampleClosedPriorityFacets(t *testing.T) {
+	for _, selection := range []struct {
+		priority string
+		total    int
+	}{{"medium", 8}, {"low", 0}, {"none", 0}} {
+		call, err := exampleIssueView(exampleIssues())(t.Context(), apicontract.Caller{},
+			apicontract.IssueListArgs{View: model.IssueViewClosed, Priority: selection.priority, Limit: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := call(t.Context())
+		if err != nil || page.Total != selection.total || page.Counts.Priorities["medium"] != 8 {
+			t.Fatalf("closed priority %q: total %d, counts %v, error %v", selection.priority, page.Total, page.Counts.Priorities, err)
 		}
 	}
 }

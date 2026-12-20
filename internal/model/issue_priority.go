@@ -55,13 +55,19 @@ func (f IssueFilter) IncludesViewPriority(view string, p IssuePriority) bool {
 	return view == IssueViewBacklog || f.IncludesPriority(p)
 }
 
-// CountPriority tracks all three choices, even when a selection currently contains no rows.
-func (c *IssueCounts) CountPriority(view string, p IssuePriority, n int) {
+// ForPriorityCounts keeps the row filters other than priority. Backlog shows open counts.
+func (f IssueFilter) ForPriorityCounts() IssueFilter {
+	f.Priority = ""
+	if f.View == IssueViewBacklog {
+		f.View = IssueViewOpen
+	}
+	return f
+}
+
+// CountPriority tracks all three choices in the selected set.
+func (c *IssueCounts) CountPriority(p IssuePriority, n int) {
 	if c.Priorities == nil {
 		c.Priorities = map[string]int{"high": 0, "medium": 0, "low": 0}
-	}
-	if view == IssueViewClosed {
-		return
 	}
 	switch p {
 	case IssueHigh:
@@ -74,4 +80,12 @@ func (c *IssueCounts) CountPriority(view string, p IssuePriority, n int) {
 		return
 	}
 	c.Priorities[string(p)] += n
+}
+
+// CountOpenPriority retains the open-issue counts on workspace progress summaries.
+func (c *IssueCounts) CountOpenPriority(view string, p IssuePriority, n int) {
+	if view == IssueViewClosed {
+		p = ""
+	}
+	c.CountPriority(p, n)
 }

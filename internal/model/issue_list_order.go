@@ -9,16 +9,19 @@ import (
 
 // IssueListOrder is the complete sort key for a visible issue.
 type IssueListOrder struct {
-	ID              int64
-	View            string
-	Priority        IssuePriority
-	Changed, Closed time.Time
+	ID                         int64
+	View                       string
+	Priority                   IssuePriority
+	Changed, Closed, IdleSince time.Time
 }
 
 func (v Issue) ListOrder() IssueListOrder {
 	key := IssueListOrder{ID: v.ID, View: v.View, Priority: v.Priority, Changed: v.UpdatedAt}
 	if v.ClosedAt != nil {
 		key.Closed = *v.ClosedAt
+	}
+	if v.IdleSince != nil {
+		key.IdleSince = *v.IdleSince
 	}
 	return key
 }
@@ -60,6 +63,9 @@ func (a IssueListOrder) Compare(b IssueListOrder) int {
 func (f IssueFilter) CompareListOrder(a, b IssueListOrder) int {
 	if f.View == "" && f.State == "all" {
 		return cmp.Compare(b.ID, a.ID)
+	}
+	if f.View == IssueViewIdle {
+		a.Changed, b.Changed = a.IdleSince, b.IdleSince
 	}
 	return a.Compare(b)
 }
@@ -149,10 +155,7 @@ func (v *Issue) ObserveIdleTime() {
 	if lock == nil {
 		return
 	}
-	end := lock.ExpiresAt
-	if lock.EndedAt != nil {
-		end = *lock.EndedAt
-	}
+	end := lock.WorkEndedAt()
 	v.IdleSince = &end
 	v.WorkedSeconds = int64(max(0, end.Sub(lock.AcquiredAt)) / time.Second)
 }

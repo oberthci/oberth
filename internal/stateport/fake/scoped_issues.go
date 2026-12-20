@@ -75,12 +75,9 @@ func validIssueListSelectors(q model.IssueFilter) bool {
 func (m *runMemory) issuePage(set []model.Issue, q model.IssueFilter, now time.Time) stateport.IssuePage {
 	page := stateport.IssuePage{Issues: []model.Issue{}, MilestoneCounts: map[int64]model.IssueMilestoneCount{0: {}}}
 	page.Counts.CountIssue(model.IssueViewOpen, 0)
-	page.Counts.CountPriority("", "", 0)
+	page.Counts.CountPriority("", 0)
 	suggestions := model.NewIssueSuggestionSet()
-	priorityFilter := q
-	if q.View == model.IssueViewBacklog {
-		priorityFilter.View = model.IssueViewOpen
-	}
+	priorityFilter := q.ForPriorityCounts()
 	for _, v := range set {
 		if v.Kind == model.IssueMilestone {
 			page.MilestoneCounts[v.ID] = model.IssueMilestoneCount{}
@@ -123,7 +120,7 @@ func addIssueFacetCounts(counts *model.IssueCounts, v model.Issue, priorityFilte
 		counts.CountIssue(v.View, 1)
 	}
 	if issueSelected(v, priorityFilter) {
-		counts.CountPriority("", v.Priority, 1)
+		counts.CountPriority(v.Priority, 1)
 	}
 }
 
@@ -164,7 +161,7 @@ func (m *runMemory) countIssueFacets(facets map[int64]model.IssueMilestoneCount,
 
 func countIssue(c *model.IssueCounts, v model.Issue, now time.Time) {
 	c.CountIssue(v.View, 1)
-	c.CountPriority(v.View, v.Priority, 1)
+	c.CountOpenPriority(v.View, v.Priority, 1)
 	if v.View == model.IssueViewInProgress && v.Lock != nil && v.Lock.Live(now) {
 		c.AddAgent(v.Lock.Session().AgentKey())
 	}

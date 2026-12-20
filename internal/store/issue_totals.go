@@ -273,13 +273,6 @@ func (l issueList) selects(v *issueFact) bool {
 	return f.MatchesState(v.state) && f.MatchesView(view)
 }
 
-func (l issueList) prioritySelects(v *issueFact) bool {
-	if l.filter.View == model.IssueViewBacklog {
-		l.filter.View = model.IssueViewOpen
-	}
-	return l.selects(v)
-}
-
 // snapshotDelivery applies scope and each issue's floor to repository evidence.
 // Evidence is independent of issue edits, caller scopes and list filters.
 func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueFact, scope issueScope) ([]issueFact, map[int64]string, error) {

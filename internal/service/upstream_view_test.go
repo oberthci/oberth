@@ -136,6 +136,6 @@ func TestHTTPUpstreamQueriesRejectMalformedNames(t *testing.T) {
 func todoCounts(n int) model.IssueCounts {
 	c := model.IssueCounts{}
 	c.CountIssue(model.IssueViewTodo, n)
-	c.CountPriority(model.IssueViewTodo, model.IssueMedium, n)
+	c.CountPriority(model.IssueMedium, n)
 	return c
 }

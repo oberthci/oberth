@@ -30,9 +30,9 @@ func TestMilestoneFamiliesAcrossUpstreamPages(t *testing.T) {
 func seedMilestoneFamilies(t *testing.T, p *peopleFixture) []model.Issue {
 	t.Helper()
 	root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Shared root", Kind: "milestone", Due: new("2027-01-15"), Upstream: "global"})
+	high := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Large child", Kind: "milestone", Due: new("2027-02-01"), Upstream: "second", Milestones: []int64{root.ID}})
 	low := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Small child", Kind: "milestone", Due: new("2027-01-01"), Upstream: "origin", Milestones: []int64{root.ID}})
 	other := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Local root", Kind: "milestone", Upstream: "third"})
-	high := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Large child", Kind: "milestone", Due: new("2027-02-01"), Upstream: "second", Milestones: []int64{root.ID}})
 	child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Local child", Kind: "milestone", Upstream: "third", Milestones: []int64{other.ID}})
 	for _, milestone := range []model.Issue{low, high, high, child} {
 		createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Fixture work", Upstream: milestone.Upstream, Milestones: []int64{milestone.ID}})
@@ -95,18 +95,24 @@ func checkIssueWorkTime(t *testing.T, p *peopleFixture, real bool) {
 	closeCursorAnchor(t, p, closed.ID, closed.Revision)
 	expired := createTask(t, p, "origin", "Expired lease")
 	released := createTask(t, p, "origin", "Released lease")
+	high := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Urgent released lease", Upstream: "origin", Priority: new("high")})
 	merged := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Merged fix", Repo: repository})
 	live := createTask(t, p, "origin", "Active lease")
 	claimTime := p.f.c.Now()
 	changeTimingClaim(t, p, expired.ID, false)
 	changeTimingClaim(t, p, released.ID, false)
+	changeTimingClaim(t, p, high.ID, false)
 	changeTimingClaim(t, p, merged.ID, false)
 	p.f.offset.Add(int64(10 * time.Minute))
 	releasedAt := p.f.c.Now()
 	changeTimingClaim(t, p, released.ID, true)
+	changeTimingClaim(t, p, high.ID, true)
 	mergedAt := landIssueForTiming(t, p, real, merged)
 	p.f.offset.Add(int64(4 * time.Hour))
 	changeTimingClaim(t, p, live.ID, false)
+	_, err := p.f.c.People.Issues.UpdateIssue(t.Context(), stateport.Action{Actor: admin().Identity, Caller: admin()},
+		model.IssuePatch{ID: released.ID, Title: new("Edited after release")})
+	requireTimingStep(t, err)
 	expiresAt := claimTime.Add(model.IssueLeaseDuration)
 	want := []issueWorkReceipt{
 		{todo.ID, model.IssueViewTodo, nil, 0},
@@ -115,12 +121,74 @@ func checkIssueWorkTime(t *testing.T, p *peopleFixture, real bool) {
 		{live.ID, model.IssueViewInProgress, nil, 0},
 		{expired.ID, model.IssueViewIdle, &expiresAt, expiresAt.Sub(claimTime)},
 		{released.ID, model.IssueViewIdle, &releasedAt, releasedAt.Sub(claimTime)},
+		{high.ID, model.IssueViewIdle, &releasedAt, releasedAt.Sub(claimTime)},
 		{merged.ID, model.IssueViewIdle, &mergedAt, mergedAt.Sub(claimTime)},
 	}
 	server := issueCursorServer(t, p)
 	assertIssueWorkTime(t, server, want)
+	assertIdleCursorTime(t, server, []int64{high.ID, expired.ID, merged.ID, released.ID})
 	p.f.offset.Add(int64(10 * time.Minute))
 	assertIssueWorkTime(t, server, want)
+}
+
+func assertIdleCursorTime(t *testing.T, server *api.Server, want []int64) {
+	t.Helper()
+	const path = "/api/issues?view=idle&limit=2"
+	var first, second, previous apicontract.IssuePage
+	readListWire(t, server, path, &first)
+	assertIdlePage(t, first, 0, want[:2])
+	readListWire(t, server, fmt.Sprintf("%s&before=%d", path, first.NextBefore), &second)
+	assertIdlePage(t, second, 2, want[2:])
+	readListWire(t, server, fmt.Sprintf("%s&after=%d", path, second.NextAfter), &previous)
+	assertIdlePage(t, previous, 0, want[:2])
+}
+
+func assertIdlePage(t *testing.T, page apicontract.IssuePage, offset int, want []int64) {
+	t.Helper()
+	ids := make([]int64, 0, len(page.Issues))
+	for _, row := range page.Issues {
+		ids = append(ids, row.ID)
+	}
+	if page.Offset != offset || page.Total != 4 || !slices.Equal(ids, want) {
+		t.Fatalf("idle page offset %d total %d rows %v, want offset %d rows %v", page.Offset, page.Total, ids, offset, want)
+	}
+}
+
+func TestClosedPriorityFacetsUseSelectedScope(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			registerIssueUpstream(t, p, "second")
+			seed := func(upstream, priority, label string, closeRow bool) int64 {
+				row := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Priority fixture", Upstream: upstream, Priority: &priority, Labels: []string{label}})
+				if closeRow {
+					closeCursorAnchor(t, p, row.ID, row.Revision)
+				}
+				return row.ID
+			}
+			high := seed("origin", "high", "verified", true)
+			seed("origin", "medium", "verified", true)
+			seed("origin", "low", "other", true)
+			seed("origin", "high", "verified", false)
+			seed("second", "high", "verified", true)
+			checkClosedPriorityFacets(t, issueCursorServer(t, p), high)
+		})
+	}
+}
+
+func checkClosedPriorityFacets(t *testing.T, server *api.Server, high int64) {
+	t.Helper()
+	const path = "/api/issues?view=closed&workspace=true&upstreams=origin&label=verified&limit=1"
+	var page apicontract.IssuePage
+	readListWire(t, server, path+"&priority=high", &page)
+	if page.Total != 1 || len(page.Issues) != 1 || page.Issues[0].ID != high {
+		t.Fatalf("closed priority did not select the high row: %d rows, total %d", len(page.Issues), page.Total)
+	}
+	for _, q := range []apicontract.IssuePage{page, mcpIssueCursorPage(t, server, `{"view":"closed","upstreams":["origin"],"label":["verified"],"priority":"none","limit":1}`)} {
+		if q.Counts.Priorities["high"] != 1 || q.Counts.Priorities["medium"] != 1 || q.Counts.Priorities["low"] != 0 {
+			t.Fatalf("wrong closed priority counts: %v", q.Counts.Priorities)
+		}
+	}
 }
 
 func changeTimingClaim(t *testing.T, p *peopleFixture, id int64, release bool) {
