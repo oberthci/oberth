@@ -206,13 +206,19 @@ func saveProductionReceipts(t *testing.T, f *heldStatusFixture, w *wf.Workflow) 
 func (f *productionChain) run(t *testing.T, want int, words ...string) []byte {
 	t.Helper()
 	status := f.status
-	status.cliOnce.Do(func() {
-		caller := status.caller()
-		caller.CredentialID = "operator"
-		status.cli, _, _ = fixtureCaller(t, status.svc.Bindings(), caller)
-	})
+	// Reuse the API only while the fixture keeps the service it was built for.
+	app := func() application {
+		status.cliMu.Lock()
+		defer status.cliMu.Unlock()
+		if status.cliFor != status.svc {
+			caller := status.caller()
+			caller.CredentialID = "operator"
+			status.cli, _, _ = fixtureCaller(t, status.svc.Bindings(), caller)
+			status.cliFor = status.svc
+		}
+		return status.cli
+	}()
 	var out, diagnostic bytes.Buffer
-	app := status.cli
 	app.in, app.out, app.diagnostic = strings.NewReader(""), &out, &diagnostic
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()

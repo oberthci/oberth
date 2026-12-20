@@ -66,7 +66,8 @@ type heldStatusFixture struct {
 	now                  func() time.Time
 	owner                *serverOwners
 	svc                  *service.Service
-	cliOnce              sync.Once
+	cliMu                sync.Mutex       // Guards cli and cliFor.
+	cliFor               *service.Service // The service cli is bound to.
 	cli                  application
 	run                  stateport.Run
 	config               argojob.Config
