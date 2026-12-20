@@ -17,10 +17,15 @@ func publicIssueError(err error) *publicerr.Error { return publicerr.Classify(er
 func (s *Service) peopleAction(a actor.Actor, kind, reason, repo string) stateport.Action {
 	action := stateport.Action{Actor: a.Identity, Caller: a.Clone(), Reason: reason}
 	if strings.HasPrefix(kind, "issue.") {
+		created := kind == "issue.created"
 		if kind != string(model.EventIssueLeased) && kind != string(model.EventIssueReleased) {
 			kind = string(model.EventIssueUpdated)
 		}
-		action.Events = []stateport.EventWrite{{Event: model.AgentEvent{Kind: kind, At: s.c.Now(), Repo: repo, Summary: strings.ReplaceAll(kind, ".", " ")}, Dedupe: fmt.Sprintf("%s:%s", kind, s.c.NewID())}}
+		summary := strings.ReplaceAll(kind, ".", " ")
+		if created {
+			summary = "issue created"
+		}
+		action.Events = []stateport.EventWrite{{Event: model.AgentEvent{Kind: kind, At: s.c.Now(), Repo: repo, Summary: summary}, Dedupe: fmt.Sprintf("%s:%s", kind, s.c.NewID())}}
 	}
 	return action
 }

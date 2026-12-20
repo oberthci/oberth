@@ -84,6 +84,9 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	if err := renderSteps(out, steps, detail); err != nil {
 		return err
 	}
+	if err := renderRunHoldTimes(out, run["holds"]); err != nil {
+		return err
+	}
 
 	return writeWrapped(out, "Logs: oberth log "+publicText(run["id"]))
 }

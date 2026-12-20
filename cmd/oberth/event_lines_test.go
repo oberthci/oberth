@@ -12,7 +12,8 @@ import (
 
 func TestEventLineRendering(t *testing.T) {
 	app, out, _ := fixture(t, fake.Bindings())
-	page := apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 1, Summary: "Run invented-run held; open by 2026-01-01T01:00:00Z", NextCommand: nextFixture(`run_hold_list {"id":"invented-run"}`)}}, NextAfterID: 1}}
+	event := model.AgentEvent{ID: 1, Kind: string(model.EventRunHeld), Summary: "Run invented-run held", Data: json.RawMessage(`{"open_by":"2026-01-01T02:00:00+01:00"}`), NextCommand: nextFixture(`run_hold_list {"id":"invented-run"}`)}
+	page := apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{event}, NextAfterID: 1}}
 	body, err := json.Marshal(page)
 	if err != nil {
 		t.Fatal(err)
@@ -20,7 +21,7 @@ func TestEventLineRendering(t *testing.T) {
 	if err = app.render(body, false, commonOptions{resultName: "events_wait"}); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != page.Events[0].Summary+"; next: "+eventNextText(page.Events[0].NextCommand)+"\nnext_after_id: 1\n" {
+	if out.String() != event.Summary+"; open by 2026-01-01T01:00:00Z; next: "+eventNextText(event.NextCommand)+"\nnext_after_id: 1\n" {
 		t.Fatal("event line rendering changed", out.String())
 	}
 }

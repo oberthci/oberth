@@ -194,7 +194,10 @@ func TestAssistHoldDeadlineUnchanged(t *testing.T) {
 	writeFix(t, f, 1)
 	loopFrame(t, f, fixRequest(1, "cycle-1"))
 	next := loopGeneration(t, f, 2)
-	if !next.HeldSince.Equal(first.HeldSince) || next.TTL != first.TTL || next.RemainingMS != first.RemainingMS-(5*time.Minute).Milliseconds() {
+	if !next.HeldSince.Equal(f.clock.Now()) {
+		t.Fatal("rerun kept the previous hold start", first, next)
+	}
+	if next.TTL != first.TTL || next.RemainingMS != first.RemainingMS-(5*time.Minute).Milliseconds() {
 		t.Fatal("rerun renewed the deadline", first, next)
 	}
 	f.clock.advance(15 * time.Minute)

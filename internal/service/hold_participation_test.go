@@ -92,7 +92,7 @@ func (e holdSessionEnd) Ended(string) *time.Time { return new(time.Time(e)) }
 
 func TestHoldParticipationStatesAndReadOnlyBrowser(t *testing.T) {
 	f := heldFixture(t)
-	assertParticipation(t, t.Context(), f, "held; no agent waiting; ends 12:20 UTC")
+	assertParticipation(t, t.Context(), f, "held; no agent waiting")
 	c := holdWorker()
 	before := len(f.store.native.Audits())
 	c.PassiveRead = true
@@ -123,8 +123,13 @@ func TestHoldParticipationStatesAndReadOnlyBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertParticipation(t, t.Context(), f, "lane looked 0s ago")
-	ctx := stateport.WithSessionEnds(t.Context(), holdSessionEnd(at().Add(time.Minute)))
-	assertParticipation(t, ctx, f, "lane looked; session ended 12:01")
+	end := at().Add(time.Minute)
+	ctx := stateport.WithSessionEnds(t.Context(), holdSessionEnd(end))
+	assertParticipation(t, ctx, f, "lane looked; session ended")
+	active := participationPage(t, ctx, f).Holds[0]
+	if len(active.Participants) != 1 || active.Participants[0].EndedAt == nil || !active.Participants[0].EndedAt.Equal(end) {
+		t.Fatal("session end was missing from its time field", active)
+	}
 	h := fixtureHold(runID)
 	h.State = "expired"
 	h.Actionable = false
