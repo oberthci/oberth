@@ -16,7 +16,7 @@ function workspaceIssue(issue) {
  if (assignment && presence) assignment.online = presence.status === "online";
  return {...issue, assignment,
   code: {repo: issue.repo, branch: issue.branch, delivery: ["merged", "released"].includes(issue.delivery) ? releasedText(issue) || issue.delivery : null},
-  status: issueListState(issue.view),
+  status: issueDisplayState(issue),
   activityRows: activity.map(row => ({at: row.time, kind: row.kind, what: row.kind === "mcp" ? "last call" : (row.kind === "holder" ? row.summary.replace(/^[^:]+:/, "Agent:") : row.summary) + (row.release_tag && row.summary === issueReleased ? " · " + releaseVersion(row.release_tag) : ""), result: row.summary === issueReleased ? "closed" : row.status,
    agent: row.actor ? row.actor === issue.lock?.owner ? assignment : workspaceAgent({owner: row.actor}) : null,
    calls: row.kind === "mcp" ? row.calls : null, href: row.run_id ? "/runs/" + encodeURIComponent(row.run_id) : null}))};
@@ -38,14 +38,18 @@ const openIssueLimit = 200;
 const openIssueOrder = ["in-progress", "idle", "todo"];
 const issueListStates = {working: "in-progress", review: "idle", waiting: "idle", blocked: "idle", merged: "idle", backlog: "todo"};
 const currentIssueState = view => Object.hasOwn(issueListStates, view) ? issueListStates[view] : view;
-const issueListState = view => {
- const state = currentIssueState(view);
+const issueDisplayState = issue => {
+ const state = issue.state === "closed" ? "closed" : currentIssueState(issue.view);
  return Object.hasOwn(issueBadges, state) ? state : "todo";
 };
+function issueLeaseEnd(worker, now) {
+ const expiry = Date.parse(worker?.expires_at), ended = worker?.ended_at;
+ return expiry <= (ended ? Date.parse(ended) : now) ? worker.expires_at : ended;
+}
 function listIssue(issue) {
- const view = issueListState(issue.view), worker = issue.last_worker || issue.lock;
- const started = Date.parse(worker?.acquired_at), expiry = Date.parse(worker?.expires_at);
- const left = worker?.ended_at || (expiry <= Date.now() ? worker.expires_at : issue.updated_at);
+ const view = issueDisplayState(issue), worker = issue.last_worker || issue.lock;
+ const started = Date.parse(worker?.acquired_at);
+ const left = issueLeaseEnd(worker, Date.now()) || issue.updated_at;
  const worked = (Date.parse(left) - started) / 1000;
  return {...issue, view, agent: worker?.agent || worker?.owner, host: worker?.host,
   leaseExpiresAt: issue.lock?.expires_at, leaseSeconds: (Date.parse(issue.lock?.expires_at) - Date.parse(issue.lock?.acquired_at)) / 1000,
@@ -94,9 +98,10 @@ function issueBrowserPage(open, query, cursor, parents, panel) {
   views.open++; views[issue.view]++;
   if (viewMatches(issue)) matches.push(issue);
  }
+ const recent = query.view === "idle" ? issue => Date.parse(issue.idleSince) || 0 : issue => Date.parse(issue.updated_at);
  matches.sort((a, b) => openIssueOrder.indexOf(a.view) - openIssueOrder.indexOf(b.view) ||
   priorityNames.indexOf(a.priority) - priorityNames.indexOf(b.priority) ||
-  Date.parse(b.updated_at) - Date.parse(a.updated_at) || b.id - a.id);
+  recent(b) - recent(a) || b.id - a.id);
  const requested = Number(cursor.before ?? cursor.after ?? 0);
  const offset = Math.min(requested, Math.max(0, Math.floor((matches.length - 1) / issueListPageSize) * issueListPageSize));
  const next = offset + issueListPageSize;

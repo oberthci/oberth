@@ -48,7 +48,7 @@ const listViews = {
   columns: state => issueColumns(state), rail: (...args) => milestoneRail(...args),
   href: (item, raw) => "/issues/" + item.id + "?" + new URLSearchParams({q: raw}),
   title: item => item.title,
-  sort: {open: "state, priority, then recent", idle: "priority, then most recently left", closed: "closed time, newest first"},
+  sort: {open: "state, priority, then recent", idle: "priority, then most recently left", closed: "issue number, newest first"},
   empty: {backlog: "Backlog is empty. Backlog is for issues nobody picks up unless asked.", "in-progress": "No agent holds an issue right now."}
  },
  runs: {columns: state => runColumns(state), rail: (...args) => runRail(...args), href: item => "/runs/" + encodeURIComponent(item.id),
@@ -188,7 +188,7 @@ function listScreen(view, kind) {
  view.requery = () => { input.value = addressQuery(kind); return updateRead(); };
  function invalidate(events) { generation++; reader.invalidate?.(events); }
  view.invalidateList = invalidate;
- view.listEvents = (events, gap) => {
+ view.eventsChanged = (events, gap) => {
   const relevant = events.filter(event => event.kind?.startsWith("run.") ||
    (kind === "issues" && event.kind?.startsWith("issue.")) ||
    (kind !== "runs" && /^(release|promotion|publication)\./.test(event.kind)));
