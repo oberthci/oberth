@@ -7,6 +7,7 @@ export async function holdStats(client) {
   const statsFetch=fetch;
   window.fetch=(path,options)=>{
    if(new URL(path,location.href).pathname!=='/mcp'||JSON.parse(options.body).params?.name!=='run_hold_stats')return statsFetch(path,options);
+   window.uiStatsArgs=JSON.parse(options.body).params.arguments;
    window.uiStatsReads=(window.uiStatsReads||0)+1;
    const counts={holds_with_exec_patch_or_resume:3,holds_resumed:4,holds_passed:3,holds_failed:1,minutes_not_repeated:32.5,minutes_not_repeated_samples:2,minutes_not_repeated_unknown:1,superseded_while_held:1,holds_opened:6,holds_not_opened:4,holds_not_opened_told:3,holds_not_opened_untold:1,expired_holds:3,cancelled_while_held:2,not_opened_reasons:[{reason:'expired',count:2},{reason:'cancelled',count:2}],run_count:4,exec_sessions:12,holds_offered:10,resumes:4,median_exec_sessions_per_run:1,median_holds_offered_per_run:.5,median_resumes_per_run:.5,
     skew_note:'one run exceeds 25% of activity',failed_steps:8,assisted_failed_runs:3,holds_not_offered:2,not_offered_reasons:[{reason:'not armed: reads a secret',count:2}],failed_steps_without_recorded_hold:2,unrecorded_hold_reasons:[{reason:'before hold: failed before starting',count:1},{reason:'before hold: Pod refused by the cluster',count:1}],resumed_passed_runs:2,resumed_failed_runs:1,resumed_unknown_runs:1,steps_continued:4,successful_continuations:3,median_run_minutes:2.1386021323833333,refusals:[{reason:'hold changed',count:3}],released_holds:1,release_reasons:[{reason:'other: source change',count:1}],patches_captured:2,
@@ -19,6 +20,15 @@ export async function holdStats(client) {
   };`});
  const results=[],started=performance.now();
  try {
+  const since='2026-11-15T20:22:00+01:00/2026-11-16T20:22:00+02:00';
+  for(const address of [since,encodeURIComponent(since)]) {
+   await client.loaded('/status?since='+address,'.stats-details');
+   const args=await client.evaluate('window.uiStatsArgs');
+   check(args?.since===since,'stats address lost its RFC3339 offset '+JSON.stringify(args));
+  }
+  await client.loaded('/status?since=unreadable&run=invented-run','.stats-details');
+  const args=await client.evaluate('window.uiStatsArgs');
+  check(args?.run==='invented-run'&&!('since' in args),'stats address did not select only the run '+JSON.stringify(args));
   for(const gutter of [15,17]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:950,deviceScaleFactor:1,mobile:false});
    await client.loaded('/status','.setting-row');
@@ -103,7 +113,7 @@ export async function holdStats(client) {
   results.push({width:320,kind:'canonical-repository',canonical});
   }
   await writeFile(client.artifacts+'/hold-stats-metrics.json',JSON.stringify(results,null,2)+'\n');
-  step('UI hold-stats: '+((performance.now()-started)/1000).toFixed(2)+'s ('+results.length+' cases, 2 page loads)');
+  step('UI hold-stats: '+((performance.now()-started)/1000).toFixed(2)+'s ('+results.length+' cases)');
   return results;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});

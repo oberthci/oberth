@@ -55,8 +55,9 @@ function statusScreen(view) {
 }
 // The page address may select one run (?run=ID) or a window (?since=7d, or an
 // RFC3339 start with an optional /end); without either it reads the last 24h.
-function holdStatsSelection(search) {
- const page = new URLSearchParams(search), run = page.get("run"), since = page.get("since") || "24h";
+function holdStatsSelection(search = "") {
+ // A typed RFC3339 offset contains a literal plus; preserve it before form decoding.
+ const page = new URLSearchParams(search.replaceAll("+", "%2B")), run = page.get("run"), since = page.get("since") || "24h";
  return run ? {args: {run}, label: "run " + run.slice(0, 12)} : {args: {since}, label: since === "24h" ? "last 24h" : since};
 }
 function holdStatsRows(stats) {

@@ -42,6 +42,17 @@ func TestHoldStatsReadsOneRunOrTimeRange(t *testing.T) {
 	}
 }
 
+func TestHoldStatsRunIgnoresUnreadableSince(t *testing.T) {
+	f := holdStatsScopeFixture(t)
+	for _, id := range []string{runID, otherStatsRun[:8]} {
+		want := holdStats(t, f, apicontract.RunHoldStatsArgs{Run: id})
+		got := holdStats(t, f, apicontract.RunHoldStatsArgs{Run: id, Since: "yesterday"})
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("run %s: unreadable since changed its statistics: %+v", id, got)
+		}
+	}
+}
+
 // checkRangeHoldStats reads closed ranges, which select runs by start, and an
 // open range, which ends now.
 func checkRangeHoldStats(t *testing.T, f *fixture) {

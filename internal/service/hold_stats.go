@@ -11,8 +11,10 @@ import (
 )
 
 func (s *Service) PrepareRunHoldStats(ctx context.Context, c apicontract.Caller, q apicontract.RunHoldStatsArgs) (apicontract.Call[apicontract.RunHoldStats], error) {
-	if _, _, err := holdStatsWindow(q.Since, s.c.Now()); err != nil {
-		return nil, err
+	if q.Run == "" {
+		if _, _, err := holdStatsWindow(q.Since, s.c.Now()); err != nil {
+			return nil, err
+		}
 	}
 	a, err := s.allow(ctx, c.Actor, "run_hold_stats")
 	if err != nil {
