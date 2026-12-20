@@ -33,11 +33,25 @@ func TestHoldStatsReadsOneRunOrTimeRange(t *testing.T) {
 	checkRangeHoldStats(t, f)
 	for _, q := range []apicontract.RunHoldStatsArgs{
 		{Since: at().Format(time.RFC3339) + "/" + at().Add(-time.Hour).Format(time.RFC3339)},
-		{Since: "yesterday"}, {Since: at().Format(time.RFC3339) + "/later"},
+		{Since: "yesterday"}, {ID: runID, Since: "yesterday"}, {Since: at().Format(time.RFC3339) + "/later"},
+		{Run: runID, ID: runID},
 		{Run: hiddenStatsRun}, {Run: runID, Repo: hiddenRepo}, {Run: "abc"},
 	} {
 		if _, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), q); err == nil {
 			t.Fatal("accepted", q)
+		}
+	}
+}
+
+func TestHoldStatsRunIgnoresUnreadableSince(t *testing.T) {
+	f := holdStatsScopeFixture(t)
+	for _, id := range []string{runID, otherStatsRun[:8]} {
+		want := holdStats(t, f, apicontract.RunHoldStatsArgs{Run: id})
+		for _, since := range []string{"yesterday", "bad/range", "30d"} {
+			got := holdStats(t, f, apicontract.RunHoldStatsArgs{Run: id, Since: since})
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("run %s: since %q changed its statistics: %+v", id, since, got)
+			}
 		}
 	}
 }

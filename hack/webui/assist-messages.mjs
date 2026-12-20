@@ -3,7 +3,7 @@ import {check} from './cdp.mjs';
 import {noRowScrollbars} from './one-line-rows.mjs';
 
 const cases=[
- {id:'assist-released',status:'failed',mark:'released',passed:30,failed:1,text:'held, claimed by repair-agent, released without a patch'},
+ {id:'assist-released',status:'failed',mark:'released',passed:30,failed:1,text:'held, claimed by repair-agent, released without a patch',listText:'released, no patch'},
  {id:'assist-passed',status:'passed',mark:'resumed, passed',passed:31,failed:0,text:'patched and resumed, passed'},
  {id:'assist-failed',status:'failed',mark:'resumed, failed',passed:30,failed:2,text:'patched and resumed, failed again'},
 ];
@@ -29,9 +29,14 @@ export async function assistMessages(client, assert=true) {
   for(const width of assert?[360,400,599,600,700,899,900,1199,1200,1440]:[360,1440]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs?view=all','.runs a.row');
-   const rows=await client.evaluate(`[...document.querySelectorAll('.runs a.row')].map(row=>({id:row.dataset.key,aria:row.getAttribute('aria-label'),title:row.querySelector('.message').title,height:row.getBoundingClientRect().height}))`);
+   const rows=await client.evaluate(`[...document.querySelectorAll('.runs a.row')].map(row=>{
+    const assist=row.querySelector('.assist-detail');
+    return {id:row.dataset.key,aria:row.getAttribute('aria-label'),title:row.querySelector('.message').title,text:assist.textContent,clipped:assist.scrollWidth>assist.clientWidth,height:row.getBoundingClientRect().height};
+   })`);
    if(assert) {
     check(rows.length===cases.length&&rows.every((row,index)=>row.title===cases[index].text&&row.aria.endsWith(cases[index].text)&&row.height===37),'run list lost the assistance description or one-line row '+JSON.stringify({width,rows}));
+    check(rows.every((row,index)=>row.text===(cases[index].listText||cases[index].text)),'run list did not show the short release outcome '+JSON.stringify({width,rows}));
+    if(width>=600)check(!rows[0].clipped,'short release outcome is clipped '+JSON.stringify({width,row:rows[0]}));
     await noRowScrollbars(client,{width,path:'/runs'});
    }
    if(width===360||width===1440)await screenshot(client,'list',width);

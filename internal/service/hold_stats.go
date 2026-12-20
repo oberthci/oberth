@@ -60,6 +60,9 @@ func holdStatsWindow(now time.Time, q apicontract.RunHoldStatsArgs) (stateport.A
 	if q.Run != "" && q.Until != "" {
 		return stateport.AssistStatsFilter{}, bad("until")
 	}
+	if q.Run != "" {
+		q.Since = ""
+	}
 	if from, to, ok := strings.Cut(q.Since, "/"); ok {
 		return holdStatsSpan(q, from, to)
 	}
