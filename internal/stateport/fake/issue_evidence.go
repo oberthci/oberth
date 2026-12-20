@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -45,27 +46,38 @@ func (m *runMemory) issueLandingCandidates(b stateport.IssueBranch, attributionI
 	contained, direct := map[string]bool{}, map[string]bool{}
 	candidates := map[string]bool{}
 	for _, p := range m.promotions {
-		if p.Repo == b.Repo && p.DeliversIssue(b.Ref, attributionID) && m.issueAfterFloor(b, p) && m.issueLanded(p) {
-			contained[p.ResultSHA] = true
-			candidates[p.ID] = true
-			if b.Ref != "" && p.SourceRef == b.Ref {
-				direct[p.ResultSHA] = true
-			}
+		if _, ok := m.issuePromotionLanding(b, attributionID, p); !ok {
+			continue
+		}
+		contained[p.ResultSHA] = true
+		candidates[p.ID] = true
+		if b.Ref != "" && p.SourceRef == b.Ref {
+			direct[p.ResultSHA] = true
 		}
 	}
 	return contained, direct, candidates
 }
 
-func (m *runMemory) issueLanded(p model.Promotion) bool {
-	if p.Status != model.PromotionPassed {
-		return false
+func (m *runMemory) issuePromotionLanding(b stateport.IssueBranch, attributionID int64, p model.Promotion) (time.Time, bool) {
+	if p.Status != model.PromotionPassed || p.Repo != b.Repo || !p.DeliversIssue(b.Ref, attributionID) || !m.issueAfterFloor(b, p) {
+		return time.Time{}, false
 	}
+	var first time.Time
+	found := false
 	for _, d := range m.publications {
-		if model.PublicationLandsPromotion(p, d) {
-			return true
+		if !model.PublicationLandsPromotion(p, d) {
+			continue
+		}
+		found = true
+		at := d.UpdatedAt
+		if at.IsZero() {
+			at = d.CreatedAt
+		}
+		if first.IsZero() || !at.IsZero() && at.Before(first) {
+			first = at
 		}
 	}
-	return false
+	return first, found
 }
 
 func (m *runMemory) issueContainment(repo string, contained map[string]bool) {

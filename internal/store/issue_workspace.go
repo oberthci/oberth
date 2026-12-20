@@ -107,6 +107,7 @@ func (l issueList) milestones(ctx context.Context, scope issueScope, id int64) (
 		if err := rows.Scan(&v.ID, recordField[string]{issueRecord, &v.Title}, &v.ShortTitle, &v.Due, recordField[model.IssueState]{issueRecord, &v.State}); err != nil {
 			return nil, databaseError(err)
 		}
+		l.rowMemberships(&v.Issue)
 		out = append(out, v)
 	}
 	return out, databaseError(rows.Err())
@@ -134,12 +135,13 @@ func (l issueList) readMilestonePage(ctx context.Context, w *model.IssueWorkspac
 		if err := json.Unmarshal([]byte(raw), &v); err != nil {
 			return undecodable(issueRecord, err)
 		}
-		l.rowMemberships(&v)
+		row := &w.Milestones[positions[v.ID]]
+		v.Milestones = row.Milestones
 		if err := l.readRowLease(ctx, &v); err != nil {
 			return err
 		}
 		v.View = l.views[v.ID]
-		w.Milestones[positions[v.ID]].Issue = v
+		row.Issue = v
 	}
 	return databaseError(rows.Err())
 }

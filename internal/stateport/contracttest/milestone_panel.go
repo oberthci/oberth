@@ -14,13 +14,14 @@ import (
 // MilestonePanel exercises name search and bidirectional pages over hundreds of groups.
 func MilestonePanel(t *testing.T, p MilestonePort) {
 	t.Helper()
-	expected := seedMilestonePanel(t, p)
+	expected, hidden := seedMilestonePanel(t, p)
 	checkMilestonePanelPages(t, p, expected)
 	checkMilestonePanelSearch(t, p)
+	checkMilestonePanelAbsentCursor(t, p, hidden)
 	checkMilestonePanelBounds(t, p)
 }
 
-func seedMilestonePanel(t *testing.T, p MilestonePort) []model.Issue {
+func seedMilestonePanel(t *testing.T, p MilestonePort) ([]model.Issue, int64) {
 	t.Helper()
 	a := stateport.Action{Actor: "operator", Caller: actor.Actor{Identity: "operator", Admin: true}}
 	expected := []model.Issue{}
@@ -40,7 +41,7 @@ func seedMilestonePanel(t *testing.T, p MilestonePort) []model.Issue {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "Phase hidden", Upstream: "other"})
+	hidden, err := p.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "Phase hidden", Upstream: "other"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +62,7 @@ func seedMilestonePanel(t *testing.T, p MilestonePort) []model.Issue {
 		}
 		return cmp.Compare(b.ID, a.ID)
 	})
-	return expected
+	return expected, hidden.ID
 }
 
 func readPanel(t *testing.T, p MilestonePort, f model.IssueFilter) *model.IssueWorkspace {
@@ -133,9 +134,19 @@ func checkMilestonePanelSearch(t *testing.T, p MilestonePort) {
 	if len(w.Milestones) != 20 || w.Before == 0 {
 		t.Fatal("default panel bound", w)
 	}
-	for _, f := range []model.IssueFilter{{MilestoneBefore: 999999}, {MilestoneAfter: 999999}} {
-		if w := readPanel(t, p, f); len(w.Milestones) != 0 {
-			t.Fatal("missing cursor disclosed rows", w)
+}
+
+// A cursor that is gone restarts at the first page. A hidden milestone gives
+// the same answer as one that never existed.
+func checkMilestonePanelAbsentCursor(t *testing.T, p MilestonePort, hidden int64) {
+	t.Helper()
+	first := readPanel(t, p, model.IssueFilter{})
+	for _, id := range []int64{hidden, 999999} {
+		for _, f := range []model.IssueFilter{{MilestoneBefore: id}, {MilestoneAfter: id}} {
+			w := readPanel(t, p, f)
+			if !slices.Equal(panelIDs(w), panelIDs(first)) || w.Total != first.Total || w.Offset != 0 || w.Before != first.Before || w.After != 0 {
+				t.Fatal("absent cursor did not restart at the first page", f, w)
+			}
 		}
 	}
 }

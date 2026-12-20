@@ -75,12 +75,9 @@ func validIssueListSelectors(q model.IssueFilter) bool {
 func (m *runMemory) issuePage(set []model.Issue, q model.IssueFilter, now time.Time) stateport.IssuePage {
 	page := stateport.IssuePage{Issues: []model.Issue{}, MilestoneCounts: map[int64]model.IssueMilestoneCount{0: {}}}
 	page.Counts.CountIssue(model.IssueViewOpen, 0)
-	page.Counts.CountPriority("", "", 0)
+	page.Counts.CountSelectedPriority("", 0)
 	suggestions := model.NewIssueSuggestionSet()
-	priorityFilter := q
-	if q.View == model.IssueViewBacklog {
-		priorityFilter.View = model.IssueViewOpen
-	}
+	priorityFilter := q.ForPriorityCounts()
 	for _, v := range set {
 		if v.Kind == model.IssueMilestone {
 			page.MilestoneCounts[v.ID] = model.IssueMilestoneCount{}
@@ -123,7 +120,7 @@ func addIssueFacetCounts(counts *model.IssueCounts, v model.Issue, priorityFilte
 		counts.CountIssue(v.View, 1)
 	}
 	if issueSelected(v, priorityFilter) {
-		counts.CountPriority("", v.Priority, 1)
+		counts.CountSelectedPriority(v.Priority, 1)
 	}
 }
 
