@@ -419,6 +419,23 @@ func TestHoldEndClearsAPendingUpstreamRetry(t *testing.T) {
 	}
 }
 
+// The cleanup path ends the run without a shutdown: the retry it dropped was
+// not released either.
+func TestHoldCleanupClearsAPendingUpstreamRetry(t *testing.T) {
+	f := cleanupWithWaiter(t)
+	f.pass(t, heldHold(1))
+	f.native.w.Annotations[upstreamRetryAnnotation] = `{"FromStep":"setup"}`
+	f.node("held", wf.NodeFailed, &holdTerminalResult{PodUID: "pod-held", Generation: 1, Outcome: "expired", Reason: "assist window"})
+	f.pass(t)
+	w := f.native.w
+	if suspended(w) || w.Spec.Shutdown.Enabled() || w.Annotations[upstreamRetryAnnotation] != "" || heldRunEnd(w) != reasonHoldExpired {
+		t.Fatal("the run did not end through its cleanup path", w.Spec.Suspend, w.Spec.Shutdown, w.Annotations)
+	}
+	if f.e.upstreamRetryReply(t.Context(), w, errors.New("reply lost")) == nil {
+		t.Fatal("a retry the hold end dropped was reported released")
+	}
+}
+
 // The hold pause and an upstream retry both own spec.suspend; each removes
 // only its own annotation and suspend stays while the other remains.
 func TestHoldPauseAndUpstreamRetryShareTheSuspend(t *testing.T) {

@@ -10,7 +10,9 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/util/retry"
 )
 
 const (
@@ -30,14 +32,19 @@ func (e *Executor) HoldGoOn(ctx context.Context, b nativebinding.RunBinding, h m
 	if err := e.verifyHold(ctx, b, h); err != nil {
 		return err
 	}
-	w, err := e.config.Workflows.Get(ctx, b.Workflow.Name, meta.GetOptions{})
-	if err != nil {
-		return err
-	}
-	if err = verifyWorkflow(b, w); err != nil {
-		return err
-	}
-	if err = e.markGoOn(ctx, w, h); err != nil {
+	// The release is already recorded. A concurrent Workflow write only means
+	// the choice must be marked on the newer version.
+	stale := func(err error) bool { return apierrors.IsInvalid(err) || apierrors.IsConflict(err) }
+	if err := retry.OnError(retry.DefaultRetry, stale, func() error {
+		w, err := e.config.Workflows.Get(ctx, b.Workflow.Name, meta.GetOptions{})
+		if err != nil {
+			return err
+		}
+		if err = verifyWorkflow(b, w); err != nil {
+			return err
+		}
+		return e.markGoOn(ctx, w, h)
+	}); err != nil {
 		return err
 	}
 	return e.releaseHold(ctx, h, goOnOperation)
