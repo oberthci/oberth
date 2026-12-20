@@ -68,7 +68,7 @@ func (f *Runs) runListCandidates(ctx context.Context, q stateport.RunListFilter)
 			meta.CommitSHA = *r.CommitSHA
 		}
 		origin := stateport.RunListOrigin{Actor: r.Origin.Actor, AssistRequested: r.Origin.AssistRequested,
-			WorkflowName: r.Origin.WorkflowName, WorkflowUID: r.Origin.WorkflowUID, ResumedFrom: r.Origin.ResumedFrom, ResumeUID: r.Origin.ResumeUID}
+			WorkflowName: r.Origin.WorkflowName, WorkflowUID: r.Origin.NativeUID(), ResumedFrom: r.Origin.ResumedFrom, ResumeUID: r.Origin.ResumeUID}
 		candidate := stateport.RunListCandidate{Sequence: r.Sequence, Revision: r.Revision, RunListMetadata: meta, RunListOrigin: origin}
 		for _, cycle := range r.Assistance.Cycles {
 			if cycle.Patch.State == "sealed" || cycle.FixSHA != "" {
