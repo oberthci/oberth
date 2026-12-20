@@ -61,7 +61,7 @@ func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunRe
 		return out, err
 	}
 	if r.Status != stepmodel.RunFailed {
-		return s.resumeHeld(ctx, a, r, q)
+		return s.resumeHeldAnswer(ctx, a, r, q)
 	}
 	latest, err := s.latestBranchRun(ctx, r.Repo, r.Ref)
 	if err != nil {

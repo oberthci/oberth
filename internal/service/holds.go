@@ -280,7 +280,7 @@ func (s *Service) readRunHoldList(ctx context.Context, current actor.Actor, r st
 	if err != nil {
 		return apicontract.HoldPage{}, err
 	}
-	ends, cursor, historyErr := s.readHoldEnds(ctx, r, after)
+	ends, cursor, historyErr := s.readHoldEnds(ctx, r, after, nil)
 	if historyErr != nil {
 		s.c.OnError(historyErr)
 	}
@@ -404,6 +404,9 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 			}
 		}
 		_ = s.checkpointHold(ctx, r.actor.Identity, lease, stateport.AssistCycleChange{Cause: cause, Exit: exit, ExecID: r.execID, ExecSHA256: (stateport.HoldAction{Argv: q.Argv}).Audit("").ArgvSHA256})
+		if err == nil {
+			out.OtherOpenHolds = s.otherOpenHolds(ctx, lease.run, lease.hold.HeldNotice)
+		}
 		return out, err
 	}, nil
 }

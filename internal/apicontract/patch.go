@@ -9,6 +9,7 @@ type RunPatchArgs struct {
 }
 
 type RunPatch struct {
+	OtherOpenHolds string   `json:"other_open_holds,omitempty"`
 	RunID          string   `json:"-"`
 	BaseCommit     string   `json:"base_commit"`
 	SHA256         string   `json:"sha256"`

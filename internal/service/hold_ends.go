@@ -72,22 +72,42 @@ func (s *Service) expiredHoldEvent(ctx context.Context, r stateport.Run, h model
 	return s.c.Events.RecordEvents(ctx, []stateport.EventWrite{e})
 }
 
-func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64) ([]model.HoldEnd, int64, error) {
+func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64, omit func(model.HoldEnd) bool) ([]model.HoldEnd, int64, error) {
 	filter := holdEndFilter(r)
 	filter.After = after
-	page, err := s.c.Events.Events(ctx, filter)
-	if err != nil {
-		return nil, after, err
-	}
 	out := []model.HoldEnd{}
-	for _, event := range page.Events {
-		var end model.HoldEnd
-		if json.Unmarshal(event.Data, &end) == nil && end.RunID == r.ID {
+	for {
+		page, err := s.c.Events.Events(ctx, filter)
+		if err != nil {
+			return nil, after, err
+		}
+		for _, event := range page.Events {
+			var end model.HoldEnd
+			if json.Unmarshal(event.Data, &end) != nil || end.RunID != r.ID || omit != nil && omit(end) {
+				continue
+			}
 			s.projectHoldEnd(ctx, r, &end)
 			out = append(out, end)
 		}
+		if omit == nil || len(out) > 0 || !page.HasMore {
+			return out, page.NextAfterID, nil
+		}
+		if filter.Through == 0 {
+			filter.Through = page.LatestID
+		}
+		filter.After = page.NextAfterID
 	}
-	return out, page.NextAfterID, nil
+}
+
+func resumedBy(end model.HoldEnd, identity string) bool {
+	switch stepmodel.HoldEndOutcome(end.Outcome) {
+	case stepmodel.HoldResumed, stepmodel.HoldResumedPassed, stepmodel.HoldResumedFailed:
+		return identity != "" && slices.ContainsFunc(end.Participants, func(p model.HoldParticipant) bool {
+			return p.Actor == identity && !p.Actions["resumed"].IsZero()
+		})
+	default:
+		return false
+	}
 }
 
 func holdEndFilter(r stateport.Run) stateport.EventFilter {

@@ -69,7 +69,8 @@ type RunHoldClaimArgs struct {
 }
 
 type RunHoldClaimResult struct {
-	End time.Time `json:"end"`
+	OtherOpenHolds string    `json:"other_open_holds,omitempty"`
+	End            time.Time `json:"end"`
 }
 
 type RunHoldExecArgs struct {
@@ -136,8 +137,9 @@ type RunResumeArgs struct {
 }
 
 type ResumeResult struct {
-	Run    string `json:"run"`
-	Cycle  int64  `json:"cycle,omitempty"`
-	Mode   string `json:"mode"`
-	Detail string `json:"detail"`
+	OtherOpenHolds string `json:"other_open_holds,omitempty"`
+	Run            string `json:"run"`
+	Cycle          int64  `json:"cycle,omitempty"`
+	Mode           string `json:"mode"`
+	Detail         string `json:"detail"`
 }

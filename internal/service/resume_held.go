@@ -86,6 +86,14 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	return out, attempt.result(ctx, holdLease{run: r, hold: h}, err)
 }
 
+func (s *Service) resumeHeldAnswer(ctx context.Context, a actor.Actor, r stateport.Run, q apicontract.RunResumeArgs) (apicontract.ResumeResult, error) {
+	out, err := s.resumeHeld(ctx, a, r, q)
+	if err == nil {
+		out.OtherOpenHolds = s.otherOpenHolds(ctx, r, model.HeldNotice{Step: q.Step, PodUID: q.PodUID, Generation: q.HoldGeneration})
+	}
+	return out, err
+}
+
 func mixedCommitResume(q apicontract.RunResumeArgs) bool {
 	return q.Commit != "" && (q.Patch != "" || q.FromStep != "")
 }

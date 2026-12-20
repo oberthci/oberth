@@ -230,6 +230,9 @@ func (a application) renderReceipt(data json.RawMessage, value any, o commonOpti
 }
 
 func renderFact(out io.Writer, path string, v any) error {
+	if path == "other_open_holds" {
+		return renderOtherOpenHolds(out, publicText(v))
+	}
 	if v == nil || v == "" {
 		return nil
 	}

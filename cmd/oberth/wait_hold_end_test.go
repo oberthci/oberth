@@ -126,3 +126,60 @@ func TestNextHoldCommandIncludesEnds(t *testing.T) {
 		}
 	}
 }
+
+func TestHeldWaitSkipsOwnResumeAndTakesListCursor(t *testing.T) {
+	for _, mode := range []string{"cli", "mcp"} {
+		t.Run(mode, func(t *testing.T) {
+			seed, h := nativeRefusalStatus(t)
+			synctest.Test(t, func(t *testing.T) {
+				checkHeldWaitAfterResume(t, frozenRefusalStatus(t, seed), h, mode)
+			})
+		})
+	}
+}
+
+func checkHeldWaitAfterResume(t *testing.T, f *heldStatusFixture, h model.LiveHold, mode string) {
+	t.Helper()
+	rows := []model.LiveHold{h}
+	useNativeHoldPort(t, f, func() []model.LiveHold { return rows })
+	endNativeHold(t, f, h, "resumed")
+	cursor := listResumeCursor(t, f, mode)
+	call := directHeldWaitCaller(t, f, mode)
+	q := apicontract.RunWaitArgs{ID: f.run.ID, Until: "held", TimeoutS: 1}
+	first := call(q)
+	if !first.TimedOut || first.HasHoldNotice() {
+		t.Error("own resume ended the wait", first)
+	}
+	q.HoldEndCursor = cursor
+	for _, sameStep := range []bool{false, true} {
+		fresh := h
+		fresh.Generation++
+		if !sameStep {
+			fresh.Step, fresh.NodeID, fresh.PodUID = "other", "sibling", "other-pod"
+		}
+		rows = []model.LiveHold{h, fresh}
+		got := call(q)
+		if got.TimedOut || len(got.HoldEnds) != 0 || len(got.HeldNotices) != 1 || got.HeldNotices[0].ContinuationKey() != fresh.ContinuationKey() {
+			t.Fatal("fresh hold was lost", got)
+		}
+	}
+}
+
+func listResumeCursor(t *testing.T, f *heldStatusFixture, mode string) int64 {
+	t.Helper()
+	var page apicontract.HoldPage
+	if mode == "mcp" {
+		server := liveLogAPI(t, f.svc.Bindings())
+		decodeInlineMCP(t, heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID}), &page)
+	} else {
+		raw, diag, code := runAgreementCLI(t, f, []string{"run", "hold", "list", f.run.ID, "--json"})
+		if code != 0 {
+			t.Fatal(code, diag)
+		}
+		decodeInlineMCP(t, json.RawMessage(raw), &page)
+	}
+	if len(page.HoldEnds) != 1 || page.HoldEndCursor == 0 {
+		t.Fatal(page)
+	}
+	return page.HoldEndCursor
+}

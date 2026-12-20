@@ -56,7 +56,7 @@ func TestDirectHoldEndCursorValidationAndCommitWait(t *testing.T) {
 			}
 		}
 		g, _, _ := observationHoldFixture(t)
-		for name, args := range map[string]any{"run_wait": apicontract.RunWaitArgs{ID: runID, Until: "held", HoldEndCursor: 1}, "commit_wait": apicontract.WaitArgs{ID: runID, HoldEndCursor: 1}} {
+		for name, args := range map[string]any{"run_wait": apicontract.RunWaitArgs{ID: runID, Until: "held", HoldEndCursor: -1}, "commit_wait": apicontract.WaitArgs{ID: runID, HoldEndCursor: 1}} {
 			raw, _ := json.Marshal(args)
 			_, err := g.s.CreateTask(t.Context(), workerCaller(), name, raw)
 			requireCode(t, err, publicerr.InvalidInput)

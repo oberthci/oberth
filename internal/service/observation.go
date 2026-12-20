@@ -116,24 +116,9 @@ func observationRunQuery(name string, raw json.RawMessage) (runQuery, string, st
 		var q apicontract.RunWaitArgs
 		err := json.Unmarshal(raw, &q)
 		if err == nil {
-			if err := validateAfterTask(q.AfterTask); err != nil {
-				return runQuery{}, "", "", 0, err
-			}
+			err = validateRunWaitTask(q)
 		}
-		if !validWaitUntil(q.Until) {
-			err = bad("until")
-		}
-		if q.AfterTask != "" && q.Until != "" && q.Until != "held" {
-			err = bad("after_task")
-		}
-		// A cursor names a held continuation, so its Task recovery wins.
-		if q.HoldEndCursor != 0 {
-			err = taskWaitCursorError(q, "hold_end_cursor")
-		}
-		if len(q.AfterHolds) > 0 {
-			err = taskWaitCursorError(q, "after_holds")
-		}
-		return runQuery{ID: q.ID}, q.Until, q.AfterTask, q.TimeoutS, err
+		return runQuery{ID: q.ID, HoldEndCursor: q.HoldEndCursor}, q.Until, q.AfterTask, q.TimeoutS, err
 	}
 	if name != "commit_wait" {
 		return runQuery{}, "", "", 0, bad("tool")
@@ -144,6 +129,31 @@ func observationRunQuery(name string, raw json.RawMessage) (runQuery, string, st
 		err = bad("hold_end_cursor")
 	}
 	return runQuery{ID: q.ID, Repo: q.Repo, SHA: q.SHA, Ref: q.Ref, Trigger: model.RunTrigger(q.Trigger)}, "finished", "", q.TimeoutS, err
+}
+
+func validateRunWaitTask(q apicontract.RunWaitArgs) error {
+	if err := validateAfterTask(q.AfterTask); err != nil {
+		return err
+	}
+	if len(q.AfterHolds) > 0 {
+		return taskWaitCursorError(q, "after_holds")
+	}
+	if q.HoldEndCursor < 0 {
+		return bad("hold_end_cursor")
+	}
+	if !validWaitUntil(q.Until) {
+		return bad("until")
+	}
+	if q.Until == "" || q.Until == "held" {
+		return nil
+	}
+	if q.HoldEndCursor > 0 {
+		return taskWaitCursorError(q, "hold_end_cursor")
+	}
+	if q.AfterTask != "" {
+		return bad("after_task")
+	}
+	return nil
 }
 
 func (s *Service) authorizeObservation(ctx context.Context, a actor.Actor, v stateport.ObservationRecord, state observationState) error {

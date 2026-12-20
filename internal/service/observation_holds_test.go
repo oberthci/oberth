@@ -334,3 +334,39 @@ func checkTaskHoldReadinessRecoveries(t *testing.T, registration bool) {
 		}
 	}
 }
+
+func TestTaskHeldWaitTakesListCursorAndSkipsOwnResume(t *testing.T) {
+	f, _, h := observationHoldFixture(t)
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, req service.HoldResumption) error {
+		if _, err := req.BeforeResume(ctx); err != nil {
+			return err
+		}
+		return req.BeforeDispatch(ctx)
+	}
+	ctx := t.Context()
+	caller := workerCaller()
+	q := apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation}
+	call, err := f.s.PrepareRunResume(ctx, caller, q)
+	if _, err = execute(ctx, call, err); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.s.PrepareRunHoldList(ctx, caller, apicontract.RunHoldListArgs{ID: runID})
+	page, err := execute(ctx, list, err)
+	if err != nil || len(page.HoldEnds) != 1 || page.HoldEndCursor <= 0 {
+		t.Fatal(page, err)
+	}
+	args := apicontract.RunWaitArgs{ID: runID, Until: "held"}
+	quiet := createObservation(t, f, "run_wait", args)
+	if got := readObservation(t, f, quiet.TaskID); got.Status != "working" {
+		t.Error("own resume completed the task", got.Status)
+	}
+	args.HoldEndCursor = page.HoldEndCursor
+	caller.CredentialID = "hold-wait"
+	server := serviceHTTPServer(t, f, apifake.NewAuth(caller))
+	calls := 0
+	_, exchange := latencyExchange(t, server.Handler(), latencyTrace{func() time.Duration { return 0 }, &calls})
+	next := round3Reply(t, exchange(rvTaskWire("tools/call", map[string]any{"name": "run_wait", "arguments": args})))
+	h.Generation++
+	f.holds.setLive(runID, []model.LiveHold{h})
+	requireObservationHold(t, readObservation(t, f, next.TaskID), h.HeldNotice)
+}

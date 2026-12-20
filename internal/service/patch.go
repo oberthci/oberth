@@ -6,6 +6,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -37,6 +38,9 @@ func (s *Service) PrepareRunPatch(ctx context.Context, c apicontract.Caller, q a
 			var refusal *stateport.HoldRefusalError
 			if errors.As(err, &refusal) {
 				err = s.recordHoldRefusal(holdCallerContext(ctx, c), stateport.Action{Actor: a.Identity}, holdRefusal(r, refusal.Hold), err)
+			}
+			if err == nil {
+				patch.OtherOpenHolds = s.otherOpenHolds(ctx, r, model.HeldNotice{Step: q.Step})
 			}
 			return patch, err
 		})

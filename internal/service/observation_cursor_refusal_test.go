@@ -20,9 +20,12 @@ func TestTaskWaitCLICursorsGiveTaskRecovery(t *testing.T) {
 	who.CredentialID = "credential"
 	server := serviceHTTPServer(t, f, apifake.NewAuth(who))
 	for _, field := range []string{"after_holds", "hold_end_cursor", "both"} {
+		untils := []string{"held", "finished", "any"}
+		if field == "hold_end_cursor" {
+			untils = untils[1:]
+		}
 		for _, after := range []string{"", strings.Repeat("A", 26)} {
-			// A cursor with after_task and another until still gets the held Task call.
-			for _, until := range []string{"held", "finished", "any"} {
+			for _, until := range untils {
 				t.Run(field+after+until, func(t *testing.T) {
 					args := apicontract.RunWaitArgs{ID: runID, Until: until, AfterTask: after}
 					if field != "hold_end_cursor" {

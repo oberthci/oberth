@@ -41,6 +41,7 @@ type MovingGit interface {
 }
 
 type HoldStore interface {
+	UnclaimedHolds(context.Context, string, string, []model.HeldNotice) ([]int, error)
 	HoldParticipants(context.Context, stateport.HoldAction) ([]model.HoldParticipant, error)
 	TellHold(context.Context, stateport.Action, stateport.HoldAction) error
 	HoldRelease(context.Context, stateport.HoldAction) (string, error)
