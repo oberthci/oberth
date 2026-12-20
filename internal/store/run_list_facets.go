@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"reflect"
+	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -50,7 +51,11 @@ func (s *Store) readRunList(ctx context.Context, f stateport.RunListFilter, held
 	if err != nil {
 		return stateport.RunListPage{}, err
 	}
-	seqs, page := stateport.SelectRunList(f, candidates, cursor, held)
+	matches, err := readRunListText(ctx, tx, f, candidates)
+	if err != nil {
+		return stateport.RunListPage{}, err
+	}
+	seqs, page := stateport.SelectRunList(f, candidates, cursor, matches, held)
 	if len(seqs) == 0 {
 		return page, nil
 	}
@@ -69,7 +74,7 @@ func markPatchedPasses(rows []stateport.Run, candidates []stateport.RunListCandi
 			at++
 		}
 		if at < len(candidates) && candidates[at].Sequence == rows[i].Sequence {
-			rows[i].Patched = candidates[at].Patched || candidates[at].Origin.Resumed()
+			rows[i].Patched = candidates[at].Patched || candidates[at].ResumedFrom != ""
 		}
 	}
 }
@@ -156,7 +161,7 @@ func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilte
 	const patched = `EXISTS(SELECT 1 FROM assist_cycles WHERE run_id=runs.id AND ` + patchApplied + `)`
 	// Walking runs in sequence order keeps the compact columns contiguous
 	// even when repositories are interleaved in the on-disk history.
-	rows, err := tx.QueryContext(ctx, `SELECT sequence,summary,origin,`+patchActors+`,`+patched+`
+	rows, err := tx.QueryContext(ctx, `SELECT sequence,revision,summary,origin,`+patchActors+`,`+patched+`
  FROM runs CROSS JOIN repositories ON repositories.id=runs.repo_id WHERE `+predicate+` ORDER BY sequence DESC`, args...)
 	if err != nil {
 		return nil, 0, databaseError(err)
@@ -167,21 +172,34 @@ func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilte
 	for rows.Next() {
 		var row stateport.RunListCandidate
 		var summary, origin, patches sql.RawBytes
-		if err := rows.Scan(&row.Sequence, &summary, &origin, &patches, &row.Patched); err != nil {
+		if err := rows.Scan(&row.Sequence, &row.Revision, &summary, &origin, &patches, &row.Patched); err != nil {
 			return nil, 0, databaseError(err)
 		}
-		if err := json.Unmarshal(summary, &row.RunSummary); err != nil {
+		if err := json.Unmarshal(summary, &row.RunListMetadata); err != nil {
 			return nil, 0, undecodable(runRecord, err)
 		}
-		if err := json.Unmarshal(origin, &row.Origin); err != nil {
+		if err := json.Unmarshal(origin, &row.RunListOrigin); err != nil {
 			return nil, 0, undecodable(runRecord, err)
 		}
 		if err := json.Unmarshal(patches, &row.PatchActors); err != nil {
 			return nil, 0, undecodable(runRecord, err)
 		}
-		size += 4 * (len(summary) + len(origin) + len(patches))
+		size += runListCandidateBytes(row)
 		candidates = append(candidates, row)
 	}
 	size += cap(candidates) * int(reflect.TypeFor[stateport.RunListCandidate]().Size())
 	return candidates, size, databaseError(rows.Err())
+}
+
+func runListCandidateBytes(row stateport.RunListCandidate) int {
+	size := len(row.ID) + len(row.Repo) + len(row.Ref) + len(row.CommitSHA) + len(row.Actor) +
+		len(row.WorkflowName) + len(row.WorkflowUID) + len(row.ResumedFrom) + len(row.ResumeUID)
+	size += cap(row.PatchActors) * int(reflect.TypeFor[string]().Size())
+	for _, actor := range row.PatchActors {
+		size += len(actor)
+	}
+	if row.FinishedAt != nil {
+		size += int(reflect.TypeFor[time.Time]().Size())
+	}
+	return size
 }

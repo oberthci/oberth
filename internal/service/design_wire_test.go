@@ -37,7 +37,8 @@ func TestRunFacetWireWithRepeatedReposAndToday(t *testing.T) {
 	p := upstreamRuns(t)
 	old := p.f.seed(stepmodel.RunFailed)
 	old.ID, old.Sequence = "abcdef01000000000000000000000003", 0
-	old.Ref, old.Detail = "refs/heads/copper", "invented prior result"
+	old.Ref = "refs/heads/copper"
+	old.Diagnostic = &stepmodel.NativeDiagnostic{Evidence: "invented prior result"}
 	cutoff := p.f.c.Now().Add(-time.Hour)
 	old.FinishedAt = new(cutoff)
 	p.f.store.native.SeedRun(old)
@@ -80,19 +81,19 @@ func TestEmptyUpstreamSelectionAgreesAcrossLists(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var runs apicontract.RunPage
-			readUpstreamSelection(t, server, "/api/runs?limit=50"+tc.query, &runs)
+			readListWire(t, server, "/api/runs?limit=50"+tc.query, &runs)
 			runCounts := []int{runs.Total, len(runs.Runs), runs.Counts.Views["all"], len(runs.Suggestions.Repos), len(runs.Counts.Repositories)}
 			if slices.ContainsFunc(runCounts, func(n int) bool { return n != tc.want }) {
 				t.Errorf("run rows, suggestions and facets must agree: rows=%d total=%d counts=%+v suggestions=%+v",
 					len(runs.Runs), runs.Total, runs.Counts, runs.Suggestions)
 			}
 			var counts apicontract.RunCounts
-			readUpstreamSelection(t, server, "/api/runs/counts?by_repo=true"+tc.query, &counts)
+			readListWire(t, server, "/api/runs/counts?by_repo=true"+tc.query, &counts)
 			if counts.Total == nil || *counts.Total != tc.want || counts.Repositories == nil || len(*counts.Repositories) != tc.want {
 				t.Errorf("grouped counts disagree: %+v", counts)
 			}
 			var issues apicontract.IssuePage
-			readUpstreamSelection(t, server, "/api/issues?limit=50"+tc.query, &issues)
+			readListWire(t, server, "/api/issues?limit=50"+tc.query, &issues)
 			if issues.Total != tc.want || len(issues.Issues) != tc.want || issues.Counts.Views["open"] != tc.want {
 				t.Errorf("issue rows and counts must agree: rows=%d total=%d views=%v", len(issues.Issues), issues.Total, issues.Counts.Views)
 			}
@@ -100,7 +101,7 @@ func TestEmptyUpstreamSelectionAgreesAcrossLists(t *testing.T) {
 	}
 }
 
-func readUpstreamSelection(t *testing.T, server *api.Server, path string, out any) {
+func readListWire(t *testing.T, server *api.Server, path string, out any) {
 	t.Helper()
 	reply := scopedHTTPRequest(server, "GET", path, "")
 	if err := json.Unmarshal(reply.Body.Bytes(), out); err != nil || reply.Code != 200 {

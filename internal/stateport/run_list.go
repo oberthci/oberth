@@ -16,6 +16,9 @@ type RunListFilter struct {
 	SelectedRepos              []string
 	View, Branch, Agent, Words string
 	TodaySince                 time.Time
+	// ProjectText applies the caller's disclosure rules. A nil projector
+	// only permits matching stable run identifiers and repository metadata.
+	ProjectText func(stepmodel.RunSummary, string) (reason, detail string) `json:"-"`
 }
 
 func ValidRunListView(view string) bool {
@@ -43,31 +46,72 @@ type RunListPage struct {
 	Total, Offset int
 }
 
-type RunListCandidate struct {
-	Run
-	PatchActors []string
+// RunListMetadata is the durable part of a run summary needed for faceting.
+type RunListMetadata struct {
+	ID         string              `json:"id"`
+	Repo       string              `json:"repo"`
+	Ref        string              `json:"ref"`
+	CommitSHA  string              `json:"commit_sha"`
+	Status     stepmodel.RunStatus `json:"status"`
+	FinishedAt *time.Time          `json:"finished_at"`
 }
 
-func (f RunListFilter) matches(r RunListCandidate) bool {
-	if !strings.Contains(strings.ToLower(r.Ref), strings.ToLower(f.Branch)) {
-		return false
+// RunListOrigin retains the actor and the native hold identity.
+type RunListOrigin struct {
+	Actor           string `json:"actor"`
+	AssistRequested bool   `json:"assist_requested"`
+	WorkflowName    string `json:"workflow_name"`
+	WorkflowUID     string `json:"workflow_uid"`
+	ResumedFrom     string `json:"resumed_from"`
+	ResumeUID       string `json:"resume_uid"`
+}
+
+type RunListCandidate struct {
+	RunListMetadata
+	RunListOrigin
+	Sequence, Revision int64
+	PatchActors        []string
+	Patched            bool
+}
+
+func (r RunListCandidate) holdRun() Run {
+	return Run{
+		Sequence: r.Sequence, Revision: r.Revision,
+		RunSummary: stepmodel.RunSummary{ID: r.ID, Repo: r.Repo, Ref: r.Ref, Status: r.Status, FinishedAt: r.FinishedAt},
+		Origin: model.RunOrigin{RunCause: model.RunCause{Actor: r.Actor, AssistRequested: r.AssistRequested},
+			WorkflowName: r.WorkflowName, WorkflowUID: r.WorkflowUID, ResumedFrom: r.ResumedFrom, ResumeUID: r.ResumeUID},
 	}
-	if f.Agent != "" && !strings.EqualFold(f.Agent, r.Origin.Actor) &&
-		!slices.ContainsFunc(r.PatchActors, func(a string) bool { return strings.EqualFold(f.Agent, a) }) {
-		return false
-	}
-	commit := ""
-	if r.CommitSHA != nil {
-		commit = *r.CommitSHA
-	}
-	return model.ListWordsMatch(f.Words, r.Repo, r.Ref, r.DisplayReason, r.Detail, r.ID, commit)
+}
+
+func (f RunListFilter) matchesSelectors(r RunListCandidate) bool {
+	return strings.Contains(strings.ToLower(r.Ref), strings.ToLower(f.Branch)) &&
+		(f.Agent == "" || strings.EqualFold(f.Agent, r.Actor) ||
+			slices.ContainsFunc(r.PatchActors, func(a string) bool { return strings.EqualFold(f.Agent, a) }))
+}
+
+func (f RunListFilter) matchesWords(r RunListCandidate, reason, detail string) bool {
+	return model.ListWordsMatch(f.Words, r.Repo, r.Ref, r.ID, r.CommitSHA, reason, detail)
+}
+
+// NeedsText selects scoped rows whose identifiers cannot satisfy the query.
+// A caller without a projector cannot search stored reasons or details.
+func (f RunListFilter) NeedsText(r RunListCandidate) bool {
+	return f.ProjectText != nil && f.matchesSelectors(r) && !f.matchesWords(r, "", "")
+}
+
+// MatchesProjectedText passes stored diagnostic facts through the caller's
+// projection. The caller retains only the match result for this read.
+func (f RunListFilter) MatchesProjectedText(r RunListCandidate, raw stepmodel.RunSummary) bool {
+	raw.Status, raw.FinishedAt = r.Status, r.FinishedAt
+	reason, detail := f.ProjectText(raw, r.holdRun().Origin.NativeUID())
+	return f.matchesWords(r, reason, detail)
 }
 
 func (f RunListFilter) matchesView(view string, held bool) bool {
 	return f.View == "" || f.View == "all" || f.View == "held" && held || f.View == view
 }
 
-func (f RunListFilter) runView(r Run, held bool) string {
+func (f RunListFilter) runView(r RunListCandidate, held bool) string {
 	switch {
 	case !held && (r.Status == stepmodel.RunQueued || r.Status == stepmodel.RunRunning):
 		return "running"
@@ -85,7 +129,7 @@ func (f RunListFilter) runView(r Run, held bool) string {
 // SelectRunList counts from the same authorized candidates it places in the page.
 // Candidates are ordered by descending sequence.
 // The live hold predicate is evaluated once per matching candidate.
-func SelectRunList(f RunListFilter, candidates []RunListCandidate, cursor int64, held func(Run) bool) ([]int64, RunListPage) {
+func SelectRunList(f RunListFilter, candidates []RunListCandidate, cursor int64, textMatches map[int64]bool, held func(Run) bool) ([]int64, RunListPage) {
 	page := RunListPage{Counts: RunListCounts{
 		Views:        map[string]int{"all": 0, "running": 0, "held": 0, "failed-today": 0, "passed-today": 0},
 		Repositories: map[string]int{},
@@ -95,11 +139,11 @@ func SelectRunList(f RunListFilter, candidates []RunListCandidate, cursor int64,
 	for _, row := range candidates {
 		repos[row.Repo] = true
 		addRunListAgents(agents, row)
-		if !f.matches(row) {
+		if !f.matchesSelectors(row) || !textMatches[row.Sequence] && !f.matchesWords(row, "", "") {
 			continue
 		}
-		hold := held(row.Run)
-		view := f.runView(row.Run, hold)
+		hold := held(row.holdRun())
+		view := f.runView(row, hold)
 		inRepo := f.SelectedRepos == nil || slices.Contains(f.SelectedRepos, row.Repo)
 		if inRepo {
 			countRunListViews(page.Counts.Views, view, hold)
@@ -129,8 +173,8 @@ func countRunListViews(counts map[string]int, view string, held bool) {
 }
 
 func addRunListAgents(agents map[string]bool, row RunListCandidate) {
-	if row.Origin.Actor != "" {
-		agents[row.Origin.Actor] = true
+	if row.Actor != "" {
+		agents[row.Actor] = true
 	}
 	for _, patcher := range row.PatchActors {
 		if patcher != "" {

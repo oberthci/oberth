@@ -45,8 +45,8 @@ func checkRunListFacets(t *testing.T, f RunFixture) {
 		{name: "repositories", repos: []string{main, other}, ids: []string{held.ID, running.ID, passed.ID, failed.ID}},
 		{name: "branch", branch: "COPPER", ids: []string{passed.ID, failed.ID}},
 		{name: "agent", agent: "maker", ids: []string{running.ID, passed.ID}},
-		{name: "query", query: "message copper origin aaaa", ids: []string{passed.ID, failed.ID}},
-		{name: "combined", view: "passed-today", branch: "cop", agent: "maker", query: "message copper aaaa", repos: []string{other}, ids: []string{passed.ID}},
+		{name: "query", query: "copper origin aaaa", ids: []string{passed.ID, failed.ID}},
+		{name: "combined", view: "passed-today", branch: "cop", agent: "maker", query: "copper aaaa", repos: []string{other}, ids: []string{passed.ID}},
 	}
 	base := stateport.RunListFilter{RunFilter: stateport.RunFilter{Repositories: []string{main, other}, Limit: 50}, TodaySince: failed.CreatedAt.Add(-time.Hour)}
 	read := func(q stateport.RunListFilter) stateport.RunListPage {

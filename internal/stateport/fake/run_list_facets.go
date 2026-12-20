@@ -12,19 +12,23 @@ import (
 )
 
 func (f *Runs) ReadRunList(ctx context.Context, q stateport.RunListFilter, held func(stateport.Run) bool) (stateport.RunListPage, error) {
-	candidates, cursor, err := f.runListCandidates(ctx, q)
+	candidates, rows, cursor, err := f.runListCandidates(ctx, q)
 	if err != nil {
 		return stateport.RunListPage{}, err
 	}
-	chosen, page := stateport.SelectRunList(q, candidates, cursor, held)
-	bySequence := make(map[int64]stateport.RunListCandidate, len(candidates))
-	for _, c := range candidates {
-		bySequence[c.Sequence] = c
+	textMatches := map[int64]bool{}
+	bySequence := make(map[int64]int, len(candidates))
+	for i, row := range candidates {
+		bySequence[row.Sequence] = i
+		if q.NeedsText(row) && q.MatchesProjectedText(row, rows[i].RunSummary) {
+			textMatches[row.Sequence] = true
+		}
 	}
+	chosen, page := stateport.SelectRunList(q, candidates, cursor, textMatches, held)
 	for _, seq := range chosen {
-		c := bySequence[seq]
-		v := c.Run
-		v.Patched = c.Patched || v.Origin.Resumed()
+		i := bySequence[seq]
+		v := rows[i]
+		v.Patched = candidates[i].Patched || v.Origin.Resumed()
 		v.Assistance = stateport.Run{}.Assistance
 		v.RunSummary = runSummary(v)
 		v.DefaultBranchRef = v.DefaultBranch()
@@ -35,17 +39,17 @@ func (f *Runs) ReadRunList(ctx context.Context, q stateport.RunListFilter, held 
 	return page, nil
 }
 
-func (f *Runs) runListCandidates(ctx context.Context, q stateport.RunListFilter) ([]stateport.RunListCandidate, int64, error) {
+func (f *Runs) runListCandidates(ctx context.Context, q stateport.RunListFilter) ([]stateport.RunListCandidate, []stateport.Run, int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.before(ctx, "ReadRunList", false); err != nil {
-		return nil, 0, err
+		return nil, nil, 0, err
 	}
 	if err := fakeRunFilter(q.RunFilter); err != nil {
-		return nil, 0, err
+		return nil, nil, 0, err
 	}
 	if !stateport.ValidRunListView(q.View) {
-		return nil, 0, runProblem(publicerr.InvalidInput)
+		return nil, nil, 0, runProblem(publicerr.InvalidInput)
 	}
 	cursorScope := q.RunFilter
 	if q.SelectedRepos != nil {
@@ -53,12 +57,19 @@ func (f *Runs) runListCandidates(ctx context.Context, q stateport.RunListFilter)
 	}
 	cursor, err := f.data.cursor(cursorScope)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, 0, err
 	}
 	rows := f.data.selectedRuns(q.RunFilter)
+	slices.SortFunc(rows, func(a, b stateport.Run) int { return cmp.Compare(b.Sequence, a.Sequence) })
 	out := make([]stateport.RunListCandidate, 0, len(rows))
 	for _, r := range rows {
-		candidate := stateport.RunListCandidate{Run: r}
+		meta := stateport.RunListMetadata{ID: r.ID, Repo: r.Repo, Ref: r.Ref, Status: r.Status, FinishedAt: r.FinishedAt}
+		if r.CommitSHA != nil {
+			meta.CommitSHA = *r.CommitSHA
+		}
+		origin := stateport.RunListOrigin{Actor: r.Origin.Actor, AssistRequested: r.Origin.AssistRequested,
+			WorkflowName: r.Origin.WorkflowName, WorkflowUID: r.Origin.WorkflowUID, ResumedFrom: r.Origin.ResumedFrom, ResumeUID: r.Origin.ResumeUID}
+		candidate := stateport.RunListCandidate{Sequence: r.Sequence, Revision: r.Revision, RunListMetadata: meta, RunListOrigin: origin}
 		for _, cycle := range r.Assistance.Cycles {
 			if cycle.Patch.State == "sealed" || cycle.FixSHA != "" {
 				candidate.PatchActors = append(candidate.PatchActors, f.data.patchingActor(cycle))
@@ -67,8 +78,7 @@ func (f *Runs) runListCandidates(ctx context.Context, q stateport.RunListFilter)
 		}
 		out = append(out, candidate)
 	}
-	slices.SortFunc(out, func(a, b stateport.RunListCandidate) int { return cmp.Compare(b.Sequence, a.Sequence) })
-	return out, cursor, nil
+	return out, rows, cursor, nil
 }
 
 func (m *runMemory) patchingActor(c model.AssistCycle) string {

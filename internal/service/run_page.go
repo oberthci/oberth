@@ -8,9 +8,14 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func (s *Service) runListPage(ctx context.Context, a actor.Actor, f stateport.RunListFilter) (apicontract.RunPage, error) {
+	f.ProjectText = func(raw stepmodel.RunSummary, uid string) (string, string) {
+		v := summary(raw, a.Admin, uid)
+		return v.DisplayReason, v.Detail
+	}
 	snapshots := map[string]holdSnapshot{}
 	result, err := s.c.Runs.ReadRunList(ctx, f, func(r stateport.Run) bool {
 		if !r.HoldCandidate() {
