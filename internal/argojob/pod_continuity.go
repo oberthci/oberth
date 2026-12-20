@@ -3,14 +3,18 @@ package argojob
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strconv"
+
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/argoproj/argo-workflows/v4/workflow/common"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
-	"slices"
 )
 
 // Every physical Pod must complete a verified source delivery or identity init
@@ -91,12 +95,12 @@ func armedPlan(plan admissioncontract.Plan) bool {
 	return slices.ContainsFunc(plan.Entries, func(e admissioncontract.PlanEntry) bool { return e.HoldArmed })
 }
 
-// Continuity is derived from this observation, after every retained node has
-// joined it. Historical native facts survive; historical positive proof does not.
+// Refresh proof from the current observation after merging retained nodes.
 func refreshPodContinuity(nodes []stateport.Node, in projectionInput) {
 	for i := range nodes {
 		node := &nodes[i]
 		node.PodContinuity = false
+		node.BeforeFinalHoldAttempt = false
 		if in.w == nil {
 			continue
 		}
@@ -109,7 +113,38 @@ func refreshPodContinuity(nodes []stateport.Node, in projectionInput) {
 			continue
 		}
 		node.PodContinuity = podContinuity(in, status, pod)
+		if node.PodContinuity && node.Status == stepmodel.StepFailed && status.FailedOrError() {
+			node.BeforeFinalHoldAttempt = beforeFinalHoldAttempt(in.w, status, pod, in.paths[node.NodeID].order)
+		}
 	}
+}
+
+func beforeFinalHoldAttempt(w *wf.Workflow, n wf.NodeStatus, pod *core.Pod, order []int) bool {
+	if len(order) == 0 || n.NodeFlag == nil || !n.NodeFlag.Retried {
+		return false
+	}
+	attempt, limit := holdRetryDeclaration(w, n)
+	last, err := strconv.Atoi(limit)
+	ordinal := order[len(order)-1]
+	if attempt != "{{retries}}" || err != nil || ordinal < 0 || ordinal >= last {
+		return false
+	}
+	index := slices.IndexFunc(pod.Spec.Containers, func(c core.Container) bool { return c.Name == "main" })
+	if index < 0 {
+		return false
+	}
+	main := &pod.Spec.Containers[index]
+	values := armedEnvironment(main)
+	return podHoldCommand(main.Command) && values != nil &&
+		values["OBERTH_HOLD_ATTEMPT"].Value == strconv.Itoa(ordinal) && values["OBERTH_HOLD_LIMIT"].Value == limit
+}
+
+func podHoldCommand(command []string) bool {
+	if len(command) < 2 || command[0] != common.VarRunArgoPath+"/argoexec" || command[1] != "emissary" {
+		return wrappedHoldCommand(command)
+	}
+	delimiter := slices.Index(command, "--")
+	return delimiter >= 0 && wrappedHoldCommand(command[delimiter+1:])
 }
 
 // A frozen verdict does not freeze proof. Retry delivery needs no new native

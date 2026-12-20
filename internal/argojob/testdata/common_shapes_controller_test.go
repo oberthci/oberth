@@ -355,33 +355,7 @@ func commonShapeHold(t *testing.T, ctx context.Context, woc *wfOperationCtx, pod
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	command := finalRetryCommand(t, root, values, argv)
 	if !final {
-		command.Env = append(command.Env, "OBERTH_FINAL_RETRY_EARLY=1", "OBERTH_SHAPES_EARLY_EVIDENCE=1")
-		raw, err := command.CombinedOutput()
-		if err == nil || command.ProcessState.ExitCode() != 7 {
-			t.Fatal("early retry did not fail natively", err, string(raw))
-		}
-		raw, err = os.ReadFile(filepath.Join(root, "early-evidence.json"))
-		if err != nil {
-			t.Fatal("early retry evidence missing", err)
-		}
-		var evidence struct {
-			HoldTimers *int `json:"hold_timers"`
-			ExitCode   *int `json:"exit_code"`
-			Receipt    *struct {
-				Generation int64  `json:"generation"`
-				Outcome    string `json:"outcome"`
-			} `json:"receipt"`
-		}
-		t.Logf("early retry %d durable evidence: %s", attempt, raw)
-		if err := json.Unmarshal(raw, &evidence); err != nil {
-			t.Fatal("invalid early retry evidence", err)
-		}
-		if evidence.HoldTimers == nil || *evidence.HoldTimers != 0 || evidence.ExitCode == nil || *evidence.ExitCode != 7 {
-			t.Fatal("early retry entered hold", string(raw))
-		}
-		if receipt := evidence.Receipt; receipt != nil && (receipt.Generation != 0 || receipt.Outcome != "") {
-			t.Fatal("early retry retained a hold receipt", string(raw))
-		}
+		raw := finalRetryWithoutHold(t, command, root, 7)
 		if err := os.WriteFile(filepath.Join(os.Getenv("OBERTH_SHAPES_CASES"), "retry-early-"+strconv.Itoa(attempt)+".json"), raw, 0600); err != nil {
 			t.Fatal(err)
 		}

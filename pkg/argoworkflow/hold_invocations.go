@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	holdRetriesFailure   = "retries on failure"
+	holdReplayableGroup  = "inside replayable group"
 	holdRetryUnsupported = "has unsupported retry policy"
 	holdLoop             = "inside a loop"
 	holdSharedUse        = "shared with ineligible use"
@@ -80,7 +80,7 @@ func holdUseRefusal(reasons map[string]bool) string {
 	if reasons[""] && len(reasons) > 1 {
 		return holdSharedUse
 	}
-	for _, reason := range []string{holdLoop, holdRetriesFailure, holdRetryUnsupported, holdSharedUse} {
+	for _, reason := range []string{holdLoop, holdReplayableGroup, holdRetryUnsupported, holdSharedUse} {
 		if reasons[reason] {
 			return reason
 		}
@@ -97,5 +97,5 @@ func (u *holdInvocations) groupRetryRefusal(n *node) string {
 		return reason
 	}
 	// A retrying group can replay failed children after a sibling errors.
-	return holdRetriesFailure
+	return holdReplayableGroup
 }

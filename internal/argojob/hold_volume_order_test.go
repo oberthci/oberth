@@ -58,7 +58,7 @@ func checkHoldVolumeScenario(t *testing.T, shape, scenario string) {
 	if !safe {
 		reason := "input from a secret step"
 		if scenario == "parent retry" {
-			reason = "retries on failure"
+			reason = "inside replayable group"
 		}
 		checkTaintAdmission(t, view, "consumer", reason)
 	}

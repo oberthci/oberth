@@ -148,7 +148,7 @@ func checkErrorRetryArming(t *testing.T, w *wf.Workflow, view admissioncontract.
 func TestAssistFailureRetryPoliciesArmFinalAttempt(t *testing.T) {
 	t.Parallel()
 	for _, run := range []string{"helm", "terraform"} {
-		for _, policy := range []wf.RetryPolicy{"", wf.RetryPolicyAlways, wf.RetryPolicyOnFailure} {
+		for _, policy := range []wf.RetryPolicy{"", wf.RetryPolicyAlways, wf.RetryPolicyOnFailure, wf.RetryPolicyOnTransientError} {
 			for _, limit := range []int{2} {
 				t.Run(fmt.Sprintf("%s/%s/%d", run, policy, limit), func(t *testing.T) {
 					w := retryRunWorkflow(t, run)
@@ -216,7 +216,7 @@ func TestAssistFailureRetryAncestorRefusesErrorOnlyLeaf(t *testing.T) {
 	w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: wf.RetryPolicyOnFailure}
 	view := prepareExplicitCommands(t, w)
 	for _, entry := range view.Plan.Entries {
-		if entry.HoldArmed || entry.HoldEligible || entry.UnarmedReason() != "not armed: retries on failure" {
+		if entry.HoldArmed || entry.HoldEligible || entry.UnarmedReason() != "not armed: inside replayable group" {
 			t.Fatal(entry)
 		}
 	}
@@ -239,14 +239,14 @@ func checkRetryHoldGate(t *testing.T, leaf *wf.Template) {
 
 func TestAssistTransientRetryPoliciesStayUnarmed(t *testing.T) {
 	t.Parallel()
-	for _, scope := range []string{"leaf", "workflow", "defaults", "group", "override"} {
+	for _, scope := range []string{"workflow", "defaults", "group", "override"} {
 		t.Run(scope, func(t *testing.T) {
 			w := errorRetryWorkflow(t, wf.RetryPolicyOnTransientError, scope)
 			view := prepareExplicitCommands(t, w)
 			for _, entry := range view.Plan.Entries {
 				leaf := view.Workflow.GetTemplateByName(entry.Template)
-				if entry.HoldArmed || entry.HoldEligible || entry.UnarmedReason() != "not armed: retries on failure" || leaf.Container.Command[0] == "/oberth-hold/bin/oberth-hold" {
-					t.Fatal("transient errors can retry a failed main exit", scope, entry, leaf.Container)
+				if entry.HoldArmed || entry.HoldEligible || entry.UnarmedReason() != "not armed: inside replayable group" || leaf.Container.Command[0] == "/oberth-hold/bin/oberth-hold" {
+					t.Fatal("replayed group can retry a failed child", scope, entry, leaf.Container)
 				}
 			}
 		})
@@ -266,7 +266,7 @@ func checkErrorRetryAncestor(t *testing.T, scope, kind string) {
 	view := prepareExplicitCommands(t, w)
 	for _, entry := range view.Plan.Entries {
 		leaf := view.Workflow.GetTemplateByName(entry.Template)
-		if entry.HoldArmed || entry.HoldEligible || entry.UnarmedReason() != "not armed: retries on failure" || leaf.Container.Command[0] == "/oberth-hold/bin/oberth-hold" {
+		if entry.HoldArmed || entry.HoldEligible || entry.UnarmedReason() != "not armed: inside replayable group" || leaf.Container.Command[0] == "/oberth-hold/bin/oberth-hold" {
 			t.Fatal("retried group can replay a released child", entry, leaf.Container)
 		}
 	}

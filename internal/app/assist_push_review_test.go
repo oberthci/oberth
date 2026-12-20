@@ -59,10 +59,19 @@ func checkReviewNoticeLines(t *testing.T, lines []string) {
 
 func TestFailureRetryPushArmsFinalAttempt(t *testing.T) {
 	t.Parallel()
+	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnFailure, wf.RetryPolicyOnTransientError} {
+		t.Run(string(policy), func(t *testing.T) {
+			checkFailureRetryPushArmsFinalAttempt(t, policy)
+		})
+	}
+}
+
+func checkFailureRetryPushArmsFinalAttempt(t *testing.T, policy wf.RetryPolicy) {
+	t.Helper()
 	f := newFixture(t)
 	useNativeAssist(t, f, true)
 	w := workflow()
-	w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: wf.RetryPolicyOnFailure, Backoff: &wf.Backoff{Duration: "30s", Factor: new(intstr.FromInt(2))}}
+	w.Spec.Templates[0].RetryStrategy = &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: policy, Backoff: &wf.Backoff{Duration: "30s", Factor: new(intstr.FromInt(2))}}
 	f.setDocument(w)
 	s := f.new(t)
 	r := receive()
@@ -87,7 +96,7 @@ func TestFailureRetryPushArmsFinalAttempt(t *testing.T) {
 	}
 	entry := run.Admission.Plan.Entries[0]
 	if !entry.HoldArmed || entry.HoldRefusal != "" {
-		t.Fatal("finite OnFailure leaf not armed", entry)
+		t.Fatal("finite native retry leaf not armed", entry)
 	}
 	values := map[string]string{}
 	for _, env := range run.Admission.Workflow.GetTemplateByName("build").Container.Env {

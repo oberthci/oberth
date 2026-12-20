@@ -8,7 +8,7 @@ import (
 )
 
 func TestHoldFinalRetryEligibility(t *testing.T) {
-	for _, policy := range []wf.RetryPolicy{"", wf.RetryPolicyOnFailure, wf.RetryPolicyAlways} {
+	for _, policy := range []wf.RetryPolicy{"", wf.RetryPolicyOnFailure, wf.RetryPolicyAlways, wf.RetryPolicyOnTransientError} {
 		for _, limit := range []intstr.IntOrString{intstr.FromInt(2), intstr.FromString("2")} {
 			r := &wf.RetryStrategy{RetryPolicy: policy, Limit: &limit, Backoff: &wf.Backoff{Duration: "30s", Factor: new(intstr.FromInt(2)), Cap: "2m"}}
 			if reason := holdRetryRefusal(r); reason != "" {
@@ -35,6 +35,7 @@ func TestHoldFinalRetryControl(t *testing.T) {
 		{"on error", &wf.RetryStrategy{RetryPolicy: wf.RetryPolicyOnError, Expression: "lastRetry.exitCode == '7'"}, "0", "0", ""},
 		{"zero", &wf.RetryStrategy{Limit: new(intstr.FromInt(0)), Expression: "lastRetry.exitCode == '7'"}, "0", "0", ""},
 		{"false", &wf.RetryStrategy{Expression: " false ", RetryPolicy: wf.RetryPolicyAlways}, "0", "0", ""},
+		{"unlimited transient", &wf.RetryStrategy{RetryPolicy: wf.RetryPolicyOnTransientError}, "", "", "has unresolved retry limit"},
 		{"unlimited", &wf.RetryStrategy{}, "", "", "has unresolved retry limit"},
 		{"parameter", &wf.RetryStrategy{Limit: new(intstr.FromString("{{inputs.parameters.limit}}"))}, "", "", "has unresolved retry limit"},
 		{"overflow", &wf.RetryStrategy{Limit: new(intstr.FromString("4294967298"))}, "", "", "has unresolved retry limit"},
@@ -44,7 +45,7 @@ func TestHoldFinalRetryControl(t *testing.T) {
 		{"whitespace expression", &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), Expression: " "}, "", "", "has retry expression"},
 		{"expression", &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), Expression: "lastRetry.exitCode == '7'"}, "", "", "has retry expression"},
 		{"max duration", &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), Backoff: &wf.Backoff{Duration: "1s", MaxDuration: "1m"}}, "", "", "has retry max duration"},
-		{"transient", &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: wf.RetryPolicyOnTransientError}, "", "", "retries on failure"},
+		{"transient", &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: wf.RetryPolicyOnTransientError}, "{{retries}}", "2", ""},
 		{"unknown", &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: "unknown"}, "", "", "has unsupported retry policy"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -67,7 +68,7 @@ func TestHoldFinalRetryAncestorsStayRefused(t *testing.T) {
 			w := holdInvocationWorkflow(shape)
 			w.Spec.Templates[1].RetryStrategy = retry
 			for _, entry := range holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries {
-				if entry.HoldEligible || entry.UnarmedReason() != "not armed: retries on failure" {
+				if entry.HoldEligible || entry.UnarmedReason() != "not armed: inside replayable group" {
 					t.Fatal("leaf final-attempt rule escaped into retrying ancestor", shape, retry, entry)
 				}
 			}

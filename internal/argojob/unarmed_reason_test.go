@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/identityname"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 	"sigs.k8s.io/yaml"
@@ -75,6 +76,11 @@ func explicitCommandWorkflow(t *testing.T) *wf.Workflow {
 
 func prepareExplicitCommands(t *testing.T, w *wf.Workflow) admissioncontract.PreparedView {
 	t.Helper()
+	return prepareCommandAdmission(t, w, runtimeconfig.SecretDelivery{}).View()
+}
+
+func prepareCommandAdmission(t *testing.T, w *wf.Workflow, delivery runtimeconfig.SecretDelivery) *admissioncontract.PreparedAdmission {
+	t.Helper()
 	doc, err := json.Marshal(w)
 	if err != nil {
 		t.Fatal(err)
@@ -83,12 +89,12 @@ func prepareExplicitCommands(t *testing.T, w *wf.Workflow) admissioncontract.Pre
 	r := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: "forge/org/repo", RunID: "command-run", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: doc,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: "forge/org/repo", Commit: sha}, ObjectSHA: sha, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(doc)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: account(t, identityname.PipelineCI, "")}}
-	e := newTestExecutor(t, argojob.Config{Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "uid"}}})
+	e := newTestExecutor(t, argojob.Config{Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "uid"}}, SecretStore: delivery})
 	p, err := argoworkflow.Prepare(t.Context(), r, argoworkflow.Policy{}, e.Hooks(nativebinding.Preparation{Repository: r.Repository, File: r.SelectedFile, Assist: true, HelperImage: "oberth.ci/helper:1"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p.View()
+	return p
 }
 
 func TestAssistExplicitCommandShapesAreArmed(t *testing.T) {
