@@ -170,6 +170,27 @@ test('a branch filter leaves only the open tab with a number, because the counts
  assert.equal(open.repositories['origin/api'],7);
 });
 
+test('a repository registered after the page opened is found, with one catalog read per unknown name', async () => {
+ let names = ['origin/team/api'], catalogs = 0;
+ const signal = new AbortController().signal;
+ box.get = async path => {
+  if (path.startsWith('/api/repos?')) { catalogs++; return {repositories:names.map(repo=>({repo}))}; }
+  if (path.startsWith('/api/runs/counts')) return {repositories:names.map(repo=>({repo,counts:{passed:3}}))};
+  return {runs:[{id:'run',repo:params(path).get('repos'),status:'passed'}],total:1};
+ };
+ vm.runInContext('listRepositoryNames = undefined',box);
+ const reader = box.listReader('runs',box.listCatalog(signal));
+ const read = raw => reader.read(parsed('runs',raw),{},null,signal);
+ await read('repo:api');
+ assert.equal(catalogs,1);
+ names = [...names,'origin/team/fresh'];
+ assert.equal((await read('repo:origin/team/fresh')).runs[0]?.repo,'origin/team/fresh');
+ await read('repo:api repo:fresh');
+ assert.equal(catalogs,2,'a known name uses the kept catalog');
+ assert.equal((await read('repo:fre')).emptyText,'No runs match repo:fre.');
+ assert.equal(catalogs,3);
+});
+
 test('repositories filter, order and count the full catalog, and the request never pages it', async () => {
  const catalog = {repositories:[
   {repo:'mirror/team/y',display_reason:'missing default'},

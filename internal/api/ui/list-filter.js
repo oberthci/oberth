@@ -104,7 +104,7 @@ function listScope(query, selected) {
 let listRepositoryNames;
 function listCatalog(signal) {
  let pending;
- return () => listRepositoryNames ?? (pending ??= get("/api/repos?names_only=true&archived=include", signal)
+ return fresh => (!fresh && listRepositoryNames) || (pending ??= get("/api/repos?names_only=true&archived=include", signal)
   .then(page => {
    signal.throwIfAborted();
    return listRepositoryNames = page.repositories.map(item => item.repo);
@@ -116,14 +116,19 @@ function matchesRepository(word, full) {
 }
 async function repositorySelection(words, catalog, upstreams) {
  if (!words.length) return {names: []};
- const scope = upstreams?.split(","), repos = (await catalog()).filter(name => !scope || scope.includes(upstreamOf(name)));
- const names = new Set();
- for (const word of words) {
-  const matches = repos.filter(name => matchesRepository(word, name));
-  if (!matches.length) return {names: [], unknown: word};
-  for (const name of matches) names.add(name);
- }
- return {names: [...names]};
+ const scope = upstreams?.split(",");
+ const select = all => {
+  const repos = all.filter(name => !scope || scope.includes(upstreamOf(name))), names = new Set();
+  for (const word of words) {
+   const matches = repos.filter(name => matchesRepository(word, name));
+   if (!matches.length) return {names: [], unknown: word};
+   for (const name of matches) names.add(name);
+  }
+  return {names: [...names]};
+ };
+ // A name missing from the kept catalog may be newer than it: read it once more.
+ const kept = listRepositoryNames, selection = select(await catalog());
+ return selection.unknown === undefined || !kept ? selection : select(await catalog(true));
 }
 function emptyRepositoryList(noun, word) { return "No " + noun + " match " + qualifier("repo", word) + "."; }
 async function readList(path, fields, signal) {
