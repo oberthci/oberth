@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -37,21 +38,22 @@ func ValidHoldClientName(name string) bool {
 }
 
 func (p HoldParticipant) Display() string {
-	label := p.Label
-	if label == "" {
-		label = "agent"
-	}
+	label := p.label()
 	if p.Host != "" {
 		label += "@" + p.Host
 	}
 	return label
 }
 
+func (p HoldParticipant) label() string {
+	return cmp.Or(p.Label, "agent")
+}
+
 // HoldReason is computed from observations at read time. It starts no work.
 func HoldReason(now, end time.Time, participants []HoldParticipant, waiting bool) string {
 	var working, told []string
 	for _, p := range participants {
-		label := p.Display()
+		label := p.label()
 		if p.Working {
 			working = append(working, p.workingReason(now))
 		} else if _, looked := p.Actions["looked"]; looked {
@@ -77,7 +79,7 @@ func HoldReason(now, end time.Time, participants []HoldParticipant, waiting bool
 }
 
 func (p HoldParticipant) workingReason(now time.Time) string {
-	label := p.Display()
+	label := p.label()
 	switch {
 	case p.EndedAt != nil:
 		return label + " session ended " + p.EndedAt.UTC().Format("15:04")

@@ -290,7 +290,7 @@ func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, holds []model.L
 			continue
 		}
 		if !slices.ContainsFunc(nodes, func(saved stateport.Node) bool { return saved.NodeID == n.ID && nodeReceiptEnded(saved) }) {
-			return resumeFinishing("a native attempt has no durable final receipt")
+			return resumeFinishing(fmt.Sprintf("Sibling step %s has no durable final receipt", nodePath(w, n)))
 		}
 	}
 	return siblingWait(waiting)

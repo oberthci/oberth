@@ -284,8 +284,8 @@ A terminal failed-run resume requires rerun visibility and fresh push authority 
 Before a secret route, a hold claim records participation without asking for the
 run ref's push right or running a repair. Exec and resume check that right
 before repair dispatch. A live patch read runs no repair and asks for no
-secret-route push right; the export checks below still apply. Continued
-`from_step` resume asks for no push right and dispatches no new retry. It only
+secret-route push right; the export checks below still apply.
+`ContinueHoldResume` asks for no push right and dispatches no new retry. It only
 finishes cleanup and unpauses the already accepted retry. Its safety relies on
 initial `from_step` planning refusing any sealed plan with a secret route, as
 `TestFromStepRejectsSecretRouteBeforeContinuation` checks.
@@ -419,3 +419,4 @@ Generation facts stream all indexed audits with bounded memory. `refusal_count` 
 complete total; `refusals` contains the latest 128 entries, or the latest suffix fitting
 an existing hold-end event. Receipt deduplication retains actor, label, host and session;
 participant display merges sessions while preserving first-action times.
+Refusal totals include a live patch read rejected while a source inspection is running.

@@ -63,7 +63,7 @@ func TestHoldRecordLookedIsNotRepair(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	assertParticipation(t, t.Context(), f, "lane@box looked 0s ago; helper@box looked 0s ago")
+	assertParticipation(t, t.Context(), f, "lane looked 0s ago; helper looked 0s ago")
 	h := fixtureHold(runID)
 	h.State, h.ClockReason = "expired", "notice window"
 	f.offset.Store(int64(time.Minute))

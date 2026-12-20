@@ -6,10 +6,20 @@ import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 export async function issuesFollowup(client,only) {
  const fixture=workspaceFixture(),results={};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`
+ const discoveryFetch=fetch;
+ if(new URLSearchParams(location.search).has('discovery_probe')){
+  window.discoveryReads=0;
+  window.fetch=(path,options)=>{
+   if(new URL(path,location.href).pathname!=='/api/repos')return discoveryFetch(path,options);
+   window.discoveryReads++;
+   return new Promise(resolve=>{window.releaseDiscovery=()=>resolve(Response.json({upstreams:[{name:'example'}],repositories:[]}));});
+  };
+ }
  const followupFetch=fetch;window.issueReads=[];window.fetch=async(path,options)=>{const u=new URL(path,location.href);if(u.pathname==='/api/issues')issueReads.push(Object.fromEntries(u.searchParams));const reply=await followupFetch(path,options);if(!u.searchParams.has('workspace_milestone'))return reply;const page=await reply.json(),id=Number(u.searchParams.get('workspace_milestone')),parent=workspaceData.milestones.find(m=>m.id===id)?.milestone;page.workspace.milestones=page.workspace.milestones.filter(m=>m.id===id||m.id===parent);return new Response(JSON.stringify(page));};`});
  const load=async path=>{await client.loaded(path,path.startsWith('/issues/')?'.issue h1':'.lens-tabs');await client.evaluate('screen.reading');};
  const settle=()=>client.evaluate('screen.reading');
  try{
+  if(!only||only==='discovery')results.discovery=await issueDiscovery(client);
   if(!only||only==='scope'){
    for(const width of [1440,1100,400]){
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
@@ -40,6 +50,26 @@ export async function issuesFollowup(client,only) {
    }
   }
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
+ return results;
+}
+async function issueDiscovery(client) {
+ const results=[];
+ for(const width of [400,1440])for(const palette of ['light','dark']){
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  await client.loaded('/issues?view=all&discovery_probe=1','.issues a.row');
+  const result=await client.evaluate(`(async()=>{
+   theme(${JSON.stringify(palette)});
+   const rows=[...document.querySelectorAll('.issues a.row')];
+   const before=!!document.querySelector('#upstream-options [data-key="example"]');
+   releaseDiscovery();
+   for(let frame=0;frame<4&&!document.querySelector('#upstream-options [data-key="example"]');frame++)await new Promise(requestAnimationFrame);
+   return {before,after:!!document.querySelector('#upstream-options [data-key="example"]'),reads:discoveryReads,
+    sameRows:rows.every(row=>row.isConnected&&row.getBoundingClientRect().height===37)};
+  })()`);
+  check(!result.before&&result.after&&result.reads===1&&result.sameRows,'issue rows waited for repository names or were repainted '+JSON.stringify({width,palette,result}));
+  results.push({width,palette,...result});
+ }
+ await client.evaluate('theme("dark")');
  return results;
 }
 if(import.meta.url===pathToFileURL(process.argv[1]).href){let client;try{client=await launch();const result=await issuesFollowup(client,process.argv[2]);await writeFile(client.artifacts+'/followup.json',JSON.stringify(result,null,2));console.log('Followup PASS '+(process.argv[2]||'all'));}finally{await client?.close();}}

@@ -343,6 +343,12 @@ func TestHoldBesideRunningPodAllowsExecThenResume(t *testing.T) {
 	n := w.Status.Nodes["other"]
 	n.Phase = wf.NodeSucceeded
 	w.Status.Nodes[n.ID] = n
+	rows, err = e.Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	blocked := checkListedHold(t, rows, "run is still finishing")
+	if blocked.Detail != "Sibling step other has no durable final receipt" {
+		t.Errorf("missing sibling receipt was not attributed to its step: %q", blocked.Detail)
+	}
 	checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), model.HoldRetryRemedy)
 	owner := f.config.Runs.(*statefake.Runs)
 	owner.SeedNodes(f.request.Binding.RunID, []stateport.Node{{NodeID: n.ID, PodUID: string(sibling.UID), Status: stepmodel.StepPassed}})

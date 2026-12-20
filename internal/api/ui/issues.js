@@ -134,7 +134,7 @@ function issuesScreen(view, id) {
   const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, readSignal) : null;
   const selected = selectedMilestones(choice);
   const summaryRead = selected.length === 1 ? readWorkspaceIssue(selected[0], readSignal) : null;
-  const [initial, pendingPage, selectedIssue] = await Promise.all([initialRead, pageRead, summaryRead, view.discovery]);
+  const [initial, pendingPage, selectedIssue] = await Promise.all([initialRead, pageRead, summaryRead]);
   if (signal.aborted || view.revision !== revision) return;
   if (choice.milestones) {
    const canonical = new URL(milestoneSelection(choice, selectedMilestones(choice), initial.milestones), location.href);

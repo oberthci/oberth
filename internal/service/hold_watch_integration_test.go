@@ -154,7 +154,7 @@ func assertStandingNoticeReceipt(t *testing.T, f *fixture, mode string, response
 	if len(page.Holds) != 1 {
 		t.Fatal(page)
 	}
-	want := "told lane@box"
+	want := "told lane"
 	if mode == "failed-write" {
 		want = "no agent waiting"
 	}

@@ -8,7 +8,7 @@ import (
 
 func TestIssueClaimReceiptCommandsAndBounds(t *testing.T) {
 	for _, tc := range []struct{ reason, want string }{
-		{"closed", "closed; oberth issue reopen 7"},
+		{"closed", "#7 closed; oberth issue reopen 7"},
 		{"in review", "in review; oberth issue update 7 --work-status ''"},
 		{"waiting", "waiting; oberth issue update 7 --work-status ''"},
 		{"branch differs", "branch differs; oberth issue get 7"},

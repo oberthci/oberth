@@ -113,7 +113,7 @@ func TestHoldParticipationStatesAndReadOnlyBrowser(t *testing.T) {
 	if err = f.s.RecordHoldDelivery(t.Context(), c, []model.HeldNotice{fixtureHold(runID).HeldNotice}, f.c.Now()); err != nil {
 		t.Fatal(err)
 	}
-	assertParticipation(t, t.Context(), f, "told lane@box 0s ago")
+	assertParticipation(t, t.Context(), f, "told lane 0s ago")
 	r, _ := f.store.Run(t.Context(), runID)
 	if r.Origin.Assisted {
 		t.Fatal("telling an agent picked up the hold")
@@ -122,9 +122,9 @@ func TestHoldParticipationStatesAndReadOnlyBrowser(t *testing.T) {
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
-	assertParticipation(t, t.Context(), f, "lane@box looked 0s ago")
+	assertParticipation(t, t.Context(), f, "lane looked 0s ago")
 	ctx := stateport.WithSessionEnds(t.Context(), holdSessionEnd(at().Add(time.Minute)))
-	assertParticipation(t, ctx, f, "lane@box looked; session ended 12:01")
+	assertParticipation(t, ctx, f, "lane looked; session ended 12:01")
 	h := fixtureHold(runID)
 	h.State = "expired"
 	h.Actionable = false
@@ -154,15 +154,15 @@ func TestHoldClaimsAreConcurrentDisplayOnly(t *testing.T) {
 	if err != nil || !first.End.Equal(at().Add(20*time.Minute)) {
 		t.Fatal(first, err)
 	}
-	assertParticipation(t, t.Context(), f, "lane@box is on it, expects 2 min")
+	assertParticipation(t, t.Context(), f, "lane is on it, expects 2 min")
 	f.offset.Store(int64(3 * time.Minute))
-	assertParticipation(t, t.Context(), f, "lane@box is on it, 1 min over")
+	assertParticipation(t, t.Context(), f, "lane is on it, 1 min over")
 	second := holdWorker()
 	second.LeaseSession, second.Agent = "session-two", "helper"
 	if _, err = claimHold(t, f, second, nil); err != nil {
 		t.Fatal("another claimant refused", err)
 	}
-	assertParticipation(t, t.Context(), f, "lane@box is on it, 1 min over; helper@box is on it, last action 0s ago")
+	assertParticipation(t, t.Context(), f, "lane is on it, 1 min over; helper is on it, last action 0s ago")
 	r, _ := f.store.Run(t.Context(), runID)
 	if !r.Origin.Assisted || r.Assistance.Count != 1 {
 		t.Fatal("claim was not a pickup", r)
@@ -318,5 +318,5 @@ func TestHoldDeliveryTimeIsTheAnswerTime(t *testing.T) {
 	if err := f.s.RecordHoldDelivery(t.Context(), holdWorker(), []model.HeldNotice{fixtureHold(runID).HeldNotice}, answerAt); err != nil {
 		t.Fatal(err)
 	}
-	assertParticipation(t, t.Context(), f, "told lane@box 10s ago")
+	assertParticipation(t, t.Context(), f, "told lane 10s ago")
 }
