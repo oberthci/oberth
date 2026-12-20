@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -84,17 +86,14 @@ type schemaReader interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-func checkLayout(ctx context.Context, db schemaReader, layout string) (resultErr error) {
-	expected, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
+//nolint:gochecknoglobals // Only the compiled-in release layouts are cached.
+var expectedLayouts sync.Map
+
+func checkLayout(ctx context.Context, db schemaReader, layout string) error {
+	if err := ctx.Err(); err != nil {
 		return databaseError(err)
 	}
-	expected.SetMaxOpenConns(1)
-	defer func() { resultErr = errors.Join(resultErr, expected.Close()) }()
-	if _, err := expected.ExecContext(ctx, layout); err != nil {
-		return databaseError(err)
-	}
-	want, err := schemaObjects(ctx, expected)
+	want, err := expectedLayout(ctx, layout)
 	if err != nil {
 		return err
 	}
@@ -108,6 +107,31 @@ func checkLayout(ctx context.Context, db schemaReader, layout string) (resultErr
 	return nil
 }
 
+func expectedLayout(ctx context.Context, layout string) (string, error) {
+	if cached, ok := expectedLayouts.Load(layout); ok {
+		return cached.(string), nil
+	}
+	objects, err := buildExpectedLayout(ctx, layout)
+	if err != nil {
+		return "", err
+	}
+	expectedLayouts.Store(layout, objects)
+	return objects, nil
+}
+
+func buildExpectedLayout(ctx context.Context, layout string) (_ string, resultErr error) {
+	expected, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		return "", databaseError(err)
+	}
+	expected.SetMaxOpenConns(1)
+	defer func() { resultErr = errors.Join(resultErr, expected.Close()) }()
+	if _, err := expected.ExecContext(ctx, layout); err != nil {
+		return "", databaseError(err)
+	}
+	return schemaObjects(ctx, expected)
+}
+
 func schemaObjects(ctx context.Context, db schemaReader) (string, error) {
 	rows, err := db.QueryContext(ctx, `SELECT type,name,tbl_name,coalesce(sql,'') FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,
 name`)
@@ -115,15 +139,16 @@ name`)
 		return "", databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
-	result := ""
+	var result strings.Builder
 	for rows.Next() {
 		var kind, name, table, statement string
 		if err := rows.Scan(&kind, &name, &table, &statement); err != nil {
 			return "", databaseError(err)
 		}
-		result += encode([]string{kind, name, table, statement}) + "\n"
+		result.WriteString(encode([]string{kind, name, table, statement}))
+		result.WriteByte('\n')
 	}
-	return result, databaseError(rows.Err())
+	return result.String(), databaseError(rows.Err())
 }
 
 func verifySnapshotAudit(ctx context.Context, tx *sql.Tx, options stateport.Options) (stateport.AuditHead, error) {

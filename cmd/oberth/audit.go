@@ -75,8 +75,8 @@ func (s *flowSession) emitAudit(collected []apicontract.AuditRecord) error {
 			continue
 		}
 		emitted = record.ID
-		data, _ := json.Marshal(record)
 		if s.options.json {
+			data, _ := json.Marshal(record)
 			if _, err := s.app.out.Write(append(data, '\n')); err != nil {
 				return err
 			}

@@ -25,7 +25,8 @@ func TestEveryCatalogueCommandHasMatchingHumanHelp(t *testing.T) {
 }
 func assertHumanHelp(t *testing.T, name string, syntax commandSyntax) {
 	t.Helper()
-	app, out, diagnostic := fixture(t, fake.Bindings())
+	var out, diagnostic bytes.Buffer
+	app := application{out: &out, diagnostic: &diagnostic}
 	words := strings.Fields(name)
 	if code := app.run(t.Context(), append([]string{"help"}, words...)); code != 0 {
 		t.Fatalf("help failed: %s", diagnostic.String())
