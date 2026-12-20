@@ -38,7 +38,9 @@ func MergeHoldParticipant(people []model.HoldParticipant, p model.HoldParticipan
 		index = len(people) - 1
 	}
 	old := &people[index]
-	mergeHoldAttribution(old, p)
+	if old.Session == "" {
+		old.Session = p.Session
+	}
 	if op == "told" {
 		mergeHoldDelivery(old, p)
 		return people
@@ -138,24 +140,9 @@ func validHoldDelivery(via, delivery string) bool {
 }
 
 func holdParticipantIndex(people []model.HoldParticipant, p model.HoldParticipant) int {
-	index := slices.IndexFunc(people, func(old model.HoldParticipant) bool {
+	return slices.IndexFunc(people, func(old model.HoldParticipant) bool {
 		return old.Actor == p.Actor && old.Host == p.Host && old.Label == p.Label
 	})
-	if index < 0 {
-		index = slices.IndexFunc(people, func(old model.HoldParticipant) bool {
-			return old.Actor == p.Actor && old.Host == p.Host && (old.Label == "" || p.Label == "")
-		})
-	}
-	return index
-}
-
-func mergeHoldAttribution(old *model.HoldParticipant, p model.HoldParticipant) {
-	if old.Label == "" {
-		old.Label = p.Label
-	}
-	if old.Session == "" {
-		old.Session = p.Session
-	}
 }
 
 // SameHoldParticipantReceipt retains attribution and session lifecycle separately.

@@ -207,9 +207,22 @@ func checkChannelIdentityAfterOutage(t *testing.T, file string, attempts int, er
 }
 
 func TestChannelCatchUpOutageDoesNotStopWatch(t *testing.T) {
+	for _, cause := range []error{
+		&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED},
+		&net.OpError{Op: "read", Err: syscall.ETIMEDOUT},
+		&net.OpError{Op: "dial", Err: syscall.ENETUNREACH},
+		&net.OpError{Op: "dial", Err: syscall.EHOSTUNREACH},
+		&net.OpError{Op: "dial", Err: syscall.ENETDOWN},
+	} {
+		t.Run(cause.Error(), func(t *testing.T) { testChannelCatchUpOutage(t, cause) })
+	}
+}
+
+func testChannelCatchUpOutage(t *testing.T, cause error) {
+	t.Helper()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	cfg := bridgeProfile(t, roundTrip(func(*http.Request) (*http.Response, error) {
-		return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+		return nil, cause
 	}))
 	cfg.Channel = true
 	cfg.Config.Now = func() time.Time { return now }
