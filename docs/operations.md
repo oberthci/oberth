@@ -15,23 +15,22 @@ details share digests; unreferenced blobs keep consuming disk without reference 
 retry. Refs prove no CI. Native SSH/HTTPS use Git errors without wait. After loss,
 "Everything up-to-date" proves nothing. Retry refused connections/fetch when ready.
 ## Read a failure
-`oberth run list`, `oberth run get <run>`, `oberth log <run> <step>`. Push/list IDs: unique 8+ hex
-or full scheduled ID. List shows trigger/schedule/rerun source/actor/assist. Messages, wrench, step
-headers explain assists. Running and Fix-resume counts exclude recovered steps. Detail: Pod,
-message, exit code. Probe races at resume/release/expiry log at DEBUG. Reasons ≤40 chars, refusals
-≤80, remedies ≤120. Page partial logs. [Pending steps](pipelines.md#plans-and-budgets) follow
-dependency levels. The web rails and CLI/agent `┌│└` show parallel groups with visible ends. No
-duration: unknown. `secret` marks credential intent. Failed/held tails: `Earlier failure lines:`
-(whole markers, ordered/deduped, 40 lines/4 KiB, omissions counted). Argo: queued/waiting for
-node/running/passed/failed/cancelled. Holds show live eligible containers. Backfill keeps history.
-Failed archives log, back off to 1h. Finish removes owned Pods after log handoff. Unfinished Pods
-are stopped first; unscheduled, unstarted Pods get never-ran receipts. Archive guards give up after
-24 hours of failed collection. Workflow TTL: 300 seconds after success, 24 hours after failure, zero
-for archived cancellations. Eligible finished log bodies are evicted above the 2 GiB budget; indexes
-and trim receipts remain. All bodies count; protected ones stay. Timing expires 30 days after finish
-during daily maintenance. [TTL](../charts/oberth/values.yaml).
-[Retention](install.md#review-and-install). Passing ≠ publication; check publication if a tag has
-not reached the forge.
+Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use unique push/list
+hex prefixes (8+ chars) or full scheduled IDs. See trigger, schedule, rerun source, actor and assist
+use. Run messages, the wrench and step headers show assist outcomes. Running and Fix-resume counts
+exclude recovered steps. Check Pod, message, exit code. Probe races at resume, release or expiry log
+at DEBUG. Show full reasons (40 chars), refusals (80), remedies (120). Page partial logs. [Pending
+steps](pipelines.md#plans-and-budgets) follow dependency levels. The web rails and CLI/agent `┌│└`
+show parallel groups with visible ends. No duration means unknown. `secret` marks credential intent.
+`Earlier failure lines:` keep whole, ordered/deduped markers within 40 lines/4 KiB; count omissions.
+Argo: queued/waiting for node/running/passed/failed/cancelled. Holds show live eligible containers.
+Backfill keeps history. Failed archives log and back off to 1h. Finish removes owned Pods after log handoff.
+Unfinished Pods are stopped first, and unscheduled, unstarted Pods get never-ran receipts. Archive
+guards give up after 24 hours of failed collection. [Workflow TTL](../charts/oberth/values.yaml) is
+300 seconds after success, 24 hours after failure or 0 if cancelled and archived. Eligible finished
+log bodies are evicted above the 2 GiB budget; indexes and trim receipts remain. All bodies count;
+protected ones stay. Timing expires 30 days after finish during daily maintenance. Even on success,
+check publication if a tag has not reached the forge. [Retention](install.md#review-and-install).
 ## Wait, retry and assist
 [Run advice](dev/LANES.md#failed-run-advice); receipts explain fallback. `oberth run rerun <run>`.
 `--timeout-s`: 600s waits + 30s summary; MCP calls again. Timeout leaves work running (exit 0).
@@ -58,9 +57,9 @@ command late. Timeout holds: patch-only (no exec); explicit resume resets N. Wor
 cancellation win. Capture/resume stop held processes including exec, restore the delivered Git index
 and clear stale .git/index.lock. Other .git edits refuse resume. Fix live in the held step; resume
 to learn whether the fix works; then commit the fix and push unassisted. At the last hold before
-final resume, save complete combined patch with run_patch. Check sha256 against the final run_get
-patch_digest; apply and verify at base_commit C. Show the complete patch to the person for review
-before committing. Outside the hold, make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with
+final resume, save the complete combined patch with run_patch. Check sha256 against the final
+run_get patch_digest. Apply and verify at base_commit C. Show the complete patch to the person for
+review before committing. Make ONE fix commit outside the hold. RF uses -o oberth.run=1. Assist opt-in with
 all steps passing and no interventions stays ordinary evidence. An assisted run is never promotion
 evidence. assist_count counts attempted interventions, including no-exec resume and unknown
 dispatch; refusals without rerun dispatch count zero. Binary files use the same path and size
