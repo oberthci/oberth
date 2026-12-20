@@ -12,7 +12,7 @@ function runListBadge(run) {
 }
 function runListMessage(run) {
  if (listRunResumed(run)) return (run.patched ? "patched and resumed" : "resumed") + ", passed · not evidence";
- return run.message || runMessage(run);
+ return runMessage(run);
 }
 function runColumns(state) {
  return [

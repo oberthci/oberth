@@ -58,7 +58,7 @@ export function designWebFixture(data, countIssues, issuePage, paginate) {
   const views={all:()=>true,running:run=>!run.held&&['queued','running'].includes(run.status),held:run=>run.held,
    'failed-today':run=>run.status==='failed'&&recent(run),'passed-today':run=>run.status==='passed'&&recent(run)};
   const filtered=scope.filter(run=>(!agent||[run.actor,run.patcher].includes(agent))&&(!q.has('ref')||run.ref===q.get('ref'))&&run.ref.toLowerCase().includes(branch)&&
-   words.every(word=>[run.id,run.repo,run.ref,run.message].join(' ').toLowerCase().includes(word)));
+   words.every(word=>[run.id,run.repo,run.ref,run.display_reason].join(' ').toLowerCase().includes(word)));
   const selected=filtered.filter(run=>!repos.length||repos.includes(run.repo));
   const counts={views:Object.fromEntries(Object.entries(views).map(([name, match])=>[name,selected.filter(match).length])),repositories:{}};
   for (const run of filtered.filter(views[view])) counts.repositories[run.repo]=(counts.repositories[run.repo]||0)+1;
@@ -93,7 +93,7 @@ export function designWebData() {
   display_reason:i === 0 || i === 2 ? 'resumed; not evidence' : '',
   patched:i===0, patcher:i===0?'patcher':undefined,
   actor:'builder', created_at:at, started_at:at,
-  finished_at:i === 0 ? '2026-11-16T20:10:00Z' : undefined, message:'Invoice routing'
+  finished_at:i === 0 ? '2026-11-16T20:10:00Z' : undefined
  }));
  const repositories = [
   {repo:'origin/team/api', default_branch:'refs/heads/main', recent_runs:runs.slice(0,2), display_reason:'no default branch run'},
@@ -292,7 +292,7 @@ export async function designWeb(client) {
  finally { await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier:focused.identifier}); }
  const fixture = designWebData();
  fixture.lists.issues.issues[0].repo = 'origin/team/warehouse-export';
- fixture.lists.runs.runs[1].message = 'Package the warehouse export and verify that the generated manifest matches the inventory.';
+ fixture.lists.runs.runs[1].display_reason = 'Package the warehouse export and verify that the generated manifest matches the inventory.';
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:designWebInjection(fixture)});
  const read = expression => client.evaluate(expression);
  const settled = () => read('screen.reading');
