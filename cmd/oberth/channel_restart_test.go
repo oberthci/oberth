@@ -107,6 +107,7 @@ func TestChannelRealJournalSurvivesFiveMinuteOutage(t *testing.T) {
 	}{
 		{name: "connection-refused", cause: &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}},
 		{name: "read-timeout", cause: &net.OpError{Op: "read", Err: syscall.ETIMEDOUT}},
+		{name: "network-unreachable", cause: &net.OpError{Op: "dial", Err: syscall.ENETUNREACH}},
 		{name: "RPC-restart", status: http.StatusOK},
 		{name: "HTTP-restart", status: http.StatusServiceUnavailable},
 	} {

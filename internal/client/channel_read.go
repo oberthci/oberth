@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -100,5 +101,10 @@ func channelOutage(err error) bool {
 	var restarting *channelRestart
 	var timeout net.Error
 	return errors.As(err, &restarting) || restartretry.Transient(err) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.As(err, &timeout) && timeout.Timeout()
+		errors.As(err, &timeout) && timeout.Timeout() || networkAway(err)
+}
+
+// A host without a route, such as a laptop between networks, waits for one.
+func networkAway(err error) bool {
+	return errors.Is(err, syscall.ENETUNREACH) || errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETDOWN)
 }

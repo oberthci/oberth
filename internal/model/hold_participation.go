@@ -123,8 +123,7 @@ type HoldEnd struct {
 }
 
 // HoldCaller names the helper whose resume was acknowledged with this end.
-// Participants cannot: a refused attempt is in them too, and a caller without
-// a label shares the row of a labelled helper on the same host.
+// Participants cannot: a refused attempt is in them too.
 type HoldCaller struct {
 	Actor string `json:"actor"`
 	Label string `json:"label,omitempty"`

@@ -210,6 +210,9 @@ func TestChannelCatchUpOutageDoesNotStopWatch(t *testing.T) {
 	for _, cause := range []error{
 		&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED},
 		&net.OpError{Op: "read", Err: syscall.ETIMEDOUT},
+		&net.OpError{Op: "dial", Err: syscall.ENETUNREACH},
+		&net.OpError{Op: "dial", Err: syscall.EHOSTUNREACH},
+		&net.OpError{Op: "dial", Err: syscall.ENETDOWN},
 	} {
 		t.Run(cause.Error(), func(t *testing.T) { testChannelCatchUpOutage(t, cause) })
 	}
