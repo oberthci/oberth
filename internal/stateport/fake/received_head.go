@@ -23,7 +23,7 @@ func (f *Runs) ReceivedHeads(ctx context.Context, q stateport.ReceivedRef) ([]st
 	}
 	if q.RunID == "" {
 		r, ok := f.data.receivedHeads[q.Repo+"\x00"+q.Ref]
-		if ok && r.ObjectSHA == q.ObjectSHA {
+		if ok && r.ObjectSHA == q.ObjectSHA && !f.data.deletedBranches[q.Repo+"\x00"+q.Ref] {
 			return slices.Clone(r.Heads), nil
 		}
 		return nil, nil

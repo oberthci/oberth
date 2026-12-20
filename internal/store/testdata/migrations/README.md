@@ -1,6 +1,6 @@
 # Supported database recovery
 
-The supported schemas are 22 through 31. Server startup applies all retained
+The supported schemas are 22 through 32. Server startup applies all retained
 steps in one transaction.
 Schema 23 is also the schema of v0.30.58, the pinned public base.
 Backup inspection and restore preserve the archived bytes; they never migrate a
@@ -58,3 +58,7 @@ The 30-to-31 step adds an empty `agent_leases` table. Existing issue claims,
 transport sessions and run-list projections keep their records. The schema 30
 reader refuses the migrated database. Restore a verified schema 30 backup to
 return to that writer.
+
+`schema31` pins the batch writer before live commit resume. The 31-to-32 step
+adds nullable `assist_cycles.fix_sha`. Earlier cycles keep NULL. A commit-backed
+dispatch seals its fix SHA and the patch link with the existing assist audit.

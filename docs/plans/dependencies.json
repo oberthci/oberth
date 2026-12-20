@@ -1666,6 +1666,7 @@
     "internal/stateport": [
       "internal/actor",
       "internal/admissioncontract",
+      "internal/gitoid",
       "internal/model",
       "internal/nativebinding",
       "internal/publicerr",

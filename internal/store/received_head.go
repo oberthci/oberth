@@ -14,7 +14,7 @@ import (
 // ReceivedHeads reads immutable receive evidence, never Git tracking state.
 func (s *Store) ReceivedHeads(ctx context.Context, q stateport.ReceivedRef) ([]string, error) {
 	if q.RunID == "" {
-		return s.lastReceivedHeads(ctx, q)
+		return lastReceivedHeads(ctx, s.readers, q)
 	}
 	seen := map[string]bool{}
 	for q.RunID != "" && !seen[q.RunID] {

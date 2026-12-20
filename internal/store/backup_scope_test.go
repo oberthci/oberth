@@ -167,7 +167,12 @@ func assertRestoreSeam(t *testing.T, source, restored *Store) {
 
 func backupRows(t *testing.T, db *sql.DB, name string) []string {
 	t.Helper()
-	rows, err := db.QueryContext(t.Context(), `SELECT * FROM "`+name+`"`)
+	return backupSelectedRows(t, db, name, "*")
+}
+
+func backupSelectedRows(t *testing.T, db *sql.DB, name, selection string) []string {
+	t.Helper()
+	rows, err := db.QueryContext(t.Context(), `SELECT `+selection+` FROM "`+name+`"`)
 	requireOK(t, err)
 	defer func() { requireOK(t, rows.Close()) }()
 	columns, err := rows.Columns()

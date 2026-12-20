@@ -135,6 +135,11 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT schema_number FROM protocol`).Scan(&number))
 	want.Issues = migrationIssueStates(number, want.Issues)
 	runRead, auditRead := s.Run, s.Audit
+	if number < 32 {
+		// Read old data through the current projector on a disposable copy.
+		// The database under rollback/layout test remains at its exact schema.
+		runRead = legacyMigrationRunReader(t, s).Run
+	}
 	run, err := runRead(t.Context(), want.Run.ID)
 	requireOK(t, err)
 	repository, err := s.Repository(t.Context(), want.Repository.Canonical, nil)
@@ -338,4 +343,16 @@ func readMemberships(ctx context.Context, tx *sql.Tx, issue *model.Issue) error 
 		issue.Milestones = append(issue.Milestones, id)
 	}
 	return databaseError(rows.Err())
+}
+
+func legacyMigrationRunReader(t *testing.T, s *Store) *Store {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "projection.sqlite")
+	_, err := s.writer.ExecContext(t.Context(), `VACUUM INTO ?`, path)
+	requireOK(t, err)
+	db := pool(path, "rw", s.options, 1)
+	t.Cleanup(func() { requireOK(t, db.Close()) })
+	_, err = db.ExecContext(t.Context(), assistFixSchema)
+	requireOK(t, err)
+	return &Store{readers: db, options: s.options}
 }

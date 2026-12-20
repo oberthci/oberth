@@ -73,7 +73,7 @@ func (s *Store) joinAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) (
 func (s *Store) openAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite) (model.AssistCycle, error) {
 	q, c := w.q, *w.q.Cycle
 	var cycle model.AssistCycle
-	if !c.OpensCycle() {
+	if !c.OpensCycle() || c.FixSHA != "" {
 		return cycle, refuse(conflict, nil)
 	}
 	var generation int64
@@ -101,6 +101,9 @@ func advanceAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite, cycle *mo
 	if err := stateport.CheckAssistCycleOpen(*cycle); err != nil {
 		return err
 	}
+	if cycle.FixSHA != "" && (c.Operation == "resume" || c.Patch != nil) || c.FixSHA != "" && cycle.Patch.State == "sealed" {
+		return refuse(conflict, nil)
+	}
 	if c.BeforeDigest != "" && cycle.BeforeDigest != "" && cycle.BeforeDigest != c.BeforeDigest {
 		return refuse(conflict, nil)
 	}
@@ -114,12 +117,21 @@ func advanceAssistCycle(ctx context.Context, tx *sql.Tx, w cycleWrite, cycle *mo
 		cycle.Exit, cycle.Cause = c.Exit, c.Cause
 	}
 	cycle.Actor = c.Operator(cycle.Actor, w.actor)
-	_, err := tx.ExecContext(ctx, `UPDATE assist_cycles SET actor=?,exit_code=?,cause=?,before_digest=?,after_digest=? WHERE run_id=? AND seq=? AND outcome='open'`, cycle.Actor, cycle.Exit, cycle.Cause, cycle.BeforeDigest, cycle.AfterDigest, cycle.RunID, cycle.Sequence)
+	_, err := tx.ExecContext(ctx, `UPDATE assist_cycles SET actor=?,exit_code=?,cause=?,before_digest=?,after_digest=?,fix_sha=coalesce(fix_sha,nullif(?,'')) WHERE run_id=? AND seq=? AND outcome='open'`, cycle.Actor, cycle.Exit, cycle.Cause, cycle.BeforeDigest, cycle.AfterDigest, c.FixSHA, cycle.RunID, cycle.Sequence)
 	return databaseError(err)
 }
 
 func saveAssistPatch(ctx context.Context, tx *sql.Tx, w *cycleWrite, cycle model.AssistCycle) error {
 	p := *w.q.Cycle.Patch
+	if w.q.Cycle.FixSHA != "" {
+		head, err := readAssistPatchHead(ctx, tx, w.q.RunID)
+		if err != nil {
+			return err
+		}
+		if head.Patch.State == "blocked" || head.AfterDigest != "" && head.AfterDigest != w.q.Cycle.BeforeDigest {
+			return refuse(conflict, nil)
+		}
+	}
 	if !stateport.RecordPatchInvalidation(&w.run, w.q.Cycle.PassedBeforePatch, w.q.Cycle.PrePatchInFlight) {
 		return refuse(invalid, nil)
 	}

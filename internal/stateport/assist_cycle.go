@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -34,6 +35,7 @@ type AssistCycleChange struct {
 	ExecSHA256                    string
 	ExecID                        string `json:",omitempty"`
 	BeforeDigest, AfterDigest     string
+	FixSHA                        string `json:",omitempty"`
 	Patch                         *model.AssistPatch
 	PassedBeforePatch             []string `json:",omitempty"`
 	PrePatchInFlight              []string `json:",omitempty"`
@@ -45,6 +47,11 @@ func (q AssistCycleChange) Valid() bool {
 	}
 	if !q.validDetails() || !q.validExecIdentity() {
 		return false
+	}
+	if q.FixSHA != "" {
+		return q.Operation == "resume" && gitoid.Valid(q.FixSHA) &&
+			q.Patch != nil && q.Patch.State == "sealed" && q.BeforeDigest != "" && q.AfterDigest != "" &&
+			q.Outcome == "" && q.Exit == nil && q.Cause == ""
 	}
 	switch q.Operation {
 	case "claim", "pickup", "reserve", "resume_refused", "exec", "resume", "observe", "abandon", "abandon_ack":
@@ -84,7 +91,7 @@ func (q AssistCycleChange) validDetails() bool {
 }
 
 func (q AssistCycleChange) validInvalidation() bool {
-	return len(q.PassedBeforePatch)+len(q.PrePatchInFlight) == 0 || q.Operation == "checkpoint" && q.Patch != nil && q.Patch.State == "sealed"
+	return len(q.PassedBeforePatch)+len(q.PrePatchInFlight) == 0 || (q.Operation == "checkpoint" || q.FixSHA != "") && q.Patch != nil && q.Patch.State == "sealed"
 }
 
 func (q AssistCycleChange) emptyDetails() bool {

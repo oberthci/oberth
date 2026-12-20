@@ -102,7 +102,7 @@ func openMemoryAssistCycle(r *stateport.Run, actor string, q stateport.HoldActio
 			return 0, runProblem(publicerr.Conflict)
 		}
 	}
-	if c.Generation <= generation || !c.OpensCycle() {
+	if c.Generation <= generation || !c.OpensCycle() || c.FixSHA != "" {
 		return 0, runProblem(publicerr.Conflict)
 	}
 	actor = c.Operator("", actor)
@@ -136,6 +136,12 @@ func updateAssistCycle(cycle *model.AssistCycle, c stateport.AssistCycleChange, 
 	cycle.Actor = c.Operator(cycle.Actor, actor)
 	if err := stateport.CheckAssistCycleOpen(*cycle); err != nil {
 		return err
+	}
+	if cycle.FixSHA != "" && (c.Operation == "resume" || c.Patch != nil) || c.FixSHA != "" && cycle.Patch.State == "sealed" {
+		return runProblem(publicerr.Conflict)
+	}
+	if c.FixSHA != "" {
+		cycle.FixSHA = c.FixSHA
 	}
 	if c.BeforeDigest != "" && cycle.BeforeDigest != "" && c.BeforeDigest != cycle.BeforeDigest {
 		return runProblem(publicerr.Conflict)

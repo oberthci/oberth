@@ -37,6 +37,10 @@ func currentSchema() schemaDefinition {
 			return migrateObservationAccountingRemoval(ctx, tx)
 		}},
 		30: {baseline: baseline30, apply: migrateAgentLeases},
+		31: {baseline: baseline31, apply: func(ctx context.Context, tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, assistFixSchema)
+			return databaseError(err)
+		}},
 	}}
 }
 
