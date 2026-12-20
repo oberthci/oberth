@@ -53,7 +53,7 @@ func TestArchiveHandoffRealSQLWriterIsolation(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("handoff never reached SQL", ctx.Err())
 	}
-	write, stop := context.WithTimeout(t.Context(), 30 * time.Second)
+	write, stop := context.WithTimeout(t.Context(), 30*time.Second)
 	err = f.o.c.logs.Append(write, other, []byte(" progress"))
 	stop()
 	archiveTestOK(t, tx.Rollback())
