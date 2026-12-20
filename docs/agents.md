@@ -47,7 +47,7 @@ The tools bridge books a 15m lease as `OBERTH_AGENT` (1–24 ASCII letters, digi
 underscores; first a letter or digit; default: uplink identity). `OBERTH_ISSUE` links an issue.
 Tools renew on calls. The channel renews on reads. CLI and Git book and end leases automatically.
 Sub-leases use `io.oberth/agent` metadata or a call's `agent`. Leases inherit uplink scope.
-Use scoped profiles. See [lease exceptions](../agent/skills/oberth/references/cli.md#lease-exceptions).
+See [lease exceptions](../agent/skills/oberth/references/cli.md#lease-exceptions). Use scoped keys.
 `oberth uplink add --identity agent --scope '["<upstream/org/repo>"]' --bearer-file <private-file>`.
 Size install/upgrade with `--source-concurrent-runs N` (1..100, default 4) or the chart's
 `sourceDelivery.concurrentRuns`. Source delivery and storage scale independently of admission.

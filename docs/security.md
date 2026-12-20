@@ -22,8 +22,7 @@ does not make granted pipeline code trustworthy.
 ## What this does not protect
 Pipeline code can use every granted permission, disclose its secrets or attack reachable services.
 Branch code can poison a shared cache; use a separate release cache. Source delivery is no sandbox.
-Revocation cannot recover material already read.
-A checkout already on an agent's disk remains readable after its Oberth lease ends.
+An agent's local checkout stays readable after its lease ends. Revocation cannot undo earlier reads.
 
 Pod defaults are on: no privilege escalation, dropped capabilities and RuntimeDefault seccomp.
 Internet egress is open; link-local, RFC1918, CGNAT, IPv6 ULA, cluster and node IPs are closed.
