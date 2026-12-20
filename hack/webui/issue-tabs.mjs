@@ -63,6 +63,7 @@ async function issueDetailLive(client) {
    const range=document.createRange(), text=document.querySelector('.issue-body').firstChild;
    range.setStart(text,0);range.setEnd(text,13);window.getSelection().addRange(range);
    scrollTo(0,200);window.liveScroll=scrollY;window.liveBody=text.parentElement;
+   const link=document.querySelector('.page-side a');link.focus({preventScroll:true});window.liveLink=link.href;
   }`);
   const before = await read('liveIssueTest.reads');
   await read('liveIssueTest.waiting({kind:"issue.updated",issue_id:99999})');
@@ -73,7 +74,15 @@ async function issueDetailLive(client) {
    await ready('open issue follows '+change, `${status}===${JSON.stringify(label)} && liveIssueTest.waiting`);
    check(await read(`scrollY===liveScroll && document.querySelector('.issue-body')===liveBody && String(getSelection())==='Choose a line'`),
     'live issue retains the selected text and scroll during '+change);
+   check(await read('document.activeElement.href===liveLink'),'live issue keeps the keyboard focus during '+change);
   }
+  const burst = await read('liveIssueTest.reads');
+  for (let i = 0; i < 20; i++) {
+   await read('changeLiveIssue("close")');
+   await ready('live wait takes the next event', 'liveIssueTest.waiting');
+  }
+  const bursts = await read('liveIssueTest.reads') - burst;
+  check(bursts <= 4,'twenty quick events made '+bursts+' issue reads');
   await read('getSelection().removeAllRanges()');
   await ready('changed description paints after selection clears', 'document.querySelector(".issue-body").textContent.startsWith("Updated description.")');
   await read('hideLiveIssue(true);changeLiveIssue("reopen",false)');

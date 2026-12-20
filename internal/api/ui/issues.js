@@ -74,7 +74,9 @@ function issuePainter(region, signal) {
    const previous = shown[index];
    if (previous.isEqualNode(node)) continue;
    if (range?.intersectsNode(previous)) { pending = next; continue; }
+   const focused = previous.contains(document.activeElement) && document.activeElement.href;
    previous.replaceWith(node);
+   if (focused) [...node.querySelectorAll("a")].find(link => link.href === focused)?.focus({preventScroll: true});
    shown[index] = node;
   }
   if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
