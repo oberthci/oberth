@@ -22,7 +22,7 @@ export const controls=[
   failure:'unknown repository must be an ordinary empty list'},
  {only:'design-web',name:'priority-after-refusal',file:'issues.js',from:'   if (!signal.aborted) showError(error);\n  } finally',
   to:'   if (!signal.aborted) showError(error);\n   return;\n  } finally',failure:'refused priority reads the issue again timed out'},
- {only:'captures',name:'issue-state-word',file:'issues.js',from:'const label = Object.hasOwn(issueBadges, view)',
-  to:'const label = view === "in-progress" ? "Unexpected state" : Object.hasOwn(issueBadges, view)',failure:'issue detail uses the list state wording'},
+ {only:'captures',name:'issue-state-word',file:'issues.js',from:'const [, label] = issueStateBadge(view);',
+  to:'const label = view === "in-progress" ? "Unexpected state" : issueStateBadge(view)[1];',failure:'issue detail uses the list state wording'},
 ];
 if(runsDirectly(import.meta.url))await runSelectedControls(controls);

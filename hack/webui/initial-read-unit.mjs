@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const source=uiSource;
 function node(tag,attrs={},...children) {
- return {tag,attrs,children:children.flat(Infinity).filter(x=>x!=null),append(...nodes){this.children.push(...nodes.flat(Infinity));},replaceChildren(...nodes){this.children=nodes.flat(Infinity);},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join(' ');}};
+ return {tag,attrs,children:children.flat(Infinity).filter(x=>x!=null),append(...nodes){this.children.push(...nodes.flat(Infinity));},replaceChildren(...nodes){this.children=nodes.flat(Infinity);},isEqualNode(other){return JSON.stringify(this)===JSON.stringify(other);},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join(' ');}};
 }
 async function context() {
- const errors=[],box={URLSearchParams,AbortController,Date,document:{hidden:false,createDocumentFragment:()=>node("fragment"),addEventListener(){},querySelectorAll(){return [];}},location:{search:''},history:{replaceState(){}},h:node,main:node('main'),number:String,params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null)).toString(),fullTime:String,time:String,refName:String,visibleIssue:()=>true,visibleRepo:()=>true,empty:words=>node('p',{},words),replace:(region,nodes)=>region.replaceChildren(...nodes),shortNames:repos=>new Map(repos.map(r=>[r,r])),recentRuns:()=>node('span'),copy:{filteredRuns:['No runs match this filter.']},trouble:error=>!error.reason||[502,503,504].includes(error.status),showError:error=>{if(error.name==='AbortError'||error.signin)return;const shown={error,removed:false,remove(){this.removed=true;}};errors.push(shown);return shown;},errors,reconnects:[],connection:{notice:null}};
+ const errors=[],box={URLSearchParams,AbortController,Date,window:{scrollX:0,scrollY:0},document:{hidden:false,getSelection:()=>null,createDocumentFragment:()=>node("fragment"),addEventListener(){},querySelectorAll(){return [];}},location:{search:''},history:{replaceState(){}},h:node,main:node('main'),number:String,params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null)).toString(),fullTime:String,time:String,refName:String,visibleIssue:()=>true,visibleRepo:()=>true,empty:words=>node('p',{},words),replace:(region,nodes)=>region.replaceChildren(...nodes),shortNames:repos=>new Map(repos.map(r=>[r,r])),recentRuns:()=>node('span'),copy:{filteredRuns:['No runs match this filter.']},trouble:error=>!error.reason||[502,503,504].includes(error.status),showError:error=>{if(error.name==='AbortError'||error.signin)return;const shown={error,removed:false,remove(){this.removed=true;}};errors.push(shown);return shown;},errors,reconnects:[],connection:{notice:null}};
  // app.js reconnecting(): one Reconnecting notice per outage; the network layer (reached) removes it on the next answer.
  box.reconnecting=()=>{if(box.connection.notice?.isConnected)return;box.connection.notice={isConnected:true,remove(){this.isConnected=false;}};box.reconnects.push(box.connection.notice);};
  box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;box.listFilterBar=(_view,tabs)=>tabs;vm.createContext(box);
@@ -101,7 +101,8 @@ test('issue Activity read failure keeps the previous issue paint and reports the
  }
 });
 test('a successful live response cannot clear a failed page read notice',async()=>{
- const box=await context(),v=view();v.filter={};v.read=async()=>{throw refused();};await box.refresh(v);
+ const box=await context(),v=view();v.filter={};v.read=async()=>{};await box.refresh(v);
+ v.read=async()=>{throw refused();};await box.refresh(v);
  box.call=async()=>{v.controller.abort();return {events:[{kind:'noop'}],next_after_id:1};};await box.live(v);
  assert.equal(box.errors.length,1);assert.equal(box.errors[0].removed,false,'only a successful page read clears its error');
 });

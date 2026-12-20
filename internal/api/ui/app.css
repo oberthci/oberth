@@ -122,6 +122,13 @@ button:disabled { cursor: wait; }
 input, select { height: 32px; padding: 0 10px; border: 1px solid var(--edge); border-radius: var(--radius-control); background: var(--panel); min-width: 0; }
 input[type=checkbox] { height: auto; accent-color: var(--accent); }
 main, #signin { max-width: 1480px; margin: auto; padding: 16px max(18px, env(safe-area-inset-right, 0px)) max(72px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); }
+body {
+ --page-width: 1480px;
+ --page-gutter: 18px;
+ --page-left: max(var(--page-gutter), env(safe-area-inset-left, 0px));
+ --page-right: max(var(--page-gutter), env(safe-area-inset-right, 0px));
+}
+main { max-width: var(--page-width); padding-inline: var(--page-left) var(--page-right); }
 h1 { font-family: var(--sans); font-size: var(--text-title); font-weight: var(--weight-heading); letter-spacing: -.025em; line-height: 1.25; margin: 4px 0 14px; }
 h2 { letter-spacing: -.01em; font-size: var(--text-md); margin: 0; }
 p { margin: 6px 0; }
@@ -131,8 +138,13 @@ details { margin: 6px 0; }
 summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); }
 details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel2); font-size: var(--text-sm); }
 #notice:empty { display: none; }
-#notice { overflow-wrap: anywhere; }
-#notice, #upgrade { max-width: 1444px; margin: 16px auto 0; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius-panel); }
+#notice, #upgrade { margin: 16px auto 0; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius-panel); }
+#upgrade { max-width: 1444px; }
+#notice {
+ --page-edge: max(0px, (100% - var(--page-width)) / 2);
+ margin-inline: calc(var(--page-edge) + var(--page-left)) calc(var(--page-edge) + var(--page-right));
+ overflow-wrap: anywhere;
+}
 #notice .empty { padding: 0; border: 0; text-align: left; background: none; color: var(--fg); }
 #notice pre { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel2); font-family: var(--mono); font-size: var(--text-sm); }
 #signin { max-width: 480px; margin: 60px auto; padding: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-float); }
@@ -227,5 +239,5 @@ time { font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) {
  .hd { position: static; }
  #signin { margin: 24px 18px; }
- #notice, #upgrade { margin-inline: 18px; }
+ #upgrade { margin-inline: 18px; }
 }

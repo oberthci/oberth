@@ -2,7 +2,8 @@
 .run-workspace .steps .pages > :not(.position) { padding-inline: 4px; font: inherit; letter-spacing: normal; text-transform: none; }
 
 /* Owner design A: one plan rail and one log, with one home for each fact. */
-:root main:has(> .run-workspace) { max-width: 1240px; padding: 18px max(18px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); }
+body:has(main > .run-workspace) { --page-width: 1240px; }
+:root main:has(> .run-workspace) { padding-block: 18px max(18px, env(safe-area-inset-bottom, 0px)); }
 .run-head { min-block-size: 58px; padding: 0; margin: 0 0 18px; border: 0; background: none; }
 .run-identity { display: flex; align-items: center; gap: var(--space-3); min-width: 0; white-space: nowrap; }
 .run-identity h1 { margin: 0; min-width: 0; font-size: var(--text-lg); line-height: 30px; }
@@ -93,7 +94,8 @@
  .log-line > .step-status { font-size: var(--text-xs); }
 }
 @media (max-width: 699px) {
- :root main:has(> .run-workspace) { padding: 12px max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+ body:has(main > .run-workspace) { --page-gutter: 12px; }
+ :root main:has(> .run-workspace) { padding-block: 12px max(12px, env(safe-area-inset-bottom, 0px)); }
  .run-workspace { grid-template-columns: minmax(0, 1fr); }
  .run-workspace .steps { position: static; }
  .run-facts { gap: var(--space-2); }
@@ -144,7 +146,7 @@
 .step-action-status { margin: 0 0 10px; padding: 7px 10px; overflow-wrap: anywhere; font: 12px/1.65 var(--mono); white-space: normal; }
 
 @media (max-width: 399px) {
- :root main:has(> .run-workspace) { padding-inline: max(6px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-right, 0px)); }
+ body:has(main > .run-workspace) { --page-gutter: 6px; }
  .loghead { padding-inline: 4px; }
 }
 

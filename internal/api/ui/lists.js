@@ -189,7 +189,7 @@ function listScreen(view, kind) {
  view.requery = () => { input.value = addressQuery(kind); return updateRead(); };
  function invalidate() { generation++; }
  view.invalidateList = invalidate;
- view.listEvents = (events, gap) => {
+ view.eventsChanged = (events, gap) => {
   const relevant = events.filter(event => event.kind?.startsWith("run.") ||
    (kind === "issues" && event.kind?.startsWith("issue.")) ||
    (kind !== "runs" && /^(release|promotion|publication)\./.test(event.kind)));
