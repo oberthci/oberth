@@ -140,7 +140,8 @@ func TestRepairWaitResumeOnlyForCurrentHeldResult(t *testing.T) {
 			if got := strings.Count(out.String(), "next: oberth run resume "); got != boolCount(scenario == "held") {
 				t.Fatal("wait suggested an unusable hold", out.String())
 			}
-			wantNextHold := scenario != "json" && scenario != "no-notices"
+			// An ended run never shows Next hold (#2648).
+			wantNextHold := scenario != "json" && scenario != "no-notices" && scenario != "terminal"
 			if strings.Contains(out.String(), "Next hold:") != wantNextHold {
 				t.Fatal("existing next-hold continuation changed", out.String())
 			}
