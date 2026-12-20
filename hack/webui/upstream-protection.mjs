@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {deadline,step} from './cdp.mjs';
+import {step} from './cdp.mjs';
+import {waitForWebPage} from './web-protection-fixture.mjs';
 
 export async function hiddenUpstreamDetails(client) {
  step('hidden upstream direct links');
@@ -13,10 +14,7 @@ export async function hiddenUpstreamDetails(client) {
  assert.ok(issueBody.trim());
 
  await client.loaded('/repos', '.repos-table a.row');
- await deadline('Origin is available in the picker', () => client.evaluate(`new Promise(resolve => {
-  const ready = () => document.querySelector('#upstream-options input[data-key=origin]') ? resolve() : requestAnimationFrame(ready);
-  ready();
- })`));
+ await waitForWebPage(client, 'Origin is available in the picker', `!!document.querySelector('#upstream-options input[data-key=origin]')`);
  await client.evaluate(`document.querySelector('#upstream-toggle').click();
   document.querySelector('#upstream-options input[data-key=origin]').click(); screen.reading`);
  const mark = client.requests.length;
