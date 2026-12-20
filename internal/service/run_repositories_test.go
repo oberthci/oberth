@@ -40,6 +40,7 @@ func TestRunRepositorySetUsesSingleRepositoryScope(t *testing.T) {
 	if json.Unmarshal([]byte(body), &page) != nil || code != 200 || len(page.Runs) != 2 {
 		t.Fatal("selected union", code, body)
 	}
+	assertRepositoryFacetKeepsOthers(t, read, second, hidden)
 	code, body = read("/api/runs/counts?by_repo=true&" + strings.ReplaceAll(selected, "repo=", "repos="))
 	var counts apicontract.RunCounts
 	if json.Unmarshal([]byte(body), &counts) != nil || code != 200 || counts.Failed != 2 {
@@ -48,6 +49,17 @@ func TestRunRepositorySetUsesSingleRepositoryScope(t *testing.T) {
 	assertRepositorySetCLIParity(t, f, counts)
 
 	assertRepositorySetScope(t, read, selected)
+}
+
+// One selected repository narrows the rows, not the choice of the others.
+func assertRepositoryFacetKeepsOthers(t *testing.T, read func(string) (int, string), other, hidden string) {
+	t.Helper()
+	code, body := read("/api/runs?repo=" + url.QueryEscape(repository))
+	var page apicontract.RunPage
+	if json.Unmarshal([]byte(body), &page) != nil || code != 200 || page.Total != 1 ||
+		page.Counts.Repositories[other] != 1 || len(page.Suggestions.Repos) != 3 || strings.Contains(body, hidden) {
+		t.Fatal("repository facet", code, body)
+	}
 }
 
 func assertRepositorySetCLIParity(t *testing.T, f *fixture, counts apicontract.RunCounts) {
