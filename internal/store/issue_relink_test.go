@@ -199,8 +199,11 @@ func assertRelinkSecondLanding(t *testing.T, s *Store, next stateport.BatchAccep
 	requireOK(t, s.SettlePublication(t.Context(), stateport.Action{Actor: "publisher"}, pub))
 	assertIssueDelivery(t, s, stateport.IssueBranch{Repo: next.Repository, Ref: next.Received[0].Ref}, "merged")
 	got := relinkIssue(t, s, id)
-	if got.WorkspaceView(s.options.Clock()) != "merged" || got.Lock != nil && got.Lock.Live(s.options.Clock()) {
+	if got.Lock != nil && got.Lock.Live(s.options.Clock()) {
 		t.Fatal("second landing did not end new claim", got)
+	}
+	if got.Delivery != "merged" || !got.RunLive || got.WorkspaceView(s.options.Clock()) != model.IssueViewInProgress {
+		t.Fatal("live run and delivered branch facts should coexist", got)
 	}
 	acceptClaim(t, s, next, fmt.Sprintf("#%d claimed for 60m", id))
 	replay := relinkIssue(t, s, id)
