@@ -18,12 +18,23 @@ timed() {
     printf 'check-clock: stage=%s wall=%ss status=%s\n' "$name" "$((SECONDS-started))" "$result" | tee -a "$CHECK_ARTIFACTS/prepare.clock"
     return "$result"
 }
+verify_base_index() {
+    local sum
+    sum=$(sha256sum < "$RELEASE_BASE/index.json") || return
+    if [[ sha256:${sum%% *} != "$(<.oberth/pins/base-image.digest)" ]]; then
+        printf 'Prepared base index does not match the source pin.\n' >&2
+        return 1
+    fi
+}
 timed tools gate_tools go
 export CI_PREPARED=$stage
 export OBERTH_CLI="$stage/oberth"
 timed source python3 -B -I hack/ci_artifacts.py --record "$stage"
 case $kind in
     go)
+        # prepare-base verified the layout. Bind that handoff to this checkout
+        # before reusing it for the race-test build.
+        timed base-index verify_base_index
         fixture_args=(stage "$stage/git-fixtures")
         if [[ -f .oberth/cold-cache ]]; then fixture_args+=(--cold); fi
         timed git-fixtures python3 -B -I hack/git_fixtures.py "${fixture_args[@]}"

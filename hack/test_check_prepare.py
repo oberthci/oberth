@@ -1,4 +1,5 @@
 """Pin the prepare entrypoint's environment, failure cleanup and publication."""
+from hashlib import sha256
 import os
 from pathlib import Path
 import subprocess
@@ -14,6 +15,11 @@ class PrepareLifecycle(unittest.TestCase):
         hack = root / 'source/hack'
         (hack / 'base-image').mkdir(parents=True)
         (root / 'bin').mkdir()
+        (root / 'base').mkdir()
+        (root / 'source/.oberth/pins').mkdir(parents=True)
+        index = b'fixture index\n'
+        (root / 'base/index.json').write_bytes(index)
+        (root / 'source/.oberth/pins/base-image.digest').write_text('sha256:' + sha256(index).hexdigest() + '\n')
         (hack / 'ci-prepare.sh').write_bytes((TOOLING / 'ci-prepare.sh').read_bytes())
         (hack / 'git_fixtures.py').write_text('from pathlib import Path\nimport sys\n(Path(sys.argv[2]) / "ready").parent.mkdir(parents=True)\n(Path(sys.argv[2]) / "ready").touch()\n(Path(sys.argv[2]) / "args").write_text(" ".join(sys.argv[1:]))\n')
         (hack / 'gate-tools.sh').write_text('gate_tools() { return 0; }\n')
@@ -71,13 +77,21 @@ if os.environ.get('BROKEN_PREPARE'):
             with self.subTest(cold=cold):
                 root, env = self.fixture()
                 if cold:
-                    (root / 'source/.oberth').mkdir()
                     (root / 'source/.oberth/cold-cache').touch()
                 result = self.run_prepare(root, env, 'go')
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
                 args = (Path(env['CI_PREPARED']) / 'git-fixtures/args').read_text().split()
                 self.assertEqual('stage', args[0])
                 self.assertEqual(cold, '--cold' in args)
+
+    def test_native_prepare_rejects_a_mismatched_base_before_publication(self):
+        root, env = self.fixture()
+        (root / 'base/index.json').write_text('different fixture index\n')
+        result = self.run_prepare(root, env, 'go')
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn('Prepared base index does not match the source pin.', result.stderr)
+        self.assertFalse(Path(env['CI_PREPARED']).exists())
+        self.assertEqual([], list((root / 'work').glob('.compile.*')))
 
     def test_failed_attempts_remove_only_their_stage_then_retry_succeeds(self):
         for kind in ('go', 'browser'):

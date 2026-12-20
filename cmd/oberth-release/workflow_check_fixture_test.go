@@ -74,14 +74,15 @@ func prepareCIShardGroup(t *testing.T, wf *wfv1.Workflow, broken bool) map[strin
 	t.Helper()
 	dir := workflowFixture(t)
 	values := workflowValues(dir)
-	// Resolve the host's qualified inputs before PATH and caches become the
-	// workflow sandbox's. The compile fixture copies them instead of rebuilding.
-	command := exec.CommandContext(t.Context(), fixtureExecutable(t, "python3"), "-B", "-I", "../../hack/git_fixtures.py", "check")
-	preparedGit, err := command.CombinedOutput()
-	if err != nil {
-		t.Fatal("host prepared Git fixtures unavailable", err, string(preparedGit))
+	if !broken {
+		// The compile fixture copies qualified inputs instead of rebuilding them.
+		command := exec.CommandContext(t.Context(), fixtureExecutable(t, "python3"), "-B", "-I", "../../hack/git_fixtures.py", "check")
+		preparedGit, err := command.CombinedOutput()
+		if err != nil {
+			t.Fatal("host prepared Git fixtures unavailable", err, string(preparedGit))
+		}
+		values["WORKFLOW_GIT_FIXTURES"] = strings.TrimSpace(string(preparedGit))
 	}
-	values["WORKFLOW_GIT_FIXTURES"] = strings.TrimSpace(string(preparedGit))
 	private := t.TempDir()
 	values["GOTMPDIR"], values["TMPDIR"] = private, private
 	values["BUILD_LOG"] = filepath.Join(private, "build.log")
@@ -100,6 +101,9 @@ func prepareCIShardGroup(t *testing.T, wf *wfv1.Workflow, broken bool) map[strin
 	if broken {
 		if err == nil {
 			t.Fatal("bad base pin reached race tests", string(output))
+		}
+		if !strings.Contains(string(output), "Prepared base index does not match the source pin.") {
+			t.Fatal("compilation failed outside the base pin check", string(output))
 		}
 		if _, statErr := os.Stat(values["CI_PREPARED"]); !os.IsNotExist(statErr) {
 			t.Fatal("failed compilation published its handoff", statErr)
@@ -164,9 +168,12 @@ elif args[:3] == ['run', './hack/checkfixture/main.go', '--controller']:
     print(json.dumps({'binary':str(binary)}))
 elif args[:1] == ['test'] and '-c' in args:
     assert '-race' in args, args
-    binary = Path(args[args.index('-o')+1])
-    binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(names) + "\n")
-    binary.chmod(0o700)
+    output = args.index('-o')+1
+    target = Path(args[output])
+    binaries = [target/(package.rsplit('/',1)[1]+'.test') for package in args[output+1:]] if target.is_dir() else [target]
+    for binary in binaries:
+        binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(names) + "\n")
+        binary.chmod(0o700)
 elif '-list=.' in args:
     for package in args[args.index('-list=.')+1:]:
         for name in names:

@@ -39,7 +39,8 @@ exit 0
 done
 exit 1
 `)
-	writeFixtureCommand(t, filepath.Join(dir, "bin/sha256sum"), `read -r hash file
+	writeFixtureCommand(t, filepath.Join(dir, "bin/sha256sum"), `if [ "$#" = 0 ]; then exec "`+fixtureExecutable(t, "sha256sum")+`"; fi
+read -r hash file
 [ "$hash" = ae1ecd212663f3693ad9edf8b1a183900c9a52d3155ba6e354237f9a0f6463fc ] && [ -s "$file" ]
 `)
 	writeFixtureCommand(t, filepath.Join(dir, "bin/git"), `case "$*" in
