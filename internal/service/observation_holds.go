@@ -215,8 +215,9 @@ func currentHoldAvailability(notice model.HeldNotice, live []model.HeldNotice) m
 
 func (s *Service) accountJournalHolds(ctx context.Context, e *holdEvaluation, page model.EventPage, pending map[string]bool) (bool, error) {
 	var err error
+	reader := model.HoldCaller{Actor: e.Record.Owner, Label: e.State.Watcher.Agent, Host: e.State.Watcher.Host}
 	e.Result.HoldEnds, e.State.EndCursor, err = s.readHoldEnds(ctx, e.Run, e.State.EndCursor, func(end model.HoldEnd) bool {
-		return resumedBy(end, e.Record.Owner, e.State.Watcher.Agent)
+		return resumedBy(end, reader)
 	})
 	if err != nil {
 		return false, err
