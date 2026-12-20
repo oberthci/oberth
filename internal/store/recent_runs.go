@@ -14,20 +14,26 @@ import (
 // recentRunsQuery walks the run_history index once per named repository and
 // stops after its newest runs on any branch or tag, so the read costs the same
 // however long a history is. CROSS JOIN keeps this loop order after ANALYZE.
-const recentRunsQuery = `SELECT selection.key,runs.sequence,runs.id,runs.status,runs.ref,json_extract(runs.summary,'$.created_at'),runs.origin,` + runDisplayReasonQuery + `
+const recentRunsQuery = `SELECT selection.key,runs.sequence,runs.id,runs.status,runs.ref,json_extract(runs.summary,'$.created_at'),runs.origin,` + recentRunDisplayReasonQuery + `
 FROM json_each(?) AS selection CROSS JOIN repositories ON repositories.canonical=selection.value
 CROSS JOIN runs ON runs.sequence IN(SELECT recent.sequence FROM runs AS recent
 WHERE recent.repo_id=repositories.id ORDER BY recent.sequence DESC LIMIT ?)`
 
+// A JSONB-looking BLOB may also be valid text, but SQLite reads it as binary
+// first. Flag 4 checks only its outer header, without parsing the contents.
+const recentRunDisplayReasonQuery = `coalesce(CASE WHEN runs.status='passed' THEN
+CASE WHEN json_valid(runs.admission,4) OR oberth_reason_free_json(CAST(runs.admission AS BLOB))=0
+THEN ` + admittedReasonQuery + ` END END,` + savedDisplayReasonQuery + `)`
+
 // Derive pass qualification from the admitted plan, including finished runs
-// whose saved summary has no qualification. Only selected rows' plans are read;
-// the workflow and steps never leave storage for a summary or history strip.
-// jsonb_each hands out each entry in SQLite's binary form, so a row parses its
-// admission once and no entry again.
+// whose saved summary has no qualification. jsonb_each passes binary entries
+// to json_extract, so only the admission itself needs text conversion.
+const admittedReasonQuery = `(SELECT json_extract(value,'$.credential_reason') FROM jsonb_each(runs.admission,'$.plan.entries')
+WHERE coalesce(json_extract(value,'$.credential_reason'),'')<>'' LIMIT 1)`
+const savedDisplayReasonQuery = `json_extract(runs.summary,'$.display_reason'),''`
 const runDisplayReasonQuery = `coalesce(CASE WHEN runs.status='passed' THEN
-(SELECT json_extract(value,'$.credential_reason') FROM jsonb_each(runs.admission,'$.plan.entries')
-WHERE coalesce(json_extract(value,'$.credential_reason'),'')<>'' LIMIT 1) END,
-json_extract(runs.summary,'$.display_reason'),'')`
+` + admittedReasonQuery + ` END,
+` + savedDisplayReasonQuery + `)`
 
 const qualifiedRunSummary = `json_set(runs.summary,'$.display_reason',` + runDisplayReasonQuery + `)`
 
