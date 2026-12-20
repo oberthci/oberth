@@ -2,25 +2,17 @@ package argojob_test
 
 import (
 	"context"
-	"encoding/json"
-	"io"
-	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/actor"
-	"github.com/oberthci/oberth/internal/api"
-	apifake "github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/logcontract"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -122,12 +114,13 @@ func (a collectedResumeAdvice) check(t *testing.T, resume bool) {
 	if result.Run == nil {
 		t.Fatal("terminal wait omitted its run")
 	}
+	// The run page shows the command form of the answer to run get.
+	commands := apicontract.Definitions(apicontract.Bindings{})
 	for i, next := range []*stepmodel.NextStep{detail.Next, result.Run.Next, status.Next} {
-		if next == nil || next.Before != want {
+		if next == nil || next.Before != want || apicontract.CommandForm(next, commands) != "git push oberth HEAD -o "+pushOpt {
 			t.Fatalf("reader %d next=%+v; want %s", i, next, want)
 		}
 	}
-	a.checkDashboard(t, caller, "git push oberth HEAD -o "+pushOpt)
 	a.checkPush(t, resume)
 	page, err := svc.PrepareRunList(ctx, caller, apicontract.RunListArgs{Repo: r.Repo})
 	list := readAvailabilityAdvice(t, page, err)
@@ -151,31 +144,6 @@ func (a collectedResumeAdvice) checkPush(t *testing.T, resume bool) {
 		if refused.Resume != nil || refused.ResumeReason != "run cannot resume; full run" {
 			t.Fatal("ineligible resume push did not fall back", refused.ResumeReason)
 		}
-	}
-}
-
-func (a collectedResumeAdvice) checkDashboard(t *testing.T, caller apicontract.Caller, want string) {
-	t.Helper()
-	bindings, id := a.service.Bindings(), a.run.ID
-	registry, err := api.Builtin(bindings)
-	compositionOK(t, err)
-	clock := apifake.NewClock()
-	server, err := api.New(api.Config{
-		Registry: registry, Auth: apifake.NewAuth(caller), Runtime: clock.Runtime(), Classify: publicerr.Classify,
-		FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil)), Observations: apifake.NewObservations(bindings, clock.Now, clock.Nonce),
-	})
-	compositionOK(t, err)
-	defer server.BeginDrain()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/runs/"+id+"?view=dashboard", nil)
-	req.Header.Set("Authorization", "Bearer valid")
-	reply := httptest.NewRecorder()
-	server.Handler().ServeHTTP(reply, req)
-	var got struct {
-		ID   string `json:"id"`
-		Next string `json:"next_display"`
-	}
-	if err := json.Unmarshal(reply.Body.Bytes(), &got); err != nil || reply.Code != http.StatusOK || got.ID != id || got.Next != want {
-		t.Fatalf("dashboard code=%d next=%q want %q: %v", reply.Code, got.Next, want, err)
 	}
 }
 

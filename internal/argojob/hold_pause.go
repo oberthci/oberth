@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"maps"
 	"slices"
 
@@ -12,8 +11,6 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	core "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // A held run pauses (#2618). The native observer is the one owner of the hold
@@ -414,23 +411,6 @@ func (e *Executor) pauseRun(ctx context.Context, t *tracking, w *wf.Workflow, no
 	}
 	e.config.Logger.Info("held run paused", "run", t.binding.RunID, "workflow", w.Name, "nodes", len(nodes))
 	return nil
-}
-
-var errHoldPauseConflict = errors.New("workflow write conflict")
-
-func (e *Executor) holdPauseWriteError(ctx context.Context, w *wf.Workflow, err error) error {
-	if apierrors.IsConflict(err) {
-		return errors.Join(errHoldPauseConflict, err)
-	}
-	if apierrors.IsInvalid(err) {
-		// JSON Patch test failures are 422. A fresh version on the same
-		// Workflow proves the controller could invalidate this write.
-		fresh, getErr := e.config.Workflows.Get(ctx, w.Name, meta.GetOptions{})
-		if getErr == nil && fresh != nil && fresh.UID == w.UID && fresh.ResourceVersion != w.ResourceVersion {
-			return errors.Join(errHoldPauseConflict, err)
-		}
-	}
-	return err
 }
 
 // endHoldPause lifts the pause and applies any necessary stop or cleanup

@@ -226,12 +226,14 @@ func validHoldRequest(r holdRequest) bool {
 	if len(r.Stdin) > model.MaxHoldStdin || r.Version != holdProtocol || r.UID == "" || r.TimeoutMS < 0 || r.TimeoutMS > MaxExecTimeout.Milliseconds() || len(r.Argv) > 256 || len(r.OperationID) > 128 || r.Generation < 0 {
 		return false
 	}
-	return validHoldOperation(r)
+	return validHoldEstimate(r) && validHoldOperation(r)
 }
+
+func validHoldEstimate(r holdRequest) bool {
+	return r.ExpectS == nil || r.Op == "pickup" && *r.ExpectS >= 0
+}
+
 func validHoldOperation(r holdRequest) bool {
-	if r.ExpectS != nil && (r.Op != "pickup" || *r.ExpectS < 0) {
-		return false
-	}
 	if r.FixSHA != "" || r.Op == "stage-commit" {
 		return validCommitOperation(r)
 	}

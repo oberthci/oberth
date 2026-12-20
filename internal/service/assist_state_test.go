@@ -63,10 +63,7 @@ func TestAssistStateMultipleCycles(t *testing.T) {
 		if err = f.s.ReconcileHold(t.Context(), h); err != nil {
 			t.Fatal(err)
 		}
-		want := "resumed, failed"
-		if generation == 2 {
-			want = "resumed, passed"
-		}
+		want := map[int64]string{1: "resumed, failed", 2: "resumed, passed"}[generation]
 		assistState(t, f, want)
 		checkPublicCycleWord(t, f, generation, want)
 		checkListedEndWord(t, f, generation, want)

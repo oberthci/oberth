@@ -19,6 +19,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	argofake "github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
@@ -220,6 +221,15 @@ func (f *heldStatusFixture) pickUp(t *testing.T) {
 	if err := f.owner.c.logs.Track(t.Context(), f.run.ID, []runlog.ContainerLog{entry}); err != nil {
 		t.Fatal(err)
 	}
+	f.claimHeld(t, h)
+	history, err := f.owner.c.store.AssistHistory(t.Context(), f.run.ID, 0, 50)
+	if err != nil || len(history.Cycles) != 1 || history.Count != 1 || history.Cycles[0].Actor != f.pusher().Actor.Identity {
+		t.Fatal("fixture did not establish an attributed pickup", history, err)
+	}
+}
+
+func (f *heldStatusFixture) claimHeld(t *testing.T, h model.LiveHold) {
+	t.Helper()
 	claim, err := f.svc.PrepareRunHoldClaim(t.Context(), f.pusher(), apicontract.RunHoldClaimArgs{ID: f.run.ID, Step: h.Step, HoldGeneration: h.Generation})
 	if err != nil {
 		t.Fatal(err)
@@ -227,10 +237,6 @@ func (f *heldStatusFixture) pickUp(t *testing.T) {
 	// The claim is recorded before the helper answers; some fixture Pods only answer status.
 	if _, err = claim(t.Context()); err != nil && publicerr.Classify(err).Code() != publicerr.Unavailable {
 		t.Fatal("fixture could not claim the held step", err)
-	}
-	history, err := f.owner.c.store.AssistHistory(t.Context(), f.run.ID, 0, 50)
-	if err != nil || len(history.Cycles) != 1 || history.Count != 1 || history.Cycles[0].Actor != f.pusher().Actor.Identity {
-		t.Fatal("fixture did not establish an attributed pickup", history, err)
 	}
 }
 
