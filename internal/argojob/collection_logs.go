@@ -182,12 +182,14 @@ func (e *Executor) collectionReceipts(ctx context.Context, id string) (map[strin
 	return byNode, err
 }
 
+// A Failed Pod without any status (kubelet rejection) is no handoff
+// candidate; the unfinished Pod path settles it.
 func collectionNeedsPod(p *core.Pod) bool {
 	if p == nil || p.Status.Phase != core.PodFailed {
 		return p == nil
 	}
 	statuses := slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses)
-	return slices.ContainsFunc(slices.Concat(p.Spec.InitContainers, p.Spec.Containers), func(c core.Container) bool {
+	return len(statuses) > 0 && slices.ContainsFunc(slices.Concat(p.Spec.InitContainers, p.Spec.Containers), func(c core.Container) bool {
 		return !slices.ContainsFunc(statuses, func(s core.ContainerStatus) bool { return s.Name == c.Name })
 	})
 }
