@@ -174,12 +174,11 @@ func TestOwnBuildCacheIgnoresEntryTimesAheadOfTheClock(t *testing.T) {
 	w := cacheSeedWorkflow(t, "build")
 	dir := cacheSeedFixture(t)
 	const latest = 1_700_000_000
-	ahead := time.Now().Add(24 * time.Hour).Unix()
 	setIncrementalSeedAge(t, dir, "seed/build/existing", latest)
 	writeIncrementalSeed(t, dir, "seed/build/00/used-a", "keep")
 	setIncrementalSeedAge(t, dir, "seed/build/00/used-a", latest-3600)
 	writeIncrementalSeed(t, dir, "seed/build/00/ahead-a", "clock skew")
-	setIncrementalSeedAge(t, dir, "seed/build/00/ahead-a", ahead)
+	setIncrementalSeedAge(t, dir, "seed/build/00/ahead-a", 4_000_000_000) // Year 2096.
 
 	runCacheSeedCommand(t, w, "cache-warm", dir)
 	assertBuildSeedEntries(t, filepath.Join(dir, "cache/build"), true, "existing", "00/used-a")
