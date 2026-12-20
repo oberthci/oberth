@@ -888,3 +888,4 @@ webui:web-texts-controls.mjs:control:key-meaning # #2641 web-texts-controls.mjs.
 webui:web-texts-controls.mjs:control:summary-reruns # #2641 web-texts-controls.mjs. Layout A replaces the old overview or list fact copy. The status card and current wire counts supply the relevant facts.
 webui:web-texts-controls.mjs:control:summary-resumes # #2641 web-texts-controls.mjs. Layout A replaces the old overview or list fact copy. The status card and current wire counts supply the relevant facts.
 webui:web-texts-controls.mjs:control:summary-runs # #2641 web-texts-controls.mjs. Layout A replaces the old overview or list fact copy. The status card and current wire counts supply the relevant facts.
+go:internal/service:TestFooterStaysCurrentAfterAgentLeaseEnds # #2621 replaces the unleased footer expectation with TestFooterDoesNotRebookAnExpiredAgentLease.
