@@ -64,6 +64,29 @@ func checkHoldReadActionAgreement(t *testing.T, state, action string) {
 	}
 }
 
+// The notice wakes a waiter, whose next call lists the hold it was told about.
+func TestHoldNoticeFindsItsHoldListed(t *testing.T) {
+	f := holdAgreementFixture(t, "held")
+	var e *argojob.Executor
+	told := 0
+	f.config.Reporter.(*reportSpy).HeldFunc = func(ctx context.Context, notice model.HeldNotice) error {
+		told++
+		r, err := f.config.Runs.Run(ctx, notice.RunID)
+		compositionOK(t, err)
+		rows, err := e.LiveHolds(ctx, r)
+		compositionOK(t, err)
+		if h := holdAgreementRow(rows, notice.NodeID); h.Generation != notice.Generation || !h.Actionable || !notice.Actionable {
+			t.Error("notice came before its hold was listed", notice, rows)
+		}
+		return nil
+	}
+	e = newTestExecutor(t, f.config)
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+	if told != 2 {
+		t.Fatal("the two held siblings need one notice each", told)
+	}
+}
+
 func holdAgreementRow(rows []model.LiveHold, node string) model.LiveHold {
 	for _, row := range rows {
 		if row.NodeID == node {
