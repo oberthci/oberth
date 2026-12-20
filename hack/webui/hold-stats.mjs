@@ -1,6 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
+import {waitForWebPage} from './web-protection-fixture.mjs';
 
 export async function holdStats(client) {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
@@ -27,11 +28,13 @@ export async function holdStats(client) {
   for(const width of [320,1440])for(const palette of ['dark','light'])for(const address of [since,encodeURIComponent(since)]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});
    await client.loaded('/status?since='+address,'.stats-details');
+   await waitForWebPage(client,'statistics were read','!!window.uiStatsArgs');
    await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const args=await client.evaluate('window.uiStatsArgs');
    check(args?.since===since,'stats address lost its RFC3339 offset '+JSON.stringify({width,palette,args}));
   }
   await client.loaded('/status?since=unreadable&run=invented-run','.stats-details');
+  await waitForWebPage(client,'statistics were read','!!window.uiStatsArgs');
   const args=await client.evaluate('window.uiStatsArgs');
   check(args?.run==='invented-run'&&!('since' in args),'stats address did not select only the run '+JSON.stringify(args));
   for(const gutter of [15,17]) {
