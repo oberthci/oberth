@@ -9,7 +9,7 @@ import (
 
 func TestRecentRunsPlanIndependentOfStatistics(t *testing.T) {
 	s, repos := sizedListCostFixture(t, 1240)
-	query, args := recentRunsQuery+" ORDER BY repositories.id,runs.sequence", []any{encode(repos), stateport.RecentRunLimit}
+	query, args := recentRunsQuery, []any{encode(repos), stateport.RecentRunLimit}
 	before := boundQueryPlan(t, s, query, args)
 	n, examined, steps := holdSQLWork(t, s, query, args)
 	t.Logf("without statistics: returned=%d scans=%d VM steps=%d\n%s", n, examined, steps, before)
