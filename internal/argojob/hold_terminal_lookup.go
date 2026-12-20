@@ -7,6 +7,7 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 )
 
@@ -14,9 +15,16 @@ const terminalHoldLookupAllowance = 8
 const terminalHoldRetryInterval = 2 * time.Second
 const terminalHoldPassInterval = 100 * time.Millisecond
 
+type holdReportInput struct {
+	graph holdDiscoveryGraph
+	pods  []*core.Pod
+	steps []stepmodel.RunStep
+}
+
 type terminalHoldScan struct {
 	tracking  *tracking
 	workflow  *wf.Workflow
+	steps     []stepmodel.RunStep
 	remaining int
 }
 

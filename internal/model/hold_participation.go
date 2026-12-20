@@ -111,6 +111,7 @@ type HoldEnd struct {
 	At               time.Time         `json:"at,omitzero"`
 	SecondsAfterOpen *int64            `json:"seconds_after_open,omitempty"`
 	Outcome          string            `json:"outcome"`
+	ExitCode         *int              `json:"exit_code,omitempty"`
 	Participants     []HoldParticipant `json:"participants"`
 	// RefusalCount covers all history; Refusals is the latest suffix fitting the event.
 	RefusalCount int           `json:"refusal_count,omitempty"`

@@ -92,6 +92,7 @@ type LiveHold struct {
 	RestartCount        int32        `json:"-"`
 	CommandDurationMS   int64        `json:"-"`
 	OriginalExit        int          `json:"-"`
+	LastExit            *int         `json:"-"` // The settled command exit retained for a native hold loss.
 	State               string       `json:"-"`
 	LossCause           string       `json:"-"`
 	ReadinessError      error        `json:"-"`

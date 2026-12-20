@@ -236,7 +236,7 @@ func applyCycleEnding(c model.AssistCycle, record model.HoldRecord, receipt mode
 	receiptOutcome := stateport.HoldReceiptOutcome(receipt)
 	switch {
 	case end == string(stepmodel.StepFailed):
-		c.Cause, c.FinishedAt = receipt.Reason, &receipt.At
+		c.Cause, c.Exit, c.FinishedAt = receipt.Reason, receipt.ExitCode, &receipt.At
 	case end == stepmodel.HoldResumed:
 		c.Cause, c.FinishedAt = "", nil
 	case end == stepmodel.HoldReleased:

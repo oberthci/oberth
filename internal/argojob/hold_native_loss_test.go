@@ -360,6 +360,7 @@ func TestHoldExpiryWaitsForArgoReceipt(t *testing.T) {
 }
 
 func TestResumedHoldKilledInRerunClosesItsCycle(t *testing.T) {
+	// Only the dispatch intent survived, so the loss must close the hold in the journal.
 	f := openNativeLossFixture(t, true)
 	r, err := f.db.Run(t.Context(), f.id)
 	compositionOK(t, err)
@@ -369,8 +370,8 @@ func TestResumedHoldKilledInRerunClosesItsCycle(t *testing.T) {
 	}))
 	f.end(t, "oom with opening receipt")
 	f.observer.ProcessForTest(t.Context(), f.workflow.Name)
-	f.assertNoEnd(t)
+	f.assertViews(t, f.service(t), "hold lost: out of memory", true)
 	r, err = f.db.Run(t.Context(), f.id)
 	compositionOK(t, err)
-	assertPodGapCycle(t, r, "unknown")
+	assertPodGapCycle(t, r, "lost")
 }

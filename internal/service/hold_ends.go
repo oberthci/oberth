@@ -99,10 +99,9 @@ func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64
 	}
 }
 
-// resumedBy reports a hold that identity resumed and was told so. A receipt that
-// itself carries the rerun's result followed a lost reply: its caller has no answer
-// yet. An earlier refused attempt is no resume, so only the last one counts.
-func resumedBy(end model.HoldEnd, identity string) bool {
+// resumedBy identifies the helper whose dispatch was acknowledged. A receipt
+// carrying the rerun result itself still needs delivery after a lost reply.
+func resumedBy(end model.HoldEnd, identity, label string) bool {
 	if identity == "" || end.Outcome != stepmodel.HoldResumed {
 		return false
 	}
@@ -112,7 +111,7 @@ func resumedBy(end model.HoldEnd, identity string) bool {
 			last = p
 		}
 	}
-	return last.Actor == identity
+	return last.Actor == identity && last.Label == label
 }
 
 func holdEndFilter(r stateport.Run) stateport.EventFilter {

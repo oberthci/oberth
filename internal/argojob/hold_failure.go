@@ -79,7 +79,7 @@ func heldFailureDetail(detail string, fact stepmodel.FailureFact) string {
 	if fact.ExitCode == nil {
 		return detail
 	}
-	suffix := fmt.Sprintf("command exited with code %d\nhold ended: %s", *fact.ExitCode, fact.Reason)
+	suffix := fmt.Sprintf("command exited with code %d\nhold ended: %s", *fact.ExitCode, stepmodel.HoldLossDetail(fact.Reason))
 	if strings.Contains(detail, suffix) {
 		return detail
 	}

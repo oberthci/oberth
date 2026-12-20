@@ -63,24 +63,34 @@ func taskCursorRefusalText(t *testing.T, handler http.Handler, args apicontract.
 	return reply.Result.Content[0].Text
 }
 
+type taskCursorRefusal struct {
+	Code           publicerr.Code
+	Reason, Remedy string
+	Context        []string
+}
+
 func checkTaskCursorRecovery(t *testing.T, text string, args apicontract.RunWaitArgs) {
 	t.Helper()
-	var problem struct {
-		Code           publicerr.Code
-		Reason, Remedy string
-		Context        []string
-	}
+	var problem taskCursorRefusal
 	if err := json.Unmarshal([]byte(text), &problem); err != nil {
 		t.Fatal(err)
 	}
-	if problem.Code != publicerr.InvalidInput || !strings.Contains(problem.Reason, "after_task") {
-		t.Fatal("refusal lost Task recovery", problem)
+	if problem.Code != publicerr.InvalidInput || publicerr.CheckMessage(problem.Reason, 80) != nil || publicerr.CheckMessage(problem.Remedy, 120) != nil {
+		t.Fatal("invalid refusal", problem)
 	}
-	if publicerr.CheckMessage(problem.Reason, 80) != nil || publicerr.CheckMessage(problem.Remedy, 120) != nil {
-		t.Fatal("unbounded refusal", problem)
+	if len(args.AfterHolds) == 0 {
+		if !strings.Contains(problem.Reason, "hold_end_cursor requires a held Task wait") || !strings.Contains(problem.Remedy, "omit hold_end_cursor") {
+			t.Fatal("wrong recovery for a hold-end cursor", problem)
+		}
+		return
 	}
-	if len(problem.Context) != 1 {
-		t.Fatal("missing next call", problem)
+	checkAfterHoldsRecovery(t, args, problem)
+}
+
+func checkAfterHoldsRecovery(t *testing.T, args apicontract.RunWaitArgs, problem taskCursorRefusal) {
+	t.Helper()
+	if !strings.Contains(problem.Reason, "after_task") || len(problem.Context) != 1 {
+		t.Fatal("missing Task recovery", problem)
 	}
 	var next apicontract.RunWaitArgs
 	if err := json.Unmarshal([]byte(strings.TrimPrefix(problem.Context[0], "Next: run_wait ")), &next); err != nil {
@@ -93,6 +103,18 @@ func checkTaskCursorRecovery(t *testing.T, text string, args apicontract.RunWait
 	want := apicontract.RunWaitArgs{ID: args.ID, Until: "held", AfterTask: after}
 	if !reflect.DeepEqual(next, want) || !strings.Contains(problem.Remedy, "server taskId") {
 		t.Fatal("wrong Task recovery call", next, problem)
+	}
+}
+
+func TestDefaultFinishedTaskRejectsHoldEndCursor(t *testing.T) {
+	f, _, _, h := realNoticeFixture(t)
+	who := adminCaller()
+	who.CredentialID = "credential"
+	server := serviceHTTPServer(t, f, apifake.NewAuth(who))
+	args := apicontract.RunWaitArgs{ID: h.RunID, HoldEndCursor: 7}
+	text := taskCursorRefusalText(t, server.Handler(), args)
+	if !strings.Contains(text, "hold_end_cursor requires a held Task wait") {
+		t.Fatal(text)
 	}
 }
 

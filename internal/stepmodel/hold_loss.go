@@ -1,5 +1,7 @@
 package stepmodel
 
+import "strings"
+
 const (
 	HoldLossOOM      = "hold lost: out of memory"
 	HoldLossPodGone  = "hold lost: pod gone"
@@ -14,4 +16,9 @@ func HoldLossReason(reason string) bool {
 		return true
 	}
 	return false
+}
+
+// HoldLossDetail is the cause without the receipt's outcome prefix.
+func HoldLossDetail(reason string) string {
+	return strings.TrimPrefix(reason, "hold lost: ")
 }

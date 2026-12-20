@@ -31,6 +31,9 @@ func TestHeldWaitTextNamesEndAndOffersHoldBesideIt(t *testing.T) {
 		{model.HoldEnd{HeldNotice: ended, Outcome: "released", Category: "outside-container", Reason: "needs a new base image", Participants: who}, nil, 0, []string{
 			"Hold ended build: released, outside-container: needs a new base image; lane@box\n", `--after-holds '[]' --hold-end-cursor 43`,
 		}, "Held build"},
+		{model.HoldEnd{HeldNotice: ended, Outcome: "failed", Reason: stepmodel.HoldLossPodGone, ExitCode: new(7)}, nil, 0, []string{
+			"Hold ended build: failed: hold lost: pod gone; command exited with code 7\n", `--after-holds '[]' --hold-end-cursor 43`,
+		}, "Held build"},
 	} {
 		b := fake.Bindings()
 		result := apicontract.WaitResult{HoldEndCursor: 43, Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunRunning}, HeldNotices: c.notices, HoldEnds: []model.HoldEnd{c.end}}
