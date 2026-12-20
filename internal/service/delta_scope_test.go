@@ -19,7 +19,7 @@ func TestNamedRepositoryScopeHidesPushAndSelectors(t *testing.T) {
 	_, err := f.s.Decide(t.Context(), e)
 	requireCode(t, err, publicerr.NotFound)
 	c := apicontract.Caller{Actor: caller()}
-	_, err = f.s.Service.PrepareRunList(t.Context(), c, apicontract.RunListArgs{Repo: hidden})
+	_, err = f.s.Service.PrepareRunList(t.Context(), c, apicontract.RunListArgs{Repo: []string{hidden}})
 	requireCode(t, err, publicerr.NotFound)
 	_, err = f.s.PrepareRunCheck(t.Context(), c, apicontract.RunCheckArgs{Repo: hidden})
 	requireCode(t, err, publicerr.NotFound)

@@ -37,7 +37,7 @@ func TestPushRelinksEndedBranchForSecondRound(t *testing.T) {
 			next.Received[0].Ref = fmt.Sprintf("refs/heads/fix/%d-second", v.ID)
 			acceptClaim(t, s, next, fmt.Sprintf("#%d claimed for 60m", v.ID))
 			got := relinkIssue(t, s, v.ID)
-			if got.Branch != next.Received[0].Ref || got.WorkspaceView(now) != "working" || got.Lock == nil || !got.Lock.Live(now) || got.Title != v.Title {
+			if got.Branch != next.Received[0].Ref || got.WorkspaceView(now) != model.IssueViewInProgress || got.Lock == nil || !got.Lock.Live(now) || got.Title != v.Title {
 				t.Fatalf("second round did not become working: %+v", got)
 			}
 			again, err := s.IssueActivity(t.Context(), stateport.IssueActivityQuery{IssueBranch: stateport.IssueBranch{Repo: v.Repo, Ref: ref}, Since: now.Add(-time.Hour), Until: now.Add(time.Hour)})
@@ -88,7 +88,7 @@ func TestPushRelinkKeepsLiveForeignClaim(t *testing.T) {
 }
 
 func TestPushRefusalReceiptsNameCauseAndCommand(t *testing.T) {
-	for _, tc := range []struct{ mode, want string }{{"closed", "closed; oberth issue reopen"}, {"review", "in review; oberth issue update"}, {"waiting", "waiting; oberth issue update"}, {"branch", "branch differs; oberth issue get"}} {
+	for _, tc := range []struct{ mode, want string }{{"closed", "closed; oberth issue reopen"}, {"branch", "branch differs; oberth issue get"}} {
 		t.Run(tc.mode, func(t *testing.T) {
 			s := testStore(t)
 			atomicRepository(t, s)
@@ -168,49 +168,6 @@ func TestPushRelinkPreservesNewWorkOnMergedBranch(t *testing.T) {
 	}
 }
 
-func TestPushRelinkHandoffRequiresAuthoredClear(t *testing.T) {
-	for _, status := range []model.IssueWorkStatus{model.IssueReview, model.IssueWaiting} {
-		t.Run(string(status), func(t *testing.T) {
-			s := testStore(t)
-			atomicRepository(t, s)
-			now := s.options.Clock()
-			s.options.Clock = func() time.Time { return now }
-			v := manualIssue(t, s)
-			first := claimBatch(v, "first", "lane")
-			acceptClaim(t, s, first, fmt.Sprintf("#%d claimed for 60m", v.ID))
-			now = now.Add(time.Second)
-			promotion, pub := prepareClaimLanding(t, s, v.Repo, first.Received[0].Ref)
-			requireOK(t, s.FinishPromotion(t.Context(), stateport.Action{Actor: "promoter"}, promotion))
-			requireOK(t, s.SettlePublication(t.Context(), stateport.Action{Actor: "publisher"}, pub))
-			_, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "pusher", IssueSession: model.IssueSession{Agent: "lane"}}, model.IssuePatch{ID: v.ID, WorkStatus: &status, WaitingReason: new("Needs review")})
-			requireOK(t, err)
-			second := claimBatch(v, "second", "lane")
-			second.Received[0].Ref = fmt.Sprintf("refs/heads/fix/%d-next", v.ID)
-			_, err = s.AcceptBatch(t.Context(), second)
-			requireOK(t, err)
-			lines, err := s.ReceiveClaims(t.Context(), second.ReceiveID)
-			requireOK(t, err)
-			if len(lines) != 1 || !strings.Contains(lines[0], "--work-status ''") {
-				t.Fatal("no handoff-clearing command", lines)
-			}
-			got, err := s.Issue(t.Context(), v.ID)
-			requireOK(t, err)
-			if got.WorkStatus != status || got.Branch != first.Received[0].Ref {
-				t.Fatal("push cleared handoff or relinked", got)
-			}
-			_, err = s.UpdateIssue(t.Context(), stateport.Action{Actor: "pusher", IssueSession: model.IssueSession{Agent: "lane"}}, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueWorkStatus(""))})
-			requireOK(t, err)
-			second.ReceiveID = "after-clear"
-			second.Received[0].ReceiveID = second.ReceiveID
-			acceptClaim(t, s, second, fmt.Sprintf("#%d claimed for 60m", v.ID))
-			got = relinkIssue(t, s, v.ID)
-			if got.Branch != second.Received[0].Ref || got.WorkspaceView(now) != "working" {
-				t.Fatal("clear then push did not relink", got)
-			}
-		})
-	}
-}
-
 func TestPushRelinkDoesNotUseForeignDeletion(t *testing.T) {
 	s := testStore(t)
 	atomicRepository(t, s)
@@ -242,8 +199,11 @@ func assertRelinkSecondLanding(t *testing.T, s *Store, next stateport.BatchAccep
 	requireOK(t, s.SettlePublication(t.Context(), stateport.Action{Actor: "publisher"}, pub))
 	assertIssueDelivery(t, s, stateport.IssueBranch{Repo: next.Repository, Ref: next.Received[0].Ref}, "merged")
 	got := relinkIssue(t, s, id)
-	if got.WorkspaceView(s.options.Clock()) != "merged" || got.Lock != nil && got.Lock.Live(s.options.Clock()) {
+	if got.Lock != nil && got.Lock.Live(s.options.Clock()) {
 		t.Fatal("second landing did not end new claim", got)
+	}
+	if got.Delivery != "merged" || !got.RunLive || got.WorkspaceView(s.options.Clock()) != model.IssueViewInProgress {
+		t.Fatal("live run and delivered branch facts should coexist", got)
 	}
 	acceptClaim(t, s, next, fmt.Sprintf("#%d claimed for 60m", id))
 	replay := relinkIssue(t, s, id)
@@ -276,7 +236,7 @@ func TestPushRelinksMergedBranchAfterExplicitReopen(t *testing.T) {
 	second.Received[0].Ref = fmt.Sprintf("refs/heads/fix/%d-next", v.ID)
 	acceptClaim(t, s, second, fmt.Sprintf("#%d claimed for 60m", v.ID))
 	got := relinkIssue(t, s, v.ID)
-	if got.Branch != second.Received[0].Ref || got.WorkspaceView(now) != "working" {
+	if got.Branch != second.Received[0].Ref || got.WorkspaceView(now) != model.IssueViewInProgress {
 		t.Fatal(got)
 	}
 }

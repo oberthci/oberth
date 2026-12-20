@@ -42,7 +42,7 @@ func TestMilestonePanelFiltersBeforeWindow(t *testing.T) {
 		rows = append(rows, MilestoneProgress{Issue: Issue{ID: i, Title: "Example phase", State: state}, Counts: &IssueCounts{Open: 1, Views: map[string]int{"backlog": 1}}})
 	}
 	page := IssueWorkspace{Milestones: rows}
-	page.PageMilestones(IssueFilter{MilestoneState: "open", MilestoneLimit: 2, View: "all"})
+	page.PageMilestones(IssueFilter{MilestoneState: "open", MilestoneLimit: 2, View: "open"})
 	if page.Total != 3 || len(page.Milestones) != 2 || page.Before == 0 {
 		t.Fatal(page)
 	}
@@ -52,14 +52,14 @@ func TestMilestonePanelFiltersBeforeWindow(t *testing.T) {
 		}
 	}
 	page = IssueWorkspace{Milestones: rows}
-	page.PageMilestones(IssueFilter{MilestoneState: "open", View: "review"})
-	if page.Total != 0 {
-		t.Fatal("view must filter before paging", page)
+	page.PageMilestones(IssueFilter{MilestoneState: "open", View: "idle"})
+	if page.Total != 3 {
+		t.Fatal("issue view changed the milestone inventory", page)
 	}
 }
 
 func TestArchivedMilestonePanelUsesClosedAcrossIssueViews(t *testing.T) {
-	for _, view := range []string{"all", "working", "review", "blocked", "idle", "merged", "backlog", "closed"} {
+	for _, view := range []string{"open", "in-progress", "idle", "backlog", "closed"} {
 		t.Run(view, func(t *testing.T) {
 			page := IssueWorkspace{Milestones: []MilestoneProgress{
 				{Issue: Issue{ID: 7, State: IssueClosed}, Counts: &IssueCounts{Closed: 3}},

@@ -27,8 +27,9 @@ func ExportedIssueLifecycle(t *testing.T, p issueLifecyclePort, id int64) {
 	t.Helper()
 	a := stateport.Action{Actor: "operator", Caller: actor.Actor{Identity: "operator", Admin: true}}
 	before := readLifecycleIssue(t, p, id)
-	raw, _ := json.Marshal(before)
-	if len(raw) > model.IssueBytes-4096-18+len(`,"priority":"medium"`) || len(raw) < model.IssueBytes-4096-23+len(`,"priority":"medium"`) {
+	raw, _ := json.Marshal(before.Content())
+	const frozenReserve = 4096 + 18 + len(`,"work_status":""`) - len(`,"priority":"medium"`)
+	if len(raw) > model.IssueBytes-frozenReserve || len(raw) < model.IssueBytes-frozenReserve-5 {
 		t.Fatal("maximal export has no lifecycle reserve", len(raw))
 	}
 	mustRun(t, p.CloseIssue(t.Context(), a, stateport.IssueClose{ID: id, Revision: before.Revision}))

@@ -25,7 +25,7 @@ import (
 func TestReviewPushClaimCLIHolderLifecycle(t *testing.T) {
 	for _, bridge := range []bool{false, true} {
 		t.Run(fmt.Sprintf("bridge=%t", bridge), func(t *testing.T) {
-			for _, mode := range []string{"handoff-after-push", "push-after-cli-claim", "append-renews-push-claim", "close-after-push", "release-after-push"} {
+			for _, mode := range []string{"push-after-cli-claim", "append-renews-push-claim", "close-after-push", "release-after-push"} {
 				t.Run(mode, func(t *testing.T) { checkReviewClaimLifecycle(t, bridge, mode, "lane") })
 			}
 		})
@@ -87,8 +87,6 @@ func checkReviewClaimLifecycle(t *testing.T, bridge bool, mode, agent string) {
 	reviewClaimOK(t, err)
 	f.now = f.now.Add(20 * time.Minute)
 	switch mode {
-	case "handoff-after-push":
-		command("issue_update", map[string]any{"id": f.issue.ID, "work_status": "review"}, "update", id, "--work-status", "review")
 	case "close-after-push":
 		command("issue_close", map[string]any{"id": f.issue.ID}, "close", id)
 	case "release-after-push":
@@ -123,14 +121,6 @@ func (f *reviewClaimFixture) bindings() apicontract.Bindings {
 		return func(ctx context.Context) (model.IssueLock, error) {
 			err := f.db.ChangeIssueLock(ctx, stateport.Action{Actor: c.Actor.Identity}, stateport.IssueLockRequest{ID: q.ID, Owner: c.Actor.Identity, Agent: q.Agent, Release: q.Release, Display: model.IssueLockDisplay{Host: q.Host}})
 			return model.IssueLock{}, err
-		}, nil
-	})
-	b.IssueUpdate.Handler = apicontract.HandlerFunc[apicontract.IssueUpdateArgs, apicontract.IssueResult](func(_ context.Context, c apicontract.Caller, q apicontract.IssueUpdateArgs) (apicontract.Call[apicontract.IssueResult], error) {
-		f.host = q.Host
-		return func(ctx context.Context) (apicontract.IssueResult, error) {
-			status := model.IssueWorkStatus(*q.WorkStatus)
-			got, err := f.db.UpdateIssue(ctx, stateport.Action{Actor: c.Actor.Identity, IssueSession: model.IssueSession{Agent: q.Agent, Host: q.Host}}, model.IssuePatch{ID: q.ID, WorkStatus: &status})
-			return apicontract.IssueResult{Issue: &got}, err
 		}, nil
 	})
 	b.IssueAppend.Handler = apicontract.HandlerFunc[apicontract.IssueAppendArgs, apicontract.IssueResult](func(_ context.Context, c apicontract.Caller, q apicontract.IssueAppendArgs) (apicontract.Call[apicontract.IssueResult], error) {

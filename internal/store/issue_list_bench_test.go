@@ -19,12 +19,11 @@ func BenchmarkIssueListTwoThousand(b *testing.B) {
 	}
 	b.Cleanup(func() { _ = s.Close() })
 	now := testOptions().Clock()
-	statuses := []model.IssueWorkStatus{model.IssueWorkStatus(""), model.IssueWorkStatus(""), model.IssueWaiting, model.IssueReview}
 	records := []model.IssueImportRecord{}
 	for id := int64(1); id <= 2000; id++ {
 		at := now.Add(-time.Duration(id) * time.Hour / 10)
 		v := model.IssueImportRecord{ID: id, Upstream: "origin", Repo: "origin/team/repo", Title: "task", Body: strings.Repeat("b", 1024),
-			State: model.IssueOpen, CreatedAt: at, UpdatedAt: at, Author: "source", Kind: model.IssueManual, WorkStatus: statuses[id%4], WaitingReason: "Needs input", Occurrences: 1}
+			State: model.IssueOpen, CreatedAt: at, UpdatedAt: at, Author: "source", Kind: model.IssueManual, Occurrences: 1}
 		if id%5 == 0 {
 			v.State, v.ClosedAt = model.IssueClosed, &at
 		}

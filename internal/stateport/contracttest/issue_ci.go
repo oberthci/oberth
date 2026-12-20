@@ -28,21 +28,21 @@ func checkCIIssueBudget(t *testing.T, f RunFixture) {
 	mustRun(t, p.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor}))
 	issue = readNativeIssue(t, p, red.Repo)
 	issue.Revision++
-	issue.WorkStatus = model.IssueReview
 	if !issue.Release(issue.UpdatedAt) {
 		t.Fatal("fixture did not release its lease")
 	}
-	raw, _ := json.Marshal(issue)
-	_, err := p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, Title: new(strings.Repeat("x", model.IssueBytes-len(raw)+len(issue.Title))), WorkStatus: new(model.IssueReview)})
+	mustRun(t, p.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor, Release: true}))
+	raw, _ := json.Marshal(issue.Content())
+	_, err := p.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, Title: new(strings.Repeat("x", model.IssueBytes-len(raw)+len(issue.Title)))})
 	mustRun(t, err)
 	released := readNativeIssue(t, p, red.Repo)
 	if released.Lock != nil || released.LastWorker == nil {
-		t.Fatal("review did not release worker")
+		t.Fatal("explicit release lost worker history")
 	}
 	green := acceptOneRun(t, f, RunCase{ID: "ci-budget-green"})
 	mustRun(t, f.Port.Finish(t.Context(), a, stateport.RunUpdate{ID: green.ID, Revision: green.Revision, Status: stepmodel.RunPassed, ProjectCI: true}))
 	got := readNativeIssue(t, p, green.Repo)
-	if got.State != model.IssueClosed || got.CIWorkID != green.ID || got.WorkStatus != model.IssueReview || !strings.Contains(got.Body, "run_get "+red.ID) || !reflect.DeepEqual(got.LastWorker, released.LastWorker) {
+	if got.State != model.IssueClosed || got.CIWorkID != green.ID || !strings.Contains(got.Body, "run_get "+red.ID) || !reflect.DeepEqual(got.LastWorker, released.LastWorker) {
 		t.Fatal("native outcome lost its bounded run summary", got.ID)
 	}
 	stored, err := f.Port.Run(t.Context(), red.ID)
@@ -59,7 +59,7 @@ func readNativeIssue(t *testing.T, p ciIssuePort, repo string) model.Issue {
 	if len(rows) != 1 {
 		t.Fatal("native issue missing")
 	}
-	raw, err := json.Marshal(rows[0])
+	raw, err := json.Marshal(rows[0].Content())
 	if err != nil || len(raw) > model.IssueBytes {
 		t.Fatal("native projection is unreadable", len(raw), err)
 	}

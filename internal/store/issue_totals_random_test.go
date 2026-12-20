@@ -16,7 +16,7 @@ import (
 func randomTotalsFilter(r *rand.Rand, last int64) model.IssueFilter {
 	f := model.IssueFilter{Limit: 1 + r.IntN(5), State: []string{"", "all", "open", "closed"}[r.IntN(4)]}
 	if r.IntN(3) == 0 {
-		f.WorkStatus = totalsStatus(r.IntN(4))
+		f.Priority = []string{"high", "medium", "low", "none"}[r.IntN(4)]
 	}
 	if r.IntN(4) == 0 {
 		f.Kind = []model.IssueKind{model.IssueManual, model.IssueCI}[r.IntN(2)]
@@ -63,7 +63,7 @@ func (w *randomIssues) step(other *Store) {
 		w.create()
 	case op == 3:
 		status := totalsStatus(w.r.IntN(4))
-		_, err := w.writer.UpdateIssue(w.t.Context(), importAdmin(), model.IssuePatch{ID: id, WorkStatus: &status, WaitingReason: new("Needs coordinator input")})
+		_, err := w.writer.UpdateIssue(w.t.Context(), importAdmin(), model.IssuePatch{ID: id, Priority: new(status.Default())})
 		requireOK(w.t, err)
 	case op == 4:
 		w.toggle(id)
@@ -72,8 +72,8 @@ func (w *randomIssues) step(other *Store) {
 	case op == 6:
 		requireOK(w.t, w.writer.ChangeIssueLock(w.t.Context(), importAdmin(), stateport.IssueLockRequest{ID: id, Owner: "administrator"}))
 	case op == 7:
-		_, err := w.raw.ExecContext(w.t.Context(), `UPDATE issues SET revision=revision+1, value=json_set(value,'$.work_status',?,'$.kind',?) WHERE id=?`,
-			[]any{"active", 7, nil, "todo"}[w.r.IntN(4)], []any{"ci", "manual", 3}[w.r.IntN(3)], id)
+		_, err := w.raw.ExecContext(w.t.Context(), `UPDATE issues SET revision=revision+1, priority=?, value=json_set(value,'$.kind',?) WHERE id=?`,
+			[]string{"high", "medium", "low", "backlog"}[w.r.IntN(4)], []any{"ci", "manual", 3}[w.r.IntN(3)], id)
 		requireOK(w.t, err)
 		delete(w.live, id) // its record may no longer decode, so only lists see it
 	default:
@@ -86,7 +86,7 @@ func (w *randomIssues) step(other *Store) {
 func (w *randomIssues) create() {
 	places := [][2]string{{"origin", "origin/team/repo"}, {"origin", "origin/team/tool"}, {"origin", ""}, {"other", "other/team/repo"}, {"other", ""}, {"global", ""}, {"", ""}}
 	place := places[w.r.IntN(len(places))]
-	v := spec{place[0], place[1], totalsStatus(w.r.IntN(4)), w.r.IntN(3) == 0, time.Duration(w.r.IntN(60)) * time.Hour}
+	v := spec{place[0], place[1], totalsStatus(w.r.IntN(4)).Default(), w.r.IntN(3) == 0, time.Duration(w.r.IntN(60)) * time.Hour}
 	if w.r.IntN(4) == 0 {
 		v.age = 24 * time.Hour // exactly at a window's cutoff
 	}
@@ -114,7 +114,7 @@ func (w *randomIssues) replace(id int64) {
 	requireOK(w.t, w.writer.DeleteIssue(w.t.Context(), importAdmin(), stateport.IssueClose{ID: id, Revision: issue.Revision}))
 	delete(w.live, id)
 	if issue.Revision == 1 && w.r.IntN(2) == 0 {
-		v := spec{issue.Upstream, issue.Repo, totalsStatus(w.r.IntN(4)), issue.State == model.IssueOpen, time.Duration(w.r.IntN(60)) * time.Hour}
+		v := spec{issue.Upstream, issue.Repo, totalsStatus(w.r.IntN(4)).Default(), issue.State == model.IssueOpen, time.Duration(w.r.IntN(60)) * time.Hour}
 		importIssue(w.t, w.writer, v.record(id))
 		w.live[id] = true
 	}

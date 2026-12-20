@@ -51,9 +51,9 @@ type countedScheduledPages struct {
 	calls *int
 }
 
-func (r countedScheduledPages) Runs(ctx context.Context, f stateport.RunFilter) ([]stateport.Run, error) {
+func (r countedScheduledPages) ReadRunList(ctx context.Context, f stateport.RunListFilter, held func(stateport.Run) bool) (stateport.RunListPage, error) {
 	*r.calls++
-	return r.RunStore.Runs(ctx, f)
+	return r.RunStore.ReadRunList(ctx, f, held)
 }
 
 func TestScheduledRunCursorRefusesMalformedBeforeRunLookup(t *testing.T) {

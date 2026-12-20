@@ -129,10 +129,6 @@ func (v *Issue) Release(now time.Time) bool {
 	return true
 }
 
-func (p IssuePatch) ReleasesLease() bool {
-	return p.WorkStatus != nil && (*p.WorkStatus == IssueReview || *p.WorkStatus == IssueWaiting)
-}
-
 // FixBranchIssues shares leading-ID parsing with run evidence. Claimable also
 // requires canonical positive IDs and a slug; existing run mappings keep their scope.
 func FixBranchIssues(ref string) (ids []int64, claimable bool) {

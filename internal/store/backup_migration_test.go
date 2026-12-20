@@ -64,13 +64,11 @@ func expectedEssentialRows(t *testing.T, source *sql.DB, name string) []string {
 	rows := backupRows(t, source, name)
 	if name == "issues" {
 		for i, row := range rows {
-			row = strings.ReplaceAll(row, `\"work_status\":\"todo\"`, `\"work_status\":\"\"`)
-			row = strings.ReplaceAll(row, `\"work_status\":\"active\"`, `\"work_status\":\"\"`)
 			row = strings.ReplaceAll(row, `,\"stale\":false`, "")
 			var values []any
 			requireOK(t, json.Unmarshal([]byte(row), &values))
 			var body string
-			requireOK(t, source.QueryRowContext(t.Context(), `SELECT json_set(?,'$.priority','medium')`, values[5]).Scan(&body))
+			requireOK(t, source.QueryRowContext(t.Context(), `SELECT json_set(json_remove(?,'$.work_status','$.waiting_reason','$.waiting_detail'),'$.priority','medium')`, values[5]).Scan(&body))
 			values[5] = body
 			values = append(values, "medium")
 			raw, err := json.Marshal(values)

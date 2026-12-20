@@ -13,7 +13,8 @@ import (
 func listTimeMixedStore(t *testing.T) *Store {
 	t.Helper()
 	s := listTimeStore(t)
-	_, err := s.writer.ExecContext(t.Context(), `DELETE FROM issue_leases WHERE issue_id%7=0`)
+	_, err := s.writer.ExecContext(t.Context(), `DELETE FROM issue_leases WHERE issue_id%7=0;
+ UPDATE issues SET priority='backlog',value=json_set(value,'$.priority','backlog') WHERE state='open' AND id%19=0`)
 	requireOK(t, err)
 	merged := deliveryRun(t, s, issueDeliveryRun{"invented-merged", "invented-commit", stepmodel.RunPassed})
 	seedIssuePromotion(t, s, model.Promotion{ID: "invented-promotion", Repo: merged.Repo, SourceRunID: merged.ID, SourceRef: merged.Ref, SourceSHA: *merged.CommitSHA, TargetRef: "refs/heads/main", ResultSHA: "invented-result", Status: model.PromotionPassed})
@@ -35,7 +36,7 @@ func TestListTimeMixedMeasurements(t *testing.T) {
 	}
 	s := listTimeMixedStore(t)
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
-	for _, view := range []string{"working", "merged"} {
+	for _, view := range []string{"in-progress", "backlog"} {
 		f := model.IssueFilter{View: view, Limit: 50}
 		samples := []time.Duration{}
 		total := 0

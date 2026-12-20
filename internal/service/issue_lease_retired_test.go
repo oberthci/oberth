@@ -14,7 +14,7 @@ func TestReviewIdleResumePreservesStaleWindow(t *testing.T) {
 	p.f.offset.Add(int64(3 * time.Hour))
 	first := createTask(t, p, "origin", "initial active work")
 	m.claim(first.ID)
-	m.call("issue_update", apicontract.IssueUpdateArgs{ID: first.ID, Agent: "lane", Host: "node", WorkStatus: new("")})
+	m.call("issue_update", apicontract.IssueUpdateArgs{ID: first.ID, Agent: "lane", Host: "node"})
 	wantEnd := p.f.c.Now().Add(model.IssueLeaseDuration)
 	p.f.offset.Add(int64(model.IssueLeaseDuration + time.Minute))
 	fresh := createTask(t, p, "origin", "fresh work")
@@ -43,7 +43,7 @@ func checkRetiredBridgeRestart(t *testing.T, closed bool) {
 	p.f.offset.Add(int64(3 * time.Hour))
 	first := createTask(t, p, "origin", "active work before retirement")
 	m.claim(first.ID)
-	m.call("issue_update", apicontract.IssueUpdateArgs{ID: first.ID, Agent: "lane", Host: "node", WorkStatus: new("")})
+	m.call("issue_update", apicontract.IssueUpdateArgs{ID: first.ID, Agent: "lane", Host: "node"})
 	wantEnd := p.f.c.Now().Add(model.IssueLeaseDuration)
 	if closed {
 		p.f.offset.Add(int64(time.Minute))

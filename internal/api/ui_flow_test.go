@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -40,7 +41,7 @@ func TestUIRunListUpstreamsQuery(t *testing.T) {
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) { b.RunList.Handler = list })
 	assertSuccess(t, request(f, "GET", "/api/runs?limit=50&repo=origin/team/widget&upstreams=origin,mirror", nil))
 	inputs, _, _ := list.Observed()
-	if len(inputs) != 1 || strings.Join(inputs[0].Upstreams, " ") != "origin mirror" || inputs[0].Repo != "origin/team/widget" {
+	if len(inputs) != 1 || strings.Join(inputs[0].Upstreams, " ") != "origin mirror" || !slices.Equal(inputs[0].Repo, []string{"origin/team/widget"}) {
 		t.Fatalf("upstreams did not reach run_list: %+v", inputs)
 	}
 	if w := request(f, "GET", "/api/runs?upstreams="+strings.Repeat("u,", 32)+"u", nil); w.Code != 400 {

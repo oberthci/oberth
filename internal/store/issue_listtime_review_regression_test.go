@@ -29,26 +29,6 @@ func TestIssueListTimeScopedMilestoneScalar(t *testing.T) {
 	}
 }
 
-func TestIssueListTimeRetainedReleasedRows(t *testing.T) {
-	s := testStore(t)
-	seedViewFixture(t, s, viewClaimFixture{status: "released", claim: "never"}, s.options.Clock())
-	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Limit: 10, WorkStatus: "released"})
-	requireOK(t, err)
-	if len(page.Issues) != 1 {
-		t.Fatalf("released row missing: %d rows", len(page.Issues))
-	}
-}
-
-func TestIssueListTimeRetainedReleasedWorkspace(t *testing.T) {
-	s := testStore(t)
-	seedViewFixture(t, s, viewClaimFixture{status: "released", claim: "never"}, s.options.Clock())
-	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Limit: 10, Workspace: true})
-	requireOK(t, err)
-	if page.Workspace.Counts.Released != 1 {
-		t.Fatalf("released workspace count = %d", page.Workspace.Counts.Released)
-	}
-}
-
 func TestIssueListTimeNestedMilestoneScope(t *testing.T) {
 	s := testStore(t)
 	a := stateport.Action{Actor: "operator"}
@@ -78,12 +58,6 @@ func TestIssueMilestoneZeroIsNotUnassigned(t *testing.T) {
 		t.Fatal("zero membership bypassed foreign key constraint")
 	}
 	for _, filter := range []model.IssueFilter{{Unassigned: true, Limit: 10}, {Milestones: []int64{0}, Limit: 10}} {
-		set, args := issueSet("1", nil, filter)
-		var count int
-		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM (`+set+`)`, args...).Scan(&count))
-		if count != 2 {
-			t.Fatalf("SQL matched zero parent: %d rows", count)
-		}
 		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, filter)
 		requireOK(t, err)
 		if page.Total != 2 || len(page.Issues) != 2 || page.Issues[1].ID != unassigned.ID {

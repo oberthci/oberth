@@ -40,7 +40,7 @@ func TestReleaseFollowupSelectsItsExactTagRun(t *testing.T) {
 		t.Fatal("release reported another tag's run", out.String())
 	}
 	queries, _, calls := listed.Observed()
-	if calls != 1 || queries[0].Repo != "project" || queries[0].Ref != "refs/tags/v1.0.0" {
+	if calls != 1 || (len(queries[0].Repo) != 1 || queries[0].Repo[0] != "project") || queries[0].Ref != "refs/tags/v1.0.0" {
 		t.Fatal("release did not select its own tag", queries, calls)
 	}
 	waits, _, _ := waited.Observed()

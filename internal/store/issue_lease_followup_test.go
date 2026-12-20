@@ -75,7 +75,7 @@ func TestIssueLeaseSameLabelsKeepOwnerSetsSeparate(t *testing.T) {
 	if !first.Lock.ExpiresAt.Equal(now.Add(50 * time.Minute)) {
 		t.Error("another owner's claim renewed first lease", first.Lock)
 	}
-	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Working: true, Workspace: true, Limit: 20})
+	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "in-progress", Workspace: true, Limit: 20})
 	requireOK(t, err)
 	if page.Workspace.Counts.Agents != 2 || len(page.LeaseAgents) != 2 {
 		t.Error("different owners counted as one agent", page.Workspace)
@@ -89,9 +89,9 @@ func TestIssueLeaseSameLabelsKeepOwnerSetsSeparate(t *testing.T) {
 	if second.Lock.Live(now) || second.Lock.RunLive {
 		t.Fatal("another owner's run kept lease live", second.Lock)
 	}
-	page, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Working: true, Workspace: true, Limit: 20})
+	page, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "in-progress", Workspace: true, Limit: 20})
 	requireOK(t, err)
-	if page.Total != 1 || page.Workspace.Counts.Working != 1 {
+	if page.Total != 1 || page.Workspace.Counts.Views[model.IssueViewInProgress] != 1 {
 		t.Fatal("working set crossed owner", page)
 	}
 }

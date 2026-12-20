@@ -34,13 +34,14 @@ func TestRunRepositorySetUsesSingleRepositoryScope(t *testing.T) {
 		server.Handler().ServeHTTP(w, req)
 		return w.Code, w.Body.String()
 	}
-	selected := "repos=" + url.QueryEscape(repository) + "&repos=" + url.QueryEscape(second)
+	selected := "repo=" + url.QueryEscape(repository) + "&repo=" + url.QueryEscape(second)
 	code, body := read("/api/runs?" + selected)
 	var page apicontract.RunPage
 	if json.Unmarshal([]byte(body), &page) != nil || code != 200 || len(page.Runs) != 2 {
 		t.Fatal("selected union", code, body)
 	}
-	code, body = read("/api/runs/counts?by_repo=true&" + selected)
+	assertRepositoryFacetKeepsOthers(t, read, second, hidden)
+	code, body = read("/api/runs/counts?by_repo=true&" + strings.ReplaceAll(selected, "repo=", "repos="))
 	var counts apicontract.RunCounts
 	if json.Unmarshal([]byte(body), &counts) != nil || code != 200 || counts.Failed != 2 {
 		t.Fatal("selected counts", code, body)
@@ -50,12 +51,23 @@ func TestRunRepositorySetUsesSingleRepositoryScope(t *testing.T) {
 	assertRepositorySetScope(t, read, selected)
 }
 
+// One selected repository narrows the rows, not the choice of the others.
+func assertRepositoryFacetKeepsOthers(t *testing.T, read func(string) (int, string), other, hidden string) {
+	t.Helper()
+	code, body := read("/api/runs?repo=" + url.QueryEscape(repository))
+	var page apicontract.RunPage
+	if json.Unmarshal([]byte(body), &page) != nil || code != 200 || page.Total != 1 ||
+		page.Counts.Repositories[other] != 1 || len(page.Suggestions.Repos) != 3 || strings.Contains(body, hidden) {
+		t.Fatal("repository facet", code, body)
+	}
+}
+
 func assertRepositorySetCLIParity(t *testing.T, f *fixture, counts apicontract.RunCounts) {
 	t.Helper()
 	// The CLI and HTTP share handlers: sum each single-repository CLI read.
 	sum := 0
 	for _, repo := range []string{repository, "origin/team/second"} {
-		call, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{Repo: repo})
+		call, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{Repo: []string{repo}})
 		got, err := execute(t.Context(), call, err)
 		if err != nil {
 			t.Fatal(err)
@@ -70,11 +82,17 @@ func assertRepositorySetCLIParity(t *testing.T, f *fixture, counts apicontract.R
 func assertRepositorySetScope(t *testing.T, read func(string) (int, string), selected string) {
 	t.Helper()
 	for _, path := range []string{"/api/runs?", "/api/runs/counts?by_repo=true&"} {
-		code, body := read(path + "repos=" + url.QueryEscape("origin/team/second"))
+		param := "repo="
+		selection := selected
+		if strings.Contains(path, "/counts") {
+			param = "repos="
+			selection = strings.ReplaceAll(selected, "repo=", param)
+		}
+		code, body := read(path + param + url.QueryEscape("origin/team/second"))
 		if code != 200 || strings.Contains(body, "private/team/hidden") {
 			t.Fatal(code, body)
 		}
-		code, body = read(path + selected + "&repos=" + url.QueryEscape("private/team/hidden"))
+		code, body = read(path + selection + "&" + param + url.QueryEscape("private/team/hidden"))
 		if code != 404 || strings.Contains(body, "private/team/hidden") {
 			t.Fatal("set escaped single-repo scope", code, body)
 		}

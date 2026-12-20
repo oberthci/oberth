@@ -46,10 +46,10 @@ func TestIssueRetiredArgumentsRefused(t *testing.T) {
 }
 
 func TestMCPIssueViewWords(t *testing.T) {
-	page := apicontract.IssuePage{Issues: []model.Issue{}, Total: 7}
-	for i, view := range []string{"working", "review", "blocked", "idle", "merged", "backlog", "closed"} {
+	page := apicontract.IssuePage{Issues: []model.Issue{}, Total: 5}
+	for i, view := range []string{"in-progress", "idle", "todo", "backlog", "closed"} {
 		page.Issues = append(page.Issues, model.Issue{ID: int64(i + 1), View: view})
-		page.Counts.CountIssue(view, "", 1)
+		page.Counts.CountIssue(view, 1)
 	}
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
 		b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: page}
@@ -62,7 +62,8 @@ func TestMCPIssueViewWords(t *testing.T) {
 	if err := json.Unmarshal(reply.Body.Bytes(), &wire); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(wire.Result.StructuredContent, page) {
+	got := wire.Result.StructuredContent
+	if got.Total != page.Total || !reflect.DeepEqual(got.Issues, page.Issues) || !reflect.DeepEqual(got.Counts.Views, page.Counts.Views) {
 		t.Fatal("MCP changed derived words or counts", reply.Body.String())
 	}
 }

@@ -9,10 +9,6 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// The same descendant set bounds list counts and the atomic close check.
-const milestoneChildren = `EXISTS(SELECT 1 FROM issue_milestones m WHERE m.issue_id=issues.id AND
- (m.milestone_id=? OR m.milestone_id IN (SELECT issue_id FROM issue_milestones WHERE milestone_id=?)))`
-
 func requireMilestoneAccess(ctx context.Context, tx *sql.Tx, a stateport.Action, ids []int64) error {
 	for _, id := range ids {
 		parent, err := readIssue(ctx, tx, id)

@@ -13,7 +13,7 @@ func TestServerReadCacheRechecksCurrentAuthority(t *testing.T) {
 	s, db, _, _ := serverReadFixture(t)
 	svc := newServerBenchService(t, s, db)
 	caller := apicontract.Caller{Actor: actor.Actor{Identity: "worker", AuthMethod: "key", Fingerprint: "bench", Scope: []string{"origin"}}}
-	args := apicontract.RunListArgs{Repo: "origin/team/repo", Limit: 3}
+	args := apicontract.RunListArgs{Repo: []string{"origin/team/repo"}, Limit: 3}
 	call, e := svc.PrepareRunList(t.Context(), caller, args)
 	serverReadOK(t, e)
 	before, e := call(t.Context())

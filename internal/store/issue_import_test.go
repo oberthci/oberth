@@ -16,7 +16,7 @@ import (
 func importedBatch() stateport.IssueImport {
 	at := time.Date(2022, 1, 2, 3, 4, 5, 987654321, time.FixedZone("source", 7200))
 	r := model.IssueImportRecord{ID: 50, Title: "source private title", Body: "source private body", State: model.IssueOpen,
-		CreatedAt: at, UpdatedAt: at, Kind: model.IssueManual, WorkStatus: model.IssueWorkStatus(""), Occurrences: 1, Author: "source author",
+		CreatedAt: at, UpdatedAt: at, Kind: model.IssueManual, Occurrences: 1, Author: "source author",
 		History: []model.IssueHistory{{Kind: "append", At: at, Author: "source author", Text: "source private comment"}}}
 	second := r
 	second.ID = 90

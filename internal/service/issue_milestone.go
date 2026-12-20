@@ -64,11 +64,6 @@ func (s *Service) workspaceUpstream(ctx context.Context, a actor.Actor, issue mo
 }
 
 func (s *Service) issueCodePatch(ctx context.Context, a actor.Actor, issue model.Issue, q apicontract.IssueUpdateArgs) (apicontract.IssueUpdateArgs, error) {
-	if q.WorkStatus != nil && (*q.WorkStatus == "merged" || *q.WorkStatus == "released") {
-		rows := []model.Issue{issue}
-		s.observeDelivery(ctx, a, rows)
-		return q, issueDeliveryRefusal(a, rows[0], *q.WorkStatus)
-	}
 	q, err := s.issueCodeRepository(ctx, a, issue, q)
 	if err != nil {
 		return q, err
@@ -135,7 +130,7 @@ func (s *Service) issueMilestoneSummary(ctx context.Context, a actor.Actor, id *
 	if id == nil {
 		return nil, nil
 	}
-	page, err := s.c.People.Issues.ScopedIssues(ctx, issueReadScope(a), model.IssueFilter{Workspace: true, View: "all", WorkspaceMilestone: *id, Milestone: *id, Limit: 1})
+	page, err := s.c.People.Issues.ScopedIssues(ctx, issueReadScope(a), model.IssueFilter{Workspace: true, State: "all", WorkspaceMilestone: *id, Milestone: *id, Limit: 1})
 	if err != nil {
 		return nil, err
 	}
@@ -171,4 +166,24 @@ func issuePriority(value *string) *model.IssuePriority {
 		return nil
 	}
 	return new(model.IssuePriority(*value))
+}
+
+func fillMilestoneList(out *apicontract.IssuePage, page stateport.IssuePage) {
+	workspace := page.Workspace
+	if workspace == nil {
+		return
+	}
+	rows := make([]apicontract.IssueMilestoneRow, 0, len(workspace.Milestones))
+	for _, m := range workspace.Milestones {
+		row := apicontract.IssueMilestoneRow{ID: m.ID, Title: m.Title, ShortTitle: m.ShortTitle, State: m.State, Due: m.Due,
+			IssueMilestoneCount: page.MilestoneCounts[m.ID]}
+		if len(m.Milestones) != 0 {
+			row.Parent = new(m.Milestones[0])
+		}
+		rows = append(rows, row)
+	}
+	out.Milestones = &rows
+	out.MilestonesOffset, out.MilestonesTotal = &workspace.Offset, &workspace.Total
+	out.MilestoneNextBefore, out.MilestoneNextAfter = workspace.Before, workspace.After
+	out.UnassignedCount = new(page.MilestoneCounts[0].Count)
 }

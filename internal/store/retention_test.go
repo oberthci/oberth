@@ -24,7 +24,7 @@ func TestIssueFiltersAndStalenessAreReadOnly(t *testing.T) {
 	requireOK(t, err)
 	_, err = s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "another", Repo: "origin/team/repo", Upstream: "origin"})
 	requireOK(t, err)
-	page, err := s.Issues(t.Context(), []string{"origin/team/repo"}, model.IssueFilter{Query: "needle", Kind: model.IssueManual, WorkStatus: model.IssueWorkStatus(""), Limit: 1})
+	page, err := s.Issues(t.Context(), []string{"origin/team/repo"}, model.IssueFilter{Query: "needle", Kind: model.IssueManual, Limit: 1})
 	requireOK(t, err)
 	if len(page) != 1 || page[0].ID != first.ID {
 		t.Fatal("filter ran after pagination")

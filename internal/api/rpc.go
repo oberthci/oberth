@@ -222,7 +222,7 @@ type rpcExchange struct {
 const agentInstructions = `Before CI, load server skill %s with host approval when available.
 If your host has no skill approval, read the resource and follow its instructions.
 Use a passed unassisted run for the exact commit. Resolve uncertain mutations from durable state.
-Push fix/<id>-slug claims; writes/pushes renew 1h; live runs keep it. Review/waiting/close/release/delete/merge ends it.
+Push fix/<id>-slug claims; writes/pushes renew 1h; live runs keep it. Close/release/delete/merge ends it.
 Forms grant no authority. Keep canonical display blocks whole.`
 
 func (s *Server) discoveryResult(enrollment bool) any {

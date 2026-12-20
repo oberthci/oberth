@@ -128,8 +128,8 @@ func toolArgs(m apicontract.Metadata) map[string]any {
 	for _, key := range m.InputSchema["required"].([]string) {
 		args[key] = schemaExample(properties[key].(apicontract.Schema))
 	}
-	if _, ok := properties["repo"]; ok {
-		args["repo"] = "origin/team/widget"
+	if repo, ok := properties["repo"].(apicontract.Schema); ok {
+		args["repo"] = schemaExample(repo)
 	}
 	switch m.Name {
 	case "promote":

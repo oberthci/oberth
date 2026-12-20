@@ -29,7 +29,7 @@ func TestRepositoryParityRequiresNodeAndReportsLaunchError(t *testing.T) {
 func TestRunRepositoryNamesUIAndCLIParity(t *testing.T) {
 	f := setup(t)
 	f.seed(stepmodel.RunFailed)
-	call, e := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{Repo: "widget"})
+	call, e := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{Repo: []string{"widget"}})
 	page, e := execute(t.Context(), call, e)
 	if e != nil {
 		t.Fatal(e)

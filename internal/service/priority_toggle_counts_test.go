@@ -15,12 +15,12 @@ func TestPriorityToggleCountsMatchCandidateLists(t *testing.T) {
 			base := apicontract.IssueCreateArgs{Title: "Needle task", Repo: repository, Milestones: []int64{root.ID}, Labels: []string{"ready"}}
 			seedToggleCounts(t, p, base)
 			seedPriorityExclusions(t, p, base)
-			for _, view := range []string{"all", "review", "closed"} {
+			for _, view := range []string{"open", "in-progress", "closed"} {
 				for _, priority := range []string{"high,medium", "low", "high,medium,low"} {
 					q := apicontract.IssueListArgs{Workspace: true, Repo: repository, Milestone: root.ID, Label: "ready", Query: "needle", Kind: "manual", Priority: priority, View: view, Limit: 1}
 					page := workspaceRead(t, p, q)
 					checkToggleCounts(t, p, q, page)
-					if view == "all" && page.Counts.Low != 14 {
+					if view == "open" && page.Counts.Low != 14 {
 						t.Fatalf("Low must offer 14 matching issues: %+v", page.Counts)
 					}
 				}
@@ -37,10 +37,7 @@ func seedToggleCounts(t *testing.T, p *peopleFixture, base apicontract.IssueCrea
 			q.Priority = &priority
 			issue := createWorkspace(t, p, q)
 			if i == 0 {
-				call, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: issue.ID, WorkStatus: new("review")})
-				if _, err = execute(t.Context(), call, err); err != nil {
-					t.Fatal(err)
-				}
+				leaseClaim(t, p, workerCaller(), apicontract.IssueLockArgs{ID: issue.ID})
 			}
 		}
 	}

@@ -46,12 +46,14 @@ func TestReviewHeldListWindowAndPerRunFailure(t *testing.T) {
 	}
 	old := r.Clone()
 	old.ID = "old-run"
+	old.Sequence = 0
 	old.Status = stepmodel.RunFailed
 	ended := at().Add(-5 * time.Hour)
 	old.FinishedAt = &ended
 	f.store.native.SeedRun(old)
 	unreadable := r.Clone()
 	unreadable.ID = "unreadable-run"
+	unreadable.Sequence = 0
 	f.store.native.SeedRun(unreadable)
 	seen := map[string]bool{}
 	f.holds.Listing = func(_ context.Context, row stateport.Run) ([]model.LiveHold, error) {
@@ -62,7 +64,7 @@ func TestReviewHeldListWindowAndPerRunFailure(t *testing.T) {
 		return []model.LiveHold{fixtureHold(row.ID)}, nil
 	}
 	out, err := f.s.RunList(t.Context(), caller(), viewQuery{Held: true, Limit: 50})
-	// The cloned runs share a Sequence, so their order is not defined: compare by ID.
+	// Compare hold observations by run ID.
 	reasons := map[string]string{}
 	for _, run := range out.Runs {
 		reasons[run.ID] = run.DisplayReason

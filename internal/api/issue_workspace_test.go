@@ -24,9 +24,9 @@ func TestIssueWorkspaceMCPArguments(t *testing.T) {
 	if !slices.Equal(q.Labels, []string{"ready"}) {
 		t.Fatal(q)
 	}
-	assertSuccess(t, rpc(f, "issue_list", map[string]any{"milestone": 7, "label": "ready", "kind": "manual", "workspace": true, "workspace_milestone": 7, "unassigned": true, "upstreams": []string{"origin"}}))
+	assertSuccess(t, rpc(f, "issue_list", map[string]any{"milestone": 7, "label": []string{"ready"}, "kind": "manual", "workspace": true, "workspace_milestone": 7, "unassigned": true, "upstreams": []string{"origin"}}))
 	listed, _, _ := f.bindings.IssueList.Handler.(*fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]).Observed()
-	want := apicontract.IssueListArgs{Milestone: 7, Label: "ready", Kind: "manual", Workspace: true, WorkspaceMilestone: 7, Unassigned: true, Upstreams: []string{"origin"}}
+	want := apicontract.IssueListArgs{Milestone: 7, Labels: []string{"ready"}, Kind: "manual", Workspace: true, WorkspaceMilestone: 7, Unassigned: true, Upstreams: []string{"origin"}}
 	if !reflect.DeepEqual(listed[0], want) {
 		t.Fatal(listed)
 	}
@@ -60,7 +60,7 @@ func TestIssueWorkspaceMCPClearAndNull(t *testing.T) {
 
 func TestIssueWorkspaceListOptionalMilestone(t *testing.T) {
 	f := setup(t, nil)
-	for _, args := range []map[string]any{{}, {"milestone": 0}, {"label": "ready"}} {
+	for _, args := range []map[string]any{{}, {"milestone": 0}, {"label": []string{"ready"}}} {
 		assertSuccess(t, rpc(f, "issue_list", args))
 	}
 	for _, path := range []string{"/api/issues", "/api/issues?milestone=0", "/api/issues?label=ready"} {

@@ -17,14 +17,14 @@ import (
 
 func TestIssueLeaseMCPAndHTTPSelectors(t *testing.T) {
 	f := setup(t, nil)
-	assertSuccess(t, rpc(f, "issue_list", map[string]any{"working": true, "workspace": true}))
+	assertSuccess(t, rpc(f, "issue_list", map[string]any{"view": "in-progress", "workspace": true}))
 	args, _, _ := f.bindings.IssueList.Handler.(*fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]).Observed()
-	if len(args) != 1 || !args[0].Working {
+	if len(args) != 1 || args[0].View != "in-progress" {
 		t.Fatal("MCP lost working selector", args)
 	}
-	assertSuccess(t, request(f, "GET", "/api/issues?working=true&workspace=true", nil))
+	assertSuccess(t, request(f, "GET", "/api/issues?view=in-progress&workspace=true", nil))
 	args, _, _ = f.bindings.IssueList.Handler.(*fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]).Observed()
-	if len(args) != 2 || !args[1].Working {
+	if len(args) != 2 || args[1].View != "in-progress" {
 		t.Fatal("HTTP lost working selector", args)
 	}
 	assertSuccess(t, rpc(f, "issue_lock", map[string]any{"id": 1, "agent": "lane-1", "host": "node", "takeover": true, "reason": "review"}))

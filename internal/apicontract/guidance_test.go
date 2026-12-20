@@ -90,7 +90,7 @@ func TestDeclaredMutationHasExactlyOneReadTool(t *testing.T) {
 func TestIssuePresenceGuidanceCountsBookings(t *testing.T) {
 	for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
 		if d.Name == "issue_list" {
-			if !strings.Contains(d.Description, "distinct live claim labels per booked bridge, or one if idle") || !strings.Contains(d.Description, "Working counts claims") || !strings.Contains(d.Description, "Recent traffic is activity") {
+			if !strings.Contains(d.Description, "live claim labels per booked bridge, or one if idle") || !strings.Contains(d.Description, "Recent traffic appears in activity") {
 				t.Fatal("issue_list must distinguish bookings, claims and recent activity", d.Description)
 			}
 			return
@@ -126,8 +126,7 @@ func TestIssueWorkspaceCountGuidanceNamesFilterScope(t *testing.T) {
 			continue
 		}
 		for _, phrase := range []string{
-			"Priority counts use other filters",
-			"workspace milestone/unassigned counts follow repo/kind/label/query/priority",
+			"Each facet counts with its own filter removed.",
 		} {
 			if !strings.Contains(d.Description, phrase) {
 				t.Errorf("issue_list workspace count guidance omits %q: %s", phrase, d.Description)

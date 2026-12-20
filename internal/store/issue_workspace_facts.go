@@ -7,25 +7,6 @@ import (
 	"slices"
 )
 
-// Priority toggles count each candidate under the other active list filters.
-func (l issueList) priorityCounts(counts *model.IssueCounts) error {
-	l.filter.Priority = ""
-	var candidates model.IssueCounts
-	for i := range l.facts {
-		fact := &l.facts[i]
-		listed, known := l.lists(fact, l.in)
-		if !known {
-			return undecodable(issueRecord, nil)
-		}
-		if listed && l.selects(fact) {
-			// Selection already includes the requested open or closed view.
-			candidates.CountPriority("", fact.priority, 1)
-		}
-	}
-	counts.High, counts.Medium, counts.Low = candidates.High, candidates.Medium, candidates.Low
-	return nil
-}
-
 func (l issueList) workspaceParents(id int64) map[int64]bool {
 	if id == 0 {
 		return nil
@@ -74,15 +55,16 @@ func (l issueList) milestoneIDs(scope issueScope, id int64) []int64 {
 }
 
 func (l issueList) workspaceLists(f issueFact, scope issueScope, parents map[int64]bool) (bool, error) {
-	all := issueList{filter: l.filter.ForMilestoneCounts(), searchMatches: l.searchMatches}
+	all := l
+	all.filter = l.filter.ForMilestoneCounts()
 	listed, known := all.lists(&f, scope.in)
 	if !known {
 		return false, undecodable(issueRecord, nil)
 	}
-	if !listed {
+	if !listed || !l.filter.IncludesViewPriority(l.views[f.id], f.priority) {
 		return false, nil
 	}
-	if parents != nil && !factInMilestones(f, parents) || l.filter.Working && l.views[f.id] != "working" {
+	if parents != nil && !factInMilestones(f, parents) {
 		return false, nil
 	}
 	return true, nil

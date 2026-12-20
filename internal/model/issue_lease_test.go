@@ -33,7 +33,7 @@ func TestIssueLeaseRunRequiresHolderBranchRepoAndTime(t *testing.T) {
 
 func TestIssueLeaseCoordinatorBranchAndStale(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	v := Issue{ID: 2211, Repo: "origin/team/repo", State: IssueOpen, WorkStatus: IssueWorkStatus(""), Lock: &IssueLock{Owner: "holder", AcquiredAt: at, ExpiresAt: at.Add(time.Hour)}}
+	v := Issue{ID: 2211, Repo: "origin/team/repo", State: IssueOpen, Lock: &IssueLock{Owner: "holder", AcquiredAt: at, ExpiresAt: at.Add(time.Hour)}}
 	r := IssueLeaseRun{Repo: v.Repo, Ref: "refs/heads/fix/2210-2211-backout-issuer", Actor: "holder", Trigger: "branch", State: "running", CreatedAt: at}
 	if !r.Keeps(v) {
 		t.Error("second leading issue number must keep lease")

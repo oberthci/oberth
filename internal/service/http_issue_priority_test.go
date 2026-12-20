@@ -34,7 +34,7 @@ func TestIssuePriorityWorkspaceReadScope(t *testing.T) {
 	reads := &priorityIssueReads{IssueStore: p.f.c.People.Issues}
 	p.f.c.People.Issues = reads
 	p.f.restart(t)
-	query := "&workspace=true&priority=high,medium&upstreams=origin&repo=" + repository + "&kind=manual&label=ready&query=needle&milestones=7,0&before=90&view=review"
+	query := "&workspace=true&priority=high,medium&upstreams=origin&repo=" + repository + "&kind=manual&label=ready&query=needle&milestones=7&milestones=0&before=90&view=idle"
 	readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), query)
 	if len(reads.filters) != 1 || reads.filters[0].Priority != "high,medium" || !reads.filters[0].Workspace {
 		t.Fatalf("want one filtered workspace read, got %v", reads.filters)
@@ -61,7 +61,7 @@ func TestIssuePriorityWorkspaceRESTCounts(t *testing.T) {
 	for _, priority := range []string{"high,medium", "low", "high,medium,low", ""} {
 		page := readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), query+"&priority="+priority)
 		filtered, _ := listIssueIDs(t, p, apicontract.IssueListArgs{Workspace: true, Repo: repository, Milestone: root.ID, Label: "ready", Query: "needle", Kind: "manual", Priority: priority})
-		if !reflect.DeepEqual(page.Counts, filtered.Counts) {
+		if !reflect.DeepEqual(page.Counts.Views, filtered.Counts.Views) || !reflect.DeepEqual(page.Counts.Priorities, filtered.Counts.Priorities) {
 			t.Fatalf("%q: HTTP counts must match the filtered list: %+v != %+v", priority, page.Counts, filtered.Counts)
 		}
 		want := 3
@@ -71,7 +71,7 @@ func TestIssuePriorityWorkspaceRESTCounts(t *testing.T) {
 		case "low":
 			want = 1
 		}
-		if page.Total != want || len(page.Issues) != want || page.Counts.Open != want || !reflect.DeepEqual(page.Workspace, filtered.Workspace) {
+		if page.Total != want || len(page.Issues) != want || page.Counts.Views["open"] != want || !reflect.DeepEqual(page.Milestones, filtered.Milestones) {
 			t.Fatal("unfiltered totals changed rows, tabs or milestone progress", priority, page)
 		}
 	}

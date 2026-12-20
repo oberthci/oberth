@@ -17,6 +17,7 @@ import (
 
 type runQuery struct {
 	HoldEndCursor                 int64
+	ListView, Branch, Agent       string
 	AfterHolds                    []string
 	Repos                         []string
 	Since                         string
@@ -174,91 +175,6 @@ func advisoryFindings(findings []admissioncontract.Finding) []apicontract.Findin
 		}
 	}
 	return out
-}
-
-func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (stateport.RunFilter, error) {
-	if err := runPageSelectors(q); err != nil {
-		return stateport.RunFilter{}, err
-	}
-	if q.Status != "" && !q.Status.Valid() {
-		return stateport.RunFilter{}, bad("status")
-	}
-	if !stateport.ValidRefGlob(q.RefGlob) {
-		return stateport.RunFilter{}, bad("ref_glob")
-	}
-	scope, err := s.listRepositories(ctx, a, q)
-	if err != nil {
-		return stateport.RunFilter{}, err
-	}
-	since, err := runTimeBound(q.Since, "since")
-	if err != nil {
-		return stateport.RunFilter{}, err
-	}
-	f := stateport.RunFilter{CurrentRefs: q.Latest, Since: since, Active: q.Active, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Query: q.Query, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}
-	if q.After != "" {
-		f.Cursor = q.After
-		f.Newer = true
-	}
-	if q.Own {
-		f.Actor = a.Identity
-	}
-	return f, nil
-}
-
-// listRepositories is a run list's repository scope: the caller's, narrowed to
-// the selected repository and to the selected upstreams.
-func (s *Service) listRepositories(ctx context.Context, a actor.Actor, q runQuery) ([]string, error) {
-	scope, err := s.repositoryScope(ctx, a)
-	if err != nil {
-		return nil, err
-	}
-	scope, err = s.selectedRepositories(ctx, a, scope, q)
-	if err != nil {
-		return nil, err
-	}
-	if len(q.Upstreams) == 0 {
-		return scope, nil
-	}
-	names, err := s.upstreamRepositories(ctx, a, q.Upstreams)
-	if err != nil {
-		return nil, err
-	}
-	return within(scope, names), nil
-}
-
-// within narrows a repository scope (nil means every repository) to names;
-// the result is never nil, so an empty intersection reads an empty page.
-func within(scope, names []string) []string {
-	out := []string{}
-	for _, name := range names {
-		if scope == nil || slices.Contains(scope, name) {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-func (s *Service) prepareRunList(ctx context.Context, a actor.Actor, q runQuery) (func(context.Context) (apicontract.RunPage, error), error) {
-	a, err := s.allow(ctx, a, "run_list")
-	if err != nil {
-		return nil, err
-	}
-	_, err = s.listFilter(ctx, a, q)
-	if err != nil {
-		return nil, err
-	}
-	return bounded(func(ctx context.Context) (apicontract.RunPage, error) {
-		return authorizedRead(ctx, s, readAuthority{a, "run_list"}, func(ctx context.Context, a actor.Actor) (apicontract.RunPage, error) {
-			ctx.Value(nextReadKey{}).(*nextRead).durableOnly = true
-			f, err := s.listFilter(ctx, a, q)
-			if err != nil {
-				return apicontract.RunPage{}, err
-			}
-			if q.Held || q.Active {
-				return s.liveRunPage(ctx, a, f, q.Held)
-			}
-			return s.runListPage(ctx, a, f)
-		})
-	}), nil
 }
 
 func (s *Service) prepareStatus(ctx context.Context, a actor.Actor, q runQuery) (func(context.Context) (stepmodel.RunSummary, error), error) {

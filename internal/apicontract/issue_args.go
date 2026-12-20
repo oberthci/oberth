@@ -17,7 +17,7 @@ type IssueCloseArgs struct {
 }
 
 type IssueCreateArgs struct {
-	Priority   *string  `json:"priority,omitempty" desc:"high, medium or low; default medium." sensitive:"false" position:"0"`
+	Priority   *string  `json:"priority,omitempty" desc:"high, medium, low or backlog; default medium." sensitive:"false" position:"0"`
 	Labels     []string `json:"labels,omitempty" desc:"Replace labels; six, 20 chars each." maxItems:"6" sensitive:"false" position:"0"`
 	Milestones []int64  `json:"milestones,omitempty" desc:"IDs; milestones allow at most one parent." maxItems:"4096" sensitive:"false" position:"0"`
 	Due        *string  `json:"due,omitempty" desc:"Milestone due YYYY-MM-DD; empty clears." sensitive:"false" position:"0"`
@@ -54,24 +54,24 @@ type IssueListArgs struct {
 	MilestoneLimit     int      `json:"milestone_limit,omitempty" desc:"Panel size; use 20 normally." min:"1" max:"50" sensitive:"false" position:"0"`
 	MilestoneBefore    int64    `json:"milestone_before,omitempty" desc:"Older panel cursor; keep filters." min:"0" sensitive:"false" position:"0"`
 	MilestoneAfter     int64    `json:"milestone_after,omitempty" desc:"Newer panel cursor; keep filters." min:"0" sensitive:"false" position:"0"`
-	Priority           string   `json:"priority,omitempty" desc:"High, medium, low; comma separates." sensitive:"false" position:"0"`
+	Priority           string   `json:"priority,omitempty" desc:"High, medium, low; comma separates. Use none for no selection." sensitive:"false" position:"0"`
 	Milestones         []int64  `json:"milestones,omitempty" desc:"Milestone IDs and their children together." maxItems:"4096" sensitive:"false" position:"0"`
-	View               string   `json:"view,omitempty" desc:"all working review blocked idle merged closed backlog" sensitive:"false" position:"0"`
-	Working            bool     `json:"working,omitempty" desc:"Live issue claims or runs." sensitive:"false" position:"0"`
+	View               string   `json:"view,omitempty" desc:"open (default), in-progress, idle, backlog or closed." sensitive:"false" position:"0"`
 	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"Read progress for this milestone." min:"0" sensitive:"false" position:"0"`
-	Workspace          bool     `json:"workspace,omitempty" desc:"Add progress; omit milestone rows." sensitive:"false" position:"0"`
+	Workspace          bool     `json:"workspace,omitempty" desc:"Include the milestone panel and its counts." sensitive:"false" position:"0"`
 	Unassigned         bool     `json:"unassigned,omitempty" desc:"Issues with no milestone set." sensitive:"false" position:"0"`
 	Upstreams          []string `json:"upstreams,omitempty" desc:"Upstreams; absent authorized, [] none." maxItems:"32" sensitive:"false" position:"0"`
 	Milestone          int64    `json:"milestone,omitempty" desc:"Milestone and all its children." min:"0" sensitive:"false" position:"0"`
-	Label              string   `json:"label,omitempty" desc:"Issues with this label set." sensitive:"false" position:"0"`
+	Label              string   `json:"-"`
+	Labels             []string `json:"label,omitempty" desc:"Every label part must match; repeat." sensitive:"false" position:"0"`
+	Agent              string   `json:"agent,omitempty" desc:"Part of a live or last agent@host." sensitive:"false" position:"0"`
 	After              int64    `json:"after,omitempty" desc:"Use the newer page cursor." min:"0" sensitive:"false" position:"0"`
 	Before             int64    `json:"before,omitempty" desc:"Use the older page cursor." min:"0" sensitive:"false" position:"0"`
 	Kind               string   `json:"kind,omitempty" desc:"manual/ci/milestone; milestones need explicit kind." sensitive:"false" position:"0"`
-	Limit              int      `json:"limit,omitempty" desc:"Size; use the returned cursors." min:"1" max:"50" sensitive:"false" position:"0"`
-	Query              string   `json:"query,omitempty" desc:"Case-insensitive ID, titles, body, repo, labels." sensitive:"false" position:"0"`
+	Limit              int      `json:"limit,omitempty" desc:"Page size (default 50); use the returned cursors." min:"1" max:"50" sensitive:"false" position:"0"`
+	Query              string   `json:"query,omitempty" desc:"All words in ID, titles, body, repo or labels." sensitive:"false" position:"0"`
 	Repo               string   `json:"repo,omitempty" desc:"Visible repo name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	State              string   `json:"state,omitempty" desc:"Issue state; use service defaults." sensitive:"false" position:"0"`
-	WorkStatus         string   `json:"work_status,omitempty" desc:"working review blocked idle merged released backlog closed." sensitive:"false" position:"0"`
 }
 
 type IssueLockArgs struct {
@@ -93,12 +93,11 @@ type IssueReopenArgs struct {
 }
 
 type IssueUpdateArgs struct {
-	Priority      *string `json:"priority,omitempty" desc:"high, medium or low; omitted preserves." sensitive:"false" position:"0"`
-	Vendor        string  `json:"vendor,omitempty" desc:"claude chatgpt gemini or other" sensitive:"false" position:"0"`
-	WaitingReason *string `json:"waiting_reason,omitempty" desc:"Waiting: one line, 1-40 chars." sensitive:"false" position:"0"`
-	WaitingDetail *string `json:"waiting_detail,omitempty" desc:"More on why we wait." sensitive:"false" position:"0"`
-	Agent         string  `json:"agent,omitempty" desc:"Unverified tag; 24 ASCII max" sensitive:"false" position:"0"`
-	Host          string  `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
+	Priority *string `json:"priority,omitempty" desc:"high, medium, low or backlog; omitted preserves." sensitive:"false" position:"0"`
+	Vendor   string  `json:"vendor,omitempty" desc:"claude chatgpt gemini or other" sensitive:"false" position:"0"`
+
+	Agent string `json:"agent,omitempty" desc:"Unverified tag; 24 ASCII max" sensitive:"false" position:"0"`
+	Host  string `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 
 	Repo             *string  `json:"repo,omitempty" desc:"Repo; blank will clear it." format:"repo" sensitive:"false" position:"0"`
 	Branch           *string  `json:"branch,omitempty" desc:"Branch; blank will clear it." sensitive:"false" position:"0"`
@@ -114,6 +113,6 @@ type IssueUpdateArgs struct {
 	ShortTitle       *string `json:"short_title,omitempty" desc:"One line; max 60; blank clears." sensitive:"false" position:"0"`
 	Title            *string `json:"title,omitempty" desc:"Set a new issue title." sensitive:"false" position:"0"`
 	Upstream         *string `json:"upstream,omitempty" desc:"The upstream for this issue." sensitive:"false" position:"0"`
-	WorkStatus       *string `json:"work_status,omitempty" desc:"Use waiting or review; blank clears." sensitive:"false" position:"0"`
-	Reason           string  `json:"reason,omitempty" desc:"Why we did the edit." sensitive:"false" position:"0"`
+
+	Reason string `json:"reason,omitempty" desc:"Why we did the edit." sensitive:"false" position:"0"`
 }

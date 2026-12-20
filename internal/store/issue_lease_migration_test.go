@@ -39,7 +39,7 @@ func TestIssueLeaseMigrationNeverRevivesLegacyLocks(t *testing.T) {
 			if v.Lock != nil || v.LastWorker == nil || v.LastWorker.Owner != "worker" || v.LastWorker.Live(now) {
 				t.Fatal("legacy lock is live after the upgrade", v.Lock, v.LastWorker)
 			}
-			working, err := s.Issues(t.Context(), nil, model.IssueFilter{Limit: 50, Working: true})
+			working, err := s.Issues(t.Context(), nil, model.IssueFilter{Limit: 50, View: "in-progress"})
 			requireOK(t, err)
 			if len(working) != test.working {
 				t.Fatal("legacy lock counted as current work", len(working), test.working)

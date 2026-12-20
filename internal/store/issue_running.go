@@ -8,13 +8,13 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 )
 
-const issueRunningQuery = `SELECT p.canonical,r.ref FROM runs r INDEXED BY run_repo_status JOIN repositories p ON p.id=r.repo_id WHERE r.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?))) AND r.status IN ('queued','running')`
+const issueRunningQuery = `SELECT p.canonical,r.ref,coalesce(json_extract(r.origin,'$.actor'),'') FROM runs r INDEXED BY run_repo_status JOIN repositories p ON p.id=r.repo_id WHERE r.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?))) AND r.status IN ('queued','running') ORDER BY r.sequence DESC`
 
 // Read live runs once, scoped to visible issue repositories. A run is
 // display evidence only: it never creates or extends a claimant's write fence.
-func issueRunning(ctx context.Context, tx *sql.Tx, scope issueScope, facts []issueFact) (map[int64]bool, error) {
+func issueRunning(ctx context.Context, tx *sql.Tx, scope issueScope, facts []issueFact) (map[int64]string, error) {
 	repos, byBranch, byID := issueRunKeys(scope, facts)
-	out := map[int64]bool{}
+	out := map[int64]string{}
 	if len(repos) == 0 {
 		return out, nil
 	}
@@ -24,17 +24,21 @@ func issueRunning(ctx context.Context, tx *sql.Tx, scope issueScope, facts []iss
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var repo, ref string
-		if err := rows.Scan(&repo, &ref); err != nil {
+		var repo, ref, actor string
+		if err := rows.Scan(&repo, &ref, &actor); err != nil {
 			return nil, databaseError(err)
 		}
 		for _, id := range byBranch[repo+"\x00"+ref] {
-			out[id] = true
+			if _, known := out[id]; !known {
+				out[id] = actor
+			}
 		}
 		ids, _ := model.FixBranchIssues(ref)
 		for _, id := range ids {
 			if byID[repo][id] {
-				out[id] = true
+				if _, known := out[id]; !known {
+					out[id] = actor
+				}
 			}
 		}
 	}

@@ -49,12 +49,13 @@ func assertIssueDelivery(t *testing.T, s *Store, b stateport.IssueBranch, want s
 		t.Fatalf("delivery = %q; want %q", got[b], want)
 	}
 
-	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Repo: b.Repo, State: "all", Limit: 200})
+	if b.IssueID == 0 {
+		return
+	}
+	delivery, err := s.IssueDelivery(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, []int64{b.IssueID})
 	requireOK(t, err)
-	for _, v := range page.Issues {
-		if v.ID == b.IssueID && v.Delivery != want {
-			t.Fatalf("snapshot delivery = %q; want %q", v.Delivery, want)
-		}
+	if delivery[b.IssueID] != want {
+		t.Fatalf("issue detail delivery = %q; want %q", delivery[b.IssueID], want)
 	}
 }
 

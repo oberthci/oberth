@@ -283,7 +283,7 @@ func assertRepositoryScopeRefusals(t *testing.T, p *peopleFixture, server *api.S
 	for _, tool := range []struct{ name, args string }{
 		{"run_get", `{"id":"` + hidden + `"}`}, {"run_logs", `{"id":"` + hidden + `"}`},
 		{"run_cancel", `{"id":"` + hidden + `"}`}, {"run_rerun", `{"id":"` + hidden + `"}`},
-		{"run_list", `{"repo":"` + neighboringRepository + `"}`}, {"repo_list", `{"repo":"` + neighboringRepository + `"}`},
+		{"run_list", `{"repo":["` + neighboringRepository + `"]}`}, {"repo_list", `{"repo":"` + neighboringRepository + `"}`},
 		{"run_logs", `{"sha":"` + head + `","repo":"` + neighboringRepository + `"}`},
 		{"commit_status", `{"ref":"topic","repo":"` + neighboringRepository + `"}`},
 	} {

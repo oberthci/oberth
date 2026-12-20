@@ -20,18 +20,24 @@ func totalsPair(t *testing.T, s *Store, set issueScope, f model.IssueFilter) (ca
 	tx, err := s.readers.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
 	requireOK(t, err)
 	defer func() { _ = tx.Rollback() }()
-	list := issueList{tx: tx, filter: f, in: set.in}
-	list.set, list.args = issueSet(set.sql, set.args, f)
-	facts, factsErr := s.snapshotFacts(t.Context(), tx)
-	list.now = s.options.Clock()
-	requireOK(t, list.observeWorkspace(t.Context(), s, set, facts))
-	rows, err := list.rows(t.Context())
+	now := s.options.Clock()
+	facts, err := s.snapshotFacts(t.Context(), tx)
 	if err != nil {
 		return cached, scan, false, err
 	}
-	cached.Issues, scan.Issues = rows, rows
-	used = factsErr == nil && list.cachedTotals(&cached, facts)
-	return cached, scan, used, list.totals(t.Context(), &scan)
+	direct, err := readIssueFacts(t.Context(), tx, nil)
+	if err != nil {
+		return cached, scan, false, err
+	}
+	read := func(page *stateport.IssuePage, facts []issueFact) error {
+		list := issueList{tx: tx, filter: f, in: set.in, now: now}
+		if err := list.observeWorkspace(t.Context(), s, set, facts); err != nil {
+			return err
+		}
+		return list.readPage(t.Context(), page, facts)
+	}
+	used = read(&cached, facts) == nil
+	return cached, scan, used, read(&scan, direct)
 }
 
 func requireTotalsMatchScan(t *testing.T, s *Store, set issueScope, f model.IssueFilter) bool {
@@ -55,7 +61,7 @@ func importIssue(t *testing.T, s *Store, records ...model.IssueImportRecord) {
 // spec describes one imported manual issue; age is the time since its update.
 type spec struct {
 	upstream, repo string
-	status         model.IssueWorkStatus
+	status         model.IssuePriority
 	closed         bool
 	age            time.Duration
 }
@@ -63,15 +69,15 @@ type spec struct {
 func (v spec) record(id int64) model.IssueImportRecord {
 	at := testOptions().Clock().Add(-v.age)
 	r := model.IssueImportRecord{ID: id, Upstream: v.upstream, Repo: v.repo, Title: "task", Body: "body", State: model.IssueOpen,
-		CreatedAt: at, UpdatedAt: at, Author: "source", Kind: model.IssueManual, WorkStatus: v.status, WaitingReason: "Needs input", Occurrences: 1}
+		CreatedAt: at, UpdatedAt: at, Author: "source", Kind: model.IssueManual, Occurrences: 1}
 	if v.closed {
 		r.State, r.ClosedAt = model.IssueClosed, &at
 	}
 	return r
 }
 
-func totalsStatus(i int) model.IssueWorkStatus {
-	return [...]model.IssueWorkStatus{model.IssueWorkStatus(""), model.IssueWorkStatus(""), model.IssueWaiting, model.IssueReview}[i%4]
+func totalsStatus(i int) model.IssuePriority {
+	return [...]model.IssuePriority{model.IssuePriority(""), model.IssuePriority(""), model.IssueLow, model.IssueHigh}[i%4]
 }
 
 func totalsScopes() []issueScope {
@@ -92,12 +98,12 @@ func TestIssueTotalsTable(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
 	importIssue(t, s,
-		spec{"origin", "origin/team/repo", model.IssueWorkStatus(""), false, 2 * time.Hour}.record(1),
-		spec{"origin", "origin/team/repo", model.IssueWorkStatus(""), false, 24 * time.Hour}.record(2),
-		spec{"origin", "", model.IssueReview, true, 48 * time.Hour}.record(3),
-		spec{"global", "", model.IssueWaiting, false, 30 * time.Hour}.record(4),
-		spec{"", "", model.IssueWorkStatus(""), false, time.Hour}.record(5),
-		spec{"other", "other/team/repo", model.IssueWorkStatus(""), false, 72 * time.Hour}.record(6))
+		spec{"origin", "origin/team/repo", model.IssuePriority(""), false, 2 * time.Hour}.record(1),
+		spec{"origin", "origin/team/repo", model.IssuePriority(""), false, 24 * time.Hour}.record(2),
+		spec{"origin", "", model.IssueHigh, true, 48 * time.Hour}.record(3),
+		spec{"global", "", model.IssueLow, false, 30 * time.Hour}.record(4),
+		spec{"", "", model.IssuePriority(""), false, time.Hour}.record(5),
+		spec{"other", "other/team/repo", model.IssuePriority(""), false, 72 * time.Hour}.record(6))
 	raw := pool(s.path, "rw", testOptions(), 1)
 	defer func() { requireOK(t, raw.Close()) }()
 	for _, value := range []string{`{"work_status":{"a":1},"kind":"manual"}`, `{"work_status":"active","updated_at":12}`, `[1]`, `"text"`} {
@@ -109,7 +115,7 @@ func TestIssueTotalsTable(t *testing.T) {
 			{Limit: 2, Before: 7},
 			{Limit: 2, Before: 7},
 			{Limit: 2, State: "open", Before: 7},
-			{Limit: 1, WorkStatus: model.IssueWorkStatus(""), Before: 5},
+			{Limit: 1, Before: 5},
 			{Limit: 1, After: 1},
 			{Limit: 3, Kind: model.IssueManual, Repo: "origin/team/repo", State: "all", Before: 7},
 		} {
@@ -120,7 +126,7 @@ func TestIssueTotalsTable(t *testing.T) {
 	}
 	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Limit: 2, Before: 7})
 	requireOK(t, err)
-	if want := (model.IssueCounts{Medium: 6, Open: 6, Closed: 1, Backlog: 6, Views: map[string]int{"backlog": 6, "closed": 1}}); !reflect.DeepEqual(page.Counts, want) {
+	if page.Counts.Views["open"] != 6 || page.Counts.Views["todo"] != 6 || page.Counts.Views["closed"] != 1 || page.Counts.Priorities["medium"] != 6 {
 		t.Fatal("stale boundary or JSON types counted wrong", page.Counts)
 	}
 }
@@ -130,7 +136,7 @@ func TestIssueTotalsTable(t *testing.T) {
 func TestMalformedIssueOnlyFailsItsOwnScope(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
-	importIssue(t, s, spec{"origin", "origin/team/repo", model.IssueWorkStatus(""), false, time.Hour}.record(1))
+	importIssue(t, s, spec{"origin", "origin/team/repo", model.IssuePriority(""), false, time.Hour}.record(1))
 	raw := pool(s.path, "rw", testOptions(), 1)
 	defer func() { requireOK(t, raw.Close()) }()
 	_, err := raw.ExecContext(t.Context(), `INSERT INTO issues(revision,upstream,repo,state,value) VALUES(1,'other','other/team/repo','open','not-json')`)
@@ -154,7 +160,7 @@ func TestMalformedIssueOnlyFailsItsOwnScope(t *testing.T) {
 func TestIssueWritesUpdateCachedFacts(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
-	todo := spec{"origin", "origin/team/repo", model.IssueWorkStatus(""), false, time.Hour}
+	todo := spec{"origin", "origin/team/repo", model.IssuePriority(""), false, time.Hour}
 	importIssue(t, s, todo.record(1), todo.record(2))
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
 	f := model.IssueFilter{Limit: 1}
@@ -164,12 +170,12 @@ func TestIssueWritesUpdateCachedFacts(t *testing.T) {
 	_, err = raw.ExecContext(t.Context(), `UPDATE issues SET value='not-json' WHERE id=1`)
 	requireOK(t, err)
 	requireOK(t, raw.Close())
-	status := model.IssueReview
-	_, err = s.UpdateIssue(t.Context(), importAdmin(), model.IssuePatch{ID: 2, WorkStatus: &status})
+	status := model.IssueHigh
+	_, err = s.UpdateIssue(t.Context(), importAdmin(), model.IssuePatch{ID: 2, Priority: &status})
 	requireOK(t, err)
 	page, err := s.ScopedIssues(t.Context(), scope, f)
 	requireOK(t, err)
-	if page.Counts.Review != 1 || page.Counts.Backlog != 1 || len(page.Issues) != 1 || page.Issues[0].ID != 2 {
+	if page.Counts.High != 1 || page.Counts.Views["todo"] != 2 || len(page.Issues) != 1 || page.Issues[0].ID != 2 {
 		t.Fatal("write did not update the cached facts", page.Counts)
 	}
 }
@@ -180,16 +186,16 @@ func TestIssueWritesUpdateCachedFacts(t *testing.T) {
 func TestOtherProcessReplacementRebuilds(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
-	importIssue(t, s, spec{"origin", "origin/team/repo", model.IssueWorkStatus(""), false, time.Hour}.record(1))
+	importIssue(t, s, spec{"origin", "origin/team/repo", model.IssuePriority(""), false, time.Hour}.record(1))
 	set := upstreamIssueScope(stateport.IssueScope{})
 	requireTotalsMatchScan(t, s, set, model.IssueFilter{Limit: 1})
 	other, err := Open(t.Context(), s.path, testOptions())
 	requireOK(t, err)
 	defer func() { requireOK(t, other.Close()) }()
-	reimport(t, other, 1, model.IssueWaiting)
+	reimport(t, other, 1, model.IssueLow)
 	cached, _, used, err := totalsPair(t, s, set, model.IssueFilter{Limit: 1})
 	requireOK(t, err)
-	if !used || cached.Counts.Blocked != 1 || cached.Counts.Backlog != 0 {
+	if !used || cached.Counts.Views["todo"] != 1 {
 		t.Fatal("replacement by another process was not seen", cached.Counts)
 	}
 }
@@ -199,7 +205,7 @@ func TestOtherProcessReplacementRebuilds(t *testing.T) {
 func TestFailedFactUpdateDropsCache(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
-	importIssue(t, s, spec{"origin", "origin/team/repo", model.IssueWorkStatus(""), false, time.Hour}.record(1))
+	importIssue(t, s, spec{"origin", "origin/team/repo", model.IssuePriority(""), false, time.Hour}.record(1))
 	set := upstreamIssueScope(stateport.IssueScope{})
 	requireTotalsMatchScan(t, s, set, model.IssueFilter{Limit: 1})
 	err := s.change(t.Context(), mutation{"administrator", "issue.update", "issue", "1", nil}, func(tx *sql.Tx) error {
@@ -207,7 +213,7 @@ func TestFailedFactUpdateDropsCache(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		issue.WorkStatus, issue.Revision = model.IssueReview, issue.Revision+1
+		issue.Priority, issue.Revision = model.IssueHigh, issue.Revision+1
 		for id := range int64(40000) { // more parameters than one fact read accepts
 			s.noteIssueWrite(id + 2)
 		}
@@ -222,7 +228,7 @@ func TestFailedFactUpdateDropsCache(t *testing.T) {
 	}
 	cached, _, used, err := totalsPair(t, s, set, model.IssueFilter{Limit: 1})
 	requireOK(t, err)
-	if !used || cached.Counts.Review != 1 {
+	if !used || cached.Counts.High != 1 {
 		t.Fatal("rebuild missed the committed write", cached.Counts)
 	}
 }
@@ -232,12 +238,12 @@ func TestFailedFactUpdateDropsCache(t *testing.T) {
 func TestIssueCommitHoldsFactsLock(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
-	importIssue(t, s, spec{"origin", "origin/team/repo", model.IssueWorkStatus(""), false, time.Hour}.record(1))
+	importIssue(t, s, spec{"origin", "origin/team/repo", model.IssuePriority(""), false, time.Hour}.record(1))
 	s.issueFacts.mu.Lock()
 	done := make(chan error, 1)
 	go func() {
-		status := model.IssueReview
-		_, err := s.UpdateIssue(t.Context(), importAdmin(), model.IssuePatch{ID: 1, WorkStatus: &status})
+		status := model.IssueHigh
+		_, err := s.UpdateIssue(t.Context(), importAdmin(), model.IssuePatch{ID: 1, Priority: &status})
 		done <- err
 	}()
 	var early int64
@@ -294,7 +300,7 @@ func TestIssueTotalsConcurrentWriters(t *testing.T) {
 	writers.Wait()
 }
 
-// churnIssues changes work statuses until stop; writer 0 also deletes issues
+// churnIssues changes priorities until stop; writer 0 also deletes issues
 // and imports them again under the same ID and revision.
 func churnIssues(t *testing.T, s *Store, w int, stop <-chan struct{}) {
 	for i := 0; ; i++ {
@@ -309,11 +315,11 @@ func churnIssues(t *testing.T, s *Store, w int, stop <-chan struct{}) {
 			reimport(t, s, id, status)
 			continue
 		}
-		_, _ = s.UpdateIssue(t.Context(), importAdmin(), model.IssuePatch{ID: id, WorkStatus: &status})
+		_, _ = s.UpdateIssue(t.Context(), importAdmin(), model.IssuePatch{ID: id, Priority: &status})
 	}
 }
 
-func reimport(t *testing.T, s *Store, id int64, status model.IssueWorkStatus) {
+func reimport(t *testing.T, s *Store, id int64, status model.IssuePriority) {
 	issue, err := s.Issue(t.Context(), id)
 	if err != nil || issue.Revision != 1 || s.DeleteIssue(t.Context(), importAdmin(), stateport.IssueClose{ID: id, Revision: 1}) != nil {
 		return
@@ -346,12 +352,12 @@ func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}, Global: true}
 	_, err = s.ScopedIssues(t.Context(), scope, model.IssueFilter{Limit: 5})
 	requireOK(t, err)
-	status := model.IssueReview
-	_, err = s.UpdateIssue(t.Context(), importAdmin(), model.IssuePatch{ID: 50, WorkStatus: &status})
+	status := model.IssueHigh
+	_, err = s.UpdateIssue(t.Context(), importAdmin(), model.IssuePatch{ID: 50, Priority: &status})
 	requireOK(t, err)
 	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{Limit: 5})
 	requireOK(t, err)
-	if page.Counts.Backlog == 0 {
+	if page.Counts.Priorities["high"] != 1 {
 		t.Fatal("restored issue write not counted", page.Counts)
 	}
 	requireOK(t, s.Close())
@@ -362,7 +368,7 @@ func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 	requireOK(t, err)
 	issue, err := s.Issue(t.Context(), 50)
 	requireOK(t, err)
-	if issue.WorkStatus != model.IssueReview {
+	if issue.Priority != model.IssueHigh {
 		t.Fatal("issue write lost after reopen", issue)
 	}
 	requireOK(t, checkSchema(t.Context(), s.readers, Schema))

@@ -33,10 +33,10 @@ func TestIssueEvidenceCacheScopesWritesAndSnapshots(t *testing.T) {
 		}
 	}
 	for _, scope := range []stateport.IssueScope{{Upstreams: []string{"origin"}}, {Upstreams: []string{r.Repo}}, {Global: true}} {
-		page, e := s.ScopedIssues(t.Context(), scope, model.IssueFilter{State: "open", Limit: 20})
+		delivery, e := s.IssueDelivery(t.Context(), scope, []int64{issue.ID})
 		requireOK(t, e)
-		if len(page.Issues) != 1 || page.Issues[0].Delivery != "none" {
-			t.Fatal(page)
+		if len(delivery) != 1 || delivery[issue.ID] != "none" {
+			t.Fatal(delivery)
 		}
 		same()
 	}

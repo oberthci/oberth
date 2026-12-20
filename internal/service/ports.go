@@ -35,6 +35,7 @@ type TimingStore interface {
 
 type RunStore interface {
 	ReceivedHeads(context.Context, stateport.ReceivedRef) ([]string, error)
+	ReadRunList(context.Context, stateport.RunListFilter, func(stateport.Run) bool) (stateport.RunListPage, error)
 	RunCountGroups(context.Context, stateport.RunFilter) ([]stateport.RunCountGroup, error)
 	RunCounts(context.Context, []string) (map[stepmodel.RunStatus]int, error)
 	AcceptBatch(context.Context, stateport.BatchAcceptance) (stateport.AcceptanceResult, error)

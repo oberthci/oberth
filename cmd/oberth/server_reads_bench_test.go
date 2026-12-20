@@ -55,7 +55,7 @@ func BenchmarkServerRead(b *testing.B) {
 		read func() (any, error)
 	}{
 		{"run_list_3", func() (any, error) {
-			c, e := svc.PrepareRunList(b.Context(), caller, apicontract.RunListArgs{Repo: "origin/team/repo", Limit: 3})
+			c, e := svc.PrepareRunList(b.Context(), caller, apicontract.RunListArgs{Repo: []string{"origin/team/repo"}, Limit: 3})
 			return serverBenchCall(b.Context(), c, e)
 		}},
 		{"run_get", func() (any, error) {

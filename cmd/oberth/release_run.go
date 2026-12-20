@@ -8,7 +8,7 @@ import (
 
 // Release observes the tag's recorded run; other tags can share its commit.
 func (s *flowSession) releaseRun(repo, tag string) (*stepmodel.RunSummary, error) {
-	query := apicontract.RunListArgs{Repo: repo, Ref: "refs/tags/" + tag}
+	query := apicontract.RunListArgs{Repo: []string{repo}, Ref: "refs/tags/" + tag}
 	for {
 		var page apicontract.RunPage
 		if err := s.invoke("run_list", query, &page); err != nil {

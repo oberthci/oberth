@@ -19,10 +19,6 @@ const CITextBytes = 4096
 
 // WithCIOutcome preserves human ownership and bounded titles on native CI issues.
 func (v Issue) WithCIOutcome(p CIIssueOutcome) Issue {
-	status := v.WorkStatus
-	if !status.Valid() {
-		status = ""
-	}
 	created := v.CreatedAt
 	if created.IsZero() {
 		created = p.At
@@ -42,8 +38,8 @@ func (v Issue) WithCIOutcome(p CIIssueOutcome) Issue {
 	if title == "" || len(title) > CITextBytes {
 		title = "CI failed"
 	}
-	out := Issue{Priority: v.Priority.Default(), WaitingReason: v.WaitingReason, WaitingDetail: v.WaitingDetail, Labels: slices.Clone(v.Labels), Milestones: slices.Clone(v.Milestones), ID: v.ID, Revision: v.Revision + 1, Kind: IssueCI, Title: title, ShortTitle: v.ShortTitle, Lock: v.Lock, LastWorker: v.LastWorker.Clone(),
-		Body: body, State: IssueOpen, WorkStatus: status, Repo: p.Repo, Branch: p.Ref,
+	out := Issue{Priority: v.Priority.Default(), Labels: slices.Clone(v.Labels), Milestones: slices.Clone(v.Milestones), ID: v.ID, Revision: v.Revision + 1, Kind: IssueCI, Title: title, ShortTitle: v.ShortTitle, Lock: v.Lock, LastWorker: v.LastWorker.Clone(),
+		Body: body, State: IssueOpen, Repo: p.Repo, Branch: p.Ref,
 		Upstream: strings.SplitN(p.Repo, "/", 2)[0], Occurrences: v.Occurrences,
 		CIOrigin: "ci", CIWorkID: p.RunID, CreatedAt: created, UpdatedAt: p.At}
 	if p.Passed {

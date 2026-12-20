@@ -80,7 +80,7 @@ func readUpstreamIssuePage(t *testing.T, p *peopleFixture, who apicontract.Calle
 
 func assertUpstreamIssuePage(t *testing.T, page apicontract.IssuePage, want upstreamIssuePageCase) {
 	t.Helper()
-	if page.Total != want.total || !reflect.DeepEqual(page.Counts, backlogCounts(want.total)) || len(page.Issues) != want.rows {
+	if page.Total != want.total || !reflect.DeepEqual(page.Counts.Views, todoCounts(want.total).Views) || !reflect.DeepEqual(page.Counts.Priorities, todoCounts(want.total).Priorities) || len(page.Issues) != want.rows {
 		t.Fatal("scope must precede counts and paging", page.Total, page.Counts, len(page.Issues))
 	}
 	if want.rows > 0 && (page.Issues[0].ID != want.first || page.Issues[want.rows-1].ID != want.last) {
@@ -133,9 +133,9 @@ func TestHTTPUpstreamQueriesRejectMalformedNames(t *testing.T) {
 	}
 }
 
-func backlogCounts(n int) model.IssueCounts {
+func todoCounts(n int) model.IssueCounts {
 	c := model.IssueCounts{}
-	c.CountIssue("backlog", "", n)
-	c.CountPriority("backlog", model.IssueMedium, n)
+	c.CountIssue(model.IssueViewTodo, n)
+	c.CountPriority(model.IssueViewTodo, model.IssueMedium, n)
 	return c
 }

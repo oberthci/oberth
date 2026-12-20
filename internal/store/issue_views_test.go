@@ -7,25 +7,17 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func TestIssueWorkspaceViewsPartitionAndScan(t *testing.T) {
 	s := testStore(t)
-	now := s.options.Clock().UTC()
-	want := map[string]int{}
-	for _, status := range []string{"", "review", "waiting"} {
-		for _, claim := range []string{"live", "ended", "expired", "recent", "never"} {
-			for _, migrated := range []bool{false, true} {
-				view := seedViewFixture(t, s, viewClaimFixture{status: status, claim: claim, migrated: migrated}, now)
-				want[view]++
-			}
-		}
-	}
+	want := seedIssueViewCounts(t, s)
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
 	total := 0
-	for _, view := range []string{"working", "review", "blocked", "idle", "merged", "backlog"} {
+	for _, view := range []string{"in-progress", "idle", "backlog"} {
 		f := model.IssueFilter{View: view, State: "open", Limit: 200, Workspace: true}
 		page, err := s.ScopedIssues(t.Context(), scope, f)
 		requireOK(t, err)
@@ -39,15 +31,35 @@ func TestIssueWorkspaceViewsPartitionAndScan(t *testing.T) {
 			t.Fatalf("workspace=%v want %v", page.Workspace.Counts.Views, want)
 		}
 
-		compareViewTotals(t, s, upstreamIssueScope(scope), f)
-		compareViewTotals(t, s, upstreamIssueScope(stateport.IssueScope{Upstreams: []string{}}), f)
-		total += page.Total
+		compareLeaseFactTotals(t, s, upstreamIssueScope(scope), f)
+		compareLeaseFactTotals(t, s, upstreamIssueScope(stateport.IssueScope{Upstreams: []string{}}), f)
+		if view != "backlog" {
+			total += page.Total
+		}
 	}
-	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "all", State: "open", Limit: 200})
+	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "open", State: "open", Limit: 200})
 	requireOK(t, err)
-	if total != page.Counts.Open {
+	if total+page.Counts.Views["todo"] != page.Counts.Open {
 		t.Fatalf("partition=%d all=%d", total, page.Counts.Open)
 	}
+}
+
+func seedIssueViewCounts(t *testing.T, s *Store) map[string]int {
+	t.Helper()
+	now := s.options.Clock().UTC()
+	want := map[string]int{"open": 0, "in-progress": 0, "idle": 0, "todo": 0, "backlog": 0, "closed": 0}
+	for _, status := range []string{"medium", "backlog"} {
+		for _, claim := range []string{"live", "ended", "expired", "recent", "never"} {
+			for _, migrated := range []bool{false, true} {
+				view := seedViewFixture(t, s, viewClaimFixture{status: status, claim: claim, migrated: migrated}, now)
+				want[view]++
+				if (model.IssueFilter{}).MatchesView(view) {
+					want["open"]++
+				}
+			}
+		}
+	}
+	return want
 }
 
 type viewClaimFixture struct {
@@ -57,9 +69,8 @@ type viewClaimFixture struct {
 
 func seedViewFixture(t *testing.T, s *Store, f viewClaimFixture, now time.Time) string {
 	t.Helper()
-	issue, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: fmt.Sprint(f), Upstream: "origin"})
+	issue, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: fmt.Sprint(f), Upstream: "origin", Priority: model.IssuePriority(f.status)})
 	requireOK(t, err)
-	issue.WorkStatus = model.IssueWorkStatus(f.status)
 	lock := viewFixtureLock(f, now)
 	if lock != nil {
 		_, err = s.writer.ExecContext(t.Context(), `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?)`, issue.ID, encode(lock), lock.EndedAt != nil, !f.migrated && lock.EndedAt == nil)
@@ -67,7 +78,7 @@ func seedViewFixture(t *testing.T, s *Store, f viewClaimFixture, now time.Time) 
 	}
 	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET value=? WHERE id=?`, encode(issue.Content()), issue.ID)
 	requireOK(t, err)
-	return (model.Issue{State: issue.State, WorkStatus: model.IssueWorkStatus(f.status), Lock: lock}).WorkspaceView(now)
+	return (model.Issue{State: issue.State, Priority: issue.Priority, Lock: lock}).WorkspaceView(now)
 }
 
 func viewFixtureLock(f viewClaimFixture, now time.Time) *model.IssueLock {
@@ -89,30 +100,6 @@ func viewFixtureLock(f viewClaimFixture, now time.Time) *model.IssueLock {
 		lock.EndedAt = &end
 	}
 	return lock
-}
-
-func compareViewTotals(t *testing.T, s *Store, scope issueScope, f model.IssueFilter) {
-	t.Helper()
-	tx, err := s.readers.BeginTx(t.Context(), nil)
-	requireOK(t, err)
-	defer func() { _ = tx.Rollback() }()
-	l := issueList{tx: tx, filter: f, in: scope.in, now: s.options.Clock()}
-	l.set, l.args = issueSet(scope.sql, scope.args, f)
-	facts, err := s.snapshotFacts(t.Context(), tx)
-	if err != nil {
-		t.Fatal("facts")
-	}
-	l.work, err = s.issueWork(t.Context(), tx, scope, l.now)
-	requireOK(t, err)
-	requireOK(t, l.readViews(t.Context(), scope, facts))
-	cached, scan := stateport.IssuePage{}, stateport.IssuePage{}
-	if !l.cachedTotals(&cached, facts) {
-		t.Fatal("cache declined")
-	}
-	requireOK(t, l.totals(t.Context(), &scan))
-	if fmt.Sprint(cached.Counts) != fmt.Sprint(scan.Counts) || cached.Total != scan.Total {
-		t.Fatalf("cached=%+v/%d scan=%+v/%d", cached.Counts, cached.Total, scan.Counts, scan.Total)
-	}
 }
 
 func TestIssueReleaseClosesAtomically(t *testing.T) {
@@ -342,16 +329,11 @@ func TestIssueReleaseEndsClaimWithEvent(t *testing.T) {
 	}
 }
 
-func TestIssueOpenReleasedMergedCounts(t *testing.T) {
+func TestIssueRetiredViewsAreRefused(t *testing.T) {
 	s := testStore(t)
-	now := s.options.Clock()
-	for _, status := range []string{"merged", "released", ""} {
-		seedViewFixture(t, s, viewClaimFixture{status: status, claim: "never"}, now)
-	}
-	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "merged", State: "open", Workspace: true, Limit: 200})
-	requireOK(t, err)
-	if page.Total != 2 || len(page.Issues) != 2 || page.Counts.Views["merged"] != 2 || page.Workspace.Counts.Views["merged"] != 2 {
-		t.Fatalf("landed+released must be merged: %+v", page)
+	for _, view := range []string{"working", "review", "blocked", "merged"} {
+		_, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{View: view, Limit: 50})
+		requireCode(t, err, publicerr.InvalidInput)
 	}
 }
 
@@ -377,12 +359,12 @@ func TestIssueExistingMigratedLeaseExcludedFromIdle(t *testing.T) {
 	requireOK(t, fresh.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor}))
 	after, err := fresh.Issue(t.Context(), issue.ID)
 	requireOK(t, err)
-	if after.Lock == nil || after.Lock.Migrated || after.WorkspaceView(now) != "working" || after.Revision != issue.Revision || !after.UpdatedAt.Equal(issue.UpdatedAt) {
+	if after.Lock == nil || after.Lock.Migrated || after.WorkspaceView(now) != model.IssueViewInProgress || after.Revision != issue.Revision || !after.UpdatedAt.Equal(issue.UpdatedAt) {
 		t.Fatal("fresh claim must replace migrated history without editing authored facts", after)
 	}
 	page, err := fresh.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "idle", State: "open", Limit: 50})
 	requireOK(t, err)
-	if page.Total != 0 || page.Counts.Working != 1 || page.Counts.Idle != 0 {
+	if page.Total != 0 || page.Counts.Views[model.IssueViewInProgress] != 1 || page.Counts.Idle != 0 {
 		t.Fatal("reclaimed migrated issue must leave Idle immediately", page)
 	}
 }

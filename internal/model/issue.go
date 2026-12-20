@@ -1,11 +1,9 @@
 package model
 
 import (
-	"encoding/json"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"maps"
 	"slices"
-	"strconv"
 	"time"
 )
 
@@ -20,7 +18,7 @@ const (
 
 func (v IssueKind) Valid() bool { return v == IssueManual || v == IssueCI || v == IssueMilestone }
 
-// IssueState is the durable open/closed state, separate from work status.
+// IssueState is the durable open/closed state, separate from observed list views.
 type IssueState string
 
 const (
@@ -30,37 +28,28 @@ const (
 
 func (v IssueState) Valid() bool { return v == IssueOpen || v == IssueClosed }
 
-type IssueWorkStatus string
-
-const (
-	IssueWaiting IssueWorkStatus = "waiting"
-	IssueReview  IssueWorkStatus = "review"
-)
-
-func (v IssueWorkStatus) Valid() bool {
-	return v == "" || v == IssueWaiting || v == IssueReview
-}
-
-// ValidFilter includes observed delivery states without making them writable.
-func (v IssueWorkStatus) ValidFilter() bool {
-	return v != "" && v != "all" && (ValidIssueView(string(v)) || v == "released")
-}
-
 // Issue is the public issue record. View, Lock, Delivery and Activity are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
 	Priority IssuePriority       `json:"priority"`
+	RunAgent string              `json:"-"`
 	RunLive  bool                `json:"-"`
 	Next     *stepmodel.NextStep `json:"next,omitempty"`
 	// ReleasedIn records the release accepted by an explicit code link.
-	ReleasedIn    string          `json:"released_in,omitempty"`
-	View          string          `json:"view,omitempty"`
-	WaitingReason string          `json:"waiting_reason,omitempty"`
-	WaitingDetail string          `json:"waiting_detail,omitempty"`
-	ReopenedAt    *time.Time      `json:"reopened_at,omitempty"`
-	Delivery      string          `json:"delivery,omitempty"`
-	Activity      []IssueActivity `json:"activity,omitempty"`
-	Agents        *AgentsOnline   `json:"agents,omitempty"`
+	ReleasedIn     string     `json:"released_in,omitempty"`
+	Agent          string     `json:"agent,omitempty"`
+	Host           string     `json:"host,omitempty"`
+	LeaseExpiresAt *time.Time `json:"lease_expires_at,omitempty"`
+	LeaseSeconds   int64      `json:"lease_seconds,omitempty"`
+	WorkedSeconds  int64      `json:"worked_seconds,omitempty"`
+	IdleSince      *time.Time `json:"idle_since,omitempty"`
+	ClosedBy       string     `json:"closed_by,omitempty"`
+	View           string     `json:"view,omitempty"`
+
+	ReopenedAt *time.Time      `json:"reopened_at,omitempty"`
+	Delivery   string          `json:"delivery,omitempty"`
+	Activity   []IssueActivity `json:"activity,omitempty"`
+	Agents     *AgentsOnline   `json:"agents,omitempty"`
 	// Author is the native creator or immutable source attribution on imported issues.
 	// Closer and SourceClosedAt are immutable source attribution.
 	SourceClosedAt         *time.Time             `json:"source_closed_at,omitempty"`
@@ -80,27 +69,30 @@ type Issue struct {
 	Title                  string                 `json:"title"`
 	Body                   string                 `json:"body"`
 	State                  IssueState             `json:"state"`
-	WorkStatus             IssueWorkStatus        `json:"work_status"`
-	Upstream               string                 `json:"upstream"`
-	Repo                   string                 `json:"repo"`
-	Branch                 string                 `json:"branch"`
-	Occurrences            int64                  `json:"occurrences"`
-	CIOrigin               string                 `json:"ci_origin"`
-	CIWorkID               string                 `json:"ci_work_id"`
-	LastWorker             *IssueLock             `json:"last_worker,omitempty"`
-	Lock                   *IssueLock             `json:"lock"`
-	CreatedAt              time.Time              `json:"created_at"`
-	UpdatedAt              time.Time              `json:"updated_at"`
-	ClosedAt               *time.Time             `json:"closed_at"`
+
+	Upstream    string     `json:"upstream"`
+	Repo        string     `json:"repo"`
+	Branch      string     `json:"branch"`
+	Occurrences int64      `json:"occurrences"`
+	CIOrigin    string     `json:"ci_origin"`
+	CIWorkID    string     `json:"ci_work_id"`
+	LastWorker  *IssueLock `json:"last_worker,omitempty"`
+	Lock        *IssueLock `json:"lock"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	ClosedAt    *time.Time `json:"closed_at"`
 }
 
 func (v Issue) Clone() Issue {
 	v.Next = v.Next.Clone()
+	v.LeaseExpiresAt = copyPointer(v.LeaseExpiresAt)
+	v.IdleSince = copyPointer(v.IdleSince)
 	v.MilestoneSummary = copyPointer(v.MilestoneSummary)
 	if v.MilestoneSummary != nil {
 		v.MilestoneSummary.Counts = copyPointer(v.MilestoneSummary.Counts)
 		if c := v.MilestoneSummary.Counts; c != nil {
 			c.Views = maps.Clone(c.Views)
+			c.Priorities = maps.Clone(c.Priorities)
 			c.LeaseAgents = slices.Clone(c.LeaseAgents)
 		}
 	}
@@ -153,42 +145,17 @@ type IssueLock struct {
 // IssueCounts are a list's totals: open and closed issues and, among the
 // open ones, each derived view.
 type IssueCounts struct {
-	High               int            `json:"high,omitempty"`
-	Medium             int            `json:"medium,omitempty"`
-	Low                int            `json:"low,omitempty"`
-	Views              map[string]int `json:"views,omitempty"`
-	Agents             int            `json:"agents,omitempty"`
-	LeaseAgents        []string       `json:"-"`
-	Working            int            `json:"working,omitempty"`
-	DeliveryIncomplete bool           `json:"-"`
-	Merged             int            `json:"merged,omitempty" nullable:"true"`
-	Released           int            `json:"released,omitempty" nullable:"true"`
-	Open               int            `json:"open"`
-	Closed             int            `json:"closed"`
-	Blocked            int            `json:"blocked"`
-	Idle               int            `json:"idle"`
-	Backlog            int            `json:"backlog"`
-	Review             int            `json:"review"`
-}
-
-// MarshalJSON writes the delivery counts as null while delivery is unknown
-// and omits them at zero.
-func (v IssueCounts) MarshalJSON() ([]byte, error) {
-	type counts IssueCounts
-	delivery := func(n int) json.RawMessage {
-		switch {
-		case v.DeliveryIncomplete:
-			return json.RawMessage("null")
-		case n == 0:
-			return nil
-		}
-		return json.RawMessage(strconv.Itoa(n))
-	}
-	return json.Marshal(struct {
-		counts
-		Merged   json.RawMessage `json:"merged,omitempty"`
-		Released json.RawMessage `json:"released,omitempty"`
-	}{counts(v), delivery(v.Merged), delivery(v.Released)})
+	Priorities  map[string]int `json:"priorities"`
+	High        int            `json:"-"`
+	Medium      int            `json:"-"`
+	Low         int            `json:"-"`
+	Views       map[string]int `json:"views,omitempty"`
+	Agents      int            `json:"-"`
+	LeaseAgents []string       `json:"-"`
+	Open        int            `json:"-"`
+	Closed      int            `json:"-"`
+	Idle        int            `json:"-"`
+	Backlog     int            `json:"-"`
 }
 
 func (l *IssueLock) Clone() *IssueLock {

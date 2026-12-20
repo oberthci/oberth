@@ -13,32 +13,26 @@ func TestDerivedIssueState(t *testing.T) {
 	ended := &IssueLock{ExpiresAt: now, EndedAt: &now}
 	migrated := &IssueLock{ExpiresAt: now, Migrated: true, EndedAt: &now}
 	for _, tc := range []struct {
-		name   string
-		state  IssueState
-		status string
-		lock   *IssueLock
-		run    bool
-		want   string
+		name     string
+		state    IssueState
+		priority IssuePriority
+		lock     *IssueLock
+		run      bool
+		want     string
 	}{
-		{"closed", IssueClosed, "review", live, true, "closed"},
-		{"review", IssueOpen, "review", live, true, "review"},
-		{"blocked", IssueOpen, "waiting", live, true, "blocked"},
-		{"merged", IssueOpen, "merged", live, true, "merged"},
-		{"released", IssueOpen, "released", live, true, "merged"},
-		{"claim", IssueOpen, "", live, false, "working"},
-		{"run", IssueOpen, "", nil, true, "working"},
-		{"ended claim with live run", IssueOpen, "", ended, true, "working"},
+		{"closed", IssueClosed, IssueBacklog, live, true, "closed"},
+		{"backlog", IssueOpen, IssueBacklog, nil, false, "backlog"},
+		{"live backlog", IssueOpen, IssueBacklog, live, false, "in-progress"},
+		{"claim", IssueOpen, "", live, false, "in-progress"},
+		{"run", IssueOpen, "", nil, true, "in-progress"},
+		{"ended claim with live run", IssueOpen, "", ended, true, "in-progress"},
 		{"expired", IssueOpen, "", &IssueLock{ExpiresAt: now}, false, "idle"},
 		{"ended", IssueOpen, "", ended, false, "idle"},
 		{"historical", IssueOpen, "", migrated, false, "idle"},
-		{"unclaimed", IssueOpen, "", nil, false, "backlog"},
+		{"unclaimed", IssueOpen, "", nil, false, "todo"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			issue := Issue{State: tc.state, WorkStatus: IssueWorkStatus(tc.status), Lock: tc.lock, RunLive: tc.run}
-			if tc.status == "merged" || tc.status == "released" {
-				issue.WorkStatus = IssueReview
-				issue.Delivery = tc.status
-			}
+			issue := Issue{State: tc.state, Priority: tc.priority, Lock: tc.lock, RunLive: tc.run}
 			if got := issue.WorkspaceView(now); got != tc.want {
 				t.Fatalf("view=%s want %s", got, tc.want)
 			}
@@ -47,26 +41,12 @@ func TestDerivedIssueState(t *testing.T) {
 }
 
 func TestIssueAuthoredFactsAndRemovedFields(t *testing.T) {
-	for _, status := range []IssueWorkStatus{"todo", "active", "working", "idle", "merged", "released", "blocked", "closed", "backlog"} {
-		if err := (IssuePatch{ID: 1, WorkStatus: &status}).Validate(); err == nil {
-			t.Fatalf("derived or removed status is writable: %s", status)
-		}
-	}
-	for _, status := range []IssueWorkStatus{"", IssueReview, IssueWaiting} {
-		p := IssuePatch{ID: 1, WorkStatus: &status}
-		if status == IssueWaiting {
-			p.WaitingReason = new("Needs input")
-		}
-		if err := p.Validate(); err != nil {
-			t.Fatal(status, err)
-		}
-	}
 	for _, value := range []any{Issue{}, IssueFilter{}, IssueCounts{}} {
 		raw, err := json.Marshal(value)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, field := range []string{"todo", "active", "stale", "stale_active", "waiting", "landed"} {
+		for _, field := range []string{"work_status", "waiting_reason", "waiting_detail", "active", "stale", "stale_active", "waiting", "landed"} {
 			if strings.Contains(string(raw), `"`+field+`":`) {
 				t.Fatalf("retired field %s in %s", field, raw)
 			}
@@ -76,16 +56,13 @@ func TestIssueAuthoredFactsAndRemovedFields(t *testing.T) {
 
 func TestIssueCountsMatchViews(t *testing.T) {
 	c := IssueCounts{}
-	for _, view := range []string{"working", "review", "blocked", "idle", "merged", "backlog", "closed"} {
-		c.CountIssue(view, "", 1)
-	}
-	c.CountIssue("merged", "released", 1)
-	for view, count := range map[string]int{"working": c.Working, "review": c.Review, "blocked": c.Blocked, "idle": c.Idle, "merged": c.Merged, "backlog": c.Backlog, "closed": c.Closed} {
-		if count != c.Views[view] {
-			t.Fatalf("%s count=%d view=%d", view, count, c.Views[view])
+	for _, view := range []string{IssueViewInProgress, IssueViewIdle, IssueViewTodo, IssueViewBacklog, IssueViewClosed} {
+		c.CountIssue(view, 1)
+		if c.Views[view] != 1 {
+			t.Fatalf("%s count=%d", view, c.Views[view])
 		}
 	}
-	if c.Merged != 2 || c.Released != 1 || c.Open != 7 || c.Closed != 1 {
+	if c.Open != 3 || c.Views[IssueViewOpen] != 3 || c.Closed != 1 {
 		t.Fatal(c)
 	}
 }

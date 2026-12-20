@@ -20,8 +20,9 @@ type RunIssue struct {
 // RunRecord is one run as run_get and run_list return it: the run projection
 // and the recorded cause of the run, both visible only inside the caller's scope.
 type RunRecord struct {
-	Issues []RunIssue `json:"issues,omitempty"`
-	Held   bool       `json:"held,omitempty"`
+	Patched bool       `json:"patched,omitempty"`
+	Issues  []RunIssue `json:"issues,omitempty"`
+	Held    bool       `json:"held,omitempty"`
 	// AssistanceHeader is the server-selected display cause; frozen evidence stays separate.
 	AssistanceHeader    model.AssistanceExclusion `json:"assistance_header,omitzero"`
 	Holds               []model.LiveHold          `json:"holds,omitempty"`
@@ -42,11 +43,13 @@ type RunRecord struct {
 }
 
 type RunPage struct {
-	NextAfter  string      `json:"next_after,omitempty"`
-	Total      int         `json:"total"`
-	Offset     int         `json:"offset"`
-	Runs       []RunRecord `json:"runs"`
-	NextCursor string      `json:"next_cursor,omitempty"`
+	Suggestions stateport.RunListSuggestions `json:"suggestions"`
+	Counts      stateport.RunListCounts      `json:"counts"`
+	NextAfter   string                       `json:"next_after,omitempty"`
+	Total       int                          `json:"total"`
+	Offset      int                          `json:"offset"`
+	Runs        []RunRecord                  `json:"runs"`
+	NextCursor  string                       `json:"next_cursor,omitempty"`
 	// ServerTime is the server's clock when it read the page, so a reader ages the runs
 	// against the clock that stamped them.
 	ServerTime time.Time `json:"server_time,omitzero"`
@@ -193,25 +196,38 @@ type GrantPage struct {
 
 type IssueMilestone = model.MilestoneProgress
 type IssueWorkspace = model.IssueWorkspace
-type IssueFinished = model.IssueFinished
 
-// IssuePage is one page of issue metadata, newest first. Counts covers every
-// visible issue matching the repository, kind and query; Total the issues
-// matching the whole filter, of which Offset precede this page. NextBefore
-// continues to older issues and NextAfter to newer ones, each only when
-// there are some.
-type IssuePage struct {
-	DeliveryIncomplete bool                `json:"delivery_incomplete,omitempty"`
-	Finished           *IssueFinished      `json:"finished,omitempty"`
-	Agents             *model.AgentsOnline `json:"agents,omitempty"`
-	Workspace          *IssueWorkspace     `json:"workspace,omitempty"`
-	Issues             []model.Issue       `json:"issues"`
-	Counts             model.IssueCounts   `json:"counts"`
-	Total              int                 `json:"total"`
-	Offset             int                 `json:"offset"`
-	NextBefore         int64               `json:"next_before,omitempty"`
-	NextAfter          int64               `json:"next_after,omitempty"`
+// IssueMilestoneRow carries panel progress and the count under the issue filters.
+type IssueMilestoneRow struct {
+	ID         int64            `json:"id"`
+	Title      string           `json:"title"`
+	ShortTitle string           `json:"short_title"`
+	Parent     *int64           `json:"parent"`
+	State      model.IssueState `json:"state"`
+	Due        string           `json:"due"`
+	model.IssueMilestoneCount
 }
+
+// IssuePage uses the selected view order. Counts remove each facet's filter.
+// Offset is the number of matching rows ahead of this page.
+type IssuePage struct {
+	Milestones          *[]IssueMilestoneRow   `json:"milestones,omitempty"`
+	MilestonesOffset    *int                   `json:"milestones_offset,omitempty"`
+	MilestonesTotal     *int                   `json:"milestones_total,omitempty"`
+	MilestoneNextBefore int64                  `json:"milestone_next_before,omitempty"`
+	MilestoneNextAfter  int64                  `json:"milestone_next_after,omitempty"`
+	UnassignedCount     *int                   `json:"unassigned_count,omitempty"`
+	Suggestions         model.IssueSuggestions `json:"suggestions"`
+	Agents              *model.AgentsOnline    `json:"agents,omitempty"`
+	Issues              []model.Issue          `json:"issues"`
+	Counts              model.IssueCounts      `json:"counts"`
+	Total               int                    `json:"total"`
+	Offset              int                    `json:"offset"`
+	NextBefore          int64                  `json:"next_before,omitempty"`
+	NextAfter           int64                  `json:"next_after,omitempty"`
+	Workspace           *IssueWorkspace        `json:"-"`
+}
+
 type IssueResult struct {
 	State         model.IssueState `json:"state,omitempty"`
 	UpdatedAt     *time.Time       `json:"updated_at,omitempty"`

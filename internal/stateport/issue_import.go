@@ -74,16 +74,11 @@ func importedIssueProblem(v model.IssueImportRecord) ImportProblemKey {
 }
 
 func importedMetadataProblem(v model.IssueImportRecord) ImportProblemKey {
-	waiting := model.IssuePatch{WorkStatus: &v.WorkStatus, WaitingReason: &v.WaitingReason}
 	switch {
 	case !v.State.Valid():
 		return ImportState
 	case v.Kind != model.IssueManual:
 		return ImportKind
-	case !v.WorkStatus.Valid():
-		return ImportWorkStatus
-	case v.WorkStatus == model.IssueWaiting && waiting.ValidateWaiting() != nil:
-		return ImportWorkStatus
 	case v.Occurrences <= 0:
 		return ImportOccurrences
 	}

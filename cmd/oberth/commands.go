@@ -148,6 +148,9 @@ func argumentHelp(f argumentField) string {
 }
 
 func argumentKind(f argumentField) string {
+	if f.repeatRepository() {
+		return "string, repeatable"
+	}
 	switch argumentType(f).Kind() {
 	case reflect.Bool:
 		return "boolean"

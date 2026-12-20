@@ -35,19 +35,3 @@ func TestCIOutcomePreservesFailureOnPass(t *testing.T) {
 		})
 	}
 }
-
-func TestCIOutcomeDefaultsOnlyInvalidWorkStatus(t *testing.T) {
-	for _, test := range []struct{ input, want IssueWorkStatus }{
-		{"", IssueWorkStatus("")}, {"unknown", IssueWorkStatus("")},
-		{IssueWaiting, IssueWaiting}, {IssueReview, IssueReview},
-	} {
-		t.Run(string(test.input), func(t *testing.T) {
-			for _, passed := range []bool{false, true} {
-				got := (Issue{WorkStatus: test.input}).WithCIOutcome(CIIssueOutcome{Passed: passed})
-				if got.WorkStatus != test.want {
-					t.Fatalf("work status for passed=%v: got %q, want %q", passed, got.WorkStatus, test.want)
-				}
-			}
-		})
-	}
-}

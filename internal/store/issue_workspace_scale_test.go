@@ -45,17 +45,7 @@ func benchmarkReviewReads(b *testing.B, s *Store, f model.IssueFilter, mode stri
 func readReviewPage(b testing.TB, s *Store, f model.IssueFilter) {
 	b.Helper()
 	page, e := s.ScopedIssues(b.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, f)
-	if e == nil && page.DeliveryIncomplete {
-		// The refresh this read started publishes without it; the next read uses it.
-		s.issueEvidence.mu.Lock()
-		run := s.issueEvidence.run
-		s.issueEvidence.mu.Unlock()
-		if run != nil {
-			<-run.done
-		}
-		page, e = s.ScopedIssues(b.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, f)
-	}
-	if e != nil || page.DeliveryIncomplete || page.Counts.Open+page.Counts.Closed != 2000 || page.Total != page.Counts.Open || page.Counts.Released != page.Counts.Open || len(page.Issues) != min(20, page.Total) || f.Workspace && !reviewMilestonePage(page.Workspace) {
+	if e != nil || page.Counts.Open+page.Counts.Closed != 2000 || page.Total != page.Counts.Open || len(page.Issues) != min(20, page.Total) || f.Workspace && !reviewMilestonePage(page.Workspace) {
 		b.Fatalf("page: %+v; %v", page, e)
 	}
 }
@@ -127,7 +117,7 @@ func reviewScaleStore(b testing.TB, times int) *Store {
 
 func seedReviewScale(exec func(string, ...any), repo stateport.Repository, now time.Time, times int) {
 	for i := 1; i <= 2040; i++ {
-		v := model.Issue{ID: int64(i), Revision: 1, Kind: model.IssueManual, Title: "review fixture", Body: strings.Repeat("b", 1024), State: model.IssueOpen, WorkStatus: model.IssueWorkStatus(""), Upstream: "origin", Repo: repo.Canonical, Branch: fmt.Sprintf("refs/heads/topic%d", i-40), CreatedAt: now.Add(-time.Hour), UpdatedAt: now, Milestones: []int64{int64(1 + (i-41+40)%40)}}
+		v := model.Issue{ID: int64(i), Revision: 1, Kind: model.IssueManual, Title: "review fixture", Body: strings.Repeat("b", 1024), State: model.IssueOpen, Upstream: "origin", Repo: repo.Canonical, Branch: fmt.Sprintf("refs/heads/topic%d", i-40), CreatedAt: now.Add(-time.Hour), UpdatedAt: now, Milestones: []int64{int64(1 + (i-41+40)%40)}}
 		if i <= 40 {
 			v.Kind = model.IssueMilestone
 			v.Repo = ""
@@ -162,13 +152,17 @@ func TestIssueDeliveryRecoversAtSixTimesReviewScale(t *testing.T) {
 	t.Parallel()
 	s := reviewScaleStore(t, 6)
 	assertReviewScaleHistory(t, s)
-	f := model.IssueFilter{State: "open", Limit: 20}
-	readReviewPage(t, s, f)
+	readDelivery := func(s *Store) {
+		t.Helper()
+		_, err := s.IssueDelivery(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, []int64{41})
+		requireOK(t, err)
+	}
+	readDelivery(s)
 	reviewWrite(t, s, "after_promotion/cold")
-	readReviewPage(t, s, f)
+	readDelivery(s)
 	// An applied promotion costs its own rows, not the history.
 	reviewWrite(t, s, "after_promotion/cold")
-	readReviewPage(t, s, f)
+	readDelivery(s)
 	s.issueEvidence.mu.Lock()
 	cached := len(s.issueEvidence.state.promotions)
 	s.issueEvidence.mu.Unlock()
@@ -178,7 +172,7 @@ func TestIssueDeliveryRecoversAtSixTimesReviewScale(t *testing.T) {
 	fresh, err := Open(t.Context(), s.path, s.options)
 	requireOK(t, err)
 	t.Cleanup(func() { _ = fresh.Close() })
-	readReviewPage(t, fresh, f)
+	readDelivery(fresh)
 }
 
 func assertReviewScaleHistory(t *testing.T, s *Store) {

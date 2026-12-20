@@ -15,7 +15,7 @@ import (
 
 func presenceHTTPPage(t *testing.T, m *leaseMCP) apicontract.IssuePage {
 	t.Helper()
-	req := httptest.NewRequest("GET", "/api/issues?working=true", nil)
+	req := httptest.NewRequest("GET", "/api/issues?view=in-progress&workspace=true", nil)
 	req.Header.Set("Authorization", "Bearer valid")
 	res := httptest.NewRecorder()
 	m.server.Handler().ServeHTTP(res, req)
@@ -35,7 +35,7 @@ func renewedPresenceBridge(t *testing.T) (*leaseMCP, model.Issue) {
 	m := newLeaseMCP(t, p)
 	issue := createTask(t, p, "origin", "recently renewed work")
 	m.claim(issue.ID)
-	m.call("issue_update", apicontract.IssueUpdateArgs{ID: issue.ID, Agent: "lane", Host: "node", WorkStatus: new("")})
+	m.call("issue_update", apicontract.IssueUpdateArgs{ID: issue.ID, Agent: "lane", Host: "node"})
 	p.f.offset.Add(int64(40 * time.Minute))
 	m.call("issue_get", apicontract.IssueGetArgs{ID: issue.ID})
 	p.f.offset.Add(int64(40 * time.Minute))
@@ -48,8 +48,8 @@ func renewedPresenceBridge(t *testing.T) (*leaseMCP, model.Issue) {
 func assertPresenceWorking(t *testing.T, m *leaseMCP, want int) {
 	t.Helper()
 	page := presenceHTTPPage(t, m)
-	if page.Agents == nil || page.Agents.Count != want || page.Counts.Working != want || len(page.Issues) != want {
-		t.Fatalf("working claim count: agents=%+v working=%d rows=%d want=%d", page.Agents, page.Counts.Working, len(page.Issues), want)
+	if page.Agents == nil || page.Agents.Count != want || page.Counts.Views[model.IssueViewInProgress] != want || len(page.Issues) != want {
+		t.Fatalf("working claim count: agents=%+v working=%d rows=%d want=%d", page.Agents, page.Counts.Views[model.IssueViewInProgress], len(page.Issues), want)
 	}
 }
 

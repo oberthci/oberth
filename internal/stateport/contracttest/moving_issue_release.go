@@ -29,6 +29,7 @@ func checkMovingIssueRelease(t *testing.T, f RunFixture, receiptFirst bool) {
 	mustRun(t, close(stateport.Action{Actor: closingActor}))
 	after := movingReleaseSnapshot(t, issues, q)
 	assertMovingClosedIssues(t, before, after)
+	assertMovingClosedBy(t, issues, closingActor)
 	assertMovingReleaseEvents(t, p, closingActor)
 	auditCount := len(f.Audit(t))
 	if err := close(stateport.Action{Actor: closingActor}); err == nil {
@@ -114,11 +115,25 @@ func assertMovingClosedIssues(t *testing.T, before, after []model.Issue) {
 	}
 }
 
+func assertMovingClosedBy(t *testing.T, p AdministrationPort, actor string) {
+	t.Helper()
+	page, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{View: model.IssueViewClosed, Limit: 50})
+	mustRun(t, err)
+	if len(page.Issues) != 2 {
+		t.Fatal("closed list", page.Issues)
+	}
+	for _, v := range page.Issues {
+		if v.ClosedBy != actor {
+			t.Fatal("list lost who closed the released issue", v.ID, v.ClosedBy, actor)
+		}
+	}
+}
+
 func movingReleaseIssues() stateport.IssueImport {
 	q := stateport.IssueImport{FileSHA256: strings.Repeat("a", 64)}
 	at := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i := int64(0); i < 4; i++ {
-		v := model.IssueImportRecord{ID: 50 + i, Title: "release contract", State: model.IssueOpen, Kind: model.IssueManual, WorkStatus: model.IssueWorkStatus(""), Upstream: "origin", Repo: "origin/team/repo", Branch: "refs/heads/topic", CreatedAt: at, UpdatedAt: at, Occurrences: 1}
+		v := model.IssueImportRecord{ID: 50 + i, Title: "release contract", State: model.IssueOpen, Kind: model.IssueManual, Upstream: "origin", Repo: "origin/team/repo", Branch: "refs/heads/topic", CreatedAt: at, UpdatedAt: at, Occurrences: 1}
 		if i == 2 {
 			v.Branch = "refs/heads/other"
 		}

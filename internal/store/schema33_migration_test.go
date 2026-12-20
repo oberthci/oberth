@@ -18,7 +18,7 @@ func TestLiveCommitSchema33PreservesPreviousCycles(t *testing.T) {
 
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
-	requireOK(t, checkSchema(t.Context(), s.readers, 33))
+	requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 	assertMigrationPreservedRows(t, s.readers, beforeRows)
 	assertMigrationRecords(t, s, fixture)
 	var all, populated int
@@ -53,10 +53,10 @@ func TestSchema29MigratesTo33(t *testing.T) {
 	t.Cleanup(func() { requireOK(t, s.Close()) })
 	var version int
 	requireOK(t, s.readers.QueryRowContext(t.Context(), "SELECT schema_number FROM protocol").Scan(&version))
-	if version != 33 {
-		t.Fatalf("upgraded protocol schema = %d, want 33", version)
+	if version != Schema {
+		t.Fatalf("upgraded protocol schema = %d, want %d", version, Schema)
 	}
-	requireOK(t, checkSchema(t.Context(), s.readers, 33))
+	requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 	assertMigrationPreservedRows(t, s.readers, before)
 	assertMigrationRecords(t, s, fixture)
 	assertMigratedRunListRef(t, s, fixture)

@@ -128,12 +128,6 @@ func (v IssuePatch) applyFields(issue Issue) Issue {
 	if v.ShortTitle != nil {
 		issue.ShortTitle = *v.ShortTitle
 	}
-	if v.WaitingReason != nil {
-		issue.WaitingReason = *v.WaitingReason
-	}
-	if v.WaitingDetail != nil {
-		issue.WaitingDetail = *v.WaitingDetail
-	}
 	return issue
 }
 
@@ -179,9 +173,6 @@ func (v Issue) NormalizeWorkspace() (Issue, error) {
 	var err error
 	v.Labels, err = NormalizeIssueLabels(v.Labels)
 	errs = append(errs, err, issueDue(v.Due), ValidateIssueShortTitle(v.ShortTitle))
-	if v.WorkStatus == IssueWaiting {
-		errs = append(errs, (IssuePatch{WorkStatus: &v.WorkStatus, WaitingReason: &v.WaitingReason}).ValidateWaiting())
-	}
 	v.Milestones, err = NormalizeMilestones(v.Milestones)
 	errs = append(errs, err)
 	if v.Kind == IssueMilestone && len(v.Milestones) > 1 {

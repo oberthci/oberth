@@ -63,7 +63,7 @@ func TestManualIssueChangesEmitIssueUpdated(t *testing.T) {
 func TestIssueAllActivityIncludesNotesStatusAndLockWithinScope(t *testing.T) {
 	p := people(t)
 	v := evidenceIssue(t, p, repository)
-	update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("review")})
+	update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Title: new("renamed")})
 	if _, err := execute(t.Context(), update, err); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestIssueAllActivityIncludesNotesStatusAndLockWithinScope(t *testing.T) {
 			t.Fatal(row)
 		}
 	}
-	for _, kind := range []string{"work-status", "note", "holder"} {
+	for _, kind := range []string{"issue", "note", "holder"} {
 		if !kinds[kind] {
 			t.Fatal("missing issue history", kind, got.Activity)
 		}

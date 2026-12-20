@@ -49,7 +49,7 @@ func TestIssueLockShowsOnlyACoveringRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Counts.Working != 3 || len(page.LeaseAgents) != 1 || page.Counts.Agents != 1 || page.Workspace.Counts.Agents != 1 || page.Workspace.Unassigned.Agents != 1 {
+	if page.Counts.Views[model.IssueViewInProgress] != 3 || len(page.LeaseAgents) != 1 || page.Workspace.Counts.Agents != 1 || page.Workspace.Unassigned.Agents != 1 {
 		t.Fatalf("another actor's run counted an expired holder: %+v, workspace %+v", page.Counts, page.Workspace)
 	}
 }

@@ -11,7 +11,7 @@ Exit 1: failed/cancelled run.
 Live repair:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 -o oberth.assist=1`.
 Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep claims.
-OBERTH_AGENT sets oberth.agent; review/waiting/close, release, deletion or merge ends claims.
+OBERTH_AGENT sets oberth.agent; close, release, deletion or merge ends claims.
 Assistance is on for eligible branch runs by default; -o oberth.assist=0 opts out.
 Without oberth.run/oberth.resume, pushes park. Follow `next:` with the receipt's exact run ID.
 Next: `oberth run wait <run> --until held --after-holds '[]'`; copy its printed keys.

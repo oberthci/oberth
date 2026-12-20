@@ -1,0 +1,54 @@
+package store
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/model"
+)
+
+func TestBuildMigrationFixture(t *testing.T) {
+	path := os.Getenv("OBERTH_SCHEMA_FIXTURE")
+	if path == "" {
+		t.Skip("explicit evidence run only")
+	}
+	body, old, err := readMigrationFixture("testdata/migrations", 32)
+	requireOK(t, err)
+	requireOK(t, os.WriteFile(path, body, 0600))
+	s, err := Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	requireOK(t, checkSchema(t.Context(), s.readers, 33))
+	assertMigrationRecords(t, s, old)
+
+	record, err := s.UpdateIssue(t.Context(), importAdmin(), model.IssuePatch{ID: 50,
+		Priority: new(model.IssueHigh), WorkStatus: new(model.IssueWaiting),
+		WaitingReason: new("Invented dependency"), WaitingDetail: new("Invented reason details")})
+	requireOK(t, err)
+	if record.WorkStatus != model.IssueWaiting || record.WaitingReason == "" || record.WaitingDetail == "" {
+		t.Fatal("schema 33 writer did not save retired issue fields")
+	}
+	issues, err := migrationIssues(t.Context(), s)
+	requireOK(t, err)
+	audit, _, err := s.Audit(t.Context(), 0, 100)
+	requireOK(t, err)
+	requireOK(t, s.Close())
+
+	body, err = os.ReadFile(path)
+	requireOK(t, err)
+	builder, err := os.ReadFile("schema33_build_test.go")
+	requireOK(t, err)
+	metadata, err := os.ReadFile("testdata/migrations/schema32.json")
+	requireOK(t, err)
+	var records map[string]json.RawMessage
+	requireOK(t, json.Unmarshal(metadata, &records))
+	records["schema"] = json.RawMessage(encode(Schema))
+	records["source_tree"] = json.RawMessage(encode(os.Getenv("OBERTH_FIXTURE_TREE")))
+	records["sha256"] = json.RawMessage(encode(fmt.Sprintf("%x", sha256.Sum256(body))))
+	records["builder_sha256"] = json.RawMessage(encode(fmt.Sprintf("%x", sha256.Sum256(builder))))
+	records["issues"] = json.RawMessage(encode(issues))
+	records["audit"] = json.RawMessage(encode(audit))
+	requireOK(t, os.WriteFile(path+".json", []byte(encode(records)+"\n"), 0600))
+}

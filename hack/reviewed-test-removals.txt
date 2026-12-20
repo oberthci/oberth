@@ -906,3 +906,19 @@ webui:status-pills-controls.mjs:control:accessible-reason # #2641. runMessages a
 webui:status-pills-controls.mjs:control:tooltip # #2641. status-glossary-unit and renderedStatusExplanation cover current tooltip copy.
 webui:function:heldRunProtection # #2641 restored shard merge. Its held-run counts run under runViews on the original shard.
 webui:function:runDetailProtection # #2641 restored shard merge. Its assertions are shared by pagesDesign, runReview and runMessages on their original shards.
+go:cmd/oberth:TestIssueBlockedReasonFlags # Final issue views contract replaces the retired work-status behavior.
+go:internal/model:TestCIIssueKeepsBlockedReason # Final issue views contract replaces the retired work-status behavior.
+go:internal/model:TestCIOutcomeDefaultsOnlyInvalidWorkStatus # Final issue views contract replaces the retired work-status behavior.
+go:internal/model:TestIssueWaitingReason # Final issue views contract replaces the retired work-status behavior.
+go:internal/service:TestIssueBlockedReasonAndView # Final issue views contract replaces the retired work-status behavior.
+go:internal/service:TestIssueDeliveryRefusalsNameNextCall # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/service:TestIssueIncompleteDeliverySurvivesAllReads # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/service:TestIssueWaitingReasonPersistsAcrossEdits # Final issue views contract replaces the retired work-status behavior.
+go:internal/service:TestIssueWorkspaceDeliveryAcrossPages # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/service:TestReviewWaitingImportBoundary # Final issue views contract replaces the retired work-status behavior.
+go:internal/service:TestWaitingImportRemainsEditable # Final issue views contract replaces the retired work-status behavior.
+go:internal/store:TestIssueDeliveryIncompleteIsExplicit # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/store:TestIssueListTimeRetainedReleasedRows # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/store:TestIssueListTimeRetainedReleasedWorkspace # Delivery remains an issue detail fact. The final issue list has no delivery facet.
+go:internal/store:TestPushRelinkHandoffRequiresAuthoredClear # Final issue views contract replaces the retired work-status behavior.
+go:cmd/oberth:TestReviewCLIUnknownMergedCount # Final issue lists no longer report delivery counts.

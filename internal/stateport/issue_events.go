@@ -61,9 +61,6 @@ func (a Action) issueChanges(before, after model.Issue, e model.AgentEvent) []mo
 	if before.State != after.State {
 		add("status", "Issue "+string(after.State), string(after.State))
 	}
-	if before.WorkStatus != after.WorkStatus {
-		add("work-status", "Work status changed", string(after.WorkStatus))
-	}
 	holder := func(v model.Issue) string {
 		if v.Lock != nil {
 			return v.Lock.Owner

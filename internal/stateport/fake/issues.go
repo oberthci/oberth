@@ -86,11 +86,14 @@ func (f *Runs) Issues(ctx context.Context, scope []string, q model.IssueFilter) 
 	}
 	set := []model.Issue{}
 	for _, v := range f.data.issues {
-		if issueVisible(v, scope) && f.data.issueInSet(v, q) {
+		if issueVisible(v, scope) {
 			set = append(set, f.data.withIssueWork(ctx, v, stateport.IssueScope{Upstreams: scope, Global: scope == nil}, f.clock()))
 		}
 	}
-	return issuePage(set, q, f.clock()).Issues, nil
+	if q.View == "" && q.State == "" {
+		q.State = "all"
+	}
+	return f.data.issuePage(set, q, f.clock()).Issues, nil
 }
 func issueVisible(v model.Issue, scope []string) bool {
 	if scope == nil {
@@ -128,7 +131,6 @@ func (f *Runs) CreateIssue(ctx context.Context, a stateport.Action, v model.Issu
 			return err
 		}
 		v.Revision = 1
-		v.WorkStatus = ""
 		v.Occurrences = 1
 		v.CreatedAt = f.clock()
 		v.UpdatedAt = v.CreatedAt
@@ -274,41 +276,17 @@ func (m *runMemory) ciIssue(r stateport.Run) model.Issue {
 // issueInSet matches the filter's repository, kind and query, the selectors
 // that also bound the list's counts.
 func (m *runMemory) issueInSet(v model.Issue, q model.IssueFilter) bool {
-	if !q.IncludesPriority(v.Priority) || !m.inWorkspace(v, q) {
-		return false
+	lock := v.Lock
+	if lock == nil {
+		lock = v.LastWorker
 	}
-	if q.Label != "" {
-		label, err := model.NormalizeIssueLabel(q.Label)
-		if err != nil || !slices.Contains(v.Labels, label) {
-			return false
-		}
-	}
-	if q.Repo != "" && q.Repo != v.Repo || !q.IncludesKind(v.Kind) {
-		return false
-	}
-	if q.Query == "" {
-		return true
-	}
-	text := fmt.Sprintf("#%d ", v.ID) + v.Title + " " + v.Body + " " + v.Repo + " " + strings.Join(v.Labels, " ")
-	if v.ShortTitle != "" {
-		text += " " + v.ShortTitle
-	}
-	return strings.Contains(strings.ToLower(text), strings.ToLower(q.Query))
+	return m.inWorkspace(v, q) && q.MatchesLabels(v.Labels) && q.MatchesAgent(lock, v.RunAgent) &&
+		(q.Repo == "" || q.Repo == v.Repo) && q.IncludesKind(v.Kind) &&
+		model.ListWordsMatch(q.Query, fmt.Sprintf("#%d", v.ID), v.Title, v.ShortTitle, v.Body, v.Repo, strings.Join(v.Labels, " "))
 }
 
-// issueSelected matches the filter's state, work status and stale choice.
 func issueSelected(v model.Issue, q model.IssueFilter) bool {
-	if !q.MatchesView(v.View) {
-		return false
-	}
-	if q.State != "" && q.State != "all" && q.State != string(v.State) {
-		return false
-	}
-	status := issueStatus(v)
-	if q.WorkStatus == "released" && v.View == "merged" && v.Delivery == "released" {
-		status = "released"
-	}
-	return (q.WorkStatus == "" || q.WorkStatus == status) && (!q.Working || issueWorking(v))
+	return q.MatchesView(v.View) && q.MatchesState(string(v.State))
 }
 
 func patchIssue(v model.Issue, p model.IssuePatch) model.Issue {
@@ -320,9 +298,6 @@ func patchIssue(v model.Issue, p model.IssuePatch) model.Issue {
 	}
 	if p.Upstream != nil {
 		v.Upstream = *p.Upstream
-	}
-	if p.WorkStatus != nil {
-		v.WorkStatus = *p.WorkStatus
 	}
 	return v
 }
@@ -361,9 +336,11 @@ func (m *runMemory) transitionIssue(v model.Issue, a stateport.Action, action st
 	}
 	v.State = model.IssueClosed
 	v.ClosedAt = new(m.now)
+	v.ClosedBy = a.Actor
 	if action == "ReopenIssue" {
 		v.State = model.IssueOpen
 		v.ClosedAt = nil
+		v.ClosedBy = ""
 		v.ReopenedAt = new(m.now)
 		v.ReleasedIn = ""
 	}

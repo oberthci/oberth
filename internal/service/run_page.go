@@ -2,56 +2,47 @@ package service
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func (s *Service) runListPage(ctx context.Context, a actor.Actor, f stateport.RunFilter) (apicontract.RunPage, error) {
-	rows, err := s.c.Runs.Runs(ctx, f)
-	if err != nil {
-		return apicontract.RunPage{}, err
+func (s *Service) runListPage(ctx context.Context, a actor.Actor, f stateport.RunListFilter) (apicontract.RunPage, error) {
+	f.ProjectText = func(raw stepmodel.RunSummary, uid string) (string, string) {
+		v := summary(raw, a.Admin, uid)
+		return v.DisplayReason, v.Detail
 	}
-	page := apicontract.RunPage{Runs: []apicontract.RunRecord{}, ServerTime: s.c.Now()}
-	for _, r := range rows {
-		r.Steps = nil
-		r.NextStepOffset = nil
-		live := s.listedHolds(ctx, r)
-		record, err := s.record(ctx, a, r, runRecordOptions{holds: &live})
-		if err != nil {
-			return apicontract.RunPage{}, err
+	snapshots := map[string]holdSnapshot{}
+	result, err := s.c.Runs.ReadRunList(ctx, f, func(r stateport.Run) bool {
+		if !r.HoldCandidate() {
+			delete(snapshots, r.ID)
+			return false
 		}
-		page.Runs = append(page.Runs, record)
-	}
-	all := f
-	all.Cursor = ""
-	all.Before = 0
-	all.Newer = false
-	page.Total, err = s.runPageCount(ctx, all)
+		live := s.listedHolds(ctx, r)
+		snapshots[r.ID] = live
+		return live.present()
+	})
+	page := apicontract.RunPage{Runs: []apicontract.RunRecord{}, Counts: result.Counts, Suggestions: result.Suggestions, ServerTime: s.c.Now(), Total: result.Total, Offset: result.Offset}
 	if err != nil {
 		return page, err
 	}
-	if len(rows) > 0 {
-		all.AfterSequence = rows[0].Sequence
-		page.Offset, err = s.runPageCount(ctx, all)
+	for _, r := range result.Runs {
+		r.Steps = nil
+		r.NextStepOffset = nil
+		live := snapshots[r.ID]
+		record, err := s.record(ctx, a, r, runRecordOptions{holds: &live})
 		if err != nil {
 			return page, err
 		}
-	} else if !f.Newer && f.Cursor != "" {
-		page.Offset = page.Total
+		record.Patched = r.Status == "passed" && r.Patched
+		page.Runs = append(page.Runs, record)
 	}
 	runPageCursors(&page)
 	return page, nil
-}
-
-func (s *Service) runPageCount(ctx context.Context, f stateport.RunFilter) (int, error) {
-	groups, err := s.c.Runs.RunCountGroups(ctx, f)
-	total := 0
-	for _, group := range groups {
-		total += group.Count
-	}
-	return total, err
 }
 
 func runPageCursors(page *apicontract.RunPage) {
@@ -76,4 +67,105 @@ func runPageSelectors(q runQuery) error {
 		}
 	}
 	return nil
+}
+
+func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (stateport.RunListFilter, error) {
+	since, err := runListSelectors(q)
+	if err != nil {
+		return stateport.RunListFilter{}, err
+	}
+	base := q
+	base.Repo, base.Repos = "", nil
+	scope, err := s.listRepositories(ctx, a, base)
+	if err != nil {
+		return stateport.RunListFilter{}, err
+	}
+	selected, err := s.selectedRepositories(ctx, a, scope, q)
+	if err != nil {
+		return stateport.RunListFilter{}, err
+	}
+	if q.Repo == "" && len(q.Repos) == 0 {
+		selected = nil
+	}
+	f := stateport.RunListFilter{RunFilter: stateport.RunFilter{CurrentRefs: q.Latest, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}, SelectedRepos: selected, TodaySince: since, View: q.ListView, Branch: q.Branch, Agent: q.Agent, Words: q.Query}
+	if q.After != "" {
+		f.Cursor = q.After
+		f.Newer = true
+	}
+	if q.Own {
+		f.Actor = a.Identity
+	}
+	return f, nil
+}
+
+// listRepositories is a run list's repository scope: the caller's, narrowed to
+// the selected repository and to the selected upstreams.
+func (s *Service) listRepositories(ctx context.Context, a actor.Actor, q runQuery) ([]string, error) {
+	scope, err := s.repositoryScope(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	scope, err = s.selectedRepositories(ctx, a, scope, q)
+	if err != nil {
+		return nil, err
+	}
+	if q.Upstreams == nil {
+		return scope, nil
+	}
+	if len(q.Upstreams) == 0 {
+		return []string{}, nil
+	}
+	names, err := s.upstreamRepositories(ctx, a, q.Upstreams)
+	if err != nil {
+		return nil, err
+	}
+	return within(scope, names), nil
+}
+
+// within narrows a repository scope (nil means every repository) to names;
+// the result is never nil, so an empty intersection reads an empty page.
+func within(scope, names []string) []string {
+	out := []string{}
+	for _, name := range names {
+		if scope == nil || slices.Contains(scope, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+func (s *Service) prepareRunList(ctx context.Context, a actor.Actor, q runQuery) (func(context.Context) (apicontract.RunPage, error), error) {
+	a, err := s.allow(ctx, a, "run_list")
+	if err != nil {
+		return nil, err
+	}
+	_, err = s.listFilter(ctx, a, q)
+	if err != nil {
+		return nil, err
+	}
+	return bounded(func(ctx context.Context) (apicontract.RunPage, error) {
+		return authorizedRead(ctx, s, readAuthority{a, "run_list"}, func(ctx context.Context, a actor.Actor) (apicontract.RunPage, error) {
+			ctx.Value(nextReadKey{}).(*nextRead).durableOnly = true
+			f, err := s.listFilter(ctx, a, q)
+			if err != nil {
+				return apicontract.RunPage{}, err
+			}
+			return s.runListPage(ctx, a, f)
+		})
+	}), nil
+}
+
+func runListSelectors(q runQuery) (time.Time, error) {
+	if err := runPageSelectors(q); err != nil {
+		return time.Time{}, err
+	}
+	if q.Status != "" && !q.Status.Valid() {
+		return time.Time{}, bad("status")
+	}
+	if !stateport.ValidRefGlob(q.RefGlob) {
+		return time.Time{}, bad("ref_glob")
+	}
+	if q.Since == "" && (q.ListView == "failed-today" || q.ListView == "passed-today") {
+		return time.Time{}, bad("since")
+	}
+	return runTimeBound(q.Since, "since")
 }

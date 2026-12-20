@@ -65,7 +65,7 @@ func requireIssueMilestoneSummary(t *testing.T, wire map[string]json.RawMessage,
 	if err := json.Unmarshal(wire["milestone_summary"], &summary); err != nil {
 		t.Fatal(err)
 	}
-	if summary.ID != id || summary.Title != "Component" || summary.Counts == nil || summary.Counts.Open != 1 || summary.Counts.Closed != 1 || summary.Counts.Views["closed"] != 1 || summary.Counts.Views["backlog"] != 1 {
+	if summary.ID != id || summary.Title != "Component" || summary.Counts == nil || summary.Counts.Views["open"] != 1 || summary.Counts.Views["closed"] != 1 || summary.Counts.Views["todo"] != 1 {
 		t.Fatalf("wrong milestone summary: %+v", summary)
 	}
 	return summary.Counts
@@ -75,7 +75,7 @@ func checkDetailWorkspaceCounts(t *testing.T, p *peopleFixture, id int64, summar
 	t.Helper()
 	page := workspaceRead(t, p, apicontract.IssueListArgs{WorkspaceMilestone: id, Milestone: id, Limit: 1})
 	for _, m := range page.Workspace.Milestones {
-		if m.ID == id && (m.Counts.Open != summary.Open || m.Counts.Closed != summary.Closed) {
+		if m.ID == id && (m.Counts.Views["open"] != summary.Views["open"] || m.Counts.Views["closed"] != summary.Views["closed"]) {
 			t.Fatal("summary disagrees with workspace", m)
 		}
 	}

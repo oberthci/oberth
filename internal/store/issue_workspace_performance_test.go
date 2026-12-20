@@ -46,10 +46,9 @@ func workspacePerformanceStore(b testing.TB) *Store {
 }
 
 func workspacePerformanceIssue(i int64, now time.Time) model.Issue {
-	v := model.Issue{ID: i, Revision: 1, Kind: model.IssueManual, Title: "workspace performance", Body: strings.Repeat("b", 4096), State: model.IssueClosed, WorkStatus: model.IssueWorkStatus(""), Upstream: "origin", Repo: "origin/team/repo", CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-24 * time.Hour), Milestones: []int64{2231 + i%10}}
+	v := model.Issue{ID: i, Revision: 1, Kind: model.IssueManual, Title: "workspace performance", Body: strings.Repeat("b", 4096), State: model.IssueClosed, Upstream: "origin", Repo: "origin/team/repo", CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-24 * time.Hour), Milestones: []int64{2231 + i%10}}
 	if i > 2035 {
 		v.State = model.IssueOpen
-		v.WorkStatus = totalsStatus(int(i))
 	}
 	if i > 2230 {
 		v.Kind, v.Repo, v.Milestones = model.IssueMilestone, "", nil
@@ -96,20 +95,10 @@ func TestIssueWorkspaceProductionQueryCost(t *testing.T) {
 		t.Fatal("facts")
 	}
 	requireOK(t, list.observeWorkspace(t.Context(), s, scope, facts))
-	list.set, list.args = issueSet(scope.sql, scope.args, f)
-	observed, observedArgs := list.observedSet()
-	query := `SELECT id,working FROM (` + observed + `)`
-	plan := boundQueryPlan(t, s, query, observedArgs)
-	t.Logf("%d observations; workspace observation plan:\n%s", len(work), plan)
-	measureLeaseRead(t, "rows", func() { _, err = list.rows(t.Context()) })
-	requireOK(t, err)
-	measureLeaseRead(t, "totals", func() { err = list.totals(t.Context(), new(stateport.IssuePage)) })
+	measureLeaseRead(t, "rows and facets", func() { err = list.readPage(t.Context(), new(stateport.IssuePage), facts) })
 	requireOK(t, err)
 	measureLeaseRead(t, "workspace groups", func() { _, err = list.workspaceGroups(t.Context(), scope, s.options.Clock()) })
 	requireOK(t, err)
-	if strings.Contains(plan, "SCAN w LEFT-JOIN") {
-		t.Fatal("each issue scans all lease observations")
-	}
 	requireOK(t, tx.Rollback())
 	filter := model.IssueFilter{State: "open", Limit: 50, Workspace: true}
 	for range 2 {
@@ -120,36 +109,8 @@ func TestIssueWorkspaceProductionQueryCost(t *testing.T) {
 	_, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, filter)
 	requireOK(t, err)
 	for _, q := range probe.take() {
-		if strings.Contains(q, "count(*) FILTER") {
+		if strings.Contains(q, "count(*) FILTER") || strings.Contains(q, "FROM issues ORDER BY id") && strings.Contains(q, "json_extract") {
 			t.Error("warm leased workspace decoded all issue bodies again for totals")
 		}
-		if strings.Contains(q, "GROUP BY 1,2,3") {
-			t.Log("workspace grouping plan:\n" + boundQueryPlan(t, s, q, list.args))
-			checkWorkspaceSorterCost(t, s, q, list.args)
-		}
 	}
-}
-
-// EXPLAIN exposes a deterministic cost: body JSON evaluated after SorterData
-// means the grouping sorter carries issue bodies, not just scalar facts. This
-// spills large authored records to temporary storage at production size.
-func checkWorkspaceSorterCost(t *testing.T, s *Store, query string, args []any) {
-	t.Helper()
-	rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN "+query, args...)
-	requireOK(t, err)
-	defer func() { _ = rows.Close() }()
-	sorting := false
-	for rows.Next() {
-		var addr, p1, p2, p3, p5 int
-		var op string
-		var p4, comment sql.NullString
-		requireOK(t, rows.Scan(&addr, &op, &p1, &p2, &p3, &p4, &p5, &comment))
-		if op == "SorterData" {
-			sorting = true
-		}
-		if sorting && op == "Function" && strings.HasPrefix(p4.String, "json_extract(") {
-			t.Error("workspace grouping sorts authored JSON instead of scalar observations")
-		}
-	}
-	requireOK(t, rows.Err())
 }

@@ -26,10 +26,16 @@ func (s *Service) PrepareRunGet(ctx context.Context, c apicontract.Caller, q api
 	return call, err
 }
 func (s *Service) PrepareRunList(ctx context.Context, c apicontract.Caller, q apicontract.RunListArgs) (apicontract.Call[apicontract.RunPage], error) {
-	if q.View != "" && q.View != "all" && q.View != "history" && q.View != "running" && q.View != "held" {
-		return nil, bad("view")
+	if !stateport.ValidRunListView(q.View) {
+		return nil, publicerr.New(publicerr.InvalidInput, "Invalid field: view.", "Use all, running, held, failed-today or passed-today.", nil)
 	}
-	call, err := s.prepareRunList(ctx, c.Actor, runQuery{Since: q.Since, Active: q.View == "running", Repos: q.Repos, Repo: q.Repo, Before: q.Before, After: q.After, Ref: q.Ref, RefGlob: q.RefGlob, Query: q.Query, Status: stepmodel.RunStatus(q.Status), Latest: q.Latest, Own: q.Own, Held: q.Held || q.View == "held", Limit: q.Limit, Upstreams: q.Upstreams})
+	if q.Held {
+		if q.View != "" && q.View != "all" && q.View != "held" {
+			return nil, bad("view")
+		}
+		q.View = "held"
+	}
+	call, err := s.prepareRunList(ctx, c.Actor, runQuery{Since: q.Since, ListView: q.View, Repos: q.Repo, Before: q.Before, After: q.After, Ref: q.Ref, RefGlob: q.RefGlob, Branch: q.Branch, Agent: q.Agent, Query: q.Query, Status: stepmodel.RunStatus(q.Status), Latest: q.Latest, Own: q.Own, Limit: q.Limit, Upstreams: q.Upstreams})
 	return call, err
 }
 func (s *Service) PrepareStatus(ctx context.Context, c apicontract.Caller, q apicontract.StatusArgs) (apicontract.Call[stepmodel.RunSummary], error) {

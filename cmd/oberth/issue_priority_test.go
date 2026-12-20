@@ -35,7 +35,7 @@ func TestIssuePriorityCLIFlags(t *testing.T) {
 }
 
 func TestIssuePriorityCLICounts(t *testing.T) {
-	raw, _ := json.Marshal(apicontract.IssuePage{Issues: []model.Issue{}, Counts: model.IssueCounts{Open: 6, High: 1, Medium: 2, Low: 3}})
+	raw, _ := json.Marshal(apicontract.IssuePage{Issues: []model.Issue{}, Counts: model.IssueCounts{Views: map[string]int{"open": 6}, Priorities: map[string]int{"high": 1, "medium": 2, "low": 3}}})
 	var value any
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()

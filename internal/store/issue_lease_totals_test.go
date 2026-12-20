@@ -1,9 +1,7 @@
 package store
 
 import (
-	"database/sql"
 	"reflect"
-	"slices"
 	"testing"
 	"time"
 
@@ -22,7 +20,7 @@ func TestIssueLeaseDeliveredFactExpiry(t *testing.T) {
 	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "delivered work", Upstream: "origin", Repo: repo.Canonical, Branch: "topic"})
 	requireOK(t, err)
 	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor}))
-	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, WorkStatus: new(model.IssueWorkStatus(""))})
+	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID})
 	requireOK(t, err)
 	now = now.Add(time.Second)
 	run := deliveryRun(t, s, issueDeliveryRun{"delivered", "sha", stepmodel.RunPassed})
@@ -32,15 +30,13 @@ func TestIssueLeaseDeliveredFactExpiry(t *testing.T) {
 		now = start.Add(elapsed)
 		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, f)
 		requireOK(t, err)
-		want := model.IssueCounts{Closed: 1, Views: map[string]int{"closed": 1}}
-		if page.Total != 0 || !reflect.DeepEqual(page.Counts, want) || !reflect.DeepEqual(page.Workspace.Counts, want) || len(page.Issues) != 0 {
+		if page.Total != 0 || page.Counts.Views["closed"] != 1 || page.Workspace.Counts.Views["closed"] != 1 || len(page.Issues) != 0 {
 			t.Fatalf("release closure at %s: %+v", elapsed, page)
 		}
 	}
 }
 
-// Compare the fact path with the SQL oracle in the same snapshot, including
-// authored active issues whose displayed status has delivery evidence.
+// Compare cached and fresh facts in the same snapshot across lease boundaries.
 func TestIssueLeaseFactTotalsMatchScan(t *testing.T) {
 	s := workspacePerformanceStore(t)
 	// Retain each status, lease state, milestone and closed lane for the
@@ -66,13 +62,13 @@ func TestIssueLeaseFactTotalsMatchScan(t *testing.T) {
 func leaseTotalsFilters() []model.IssueFilter {
 	filters := []model.IssueFilter{
 		{State: "open"}, {State: "closed"}, {State: "all"},
-		{Working: true}, {Working: true},
+		{View: "in-progress"},
 		{}, {},
 		{Before: 2043}, {After: 2040}, {Before: 1}, {After: 2240},
 		{Kind: model.IssueMilestone}, {Repo: "origin/team/repo"},
 	}
-	for _, status := range []model.IssueWorkStatus{"backlog", "working", "blocked", "review", "merged", "released", "idle"} {
-		filters = append(filters, model.IssueFilter{WorkStatus: status}, model.IssueFilter{WorkStatus: status, Working: true})
+	for _, status := range []string{"backlog", "in-progress", "idle", "closed", "open"} {
+		filters = append(filters, model.IssueFilter{View: status})
 	}
 	for i := range filters {
 		filters[i].Limit = 3
@@ -82,32 +78,9 @@ func leaseTotalsFilters() []model.IssueFilter {
 
 func compareLeaseFactTotals(t *testing.T, s *Store, scope issueScope, f model.IssueFilter) {
 	t.Helper()
-	now := s.options.Clock()
-	tx, err := s.readers.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
+	cached, scan, used, err := totalsPair(t, s, scope, f)
 	requireOK(t, err)
-	defer func() { _ = tx.Rollback() }()
-	list := issueList{now: now, tx: tx, filter: f, in: scope.in, delivery: map[int64]string{2037: "merged", 2038: "released"}}
-	list.set, list.args = issueSet(scope.sql, scope.args, f)
-	facts, err := s.snapshotFacts(t.Context(), tx)
-	if err != nil {
-		t.Fatal("could not read authored facts")
-	}
-	facts = slices.Clone(facts)
-	for i := range facts {
-		facts[i].delivery = list.delivery[facts[i].id]
-	}
-	requireOK(t, list.observeWorkspace(t.Context(), s, scope, facts))
-	list.set, list.args = issueSet(scope.sql, scope.args, f)
-	issues, err := list.rows(t.Context())
-	requireOK(t, err)
-	cached, scan := stateport.IssuePage{Issues: issues}, stateport.IssuePage{Issues: issues}
-	if !list.cachedTotals(&cached, facts) {
-		t.Fatal("lease observations disabled fact totals")
-	}
-	requireOK(t, list.totals(t.Context(), &scan))
-	requireOK(t, list.finishPage(t.Context(), &scan, false))
-	requireOK(t, list.finishPage(t.Context(), &cached, true))
-	if !reflect.DeepEqual(cached, scan) {
-		t.Fatalf("lease totals differ at %s, scope=%s filter=%+v\ncached=%+v total=%d offset=%d finished=%+v\nscan=%+v total=%d offset=%d finished=%+v", now, scope.sql, f, cached.Counts, cached.Total, cached.Offset, cached.Finished, scan.Counts, scan.Total, scan.Offset, scan.Finished)
+	if !used || !reflect.DeepEqual(cached, scan) {
+		t.Fatalf("scope=%s filter=%+v: cached=%+v total=%d offset=%d scan=%+v total=%d offset=%d", scope.sql, f, cached.Counts, cached.Total, cached.Offset, scan.Counts, scan.Total, scan.Offset)
 	}
 }

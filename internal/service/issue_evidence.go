@@ -3,14 +3,12 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -88,26 +86,6 @@ func (s *Service) observeDelivery(ctx context.Context, a actor.Actor, rows []mod
 			rows[i].Delivery = "unknown"
 		}
 	}
-}
-
-// Delivery is observed from receipts, never assigned as a work status.
-func issueDeliveryRefusal(a actor.Actor, v model.Issue, wanted string) error {
-	reason := "Delivery is read-only."
-	detail := fmt.Sprintf("Next: issue_get {\"id\":%d}; delivery comes from promotion and release receipts.", v.ID)
-	if v.Branch == "" || v.Repo == "" {
-		reason = "Issue branch is missing."
-		detail = fmt.Sprintf("Next: issue_update {\"id\":%d,\"expected_revision\":%d,\"repo\":\"<repository>\",\"branch\":\"<branch>\"}; then push branch CI.", v.ID, v.Revision)
-	} else if a.CanTouchRepository(v.Repo) {
-		if v.Delivery == "unknown" {
-			reason = "Delivery evidence is incomplete."
-		} else if wanted == "released" && v.Delivery != "released" {
-			reason = "Release is not yet published."
-			detail = fmt.Sprintf("Next: publication_list {\"repo\":%q}; confirm the release tag receipt before reading issue_get again.", v.Repo)
-		}
-	}
-	problem := publicerr.New(publicerr.InvalidTransition, reason, "Use waiting, review or an empty work_status; observe delivery separately.", nil)
-	problem.Detail = detail
-	return problem
 }
 
 func (s *Service) checkIssueDelivery(ctx context.Context, a actor.Actor, id int64, err error) error {

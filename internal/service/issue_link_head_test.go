@@ -128,8 +128,8 @@ func assertLinkedReleaseList(t *testing.T, p *peopleFixture, id int64) {
 	for _, issue := range page.Issues {
 		if issue.ID == id {
 			found = true
-			if issue.Delivery != "released" {
-				t.Fatal("list lost acceptance", issue)
+			if issue.State != model.IssueClosed || issue.View != model.IssueViewClosed {
+				t.Fatal("list lost the release closure", issue)
 			}
 		}
 	}

@@ -25,11 +25,10 @@ func browserNow() time.Time { return time.Date(2026, 11, 16, 20, 22, 0, 0, time.
 func exampleIssues() []model.Issue {
 	titles := []string{"Flaky timeout in the cache warm-up", "Retry the forge push after a refused ref", "Document the release route for tags", "Shorten the admission refusal text", "Index the run list by repository", "Release notes miss the image digest", "Log tail drops the last partial line", "Schedule pause survives an upgrade"}
 	places := []struct{ upstream, repo string }{{"origin", "origin/team/api"}, {"origin", "origin/team/web"}, {"mirror", "mirror/tools/cli"}, {"origin", ""}, {"", ""}}
-	statuses := []model.IssueWorkStatus{model.IssueWorkStatus(""), model.IssueWorkStatus(""), model.IssueReview, model.IssueWorkStatus(""), model.IssueWaiting, model.IssueWorkStatus(""), model.IssueReview, model.IssueWorkStatus("")}
 	now, out := browserNow(), []model.Issue{}
 	for id := int64(1); id <= 72; id++ {
 		place := places[id%5]
-		v := model.Issue{Priority: model.IssueMedium, ID: id, Revision: 1, Kind: model.IssueManual, Title: titles[id%8], State: model.IssueOpen, WorkStatus: statuses[id%8], Upstream: place.upstream, Repo: place.repo, Occurrences: 1, UpdatedAt: now.Add(-time.Duration(73-id) * 20 * time.Minute)}
+		v := model.Issue{Priority: model.IssueMedium, ID: id, Revision: 1, Kind: model.IssueManual, Title: titles[id%8], State: model.IssueOpen, Upstream: place.upstream, Repo: place.repo, Occurrences: 1, UpdatedAt: now.Add(-time.Duration(73-id) * 20 * time.Minute)}
 		if id%9 == 3 {
 			v.State, v.ClosedAt = model.IssueClosed, new(v.UpdatedAt)
 		}
@@ -38,12 +37,12 @@ func exampleIssues() []model.Issue {
 		}
 		out = append(out, v)
 	}
-	out[69].WorkStatus, out[69].UpdatedAt = model.IssueWorkStatus(""), now.Add(-3*time.Hour)
+	out[69].UpdatedAt = now.Add(-3 * time.Hour)
 	out[69].LastWorker = &model.IssueLock{Agent: "previous-worker", Owner: "previous-worker", EndedAt: new(now.Add(-3 * time.Hour)), ExpiresAt: now.Add(-3 * time.Hour)}
-	out[67].WorkStatus, out[67].UpdatedAt = model.IssueWorkStatus(""), now.Add(-26*time.Hour)
-	out[70].WorkStatus, out[70].Lock = model.IssueWorkStatus(""), &model.IssueLock{Owner: "agent-b", Agent: "agent-b", Vendor: "chatgpt", Host: "builder", Account: "dev*@ex*.com", AcquiredAt: now.Add(-2 * time.Minute), ExpiresAt: now.Add(3 * time.Minute)}
+	out[67].UpdatedAt = now.Add(-26 * time.Hour)
+	out[70].Lock = &model.IssueLock{Owner: "agent-b", Agent: "agent-b", Vendor: "chatgpt", Host: "builder", Account: "dev*@ex*.com", AcquiredAt: now.Add(-2 * time.Minute), ExpiresAt: now.Add(3 * time.Minute)}
 	out[64].Title = "Retry the forge push after a refused ref when the remote rejects the pack because a protected branch rule changed between the fetch and the push"
-	out[41].Title, out[41].WorkStatus, out[41].Lock = "Flaky test in pkg/check", model.IssueWorkStatus(""), &model.IssueLock{Owner: "editor", Agent: "editor", ExpiresAt: now.Add(5 * time.Minute)}
+	out[41].Title, out[41].Lock = "Flaky test in pkg/check", &model.IssueLock{Owner: "editor", Agent: "editor", ExpiresAt: now.Add(5 * time.Minute)}
 	for i := range out {
 		out[i].CreatedAt = out[i].UpdatedAt.Add(-time.Hour)
 		out[i].View = out[i].WorkspaceView(now)
@@ -128,7 +127,7 @@ func examplePage(page *apicontract.IssuePage, selected []model.Issue, q apicontr
 }
 
 func exampleCount(c *model.IssueCounts, v model.Issue) {
-	c.CountIssue(v.WorkspaceView(browserNow()), v.Delivery, 1)
+	c.CountIssue(v.WorkspaceView(browserNow()), 1)
 	c.CountPriority(v.WorkspaceView(browserNow()), v.Priority, 1)
 	if v.Lock != nil && v.Lock.Live(browserNow()) {
 		c.AddAgent(v.Lock.Session().AgentKey())
@@ -166,13 +165,13 @@ func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 }
 
 func exampleIssueWorkSelected(v model.Issue, q apicontract.IssueListArgs) bool {
-	return (q.WorkStatus == "" || q.WorkStatus == string(v.WorkStatus)) && (!q.Working || v.Lock != nil && v.Lock.Live(browserNow()))
+	return (q.View != "in-progress" || v.Lock != nil && v.Lock.Live(browserNow()))
 }
 
 func TestUIExampleIssuesWorkspace(t *testing.T) {
 	for _, workspace := range []bool{false, true} {
 		for _, upstreams := range [][]string{nil, {"origin"}, {"mirror"}} {
-			q := apicontract.IssueListArgs{Workspace: workspace, State: "open", View: "all", Limit: 1, Upstreams: upstreams}
+			q := apicontract.IssueListArgs{Workspace: workspace, State: "open", View: "open", Limit: 1, Upstreams: upstreams}
 			call, err := exampleIssueView(exampleIssues())(context.Background(), apicontract.Caller{}, q)
 			if err != nil {
 				t.Fatal(err)

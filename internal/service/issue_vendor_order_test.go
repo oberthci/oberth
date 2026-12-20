@@ -75,7 +75,7 @@ func assertVendorReadsAgree(t *testing.T, p *peopleFixture, want string, locks m
 		q := apicontract.IssueListArgs{Workspace: true}
 		switch i % 3 {
 		case 1:
-			q.View = "working"
+			q.View = model.IssueViewInProgress
 		case 2:
 			q.Query = "unmatched"
 		}
@@ -93,7 +93,7 @@ func assertVendorReadsAgree(t *testing.T, p *peopleFixture, want string, locks m
 func assertVendorIssuePage(t *testing.T, page apicontract.IssuePage, q apicontract.IssueListArgs, locks map[int64]string) {
 	t.Helper()
 	wantRows := 2
-	if q.View == "working" {
+	if q.View == model.IssueViewInProgress {
 		wantRows = len(locks)
 	} else if q.Query != "" {
 		wantRows = 0
@@ -102,7 +102,7 @@ func assertVendorIssuePage(t *testing.T, page apicontract.IssuePage, q apicontra
 		t.Fatal("issue scope or filtering changed", page.Issues)
 	}
 	for j, issue := range page.Issues {
-		if j > 0 && page.Issues[j-1].ID <= issue.ID {
+		if j > 0 && page.Issues[j-1].ListOrder().Compare(issue.ListOrder()) > 0 {
 			t.Fatal("issue order changed", page.Issues)
 		}
 		if vendor, ok := locks[issue.ID]; ok && (issue.Lock == nil || issue.Lock.Vendor != vendor) {
