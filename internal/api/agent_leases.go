@@ -109,7 +109,7 @@ func (s *Server) bookAgentLease(w http.ResponseWriter, r *http.Request, req rpcR
 		return &rpcError{-32000, problem.Reason(), problem}
 	}
 	if !accepted {
-		problem := publicerr.New(publicerr.Unavailable, "Agent booking capacity reached.", "Close a tools bridge or wait for a booking to expire before initializing again.", nil)
+		problem := leaseLimitReached()
 		return &rpcError{-32000, problem.Reason(), problem}
 	}
 	w.Header().Set(apicontract.AgentLeaseHeader, token)
@@ -209,13 +209,12 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 		return nil, err
 	}
 	sessions := map[string]stateport.AgentLeaseObservation{}
-	channels := map[string][]string{}
-	bridges := map[string][]string{}
+	groups := rosterLeases{channels: map[string][]string{}, bridges: map[string][]string{}, agents: map[string]string{}}
 	for _, v := range leases {
 		if row, ok := bookedAgent(v, q); ok {
 			if v.Bridge == "" {
 				out[v.Key] = row
-				addRosterLeaseGroup(v, channels, bridges)
+				groups.add(v)
 			}
 			if v.SessionRef != "" {
 				sessions[v.SessionRef] = v
@@ -223,38 +222,63 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 		}
 	}
 	addBookedHelpers(out, sessions, q)
-	for key, channel := range channels {
-		matching := bridges[key]
-		if len(channel) == 1 && len(matching) == 1 {
-			mergeChannelRow(out, channel[0], matching[0])
-		}
-	}
+	groups.merge(out)
 	return out, nil
 }
 
-func addRosterLeaseGroup(lease stateport.AgentLeaseObservation, channels, bridges map[string][]string) {
+// rosterLeases finds the leases that belong to one agent, so it has one row.
+type rosterLeases struct {
+	channels, bridges map[string][]string
+	agents            map[string]string
+	commands          []stateport.AgentLeaseObservation
+}
+
+func (g *rosterLeases) add(lease stateport.AgentLeaseObservation) {
 	key := rosterLeaseGroup(lease)
 	switch lease.Source {
 	case "channel":
-		channels[key] = append(channels[key], lease.Key)
-	case "":
-		bridges[key] = append(bridges[key], lease.Key)
+		g.channels[key] = append(g.channels[key], lease.Key)
+	case "cli", "git":
+		g.commands = append(g.commands, lease)
+	default:
+		g.bridges[key] = append(g.bridges[key], lease.Key)
+		g.agents[rosterAgent(lease)] = lease.Key
 	}
+}
+
+// merge shows commands and Git in the row of the agent's tools bridge, or in one row.
+func (g *rosterLeases) merge(rows map[string]model.OnlineAgent) {
+	for key, channel := range g.channels {
+		if bridge := g.bridges[key]; len(channel) == 1 && len(bridge) == 1 {
+			mergeLeaseRow(rows, channel[0], bridge[0])
+		}
+	}
+	for _, v := range g.commands {
+		if home, ok := g.agents[rosterAgent(v)]; ok {
+			mergeLeaseRow(rows, v.Key, home)
+		} else {
+			g.agents[rosterAgent(v)] = v.Key
+		}
+	}
+}
+
+func rosterAgent(lease stateport.AgentLeaseObservation) string {
+	return lease.Label.AgentKey() + "\x00" + lease.Label.Host
 }
 
 func rosterLeaseGroup(lease stateport.AgentLeaseObservation) string {
 	return lease.Credential + "\x00" + lease.Label.Key() + "\x00" + lease.Group + "\x00" + strings.Join(lease.Scope, "\x00")
 }
 
-func mergeChannelRow(rows map[string]model.OnlineAgent, channelKey, bridgeKey string) {
-	channel := rows[channelKey]
+func mergeLeaseRow(rows map[string]model.OnlineAgent, from, into string) {
+	merged := rows[from]
 	for key, row := range rows {
-		if key == bridgeKey || strings.HasPrefix(key, bridgeKey+"\x00") && row.Agent == channel.Agent {
-			if channel.LastSeen.After(row.LastSeen) {
-				row.LastSeen, row.LastAction = channel.LastSeen, channel.LastAction
+		if key == into || strings.HasPrefix(key, into+"\x00") && row.Agent == merged.Agent {
+			if merged.LastSeen.After(row.LastSeen) {
+				row.LastSeen, row.LastAction = merged.LastSeen, merged.LastAction
 			}
 			rows[key] = row
-			delete(rows, channelKey)
+			delete(rows, from)
 			return
 		}
 	}

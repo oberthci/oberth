@@ -283,7 +283,7 @@ func TestStdioAgentLeaseCapacityRefusesAndRebooks(t *testing.T) {
 	_, handler, _ := agentBookingAPI(t)
 	t.Setenv("OBERTH_AGENT", "worker-one")
 	var peers []*bookingBridge
-	for range 64 {
+	for range stateport.AgentLeaseUplinkLimit {
 		peers = append(peers, startBookingBridge(t, handler, "anthropic", false))
 	}
 	peers[0].requireInitialized(t, "anthropic")
@@ -291,16 +291,16 @@ func TestStdioAgentLeaseCapacityRefusesAndRebooks(t *testing.T) {
 	waiting := openBookingBridge(t, handler, false)
 	reply := waiting.initialize(t, "anthropic")
 	var problem struct{ Message string }
-	if err := json.Unmarshal(reply["error"], &problem); err != nil || problem.Message != "Agent booking capacity reached." || reply["result"] != nil {
-		t.Fatalf("65th bridge must get a bounded refusal: %v %s", err, reply["error"])
+	if err := json.Unmarshal(reply["error"], &problem); err != nil || problem.Message != "Agent lease limit reached (128 per uplink)." || reply["result"] != nil {
+		t.Fatalf("129th bridge must get a bounded refusal: %v %s", err, reply["error"])
 	}
-	if got := issueBookingWire(t, handler, "/api/issues?workspace=true"); got.Agents.Count != 64 {
+	if got := issueBookingWire(t, handler, "/api/issues?workspace=true"); got.Agents.Count != stateport.AgentLeaseUplinkLimit {
 		t.Fatal("stored booking count at capacity", got.Agents.Count)
 	}
 	peers[0].close(t)
 	waiting.requireInitialized(t, "anthropic")
 	page := issueBookingWire(t, handler, "/api/issues?workspace=true")
-	if page.Agents.Count != 64 || page.Agents.Rows[0].Agent != "waiting-worker" {
+	if page.Agents.Count != stateport.AgentLeaseUplinkLimit || page.Agents.Rows[0].Agent != "waiting-worker" {
 		t.Fatal("rediscovery did not fill the freed slot", page.Agents)
 	}
 }
@@ -383,6 +383,10 @@ type bookingTransport struct {
 }
 
 func (rt bookingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Body == nil {
+		req = req.Clone(req.Context())
+		req.Body = http.NoBody
+	}
 	defer req.Body.Close()
 	w := httptest.NewRecorder()
 	if rt.dropEnd && req.Header.Get("Mcp-Method") == apicontract.SessionEndMethod {
