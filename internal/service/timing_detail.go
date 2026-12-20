@@ -8,7 +8,11 @@ import (
 )
 
 func timingDetail(value stepmodel.NativeTiming) string {
-	lines := []string{"Native timing (observation coverage may be incomplete):"}
+	heading := stepmodel.NativeTimingHeading
+	if value.Incomplete || len(value.Gaps) > 0 || value.Omitted != (stepmodel.NativeOmissions{}) {
+		heading = stepmodel.IncompleteTimingHeading
+	}
+	lines := []string{heading}
 	for _, a := range value.Attempts {
 		queued := "queued observed"
 		if a.QueuedSource == "pod_created_fallback" {

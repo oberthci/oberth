@@ -72,8 +72,8 @@ Use Argo steps, DAG dependencies, retries and `activeDeadlineSeconds`. Semaphore
 Use resource requests and affinity for capacity; use repository mutexes for exclusive access.
 Use literal `upstream/org/repo/lock` for your repository, e.g. `forge/team/app/publish`.
 Namespaces must be omitted, including in defaults and shared/inline templates; names stay unchanged.
-Large requests can wait behind smaller steps; lower the request or run fewer at once.
-Oberth adds no ordering or capacity queue. Retries are step attempts; reruns are new runs.
+Large requests can wait behind smaller steps; lower the request or run fewer at once. Oberth adds
+no queue. Reruns are new runs, retries are step attempts; a hold follows the last failed attempt.
 Memory limits are bounds; check OOM/eviction. `oberth lock status`: holders, waiters, `stale` runs.
 The single run cap is Argo `parallelism`; [CPU sizing](../hack/capacity/README.md#node-tuning).
 [Native priority classes](../hack/README.md#native-ordering) are advisory: any repository may choose

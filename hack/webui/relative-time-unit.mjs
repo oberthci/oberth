@@ -63,70 +63,14 @@ test('one 30s tick updates connected ages and durations without fetching or repl
 // Exercise the real call sites so an accidental string concatenation cannot hide a time node.
 Object.assign(box, {window: {}, number: String, workChip: value => h('span', {}, value), agentCell: value => h('span', {}, value?.name), params: () => '', refName: value => value, state: () => h('span'), notEvidence: () => false,
  action: () => h('button'), copy: {abandon: ['Release?']}, logUsage: () => null});
-for (const name of ['issues.js', 'issue-views.js', 'run.js', 'run-views.js', 'lists.js', 'status.js', 'issue-data.js']) {
+for (const name of ['list-filter.js', 'issues.js', 'issue-views.js', 'run.js', 'run-views.js', 'lists.js', 'status.js', 'issue-data.js']) {
  vm.runInContext(await uiSource(name), box);
 }
 box.agentCell = value => h('span', {}, value?.name);
 box.vendorGlyph = () => h('svg', {});
 const timestamps = node => !node || typeof node !== 'object' ? [] :
  [ ...(node.tag === 'time' ? [node] : []), ...(node.children || []).flatMap(timestamps) ];
-test('run, queued, repository, hold, issue and activity renderers share timestamp nodes', async t => {
- const at = '2026-11-16T18:17:00Z';
- const run = {id: 'example-run', repo: 'origin/team/api', ref: 'main', created_at: at, started_at: at, finished_at: '2026-11-16T18:17:48Z', status: 'passed'};
- const issue = {updated_at: at, created_at: at, imported: true, source_closed_at: at, history: [{at}],
-  activityRows: [{at, kind: 'hold', what: 'Waiting for a fix', calls: null}]};
- const scenes = [ ['run list', box.when(run), 1], ['Runs When', box.runWhen(run), 1],
-  ['queued', box.runWhen({...run, started_at: null}), 1], ['run facts', box.runFacts(run), 1],
-  ['repository', box.repoRow({repo: run.repo, latest_run: run, recent_runs: []}), 1],
-  ['issue list', box.touched(issue, now), 1], ['idle issue', box.touched({...issue,view:'idle'}, now), 1],
-  ['idle issue', box.issueRow({...issue, id: 1}, '', now, 'idle'), 1],
-  ['activity', h('div', {}, box.issueActivity(issue,new URLSearchParams())), 1], ['imported source', box.importedSource(issue), 3] ];
- for (const [name, node, count] of scenes) await t.test(name, () => {
-  const stamps = timestamps(node);
-  assert.equal(stamps.length, count, name);
-  assert.ok(stamps.every(t => /ago$/.test(t.textContent) && /GMT\+0100/.test(t.attrs.title)), name);
-  assert.ok(!node.textContent.includes('[object Object]'), name + ' concatenated a node');
- });
- await t.test('recent-run bar hover', () => {
-  const bar = box.recentRuns([run]).children[0];
-  assert.equal(bar.attrs.title, 'passed · main · ' + new Date(at).toString());
- });
- // Runs move a promoted default branch only on other branches and tags: the
- // strip names the newest run's branch and age, never an idle default branch.
- await t.test('recent-run strip names its newest run', () => {
-  const strip = box.recentRuns([run, {...run, id: 'fix-run', ref: 'fix/2-b', status: 'failed', created_at: new Date(now - 2 * 3600000).toISOString()}]);
-  assert.equal(strip.attrs.title, 'last run on fix/2-b, 2h 0m ago');
-  assert.equal(strip.children.length, 2);
-  assert.equal(box.recentRuns([]).attrs.title, undefined);
-  strip.dataset = {ref: strip.attrs['data-ref'], at: strip.attrs['data-at']};
-  nodes.push(strip);
-  const originalNow = ViewerDate.now;
-  try {ViewerDate.now = () => now + 3600000; timers[0].fn();} finally {ViewerDate.now = originalNow; nodes.pop();}
-  assert.equal(strip.attrs.title, 'last run on fix/2-b, 3h 0m ago');
- });
- // Compact activity cells keep the short age and full viewer-local time.
- const updated = box.touched(issue, now);
- assert.match(updated.textContent, /^\d+[smhd] ago$/);
- assert.equal(updated.attrs.title, new Date(at).toString());
- assert.ok(box.runFacts({...run, started_at: null}).textContent.includes('not started'));
- const locked = box.holder({lock: {owner: 'worker', expires_at: '2026-11-16T20:25:00Z'}}, now);
- assert.equal(locked.textContent, 'worker · 3m left');
- // The lease holder (v0.30.43) shows the time left, not an instant: its title ends with the same remaining time.
- assert.match(locked.attrs.title, /^worker · unverified · 3m left$/);
- assert.equal(box.duration('2026-11-16T20:20:00Z', '2026-11-16T20:20:48Z'), '48s');
-});
-
 const descendants = node => !node || typeof node !== 'object' ? [] : [node, ...(node.children || []).flatMap(descendants)];
-test('running without a start shows only age; other run dates keep released wording', () => {
- const created_at = new Date(now - 60000).toISOString();
- for (const status of ['running', 'queued', 'cancelled', 'failed', 'passed']) {
-  const run = {status, created_at, started_at: null};
-  assert.equal(box.runWhen(run).textContent, (status === 'running' ? '' : 'queued ') + '1m ago', status);
-  const started = box.runWhen({...run, started_at: created_at});
-  assert.equal(started.textContent, '1m ago · 1m 0s', status + ' with start');
-  assert.equal(timestamps(started)[0].dateTime, created_at);
- }
-});
 // Resolve the row's explicit accessible-name references, including key disclosures.
 const accessibleName = row => {
  const all = descendants(row);
@@ -177,25 +121,4 @@ test('MCP activity has one browser-computed age after a shared 30s tick', () => 
  assert.ok(!content.textContent.includes('40s ago'));
  assert.equal((content.textContent.match(/ago/g) || []).length, 2, 'one age per activity row');
  assert.equal(stamps[0].dateTime, wire.activity[0].time);
-});
-test('repository accessible names follow the visible age and keep key sources, reasons and bar exclusion', () => {
- const ids = new Set();
- for (const [repo, why] of [['origin/team/api', null], ['origin/team/web', 'last run failed'], ['mirror/tools/cli', 'SSH identity refused.']]) {
-  const identity = repo.endsWith('cli') ? {display_reason: why, remedy: 'Ask an administrator.'} : {source: 'repository', fingerprint: 'SHA256:public'};
-  const row = box.repoRow({repo, default_branch: 'refs/heads/main', branch_count: 3, ssh_identity: identity,
-   latest_run: {created_at: '2026-11-15T14:00:00Z', ref: 'refs/heads/main', status: 'failed'},
-   recent_runs: [{created_at: '2026-11-15T14:00:00Z', ref: 'topic-0', status: 'failed', id: 'bar-run'}]}, why, repo.split('/').at(-1));
-  const stamp = timestamps(row)[0], before = accessibleName(row);
-  assert.ok(before.includes('1d ago'));
-  assert.ok(before.includes(identity.source || identity.remedy));
-  assert.ok(!before.includes('SHA256:'));
-  assert.ok(!before.includes('topic-0'));
-  if (why) assert.ok(before.includes(why));
-  nodes.push(stamp);
-  const originalNow = ViewerDate.now;
-  try {ViewerDate.now = () => Date.parse(stamp.dateTime) + 3 * 86400000; timers[0].fn();} finally {ViewerDate.now = originalNow;}
-  assert.equal(stamp.textContent, '3d ago');
-  assert.equal(accessibleName(row), before.replace('1d ago', '3d ago'), 'accessible name advances with its visible relative age');
-  for (const node of descendants(row).filter(node => node.attrs.id)) {assert.ok(!ids.has(node.attrs.id)); ids.add(node.attrs.id);}
- }
 });

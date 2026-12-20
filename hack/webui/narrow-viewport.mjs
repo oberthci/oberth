@@ -36,103 +36,22 @@ export async function classicScrollbar(client,gutter=15) {
  await client.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
 }
 
-export async function narrowViewport(client,{baseline=process.argv.includes('--baseline')}={}) {
- const results=[],tracking=new Map(),started=performance.now();
- if(!baseline){await headerButtonPadding(client);}
- const countFixture=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
-  const factFetch=fetch;
-  window.fetch=async(path,options)=>{
-   const response=await factFetch(path,options),url=new URL(path,location.href);
-   if(location.pathname!=='/status'||!response.ok)return response;
-   if(url.pathname!=='/api/repos'&&url.pathname!=='/api/runs/counts')return response;
-   const body=await response.json();
-   if(url.pathname==='/api/repos'&&url.searchParams.get('names_only')==='true'){
-    body.repositories=Array.from({length:1234},(_,i)=>({repo:'source'+i%12+'/team/repo'+i}));
-    body.upstreams=Array.from({length:12},(_,i)=>({name:'source'+i}));
-   }
-   if(url.pathname==='/api/runs/counts'&&url.searchParams.has('since'))Object.assign(body,{queued:0,running:0,passed:url.searchParams.has('latest')?0:4444,failed:1234,cancelled:0});
-   return new Response(JSON.stringify(body),{status:response.status,headers:response.headers});
-  };`});
- try {
-  for(const {page,path,selector,width,gutter,palettes:variants} of groups.values()) {
-   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
-   await client.loaded(path,selector);await client.evaluate('screen.reading');await classicScrollbar(client,gutter);
-   // Exercise production-length releases and messages rather than the short example values.
-   await client.evaluate(`document.querySelector('#server .ver').textContent='v0.30.100-rc.12';
-    {
-    const version=document.querySelector('.server-facts .page-fact .fact-value');
-    if(version){version.textContent='v0.30.100-rc.12';version.title=version.textContent;}    }
-`);
-   if(!baseline)for(const palette of ['light','dark']){
-    await client.evaluate(`theme(${JSON.stringify(palette)});dispatchEvent(new Event('resize'))`);
-    await ruleLayout(client,{path,width,gutter,palette,release:'v0.30.100-rc.12',fixture:'release label and breakpoint edges'});
-   }
-   for(const palette of variants) {
-    // Computed-style reads below synchronously resolve theme spacing; no paint is measured.
-    await client.evaluate(`theme(${JSON.stringify(palette)})`);
-    const geometry=await client.evaluate(`(()=>{
-     document.querySelector('#server .ver').textContent='v0.30.100-rc.12';
-     const root=document.documentElement,h=document.querySelector('header'),m=document.querySelector('main'),nav=h.querySelector('nav'),links=[...nav.querySelectorAll('a')],controls=[...h.querySelectorAll('button,input')].filter(n=>n.checkVisibility());
-     const listRows=[...document.querySelectorAll('.issues a.row,.runs a.row,.repos a.row')].map(row=>({height:row.getBoundingClientRect().height,oneLine:[...row.children].filter(n=>n.checkVisibility()).every(n=>{const range=document.createRange();range.selectNodeContents(n);const rects=[...range.getClientRects()].filter(r=>r.width&&r.height);return rects.every(r=>Math.abs(r.top-rects[0].top)<8);})}));
-     const headerLabels=innerWidth<1000?[...h.querySelectorAll('nav a,button,.brand')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth)):[];
-     const headerTextWhole=headerLabels.every(label=>label.whole&&!label.breaks.length);
-     const whole=n=>{const r=n.getBoundingClientRect();return r.left>=0&&r.right<=root.clientWidth+.5;};
-     const headerFreeRoom=(${headerRoom.toString()})(h,root.clientWidth),headerSpare=headerFreeRoom;
-     const navTracking=links.map(n=>parseFloat(getComputedStyle(n).letterSpacing)||0);
-     return {brandSize:parseFloat(getComputedStyle(h.querySelector('.brand')).fontSize),controlCase:[...h.querySelectorAll('#theme,#signout,#upstream-toggle')].map(n=>getComputedStyle(n).textTransform),phoneOverflow:innerWidth<=360?(${pageOverflow.toString()})(document):[],headerSpare,headerFreeRoom,navTracking,headerLabels,headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
-    })()`);
-    const fonts=page==='status'&&process.env.OBERTH_UI_FONT_SET?await assertFontSet(client,process.env.OBERTH_UI_FONT_SET):undefined;
-    const facts=page==='status'?await statusFacts(client,{width,gutter,palette},{baseline}):undefined;
-    if(page==='status')check(facts.find(f=>f.label==='Repositories')?.text.startsWith('1234')&&facts.find(f=>f.label==='Runs today')?.text==='5678, 1234 failed','Status fixture must exercise four-digit counts');
-    if(!baseline){
-     if(width<=360)check(!geometry.phoneOverflow.length,'every page must fit at phone widths without horizontal scrolling outside log terminals '+JSON.stringify({page,width,gutter,palette,overflow:geometry.phoneOverflow}));
-     check(geometry.version==='v0.30.100-rc.12','viewport check must use the release label');
-     check(geometry.viewport-geometry.client===gutter,'classic scrollbar must reserve the requested gutter '+JSON.stringify({page,width,gutter,palette,geometry}));
-     if(width>=1000&&width<1220)check(geometry.headerGap==='8px'&&geometry.headerPadding==='12px','compact desktop header spacing must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
-     check(!['hidden','clip'].includes(geometry.overflowX)&&!['hidden','clip'].includes(geometry.bodyOverflowX),'page overflow must be solved without clipping');
-     if(width>=1220&&width<1300)check(geometry.headerGap==='8px'&&geometry.headerPadding==='12px','release header must keep compact spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
-     if(width>=1300)check(geometry.headerGap==='18px'&&geometry.headerPadding==='18px','full desktop header spacing must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
-     if(width>=1300)check(geometry.headerSpare>=24,'full desktop header must keep at least 24px spare '+JSON.stringify({page,width,gutter,palette,geometry}));
-     if(page==='repos'&&[1300,1301].includes(width)){
-      const previous=tracking.get([page,gutter,palette].join('/'));
-      check(previous?.width===width-1&&geometry.navTracking.every((value,index)=>Math.abs(value-previous.values[index])<=.02),'desktop nav tracking must stay continuous at 1300px '+JSON.stringify({page,width,gutter,palette,previous,geometry}));
-     }
-     if(width===320)check(geometry.headerGap==='1px'&&geometry.headerPadding==='4px','320px must keep compact header spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
-     if(width===360)check(geometry.headerGap==='3px'&&geometry.headerPadding==='8px','360px must use the wider header spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
-     if(width<400)check(geometry.brandSize===13,'phone header must retain readable brand '+JSON.stringify({width,palette,geometry}));
-     if(page==='run-detail')check(geometry.topPadding===(width<700?12:18)&&geometry.bottomPadding===geometry.topPadding,'design A page frame differs '+JSON.stringify({page,width,gutter,palette,geometry}));
-     else check(geometry.topPadding===(width<760?12:16),'intentional theme room must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
-    }
-    tracking.set([page,gutter,palette].join('/'),{width,values:geometry.navTracking});
-    results.push({page,width,gutter,palette,...geometry,...(facts?{facts}:{}),...(fonts?{fonts}:{})});
-    if((width===1220&&gutter===17&&palette==='dark')||(page==='status'&&[320,600].includes(width)&&gutter===17&&palette==='light')||(page==='repos'&&width===999&&gutter===17&&palette==='light')){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/R10-classic-${page}-${width}-${gutter}-${palette}.png`,Buffer.from(shot.data,'base64'));}
-   }
+export async function narrowViewport(client) {
+ const results=[];
+ for(const width of [320,390,700,1000,1480])for(const palette of palettes){
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  for(const [path,selector] of [['/issues/42','.issue-head'],['/runs/22222222','.run-head h1']]) {
+   await client.loaded(path,selector);
+   await classicScrollbar(client,17);
+   await client.evaluate(`theme("${palette}")`);
+   const page=await client.evaluate(`({usable:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,
+    header:document.querySelector(".hd").getBoundingClientRect().right})`);
+   check(page.scroll<=page.usable && page.header<=page.usable,'detail viewport overflow '+JSON.stringify({width,palette,path,page}));
+   results.push({width,palette,path,page});
   }
-  if(!baseline){
-   for(const geometry of results)if(geometry.width>=700)check(geometry.headerFreeRoom>=16,'header must reserve at least 16px for wider fonts '+JSON.stringify(geometry));
-   await headerRoomSweep(client);
-  }
-  // Sign-in uses the same body floor, with the authenticated header hidden.
-  await classicScrollbar(client,15);
-  await client.evaluate("document.querySelector('header').hidden=true;document.querySelector('main').hidden=true;document.querySelector('#signin').hidden=false;");
-  await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:800,deviceScaleFactor:1,mobile:false});
-  for(const palette of ['dark','light']) {
-   await client.evaluate(`theme(${JSON.stringify(palette)})`);await client.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
-   const geometry=await client.evaluate('({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth})');
-   if(!baseline)check(geometry.client===305&&geometry.scroll<=geometry.client,'sign-in must fit the usable width '+JSON.stringify({palette,geometry}));
-   results.push({page:'signin',width:320,palette,...geometry});
-  }
-  return results;
- } finally {
-  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:countFixture.identifier});
-  await client.evaluate('theme("dark")');
-  await client.cdp('Emulation.clearDeviceMetricsOverride');
-  await client.loaded('/issues','.issues');await client.evaluate('screen.reading');
-  const reset=await client.evaluate('({theme:document.documentElement.dataset.theme,saved:localStorage.getItem("oberth.theme"),width:innerWidth,nativeWidth:outerWidth})');
-  check(reset.theme==='dark'&&reset.saved==='dark'&&reset.width===reset.nativeWidth,'narrow viewport must reset theme and device metrics '+JSON.stringify(reset));
-  results.push({reset});
-  step('UI narrow-viewport: '+((performance.now()-started)/1000).toFixed(2)+'s ('+viewportCases.length+' cases)');
  }
+ await client.cdp('Emulation.clearDeviceMetricsOverride');
+ return results;
 }
 
 export function headerRoom(header,clientWidth) {

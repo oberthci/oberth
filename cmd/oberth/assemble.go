@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
+
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func assemble(ctx context.Context, c *composition, life *lifecycle, builders constructors) error {
@@ -12,7 +15,14 @@ func assemble(ctx context.Context, c *composition, life *lifecycle, builders con
 		life.add(p)
 	}
 	if err != nil {
-		return serverProblem("config", "database_file "+c.config.DatabaseFile+": cannot open storage", err)
+		var problem *publicerr.Error
+		if !errors.As(err, &problem) {
+			problem = serverProblem("config", "database_file: cannot open storage", err)
+		}
+		if c.diagnostic != nil {
+			_, _ = fmt.Fprintln(c.diagnostic, "storage:", problem.Reason(), problem.Remedy())
+		}
+		return problem
 	}
 	if err = assembleOwners(ctx, c, life, builders); err != nil {
 		return err

@@ -2,7 +2,7 @@ import {check,deadline,pause} from './cdp.mjs';
 
 export async function liveness(client) {
  const results=[];
- for(const [path,selector,silent] of [['/runs','.runs a.row',false],['/runs/33333333','.steps a.row',false],['/repos','.repos a.row',true]]) {
+ for(const [path,selector,silent] of [['/runs','.runs-table a.row',false],['/runs/33333333','.steps a.row',false],['/repos','.repos-table a.row',true]]) {
   await client.loaded(path,selector);
   if(silent)client.pauseServer(true);
   else await client.cdp('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
@@ -50,7 +50,7 @@ async function slowStatus(client) {
    } finally {slowStatus.active--;}
   };`});
  try {
-  await client.loaded('/repos','.repos a.row');
+  await client.loaded('/repos','.repos-table a.row');
   const result=await deadline('slow status remains reachable',()=>client.evaluate(`new Promise(resolve=>{
    const alerts=[],record=()=>{if(notice.textContent.includes('Reconnecting to Oberth.')&&notice.getBoundingClientRect().height>0)alerts.push(notice.getBoundingClientRect().height);};
    const observer=new MutationObserver(record);observer.observe(notice,{subtree:true,childList:true});record();

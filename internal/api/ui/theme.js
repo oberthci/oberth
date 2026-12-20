@@ -11,7 +11,11 @@ function paintTheme() {
  document.documentElement.dataset.theme = value;
  document.querySelector('meta[name="theme-color"]').content = value === "dark" ? "#191a21" : "#282a36";
  const button = document.querySelector("#theme");
- if (button) { button.setAttribute("aria-label", "Theme: " + value); button.setAttribute("title", "Theme: " + value); }
+ if (button) {
+  button.setAttribute("aria-label", "Theme: " + value + ". Switch to " + (value === "dark" ? "light" : "dark"));
+  button.title = "Theme: " + value;
+  button.replaceChildren(document.getElementById("shape-" + value).content.firstElementChild.cloneNode(true));
+ }
  document.dispatchEvent(new Event("themechange"));
 }
 function theme(value) {

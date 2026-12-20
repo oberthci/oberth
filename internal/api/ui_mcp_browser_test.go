@@ -15,6 +15,15 @@ import (
 	"testing"
 )
 
+type webWire struct {
+	Path, Method, Body string
+	Headers            map[string]string
+	Refusal            struct {
+		Reason, Remedy string
+		Status         int
+	}
+}
+
 func captureWebWire(t *testing.T) webWire {
 	t.Helper()
 	if _, err := exec.LookPath("node"); err != nil {

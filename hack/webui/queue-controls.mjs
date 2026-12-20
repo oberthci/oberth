@@ -6,7 +6,6 @@ import {applyTarget,nodeTest,runsDirectly,testFailed} from './removal-controls.m
 
 export const controlRoot=new URL('./',import.meta.url);
 export const controls=[
- {name:'lost-lane',file:'check.mjs',from:'result.issueLease=await checked("issueLease", client=>issueLease(client));',to:'result.issueLease=undefined;',test:'full, behavior-only and empty selection retain all checks and artifacts',failure:'complete inventory'},
  {name:'swallowed-failure',file:'check.mjs',from:'failures.push({name,message:error?.message||String(error),stack:error?.stack});',to:'',test:'all failed lanes are printed once even when the main lane fails',failure:'a failing lane must keep the exit nonzero'},
  {name:'audit-union',file:'check.mjs',from:'requests.push(...owned.requests);',to:'',test:'isolated lanes retain the existing cumulative read-only audit',failure:'late mutations from issueTabs reach the audit'},
 ];

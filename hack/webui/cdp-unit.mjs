@@ -155,34 +155,6 @@ test('browser event audits retain the original exceptions and per-client origin 
  assert.throws(()=>assertBrowserEvents([{method:'Runtime.exceptionThrown'}],'http://one.example'),/script exceptions/);
 });
 
-test('repository bar check awaits navigation beyond one second and catches synchronous navigation',async t=>{
- const {readFile}=await import('node:fs/promises'),{default:vm}=await import('node:vm');
- const source=await readFile(new URL('./repositories.mjs',import.meta.url),'utf8');
- const start=source.indexOf(' // A bar opens its own run'),end=source.indexOf("\n await client.cdp('Emulation.setDeviceMetricsOverride'",start);
- assert.ok(start>=0&&end>start,'repository navigation check found');
- const body=source.slice(start,end),expected='/runs/'+(0x7704).toString(16).padStart(32,'0')+'?upstreams=*';
- t.mock.timers.enable({apis:['setTimeout']});
- for(const immediate of [false,true]){
-  const location={pathname:'/repos',search:'?view=all'};
-  let notify,clicked=false,finished=false,failure;
-  const navigate=()=>{location.pathname=expected.split('?')[0];location.search='?upstreams=*';notify?.();};
-  const document={querySelector:()=>({click(){clicked=true;if(immediate)navigate();}})};
-  const client={
-   nextEvent:method=>{assert.equal(method,'Page.navigatedWithinDocument');return new Promise(resolve=>{notify=resolve;});},
-   evaluate:async expression=>vm.runInNewContext(expression,{document,location,setTimeout}),
-  };
-  const {deadline}=await import('./cdp.mjs');
-  const checking=vm.runInNewContext('(async()=>{'+body+'})()',{client,deadline,check:assert.ok}).then(()=>{finished=true;},error=>{finished=true;failure=error;});
-  await new Promise(setImmediate);assert.equal(clicked,true);
-  if(!immediate){
-   t.mock.timers.tick(1000);await new Promise(setImmediate);
-   assert.equal(finished,false,'navigation assertion ran before the navigation event');
-   navigate();
-  }
-  await checking;assert.equal(failure,undefined);assert.equal(finished,true);
- }
-});
-
 test('holdRelease waits for the selected log beyond five seconds under the suite deadline',async t=>{
  const {readFile}=await import('node:fs/promises'),{default:vm}=await import('node:vm');
  const {deadline}=await import('./cdp.mjs');

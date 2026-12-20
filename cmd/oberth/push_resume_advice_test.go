@@ -11,11 +11,11 @@ import (
 )
 
 func TestResumePushAdviceReachesCLIAndMCPDisplay(t *testing.T) {
-	for _, advice := range []struct{ text, before string }{
-		{"No hold recorded. Fix and push with -o oberth.run=1.", "push_full_run"},
-		{"Hold ended without a resume. Fix and push with -o oberth.run=1.", "push_full_run"},
-		{"Assisted run failed. Fix and push with -o oberth.run=1.", "push_full_run"},
-		{"No hold recorded. Fix and push with -o oberth.resume=1 to retry about 2 of 3 steps.", "push_resume"},
+	for _, advice := range []struct{ text, before, flag string }{
+		{"No hold recorded. Fix and push with -o oberth.run=1.", "push_full_run", "oberth.run=1"},
+		{"Hold ended without a resume. Fix and push with -o oberth.run=1.", "push_full_run", "oberth.run=1"},
+		{"Assisted run failed. Fix and push with -o oberth.run=1.", "push_full_run", "oberth.run=1"},
+		{"No hold recorded. Fix and push with -o oberth.resume=1 to retry about 2 of 3 steps.", "push_resume", "oberth.resume=1"},
 	} {
 		t.Run(advice.before+"/"+strings.Fields(advice.text)[0], func(t *testing.T) {
 			next := stepmodel.NextCall("run_logs", map[string]any{"id": "12345678"})
@@ -34,8 +34,9 @@ func TestResumePushAdviceReachesCLIAndMCPDisplay(t *testing.T) {
 				t.Fatal("MCP display missing")
 			}
 			for _, text := range []string{out.String(), block} {
-				if strings.Count(strings.Join(strings.Fields(text), " "), "next: "+advice.text) != 1 || strings.Count(text, "next:") != 1 {
-					t.Fatalf("want one advice line %q, got %q", advice.text, text)
+				command := "git push oberth HEAD -o " + advice.flag
+				if !hasAdviceLine(text, command) || strings.Count(strings.Join(strings.Fields(text), " "), advice.text) != 1 {
+					t.Fatalf("want command %q and explanation %q, got %q", command, advice.text, text)
 				}
 			}
 		})

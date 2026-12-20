@@ -70,7 +70,7 @@ func issueFactQuery(ids []int64) (string, []any) {
 		}
 	}
 	// OFFSET prevents flattening, which would inline json_valid at every use of ok.
-	return query + ` LIMIT -1 OFFSET 0) AS i ORDER BY id`, args
+	return query + ` ORDER BY id LIMIT -1 OFFSET 0) AS i`, args
 }
 
 // readIssueFacts reads the facts of the given issues (nil: all), ordered by

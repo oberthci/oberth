@@ -27,7 +27,7 @@ func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot, p nextP
 	case !terminal(r.Status):
 		return nextLive(r, live)
 	case r.Status == stepmodel.RunFailed:
-		return nextFailure(r, v, p)
+		return nextFailure(r, p)
 	case r.Status == stepmodel.RunPassed:
 		return nextPassed(r, v, p)
 	default:
@@ -54,7 +54,7 @@ func nextLive(r stateport.Run, live holdSnapshot) *stepmodel.NextStep {
 	return next
 }
 
-func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *stepmodel.NextStep {
+func nextFailure(r stateport.Run, p nextPermissions) *stepmodel.NextStep {
 	if p.newer != "" {
 		next := stepmodel.NextCall("run_get", map[string]any{"id": p.newer})
 		next.Message = "newer run"
@@ -83,39 +83,18 @@ func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *st
 			return nextAction(r, p, stepmodel.NextCall("run_rerun", map[string]any{"id": r.ID}), "rerun")
 		}
 	case stepmodel.FailureAuthor:
-		return nextAuthorFailure(r, v, p)
+		return nextAuthorRefusal(r, p)
 	}
 	return nextReadCommand(r)
 }
 
-func nextAuthorFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *stepmodel.NextStep {
-	// The timed choice above handled observed step failures. An admitted run
-	// without that evidence still has a scoped read. A refusal can name a fix.
-	if p.failureTiming && (r.HasAdmission || r.Origin.NativeUID() != "") {
-		return nextReadCommand(r)
-	}
-	if !nextResume(r) || !p.resume {
-		next := nextReadCommand(r)
-		if p.push && p.patch {
-			next.Before = "fix_commit_push"
-			next.Message = "Fix and commit first, then push for a full run."
-		}
-		return next
-	}
+func nextAuthorRefusal(r stateport.Run, p nextPermissions) *stepmodel.NextStep {
 	next := nextReadCommand(r)
-	next.Before = "push_fix"
-	next.Message = "Fix and commit; push the fix, then call run_resume with its commit."
-	if p.pushOnly {
-		next.Before = "push_resume"
-		next.Message = "Fix and commit, then push with oberth.resume=1."
-	} else if v.Exact && v.Total > 0 && v.Passed < v.Total {
-		next.Message += fmt.Sprintf(" ~%d/%d steps", v.Total-v.Passed, v.Total)
+	if !r.HasAdmission && r.Origin.NativeUID() == "" && p.push && p.patch {
+		next.Before = "fix_commit_push"
+		next.Message = "Fix and commit first, then push for a full run."
 	}
 	return next
-}
-
-func nextResume(r stateport.Run) bool {
-	return resumableBranch(r) && nextBranch(r) && r.HasAdmission && r.Origin.NativeUID() != ""
 }
 
 func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *stepmodel.NextStep {

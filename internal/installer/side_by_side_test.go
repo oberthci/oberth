@@ -58,6 +58,7 @@ func definitionFixture(t *testing.T, f fixture, owner string) *installfake.Defin
 
 func TestWorkflowDefinitionOwnershipCases(t *testing.T) {
 	t.Parallel()
+	t.Cleanup(func() { installer.AssertDefinitionCacheUnchangedForTest(t) })
 	for _, owner := range []string{"absent", "oberth", "control"} {
 		for _, reader := range []string{"fake", "typed"} {
 			t.Run(owner+"/"+reader, func(t *testing.T) {

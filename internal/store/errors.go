@@ -31,6 +31,7 @@ const (
 	tooLarge
 	locked
 	diskFull
+	readOnlyVolume
 	damagedArchive
 	unsupportedArchive
 	stageBusy
@@ -116,20 +117,31 @@ func databaseError(err error) error {
 	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
 		return refuse(diskFull, err)
 	}
+	if errors.Is(err, syscall.EROFS) {
+		return refuse(readOnlyVolume, err)
+	}
 	var database *sqlite.Error
 	if errors.As(err, &database) {
-		switch database.Code() & 255 {
-		case 5:
-			return refuse(locked, err)
-		case 13:
-			return refuse(diskFull, err)
-		case 19:
-			return refuse(invalid, err)
-		case 11, 26:
-			return refuse(corrupt, err)
-		}
+		return refuse(sqliteRefusal(database.Code()), err)
 	}
 	return refuse(unavailable, err)
+}
+
+func sqliteRefusal(code int) refusal {
+	switch code & 255 {
+	case 5:
+		return locked
+	case 8:
+		return readOnlyVolume
+	case 13:
+		return diskFull
+	case 19:
+		return invalid
+	case 11, 26:
+		return corrupt
+	default:
+		return unavailable
+	}
 }
 
 // requiredRow answers a read of a row that the audit chain or a digest

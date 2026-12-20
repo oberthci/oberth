@@ -1,7 +1,7 @@
 import {check} from './cdp.mjs';
 
 export async function selectedWorkflow(client) {
- await client.loaded('/runs','.runs a.row');
+ await client.loaded('/runs','.runs-table a.row');
  const result=await client.evaluate(`(async()=>{
   const original=fetch,file='hack/walk-vm.yaml';
   window.fetch=async(path,options)=>{
@@ -12,7 +12,7 @@ export async function selectedWorkflow(client) {
   };
   try{
    await screen.read();
-   const listed=document.querySelector('.runs a.row .message').textContent;
+   const listed=document.querySelector('.runs-table a.row .cell:last-child').textContent;
    const run=await get('/api/runs/11111111');run.selected_file=file;
    const box=h('section');box.append(...runHeader(run,null));
    return {listed,detail:box.querySelector('.run-facts .run-workflow')?.textContent,

@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // commitQuery binds a public ref to the mirror's current commit, after scope.
@@ -120,6 +121,22 @@ func (s *Service) commitRun(ctx context.Context, a actor.Actor, q runQuery) (sta
 		return r, noCommitRun(sha)
 	}
 	return r, err
+}
+
+func (s *Service) statusView(ctx context.Context, a actor.Actor, r stateport.Run) (stepmodel.RunSummary, error) {
+	live, err := s.viewHolds(ctx, a, r)
+	if err != nil {
+		return stepmodel.RunSummary{}, err
+	}
+	named, err := s.holdNameSteps(ctx, r, live)
+	if err != nil {
+		return stepmodel.RunSummary{}, err
+	}
+	view, err := s.viewWithHolds(ctx, a, named, live)
+	if r.Steps == nil {
+		view.Steps = nil
+	}
+	return view, err
 }
 
 func (s *Service) waitCommitRun(ctx context.Context, a actor.Actor, q runQuery, timeout time.Duration) (apicontract.WaitResult, error) {

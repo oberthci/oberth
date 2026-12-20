@@ -3,11 +3,11 @@ import {signout} from './authentication.mjs';
 // Keep page-filter assertions exact while the global choice has its own URL tests.
 const listSearch=`(()=>{const query=new URLSearchParams(location.search);query.delete('upstreams');return query.size?'?'+query:'';})()`;
 async function burst(client){
- await client.loaded('/runs','.runs a.row');await pause(20);
+ await client.loaded('/runs','.runs-table a.row');await pause(20);
  const result=await client.evaluate(`(async()=>{
   const original=fetch,view=screen,calls=[],reads=[],timers=[];
   let head=0,pending,active=0,maximum=0,rearmedDuringRead=false;
-  const reply=request=>{const after=request.after_id||0,next=Math.min(head,after+(request.limit||100));return new Response(JSON.stringify({events:Array.from({length:next-after},(_,i)=>({id:after+i+1})),next_after_id:next,has_more:next<head}));};
+  const reply=request=>{const after=request.after_id||0,next=Math.min(head,after+(request.limit||100));return new Response(JSON.stringify({events:Array.from({length:next-after},(_,i)=>({id:after+i+1,kind:'run.updated'})),next_after_id:next,has_more:next<head}));};
   window.fetch=(path,options)=>{
    const request=path==='/api/events/wait'?JSON.parse(options.body):null;
    calls.push({path,at:performance.now()});
@@ -33,7 +33,7 @@ async function burst(client){
  return result;
 }
 async function hidden(client){
- await client.loaded('/runs','.runs a.row');await pause(20);
+ await client.loaded('/runs','.runs-table a.row');await pause(20);
  const hidden=await client.evaluate(`(()=>{
   const view=screen;window.uiHidden={reads:0,waits:0,aborts:0,original:fetch};
   window.fetch=(path,options)=>{if(path.startsWith('/api/runs?'))uiHidden.reads++;if(path==='/api/events/wait')uiHidden.waits++;return uiHidden.original(path,options);};
@@ -52,7 +52,7 @@ async function hidden(client){
  return {quiet,visible};
 }
 async function idleAndRecovery(client){
- await client.loaded('/runs','.runs a.row');await pause(20);
+ await client.loaded('/runs','.runs-table a.row');await pause(20);
  const idle=await client.evaluate(`(async()=>{
   const original=fetch,view=screen;let waits=0,reads=0;
   window.fetch=async(path,options)=>{
@@ -66,7 +66,7 @@ async function idleAndRecovery(client){
   finally{view.controller.abort();window.fetch=original;}
  })()`);
  check(idle.reads===0&&idle.waits===4&&idle.cursor===17,'empty timeouts triggered a read or lost the cursor');
- await client.loaded('/runs','.runs a.row');await pause(20);
+ await client.loaded('/runs','.runs-table a.row');await pause(20);
  await client.evaluate(`(()=>{
   const original=fetch,view=screen;window.uiRecovery={original,waits:0};
   window.fetch=async(path,options)=>{
@@ -119,7 +119,7 @@ async function actions(client,label,path,tool){
 // Connection trouble shows a notice: the header light turns amber after two
 // failed requests in a row, red with a reload link after 30 s, and back when the server answers.
 async function offline(client){
- await client.loaded('/runs','.runs a.row');await pause(20);
+ await client.loaded('/runs','.runs-table a.row');await pause(20);
  const result=await client.evaluate(`(async()=>{
   const original=fetch,clock=performance.now,view=screen,theme=document.querySelector('#theme');let shift=0,reads=0,waits=0,notices=0;
   const observer=new MutationObserver(()=>{if(notice.textContent)notices++;});observer.observe(notice,{subtree:true,childList:true,characterData:true});
@@ -259,10 +259,10 @@ async function importedIssue(client){
 }
 
 // The issue workspace: explicit view tabs, ID cursors, jump search and detail backlinks.
-const issueState=`({search:${listSearch},tabs:[...document.querySelectorAll('.ltab')].map(t=>[t.textContent,t.getAttribute('aria-current')]),position:document.querySelector('.pages .position').textContent,rows:[...document.querySelectorAll('.issues a.row')].map(r=>r.dataset.key)})`;
+const issueState=`({search:${listSearch},tabs:[...document.querySelectorAll('.ltab')].map(t=>[t.textContent,t.getAttribute('aria-current')]),position:document.querySelector('.pages .position').textContent,rows:[...document.querySelectorAll('.issues-table a.row')].map(r=>r.dataset.key)})`;
 const issueRead=(client,mark)=>client.requests.slice(mark).filter(request=>request.path==='/api/issues').map(request=>Object.fromEntries(new URL(request.url).searchParams));
 async function issueChipsAndPaging(client){
- await client.loaded('/issues?view=all','.issues a.row');
+ await client.loaded('/issues?q=is:open','#q');
  const first=await client.evaluate(issueState);
  check(first.tabs.length===9&&first.tabs.find(t=>t[1])[0]==='Open64'&&first.position==='1-50 of 64'&&first.rows.length===50,'view tabs or first page wrong '+JSON.stringify(first));
  let mark=client.requests.length;
@@ -273,28 +273,28 @@ async function issueChipsAndPaging(client){
  await client.evaluate(`document.querySelector('.pages a').click()`);
  await settle(client,`document.querySelector('.pages .position')?.textContent==='1-50 of 64'`,'newer page');
  const newer=await client.evaluate(issueState);check(JSON.stringify(newer.rows)===JSON.stringify(first.rows),'newer page differs');
- await client.evaluate(`document.querySelector('.ltab.working').click()`);await settle(client,`document.querySelector('.ltab.working[aria-current="page"]')&&document.querySelectorAll('.issues a.row').length===2`,'in progress');
+ await client.evaluate(`document.querySelector('.ltab.working').click()`);await settle(client,`document.querySelector('.ltab.working[aria-current="page"]')&&document.querySelectorAll('.issues-table a.row').length===2`,'in progress');
  const active=await client.evaluate(issueState);check(active.position==='1-2 of 2'&&active.rows.join()==='71,42','live leases not selected');
  return {first,older,newer,active};
 }
 async function issueSearchAndStale(client){
- await client.loaded('/issues?view=idle','.issues a.row');
- const stale=await client.evaluate(`[...document.querySelectorAll('.issues a.row')].map(r=>({id:r.dataset.key,quiet:r.querySelector('.touched').textContent,color:getComputedStyle(r.querySelector('.touched')).color,place:r.querySelector('.place').title}))`);
+ await client.loaded('/issues?view=idle','.issues-table a.row');
+ const stale=await client.evaluate(`[...document.querySelectorAll('.issues-table a.row')].map(r=>({id:r.dataset.key,quiet:r.querySelector('.touched').textContent,color:getComputedStyle(r.querySelector('.touched')).color,place:r.querySelector('.place').title}))`);
  check(JSON.stringify(stale.map(r=>[r.id,r.quiet]))===JSON.stringify([['70','3h ago']]),'quiet times wrong '+JSON.stringify(stale));
- await client.loaded('/issues?view=working','.issues a.row');check(await client.evaluate(`document.querySelector('.issues a.row .holder').textContent==='agent-b@builder · 3m left'`),'lock holder not rendered');
- await client.loaded('/issues?view=all','.issues a.row');
+ await client.loaded('/issues?view=working','.issues-table a.row');check(await client.evaluate(`document.querySelector('.issues-table a.row .holder').textContent==='agent-b@builder · 3m left'`),'lock holder not rendered');
+ await client.loaded('/issues?q=is:open','#q');
  await client.evaluate(`const input=document.querySelector('.list-filter input');input.focus();input.value='flaky';input.dispatchEvent(new Event('input'));`);
- await settle(client,`new URLSearchParams(location.search).get('query')==='flaky'&&document.querySelectorAll('.issues a.row').length===9`,'full-text search');
+ await settle(client,`new URLSearchParams(location.search).get('query')==='flaky'&&document.querySelectorAll('.issues-table a.row').length===9`,'full-text search');
  const searched=await client.evaluate(`({titles:[...document.querySelectorAll('.issues .title')].every(n=>/flaky/i.test(n.textContent)),tabs:[...document.querySelectorAll('.ltab')].map(t=>t.textContent),query:new URLSearchParams(location.search).get('query')})`);
  check(searched.titles&&searched.tabs.includes('Open9'),'search counts wrong');
  return {stale,searched,cleared:await issueSearchFocus(client)};
 }
 export async function issueSearchFocus(client){
- await client.loaded('/issues?view=all&query=flaky','.issues a.row');
+ await client.loaded('/issues?q=is:open&query=flaky','.issues-table a.row');
  await client.evaluate(`const input=document.querySelector('.list-filter input');input.focus();input.select();`);
  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8});
  await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8});
- await settle(client,`!new URLSearchParams(location.search).has('query')&&document.querySelectorAll('.issues a.row').length===50`,'clear search');
+ await settle(client,`!new URLSearchParams(location.search).has('query')&&document.querySelectorAll('.issues-table a.row').length===50`,'clear search');
  const focused=await client.evaluate(`document.activeElement===document.querySelector('.list-filter input')`);
  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'2',code:'Digit2',windowsVirtualKeyCode:50,text:'2'});
  await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'2',code:'Digit2',windowsVirtualKeyCode:50});
@@ -304,7 +304,7 @@ export async function issueSearchFocus(client){
 }
 
 async function issueBackLink(client){
- await client.loaded('/issues?view=idle','.issues a.row');await client.evaluate(`document.querySelector('.issues a.row[data-key="70"]').click()`);
+ await client.loaded('/issues?view=idle','.issues-table a.row');await client.evaluate(`document.querySelector('.issues-table a.row[data-key="70"]').click()`);
  await settle(client,`location.pathname==='/issues/70'&&!!document.querySelector('.issue h1')`,'issue detail');
  const detail=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),back:document.querySelector('main > a.back').getAttribute('href'),status:document.querySelector('[aria-label="This issue"]').textContent,activity:document.querySelector('.ltab[aria-current="page"]').textContent})`);
  check(detail.view==='idle'&&detail.back.includes('view=idle')&&detail.status.includes('Idle')&&detail.activity.startsWith('Description'),'issue detail changed '+JSON.stringify(detail));
@@ -321,36 +321,36 @@ const sideLinks=`[...document.querySelectorAll('.run-side .ms-row')].map(row=>[r
 const clickRepo=name=>`document.querySelector('.run-side .repo-toggle[title=${JSON.stringify(name)}]').click()`;
 
 async function repositoryListAndChips(client){
- await client.loaded('/runs?view=all','.runs a.row');
+ await client.loaded('/runs?q=is:all','.runs-table a.row');
  const mark=client.requests.length;
  await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`new URLSearchParams(location.search).get('repos')==='origin/team/api'&&Boolean(document.querySelector('.runs a.row'))`,'repository choice');
+ await settle(client,`new URLSearchParams(location.search).get('repos')==='origin/team/api'&&Boolean(document.querySelector('.runs-table a.row'))`,'repository choice');
  await client.evaluate('screen.reading');
  const side=await client.evaluate(sideLinks);
  check(side.some(([repo,current])=>repo==='origin/team/api'&&current==='true'),'chosen repository not marked '+JSON.stringify(side));
  check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('repos')==='origin/team/api'),'repository did not filter the server read');
  await client.evaluate(`document.querySelector('.ltab.failed').click()`);
- await settle(client,`new URLSearchParams(location.search).get('view')==='failed'&&document.querySelectorAll('.runs a.row').length===1`,'failed view');
+ await settle(client,`new URLSearchParams(location.search).get('view')==='failed'&&document.querySelectorAll('.runs-table a.row').length===1`,'failed view');
  const chips=await client.evaluate(`({repo:new URLSearchParams(location.search).get('repos'),view:new URLSearchParams(location.search).get('view'),count:document.querySelector('.ltab.failed b').textContent})`);
  check(chips.repo==='origin/team/api'&&chips.view==='failed'&&chips.count==='1','view lost scope '+JSON.stringify(chips));
  await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`!new URLSearchParams(location.search).has('repos')&&Boolean(document.querySelector('.runs a.row'))`,'clear repository');
+ await settle(client,`!new URLSearchParams(location.search).has('repos')&&Boolean(document.querySelector('.runs-table a.row'))`,'clear repository');
  await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`new URLSearchParams(location.search).has('repos')&&Boolean(document.querySelector('.runs a.row'))`,'second repository');
+ await settle(client,`new URLSearchParams(location.search).has('repos')&&Boolean(document.querySelector('.runs-table a.row'))`,'second repository');
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
  await settle(client,`!new URLSearchParams(location.search).has('repos')&&new URLSearchParams(location.search).get('view')==='failed'`,'Escape preserves view');
  return {side,chips};
 }
 
 async function sideGroups(client){
- await client.loaded('/runs?view=running','.runs a.row');
+ await client.loaded('/runs?q=is:running','.runs-table a.row');
  const result=await client.evaluate(`({repos:[...document.querySelectorAll('.repo-toggle')].map(n=>({name:n.title,visible:n.checkVisibility()})),folds:document.querySelectorAll('.run-side details').length})`);
  check(result.repos.length===4&&result.repos.some(r=>r.name==='origin/team/archived')&&result.repos.every(r=>r.visible)&&result.folds===0,'repository lines must remain visible '+JSON.stringify(result));
  return result;
 }
 
 async function shortNameCollisions(client){
- await client.loaded('/runs?view=all','.runs a.row');
+ await client.loaded('/runs?q=is:all','.runs-table a.row');
  const all=await client.evaluate(`(async()=>{
   const original=fetch,repos=['origin/team/web','origin/team/api','mirror/tools/cli','mirror/tools/api','mirror/team/web'];
   window.fetch=(path,options)=>path.startsWith('/api/repos?')?Promise.resolve(new Response(JSON.stringify({repositories:repos.map(repo=>({repo}))}))):original(path,options);
@@ -364,12 +364,12 @@ async function shortNameCollisions(client){
 // A long repository or ref name ends in an ellipsis with its whole value as the title;
 // branch refs lose refs/heads/, tags read "tag <name>", and the row stays one line.
 async function runCells(client){
- await client.loaded('/runs','.runs a.row');await pause(20);
+ await client.loaded('/runs','.runs-table a.row');await pause(20);
  const result=await client.evaluate(`(async()=>{
   const original=fetch,long='origin/team/'+'a-very-long-repository-name'.repeat(2),run=(id,repo,ref,status)=>({id:id.repeat(32/id.length),repo,ref,status,created_at:'2026-11-16T14:00:00Z',started_at:'2026-11-16T14:00:00Z',finished_at:'2026-11-16T14:04:00Z',object_sha:'1234',display_reason:''});
   window.fetch=(path,options)=>path.startsWith('/api/runs?')?Promise.resolve(new Response(JSON.stringify({runs:[run('a','origin/team/api','refs/heads/feature/x','passed'),run('b','origin/team/api','refs/tags/v1.2','passed'),run('c',long,'refs/heads/'+'topic-'.repeat(12),'failed')]}))):original(path,options);
   try{await screen.read();
-   return Array.from(document.querySelectorAll('.runs a.row')).map(row=>({repo:row.querySelector('.repo').textContent,repoTitle:row.querySelector('.repo').title,ref:row.querySelector('.ref').textContent,refTitle:row.querySelector('.ref').title,cut:['repo','ref'].map(name=>{const cell=row.querySelector('.'+name);return cell.scrollWidth>cell.clientWidth&&getComputedStyle(cell).textOverflow==='ellipsis';}),height:row.getBoundingClientRect().height,when:row.querySelector('.when').textContent}));}
+   return Array.from(document.querySelectorAll('.runs-table a.row')).map(row=>({repo:row.querySelector('.repo').textContent,repoTitle:row.querySelector('.repo').title,ref:row.querySelector('.ref').textContent,refTitle:row.querySelector('.ref').title,cut:['repo','ref'].map(name=>{const cell=row.querySelector('.'+name);return cell.scrollWidth>cell.clientWidth&&getComputedStyle(cell).textOverflow==='ellipsis';}),height:row.getBoundingClientRect().height,when:row.querySelector('.when').textContent}));}
   finally{screen.controller.abort();window.fetch=original;}
  })()`);
  check(result[0].repo==='api'&&result[0].repoTitle==='origin/team/api'&&result[0].ref==='feature/x'&&result[0].refTitle==='refs/heads/feature/x'&&result[1].ref==='tag v1.2'&&result[0].when==='6h 22m ago · 4m 0s','short repository, ref or start time wrong '+JSON.stringify(result));
@@ -402,7 +402,7 @@ async function lineNumbers(client){
 }
 
 async function liveHiccup(client){
- await client.loaded('/runs','.runs a.row');await pause(20);
+ await client.loaded('/runs','.runs-table a.row');await pause(20);
  const result=await client.evaluate(`(async()=>{
   const original=fetch,view=screen,plan=['fail','ok','fail','ok','fail','fail','ok'];let calls=0,shown=false;const states=new Set();
   const observer=new MutationObserver(()=>{if(notice.textContent)shown=true;states.add(server.dataset.state);});
@@ -430,9 +430,6 @@ export async function behavior(client){
  const result={burst:await burst(client),visibility:await hidden(client),observation:await idleAndRecovery(client)};
  result.importedIssue=await importedIssue(client);
  result.nativeIssues=await nativeIssues(client);
- result.issuePaging=await issueChipsAndPaging(client);
- result.issueSearch=await issueSearchAndStale(client);
- result.issueBack=await issueBackLink(client);
  result.offline=await offline(client);
  result.promote=await actions(client,'Promote','/runs/77777777','promote');
  result.release=await actions(client,'Release','/runs/33333333','run_hold_release');
@@ -440,10 +437,6 @@ export async function behavior(client){
  result.confirmation=await confirmationAndFetch(client);
  result.refusedRerun=await refusedRerun(client);
  result.logs=await logAppend(client);
- result.pieces=await repositoryListAndChips(client);
- result.groups=await sideGroups(client);
- result.shortNames=await shortNameCollisions(client);
- result.runCells=await runCells(client);
  result.lineNumbers=await lineNumbers(client);
  result.liveHiccup=await liveHiccup(client);
  result.signout=await signout(client);

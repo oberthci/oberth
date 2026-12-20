@@ -2,6 +2,11 @@ package stepmodel
 
 import "time"
 
+const (
+	NativeTimingHeading     = "Native timing:"
+	IncompleteTimingHeading = "Native timing (observation coverage may be incomplete):"
+)
+
 // NativeTiming retains observations independently of execution or authority.
 // Container endpoints describe lifetime; command endpoints require a receipt.
 type NativeTiming struct {

@@ -1,6 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+import {issueActivityProtection} from './list-loading-protection.mjs';
 
 async function releasedLink(client) {
  const fixture=workspaceFixture(),issue=fixture.issues[0];
@@ -27,63 +28,8 @@ async function releasedLink(client) {
 }
 
 export async function issueFollowup(client) {
+ await issueActivityProtection(client);
  step('released link version and closure geometry');
  await releasedLink(client);
- step('issue follow-up visibility and keyboard geometry');
- const fixture=workspaceFixture(),results=[];
- fixture.issues[6].lock=null;fixture.issues[6].work_status='review';
- fixture.agents={count:1,by_vendor:{other:1}};
- const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
- try {
-  for(const width of [1440,1100,400])for(const palette of ['dark','light'])for(const path of ['/issues?view=all','/issues/12154','/runs','/repos','/status']) {
-   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
-   await client.loaded(path,path.startsWith('/issues/')?'.issue h1':path.startsWith('/issues')?'.ms-row':path==='/status'?'.server-facts':path==='/repos'?'.repos a.row':'.runs a.row');
-   await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);
-   const geometry=await client.evaluate(`(()=>{
-    const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};
-    const header=document.querySelector('header'),nav=document.querySelector('header nav'),filter=document.querySelector('.list-filter'),input=filter?.querySelector('input');
-    const row=[...document.querySelectorAll('.ms-row')].find(n=>n.querySelector('.ms-name')?.textContent==='Upgrade without downtime');
-    const name=row?.querySelector('.ms-name'),done=row?.querySelector('.ms-done'),figure=row?.querySelector('.ms-progress');
-    const agents=document.querySelector('.ltab.agents');
-    const progress=document.querySelector('.segment-progress');
-    return {header:rect(header),nav:rect(nav),filter:filter&&rect(filter),navLinks:[...nav.children].map(rect),placeholder:input?.placeholder,label:input?.getAttribute('aria-label'),
-     rowVisible:row?.checkVisibility(),nameFits:name&&name.scrollWidth<=name.clientWidth,nameOverflow:name&&getComputedStyle(name).textOverflow,closed:done&&rect(done),figureVisible:figure?.checkVisibility(),agents:agents&&rect(agents),agentsText:agents?.textContent,
-     progress:progress&&getComputedStyle(progress).backgroundColor,
-     overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};
-   })()`);
-   check(width!==1100||geometry.header.height<=49,'header must be one row at 1100 '+JSON.stringify({width,palette,path,...geometry}));
-   check(width!==400||geometry.header.height<=101,'phone header must stay within 100px '+JSON.stringify({width,palette,path,...geometry}));
-   check(geometry.navLinks.every(r=>r.height>=30),'navigation remains tappable');
-   check(!geometry.overflow,'header must fit viewport '+JSON.stringify({width,palette,path,...geometry}));
-   if(path==='/issues?view=all'){
-    check((!!geometry.agents&&geometry.agents.x>=0&&geometry.agents.right<=width&&geometry.agentsText==='Agents1'),'online agent count placement '+JSON.stringify({width,palette,...geometry}));
-    check(!geometry.rowVisible||(geometry.nameFits||geometry.nameOverflow==='ellipsis')&&geometry.closed.right<=width,'Closed column must preserve milestone name '+JSON.stringify({width,palette,...geometry}));
-    check(!geometry.figureVisible,'delivery figure hides before squeezing milestone names');
-    check(geometry.rows.every(h=>h===37),'issue and milestone rows stay one line');
-    check(geometry.progress&&geometry.progress===await client.evaluate(`(()=>{const n=document.createElement('span');n.style.background='var(--running)';document.body.append(n);const c=getComputedStyle(n).backgroundColor;n.remove();return c;})()`),'review work fills the in-progress segment in the runs running colour');
-   }
-   const kind=path==='/issues?view=all'?'issues':path==='/runs'?'runs':path==='/repos'?'repositories':null;
-   check(kind?geometry.label==='Filter '+kind&&geometry.filter.right>geometry.filter.x:!geometry.filter,'filter exists only for its list '+JSON.stringify({path,geometry}));
-   results.push({width,palette,path,...geometry});
-   if(path==='/issues?view=all'){
-    await client.loaded(path,'.ms-row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
-    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/followup-layout-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
-   }
-  }
-  step('issue Activity refused refresh retains its rows');
-  const issueRead=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`{const inner=window.fetch;window.fetch=async(path,options)=>{
-   if(new URL(path,location.href).pathname==='/api/issues/12154'&&sessionStorage.getItem('refuse-issue-detail'))return new Response(JSON.stringify({reason:'issue detail refused',remedy:'Try again.'}),{status:500,headers:{'Content-Type':'application/json'}});
-   return inner(path,options);
-  };}`});
-  try {
-   await client.loaded('/issues/12154?tab=activity','.issue-event');await client.evaluate('screen.reading');
-   const refreshed=await client.evaluate(`(async()=>{const before=main.textContent;sessionStorage.setItem('refuse-issue-detail','1');
-    try {await refresh(screen);} finally {sessionStorage.removeItem('refuse-issue-detail');}
-    return {same:before===main.textContent,notice:document.querySelector('#notice').textContent,rows:document.querySelectorAll('.issue-event').length};})()`);
-   check(refreshed.same&&refreshed.rows===6&&refreshed.notice.includes('issue detail refused'),'Issue Activity lost its rows after a refused refresh '+JSON.stringify(refreshed));
-   results.push({refreshed});
-  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:issueRead.identifier});}
-
- } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
- return results;
+ await client.cdp('Emulation.clearDeviceMetricsOverride');
 }

@@ -1,16 +1,9 @@
 "use strict";
 // One meaning for every pill; execution verdicts that already explain themselves stay plain.
-const plainStatuses = ["running", "passed", "failed", "queued", "open", "closed", "online", "offline"];
 const statusGlossary = {
- all: "Every item in this view. Pick a tab to narrow the list.",
- open: "Every open issue. Pick a tab to narrow it.",
  review: "Ready for review. A reviewer needs to check the work.",
- working: "Someone is working on this. Follow their progress here.",
- backlog: "No one is working on this. Someone needs to take it on.",
  blocked: "Work needs help. Resolve the reason shown to continue.",
  merged: "On main or released. Close it when done.",
- idle: "The last worker left. Someone needs to take over.",
- closed: "Finished issues. Reopen an issue if more work is needed.",
  held: "Paused for a fix. An agent can repair it and resume the run.",
  "held for a fix": "Paused for a fix. An agent can repair it and resume the run.",
  assisted: "An agent helped this run. Its pass does not count as evidence.",
@@ -29,37 +22,3 @@ const statusGlossary = {
  skipped: "This step did not run. Check its conditions if it was needed.",
  unknown: "No confirmed result yet. Check the run and its logs."
 };
-const statusTips = new Map();
-let statusInfoID = 0, activeStatusTip;
-function statusInfo(word, meaning = Object.hasOwn(statusGlossary, word) ? statusGlossary[word] : null) {
- if (!meaning) return null;
- if (!statusTips.has(word)) {
-  const tip = h("span", {id: "status-meaning-" + ++statusInfoID, class: "status-tip", role: "tooltip", popover: "manual"}, meaning);
-  document.body.append(tip); statusTips.set(word, tip);
- }
- const tip = statusTips.get(word);
- const show = () => { if (activeStatusTip && activeStatusTip !== tip) activeStatusTip.hidePopover(); activeStatusTip = tip; tip.showPopover(); placePopover(tip, button); };
- const hide = () => { tip.hidePopover(); if (activeStatusTip === tip) activeStatusTip = null; };
- const button = h("button", {type: "button", class: "status-info", "aria-label": "About " + word, "aria-describedby": tip.id,
-  onmouseenter: show, onmouseleave: () => { if (document.activeElement !== button) hide(); }, onfocus: show, onblur: hide,
-  onclick: event => { event.preventDefault(); event.stopPropagation(); show(); },
-  onkeydown: event => { if (event.key === "Escape") { event.stopPropagation(); hide(); } }});
- return button;
-}
-
-// One glossary per strip, using its existing tab labels.
-function tabGlossary(definitions, label) {
- const meanings = {
-  agents: "Agents online now. Open the list to see their activity.",
-  running: "Work is running or waiting. Follow it for the latest result.",
-  failed: "Execution failed. Check its logs before trying again.",
-  passed: "Execution passed. Check any warnings before using it as evidence.",
-  attention: "A repository needs a check. Resolve the reason in its row.",
-  healthy: "No problems are shown. Keep following the latest runs.",
- };
- const content = h("span", {}, definitions.map(([key, title]) => h("span", {class: "legend-entry"}, h("b", {}, title),
-  h("span", {}, statusGlossary[title.toLowerCase()] || statusGlossary[key] || meanings[key]))));
- const button = statusInfo(label + " glossary", content);
- statusTips.get(label + " glossary").classList.add("status-legend");
- return button;
-}

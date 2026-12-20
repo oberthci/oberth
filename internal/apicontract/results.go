@@ -27,6 +27,7 @@ type RunRecord struct {
 	AssistanceHeader    model.AssistanceExclusion `json:"assistance_header,omitzero"`
 	Holds               []model.LiveHold          `json:"holds,omitempty"`
 	Advisory            string                    `json:"advisory,omitempty"`
+	NextDisplay         string                    `json:"next_display,omitempty"`
 	Findings            []Finding                 `json:"findings,omitempty"`
 	UnarmedSteps        []model.UnarmedStep       `json:"unarmed_steps,omitempty"`
 	AssistanceExclusion model.AssistanceExclusion `json:"assistance_exclusion,omitzero"`

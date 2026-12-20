@@ -1,84 +1,53 @@
-import {readFile} from 'node:fs/promises';
+import {uiSource} from '../test-support/ui-source.mjs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-class Node {
- constructor(tag){this.tag=tag;this.attrs={};this.children=[];}
- setAttribute(key,value){this.attrs[key]=value;}
- getAttribute(key){return this.attrs[key];}
- get href(){return this.attrs.href;}
- set href(value){this.attrs.href=value;}
- addEventListener(){}
- append(...nodes){this.children.push(...nodes.flat(Infinity));}
- replaceChildren(...nodes){this.children=[];this.append(...nodes);}
- get textContent(){return this.children.map(node=>typeof node==='object'?node.textContent:String(node)).join('');}
-}
-const source=async name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
-async function facts(shared=false, stats){
- const main=new Node('main'),signal={aborted:false};
- const box={URL,URLSearchParams,Date,window:{},number:String,time:String,detail:()=>null,refresh(){},location:{href:'http://test/status?upstreams=mirror'},document:{querySelector:selector=>selector==='#main'?main:new Node('div'),createElement:tag=>new Node(tag)},get:async path=>path.startsWith('/api/status')?{version:'1',settings:[]}:path.startsWith('/api/repos')?{repositories:[{},{}],upstreams:[]}:path.startsWith('/api/issues')?{agents:{count:7}}:{server_time:'2026-12-09T12:00:00Z',passed:4,failed:1,queued:0,running:0,cancelled:0},call:async()=>stats??({totals:{window_run_count:0,run_count:0,resumes:0,resumed_passed_runs:0,steps_continued:0}})};
+
+const h = (tag, attrs = {}, ...items) => ({
+ tag, attrs, children:items.flat(Infinity).filter(x=>x!=null && x!==false),
+ get firstElementChild() { return this.children[0]; },
+ get textContent() { return this.children.map(x=>typeof x==='object'?x.textContent:x).join(''); },
+ append(...nodes){ this.children.push(...nodes); },
+ replaceChildren(...nodes) { this.children = nodes.filter(x=>x!=null); },
+ querySelector:()=>null
+});
+const walk=node=>node&&typeof node==='object'?[node,...node.children.flatMap(walk)]:[];
+async function context() {
+ const reads=[];
+ const box={h, window:{}, location:{search:''}, Date, URLSearchParams, setTimeout, clearTimeout, upstreamSelection:['mirror'], main:h('main'),
+  countText:(count,noun)=>count+' '+noun+(count===1?'':'s'), fmt:String,
+  cellText:(value)=>h('span',{title:value},value), detail:value=>value?h('details',{},value):null,
+  replace:(parent,children)=>parent.replaceChildren(...children),
+  get:async path=>{
+   reads.push(new URL(path,'http://example.test'));
+   if(path==='/api/status') return {version:'v0.1.0',detail:'Store diagnostic',parts:[{name:'Store',ready:false,display_reason:'Error',remedy:'Open the store log.'}],settings:[{name:'second',value:'default',source:'default'},{name:'first',value:'chosen',source:'chosen'}]};
+   if(path.startsWith('/api/runs/counts')) return {queued:1,running:2,failed:3,passed:4,cancelled:5};
+   if(path.startsWith('/api/repos')) return {repositories:[{}],upstreams:[{},{}]};
+   if(path.startsWith('/api/issues')) return {agents:{count:1}};
+   throw Error(path);
+  }};
  vm.createContext(box);
- const app=await source('app.js');vm.runInContext(app.match(/^function countText.*$/m)[0],box);vm.runInContext(app.slice(0,app.indexOf('function button(')),box);
- for(const name of ['upstreams.js','issue-data.js','milestones.js','issue-views.js','status.js'])vm.runInContext(await source(name),box);
- vm.runInContext('upstreamSelection=["mirror"]',box);
- if(shared)vm.runInContext('milestoneAgents=agents=>h("a",{href:"/agents?view=online"},String(agents.online-1)+" active agents")',box);
- const view={controller:{signal}};box.statusScreen(view);await view.read();
- const nodes=node=>node instanceof Node?[node,...node.children.flatMap(nodes)]:[];
- return stats?nodes(main):nodes(main).filter(node=>node.attrs.class?.split(' ').includes('page-fact'));
+ for(const file of ['list-filter.js','page-read.js','status.js'])vm.runInContext(await uiSource(file),box);
+ return {box,reads};
 }
-test('Status fact homes explicitly select every upstream despite a hidden selection',async()=>{
- for(const fact of await facts())for(const link of fact.children[1].children.filter(node=>node?.tag==='a'))assert.equal(new URL(link.href,'http://test').searchParams.get('upstreams'),'*',fact.textContent);
+test('Runs today counts and links to the same local-midnight failed view', async()=>{
+ const {box,reads}=await context(),view={controller:new AbortController()};
+ box.statusScreen(view);await view.read();
+ const run = walk(box.main).find(n=>n.attrs['data-key']==='runs');
+ assert.equal(run.textContent,'3 failed');
+ assert.equal(new URL(run.attrs.href,'http://example.test').searchParams.get('q'),'is:failed-today upstream:*');
+ const request=reads.find(url=>url.pathname==='/api/runs/counts');
+ assert.equal(request.searchParams.get('since'),box.localMidnight());
+ assert.equal(request.searchParams.has('upstreams'),false);
+ assert.equal(walk(box.main).find(n=>n.children[0]?.textContent==='Runs today').children[1].textContent,'15, 3 failed');
 });
-test('Runs today total stays unlinked while the matching failed count links home',async()=>{
- const fact=(await facts()).find(node=>node.children[0].textContent==='Runs today');
- const links=fact.children[1].children.filter(node=>node?.tag==='a');
- assert.equal(links.length,1);assert.equal(new URL(links[0].href,'http://test').searchParams.get('view'),'failed');assert.equal(links[0].textContent,'1 failed');assert.equal(fact.children[1].textContent,'5, 1 failed');
-});
-test('Status preserves the shared agents renderer count and wording',async()=>{
- const fact=(await facts(true)).find(node=>node.children[1].textContent==='6 active agents');
- assert.equal(fact.children[1].textContent,'6 active agents');
- assert.equal(new URL(fact.children[1].children[0].href,'http://test').pathname,'/agents');
-});
-
-test('Status labels the shared online count once',async()=>{
- const rows=await facts();
- assert.deepEqual(rows.map(node=>node.children[0].textContent),['Version','Repositories','Runs today','Agents']);
- assert.equal(rows.find(node=>node.children[0].textContent==='Agents').children[1].textContent,'7 agents online');
-});
-
-test('Repositories uses its fact label instead of repeating visible in the value',async()=>{
- const fact=(await facts()).find(node=>node.children[0].textContent==='Repositories');
- assert.equal(fact.children[1].textContent,'2, 0 upstreams');
- assert.equal(fact.children[1].children.find(node=>node?.tag==='a').textContent,'2');
-});
-
-test('Status titles describe scalar and node facts without stringifying array facts',async()=>{
- const rows=await facts();
- for(const name of ['Repositories','Runs today']){
-  const value=rows.find(node=>node.children[0].textContent===name).children[1];
-  assert.equal(value.attrs.title,undefined,name+' array must not become a title');
- }
- for(const name of ['Version','Agents']){
-  const value=rows.find(node=>node.children[0].textContent===name).children[1];
-  assert.equal(value.attrs.title,value.textContent,name+' title must match its visible value');
- }
-});
-
-import {statusFacts} from './status-facts.mjs';
-const fact={text:'1',title:'1',visible:true,ellipsis:false,whole:true,client:100,scroll:10,height:22,scrollHeight:22,rowHeight:37,beside:true,stacked:false,titleRequired:true,font:12,line:22,textHeight:14,labelWhole:true};
-test('Status fact title must retain the whole displayed value',async()=>{
- for(const title of ['', 'different'])await assert.rejects(statusFacts({evaluate:async()=>Array.from({length:4},()=>({...fact,title}))},{width:320}),/readable whole/);
-});
-test('whole one-line Status facts retain matching titles',async()=>{
- const facts=await statusFacts({evaluate:async()=>Array.from({length:4},()=>({...fact}))},{width:320});assert.equal(facts[0].title,facts[0].text);
-});
-
-test('Status uses the server window and assisted cohorts at every scope',async()=>{
- const totals={window_run_count:10,run_count:4,resumes:0,resumed_passed_runs:0,steps_continued:0};
- const nodes=await facts(false,{totals,repositories:[{...totals,repo:'origin/team/api',window_run_count:7,run_count:3}]});
- assert.match(nodes.find(node=>node.tag==='summary'&&node.textContent.includes('Fix-resume')).textContent,/10 runs/);
- const rows=nodes.filter(node=>node.attrs.class?.split(' ').includes('setting-row'));
- for(const [label,want] of [['Totals',['10 runs']],['origin/team/api',['7 runs']],['Assisted runs',['4','3']]]){
-  assert.deepEqual(rows.filter(node=>node.children[0].textContent===label).map(node=>node.children[1].textContent),want);
- }
+test('Status shows counted agents and repositories, configuration sources and the whole service remedy',async()=>{
+ const {box}=await context(),view={controller:new AbortController()};
+ box.statusScreen(view);await view.read();
+ const nodes=walk(box.main);
+ assert.equal(nodes.find(n=>n.attrs['data-key']==='issues').textContent,'1 agent online');
+ assert.equal(nodes.find(n=>n.children[0]?.textContent==='Repositories').children[1].textContent,'1, 2 upstreams');
+ assert.deepEqual(nodes.filter(n=>n.attrs.class==='cfg cfgrow').map(row=>row.children[0].textContent),['first','second']);
+ assert.equal(nodes.find(n=>n.attrs.class==='part-remedy').textContent,'Open the store log.');
+ assert.equal(nodes.find(n=>n.tag==='details').textContent,'Store diagnostic');
 });

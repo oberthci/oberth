@@ -5,21 +5,27 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const root=new URL('../../',import.meta.url),box={document:{querySelectorAll:()=>[]}};vm.createContext(box);
 const source=await readFile(new URL('internal/api/ui/status-glossary.js',root),'utf8');
-vm.runInContext(source+';globalThis.glossary=statusGlossary;globalThis.plain=plainStatuses;',box);
-test('every renderable server status has a shared explanation or explicit plain entry',async()=>{
- const statuses=new Set(['held for a fix','online','offline','requested','delivered','working','blocked','merged','idle','assisted','fixed','withheld detail','expired']);
+vm.runInContext(source+';globalThis.glossary=statusGlossary;',box);
+
+test('every renderable server status has an explanation or an explicit plain label',async()=>{
+ const statuses=new Set(['held for a fix','online','offline','requested','delivered','working','blocked','merged','idle','backlog','assisted','fixed','withheld detail','expired']);
  for(const path of ['internal/stepmodel/enums.go','internal/model/enums.go','internal/model/issue.go']){
   const text=await readFile(new URL(path,root),'utf8');
-  for(const match of text.matchAll(/\b(?:RunStatus|StepStatus|IssueState|IssueWorkStatus|PublicationStatus|PromotionStatus)\s*=\s*"([^"]+)"/g))statuses.add(match[1]);
+  for(const [,status] of text.matchAll(/\b(?:RunStatus|StepStatus|IssueState|IssueWorkStatus|PublicationStatus|PromotionStatus)\s*=\s*"([^"]+)"/g))statuses.add(status);
  }
- for(const status of ['active','waiting','todo'])statuses.delete(status);
- for(const status of statuses)assert.ok(box.glossary[status]||box.plain.includes(status),'missing status: '+status);
- assert.equal(box.glossary['invented status'],undefined);
- for(const status of ['running','passed','failed','queued'])assert.ok(box.plain.includes(status)&&!box.glossary[status]);
+ const list=await readFile(new URL('internal/api/ui/list-filter.js',root),'utf8');
+ const issueViews=vm.runInNewContext(list+';listQueries.issues.views');
+ const explanations=new Map(issueViews.map(([view,,description])=>[view,description]));
+ const aliases=new Map([['waiting','blocked'],['working','in-progress']]);
+ const plain=new Set(['running','passed','failed','queued','open','closed','online','offline']);
+ const missing=[...statuses].filter(status=>{
+  const meaning=aliases.get(status) || status;
+  const text=box.glossary[meaning] || explanations.get(meaning);
+  return !plain.has(status) && !(typeof text==='string' && text.trim() && text.trim().toLowerCase()!==meaning);
+ });
+ assert.deepEqual(missing.sort(),[],'server statuses without an explanation');
 });
-test('both pill renderers use the shared glossary',async()=>{
- for(const path of ['internal/api/ui/app.js','internal/api/ui/issues.js'])assert.match(await readFile(new URL(path,root),'utf8'),/statusGlossary\[/);
-});
+
 test('qualified passes explain the run cause instead of reader permissions',async()=>{
  const app=await readFile(new URL('internal/api/ui/app.js',root),'utf8');
  const pill={h:(tag,attrs,...children)=>({tag,attrs,children}),assistMark:()=>null,statusGlossary:box.glossary};vm.createContext(pill);
@@ -42,11 +48,6 @@ test('qualified passes explain the run cause instead of reader permissions',asyn
  assert.equal(pill.state('failed','credential withheld: not default branch').attrs.class,'state failed');
 });
 
-test('Idle describes an ended claim without a stale clock',()=>{
- assert.equal(box.glossary.idle,'The last worker left. Someone needs to take over.');
- assert.equal(box.updateStatusGlossary,undefined);
-});
-
 test('unused workspace fields and branch cell are removed; logs select an Attempt',async()=>{
  for(const path of ['internal/api/ui/issue-data.js','internal/api/ui/issues.js'])assert.doesNotMatch(await readFile(new URL(path,root),'utf8'),/\ballCounts\b|\bfinished\b/);
  assert.doesNotMatch(await readFile(new URL('internal/api/ui/lists.js',root),'utf8'),/cells\[4\]/);
@@ -55,22 +56,6 @@ test('unused workspace fields and branch cell are removed; logs select an Attemp
  assert.match(run,/"aria-label": "Attempt"/);
  assert.match(run,/class: "step-attempt"/);
  assert.doesNotMatch(app,/updateStatusGlossary/);
-});
-
-test('issue glossary has only workspace words',()=>{
- for(const status of ['active','waiting','landed','released','todo','stale'])assert.equal(box.glossary[status],undefined);
- for(const status of ['working','review','blocked','idle','merged','backlog','closed'])assert.ok(box.glossary[status]);
-});
-
-test('Open issue glossary preserves the shared All meaning for other pages',()=>{
- assert.equal(box.glossary.open,'Every open issue. Pick a tab to narrow it.');
- assert.equal(box.glossary.all,'Every item in this view. Pick a tab to narrow the list.');
- box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat()});
- box.statusInfo=(label,content)=>{vm.runInContext('statusTips',box).set(label,{classList:{add(){}}});return content;};
- for(const [key,title,meaning] of [['all','Open',box.glossary.open],['all','All',box.glossary.all]]){
-  const content=box.tabGlossary([[key,title]],'Views');
-  assert.equal(content.children[0].children[1].children[0],meaning);
- }
 });
 
 test('G5 held reason uses the same vocabulary on the server and in the UI',async()=>{

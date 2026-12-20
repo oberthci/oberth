@@ -7,15 +7,6 @@ import (
 	"testing"
 )
 
-type webWire struct {
-	Path, Method, Body string
-	Headers            map[string]string
-	Refusal            struct {
-		Reason, Remedy string
-		Status         int
-	}
-}
-
 func TestMCPOriginCannotFollowUntrustedHost(t *testing.T) {
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
 		c.BrowserOrigins = []string{"https://oberth.ci/mcp"}

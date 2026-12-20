@@ -122,13 +122,96 @@ func TestCacheSeedExpiresAfter48Hours(t *testing.T) {
 	}
 }
 
+func TestOwnBuildCacheUsesNewestEntryAcrossIdleWeekend(t *testing.T) {
+	w := cacheSeedWorkflow(t, "build")
+	dir := cacheSeedFixture(t)
+	const latest = 1_700_000_000
+	writeIncrementalSeed(t, dir, "seed/build/00/old-a", strings.Repeat("x", 1<<20))
+	writeIncrementalSeed(t, dir, "seed/build/00/boundary-a", "keep")
+	writeIncrementalSeed(t, dir, "seed/build/00/recent-d/tool", "executable")
+	writeIncrementalSeed(t, dir, "seed/build/00/stale-d/tool", "stale")
+	setIncrementalSeedAge(t, dir, "seed/build/existing", latest-1)
+	setIncrementalSeedAge(t, dir, "seed/build/00/old-a", latest-3*3600-1)
+	setIncrementalSeedAge(t, dir, "seed/build/00/boundary-a", latest-3*3600)
+	setIncrementalSeedAge(t, dir, "seed/build/00/recent-d/tool", latest-4*3600)
+	setIncrementalSeedAge(t, dir, "seed/build/00/recent-d", latest)
+	setIncrementalSeedAge(t, dir, "seed/build/00/stale-d/tool", latest)
+	setIncrementalSeedAge(t, dir, "seed/build/00/stale-d", latest-4*3600)
+	// Go housekeeping must not make an older set of artifacts look cold.
+	writeIncrementalSeed(t, dir, "seed/build/trim.txt", "trim marker")
+	setIncrementalSeedAge(t, dir, "seed/build/trim.txt", latest+72*3600)
+
+	log := runCacheSeedCommand(t, w, "cache-warm", dir)
+	assertBuildSeedLog(t, log, "1.000")
+	assertBuildSeedEntries(t, filepath.Join(dir, "cache/build"), true, "00/boundary-a", "00/recent-d/tool")
+	assertBuildSeedEntries(t, filepath.Join(dir, "cache/build"), false, "00/old-a", "00/stale-d")
+	assertBuildSeedEntries(t, filepath.Join(dir, "seed/build"), true, "00/old-a", "00/stale-d/tool")
+}
+
+func TestOwnBuildCacheSavePrunesAroundNewerSeedUse(t *testing.T) {
+	w := cacheSeedWorkflow(t, "build")
+	dir := cacheSeedFixture(t)
+	runCacheSeedCommand(t, w, "cache-warm", dir)
+	const latest = 1_700_000_000
+	writeIncrementalSeed(t, dir, "cache/build/00/old-a", strings.Repeat("x", 2<<20))
+	writeIncrementalSeed(t, dir, "cache/build/00/shared-a", "keep")
+	writeIncrementalSeed(t, dir, "seed/build/00/shared-a", "keep")
+	writeIncrementalSeed(t, dir, "seed/build/00/expired-a", "prune")
+	setIncrementalSeedAge(t, dir, "cache/build/00/old-a", latest-3*3600-1)
+	setIncrementalSeedAge(t, dir, "cache/build/00/shared-a", latest-3600)
+	setIncrementalSeedAge(t, dir, "cache/build/existing", latest-4*3600)
+	setIncrementalSeedAge(t, dir, "seed/build/existing", latest-4*3600)
+	setIncrementalSeedAge(t, dir, "seed/build/00/expired-a", latest-4*3600)
+	setIncrementalSeedAge(t, dir, "seed/build/00/shared-a", latest)
+
+	log := runCacheSeedCommand(t, w, "cache-save", dir)
+	assertBuildSeedLog(t, log, "2.000")
+	assertBuildSeedEntries(t, filepath.Join(dir, "seed/build"), true, "00/shared-a")
+	assertBuildSeedEntries(t, filepath.Join(dir, "seed/build"), false, "00/old-a", "00/expired-a")
+}
+
+func TestOwnBuildCacheIgnoresEntryTimesAheadOfTheClock(t *testing.T) {
+	w := cacheSeedWorkflow(t, "build")
+	dir := cacheSeedFixture(t)
+	const latest = 1_700_000_000
+	setIncrementalSeedAge(t, dir, "seed/build/existing", latest)
+	writeIncrementalSeed(t, dir, "seed/build/00/used-a", "keep")
+	setIncrementalSeedAge(t, dir, "seed/build/00/used-a", latest-3600)
+	writeIncrementalSeed(t, dir, "seed/build/00/ahead-a", "clock skew")
+	setIncrementalSeedAge(t, dir, "seed/build/00/ahead-a", 4_000_000_000) // Year 2096.
+
+	runCacheSeedCommand(t, w, "cache-warm", dir)
+	assertBuildSeedEntries(t, filepath.Join(dir, "cache/build"), true, "existing", "00/used-a")
+	runCacheSeedCommand(t, w, "cache-save", dir)
+	assertBuildSeedEntries(t, filepath.Join(dir, "seed/build"), true, "existing", "00/used-a")
+}
+
+func assertBuildSeedLog(t *testing.T, log, omittedMiB string) {
+	t.Helper()
+	pattern := `(?m)^files copied: \d+, files skipped: \d+, MiB: \d+\.\d{3}, seconds: \d+\.\d{3}, MiB left out: ` + regexp.QuoteMeta(omittedMiB) + `$`
+	if len(regexp.MustCompile(pattern).FindAllString(log, -1)) != 1 {
+		t.Fatal("expected one build-cache transfer line with omitted MiB", log)
+	}
+}
+
+func assertBuildSeedEntries(t *testing.T, root string, present bool, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		_, err := os.Stat(filepath.Join(root, name))
+		if (!present && os.IsNotExist(err)) || (present && err == nil) {
+			continue
+		}
+		t.Errorf("%s/%s: expected presence %t, stat returned %v", root, name, present, err)
+	}
+}
+
 func TestBuildCacheWarmsOnceAndLintUsesRunGoCache(t *testing.T) {
 	w := cacheSeedWorkflow(t, "build")
 	warm := w.GetTemplateByName("cache-warm").Container
 	if warm.Resources.Requests.Cpu().String() != "500m" || warm.Resources.Limits.Cpu().String() != "2" {
 		t.Fatal("cache warm CPU request or limit changed", warm.Resources)
 	}
-	if strings.Count(strings.Join(warm.Args, " "), "hack/cache-seed.py /cache-seed/build /cache/build") != 1 {
+	if strings.Count(strings.Join(warm.Args, " "), "hack/cache-seed.py --build /cache-seed/build /cache/build") != 1 {
 		t.Fatal("warm must copy the public build cache once", warm.Args)
 	}
 	for _, mount := range warm.VolumeMounts {

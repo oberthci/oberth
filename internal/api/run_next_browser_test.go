@@ -13,7 +13,8 @@ func TestRunNextWebHeaderUsesServerTextWithoutChangingListMessage(t *testing.T) 
 	if err != nil {
 		t.Fatal("browser script runtime unavailable")
 	}
-	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
+	f := setup(t, nil)
+	source := uiRequest(f, "/assets/list-filter.js").Body.String() + "\n" + uiRequest(f, "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});
  const params=v=>new URLSearchParams(v).toString();
  const state=()=>null,refName=v=>v;
@@ -40,15 +41,17 @@ func TestSavedPatchWebOfferAndExpiryUseWholeServerLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
+	f := setup(t, nil)
+	source := uiRequest(f, "/assets/list-filter.js").Body.String() + "\n" + uiRequest(f, "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});
  const params=v=>new URLSearchParams(v).toString();
  const state=()=>null,refName=v=>v;
  ` + source + `
  runFacts=()=>null;
  const lines=[{name:'run_patch',arguments:{id:'12345678'},before:'review_commit_push',message:'Review the saved patch and commit it, then push for a full run.'},{name:'run_patch',arguments:{id:'12345678'},message:'Commit the patch, then push for a full run.'},...['Saved patch has expired.','Saved patch base commit is gone.','Saved patch is unavailable.'].map(message=>({name:'run_logs',arguments:{id:'12345678'},message})),{name:'run_logs',arguments:{id:'12345678'}}];
- const result=lines.map(next=>{
- const run={id:'12345678',repo:'org/app',ref:'topic',status:'passed',display_reason:'assisted; not evidence',next};
+ const displays=['git push oberth HEAD -o oberth.run=1 # review patch and commit first','oberth run patch 12345678 #commit; push -o oberth.run=1',...['Saved patch has expired.','Saved patch base commit is gone.','Saved patch is unavailable.'].map(message=>'oberth log 12345678 # '+message),'oberth log 12345678'];
+ const result=lines.map((next,i)=>{
+ const run={id:'12345678',repo:'org/app',ref:'topic',status:'passed',display_reason:'assisted; not evidence',next,next_display:displays[i]};
  const line=runHeader(run,false).find(x=>x.attrs?.['data-key']==='run-next');
  return {line:line?.children.join('')||'',list:runMessage(run)};
  }); process.stdout.write(JSON.stringify(result));`
@@ -60,7 +63,7 @@ func TestSavedPatchWebOfferAndExpiryUseWholeServerLines(t *testing.T) {
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"oberth run patch 12345678 #commit; push -o oberth.run=1", "oberth run patch 12345678 #commit; push -o oberth.run=1", "Saved patch has expired.", "Saved patch base commit is gone.", "Saved patch is unavailable.", ""}
+	want := []string{"git push oberth HEAD -o oberth.run=1 # review patch and commit first", "oberth run patch 12345678 #commit; push -o oberth.run=1", "oberth log 12345678 # Saved patch has expired.", "oberth log 12345678 # Saved patch base commit is gone.", "oberth log 12345678 # Saved patch is unavailable.", "oberth log 12345678"}
 	if len(got) != len(want) {
 		t.Fatal(got)
 	}
@@ -76,7 +79,8 @@ func TestFailedRunAdviceWebHeaderKeepsWholeServerLine(t *testing.T) {
 	if err != nil {
 		t.Fatal("browser script runtime unavailable")
 	}
-	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
+	f := setup(t, nil)
+	source := uiRequest(f, "/assets/list-filter.js").Body.String() + "\n" + uiRequest(f, "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});
  const params=v=>new URLSearchParams(v).toString();
  const state=()=>null,refName=v=>v;
@@ -93,8 +97,9 @@ func TestFailedRunAdviceWebHeaderKeepsWholeServerLine(t *testing.T) {
   [log,'No hold recorded. Read the run logs.']
  ];
  for(const [next,advisory] of cases) {
-  const advice=runHeader({...run,next,advisory},false).filter(node=>node.attrs?.['data-key']==='run-next');
-  if(advice.length!==1||advice[0].children.join('')!==advisory||runMessage({...run,advisory})!=='test failed')throw Error(advisory);
+  const command=next.before==='push_resume'?'git push oberth HEAD -o oberth.resume=1':next.before?'git push oberth HEAD -o oberth.run=1':'oberth log 12345678';
+  const advice=runHeader({...run,next,advisory,next_display:command},false).filter(node=>node.attrs?.['data-key']==='run-next');
+  if(advice.length!==1||advice[0].children.join('')!==advisory+' · '+command||runMessage({...run,advisory})!=='test failed')throw Error(advisory);
   if(runHeader({...run,status:'running',advisory},false).some(node=>node.attrs?.['data-key']==='run-next'))throw Error('running advice');
  }`
 	if data, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {

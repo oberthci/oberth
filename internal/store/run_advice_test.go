@@ -139,3 +139,11 @@ func requireUnreadableAdvicePage(t *testing.T, rows []stateport.Run, want []stri
 		}
 	}
 }
+
+func TestRunViewValidatesAdmissionOnce(t *testing.T) {
+	s := testStore(t)
+	// The second validation belongs to the separate source export payload.
+	if n := countJSONValidationOps(t, s, runViewQuery, "run"); n != 2 {
+		t.Fatalf("run view uses %d JSON validations, want one for admission and one for the source export", n)
+	}
+}

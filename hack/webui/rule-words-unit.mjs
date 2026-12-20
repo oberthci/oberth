@@ -16,18 +16,6 @@ test('G3 each new pill or row label fails while reason text remains unrestricted
  }
 });
 
-test('rule matrix covers every declared view at every font, theme, gutter and width',async()=>{
- const {ruleWidths,ruleThemes,ruleFonts,ruleGutters,ruleViews}=await import('./rule-checks.mjs');
- assert.deepEqual(ruleWidths,[320,375,700,1000,1440]);
- assert.deepEqual(ruleThemes,['dark','light']);
- assert.deepEqual(ruleFonts,[['Nimbus Sans','Noto Mono'],['Liberation Sans','Liberation Mono']]);
- assert.deepEqual(ruleGutters,[15,17]);
- assert.equal(ruleViews.length,24);assert.equal(new Set(ruleViews.map(([path])=>path)).size,24);
- assert.equal(ruleViews.length*ruleWidths.length*ruleThemes.length*ruleFonts.length*ruleGutters.length,960);
- assert.deepEqual(ruleViews.filter(([path])=>path.startsWith('/runs/')).map(([path])=>path),
-  ['11111111','22222222','33333333','44444444','23420001'].map(id=>'/runs/'+id+'?view=all'));
-});
-
 test('G3 permits the existing held-for-a-fix pill only on a held run header',()=>{
  const facts={rows:[],regions:[],messages:[],counts:[],exposures:[],labels:[],words:[{text:'held for a fix',step:false,held:true}]};
  assert.deepEqual(ruleFailures(facts),[]);

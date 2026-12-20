@@ -4,9 +4,9 @@ import (
 	"maps"
 	"slices"
 	"strings"
-)
 
-const nativeTimingHeading = "Native timing (observation coverage may be incomplete):"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
 
 // runTimingDetailView leaves the machine record intact and scopes explanations to one rendered run.
 func runTimingDetailView(run map[string]any) map[string]any {
@@ -38,7 +38,7 @@ func runTimingDetailView(run map[string]any) map[string]any {
 
 func trimTimingDetail(detail string, caveats *[]string) string {
 	replacements := map[string]string{
-		nativeTimingHeading: "Native timing:",
+		stepmodel.IncompleteTimingHeading:                                             stepmodel.NativeTimingHeading,
 		"Native attempt clocks are inconsistent; elapsed time is unknown.":            "attempt clocks: inconsistent",
 		"Native container clocks are inconsistent; elapsed time is unknown.":          "container clocks: inconsistent",
 		"Observation gaps remain unknown; cause intervals are observed lower bounds.": "observation gaps: unknown",
@@ -47,7 +47,7 @@ func trimTimingDetail(detail string, caveats *[]string) string {
 	lines := strings.Split(detail, "\n")
 	timing := false
 	for i, line := range lines {
-		timing = timing || line == nativeTimingHeading
+		timing = timing || line == stepmodel.IncompleteTimingHeading || line == stepmodel.NativeTimingHeading
 		if !timing {
 			continue
 		}

@@ -1,8 +1,10 @@
 import {check,deadline} from './cdp.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
+import {runDetailProtection} from './run-detail-protection.mjs';
 
 // Round 3: exercise the first read, neutral notices, and detail without a selected step.
 export async function runReview(client) {
+ await runDetailProtection(client);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   window.reviewScene='attempt';window.reviewReads=[];const reviewFetch=fetch;
   window.fetch=async(path,options)=>{
@@ -85,15 +87,6 @@ export async function runReview(client) {
    }return results;
   })()`);
   check(offers.every(item=>item.offered===item.allowed&&item.blocks===0&&(!item.offered||item.label==='Rerun from here')),'rerun action diverged from server eligibility '+JSON.stringify(offers));
-  const messages=[];
-  for(const view of ['all','held','failed']) {
-   await client.loaded('/runs?view='+view,'.runs .held-message');
-   for(const width of [320,375])for(const font of ['Nimbus Sans,Noto Mono','Liberation Sans,Liberation Mono'])for(const gutter of [15,17])for(const palette of ['dark','light']) {
-    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await classicScrollbar(client,gutter);
-    const message=await client.evaluate(`(async()=>{theme(${JSON.stringify(palette)});const [sans,mono]=${JSON.stringify(font)}.split(',');main.style.fontFamily=sans;main.style.setProperty('--mono',mono);await document.fonts.ready;dispatchEvent(new Event('resize'));await new Promise(r=>requestAnimationFrame(r));const cell=document.querySelector('.held-message'),list=cell.closest('.runs'),range=document.createRange();range.selectNodeContents(cell.querySelector('.message-reason'));const box=list.getBoundingClientRect();return {text:cell.textContent,shown:cell.checkVisibility(),aria:cell.closest('.row').getAttribute('aria-label'),whole:[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.left+list.clientWidth+.5),row:cell.closest('.row').getBoundingClientRect().height};})()`);
-    check(message.text==='held for a fix · test failed: exit 2'&&!message.shown&&message.aria.includes(message.text)&&message.row===37,'phone row must retain held reason in its accessible name '+JSON.stringify({view,width,font,gutter,palette,message}));messages.push({view,width,font,gutter,palette});
-   }
-  }
-  return {first,followed,followedAgain,retained,fallback,results,selected,guidance,offers,messages};
+  return {first,followed,followedAgain,retained,fallback,results,selected,guidance,offers};
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }

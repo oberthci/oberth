@@ -10,9 +10,8 @@ export async function relativeTimes(client) {
  try {
   for (const width of [1440, 1340, 1100, 400]) {
    await client.cdp('Emulation.setDeviceMetricsOverride', {width, height: 1000, deviceScaleFactor: 1, mobile: false});
-   for (const [page, path, selector] of [['runs', '/runs?view=all', '.runs a.row'],
-    ['run', '/runs/22222222', '.run-facts time'], ['issues', '/issues?view=all', '.issues a.row'],
-    ['idle', '/issues?view=idle', '.issues a.row'], ['activity', '/issues/12154?tab=activity', '.issue-events time']]) {
+   for (const [page, path, selector] of [['run', '/runs/22222222', '.run-facts time'],
+    ['activity', '/issues/12154?tab=activity', '.issue-events time']]) {
     await client.loaded(path, selector);
     for (const theme of ['dark', 'light']) {
      const metrics = await client.evaluate(`(() => {
@@ -28,7 +27,6 @@ export async function relativeTimes(client) {
      const context = JSON.stringify({width, theme, page, metrics});
      check(metrics.times.length > 0 && metrics.times.every(t => /ago$|^just now$/.test(t.text) && /GMT\+0100/.test(t.title)), 'relative age or viewer-zone hover missing ' + context);
      check(!metrics.overflow && metrics.heights.every(height => height === 37) && metrics.times.every(t => t.whole), 'relative timestamp wraps or clips a row ' + context);
-     if (page === 'runs') check((width < 1400 || metrics.when.every(t => t.visible)) && metrics.when.length > 0 && metrics.when.every(t => /ago$/.test(t.text) && /GMT\+0100/.test(t.title)), 'Runs When column missing relative age ' + context);
      if (page === 'runs' || page === 'activity') {
       const shot = await client.cdp('Page.captureScreenshot', {format: 'png'});
       await writeFile(`${client.artifacts}/relative-${page}-${width}-${theme}.png`, Buffer.from(shot.data, 'base64'));

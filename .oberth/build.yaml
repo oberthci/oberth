@@ -65,9 +65,10 @@ spec:
     # Early gitcache and plans overlap browser preparation; the bulk follows it.
     # All browser leaves are offered before the bulk can occupy their CPU requests.
     # Browser compilation failure still permits the independent Go checks.
+    # Offer workflow and installer shards first so they overlap the rest of the bulk.
     - name: go-tests
       dag:
-        target: compile-go compile-browser browser-ui-0 browser-go browser-ui-1 gitcache-0 plans support-0 argojob-0 argojob-1 core-0 python cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 store-0 store-1 store-2 store-3 store-4 store-5 installer-0 installer-1 installer-2 installer-3 workflow-0 service-0 service-1 service-2 release-0
+        target: compile-go compile-browser browser-ui-0 browser-go browser-ui-1 gitcache-0 plans workflow-0 installer-0 installer-1 installer-2 installer-3 support-0 argojob-0 argojob-1 core-0 python cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 store-0 store-1 store-2 store-3 store-4 store-5 service-0 service-1 service-2 release-0
         failFast: false
         tasks:
           - {name: compile-go, template: go-prepare}
@@ -77,7 +78,12 @@ spec:
           - {name: browser-ui-1, template: browser, depends: compile-browser.Succeeded, arguments: {parameters: [{name: part, value: ui-1}]}}
           - {name: gitcache-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: gitcache-0}]}}
           - {name: plans, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: plans}]}}
-          - {name: support-0, template: go-shard, depends: &bulk-ready "compile-go.Succeeded && (compile-browser.Succeeded || compile-browser.Failed || compile-browser.Errored)", arguments: {parameters: [{name: shard, value: support-0}]}}
+          - {name: workflow-0, template: go-shard, depends: &bulk-ready "compile-go.Succeeded && (compile-browser.Succeeded || compile-browser.Failed || compile-browser.Errored)", arguments: {parameters: [{name: shard, value: workflow-0}]}}
+          - {name: installer-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: installer-0}]}}
+          - {name: installer-1, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: installer-1}]}}
+          - {name: installer-2, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: installer-2}]}}
+          - {name: installer-3, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: installer-3}]}}
+          - {name: support-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: support-0}]}}
           - {name: argojob-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: argojob-0}]}}
           - {name: argojob-1, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: argojob-1}]}}
           - {name: core-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: core-0}]}}
@@ -96,11 +102,6 @@ spec:
           - {name: store-3, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-3}]}}
           - {name: store-4, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-4}]}}
           - {name: store-5, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-5}]}}
-          - {name: installer-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: installer-0}]}}
-          - {name: installer-1, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: installer-1}]}}
-          - {name: installer-2, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: installer-2}]}}
-          - {name: installer-3, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: installer-3}]}}
-          - {name: workflow-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: workflow-0}]}}
           - {name: service-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: service-0}]}}
           - {name: service-1, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: service-1}]}}
           - {name: service-2, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: service-2}]}}
@@ -314,7 +315,7 @@ spec:
             mkdir -p /cache/git-fixtures /cache-seed/git-fixtures
             if [ ! -f .oberth/cold-cache ]; then
               python3 -I hack/cache-seed.py --verify /cache-seed/git-fixtures /cache/git-fixtures
-              python3 -I hack/cache-seed.py /cache-seed/build /cache/build
+              python3 -I hack/cache-seed.py --build /cache-seed/build /cache/build
             fi
             go mod download
             go -C test/ordering mod download
@@ -337,7 +338,7 @@ spec:
         args:
           - |
             if [ ! -f .oberth/cold-cache ]; then
-              python3 -I hack/cache-seed.py /cache/build /cache-seed/build
+              python3 -I hack/cache-seed.py --build /cache/build /cache-seed/build
             fi
             python3 -I hack/cache-seed.py --verify /cache/git-fixtures /cache-seed/git-fixtures
         volumeMounts:

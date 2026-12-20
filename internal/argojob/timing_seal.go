@@ -103,9 +103,9 @@ func (t *timingOwner) closeTiming(at time.Time) {
 	t.workflow.Omitted.Attempts += uint64(len(t.pendingPods))
 	clear(t.pendingPods)
 	t.workflow.Sequence++
-	t.workflow = closeTimingValue(t.workflow, at)
+	t.workflow = closeTimingValue(t.workflow, at, t.finished)
 	for key, value := range t.steps {
-		value = closeTimingValue(value, at)
+		value = closeTimingValue(value, at, t.finished)
 		value.Sequence = t.workflow.Sequence
 		t.setRow(key, stateport.BoundNativeTiming(value, key))
 		t.dirty[key] = true
@@ -113,18 +113,20 @@ func (t *timingOwner) closeTiming(at time.Time) {
 	t.workflow = stateport.BoundNativeTiming(t.workflow, "")
 }
 
-func closeTimingValue(value stepmodel.NativeTiming, at time.Time) stepmodel.NativeTiming {
+func closeTimingValue(value stepmodel.NativeTiming, at time.Time, finished bool) stepmodel.NativeTiming {
 	value = value.Clone()
-	value.Incomplete, value.Cutoff = true, new(at)
+	value.Cutoff = retainedTimingEndpoint(value.Cutoff, new(at))
 	for i := range value.Causes {
 		value.Causes[i].Open = false
 	}
-	for i := range value.Sources {
-		source := &value.Sources[i]
-		if source.Healthy {
-			value.Gaps = append(value.Gaps, stepmodel.NativeObservationGap{Source: source.Source, From: source.LastTrusted, Until: new(at)})
+	if !finished {
+		for i := range value.Sources {
+			source := &value.Sources[i]
+			if source.Healthy {
+				value.Gaps = append(value.Gaps, stepmodel.NativeObservationGap{Source: source.Source, From: source.LastTrusted, Until: value.Cutoff})
+			}
+			source.Healthy, source.Unknown = false, true
 		}
-		source.Healthy, source.Unknown = false, true
 	}
 	return value
 }
