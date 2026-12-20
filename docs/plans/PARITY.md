@@ -4,9 +4,9 @@ Source evidence pin: 5e1200a2. Release oracle: the released v0.23.4 tag once pub
 
 Regenerate: python3 hack/plans/parity.py --reference /path/to/old-checkout --rewrite /path/to/REWRITE.md. Portable self-check: python3 hack/plans/parity.py --check.
 Only extracted REWRITE.md §4 issue-table cells are hashed; unrelated prose/line numbers are not inputs. SHA256 a894a915ff94061a92cc88abdf96f9a76b292cf1e899d3cf96f62a1fa31d64e0.
-Spec input: docs/plans/dispositions.json (override --dispositions); SHA256 0453a4e14590bfae38976d5f3a17fe5417e68ccfae6398a7ab192dc18a44c3f1; 112 marked Delta locations.
+Spec input: docs/plans/dispositions.json (override --dispositions); SHA256 e9b1933cab3c949a0d0bc151c43ef70160a704295ef9feb8fb8ef3569b3fda61; 112 marked Delta locations.
 Sweep input: docs/plans/sweeps.json (override --sweeps, --sweep-dir); SHA256 9491f4c23060f639f680275de382e69e7a25f79de60c40fd611d9bc58b03941e; 32 findings.
-Dependency input: docs/plans/dependencies.json; SHA256 5ae92ca263493916aaa3b60119b9218e2ab14311fedc018e57131c2ada139b98. JSON consumer permissions, recorded reference ownership and intended package acyclicity are checked on every run.
+Dependency input: docs/plans/dependencies.json; SHA256 87b4f946ce6f5568ba2036ff464c0d1411bc575fe39891bcc21025c568daf677. JSON consumer permissions, recorded reference ownership and intended package acyclicity are checked on every run.
 
 KEEP preserves observable behaviour even when implementation is rebuilt. Implementation Deltas only annotate rows. CHANGE names a specific observable difference and cites its actual Delta. RETIRED cites a spec or sweep absence decision. NEW names its approval state. No generic wave sentence licenses a behaviour change.
 The source registry has 92 tools; additions/retirements are explicit. All tracked source registrations, chart expressions, schema history, metrics/events, installer functions and own-pipeline declarations remain inventoried. VM product-bearing identifiers use neutral aliases; exact safe source locations remain evidence.

@@ -18,7 +18,7 @@ import (
 )
 
 func (t *timingOwner) object(event argowatch.NativeObservation) bool {
-	if staleTimingObject(t.workflow, event) {
+	if staleTimingObject(t.workflow, event) || event.Deleted && t.observed() {
 		return false
 	}
 	sequence := t.workflow.Sequence
@@ -47,6 +47,42 @@ func (t *timingOwner) object(event argowatch.NativeObservation) bool {
 
 func (t *timingOwner) workflowObject(event argowatch.NativeObservation, w *wf.Workflow) {
 	paths := indexPaths(w)
+	t.missedSteps(event, w)
+	t.observeWorkflowNodes(event, w, paths)
+	finished := !t.finished && terminalWorkflow(w) && event.Healthy && event.Synced
+	t.finished = t.finished || finished
+	before := t.workflow.Clone()
+	if w.Status.Phase == wf.WorkflowPending && len(t.workflow.Attempts) == 0 {
+		t.workflow.Attempts = []stepmodel.NativeAttemptTiming{{QueuedObserved: new(event.At), QueuedSource: "native_pending_observed"}}
+	}
+	t.cause(&t.workflow, event, timingCause{cause: nativeCause(waitingFor(w, waitingLocks(w, paths), "")), message: w.Status.Message})
+	if finished || !reflect.DeepEqual(before, t.workflow) || event.Deleted || needsTimingReobservation(t.workflow, event) {
+		t.touchWorkflow(event)
+	}
+}
+
+// missedSteps records that steps ended before this process watched the run.
+func (t *timingOwner) missedSteps(event argowatch.NativeObservation, w *wf.Workflow) {
+	if event.Sequence != 0 && !trustedTimingSource(t.workflow, event.Source) && endedPodNode(w) {
+		t.workflow.Gaps = append(t.workflow.Gaps, stepmodel.NativeObservationGap{Source: event.Source, Until: new(event.At)})
+	}
+}
+
+// A source that only reported its health has not delivered this run yet.
+func trustedTimingSource(value stepmodel.NativeTiming, source string) bool {
+	return slices.ContainsFunc(value.Sources, func(c stepmodel.NativeCoverage) bool { return c.Source == source && c.LastTrusted != nil })
+}
+
+func endedPodNode(w *wf.Workflow) bool {
+	for _, node := range w.Status.Nodes {
+		if node.Type == wf.NodeTypePod && node.Fulfilled() {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *timingOwner) observeWorkflowNodes(event argowatch.NativeObservation, w *wf.Workflow, paths nativePaths) {
 	for _, id := range slices.Sorted(maps.Keys(w.Status.Nodes)) {
 		node := w.Status.Nodes[id]
 		path := paths[id].name
@@ -54,14 +90,6 @@ func (t *timingOwner) workflowObject(event argowatch.NativeObservation, w *wf.Wo
 			continue
 		}
 		t.workflowNode(event, w, node, path)
-	}
-	before := t.workflow.Clone()
-	if w.Status.Phase == wf.WorkflowPending && len(t.workflow.Attempts) == 0 {
-		t.workflow.Attempts = []stepmodel.NativeAttemptTiming{{QueuedObserved: new(event.At), QueuedSource: "native_pending_observed"}}
-	}
-	t.cause(&t.workflow, event, timingCause{cause: nativeCause(waitingFor(w, waitingLocks(w, paths), "")), message: w.Status.Message})
-	if !reflect.DeepEqual(before, t.workflow) || event.Deleted || needsTimingReobservation(t.workflow, event) {
-		t.touchWorkflow(event)
 	}
 }
 

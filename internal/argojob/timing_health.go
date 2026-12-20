@@ -48,6 +48,10 @@ func timingHealth(value stepmodel.NativeTiming, event argowatch.NativeObservatio
 	if index < 0 {
 		value.Sources = append(value.Sources, stepmodel.NativeCoverage{Source: event.Source, Epoch: event.Epoch, Unknown: true})
 		index = len(value.Sources) - 1
+		if !event.Healthy {
+			// The watch broke before it delivered anything for this run.
+			value.Gaps = append(value.Gaps, stepmodel.NativeObservationGap{Source: event.Source})
+		}
 	}
 	c := &value.Sources[index]
 	if event.Epoch < c.Epoch || event.Sequence <= c.Sequence {

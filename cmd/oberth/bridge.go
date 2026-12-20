@@ -36,7 +36,7 @@ type agentDisplayWriter struct{ *bytes.Buffer }
 // Display uses the concise CLI views; complete facts remain in the JSON block.
 func Display(tool string, structured json.RawMessage) (string, bool) {
 	switch tool {
-	case "run_list", "run_get", "run_wait", "commit_wait":
+	case "run_list", "run_get", "run_wait", "commit_wait", "commit_status":
 		var out bytes.Buffer
 		a := application{out: agentDisplayWriter{&out}}
 		options := commonOptions{}

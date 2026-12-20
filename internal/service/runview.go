@@ -285,7 +285,7 @@ func (s *Service) prepareStatus(ctx context.Context, a actor.Actor, q runQuery) 
 			if err != nil {
 				return stepmodel.RunSummary{}, err
 			}
-			return s.view(ctx, a, r)
+			return s.statusView(ctx, a, r)
 		})
 	}), nil
 }

@@ -9,7 +9,7 @@ import unittest
 
 
 class LintRefusals(unittest.TestCase):
-    def test_check_pins_config_when_another_format_is_present(self):
+    def run_lint_entrypoint(self, files):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory(dir=os.environ["GOTMPDIR"]) as directory:
             fixture = Path(directory)
@@ -18,13 +18,38 @@ class LintRefusals(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(root / name, target)
             (fixture / "go.mod").write_text("module lintprobe/config\n\ngo 1.26.0\n")
-            (fixture / "bad.go").write_text("package main\n// " + "TO" + "DO: unfinished\nfunc main() {}\n")
-            (fixture / ".golangci.json").write_text('{"version":"2","linters":{"default":"none","enable":["govet"]}}')
-            result = subprocess.run(["bash", "hack/check.sh", "lint"], cwd=fixture,
+            for name, content in files.items():
+                (fixture / name).write_text(content)
+            return subprocess.run(["bash", "hack/check.sh", "lint"], cwd=fixture,
                 env={**os.environ, "GOLANGCI_LINT": os.environ.get("GOLANGCI_LINT", "golangci-lint")},
                 text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False, timeout=60)
-            self.assertEqual(1, result.returncode, result.stdout)
-            self.assertIn("(godox)", result.stdout)
+
+    def test_check_pins_config_when_another_format_is_present(self):
+        result = self.run_lint_entrypoint({
+            "bad.go": "package main\n// " + "TO" + "DO: unfinished\nfunc main() {}\n",
+            ".golangci.json": '{"version":"2","linters":{"default":"none","enable":["govet"]}}',
+        })
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("(godox)", result.stdout)
+
+    def test_check_rejects_test_reference_to_browser_only_helper(self):
+        result = self.run_lint_entrypoint({
+            "main.go": "package main\nfunc main() {}\n",
+            "browser_test.go": "//go:build !ci_go\n\npackage main\nfunc browserHelper() {}\n",
+            "bad_test.go": 'package main\nimport "testing"\nfunc TestBad(t *testing.T) { browserHelper() }\n',
+        })
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("bad_test.go", result.stdout)
+        self.assertIn("undefined: browserHelper", result.stdout)
+
+    def test_check_lints_browser_tests_without_the_go_shard_tag(self):
+        result = self.run_lint_entrypoint({
+            "main.go": "package main\nfunc main() {}\n",
+            "browser_test.go": "//go:build !ci_go\n\npackage main\n\n// " + "TO" + "DO: unfinished\nvar _ = main\n",
+        })
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("(godox)", result.stdout)
+        self.assertIn("browser_test.go", result.stdout)
 
     def check_lint(self, linter, source, filename="bad.go", *, refused=True):
         root = Path(__file__).resolve().parents[1]

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -276,5 +277,52 @@ func requireNextPageOrder(t *testing.T, reader string, rows []stepmodel.RunSumma
 				t.Fatal("unexpected page order", rows)
 			}
 		}
+	}
+}
+
+// A page of finished runs is one read: a stalled forge costs it one budget.
+func TestOwnedEventPageSharesOneAdviceBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := nextForgeFixture(t, "rerun")
+		rows, err := f.store.native.Runs(t.Context(), stateport.RunFilter{Limit: 100})
+		if err != nil || len(rows) != 3 {
+			t.Fatal(len(rows), err)
+		}
+		var events []stateport.EventWrite
+		for i, r := range rows {
+			r.Ref = fmt.Sprintf("refs/heads/topic-%d", i)
+			f.store.native.SeedRun(r)
+			events = append(events, stateport.EventWrite{Event: model.AgentEvent{Kind: "run.finished", Repo: repository, RunID: r.ID}, Dedupe: r.ID})
+		}
+		if err := f.store.RecordEvents(t.Context(), events); err != nil {
+			t.Fatal(err)
+		}
+		installNextForge(f, "rerun", "stall")
+		started := nextBudgetTime()
+		page, err := f.s.EventsSince(t.Context(), caller(), eventsInput{Own: true})
+		elapsed := nextBudgetTime().Sub(started)
+		if err != nil || len(page.Events) != len(rows) {
+			t.Fatal(page, err)
+		}
+		if elapsed > gitport.CachedHeadWait+100*time.Millisecond {
+			t.Fatalf("%d finished events spent %s on advice", len(page.Events), elapsed)
+		}
+	})
+}
+
+// The next command is one decision. The detail line of a resumed pass must not
+// name another one, least of all a rerun that this caller may not start.
+func TestResumedPassDetailNamesNoSecondNextCommand(t *testing.T) {
+	f := nextForgeFixture(t, "rerun")
+	f.git.Resolve = func(context.Context, string, string) (gitport.Ref, error) {
+		return gitport.Ref{ObjectSHA: strings.Repeat("d", 40), CommitSHA: strings.Repeat("d", 40)}, nil
+	}
+	run, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireNextAdvice(t, run.RunSummary, "oberth log "+runID)
+	if !strings.Contains(run.Detail, "steps carried") || strings.Contains(run.Detail, "next:") {
+		t.Fatalf("detail of a moved branch: %q", run.Detail)
 	}
 }

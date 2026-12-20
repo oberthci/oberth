@@ -70,7 +70,7 @@ func requireFailedRunDisplay(t *testing.T, view apicontract.RunRecord) {
 		t.Fatal(err)
 	}
 	display, ok := Display("run_get", data)
-	if !ok || strings.Count(strings.Join(strings.Fields(display), " "), "next: "+view.Advisory) != 1 {
+	if !ok || !hasAdviceLine(display, "git push oberth HEAD -o oberth.run=1") || strings.Count(strings.Join(strings.Fields(display), " "), view.Advisory) != 1 {
 		t.Fatal(display)
 	}
 }

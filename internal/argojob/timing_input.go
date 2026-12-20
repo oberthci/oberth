@@ -20,7 +20,10 @@ func (t *timingOwner) sameWorkflowInput(w *wf.Workflow, event argowatch.NativeOb
 	}
 	fingerprint := sha256.Sum256(body)
 	same := t.workflowSeen && fingerprint == t.workflowFingerprint && t.workflowDeleted == event.Deleted && !needsTimingReobservation(t.workflow, event)
-	t.workflowFingerprint, t.workflowSeen, t.workflowDeleted = fingerprint, true, event.Deleted
+	if event.Sequence != 0 {
+		// A cache snapshot cannot stand in for the ordered event it overtook.
+		t.workflowFingerprint, t.workflowSeen, t.workflowDeleted = fingerprint, true, event.Deleted
+	}
 	return same
 }
 

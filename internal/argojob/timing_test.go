@@ -123,3 +123,38 @@ func TestNativeTimingCommitKeepsConcurrentSourceBreak(t *testing.T) {
 		}
 	}
 }
+
+func TestFinishedTimingCoverageTracksObservationGaps(t *testing.T) {
+	for _, gap := range []bool{false, true} {
+		t.Run(map[bool]string{false: "complete", true: "watch gap"}[gap], func(t *testing.T) {
+			e, tr, m, w := timingFixture(t)
+			at := e.config.Now()
+			e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 1, Sequence: 1, At: at, Healthy: true, Synced: true, Object: w})
+			if gap {
+				e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 2, Sequence: 2, At: at.Add(time.Second)})
+			}
+			node := w.Status.Nodes["n"]
+			node.StartedAt, node.FinishedAt, node.Phase = meta.NewTime(at), meta.NewTime(at.Add(2*time.Second)), wf.NodeSucceeded
+			w.Status.Nodes["n"] = node
+			w.Status.Phase, w.Status.FinishedAt = wf.WorkflowSucceeded, node.FinishedAt
+			pod := &core.Pod{ObjectMeta: meta.ObjectMeta{
+				Name: "pod", Namespace: w.Namespace, UID: "pod-one", CreationTimestamp: meta.NewTime(at),
+				Labels:          map[string]string{"workflows.argoproj.io/workflow": w.Name},
+				Annotations:     map[string]string{"workflows.argoproj.io/node-id": "n", "workflows.argoproj.io/node-name": node.Name},
+				OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: new(true)}},
+			}, Status: core.PodStatus{Phase: core.PodSucceeded, ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{
+				Terminated: &core.ContainerStateTerminated{StartedAt: node.StartedAt, FinishedAt: node.FinishedAt},
+			}}}}}
+			e.timings.receive(argowatch.NativeObservation{Source: "pod", Epoch: 1, Sequence: 3, At: node.FinishedAt.Time, Healthy: true, Synced: true, Object: pod})
+			e.timings.receive(argowatch.NativeObservation{Source: "workflow", Epoch: 2, Sequence: 4, At: node.FinishedAt.Time, Healthy: true, Synced: true, Object: w})
+			e.config.Now = func() time.Time { return node.FinishedAt.Add(time.Second) }
+			if err := e.sealTiming(t.Context(), tr); err != nil {
+				t.Fatal(err)
+			}
+			got := m.writes[len(m.writes)-1]
+			if got.Workflow.Incomplete != gap || got.Steps["build"].Incomplete != gap {
+				t.Fatalf("coverage: workflow=%+v step=%+v, want gap=%v", got.Workflow, got.Steps["build"], gap)
+			}
+		})
+	}
+}

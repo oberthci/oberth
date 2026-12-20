@@ -100,8 +100,11 @@ func checkOwnedEventLines(t *testing.T, page apicontract.EventResult, h model.He
 				t.Fatal("missing open-by time", e)
 			}
 		}
-		if i == 1 && !strings.Contains(e.Summary, "failed") {
-			t.Fatal("red outcome missing", e)
+		if i == 1 {
+			want = "run_logs"
+			if !strings.Contains(e.Summary, "failed") {
+				t.Fatal("red outcome missing", e)
+			}
 		}
 		checkOwnedEventTypedData(t, e, h)
 		if e.Summary == "" || strings.Contains(e.Summary, "\n") || !strings.Contains(eventTestText(e.NextCommand), want) {
@@ -142,13 +145,13 @@ func TestOwnedEventsPassAdvice(t *testing.T) {
 			}
 			task := createObservation(t, f, "events_wait", q)
 			result := observationPayload[apicontract.EventResult](t, readObservation(t, f, task.TaskID))
-			body, _ := json.Marshal(result)
-			if assisted {
-				if !strings.Contains(string(body), "Commit the patch and push without assist.") {
-					t.Fatal(string(body))
-				}
-			} else if !strings.Contains(string(body), "promote") || !strings.Contains(string(body), repository) || !strings.Contains(string(body), head) {
-				t.Fatal(string(body))
+			detail, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			last := result.Events[len(result.Events)-1]
+			if last.Kind != "run.finished" || eventTestText(last.NextCommand) != eventTestText(detail.Next) {
+				t.Fatalf("finished event next=%+v run get next=%+v", last.NextCommand, detail.Next)
 			}
 		})
 	}
@@ -349,6 +352,7 @@ func TestOwnedEventsPassAdviceTrigger(t *testing.T) {
 			f := setup(t)
 			r := f.seed(stepmodel.RunPassed)
 			r.Origin.Trigger = trigger
+			nextSnapshot(&r)
 			f.store.native.SeedRun(r)
 			event := stateport.EventWrite{Event: model.AgentEvent{Kind: "run.finished", Repo: repository, RunID: runID}, Dedupe: "advice"}
 			if err := f.store.RecordEvents(t.Context(), []stateport.EventWrite{event}); err != nil {

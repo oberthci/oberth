@@ -108,8 +108,6 @@ func (c *Client) sendWire(ctx context.Context, wire bridgeWire) (*http.Response,
 		}
 		if footer {
 			by.label = ""
-		} else if lease.token == "" {
-			lease.token = apicontract.AgentLeaseRegister
 		}
 	}
 	wire.Params = attributedParams(ctx, wire.Params, by)

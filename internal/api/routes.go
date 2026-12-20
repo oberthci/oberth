@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 func (s *Server) readRoutes() {
@@ -50,9 +51,26 @@ func (s *Server) read(name string) endpoint {
 			s.writeError(w, r, err, 0)
 			return
 		}
+		if record, ok := value.(apicontract.RunRecord); ok && r.URL.Query().Get("view") == "dashboard" {
+			value = s.runDashboard(c, record)
+		}
 		s.writeJSON(w, r, jsonReply{200, value, t.meta.OutputBytes})
 	}
 }
+
+//nolint:gochecknoglobals // Immutable command declarations shared by dashboard reads.
+var dashboardCommands = sync.OnceValue(func() []apicontract.Definition {
+	return apicontract.Definitions(apicontract.Bindings{})
+})
+
+func (s *Server) runDashboard(c apicontract.Caller, record apicontract.RunRecord) apicontract.RunRecord {
+	if record.Next != nil && !s.executableNext(c, record.Next) {
+		record.Next = s.fallbackNext(c, "Ask an operator for this action.")
+	}
+	record.NextDisplay = apicontract.CommandForm(record.Next, dashboardCommands())
+	return record
+}
+
 func (s *Server) readView(t Tool) endpoint {
 	return func(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {
 		c.PassiveRead = true
