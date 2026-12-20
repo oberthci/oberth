@@ -51,7 +51,12 @@ func checkFinalDurableResumeTransport(t *testing.T, transport string, code int) 
 	app, out, diagnostic := fixtureCaller(t, f.svc.Bindings(), caller)
 	server := liveLogAPI(t, f.svc.Bindings())
 	synctest.Test(t, func(t *testing.T) {
-		start := (clock.RealClock{}).Now()
+		// A record is read while native recovery still runs. One that lands
+		// after the last polled read is found when the budget ends.
+		start, want := (clock.RealClock{}).Now(), 3250*time.Millisecond
+		if code != 0 {
+			native.after, want = start.Add(8400*time.Millisecond), 9*time.Second
+		}
 		var raw []byte
 		if transport == "CLI" {
 			if status := app.run(t.Context(), []string{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1", "--json"}); status != 0 {
@@ -65,7 +70,7 @@ func checkFinalDurableResumeTransport(t *testing.T, transport string, code int) 
 		if err := json.Unmarshal(raw, &result); err != nil || result.Run != f.run.ID || result.Mode != "held" || result.Cycle != 1 {
 			t.Fatal("lost dispatch identity", string(raw), err)
 		}
-		if elapsed := (clock.RealClock{}).Now().Sub(start); elapsed != 9*time.Second {
+		if elapsed := (clock.RealClock{}).Now().Sub(start); elapsed != want {
 			t.Fatal("changed shared recovery budget", elapsed)
 		}
 	})
@@ -76,12 +81,13 @@ func checkFinalDurableResumeTransport(t *testing.T, transport string, code int) 
 type finalDurableResumeWorkflow struct {
 	argojob.Workflows
 	hold     model.LiveHold
+	after    time.Time
 	complete func(context.Context)
 }
 
 func (w *finalDurableResumeWorkflow) Get(ctx context.Context, name string, opts meta.GetOptions) (*wf.Workflow, error) {
 	native, err := w.Workflows.Get(ctx, name, opts)
-	if w.complete != nil {
+	if w.complete != nil && !(clock.RealClock{}).Now().Before(w.after) {
 		complete := w.complete
 		w.complete = nil
 		complete(ctx)
