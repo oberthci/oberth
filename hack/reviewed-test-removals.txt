@@ -971,3 +971,4 @@ go:internal/service:TestResumedHoldSurvivesLaterRunOutcome # #2648 the later out
 go:internal/service:TestSiblingHelperReceivesResumeOnDirectWait # #2648 TestHelpersReceiveResumeResultOnceOnDirectWait checks resumer and sibling.
 go:internal/service:TestSiblingHelperReceivesResumeOnTask # #2648 TestHelpersReceiveResumeResultOnceOnTask checks resumer and sibling.
 go:internal/service:TestTaskHeldWaitTakesListCursorAndSkipsOwnResume # #2648 nothing is skipped any more: TestTaskHeldWaitTakesListCursor.
+go:cmd/oberth:TestHeldWaitSkipsOwnResumeAndTakesListCursor # #2648 TestHeldWaitReturnsOwnResumeResultAndTakesListCursor pins the result and continuation through CLI and MCP.

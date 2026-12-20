@@ -127,7 +127,7 @@ func (b *bridge) pushEvents(page apicontract.EventResult) error {
 
 func (b *bridge) pushChannelFact(e model.AgentEvent, journal bool) error {
 	fact := channelFact(e)
-	if fact.Content == "" {
+	if fact.Content == "" || journal && e.Kind == "run.held" && fact.Meta["reason"] == model.HoldResumeRecordedReason {
 		return nil
 	}
 	next := b.channelDisk.cursor

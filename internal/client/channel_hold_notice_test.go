@@ -5,8 +5,29 @@ import (
 	"maps"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 )
+
+func TestChannelSkipsRecordedResume(t *testing.T) {
+	b := snapshotJournalBridge(t, false)
+	e := lateHoldEvent("generation")
+	var h model.HeldNotice
+	if err := json.Unmarshal(e.Data, &h); err != nil {
+		t.Fatal(err)
+	}
+	h.Actionable, h.Reason = false, model.HoldResumeRecordedReason
+	e.Data, _ = json.Marshal(h)
+	if err := b.pushEvents(apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{e}, NextAfterID: e.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(channelNotices(t, b)) != 0 || len(b.channelDisk.receipts) != 0 || b.channelDisk.cursor.EventID != e.ID {
+		t.Fatal("an in-progress rerun was announced or its cursor did not advance", b.channelDisk)
+	}
+	if history := channelFact(e); history.Content == "" || history.Meta["reason"] != model.HoldResumeRecordedReason {
+		t.Fatal("catch-up lost the original hold fact and its current status", history)
+	}
+}
 
 // The notice of a hold holds what the claim and the first command need.
 func TestChannelHeldNoticeCarriesTheClaim(t *testing.T) {

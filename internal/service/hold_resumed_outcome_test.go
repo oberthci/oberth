@@ -24,6 +24,7 @@ func TestResumedHoldEndsOnceWithItsOutcome(t *testing.T) {
 		"failed":      {end: "resumed, failed", failed: 1},
 		"lost":        {end: "resumed"},
 		"pod-gone":    {end: "failed", reason: stepmodel.HoldLossPodGone},
+		"saved-pass":  {end: "resumed, passed", passed: 1},
 		"unknown":     {end: "resumed"},
 		"expired":     {end: "expired", reason: "native deadline"},
 		"replaced":    {end: "resumed"},
@@ -59,7 +60,8 @@ func checkResumedOutcome(t *testing.T, state string, want resumedOutcome) {
 	if view.Steps[0].AssistState != want.end || view.AssistCycles[0].Outcome != want.end {
 		t.Error("step and cycle disagree with the end", view.Steps[0].AssistState, view.AssistCycles[0].Outcome)
 	}
-	if stats.HoldsResumed != 1 || stats.HoldsPassed != want.passed || stats.HoldsFailed != want.failed || stats.ExpiredHolds != 0 || stats.CancelledWhileHeld != 0 || stats.ReleasedHolds != 0 {
+	got := [6]int{stats.HoldsResumed, stats.HoldsPassed, stats.HoldsFailed, stats.ExpiredHolds, stats.CancelledWhileHeld, stats.ReleasedHolds}
+	if got != [6]int{1, want.passed, want.failed, 0, 0, 0} {
 		t.Error("resume totals changed", stats)
 	}
 }
@@ -82,7 +84,6 @@ func observeHoldOutcome(t *testing.T, f *fixture, db *store.Store, h model.LiveH
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.State, h.Actionable = state, false
 	switch state {
 	case "cancelled":
 		_, err = db.Cancel(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: runID, Revision: r.Revision})
@@ -91,29 +92,37 @@ func observeHoldOutcome(t *testing.T, f *fixture, db *store.Store, h model.LiveH
 			err = f.s.Finished(t.Context(), service.FinishedRun{RunID: runID, Status: stepmodel.RunPassed})
 		}
 	default:
-		switch state {
-		case "passed", "failed":
-			result := model.HoldResult{Generation: h.Generation, OperationID: "cycle-1", Outcome: state}
-			if state == "failed" {
-				result.ExitCode = 7
-			}
-			h.Results = []model.HoldResult{result}
-		case "lost":
-			h.PodUID, h.Generation = "", 0
-		case "pod-gone":
-			h.State, h.NativeUID, h.LossCause = "lost", r.Origin.NativeUID(), stepmodel.HoldLossPodGone
-		case "expired":
-			h.ClockReason = "native deadline"
-		case "replaced":
-			h.State, h.PodUID, h.Actionable = "held", "next-pod", true
-		case "receiptless":
-			h.State, h.Generation, h.Actionable = "held", h.Generation+1, true
-		}
-		err = f.s.ObserveHold(t.Context(), h)
+		err = f.s.ObserveHold(t.Context(), nativeOutcomeObservation(h, r.Origin.NativeUID(), state))
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func nativeOutcomeObservation(h model.LiveHold, nativeUID, state string) model.LiveHold {
+	h.State, h.Actionable = state, false
+	switch state {
+	case "passed", "failed":
+		result := model.HoldResult{Generation: h.Generation, OperationID: "cycle-1", Outcome: state}
+		if state == "failed" {
+			result.ExitCode = 7
+		}
+		h.Results = []model.HoldResult{result}
+	case "lost":
+		h.PodUID, h.Generation = "", 0
+	case "pod-gone", "saved-pass":
+		h.State, h.NativeUID, h.LossCause = "lost", nativeUID, stepmodel.HoldLossPodGone
+		if state == "saved-pass" {
+			h.Results = []model.HoldResult{{Generation: h.Generation, OperationID: "cycle-1", Outcome: "passed"}}
+		}
+	case "expired":
+		h.ClockReason = "native deadline"
+	case "replaced":
+		h.State, h.PodUID, h.Actionable = "held", "next-pod", true
+	case "receiptless":
+		h.State, h.Generation, h.Actionable = "held", h.Generation+1, true
+	}
+	return h
 }
 
 // Before this release a resume wrote its end at once. Such an end stays the only

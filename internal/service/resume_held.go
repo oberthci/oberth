@@ -135,7 +135,7 @@ func (s *Service) ReconcileHold(ctx context.Context, h model.LiveHold) error {
 		if result.Outcome == "expired" && stepmodel.HoldExpiryReason(h.ClockReason) {
 			cycle.Cause = h.ClockReason
 		}
-		return s.finishHoldCycle(ctx, heldCycleEnd{cycle: cycle, result: result, heldAgain: heldAgain(h, cycle)})
+		return s.finishHoldCycle(ctx, heldCycleEnd{cycle: cycle, result: result, nextHold: reheldNotice(h, cycle)})
 	}
 	switch h.State {
 	case "rerunning":
@@ -179,17 +179,36 @@ func (s *Service) passHoldCycle(ctx context.Context, h model.LiveHold, cycle mod
 	if err != nil {
 		return err
 	}
-	events, err := s.resumedEnd(ctx, current, cycle, model.HoldEnd{HeldAgain: heldAgain(h, cycle)})
+	next := reheldNotice(h, cycle)
+	events, err := s.resumedEnd(ctx, current, cycle, model.HoldEnd{HeldAgain: next != nil})
+	if err != nil {
+		return err
+	}
+	events, err = s.appendReheldEvent(ctx, events, next)
 	if err != nil {
 		return err
 	}
 	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: "native", Events: events}, holdCycleIntent(current, h, "observe"))
 }
 
-// heldAgain says that the notice of the next generation follows at once. That
-// generation exists only because the resumed command failed.
-func heldAgain(h model.LiveHold, cycle model.AssistCycle) bool {
-	return h.State == "held" && h.PodUID == cycle.PodUID && h.Generation > cycle.Generation && !h.AvailabilityUnknown && !h.ResumePending()
+// A consecutive generation in the same Pod proves the resumed command failed.
+func reheldNotice(h model.LiveHold, cycle model.AssistCycle) *model.HeldNotice {
+	if h.State == "held" && h.PodUID == cycle.PodUID && h.Generation == cycle.Generation+1 && h.BoundTo(cycle.RunID) && !h.HeldSince.IsZero() && !h.ResumePending() {
+		return new(h.Notice())
+	}
+	return nil
+}
+
+// Write the successor with the end before a channel relies on it for the result.
+func (s *Service) appendReheldEvent(ctx context.Context, events []stateport.EventWrite, next *model.HeldNotice) ([]stateport.EventWrite, error) {
+	if len(events) == 0 || next == nil {
+		return events, nil
+	}
+	event, err := s.heldEvent(ctx, *next)
+	if err != nil {
+		return nil, err
+	}
+	return append(events, event), nil
 }
 
 func (s *Service) observeRerun(ctx context.Context, r stateport.Run, h model.LiveHold, cycle model.AssistCycle) error {
@@ -202,9 +221,9 @@ func (s *Service) observeRerun(ctx context.Context, r stateport.Run, h model.Liv
 }
 
 type heldCycleEnd struct {
-	cycle     model.AssistCycle
-	result    model.HoldResult
-	heldAgain bool
+	cycle    model.AssistCycle
+	result   model.HoldResult
+	nextHold *model.HeldNotice
 }
 
 // proved: only a generation-bound native rerun receipt proves an uncertain dispatch.
@@ -248,7 +267,7 @@ func (s *Service) finishHoldCycle(ctx context.Context, e heldCycleEnd) error {
 	}
 	action := stateport.Action{Actor: "native"}
 	// Commit the end with cycle closure so a restart cannot strand the fact.
-	end := model.HoldEnd{Outcome: result.Outcome, Reason: q.Cycle.Cause, HeldAgain: e.heldAgain}
+	end := model.HoldEnd{Outcome: result.Outcome, Reason: q.Cycle.Cause, HeldAgain: e.nextHold != nil}
 	if e.proved() {
 		end.Outcome = stepmodel.HoldEndOutcome(result.Outcome)
 		event, err := s.holdEndEvent(ctx, current, q, end)
@@ -257,6 +276,9 @@ func (s *Service) finishHoldCycle(ctx context.Context, e heldCycleEnd) error {
 		}
 		action.Events = []stateport.EventWrite{event}
 	} else if action.Events, err = s.resumedEnd(ctx, current, cycle, end); err != nil {
+		return err
+	}
+	if action.Events, err = s.appendReheldEvent(ctx, action.Events, e.nextHold); err != nil {
 		return err
 	}
 	return s.c.HoldStore.Assist(ctx, action, q)

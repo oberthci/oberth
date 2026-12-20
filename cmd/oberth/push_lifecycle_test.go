@@ -54,7 +54,7 @@ func walkPushRepair(t *testing.T, secret, pushRight bool) {
 		t.Fatal("unexpected native repair dispatch", pods.execs, pods.reruns)
 	}
 	if !refused {
-		completePushRepair(t, server, f)
+		completePushRepair(t, server, f, page.Holds)
 	}
 
 	pinPushFinalCalls(t, server, f, page.Holds[0].Step)
@@ -100,9 +100,12 @@ func pushRepairFixture(t *testing.T, secret, pushRight bool) (*heldStatusFixture
 	return f, pods
 }
 
-func completePushRepair(t *testing.T, server *api.Server, f *heldStatusFixture) {
+func completePushRepair(t *testing.T, server *api.Server, f *heldStatusFixture, holds []model.LiveHold) {
 	t.Helper()
 	// The fake native controller confirms both repaired steps; no automatic retry.
+	for _, h := range holds {
+		reviewClaimOK(t, reportNativeHoldPass(t.Context(), f, h))
+	}
 	steps, err := f.owner.c.store.Steps(t.Context(), f.run.ID)
 	reviewClaimOK(t, err)
 	for i := range steps {
@@ -112,8 +115,8 @@ func completePushRepair(t *testing.T, server *api.Server, f *heldStatusFixture) 
 	reviewClaimOK(t, f.svc.Finished(t.Context(), service.FinishedRun{RunID: f.run.ID, Status: stepmodel.RunPassed}))
 	var final apicontract.WaitResult
 	reviewClaimOK(t, json.Unmarshal(heldStatusTool(t, server, "run_wait", apicontract.RunWaitArgs{ID: f.run.ID, Until: "held"}), &final))
-	if final.Run == nil || final.Run.Status != stepmodel.RunPassed || final.HasHoldNotice() {
-		t.Fatal("repaired run did not finish quietly for its owner", final)
+	if final.Run == nil || final.Run.Status != stepmodel.RunPassed || len(final.HoldEnds) != len(holds) || len(final.HeldNotices) != 0 {
+		t.Fatal("repaired run did not report both results to its owner", final)
 	}
 	var history apicontract.HoldPage
 	reviewClaimOK(t, json.Unmarshal(heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID}), &history))
@@ -121,7 +124,7 @@ func completePushRepair(t *testing.T, server *api.Server, f *heldStatusFixture) 
 		t.Fatal("hold history lost the owner's repairs", history)
 	}
 	for _, end := range history.HoldEnds {
-		if end.Outcome != "resumed" {
+		if end.Outcome != "resumed, passed" {
 			t.Fatal("unexpected repair outcome", end)
 		}
 	}

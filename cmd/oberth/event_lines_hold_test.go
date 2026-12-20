@@ -17,7 +17,7 @@ import (
 )
 
 func TestEventsWaitShowsNativeHoldEnds(t *testing.T) {
-	for _, outcome := range []string{"released", "resumed", "expired"} {
+	for _, outcome := range []string{"released", "resumed, passed", "expired"} {
 		for _, explicit := range []bool{false, true} {
 			t.Run(fmt.Sprint(outcome, "/explicit=", explicit), func(t *testing.T) { checkNativeHoldEndLine(t, outcome, explicit) })
 		}
@@ -100,7 +100,7 @@ func endNativeHold(t *testing.T, f *heldStatusFixture, h model.LiveHold, outcome
 		if _, err = call(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-	case "resumed":
+	case "resumed", "resumed, passed":
 		call, err := f.svc.PrepareRunResume(t.Context(), f.caller(), apicontract.RunResumeArgs{ID: f.run.ID, Step: "build", PodUID: h.PodUID, HoldGeneration: h.Generation})
 		if err != nil {
 			t.Fatal(err)
@@ -108,7 +108,25 @@ func endNativeHold(t *testing.T, f *heldStatusFixture, h model.LiveHold, outcome
 		if _, err = call(t.Context()); err != nil {
 			t.Fatal(err)
 		}
+		if outcome == "resumed, passed" {
+			if err := reportNativeHoldPass(t.Context(), f, h); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
+}
+
+func reportNativeHoldPass(ctx context.Context, f *heldStatusFixture, h model.LiveHold) error {
+	cycle, err := f.owner.c.store.OpenAssistCycle(ctx, h.RunID, h.NodeID)
+	if err != nil {
+		return err
+	}
+	if cycle.Sequence == 0 {
+		return fmt.Errorf("no open assist cycle for %s", h.Step)
+	}
+	h.State, h.Actionable = "passed", false
+	h.Results = []model.HoldResult{{Generation: h.Generation, OperationID: fmt.Sprintf("cycle-%d", cycle.Sequence), Outcome: "passed"}}
+	return f.svc.ObserveHold(ctx, h)
 }
 
 // Native confirmations are supplied at the existing port; service actions,

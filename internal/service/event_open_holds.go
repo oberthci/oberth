@@ -28,7 +28,7 @@ func (s *Service) eventOpenHolds(ctx context.Context, a actor.Actor, q eventQuer
 			holds = append(holds, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID}, AvailabilityUnknown: true})
 		}
 		for _, h := range holds {
-			if h.Reason == model.HoldClosedReason || h.Reason == model.HoldReleasedReason {
+			if h.ResumeRecorded() || h.Reason == model.HoldClosedReason || h.Reason == model.HoldReleasedReason {
 				continue
 			}
 			if !h.AvailabilityUnknown && !h.BoundTo(r.ID) {

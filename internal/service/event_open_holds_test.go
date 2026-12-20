@@ -67,6 +67,24 @@ func TestEventSnapshotExcludesHoldEndedDuringGap(t *testing.T) {
 	}
 }
 
+func TestEventSnapshotExcludesRunningResume(t *testing.T) {
+	f, _, h := endingFixture(t)
+	q := apicontract.EventsWaitArgs{Own: true, Snapshot: true}
+	if out := readOpenHoldSnapshot(t, f, q); len(out.OpenHolds) != 1 {
+		t.Fatal("startup snapshot missed the initial hold", out)
+	}
+	endHoldAction(t, f, h, "resumed")
+	// An observation can still include the step under repair.
+	h.Actionable, h.Reason = false, model.HoldResumeRecordedReason
+	f.holds.setLive(runID, []model.LiveHold{h})
+	for range 2 {
+		if out := readOpenHoldSnapshot(t, f, q); len(out.OpenHolds) != 0 || len(out.OpenHoldDeliveries) != 0 {
+			t.Fatal("startup snapshot offered a running resume", out)
+		}
+		f.restart(t)
+	}
+}
+
 func TestEventSnapshotGrantsNoHoldAuthority(t *testing.T) {
 	f := heldFixture(t)
 	out := readOpenHoldSnapshot(t, f, apicontract.EventsWaitArgs{Own: true, Snapshot: true})

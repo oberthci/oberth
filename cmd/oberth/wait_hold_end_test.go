@@ -127,13 +127,18 @@ func TestNextHoldCommandIncludesEnds(t *testing.T) {
 	}
 }
 
-func TestHeldWaitSkipsOwnResumeAndTakesListCursor(t *testing.T) {
+func TestHeldWaitReturnsOwnResumeResultAndTakesListCursor(t *testing.T) {
 	t.Setenv("OBERTH_AGENT", "")
 	for _, mode := range []string{"cli", "mcp"} {
 		t.Run(mode, func(t *testing.T) {
-			seed, h := nativeRefusalStatus(t)
+			seed := newHeldStatusFixture(t)
+			seed.observe(t)
+			rows, err := seed.observed.LiveHolds(t.Context(), seed.run)
+			if err != nil || len(rows) != 1 || !rows[0].Actionable {
+				t.Fatal("native observer did not report an actionable hold", rows, err)
+			}
 			synctest.Test(t, func(t *testing.T) {
-				checkHeldWaitAfterResume(t, frozenRefusalStatus(t, seed), h, mode)
+				checkHeldWaitAfterResume(t, frozenRefusalStatus(t, seed), rows[0], mode)
 			})
 		})
 	}
@@ -142,22 +147,23 @@ func TestHeldWaitSkipsOwnResumeAndTakesListCursor(t *testing.T) {
 func checkHeldWaitAfterResume(t *testing.T, f *heldStatusFixture, h model.LiveHold, mode string) {
 	t.Helper()
 	rows := []model.LiveHold{h}
-	useNativeHoldPort(t, f, func() []model.LiveHold { return rows }, nil)
+	useNativeHoldPort(t, f, func() []model.LiveHold { return rows }, func() { rows = nil })
 	endNativeHold(t, f, h, "resumed")
-	cursor := listResumeCursor(t, f, mode)
 	call := directHeldWaitCaller(t, f, mode)
 	q := apicontract.RunWaitArgs{ID: f.run.ID, Until: "held", TimeoutS: 1}
-	first := call(q)
-	if !first.TimedOut || first.HasHoldNotice() {
-		t.Error("own resume ended the wait", first)
+	requireQuietEndContinuation(t, call, q)
+	if err := reportNativeHoldPass(t.Context(), f, h); err != nil {
+		t.Fatal(err)
 	}
-	q.HoldEndCursor = cursor
-	for _, sameStep := range []bool{false, true} {
-		fresh := h
+	pass := call(q)
+	if pass.TimedOut || len(pass.HeldNotices) != 0 || len(pass.HoldEnds) != 1 || pass.HoldEnds[0].Outcome != "resumed, passed" {
+		t.Fatal("wait missed its own resume result", pass)
+	}
+	q.HoldEndCursor = listResumeCursor(t, f, mode)
+	sibling := h
+	sibling.Step, sibling.NodeID, sibling.PodUID = "other", "sibling", "other-pod"
+	for _, fresh := range []model.LiveHold{sibling, h} {
 		fresh.Generation++
-		if !sameStep {
-			fresh.Step, fresh.NodeID, fresh.PodUID = "other", "sibling", "other-pod"
-		}
 		rows = []model.LiveHold{h, fresh}
 		got := call(q)
 		if got.TimedOut || len(got.HoldEnds) != 0 || len(got.HeldNotices) != 1 || got.HeldNotices[0].ContinuationKey() != fresh.ContinuationKey() {
@@ -179,7 +185,7 @@ func listResumeCursor(t *testing.T, f *heldStatusFixture, mode string) int64 {
 		}
 		decodeInlineMCP(t, json.RawMessage(raw), &page)
 	}
-	if len(page.HoldEnds) != 1 || page.HoldEndCursor == 0 {
+	if len(page.HoldEnds) != 1 || page.HoldEnds[0].Outcome != "resumed, passed" || page.HoldEndCursor == 0 {
 		t.Fatal(page)
 	}
 	return page.HoldEndCursor

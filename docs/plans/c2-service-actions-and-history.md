@@ -399,7 +399,7 @@ The existing reason line carries `hold_reason` consistently in run get and hold 
 `run_hold_claim` uses inspection authority and audit, opens the hold and records the session's
 label, host, optional one-line 80-character note and estimate. The estimate sets the hold's end;
 the next exec, patch or resume restores the full assist window, and running work is never cut off.
-Concurrent sessions may claim; an estimate beyond the largest window refuses.
+Concurrent sessions may claim. The helper shortens an estimate to fit the available hold window.
 One generation-bound `run.hold_ended` fact records the [hold ending](../pipelines.md#ordering-retries-and-deadlines)
 and any release category and reason. Event watchers and continued held waits return it before
 the run verdict. Statistics count claims
