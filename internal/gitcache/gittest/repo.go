@@ -9,7 +9,11 @@ import (
 )
 
 // Fixture contains a bare store and an independent author worktree.
-type Fixture struct{ Root, Work, Bare, Binary, Commit string }
+type Fixture struct {
+	Root, Work, Bare, Binary, Commit string
+	// Registration supplies the repository ID and identity fingerprint for cache lookups.
+	Registration func() (int64, string, error)
+}
 
 func New(t *testing.T) *Fixture { return NewFormat(t, "sha1") }
 
@@ -43,6 +47,7 @@ func NewFormat(t *testing.T, format string) *Fixture {
 	f.Git(t, f.Work, "clone", "--bare", f.Work, f.Bare)
 	return f
 }
+
 // FixedDate is the author and committer date of every fixture commit made
 // without an explicit date, so fixture object IDs are the same on every run.
 const FixedDate = "2000-01-01T00:00:00Z"

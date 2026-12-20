@@ -29,8 +29,29 @@ func (c *Cache) policyHead(ctx context.Context, repo string, r Remote) (gitport.
 }
 
 func (c *Cache) policyProof(ctx context.Context, p string, r Remote) outcome {
+	// All observations share the existing refresh wait, capped by the request.
+	// If supersession spends that wait, report its cause as a refresh outage.
 	wait, cancel := context.WithTimeout(ctx, c.budgets.refreshWait)
 	defer cancel()
+	for {
+		result := c.readPolicyProof(wait, p, r)
+		if !errors.Is(result.err, errEvidenceSuperseded) {
+			return result
+		}
+		if wait.Err() != nil {
+			return outcome{err: unavailable("refresh", context.Cause(wait))}
+		}
+		current, err := c.lookupRegistration(wait, r.repository)
+		if wait.Err() != nil {
+			return outcome{err: unavailable("refresh", context.Cause(wait))}
+		}
+		if err != nil || current.registration != r.registration || forgeIdentity(current) != forgeIdentity(r) {
+			return outcome{err: result.err}
+		}
+	}
+}
+
+func (c *Cache) readPolicyProof(ctx context.Context, p string, r Remote) outcome {
 	store := c.root()
 	key := forgeJobKey(p, "head", r, "")
 	run := func(ctx context.Context, _ *atomic.Bool) outcome {
@@ -41,21 +62,31 @@ func (c *Cache) policyProof(ctx context.Context, p string, r Remote) outcome {
 		return result
 	}
 	job := store.joinTransfer(key, gitport.PromotionFailureFrom(ctx), run, noEnd) //nolint:contextcheck // The cache lifetime owns the job.
-	result, ended := store.awaitTransfer(wait, key, job)
+	result, ended := store.awaitTransfer(ctx, key, job)
 	if !ended {
-		return outcome{err: unanswered(wait, job)}
+		return outcome{err: unanswered(ctx, job)}
+	}
+	if result.err != nil && !policyAbsenceAnswer(result.err) {
+		return result
+	}
+	if err := c.evidenceError(ctx, r, result); err != nil {
+		return outcome{err: err}
 	}
 	if result.err != nil {
 		return result
 	}
-	if !c.validEvidence(ctx, r, result) {
-		return outcome{err: superseded()}
-	}
-	if err := c.headObject(ctx, wait, r, result); err != nil {
+	if err := c.headObject(ctx, ctx, r, result); err != nil {
 		result.err = err
 		return result
 	}
 	return c.carriedProof(ctx, r, result)
+}
+
+func policyAbsenceAnswer(err error) bool {
+	var empty *gitport.EmptyRepositoryError
+	var lost *gitport.ForgeHistoryLostError
+	var refused *RefusalError
+	return errors.As(err, &empty) || errors.As(err, &lost) || errors.As(err, &refused) && refused.reason == reasonDeletedDefault
 }
 
 // headObject makes sure the object of the forge's head is in the cache: an
@@ -136,8 +167,8 @@ func (c *Cache) headRead(ctx context.Context, p string, r Remote, limit time.Dur
 // objectRun fetches the forge's head object oid into the store at p.
 func (c *Cache) objectRun(p string, r Remote, result outcome) func(context.Context, *atomic.Bool) outcome {
 	return func(ctx context.Context, sending *atomic.Bool) outcome {
-		if !c.validEvidence(ctx, r, result) {
-			return outcome{err: superseded()}
+		if err := c.evidenceError(ctx, r, result); err != nil {
+			return outcome{err: err}
 		}
 		return outcome{err: c.fetchHeadObject(ctx, p, r, fetchedObject{oid: result.head.ObjectSHA, sending: sending, proof: result.proof})}
 	}

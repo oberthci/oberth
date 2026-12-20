@@ -34,13 +34,32 @@ func (c *Cache) verifyUpstream(ctx context.Context, r Remote) error {
 // them before releasing that owner for disk work, while keeping the repository
 // gate: no new head token can then be captured until publication is complete.
 func (c *Cache) validEvidence(ctx context.Context, r Remote, result outcome) bool {
-	if ctx.Err() != nil || c.ctx.Err() != nil {
-		return false
+	return c.evidenceError(ctx, r, result) == nil
+}
+
+func (c *Cache) evidenceError(ctx context.Context, r Remote, result outcome) error {
+	if ctx.Err() != nil {
+		return unavailable("refresh", context.Cause(ctx))
+	}
+	if c.ctx.Err() != nil {
+		return unavailable("cache", context.Cause(c.ctx)) //nolint:contextcheck // Cache shutdown has its own lifetime and cause.
 	}
 	c.answers.mu.Lock()
 	defer c.answers.mu.Unlock()
 	s := c.answers.stores[result.proof.store]
-	return s != nil && result.proof.identity == proofIdentity(r) && s.usable(result, c.config.Now()) && c.matchRegistration(ctx, r) == nil && c.snapshotCurrent(r, result)
+	if s == nil || result.proof.identity != proofIdentity(r) || !s.usable(result, c.config.Now()) {
+		return superseded()
+	}
+	if err := c.matchRegistration(ctx, r); err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		return unavailable("refresh", context.Cause(ctx))
+	}
+	if !c.snapshotCurrent(r, result) {
+		return superseded()
+	}
+	return nil
 }
 
 func (c *Cache) snapshotCurrent(r Remote, result outcome) bool {
@@ -76,9 +95,9 @@ func (c *Cache) currentEvidence(ctx context.Context, p string, r Remote) outcome
 	return result
 }
 
-func superseded() error {
-	return unavailable("refresh", errors.New("the forge evidence was superseded"))
-}
+var errEvidenceSuperseded = errors.New("the forge evidence was superseded")
+
+func superseded() error { return unavailable("refresh", errEvidenceSuperseded) }
 
 func (c *Cache) admissionProof(ctx context.Context, p string, r Remote, limit time.Duration) (outcome, error) {
 	wait, cancel := context.WithTimeout(ctx, c.budgets.refreshWait)
@@ -203,11 +222,21 @@ func (c *Cache) followHead(ctx context.Context, r Remote, result outcome) {
 // Policy consumers can carry their own live observation across a compatible
 // import, but cannot substitute another saved answer for that read.
 func (c *Cache) carriedProof(ctx context.Context, r Remote, result outcome) outcome {
-	if c.validEvidence(ctx, r, result) {
+	err := c.evidenceError(ctx, r, result)
+	if err == nil {
 		return result
 	}
+	if !errors.Is(err, errEvidenceSuperseded) {
+		return outcome{err: err}
+	}
 	current := c.currentEvidence(ctx, result.proof.store, r)
-	if !current.cached && sameHead(current.head, result.head) && current.proof.serial == result.proof.serial && current.proof.at.Equal(result.proof.at) && c.validEvidence(ctx, r, current) {
+	if current.err != nil && current.proof.store == "" {
+		return current
+	}
+	if !current.cached && sameHead(current.head, result.head) && current.proof.serial == result.proof.serial && current.proof.at.Equal(result.proof.at) {
+		if err := c.evidenceError(ctx, r, current); err != nil {
+			return outcome{err: err}
+		}
 		return current
 	}
 	return outcome{err: superseded()}
