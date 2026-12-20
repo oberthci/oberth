@@ -332,7 +332,8 @@ func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []apicontra
 	return repos, nil
 }
 
-// defaultRuns groups equal default refs into bounded store reads.
+// defaultRuns groups equal default refs into bounded store reads. The latest
+// current branch result can be a direct run or a delivered promotion's run.
 func (s *Service) defaultRuns(ctx context.Context, repos []apicontract.Repository) ([]stateport.Run, error) {
 	defaults := map[string][]string{}
 	for _, r := range repos {

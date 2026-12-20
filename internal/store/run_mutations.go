@@ -68,6 +68,9 @@ func (s *Store) Finish(ctx context.Context, action stateport.Action, update stat
 		if err := s.finishPromotionFact(ctx, tx, action, update); err != nil {
 			return err
 		}
+		if err := s.writeMissingRunFinished(ctx, tx, r, action.Events); err != nil {
+			return err
+		}
 		if update.Publication != nil {
 			return s.preparePublication(ctx, tx, *update.Publication, action)
 		}
