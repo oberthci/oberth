@@ -52,9 +52,6 @@ changed profile or busy cursor lock can end the watch with this notice:
 Resolve the cause before restarting, and use event ID 0 if you received no fact.
 The selected uplink profile keeps the private cursor and sequence in `channel.json`. One channel
 may use a profile at a time. Catch-up reads authorize again and do not move the push cursor.
-The channel books its own lease. A channel and its tools bridge can share a roster row. If several
-agents use one profile and label, set the same `OBERTH_AGENT_SESSION` value for both of an agent's
-bridges. Use 16–64 ASCII letters, digits, underscores or hyphens.
 The own filter selects an identity, not a session. Sessions sharing that identity each see its
 facts.
 Hold records list delivery paths in `told_via`. Channel records count server replies to the bridge.

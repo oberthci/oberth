@@ -26,7 +26,7 @@ func commandBooking(r *http.Request, c apicontract.Caller) (stateport.AgentLease
 		vendor = model.LeaseVendor(vendor)
 	}
 	key := apicontract.SecretDigest("command\x00" + c.CredentialID + "\x00" + label.Key() + "\x00" + vendor)
-	return stateport.AgentLease{Key: key, Credential: c.CredentialID, Label: label, Vendor: vendor, Source: "cli", Scope: c.Actor.Scope}, nil
+	return stateport.AgentLease{Key: key, Credential: c.CredentialID, Label: label, Vendor: model.LeaseVendor(vendor), Source: "cli", Scope: c.Actor.Scope}, nil
 }
 
 func (s *Server) admitWork(w http.ResponseWriter, r *http.Request, c apicontract.Caller, operation string) (apicontract.Caller, error) {

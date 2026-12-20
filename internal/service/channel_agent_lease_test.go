@@ -66,6 +66,9 @@ func TestBrowserBooksOnlyWithAnAgentCredential(t *testing.T) {
 		if reply.Code != http.StatusOK || len(rows) != test.live || err != nil {
 			t.Fatalf("browser status %d, live rows %d, error %v", reply.Code, len(rows), err)
 		}
+		if len(rows) != 0 && rows[0].Vendor != "other" {
+			t.Fatal("browser added a vendor label", rows[0].Vendor)
+		}
 	}
 }
 
