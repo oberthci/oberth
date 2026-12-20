@@ -82,7 +82,7 @@ func checkHoldSiblingAfterWait(t *testing.T, first, outcome string) {
 		t.Fatal("pause lifted before its overlapping sibling could be checked")
 	}
 	pending := b
-	holdAvailability(&pending, inPodNativeReceipts(f.native.w, nil, []model.LiveHold{b}))
+	holdAvailability(&pending, inPodNativeReceipts(f.native.w, nil, []model.LiveHold{b}, nil))
 	if !pending.ResumePending() {
 		t.Fatal("fixture did not produce the receipt refusal", pending.Reason)
 	}
@@ -200,7 +200,7 @@ func TestHoldPauseLeavesRefusedSiblingOutsidePause(t *testing.T) {
 	f.listener.listened = false
 	f.node("held", wf.NodeSucceeded, nil)
 	b.AvailabilityUnknown = false
-	holdAvailability(&b, inPodNativeReceipts(f.native.w, nil, []model.LiveHold{b}))
+	holdAvailability(&b, inPodNativeReceipts(f.native.w, nil, []model.LiveHold{b}, nil))
 	f.pass(t, b)
 	b.Reason = model.HoldSecretStepReason
 	f.pass(t, b)

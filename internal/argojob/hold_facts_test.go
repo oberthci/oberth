@@ -39,7 +39,7 @@ func TestPatchFactsClockChangesReachLog(t *testing.T) {
 			t.Fatal(reply)
 		}
 		synctest.Wait()
-		if !slices.Contains(strings.Split(strings.TrimSpace(diagnostic.String()), "\n"), "oberth-hold: held while the server gets ready, until 04:00 UTC at the latest; repair or release it.") {
+		if !slices.Contains(strings.Split(strings.TrimSpace(diagnostic.String()), "\n"), "oberth-hold: held with the idle clock paused until 04:00 UTC at the latest; repair or release it.") {
 			t.Fatal("clock renewal missing from log", diagnostic.String())
 		}
 		cancel()

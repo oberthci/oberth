@@ -74,7 +74,7 @@ func TestPausedHoldClockPlainSentence(t *testing.T) {
 				o.nativeDeadline = clock.Now().Add(2 * time.Minute)
 				deadline = o.nativeDeadline
 			}
-			want := "oberth-hold: held while the server gets ready, until " + deadline.UTC().Format("15:04") + " UTC at the latest; repair or release it.\n"
+			want := "oberth-hold: held with the idle clock paused until " + deadline.UTC().Format("15:04") + " UTC at the latest; repair or release it.\n"
 			var out bytes.Buffer
 			o.logHoldClock(&out)
 			if out.String() != want {

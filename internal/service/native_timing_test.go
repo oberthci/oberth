@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -98,5 +99,35 @@ func TestRunAnswerLeavesFinishedStartsInTheRecord(t *testing.T) {
 	want := []stepmodel.NativeCauseInterval{{Cause: "image", Source: "pod"}, {Cause: "startup", Source: "pod", Open: true}}
 	if causes := got.Steps[0].Timing.Causes; !reflect.DeepEqual(causes, want) {
 		t.Fatal("answer causes:", causes)
+	}
+}
+
+func TestRunGetTimingSkipsCarriedSteps(t *testing.T) {
+	f := setup(t)
+	r := f.seed("passed")
+	r.Origin.ResumedFrom, r.Origin.ResumeUID = "earlier", "own"
+	r.Origin.ResumePlan = []byte(`{"Carried":["build"],"Remaining":["verify"]}`)
+	f.store.native.SeedRun(r)
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{
+		{Path: "build", Name: "build", Status: stepmodel.StepPassed},
+		{Path: "verify", Name: "verify", Status: stepmodel.StepPassed},
+	})
+	timing := stepmodel.NativeTiming{WorkflowUID: "own", Incomplete: true}
+	reader := &timingReadFixture{value: timing, steps: map[string]stepmodel.NativeTiming{"build": timing, "verify": timing}}
+	f.c.Timing = reader
+	f.restart(t)
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Helpers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Steps) != 2 || got.Timing == nil {
+		t.Fatal("run timing or steps missing", got)
+	}
+	carried, ran := got.Steps[0], got.Steps[1]
+	if carried.Path != "build" || carried.Status != stepmodel.StepPassed || carried.Timing != nil || strings.Contains(carried.Detail, stepmodel.IncompleteTimingHeading) {
+		t.Fatal("carried step reported current-run observation coverage", carried)
+	}
+	if ran.Path != "verify" || ran.Timing == nil || !strings.Contains(ran.Detail, stepmodel.IncompleteTimingHeading) || !reflect.DeepEqual(reader.paths, []string{"verify"}) {
+		t.Fatal("current-run observation coverage was lost", ran, reader.paths)
 	}
 }

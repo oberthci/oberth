@@ -308,3 +308,27 @@ func TestClosedHoldDoesNotRearmExpiry(t *testing.T) {
 	default:
 	}
 }
+
+func TestInspectionExitReportsHoldClock(t *testing.T) {
+	r, clock := testHoldCommandRuntime(t)
+	env := r.env
+	r.env = func(key string) string {
+		if key == "OBERTH_HOLD_NOTICE_TTL" {
+			return "120"
+		}
+		return env(key)
+	}
+	o, path := startTestHoldOwner(t, r)
+	if o.timeLeft() != 2*time.Minute {
+		t.Fatal("fixture did not start in the notice window", o.timeLeft())
+	}
+	_, frames := sendHold(t, path, holdRequest{
+		Version: holdProtocol, UID: "uid", Op: "exec", Generation: 1, OperationID: "inspect",
+		Argv: []string{"sh", "-c", "exit 7"},
+	})
+	f := finalHold(t, frames)
+	if f.Type != "exit" || f.Code != 7 || f.Generation != 1 || f.OperationID != "inspect" ||
+		f.ClockReason != "assist window" || !f.OpenBy.Equal(clock.Now().Add(20*time.Minute)) || f.OpenedMS != 1200000 || f.RemainingMS != f.OpenedMS {
+		t.Fatal("completed inspection did not report the updated window", f)
+	}
+}

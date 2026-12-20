@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 
@@ -13,11 +14,17 @@ func (s *Service) projectRunGetTiming(ctx context.Context, r stateport.Run, v *s
 	if s.c.Timing == nil {
 		return nil
 	}
-	var paths []string
+	var paths, carried []string
 	if full {
+		var plan struct{ Carried []string }
+		if json.Unmarshal(r.Origin.ResumePlan, &plan) == nil {
+			carried = plan.Carried
+		}
 		paths = make([]string, 0, len(v.Steps))
 		for _, step := range v.Steps {
-			paths = append(paths, step.Path)
+			if !slices.Contains(carried, step.Path) {
+				paths = append(paths, step.Path)
+			}
 		}
 	}
 	values, err := s.c.Timing.RunTiming(ctx, r.ID, paths)
@@ -27,7 +34,7 @@ func (s *Service) projectRunGetTiming(ctx context.Context, r stateport.Run, v *s
 	uid := r.Origin.NativeUID()
 	v.Timing = publicTiming(values.Workflow, uid)
 	if full {
-		projectStepTiming(values.Steps, uid, v.Steps)
+		projectStepTiming(values.Steps, uid, v.Steps, carried)
 	}
 	return nil
 }
@@ -80,9 +87,12 @@ func timingSource(source string) bool {
 	return source == "workflow" || source == "pod" || source == "node"
 }
 
-func projectStepTiming(values map[string]stepmodel.NativeTiming, uid string, steps []stepmodel.RunStep) {
+func projectStepTiming(values map[string]stepmodel.NativeTiming, uid string, steps []stepmodel.RunStep, carried []string) {
 	for i := range steps {
 		step := &steps[i]
+		if slices.Contains(carried, step.Path) {
+			continue
+		}
 		value, ok := values[step.Path]
 		if !ok {
 			continue

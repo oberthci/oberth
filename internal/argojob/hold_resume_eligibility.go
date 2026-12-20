@@ -202,11 +202,12 @@ func (e *Executor) heldReceipts(ctx context.Context, id string, in ResumeInput, 
 	if err != nil {
 		return err
 	}
-	waiting := inPodNativeReceipts(in.Workflow, nodes, holds)
+	receipts := nativeSiblingHoldReceipts(in.Workflow, in.Pods)
+	waiting := inPodNativeReceipts(in.Workflow, nodes, holds, receipts)
 	if waiting != nil && !holdWaiting(waiting) {
 		return waiting
 	}
-	if err = inPodReceipts(in.Pods, nodes, holds); err != nil {
+	if err = inPodReceipts(in.Pods, nodes, holds, receipts); err != nil {
 		return err
 	}
 	return waiting
@@ -252,8 +253,25 @@ func (e *Executor) querySiblingHold(ctx context.Context, h *model.LiveHold) erro
 	return e.queryHold(ctx, h)
 }
 
-func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, holds []model.LiveHold) error {
+// An exact final helper output can reach Argo before the progress writer
+// saves the sibling's final node row.
+func nativeSiblingHoldReceipts(w *wf.Workflow, pods []*core.Pod) map[string]string {
+	receipts := map[string]string{}
+	for id, n := range w.Status.Nodes {
+		if n.Type != wf.NodeTypePod || !n.Phase.Completed() || n.Outputs == nil || !holdArmed(w, n) {
+			continue
+		}
+		p := boundPod(w, n, pods)
+		if p != nil && timingRestart(p, "main") == 0 && assistDecided(w, n, string(p.UID)) {
+			receipts[id] = string(p.UID)
+		}
+	}
+	return receipts
+}
+
+func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, holds []model.LiveHold, receipts map[string]string) error {
 	waiting := false
+	nativePods := slices.Collect(maps.Values(receipts))
 	for _, p := range pods {
 		if p.DeletionTimestamp == nil && slices.ContainsFunc(holds, func(h model.LiveHold) bool { return h.PodUID == string(p.UID) }) {
 			continue
@@ -265,9 +283,7 @@ func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, holds []model.LiveH
 			waiting = true
 			continue
 		}
-		if !slices.ContainsFunc(nodes, func(n stateport.Node) bool {
-			return n.PodUID == string(p.UID) && (n.Status == stepmodel.StepPassed || n.Status == stepmodel.StepFailed)
-		}) {
+		if !siblingPodReceipt(string(p.UID), nativePods, nodes) {
 			return resumeFinishing(fmt.Sprintf("Pod %s has no durable final receipt", p.Name))
 		}
 		if p.DeletionTimestamp != nil {
@@ -277,7 +293,13 @@ func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, holds []model.LiveH
 	return siblingWait(waiting)
 }
 
-func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, holds []model.LiveHold) error {
+func siblingPodReceipt(uid string, nativePods []string, nodes []stateport.Node) bool {
+	return slices.Contains(nativePods, uid) || slices.ContainsFunc(nodes, func(n stateport.Node) bool {
+		return n.PodUID == uid && (n.Status == stepmodel.StepPassed || n.Status == stepmodel.StepFailed)
+	})
+}
+
+func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, holds []model.LiveHold, receipts map[string]string) error {
 	waiting := false
 	// A fixed order names the same sibling on every read.
 	for _, id := range slices.Sorted(maps.Keys(w.Status.Nodes)) {
@@ -292,7 +314,7 @@ func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, holds []model.L
 			waiting = true
 			continue
 		}
-		if !slices.ContainsFunc(nodes, func(saved stateport.Node) bool { return saved.NodeID == n.ID && nodeReceiptEnded(saved) }) {
+		if receipts[id] == "" && !slices.ContainsFunc(nodes, func(saved stateport.Node) bool { return saved.NodeID == n.ID && nodeReceiptEnded(saved) }) {
 			return resumeFinishing(fmt.Sprintf("Sibling step %s has no durable final receipt", nodePath(w, n)))
 		}
 	}

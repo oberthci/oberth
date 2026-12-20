@@ -125,3 +125,36 @@ func TestSameRunTwoNativeHeldStepsResumeAfterCompletion(t *testing.T) {
 		t.Fatal("siblings did not retain independent held Pods", f.dispatches, f.pods.Deletes)
 	}
 }
+
+func TestNativeFinalHoldReceiptKeepsSiblingActionable(t *testing.T) {
+	f := liveResume(t)
+	sibling := nativeHeldSiblings(t, f)
+	trackSiblingHelpers(f)
+	e := newTestExecutor(t, f.config)
+	first := f.request.Hold
+	f.request.Hold = sibling
+	compositionOK(t, e.HoldResume(t.Context(), f.request))
+	f.request.Hold = first
+	w := f.config.Workflows.(*fake.Workflows).Object
+	node := w.Status.Nodes[sibling.NodeID]
+	node.Phase = wf.NodeSucceeded
+	node.Outputs = nativeDispatchReceipt(t, sibling, "wrong receipt pod")
+	w.Status.Nodes[sibling.NodeID] = node
+	pod := f.config.Pods.(heldSiblings).second
+	pod.Status.Phase = core.PodSucceeded
+	pod.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{}}
+	if err := e.HoldResume(t.Context(), f.request); err == nil || f.dispatches != 1 {
+		t.Fatal("receipt for another Pod crossed the fence", err)
+	}
+	node.Outputs = nativeDispatchReceipt(t, sibling, "")
+	w.Status.Nodes[sibling.NodeID] = node
+	rows, err := e.Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	if h := checkListedHold(t, rows, ""); !h.Actionable {
+		t.Fatal("completed sibling blocked independent hold", h)
+	}
+	compositionOK(t, e.HoldResume(t.Context(), f.request))
+	if f.dispatches != 2 || f.pods.Deletes != 0 {
+		t.Fatal("resume did not dispatch only the remaining hold", f.dispatches, f.pods.Deletes)
+	}
+}

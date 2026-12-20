@@ -108,7 +108,9 @@ func (e *Executor) readHoldDispatch(ctx context.Context, q HoldResumeRequest, id
 		}
 		if frame.Type == "closed" {
 			receipt := e.controllerDispatchReceipt(ctx, q, id)
-			return holdDispatchReceipt{helper: true, gone: true, taken: receipt.taken}, nil
+			// A closed helper can precede the controller's terminal receipt.
+			receipt.helper = true
+			return receipt, nil
 		}
 		receipt := holdDispatchReceipt{helper: true, frame: frame, taken: holdReplyMatches(frame, q.Hold, id)}
 		return receipt, holdInputRefusal(frame, q.Hold, id)

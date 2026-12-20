@@ -312,7 +312,7 @@ func (o *holdOwner) logHoldClock(w io.Writer) {
 	until, latest := "held until", ""
 	if !o.pausedAt.IsZero() {
 		deadline = now.Add(o.holdLimitAtLocked(now))
-		until, latest = "held while the server gets ready, until", " at the latest"
+		until, latest = "held with the idle clock paused until", " at the latest"
 	}
 	o.unlock()
 	_, _ = fmt.Fprintf(w, "oberth-hold: %s %s UTC%s; repair or release it.\n", until, deadline.UTC().Format("15:04"), latest)

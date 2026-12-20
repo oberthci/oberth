@@ -17,15 +17,20 @@ import (
 )
 
 type nativeResumeOutcome struct {
-	code  int
-	phase wf.NodePhase
+	code       int
+	phase      wf.NodePhase
+	afterClose bool
 }
 
 func TestResumeNativeReceiptCLIAndMCP(t *testing.T) {
 	t.Parallel()
 	for _, transport := range []string{"CLI", "MCP"} {
-		for _, outcome := range []nativeResumeOutcome{{0, wf.NodeSucceeded}, {7, wf.NodeFailed}, {0, wf.NodeError}, {7, wf.NodeError}} {
-			t.Run(fmt.Sprintf("%s/%s/exit%d", transport, outcome.phase, outcome.code), func(t *testing.T) { checkNativeResumeTransport(t, transport, outcome) })
+		for _, outcome := range []nativeResumeOutcome{{0, wf.NodeSucceeded, false}, {7, wf.NodeFailed, false}, {0, wf.NodeError, false}, {7, wf.NodeError, false}, {0, wf.NodeSucceeded, true}} {
+			name := fmt.Sprintf("%s/%s/exit%d", transport, outcome.phase, outcome.code)
+			if outcome.afterClose {
+				name += "/receipt-after-close"
+			}
+			t.Run(name, func(t *testing.T) { checkNativeResumeTransport(t, transport, outcome) })
 		}
 	}
 }
@@ -69,34 +74,26 @@ func nativeResumeTransport(t *testing.T, f *heldStatusFixture, h model.LiveHold,
 	pods := f.config.Pods.(*argofake.Pods)
 	transport := pods.ExecFunc
 	dispatches := 0
+	closed := false
 	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
 		if dispatches > 0 {
+			if result.afterClose && !closed {
+				closed = true
+				_, err := fmt.Fprintln(q.Err, `oberth-hold: {"t":"closed","generation":1,"operation_id":"cycle-1"}`)
+				return err
+			}
+			if result.afterClose {
+				publishNativeResumeReceipt(t, f, h, result)
+			}
 			return errors.New(`container not found ("main")`)
 		}
 		if q.Command[1] != "rerun" {
 			return transport(ctx, q)
 		}
 		dispatches++
-		outcome := "passed"
-		if result.code != 0 {
-			outcome = "failed"
+		if !result.afterClose {
+			publishNativeResumeReceipt(t, f, h, result)
 		}
-		value := map[string]any{"pod_uid": h.PodUID, "generation": h.Generation, "outcome": "", "result": model.HoldResult{Generation: h.Generation, OperationID: "cycle-1", Outcome: outcome, ExitCode: result.code}}
-		if result.code == 0 {
-			value["outcome"] = "passed"
-		}
-		body, err := json.Marshal(value)
-		if err != nil {
-			t.Fatal(err)
-		}
-		native := f.config.Workflows.(*patchWorkflows)
-		n := native.Object.Status.Nodes[h.NodeID]
-		n.Phase = result.phase
-		if result.phase == wf.NodeError {
-			pods.Object.Status.ContainerStatuses = append(pods.Object.Status.ContainerStatuses, core.ContainerStatus{Name: "wait", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 1}}})
-		}
-		n.Outputs = &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(string(body))}}}
-		native.Object.Status.Nodes[n.ID] = n
 		return errors.New("exec reply lost")
 	}
 	return func() {
@@ -105,6 +102,31 @@ func nativeResumeTransport(t *testing.T, f *heldStatusFixture, h model.LiveHold,
 			t.Fatal("dispatch replayed or replaced", dispatches, pods.Deletes)
 		}
 	}
+}
+
+func publishNativeResumeReceipt(t *testing.T, f *heldStatusFixture, h model.LiveHold, result nativeResumeOutcome) {
+	t.Helper()
+	pods := f.config.Pods.(*argofake.Pods)
+	outcome := "passed"
+	if result.code != 0 {
+		outcome = "failed"
+	}
+	value := map[string]any{"pod_uid": h.PodUID, "generation": h.Generation, "outcome": "", "result": model.HoldResult{Generation: h.Generation, OperationID: "cycle-1", Outcome: outcome, ExitCode: result.code}}
+	if result.code == 0 {
+		value["outcome"] = "passed"
+	}
+	body, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	native := f.config.Workflows.(*patchWorkflows)
+	n := native.Object.Status.Nodes[h.NodeID]
+	n.Phase = result.phase
+	if result.phase == wf.NodeError {
+		pods.Object.Status.ContainerStatuses = append(pods.Object.Status.ContainerStatuses, core.ContainerStatus{Name: "wait", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 1}}})
+	}
+	n.Outputs = &wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", Value: wf.AnyStringPtr(string(body))}}}
+	native.Object.Status.Nodes[n.ID] = n
 }
 
 func assertUnobservedNativeResume(t *testing.T, f *heldStatusFixture) {

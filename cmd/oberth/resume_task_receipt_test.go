@@ -38,7 +38,7 @@ func checkTaskReceiptTransport(t *testing.T, transport string, code int) {
 		t.Fatal(holds, err)
 	}
 	h := holds[0]
-	checkDispatch := nativeResumeTransport(t, f, h, nativeResumeOutcome{code, wf.NodeRunning})
+	checkDispatch := nativeResumeTransport(t, f, h, nativeResumeOutcome{code: code, phase: wf.NodeRunning})
 	pods := f.config.Pods.(*argofake.Pods)
 	previous := pods.ExecFunc
 	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {

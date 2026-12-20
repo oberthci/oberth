@@ -162,6 +162,9 @@ func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, request Exec
 	if !ok || !completeHoldReply(f, h, command, err) {
 		return result, execUnknown(err)
 	}
+	if command[1] == "exec" && f.Type == "exit" && !f.OpenBy.IsZero() {
+		e.observeHoldClock(h, f)
+	}
 	return holdExecResult(result, f, command[1], err)
 }
 
