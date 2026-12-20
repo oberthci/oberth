@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
@@ -31,23 +32,44 @@ func (s *Submitter) ResumeRun(ctx context.Context, q service.ResumeRequest) (api
 	defer s.tasks.Done()
 	ctx, cancel := s.submissionContext(ctx)
 	defer cancel()
-	old := q.Run
-	request := model.CIRequest{ReceiveID: q.ID, Repo: old.Repo, Ref: old.Ref, ObjectSHA: q.Commit, CommitSHA: &q.Commit, Actor: q.Actor, Trigger: model.TriggerBranch, Assist: new(old.Origin.AssistRequested), AssistDefault: old.Origin.AssistDefault, RequestedFile: old.Origin.RequestedFile}
-	r, err := s.d.Resolver.ResolveStart(ctx, service.StartRequest{Request: request, RerunOf: old.ID})
+	accepted, err := s.resumeAdmission(ctx, q)
 	if err != nil {
 		return out, err
 	}
-	r.Original, r.Assist = &old, new(old.Origin.AssistRequested)
-	accepted, err := s.admit(ctx, r, s.d.Source, admitOptions{mode: "submit"})
-	if err != nil {
-		return out, resumeChanged(err)
-	}
-	accepted.Request = request
-	accepted, plan, err := s.prepareResume(ctx, old, accepted)
+	accepted, plan, err := s.prepareResume(ctx, q.Run, accepted)
 	if err != nil {
 		return out, err
 	}
 	return s.acceptResume(ctx, accepted, plan)
+}
+
+// PrepareHeldCommit verifies the same admitted execution before a live repair.
+func (s *Submitter) PrepareHeldCommit(ctx context.Context, q service.ResumeRequest) ([]sourcecontract.Binding, error) {
+	accepted, err := s.resumeAdmission(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	view := accepted.Prepared.View()
+	if view.SelectedFile != q.Run.Admission.SelectedFile || !argoworkflow.SameExecution(q.Run.Admission, view) {
+		return nil, resumeChanged(nil)
+	}
+	return view.SourceBindings, nil
+}
+
+func (s *Submitter) resumeAdmission(ctx context.Context, q service.ResumeRequest) (stateport.Acceptance, error) {
+	old := q.Run
+	request := model.CIRequest{ReceiveID: q.ID, Repo: old.Repo, Ref: old.Ref, ObjectSHA: q.Commit, CommitSHA: &q.Commit, Actor: q.Actor, Trigger: model.TriggerBranch, Assist: new(old.Origin.AssistRequested), AssistDefault: old.Origin.AssistDefault, RequestedFile: old.Origin.RequestedFile}
+	r, err := s.d.Resolver.ResolveStart(ctx, service.StartRequest{Request: request, RerunOf: old.ID})
+	if err != nil {
+		return stateport.Acceptance{}, err
+	}
+	r.Original, r.Assist = &old, new(old.Origin.AssistRequested)
+	accepted, err := s.admit(ctx, r, s.d.Source, admitOptions{mode: "submit"})
+	if err != nil {
+		return stateport.Acceptance{}, resumeChanged(err)
+	}
+	accepted.Request = request
+	return accepted, nil
 }
 
 // prepareResume is shared by explicit terminal resume and receive delivery.

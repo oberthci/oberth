@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -55,6 +56,8 @@ type HoldStore interface {
 }
 
 type HoldResumption struct {
+	CommitSource   []sourcecontract.Binding
+	CommitDispatch func(context.Context, stateport.AssistCycleChange) error
 	ExportNote     func(string)
 	FromStep       string
 	Patch          string

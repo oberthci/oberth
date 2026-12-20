@@ -99,7 +99,7 @@ func checkStartingHoldResume(t *testing.T, f *fixture, h model.LiveHold) {
 func TestLiveResumeRefusalsUseCurrentHoldRemedy(t *testing.T) {
 	t.Parallel()
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunQueued, stepmodel.RunRunning} {
-		for _, reason := range []string{"hold generation changed", "live resume does not accept commit", "run cannot resume", "default branch cannot resume"} {
+		for _, reason := range []string{"hold generation changed", "commit excludes patch and from_step", "run cannot resume", "default branch cannot resume"} {
 			t.Run(string(status)+"/"+reason, func(t *testing.T) {
 				f := startingHoldFixture(t, "build")
 				r, _ := f.store.Run(t.Context(), runID)
@@ -122,7 +122,7 @@ func TestLiveResumeRefusalsUseCurrentHoldRemedy(t *testing.T) {
 					r.Ref = "refs/heads/main"
 					f.store.native.SeedRun(r)
 				default:
-					q.Commit = head
+					q.Commit, q.FromStep = head, "gen"
 				}
 				call, err := f.s.PrepareRunResume(t.Context(), workerCaller(), q)
 				if err == nil {
@@ -145,8 +145,8 @@ func checkLiveHoldRemedy(t *testing.T, err error, reason string) {
 	switch reason {
 	case "run cannot resume", "default branch cannot resume":
 		remedy = model.HoldAbandonRemedy
-	case "live resume does not accept commit":
-		remedy = "List the run's active holds and retry with the current step and generation, without commit."
+	case "commit excludes patch and from_step":
+		remedy = "Push the fix without starting a run, then resume the current hold with the full commit."
 	}
 	if err == nil || p.Reason() != reason || len(p.Reason()) > 40 || len(p.Remedy()) > 120 || p.Remedy() != remedy {
 		t.Fatal("live refusal lost actionable remedy", err)

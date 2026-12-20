@@ -49,11 +49,11 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 		}
 	}()
 	out = apicontract.ResumeResult{Run: r.ID, Mode: "held"}
-	if q.Commit != "" {
+	if q.Commit != "" && (q.Patch != "" || q.FromStep != "") {
 		if h, err := s.heldForResume(ctx, r, q.Step); err == nil {
 			refusal = holdRefusal(r, h)
 		}
-		return out, heldResumeRefusal("live resume does not accept commit", remedyHoldCommit)
+		return out, heldResumeRefusal("commit excludes patch and from_step", remedyHoldCommit)
 	}
 	if result, found, err := s.continueHeldResume(ctx, r, q); found || err != nil {
 		return result, err
@@ -79,7 +79,13 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	}
 	attempt := heldResumeAttempt{service: s, actor: a.Identity, caller: a, intent: heldResumeIntent(r, h, q.Note)}
 	attempt.intent.FromStep = q.FromStep
-	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{ExportNote: func(note string) { out.Detail = note }, Patch: q.Patch, FromStep: q.FromStep, BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch, SecretPush: s.secretStepPush(a, r)})
+	resume := HoldResumption{ExportNote: func(note string) { out.Detail = note }, Patch: q.Patch, FromStep: q.FromStep, BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch, SecretPush: s.secretStepPush(a, r)}
+	if q.Commit != "" {
+		if err = attempt.prepareCommit(ctx, r, q.Commit, &resume); err != nil {
+			return out, err
+		}
+	}
+	err = s.c.Holds.Resume(ctx, r, h, resume)
 	out.Cycle = attempt.sequence
 	return out, attempt.result(ctx, holdLease{run: r, hold: h}, err)
 }

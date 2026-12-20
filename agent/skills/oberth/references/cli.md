@@ -18,24 +18,23 @@ Without oberth.run/oberth.resume, pushes park. Use the receipt's exact run ID.
 Follow the receipt's `next:` through the repair. Wait again after resume.
 Next: `oberth run wait <run> --until held --after-holds '[]'`; copy its printed keys.
 `oberth run hold list <run>` shows actionable, detail and remedy, including blocked holds.
-Held waits require resume readiness; siblings may run. Follow remedies. Use step names exactly as
-listed, never templates.
+Held waits require resume readiness. Use listed step names; follow remedies.
 Read failure: `oberth log <run> <step> --tail --pattern <pattern>`.
-Held logs offer exec or patch. `oberth log <run> <step> --follow` waits. Tails suggest a search.
+Held logs offer exec or patch. `oberth log <run> <step> --follow` waits.
 Default offers: pusher/administrator.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse assisted push consent; review the current step, argv and timeout:
 `oberth run hold exec <run> --step <step> --argv '["pwd"]'`.
 `oberth run hold exec <run> --stdin`: 65536 bytes/60s max; MCP string; older helpers refuse input.
 Write a sibling temporary file and mv over the source. Never change mounts or replay uncertain exec.
-Step identity/mounts; commands can change outputs.
 Never print secrets, credential files or the environment during assistance; accept all refusals.
 Resume saved command:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
 Repeat: read a fresh hold list for pod_uid/hold_generation.
 Failure reholds the run and Pod.
 Holds deny or undo Git writes. Status, diff, log and show are allowed.
-Never commit or push between live fixes.
+Commit, push without a run with a park-on-push key, then resume with the full commit SHA
+after the run ID. Use a descendant on the original branch. Omit `--patch` and `--from-step`.
 Capture/resume stop held-container processes, including exec, restore the delivered
 git index and remove stale .git/index.lock. Other .git changes refuse resume.
 Check exit_code: exit 1 means failed/refused inspection; lost exec replies are unknown.
@@ -43,7 +42,7 @@ A zero inspection exit never resumes the original command or proves its fix.
 Do not abandon before resuming.
 Release never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
-Holds use Pod/run capacity until TTL expiry. Explicit
+Holds keep Pod/run capacity. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds); default offers use
 assist.default_ttl_seconds (shipped as 1800 seconds). remaining_seconds is remaining time;
 Read expiry; seconds_after_open is set.
@@ -52,7 +51,6 @@ Only server waits pause idle time, capped at 4h from first failure.
 Under 60s left skips the offer. Resume needs command duration plus 1s.
 Lists cap time by the earliest native deadline. Short holds refuse "native deadline too soon".
 Reruns honor native deadlines. Failures after expiry end assistance.
-Exec ignores sibling receipt lag; bounded status reads.
 Wait for native receipts before resume. Resume explicitly. Fixes/restarts keep the TTL and cap.
 Resolve uncertain resume by generation and receipt.
 

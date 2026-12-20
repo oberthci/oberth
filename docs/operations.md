@@ -38,7 +38,14 @@ Rerun: `oberth run rerun <run>`. `--timeout-s` spans 600s waits plus 30s for sum
 again. Timeout leaves work running (exit 0); failure/refusal/unavailability: 1. Caller interruption
 wins. Follow `next:` from push. Wait up to 24h or until held. Repeat using the hold list.
 Save and review each patch page before resuming. Held exec refuses or undoes Git metadata writes.
-Never commit or push between live fixes. Commit outside the hold.
+For a committed repair, use the same branch and a descendant of the run commit.
+Commit in your checkout, push without a run using a park-on-push key, then resume with the full commit.
+The held step sees the fix at HEAD. The server records the commit diff. Omit patch and from_step.
+Use a current hold with delivered source and keep the admitted execution unchanged.
+```sh
+git push oberth HEAD:refs/heads/<run-branch>
+oberth run resume <run> <commit> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
+```
 ```sh
 oberth run wait <run>
 oberth log <run> '<step>'
@@ -57,8 +64,8 @@ capacity for TTL. With a listener, a fixable hold pauses new steps. Running step
 `go-on` release continues. Other releases, expiry or final failure end the paused run.
 H=min(notice+assist, 4h). Pod budget N+H, command N. Init/source delivery may last
 N+H but cannot start the user command late. Timeout holds: patch-only (no exec); explicit resume
-resets N. Workflow deadlines/cancellation win. Fix live in the held step; resume to learn whether
-the fix works; then commit the fix and push unassisted. At the last hold before final resume, save
+resets N. Workflow deadlines and cancellation win. Run a fresh unassisted push after verifying
+the fix. For workspace fixes, at the last hold before final resume, save
 the complete combined patch with run_patch. Check sha256 against the final run_get patch_digest;
 apply and verify at base_commit C. Show the complete patch to the person for review before
 committing. Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no

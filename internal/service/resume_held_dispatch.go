@@ -7,6 +7,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -18,6 +19,7 @@ type heldResumeAttempt struct {
 	caller     actor.Actor
 	intent     stateport.HoldAction
 	sequence   int64
+	fixSHA     string
 	dispatched bool
 }
 
@@ -26,17 +28,30 @@ func (a *heldResumeAttempt) reserve(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if cycle.FixSHA != "" && cycle.FixSHA != a.fixSHA {
+		return "", heldResumeRefusal("hold already has a commit dispatch", model.HoldRetryRemedy)
+	}
 	a.sequence = cycle.Sequence
+	a.dispatched = cycle.FixSHA != ""
 	return fmt.Sprintf("cycle-%d", cycle.Sequence), nil
 }
 
 func (a *heldResumeAttempt) dispatch(ctx context.Context) error {
-	if _, err := a.service.prepareHold(ctx, apicontract.Caller{Actor: a.caller}, a.intent.RunID, "run_resume"); err != nil {
+	lease, err := a.service.prepareHold(ctx, apicontract.Caller{Actor: a.caller}, a.intent.RunID, "run_resume")
+	if err != nil {
 		return err
+	}
+	if a.intent.Cycle.FixSHA != "" {
+		if err = a.service.resumeBranchPolicy(ctx, lease.run); err != nil {
+			return err
+		}
+		if _, err = a.service.heldCommitHead(ctx, lease.actor, lease.run, a.intent.Cycle.FixSHA); err != nil {
+			return err
+		}
 	}
 	a.intent.Cycle.Operation = "resume"
 	a.intent.Participant = a.service.holdParticipant(ctx, a.actor)
-	_, err := a.service.acceptHeldCycle(ctx, a.actor, a.intent)
+	_, err = a.service.acceptHeldCycle(ctx, a.actor, a.intent)
 	a.dispatched = err == nil
 	return err
 }

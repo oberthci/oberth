@@ -85,6 +85,10 @@ func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunRe
 }
 
 func (s *Service) resumeHead(ctx context.Context, r stateport.Run, commit string) error {
+	return s.checkResumeHead(ctx, r, commit, r.Origin.Resumed())
+}
+
+func (s *Service) checkResumeHead(ctx context.Context, r stateport.Run, commit string, allowSame bool) error {
 	if (gitport.Revision{Repository: r.Repo, Commit: commit}).Validate() != nil {
 		return bad("commit")
 	}
@@ -92,7 +96,7 @@ func (s *Service) resumeHead(ctx context.Context, r stateport.Run, commit string
 	if err != nil {
 		return err
 	}
-	if ref.CommitSHA != commit || ref.ObjectSHA != commit || commit == *r.CommitSHA && !r.Origin.Resumed() {
+	if ref.CommitSHA != commit || ref.ObjectSHA != commit || commit == *r.CommitSHA && !allowSame {
 		return resumeRefusal("fix must be the new branch head")
 	}
 	ancestry, ok := s.c.Git.(resumeAncestry)
