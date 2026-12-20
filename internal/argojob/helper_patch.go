@@ -82,6 +82,10 @@ func (o *holdOwner) acceptCapture() {
 	for p, c := range o.candidate.Changes {
 		o.delivered[p] = c.File.Stamp()
 	}
+	o.resetCapture()
+}
+
+func (o *holdOwner) resetCapture() {
 	o.candidate = assistpatch.Capture{}
 	o.submissionComplete = false
 	o.captured = false

@@ -92,6 +92,7 @@ type Config struct {
 	OffloadedNodes     OffloadedNodes
 	PatchSecrets       func(context.Context, stateport.Run) ([][]byte, error)
 	AssistSource       func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error)
+	AssistChanges      func(context.Context, sourcecontract.Revision, string, int) (map[string]bool, error)
 	InstanceID         string
 	SecretStore        runtimeconfig.SecretDelivery
 	Children           Children

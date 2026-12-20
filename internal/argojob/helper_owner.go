@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/model"
 )
 
@@ -33,6 +34,8 @@ type holdOwner struct {
 	captureReply    *holdCaptureReply
 	rerunRefusal    *holdFrame
 	pendingRerun    *holdRequest
+	stagedCommit    *heldCommitArchive
+	stagingCommit   bool
 	closing, closed bool
 	rerun           *holdRequest
 	generation      int64
@@ -154,6 +157,7 @@ func holdFailureMessage(code int) string {
 func (o *holdOwner) close() { o.mu.Lock(); defer o.unlock(); o.closeLocked() }
 func (o *holdOwner) closeLocked() {
 	o.closed = true
+	o.dropCommitArchive()
 	o.stopLocked()
 	select {
 	case <-o.done:
@@ -184,6 +188,10 @@ func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 	_ = conn.SetReadDeadline(time.Time{})
 	if privilegedHoldOp(r.Op) && (o.runtime.rerunPeer == nil || !o.runtime.rerunPeer(conn)) {
 		_ = stream.send(holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Reason: "rerun requires server exec"})
+		return
+	}
+	if r.Op == "stage-commit" {
+		o.stageCommitRequest(ctx, r, stream)
 		return
 	}
 	if patchHoldOperation(r.Op) {
@@ -220,6 +228,9 @@ func validHoldRequest(r holdRequest) bool {
 	return validHoldOperation(r)
 }
 func validHoldOperation(r holdRequest) bool {
+	if r.FixSHA != "" || r.Op == "stage-commit" {
+		return (r.Op == "stage-commit" || r.Op == "rerun") && gitoid.Valid(r.FixSHA) && r.Generation > 0 && r.OperationID != ""
+	}
 	switch r.Op {
 	case "status":
 		return r.Generation == 0 || r.OperationID != ""
@@ -246,7 +257,7 @@ func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, hold
 	if frame.Type != "" {
 		return nil, frame, nil, r.Op == "release" && frame.Type == "closed" && frame.OperationID == r.OperationID
 	}
-	if o.gitInspectionActive() {
+	if r.FixSHA == "" && o.gitInspectionActive() {
 		return nil, inspectionGitRefusal(r, gitInspectionBusy), nil, false
 	}
 	if r.Op == "rerun" {
@@ -268,7 +279,7 @@ func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, hold
 
 func privilegedHoldOp(op string) bool {
 	switch op {
-	case "pickup", "pause", "unpause", "rerun", "apply", "capture", "capture-result", "unseal", "revert", "rehydrate", "preview":
+	case "stage-commit", "pickup", "pause", "unpause", "rerun", "apply", "capture", "capture-result", "unseal", "revert", "rehydrate", "preview":
 		return true
 	}
 	return false

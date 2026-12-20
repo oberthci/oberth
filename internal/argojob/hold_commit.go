@@ -1,0 +1,208 @@
+package argojob
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
+
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/sourcedelivery"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func (e *Executor) resumeHeldCommit(ctx context.Context, q HoldResumeRequest, w *wf.Workflow, id string) error {
+	cycle, err := e.config.Runs.AssistCycle(ctx, patchCycleQuery(q))
+	if err != nil {
+		return err
+	}
+	if cycle.FixSHA != "" {
+		return e.resolveHoldDispatch(ctx, q, id, nil)
+	}
+	return e.patches.With(ctx, q.Binding.RunID, func(slot *assistpatch.State, _ bool) error {
+		next, err := e.prepareHeldCommit(ctx, &q, w, cycle, id)
+		if err != nil {
+			return err
+		}
+		if err = e.retainAssist(ctx, q, w); err != nil {
+			return err
+		}
+		if err = e.dispatchHeld(ctx, q, id); err != nil {
+			return err
+		}
+		*slot = next
+		return nil
+	})
+}
+
+func (e *Executor) prepareHeldCommit(ctx context.Context, q *HoldResumeRequest, w *wf.Workflow, cycle model.AssistCycle, id string) (assistpatch.State, error) {
+	r, err := e.config.Runs.Run(ctx, q.Binding.RunID)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	base, fix, before, err := e.commitPatchInputs(ctx, *q, w, r)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	next, err := e.buildCommitPatch(ctx, r, cycle.Sequence, base, fix, before)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	next.ExportParts = map[string]assistpatch.ExportPart{q.Hold.Step: {Files: next.Overlay}}
+	e.checkCombinedExport(ctx, r, q.Hold.Step, &next)
+	part := next.ExportParts[q.Hold.Step]
+	part.CheckedDigest = next.CheckedDigest
+	next.ExportParts[q.Hold.Step] = part
+	if err = e.stageHeldCommit(ctx, *q, id, fix, next); err != nil {
+		return assistpatch.State{}, err
+	}
+	if err = e.checkpointPatch(ctx, *q, before, next); err != nil {
+		return assistpatch.State{}, err
+	}
+	persisted, err := e.config.PatchStore.Load(ctx, r.ID, next.Chain)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	next.ExportParts, next.CheckedDigest = persisted.ExportParts, persisted.CheckedDigest
+	w, err = e.patchCaptureWorkflow(ctx, q.Binding, w)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	flight := patchFlight{run: r, workflow: w, heldStep: q.Hold.Step, captured: e.config.Now(), changed: before.Metadata.Digest != next.Metadata.Digest, deliveries: e.patchDeliveries(ctx, r.ID)}
+	passed, flying, err := patchSourceInvalidation(ctx, flight)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	patch := next.Metadata
+	patch.Version = 0
+	q.commitPatch = &stateport.AssistCycleChange{FixSHA: fix.Revision.Commit, Patch: &patch, BeforeDigest: before.Chain, AfterDigest: next.Chain, PassedBeforePatch: passed, PrePatchInFlight: flying}
+	notifyPatchExport(*q, next, r)
+	return next, nil
+}
+
+func (e *Executor) commitPatchInputs(ctx context.Context, q HoldResumeRequest, w *wf.Workflow, r stateport.Run) (sourcecontract.Binding, sourcecontract.Binding, assistpatch.State, error) {
+	base, ok := mainBinding(r)
+	fix, matched := heldCommitBinding(q.CommitSource, base)
+	if !ok || !matched || !heldHasMain(r, w, q.Hold) {
+		return base, fix, assistpatch.State{}, assistpatch.Refuse("hold has no delivered source")
+	}
+	if e.config.PatchStore == nil || e.config.AssistChanges == nil {
+		return base, fix, assistpatch.State{}, assistpatch.Unavailable()
+	}
+	before, err := e.commitPatchPredecessor(ctx, r.ID)
+	return base, fix, before, err
+}
+
+func heldCommitBinding(bindings []sourcecontract.Binding, base sourcecontract.Binding) (sourcecontract.Binding, bool) {
+	for _, fix := range bindings {
+		if fix.Descriptor.Kind == sourcecontract.Main && fix.Revision.Repository == base.Revision.Repository && fix.RepositoryID == base.RepositoryID && fix.Path == base.Path {
+			return fix, true
+		}
+	}
+	return sourcecontract.Binding{}, false
+}
+
+func (e *Executor) commitPatchPredecessor(ctx context.Context, run string) (assistpatch.State, error) {
+	prior, err := e.config.Runs.AssistPatchHead(ctx, run)
+	before := assistpatch.Empty()
+	if err != nil {
+		return before, err
+	}
+	if prior.Patch.State == "blocked" {
+		return before, assistpatch.Unavailable()
+	}
+	if prior.AfterDigest != "" {
+		before.Chain, before.Metadata = prior.AfterDigest, prior.Patch
+	}
+	return before, nil
+}
+
+func (e *Executor) buildCommitPatch(ctx context.Context, r stateport.Run, seq int64, base, fix sourcecontract.Binding, before assistpatch.State) (assistpatch.State, error) {
+	paths, err := e.config.AssistChanges(ctx, base.Revision, fix.Revision.Commit, assistpatch.MaxFiles)
+	if err != nil {
+		return assistpatch.State{}, assistpatch.Unavailable(err)
+	}
+	old, err := e.patchBase(ctx, base, paths)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	changed, err := e.patchBase(ctx, fix, paths)
+	if err != nil {
+		return assistpatch.State{}, err
+	}
+	old.Tracked = holdTrackedOutputs(r.Admission.Workflow, old.Tracked)
+	return before.Replace(seq, old, changed, paths, fix.Revision.Commit)
+}
+
+func (e *Executor) stageHeldCommit(ctx context.Context, q HoldResumeRequest, id string, fix sourcecontract.Binding, next assistpatch.State) error {
+	body, _, err := e.config.AssistSource(ctx, fix)
+	if err != nil {
+		return assistpatch.Unavailable(err)
+	}
+	defer body.Close()
+	manifest, err := next.Manifest(q.Binding.RunID, q.Binding.Revision.Commit, q.Binding.Workflow.UID, q.Hold.PodUID).Encode()
+	if err != nil {
+		return err
+	}
+	payload, err := commitArchivePayload(ctx, body, manifest)
+	if err != nil {
+		return err
+	}
+	if err = e.verifyHold(ctx, q.Binding, q.Hold); err != nil {
+		return holdActionError(err)
+	}
+	command := append(holdOperation(q.Hold, "stage-commit", id), "--fix-sha", fix.Revision.Commit)
+	output := &boundedOutput{limit: 64 << 10}
+	err = e.execHold(ctx, ExecRequest{Pod: q.Hold.PodName, Container: "main", Command: command, In: payload, Out: io.Discard, Err: output})
+	frame, _, ok := holdReply(output.body.Bytes())
+	if err != nil || !ok || frame.Type != "exit" || frame.Code != 0 || frame.Generation != q.Hold.Generation || frame.OperationID != id {
+		if refusal := holdInputRefusal(frame, q.Hold, id); refusal != nil {
+			return refusal
+		}
+		return assistpatch.Unavailable(err)
+	}
+	return nil
+}
+
+type commitArchiveHeader struct {
+	Bytes    int64
+	Digest   string
+	Manifest []byte
+}
+
+func commitArchivePayload(ctx context.Context, body io.Reader, manifest []byte) (io.Reader, error) {
+	archive, ok := body.(io.ReadSeeker)
+	if !ok {
+		return nil, assistpatch.Unavailable()
+	}
+	hash := sha256.New()
+	bounded := io.LimitReader(body, sourcedelivery.MaxMainArchiveBytes+1)
+	size, err := io.Copy(hash, &commitArchiveReader{ctx: ctx, Reader: bounded})
+	if err != nil || size == 0 || size > sourcedelivery.MaxMainArchiveBytes {
+		return nil, assistpatch.Unavailable(err)
+	}
+	if _, err = archive.Seek(0, io.SeekStart); err != nil {
+		return nil, assistpatch.Unavailable(err)
+	}
+	var header bytes.Buffer
+	if err = writeHoldFrame(&header, commitArchiveHeader{Bytes: size, Digest: fmt.Sprintf("%x", hash.Sum(nil)), Manifest: manifest}); err != nil {
+		return nil, err
+	}
+	return io.MultiReader(&header, io.LimitReader(body, size)), nil
+}
+
+type commitArchiveReader struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r *commitArchiveReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
+}

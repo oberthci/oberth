@@ -12,7 +12,7 @@ import (
 )
 
 func (o *holdOwner) admitRerun(ctx context.Context, r holdRequest) holdFrame {
-	if o.sourceUnsealed() {
+	if r.FixSHA == "" && o.sourceUnsealed() {
 		return holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Refusal: "hold_source_unsealed", Reason: "source capture required"}
 	}
 	o.rerunRefusal = nil
@@ -35,6 +35,7 @@ func (o *holdOwner) admitRerun(ctx context.Context, r holdRequest) holdFrame {
 	o.rerunRefusal = nil
 	o.waitLocked(false)
 	o.acceptCapture()
+	o.dropCommitArchive()
 	o.rerun = &r
 	o.dispatch <- r
 	return holdFrame{Type: "rerunning", Generation: r.Generation, OperationID: r.OperationID}

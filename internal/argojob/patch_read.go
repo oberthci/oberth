@@ -108,6 +108,18 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 		}
 		return *s, nil
 	}
+	if p.run.Assistance.Patch.State == "sealed" {
+		head, err := e.config.Runs.AssistPatchHead(ctx, p.run.ID)
+		if err != nil {
+			return assistpatch.State{}, err
+		}
+		if head.FixSHA != "" {
+			if err = e.restorePatch(ctx, p.binding, p.run, s); err != nil {
+				return assistpatch.State{}, err
+			}
+			return *s, nil
+		}
+	}
 	h, err := e.selectedPatchHold(ctx, p)
 	if err != nil {
 		return assistpatch.State{}, err

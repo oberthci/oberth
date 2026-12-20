@@ -51,6 +51,11 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 	if err = writeHoldFrame(conn, request); err != nil {
 		return holdDiagnostic(streams.Err, 124, err)
 	}
+	if request.Op == "stage-commit" {
+		if err = sendCommitArchive(conn, streams.In); err != nil {
+			return holdDiagnostic(streams.Err, 124, err)
+		}
+	}
 	return readHoldClient(conn, streams, probe)
 }
 
@@ -138,6 +143,8 @@ func holdClientOption(request *holdRequest, option, value string) error {
 		request.Generation = n
 	case "--operation-id":
 		request.OperationID = value
+	case "--fix-sha":
+		request.FixSHA = value
 	case "--manifest-digest":
 		request.ManifestDigest = value
 	default:

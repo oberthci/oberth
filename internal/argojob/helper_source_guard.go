@@ -26,6 +26,9 @@ func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 	if refusal := o.checkInputs(ctx); refusal != nil {
 		return refusal
 	}
+	if o.pendingRerun != nil && o.pendingRerun.FixSHA != "" {
+		return o.activateHeldCommit(ctx, *o.pendingRerun)
+	}
 	if o.runtime.env("OBERTH_HOLD_SOURCE") != "1" {
 		return nil
 	}

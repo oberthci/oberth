@@ -13,6 +13,7 @@ type PatchFormat uint8
 const (
 	PatchFormatWhole PatchFormat = iota
 	PatchFormatUnified
+	PatchFormatUnifiedSHA256
 )
 
 // Diff emits bounded text hunks and Git binary literals, without Git.
@@ -23,9 +24,7 @@ func Diff(base, overlay map[string]File) ([]byte, error) {
 // DiffForFormat reconstructs the exact recorded encoding before checking its digest.
 func DiffForFormat(base, overlay map[string]File, format PatchFormat) ([]byte, error) {
 	switch format {
-	case PatchFormatUnified:
-		return Diff(base, overlay)
-	case PatchFormatWhole:
+	case PatchFormatWhole, PatchFormatUnified, PatchFormatUnifiedSHA256:
 		return format.diff(base, overlay)
 	default:
 		return nil, Unavailable()
@@ -64,7 +63,7 @@ func (format PatchFormat) diffFile(out *patchBuffer, p string, a, b File) {
 		fmt.Fprintf(out, "old mode %s\nnew mode %s\n", mode(a), mode(b))
 	}
 	if binaryChange(a, b) {
-		binaryDiff(out, a, b)
+		binaryDiff(out, a, b, format == PatchFormatUnifiedSHA256)
 		return
 	}
 	if !bytes.Equal(a.Data, b.Data) {

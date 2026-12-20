@@ -71,6 +71,9 @@ func (s State) Fold(seq int64, c Capture, base map[string]File, ignores map[stri
 		return State{}, err
 	}
 	format := PatchFormatUnified
+	if s.PatchFormat == PatchFormatUnifiedSHA256 {
+		format = s.PatchFormat
+	}
 	if s.Metadata.State == "sealed" && s.PatchFormat != format && maps.EqualFunc(s.Overlay, out.Overlay, func(a, b File) bool { return a.Stamp() == b.Stamp() }) {
 		// A no-op preview or repeated fix must retain the already-sealed identity.
 		format = s.PatchFormat
@@ -83,6 +86,40 @@ func (s State) FoldForFormat(seq int64, c Capture, base Base, format PatchFormat
 	out, err := s.foldFiles(c, base)
 	if err != nil {
 		return State{}, err
+	}
+	return out.sealPatch(s.Chain, seq, format)
+}
+
+// Replace seals the complete base-to-commit delta, dropping earlier workspace edits
+// while retaining the current checkpoint as the predecessor.
+func (s State) Replace(seq int64, base, fix Base, paths map[string]bool, commit string) (State, error) {
+	out := Empty()
+	out.Ignores, out.IgnoredTracked, out.Tracked = base.Ignores, base.IgnoredTracked, base.Tracked
+	for p := range paths {
+		a, old := base.Files[p]
+		b, added := fix.Files[p]
+		if err := submittedPath(p); err != nil {
+			return State{}, err
+		}
+		if !old && !added {
+			return State{}, Refuse("patch path unsupported")
+		}
+		a.Deleted, b.Deleted = !old, !added
+		if a.Stamp() == b.Stamp() {
+			return State{}, Refuse("patch does not match source")
+		}
+		out.Base[p], out.Overlay[p] = a, b
+	}
+	if err := out.checkBounds(); err != nil {
+		return State{}, err
+	}
+	out.SealedFormats = s.SealedFormats
+	if s.Metadata.State == "sealed" {
+		out.SealedFormats = recordFormat(s.SealedFormats, s.Chain, s.PatchFormat)
+	}
+	format := PatchFormatUnified
+	if len(commit) == 64 {
+		format = PatchFormatUnifiedSHA256
 	}
 	return out.sealPatch(s.Chain, seq, format)
 }

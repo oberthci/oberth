@@ -20,11 +20,11 @@ func (e *Executor) checkpointPatch(ctx context.Context, q HoldResumeRequest, bef
 }
 
 func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding, r stateport.Run) (assistpatch.Recovery, error) {
+	head, err := e.config.Runs.AssistPatchHead(ctx, r.ID)
+	if err != nil {
+		return assistpatch.Recovery{}, err
+	}
 	if e.config.PatchStore != nil {
-		head, err := e.config.Runs.AssistPatchHead(ctx, r.ID)
-		if err != nil {
-			return assistpatch.Recovery{}, err
-		}
 		rec, err := e.config.PatchStore.Load(ctx, r.ID, head.AfterDigest)
 		if err == nil {
 			m := rec.Manifest
@@ -37,6 +37,9 @@ func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding
 			}
 			return rec, nil
 		}
+	}
+	if head.FixSHA != "" {
+		return assistpatch.Recovery{}, assistpatch.Unavailable()
 	}
 	// Older checkpoints may have metadata only. Keep verified held-Pod recovery
 	// for those runs; never substitute an unpatched source stream.
