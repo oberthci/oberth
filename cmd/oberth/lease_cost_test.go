@@ -36,7 +36,7 @@ import (
 
 func TestLeaseTransportCost(t *testing.T) {
 	state := leaseFixtureStore(t)
-	childEnv, requests, _ := leaseFixtureAPI(t, state, fake.Bindings())
+	childEnv, requests, _, _ := leaseFixtureAPI(t, state, fake.Bindings())
 	binary := composeBinary(t)
 	cli := func() *exec.Cmd {
 		cmd := exec.CommandContext(t.Context(), binary, "run", "get", strings.Repeat("a", 32), "--json")
@@ -82,7 +82,7 @@ func leaseFixtureStore(t *testing.T) *store.Store {
 	return state
 }
 
-func leaseFixtureAPI(t *testing.T, state *store.Store, bindings apicontract.Bindings) ([]string, *atomic.Int64, *httptest.Server) {
+func leaseFixtureAPI(t *testing.T, state *store.Store, bindings apicontract.Bindings) ([]string, *atomic.Int64, *httptest.Server, *fake.Authenticator) {
 	t.Helper()
 	runtime := fake.NewClock().Runtime()
 	runtime.Now = clock.RealClock{}.Now
@@ -91,7 +91,8 @@ func leaseFixtureAPI(t *testing.T, state *store.Store, bindings apicontract.Bind
 		t.Fatal(err)
 	}
 	caller := apicontract.Caller{Actor: actor.Actor{Identity: "person", AuthMethod: "bearer", Kind: "agent"}, CredentialID: "fixture-credential"}
-	server, err := api.New(api.Config{AgentLeases: state, Registry: registry, Auth: fake.NewAuth(caller), Runtime: runtime,
+	auth := fake.NewAuth(caller)
+	server, err := api.New(api.Config{AgentLeases: state, Registry: registry, Auth: auth, Runtime: runtime,
 		Classify: publicerr.Classify, FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +115,7 @@ func leaseFixtureAPI(t *testing.T, state *store.Store, bindings apicontract.Bind
 	if err = client.WritePrivate(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: apiServer.Certificate().Raw})); err != nil {
 		t.Fatal(err)
 	}
-	return append(leaseGitEnv(), "XDG_CONFIG_HOME="+dir, "OBERTH_URL="+apiServer.URL, "OBERTH_CA_FILE="+ca, "OBERTH_TOKEN_FILE="+token), requests, apiServer
+	return append(leaseGitEnv(), "XDG_CONFIG_HOME="+dir, "OBERTH_URL="+apiServer.URL, "OBERTH_CA_FILE="+ca, "OBERTH_TOKEN_FILE="+token), requests, apiServer, auth
 }
 
 func leaseGitEnv() []string {

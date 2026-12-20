@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"k8s.io/utils/clock"
@@ -34,7 +35,7 @@ func TestComposedInterruptedCommandLeasesLeaveRoom(t *testing.T) {
 		}
 		return apicontract.RunRecord{}, ctx.Err()
 	}}
-	environment, _, server := leaseFixtureAPI(t, state, bindings)
+	environment, _, server, auth := leaseFixtureAPI(t, state, bindings)
 	binary := composeBinary(t)
 	for range 200 {
 		killBookedCommand(t, binary, environment, started)
@@ -44,12 +45,14 @@ func TestComposedInterruptedCommandLeasesLeaveRoom(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Source != "cli" || rows[0].Action.Operation != "run_get" {
 		t.Fatalf("interrupted commands: %d rows, %v", len(rows), err)
 	}
+	auth.Set(apicontract.Caller{Actor: actor.Actor{Identity: "operator", Kind: "operator", Admin: true}, CredentialID: "operator-credential"}, nil)
 	command := leaseRunGet(t.Context(), binary, environment)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("person's command: %v: %s", err, output)
 	}
 	git := leaseFixtureGit(t, state, binary)
 	git.Git(t, git.Work, "push", "oberth", "HEAD:refs/heads/lease-fixture")
+	auth.Set(apicontract.Caller{Actor: actor.Actor{Identity: "new-agent", Kind: "agent"}, CredentialID: "new-agent-credential"}, nil)
 	meta := apicontract.ClientMetadata()
 	meta[apicontract.AgentBookingMeta] = json.RawMessage(`0`)
 	meta[apicontract.LeaseSessionMeta] = json.RawMessage(`"new-bridge-fixture"`)
@@ -61,7 +64,7 @@ func TestComposedInterruptedCommandLeasesLeaveRoom(t *testing.T) {
 
 func TestComposedCommandLeaseRefusesOldWorkAndAllowsRecovery(t *testing.T) {
 	state := leaseFixtureStore(t)
-	_, _, server := leaseFixtureAPI(t, state, fake.Bindings())
+	_, _, server, _ := leaseFixtureAPI(t, state, fake.Bindings())
 	params := func(name string) any {
 		return map[string]any{"name": name, "arguments": map[string]any{"run": strings.Repeat("a", 32)}, "_meta": apicontract.ClientMetadata()}
 	}
