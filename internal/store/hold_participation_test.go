@@ -75,6 +75,39 @@ func TestHoldDeliveryIsAuditOnlyAndIdempotent(t *testing.T) {
 	}
 }
 
+func TestHoldAuditKeepsUnlabelledExecSeparate(t *testing.T) {
+	s, r := assistFixture(t)
+	q := cycleIntent(r, "build", 1)
+	at := s.options.Clock().UTC()
+	actor := stateport.Action{Actor: "worker"}
+	participant := model.HoldParticipant{Actor: actor.Actor, Host: "box", At: at}
+	q.Participant = &participant
+	q.Cycle.Operation = "told"
+	participant.ToldVia = []string{model.HoldToldWait}
+	for _, label := range []string{"lane", "helper"} {
+		participant.Label = label
+		requireOK(t, s.TellHold(t.Context(), actor, q))
+	}
+	q.Cycle.Operation = "exec"
+	participant.Label, participant.ToldVia, participant.At = "", nil, at.Add(time.Second)
+	cycleWriteForTest(t, s, actor.Actor, q)
+	people, err := s.HoldParticipants(t.Context(), q)
+	requireOK(t, err)
+	if len(people) != 3 {
+		t.Fatal("hold receipts merged different participants", people)
+	}
+	for i, label := range []string{"lane", "helper"} {
+		p := people[i]
+		if p.Label != label || p.ToldAt == nil || p.Working || len(p.Actions) != 0 {
+			t.Fatal("labelled wait inherited another participant's action", p)
+		}
+	}
+	p := people[2]
+	if !stateport.SameHoldParticipantReceipt(p, participant) || !p.Working || !p.Actions["exec"].Equal(participant.At) {
+		t.Fatal("unlabelled exec lost its attribution", p)
+	}
+}
+
 // A caller without a lease session stores no session key; its receipt is still one row.
 func TestHoldDeliveryWithoutSessionIsIdempotent(t *testing.T) {
 	s, r := assistFixture(t)
