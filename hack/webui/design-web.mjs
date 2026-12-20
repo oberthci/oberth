@@ -29,14 +29,6 @@ export function designWebFixture(data, countIssues, issuePage, paginate) {
    });
   }
   if (pathname === '/api/status') return Promise.resolve(reply(data.status));
-  if (pathname === '/api/runs/counts') {
-   if (q.has('by_repo')) throw Error('Run view counts come from the list');
-   window.designReads.push(['counts', [...q]]);
-   const selected = q.get('upstreams')?.split(',');
-   const runs = data.lists.runs.runs.filter(run=>Date.parse(run.created_at)>=Date.parse(q.get('since')) &&
-    (!selected||selected.includes(run.repo.split('/')[0])));
-   return Promise.resolve(reply({total:runs.length,failed:runs.filter(run=>run.status==='failed').length}));
-  }
   const kind = pathname.slice(5);
   if (!Object.hasOwn(data.lists, kind)) return fetchNative(path, options);
   window.designReads.push([kind, [...q]]);
@@ -274,7 +266,7 @@ async function emptyUpstream(client) {
    assert.equal(await read(`document.querySelector('.server-facts [data-key="issues"]').textContent`),'0 agents');
   } else assert.equal(await read('document.querySelectorAll(".list-table a.row").length'),0,kind+' None must hide all rows');
   if (kind!=='repos') {
-   const used = await read(`designReads.filter(([key])=>${JSON.stringify(kind==='status'?['issues','counts']:[kind])}.includes(key))
+   const used = await read(`designReads.filter(([key])=>${JSON.stringify(kind==='status'?['runs','issues']:[kind])}.includes(key))
     .map(([,args])=>args.find(([key])=>key==="upstreams")?.[1])`);
    assert.deepEqual(used,kind==='status'?['','']:[''],kind+' None must send an empty upstream selector');
   }

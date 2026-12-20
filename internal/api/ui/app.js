@@ -177,8 +177,7 @@ const qualifiedPassMeanings = {
 };
 const notEvidenceReasons = Object.keys(qualifiedPassMeanings);
 function notEvidence(reason) { return notEvidenceReasons.includes(reason); }
-let clockSeconds = 0;
-setInterval(() => { if (++clockSeconds % 30 === 0) refreshTimes(); else tickHold(Date.now()); }, 1000);
+setInterval(refreshTimes, 30000);
 function replace(region, nodes, fallback) {
  const active = region.contains(document.activeElement) ? document.activeElement : null;
  const key = active?.dataset.key;
@@ -446,6 +445,7 @@ function readStatus() {
 }
 // A bounded, single status read detects a silent server even during an idle event wait.
 setInterval(readStatus, 2000);
+setInterval(() => tickHold(Date.now()), 1000);
 document.addEventListener("visibilitychange", () => { if (document.hidden) connection.reading?.abort(); else readStatus(); });
 document.querySelectorAll("#server .reload, #upgrade a").forEach(link => link.addEventListener("click", event => { event.preventDefault(); location.reload(); }));
 if (stored("oberth.token")) readStatus();
