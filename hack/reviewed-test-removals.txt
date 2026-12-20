@@ -955,3 +955,9 @@ webui:test:waiting and aggregate reasons stay beside their facts on both tabs # 
 webui:test:Idle worked and left times agree with the detail lease when the list end is late # #2641. The server sends both times. "Idle rows and detail show the server work times" and TestIssueWorkTimeMatchesListAndDetail check them.
 webui:test:issue closed tab describes descending issue numbers even when dates differ # #2641. Closed is now sorted by closing time on the server. TestIssueListOrderByView checks it.
 webui:test:milestone rail groups three upstreams in page order and leaves the orphan unmarked # #2641. The server orders the families: TestMilestoneFamiliesAcrossUpstreamPages. milestoneSegments checks the drawing and the orphan.
+webui:hold-stats-controls.mjs:control:stats-wide-shared-columns # #2641 Layout A right-aligns every value in one column at all widths, so this removal no longer breaks a rule; stats-narrow-value-room keeps the column.
+webui:polish-unit-controls.mjs:control:row-icons # #2641 statusInfo left the pages with Layout A; status-glossary-unit.mjs covers the marks.
+webui:polish-unit-controls.mjs:control:run-row-icons # #2641 statusInfo left the pages with Layout A; status-glossary-unit.mjs covers the marks.
+webui:narrow-viewport-unit-controls.mjs:control:header-widths # #2641 its deciding check went with the old header; narrow-viewport.mjs measures the header of both detail pages.
+webui:narrow-viewport-unit-controls.mjs:control:full-header-widths # #2641 its deciding check went with the old header; narrow-viewport.mjs measures the header of both detail pages.
+webui:web-texts-controls.mjs:control:upstream # #2641 moves to upstream-noun in status-facts-controls.mjs.
