@@ -29,7 +29,7 @@ func TestNoticeCLIFirstCommandReadsHeldStep(t *testing.T) {
 		t.Fatal("missing exact log pickup", out)
 	}
 	checkNoticeLogCommand(t, command, f.status.run.ID)
-	f.run(t, 1, words[1:]...)
+	f.readUntil(t, "unit: original failure\n", words[1:]...)
 	if helper.reruns != 0 || helper.execs != 0 {
 		t.Fatal("pickup dispatched work", helper)
 	}

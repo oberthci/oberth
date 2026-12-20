@@ -215,6 +215,31 @@ func (f *productionChain) run(t *testing.T, want int, words ...string) []byte {
 	return out.Bytes()
 }
 
+// readUntil interrupts a follow once it has printed text. A follow of a held
+// step never ends by itself; the limit only stops a hang.
+func (f *productionChain) readUntil(t *testing.T, text string, words ...string) {
+	t.Helper()
+	caller := f.status.caller()
+	caller.CredentialID = "operator"
+	app, out, diagnostic := fixtureCaller(t, f.status.svc.Bindings(), caller)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	app.out = writeFunc(func(p []byte) (int, error) {
+		n, err := out.Write(p)
+		if strings.Contains(out.String(), text) {
+			cancel()
+		}
+		return n, err
+	})
+	if code := app.run(ctx, words); code != 130 {
+		t.Fatal("CLI follow did not show the text", words, code, out.String(), diagnostic.String())
+	}
+}
+
+type writeFunc func([]byte) (int, error)
+
+func (w writeFunc) Write(p []byte) (int, error) { return w(p) }
+
 func (f *productionChain) listAndWait(t *testing.T, generation int64) model.LiveHold {
 	t.Helper()
 	f.status.observe(t)
