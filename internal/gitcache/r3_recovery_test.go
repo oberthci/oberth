@@ -141,7 +141,13 @@ func TestScalePartialGenerationAndAnotherSnapshotKeepRecoveryBounded(t *testing.
 		t.Fatalf("third inventory enlarged the recovery marker to %d names", count)
 	}
 	_ = c.Close()
-	cfg.Binary = f.Binary
+	// The bound under test is the marker, not the disk: a flush per ref makes the
+	// 8190-ref retry exceed the 30 s forge wait on a busy node (70 s measured).
+	unflushed := filepath.Join(f.Root, "unflushed-git")
+	if err := testwait.WriteExecutable(unflushed, []byte("#!/bin/sh\nexec "+shellQuote(f.Binary)+" -c core.fsync=none \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Binary = unflushed
 	c = reviewNew(t, cfg)
 	if err = c.ForceFetch(t.Context(), gittest.Repository); err != nil {
 		t.Fatal("retry after second interruption", err)
