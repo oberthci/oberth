@@ -16,6 +16,7 @@ func TestShortFixtureClocks(t *testing.T) {
 		finding    bool
 	}{
 		{"process", `ctx, cancel := context.WithTimeout(t.Context(), 750*clock.Millisecond); defer cancel(); cmd := exec.CommandContext(ctx, "fixture"); _ = cmd.Start()`, true},
+		{"output", `ctx, cancel := context.WithTimeout(t.Context(), clock.Second); defer cancel(); _, _ = exec.CommandContext(ctx, "fixture").CombinedOutput()`, true},
 		{"server", `timer := clock.NewTimer(clock.Second); defer timer.Stop(); server := httptest.NewServer(nil); server.Close()`, true},
 		{"deadline", `ctx, cancel := context.WithDeadline(t.Context(), clock.Now().Add(2*clock.Second)); defer cancel(); _ = exec.CommandContext(ctx, "fixture").Run()`, true},
 		{"ready", `server := httptest.NewServer(nil); defer server.Close(); timer := clock.NewTimer(clock.Second); defer timer.Stop()`, false},
@@ -46,7 +47,7 @@ func TestTrackedFixturesKeepShortClocksAfterStartup(t *testing.T) {
 			continue
 		}
 		for _, line := range findShortClockLines(t, filepath.Join(root, name), nil) {
-			t.Errorf("%s:%d: [TEST-CLOCK] Wait for process or server readiness before starting a short clock.", name, line)
+			t.Errorf("%s:%d: [TEST-CLOCK] Start this clock after the process or server is ready, or give a hang guard 30 s.", name, line)
 		}
 	}
 }

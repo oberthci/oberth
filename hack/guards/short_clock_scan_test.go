@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -144,7 +145,7 @@ func testStartup(call *ast.CallExpr, imports map[string]string) bool {
 	}
 	switch clockSelector(testStartupFunction(method.X), imports) {
 	case "os/exec.Command", "os/exec.CommandContext":
-		return method.Sel.Name == "Start" || method.Sel.Name == "Run"
+		return slices.Contains([]string{"Start", "Run", "Output", "CombinedOutput"}, method.Sel.Name)
 	case "net/http/httptest.NewUnstartedServer":
 		return method.Sel.Name == "Start" || method.Sel.Name == "StartTLS"
 	}
