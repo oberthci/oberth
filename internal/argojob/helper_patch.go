@@ -124,6 +124,13 @@ func (o *holdOwner) unseal() {
 		o.stopped = make(chan struct{})
 	}
 }
+
+// Only these read the tree beside a running inspection. Capture and apply stop
+// it first; a refused resume must still undo its patch and free the hold.
+func patchWaitsForInspection(op string) bool {
+	return op == "preview" || op == "rehydrate"
+}
+
 func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *holdStream) {
 	o.mu.Lock()
 	defer o.unlock()
@@ -132,7 +139,7 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 		_ = stream.send(frame)
 		return
 	}
-	if o.gitInspectionActive() {
+	if o.gitInspectionActive() && patchWaitsForInspection(r.Op) {
 		_ = stream.send(inspectionGitRefusal(r, gitInspectionBusy))
 		return
 	}
@@ -162,7 +169,7 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 	}
 	if err != nil {
 		e := publicerr.Classify(err)
-		_ = stream.send(holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Reason: e.Reason(), Detail: e.Detail, Remedy: e.Remedy()})
+		_ = stream.send(holdFrame{Type: "refused", Generation: r.Generation, OperationID: r.OperationID, Refusal: e.ID, Reason: e.Reason(), Detail: e.Detail, Remedy: e.Remedy()})
 		return
 	}
 	sendPatchValue(stream, value, holdFrame{Type: "exit", Generation: o.generation, OperationID: r.OperationID})
@@ -181,13 +188,12 @@ func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
 		return o.submittedValue(op)
 	}
 	if op == "capture" {
-		o.stopLocked()
-		if err := o.quiesce(ctx); err != nil {
+		if err := o.stopForCapture(ctx); err != nil {
 			return nil, err
 		}
-		if err := o.gitIndex.Restore(ctx, o.sourceRoot()); err != nil {
-			return nil, err
-		}
+	}
+	if o.gitRestoreFailed {
+		return nil, inspectionGitError(gitRestorationFailed)
 	}
 	if o.snapshot == nil || o.captureErr != nil {
 		return nil, assistpatch.Unavailable()
@@ -214,6 +220,14 @@ func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
 	o.candidate, err = assistpatch.CollectSource(ctx, o.sourceRoot(), o.snapshot, assistpatch.SourcePolicy{Ignores: o.manifest.Ignores, IgnoredTracked: o.manifest.IgnoredTracked, Tracked: o.manifest.Tracked, Excludes: excludes})
 	o.candidate.Delivered = o.delivered
 	return o.candidate, err
+}
+
+func (o *holdOwner) stopForCapture(ctx context.Context) error {
+	o.stopLocked()
+	if err := o.quiesceAndRestore(ctx); err != nil {
+		return err
+	}
+	return o.gitIndex.Restore(ctx, o.sourceRoot())
 }
 
 func (o *holdOwner) unchangedCapture(ctx context.Context, op string) (any, error) {
@@ -252,7 +266,7 @@ func (o *holdOwner) sendCaptureReply(r holdRequest, stream *holdStream) {
 	}
 	if reply.err != nil {
 		e := publicerr.Classify(reply.err)
-		frame.Type, frame.Reason, frame.Detail, frame.Remedy = "refused", e.Reason(), e.Detail, e.Remedy()
+		frame.Type, frame.Refusal, frame.Reason, frame.Detail, frame.Remedy = "refused", e.ID, e.Reason(), e.Detail, e.Remedy()
 		_ = stream.send(frame)
 		return
 	}

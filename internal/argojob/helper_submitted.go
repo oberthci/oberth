@@ -35,9 +35,7 @@ func (o *holdOwner) applySubmission(ctx context.Context, c *assistpatch.Capture)
 	if err := assistpatch.CheckSubmittedRoot(o.runtime.submittedRoot); err != nil {
 		return err
 	}
-	// Quiesce authored descendants before changing source. The transport process
-	// may be killed; the submitted candidate retains the write identity.
-	if err := o.quiesce(ctx); err != nil {
+	if err := o.quiesceSubmission(ctx); err != nil {
 		return err
 	}
 	undo, err := o.submittedUndo(ctx, c)
@@ -51,6 +49,16 @@ func (o *holdOwner) applySubmission(ctx context.Context, c *assistpatch.Capture)
 		o.submissionComplete = err == nil
 	}
 	return err
+}
+
+// Quiesce authored descendants and active inspections before changing source.
+// A pending submission still permits the following capture.
+func (o *holdOwner) quiesceSubmission(ctx context.Context) error {
+	if o.gitInspectionActive() {
+		o.stopLocked()
+		defer func() { o.closing = false; o.stopped = make(chan struct{}) }()
+	}
+	return o.quiesceAndRestore(ctx)
 }
 
 func (o *holdOwner) submittedValue(op string) (any, error) {
@@ -73,7 +81,8 @@ func (o *holdOwner) submitRequest(ctx context.Context, r holdRequest, stream *ho
 	o.captureReply = &holdCaptureReply{generation: r.Generation, id: r.OperationID, digest: r.ManifestDigest, err: err}
 	frame := holdFrame{Type: "exit", Generation: r.Generation, OperationID: r.OperationID}
 	if err != nil {
-		frame.Type, frame.Reason = "refused", publicerr.Classify(err).Reason()
+		e := publicerr.Classify(err)
+		frame.Type, frame.Refusal, frame.Reason, frame.Remedy = "refused", e.ID, e.Reason(), e.Remedy()
 	}
 	_ = stream.send(frame)
 }

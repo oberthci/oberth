@@ -20,17 +20,21 @@ const (
 )
 
 func inspectionGitError(refusal string) *publicerr.Error {
+	var err *publicerr.Error
 	switch refusal {
 	case gitInspectionBusy:
-		return publicerr.New(publicerr.Conflict, "source inspection is still running", "Wait for the inspection to finish, then try again.", nil)
+		err = publicerr.New(publicerr.Conflict, "source inspection is still running", "Wait for the inspection to finish, then try again.", nil)
 	case gitCheckpointFailed:
-		return publicerr.New(publicerr.InvalidTransition, "Git metadata could not be protected", model.HoldAbandonRemedy, nil)
+		err = publicerr.New(publicerr.InvalidTransition, "Git metadata could not be protected", model.HoldAbandonRemedy, nil)
 	case gitChangesUndone:
-		return publicerr.New(publicerr.InvalidTransition, "Git metadata changes were undone", gitWriteRemedy, nil)
+		err = publicerr.New(publicerr.InvalidTransition, "Git metadata changes were undone", gitWriteRemedy, nil)
 	case gitRestorationFailed:
-		return publicerr.New(publicerr.InvalidTransition, "Git metadata could not be restored", model.HoldAbandonRemedy, nil)
+		err = publicerr.New(publicerr.InvalidTransition, "Git metadata could not be restored", model.HoldAbandonRemedy, nil)
+	default:
+		return nil
 	}
-	return nil
+	err.ID = refusal
+	return err
 }
 
 func inspectionGitRefusal(r holdRequest, refusal string) holdFrame {
@@ -44,6 +48,7 @@ func (o *holdOwner) gitInspectionActive() bool {
 
 func (o *holdOwner) startHeldInspection(ctx context.Context, r holdRequest) (*inspection, holdFrame) {
 	var checkpoint *assistpatch.GitCheckpoint
+	var cleanup func(context.Context) error
 	if o.runtime.env("OBERTH_HOLD_SOURCE") == "1" {
 		if o.gitRestoreFailed {
 			return nil, inspectionGitRefusal(r, gitRestorationFailed)
@@ -55,6 +60,13 @@ func (o *holdOwner) startHeldInspection(ctx context.Context, r holdRequest) (*in
 		if err != nil {
 			return nil, inspectionGitRefusal(r, gitCheckpointFailed)
 		}
+		if o.runtime.inspectCleanup != nil {
+			cleanup, err = o.runtime.inspectCleanup(ctx)
+			if err != nil {
+				checkpoint.Close()
+				return nil, inspectionGitRefusal(r, gitCheckpointFailed)
+			}
+		}
 	}
 	child, err := o.runtime.start(r.Argv, r.Stdin)
 	if err != nil {
@@ -63,7 +75,7 @@ func (o *holdOwner) startHeldInspection(ctx context.Context, r holdRequest) (*in
 		}
 		return nil, holdFrame{Type: "start_failed", Generation: o.generation, OperationID: r.OperationID, Reason: "command could not start"}
 	}
-	child.git = checkpoint
+	child.git, child.cleanup = checkpoint, cleanup
 	return child, holdFrame{}
 }
 
@@ -73,28 +85,49 @@ func (o *holdOwner) finishInspection(ctx context.Context, child *inspection, fra
 	o.mu.Lock()
 	defer o.unlock()
 	defer delete(o.children, pid)
-	if child.git == nil {
-		return frame
-	}
-	defer child.git.Close()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	changed, err := o.restoreInspectionGit(ctx, child.git)
-	if err != nil {
-		o.gitRestoreFailed, o.captureErr = true, err
-		return inspectionGitRefusal(holdRequest{}, gitRestorationFailed)
-	}
-	if changed {
-		return inspectionGitRefusal(holdRequest{}, gitChangesUndone)
+	o.restoreInspectionGit(ctx, child, child.cleanup)
+	if child.gitRefusal != "" {
+		return inspectionGitRefusal(holdRequest{}, child.gitRefusal)
 	}
 	return frame
 }
 
-func (o *holdOwner) restoreInspectionGit(ctx context.Context, checkpoint *assistpatch.GitCheckpoint) (bool, error) {
-	if o.runtime.quiesceInspect != nil {
-		if err := o.runtime.quiesceInspect(ctx); err != nil {
-			return false, err
-		}
+// Both exec completion and capture hold o.mu. Capture has already quiesced
+// the container, so it restores the outstanding checkpoint without a second sweep.
+func (o *holdOwner) restoreInspectionGit(ctx context.Context, child *inspection, cleanup func(context.Context) error) {
+	if child.git == nil {
+		return
 	}
-	return checkpoint.Restore(ctx, o.sourceRoot())
+	checkpoint := child.git
+	defer checkpoint.Close()
+	child.git = nil
+	var changed bool
+	var err error
+	select {
+	case <-child.done:
+		changed, err = checkpoint.Restore(ctx, o.sourceRoot(), cleanup)
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+	if err != nil {
+		o.gitRestoreFailed, o.captureErr = true, err
+		child.gitRefusal = gitRestorationFailed
+	} else if changed {
+		child.gitRefusal = gitChangesUndone
+	}
+}
+
+func (o *holdOwner) restoreStoppedInspections(ctx context.Context) error {
+	for _, child := range o.children {
+		if child.git == nil {
+			continue
+		}
+		o.restoreInspectionGit(ctx, child, nil)
+	}
+	if o.gitRestoreFailed {
+		return inspectionGitError(gitRestorationFailed)
+	}
+	return nil
 }

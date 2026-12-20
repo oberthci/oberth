@@ -77,7 +77,7 @@ func TestHoldProcessRecordPermissionCause(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer proc.Close()
-	_, _, err = holdProcessRecord(proc, "42/stat", 42)
+	_, err = holdProcessRecord(proc, "42/stat", 42)
 	if !errors.Is(err, os.ErrPermission) || !strings.Contains(fmt.Sprint(err), root+"/42/stat") || !strings.Contains(fmt.Sprint(err), fmt.Sprintf("euid=%d", os.Geteuid())) {
 		t.Fatal("scan permission failure hid operation, procfs path or helper user", err)
 	}

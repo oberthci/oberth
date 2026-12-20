@@ -32,7 +32,7 @@ func TestBInspectionSurfaceContract(t *testing.T) {
 		if tool.Name != "run_hold_exec" {
 			continue
 		}
-		for _, word := range []string{"Git commit and update-ref commands are refused before dispatch.", "Commit outside the hold.", "step identity/mounts", "may change files and downstream outputs", "read secrets", "An assisted run is never promotion evidence.", "even on failure", "argument count and SHA-256", "never arguments"} {
+		for _, word := range []string{"Git commit and update-ref commands are refused before dispatch.", "Commit outside the hold.", "step identity/mounts", "may change files and downstream outputs", "read secrets", "An assisted run is never promotion evidence.", "even on failure", "argument count and SHA-256", "never arguments", "one exec at a time", "patch reads refuse during exec", "resume stops it", "Git rollback also stops processes started by that exec and returns a refusal"} {
 			if !strings.Contains(tool.Description, word) {
 				t.Fatal("inspection warning missing", word)
 			}

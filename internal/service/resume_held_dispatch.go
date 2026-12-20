@@ -48,7 +48,7 @@ func (a *heldResumeAttempt) result(ctx context.Context, lease holdLease, err err
 	if err == nil || a.sequence == 0 {
 		return err
 	}
-	if !a.dispatched {
+	if !a.dispatched || inspectionRefused(err) {
 		return errors.Join(err, a.service.refuseHeldResume(ctx, a.actor, lease, err))
 	}
 	return errors.Join(err, a.service.checkpointHold(ctx, a.actor, lease, stateport.AssistCycleChange{Cause: "dispatch_unknown"}))

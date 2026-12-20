@@ -72,16 +72,16 @@ func leaderExitSourceWriter(t *testing.T, path string) (*exec.Cmd, *os.File) {
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
 	for {
-		state, _, err := holdProcessStat(proc, writer.Process.Pid)
+		record, err := holdProcessStat(proc, writer.Process.Pid)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if state == "Z" {
+		if record.state == "Z" {
 			return writer, write
 		}
 		select {
 		case <-deadline.C:
-			t.Fatal("writer leader did not exit", state)
+			t.Fatal("writer leader did not exit", record.state)
 		case <-tick.C:
 		}
 	}

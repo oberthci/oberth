@@ -52,7 +52,7 @@ func (c *GitCheckpoint) Close() {
 	}
 }
 
-func (c *GitCheckpoint) Restore(ctx context.Context, root string) (bool, error) {
+func (c *GitCheckpoint) Restore(ctx context.Context, root string, beforeReplace func(context.Context) error) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
@@ -61,13 +61,19 @@ func (c *GitCheckpoint) Restore(ctx context.Context, root string) (bool, error) 
 		if _, err := os.Lstat(path); os.IsNotExist(err) {
 			return false, nil
 		}
-		return true, os.RemoveAll(path)
-	}
-	if stamp, err := gitMetadataStamp(ctx, path); err == nil && stamp == c.stamp {
+	} else if stamp, err := gitMetadataStamp(ctx, path); err == nil && stamp == c.stamp {
 		return false, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return false, err
+	}
+	if beforeReplace != nil {
+		if err := beforeReplace(ctx); err != nil {
+			return false, err
+		}
+	}
+	if c.file == nil {
+		return true, os.RemoveAll(path)
 	}
 	return true, c.replace(ctx, root)
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -89,4 +90,33 @@ func execAuditRows(t *testing.T, f *fixture) ([]stateport.HoldAudit, []int64) {
 		}
 	}
 	return audits, ids
+}
+
+func TestKnownInspectionRefusalIsRecorded(t *testing.T) {
+	for id, reason := range map[string]string{
+		"hold_git_inspection_active":  "source inspection is still running",
+		"hold_git_checkpoint_failed":  "Git metadata could not be protected",
+		"hold_git_changes_undone":     "Git metadata changes were undone",
+		"hold_git_restoration_failed": "Git metadata could not be restored",
+	} {
+		t.Run(reason, func(t *testing.T) {
+			f := heldFixture(t)
+			f.holds.Execute = func(context.Context, stateport.Run, model.LiveHold, apicontract.RunHoldExecArgs) (apicontract.ExecResult, error) {
+				failure := publicerr.New(publicerr.InvalidTransition, reason, "Retry later.", nil)
+				failure.ID = id
+				return apicontract.ExecResult{}, failure
+			}
+			call, err := f.s.PrepareRunHoldExec(t.Context(), workerCaller(), apicontract.RunHoldExecArgs{ID: runID, Argv: []string{"true"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := call(t.Context()); err == nil {
+				t.Fatal("expected refusal")
+			}
+			r, err := f.store.Run(t.Context(), runID)
+			if err != nil || len(r.Assistance.Cycles) != 1 || r.Assistance.Cycles[0].Cause == "dispatch_unknown" || f.store.Calls()["RefuseHold"] != 1 {
+				t.Fatal(r.Assistance, f.store.Calls(), err)
+			}
+		})
+	}
 }
