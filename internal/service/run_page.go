@@ -104,8 +104,11 @@ func (s *Service) listRepositories(ctx context.Context, a actor.Actor, q runQuer
 	if err != nil {
 		return nil, err
 	}
-	if len(q.Upstreams) == 0 {
+	if q.Upstreams == nil {
 		return scope, nil
+	}
+	if len(q.Upstreams) == 0 {
+		return []string{}, nil
 	}
 	names, err := s.upstreamRepositories(ctx, a, q.Upstreams)
 	if err != nil {

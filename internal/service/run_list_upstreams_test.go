@@ -35,6 +35,7 @@ func TestRunListNarrowsToUpstreamsBeforePagination(t *testing.T) {
 		want []string
 	}{
 		{"absent means every upstream", viewQuery{}, []string{repository, secondRepository}},
+		{"explicit empty means none", viewQuery{Upstreams: []string{}}, []string{}},
 		{"one upstream", viewQuery{Upstreams: []string{"origin"}}, []string{repository}},
 		{"older run on the first page", viewQuery{Upstreams: []string{"second"}, Limit: 1}, []string{secondRepository}},
 		{"both upstreams", viewQuery{Upstreams: []string{"second", "origin"}}, []string{repository, secondRepository}},

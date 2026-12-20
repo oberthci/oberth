@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/api"
 	apifake "github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -59,5 +61,49 @@ func TestRunFacetWireWithRepeatedReposAndToday(t *testing.T) {
 	if page.Total != 2 || page.Counts.Views["failed-today"] != 2 || page.Counts.Repositories[repository] != 2 ||
 		page.Runs[0].ID != newer.ID || len(page.Suggestions.Repos) != 2 {
 		t.Fatal("failed-today omitted history on one branch or lost repo suggestions", page)
+	}
+}
+
+func TestEmptyUpstreamSelectionAgreesAcrossLists(t *testing.T) {
+	p := upstreamRuns(t)
+	createTask(t, p, "origin", "Visible issue")
+	createTask(t, p, "second", "Another visible issue")
+	who := adminCaller()
+	who.CredentialID = "test-credential"
+	server := serviceHTTPServer(t, p.f, apifake.NewAuth(who))
+	for _, tc := range []struct {
+		name, query string
+		want        int
+	}{
+		{name: "omitted", want: 2},
+		{name: "explicit empty", query: "&upstreams=", want: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var runs apicontract.RunPage
+			readUpstreamSelection(t, server, "/api/runs?limit=50"+tc.query, &runs)
+			runCounts := []int{runs.Total, len(runs.Runs), runs.Counts.Views["all"], len(runs.Suggestions.Repos), len(runs.Counts.Repositories)}
+			if slices.ContainsFunc(runCounts, func(n int) bool { return n != tc.want }) {
+				t.Errorf("run rows, suggestions and facets must agree: rows=%d total=%d counts=%+v suggestions=%+v",
+					len(runs.Runs), runs.Total, runs.Counts, runs.Suggestions)
+			}
+			var counts apicontract.RunCounts
+			readUpstreamSelection(t, server, "/api/runs/counts?by_repo=true"+tc.query, &counts)
+			if counts.Total == nil || *counts.Total != tc.want || counts.Repositories == nil || len(*counts.Repositories) != tc.want {
+				t.Errorf("grouped counts disagree: %+v", counts)
+			}
+			var issues apicontract.IssuePage
+			readUpstreamSelection(t, server, "/api/issues?limit=50"+tc.query, &issues)
+			if issues.Total != tc.want || len(issues.Issues) != tc.want || issues.Counts.Views["open"] != tc.want {
+				t.Errorf("issue rows and counts must agree: rows=%d total=%d views=%v", len(issues.Issues), issues.Total, issues.Counts.Views)
+			}
+		})
+	}
+}
+
+func readUpstreamSelection(t *testing.T, server *api.Server, path string, out any) {
+	t.Helper()
+	reply := scopedHTTPRequest(server, "GET", path, "")
+	if err := json.Unmarshal(reply.Body.Bytes(), out); err != nil || reply.Code != 200 {
+		t.Fatal(path, reply.Code, err, reply.Body.String())
 	}
 }
