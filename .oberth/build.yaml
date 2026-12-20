@@ -315,7 +315,7 @@ spec:
             mkdir -p /cache/git-fixtures /cache-seed/git-fixtures
             if [ ! -f .oberth/cold-cache ]; then
               python3 -I hack/cache-seed.py --verify /cache-seed/git-fixtures /cache/git-fixtures
-              python3 -I hack/cache-seed.py /cache-seed/build /cache/build
+              python3 -I hack/cache-seed.py --build /cache-seed/build /cache/build
             fi
             go mod download
             go -C test/ordering mod download
@@ -338,7 +338,7 @@ spec:
         args:
           - |
             if [ ! -f .oberth/cold-cache ]; then
-              python3 -I hack/cache-seed.py /cache/build /cache-seed/build
+              python3 -I hack/cache-seed.py --build /cache/build /cache-seed/build
             fi
             python3 -I hack/cache-seed.py --verify /cache/git-fixtures /cache-seed/git-fixtures
         volumeMounts:
