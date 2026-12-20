@@ -6,8 +6,22 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
+
+// Continuation has no SecretPush check. The initial from_step plan must
+// reject a secret route even when no credential or unresolved route blocks it.
+func TestFromStepRejectsSecretRouteBeforeContinuation(t *testing.T) {
+	plan := admissioncontract.Plan{Exact: true, Entries: []admissioncontract.PlanEntry{
+		{Path: "build", HoldArmed: true, HoldEligible: true},
+		{Path: "publish", SecretRoute: true},
+	}}
+	err := publicerr.Classify(checkFromPlan(plan, "build"))
+	if err == nil || err.Reason() != reasonUnsafeRetryRoute || err.Detail != "blocked by secret route publish" {
+		t.Fatalf("from_step must refuse a secret route before continuation: %v", err)
+	}
+}
 
 // A credential or secret step in the plan blocks the retry from the compile
 // step; the refusal names it and offers the held step's own resume, which works.
