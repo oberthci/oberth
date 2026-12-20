@@ -144,11 +144,12 @@ func executeCIShardStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask, prep
 const workflowCheckGo = `import json, os, re, sys
 from pathlib import Path
 args = sys.argv[1:]
-root = Path(os.environ['FIXTURE_ROOT'])
+root = Path(os.environ['FIXTURE_ROOT']).resolve()
 module = 'github.com/oberthci/oberth/'
-names = ['TestWorkflowFixture'+str(i) for i in range(64)]
 weights = json.loads((root/'hack/ci-test-weights.json').read_text())
-names += sorted({name for measured in weights.values() for name in measured})
+def test_names(package):
+    return ['TestWorkflowFixture'+str(i) for i in range(64)] + sorted(weights.get(package.removeprefix(module), {}))
+
 if args == ['list', './...'] or args[:3] == ['list', '-race', '-json=ImportPath,TestGoFiles,XTestGoFiles']:
     plan = json.loads((root/'hack/ci-shards.json').read_text())
     for item in plan.values():
@@ -158,7 +159,7 @@ if args == ['list', './...'] or args[:3] == ['list', '-race', '-json=ImportPath,
             print(json.dumps({'ImportPath':module+p,'TestGoFiles':['fixture_test.go']}) if '-race' in args else module+p)
 elif args[:2] == ['run', '-race']:
     binary = Path(args[-1])/'oberth-fixture.test'
-    binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(names) + "\n")
+    binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(test_names(str(Path.cwd().relative_to(root)))) + "\n")
     binary.chmod(0o700)
     print(json.dumps({'binary':str(binary),'GOFLAGS':os.environ.get('GOFLAGS','')}))
 elif args[:3] == ['run', './hack/checkfixture/main.go', '--controller']:
@@ -170,13 +171,13 @@ elif args[:1] == ['test'] and '-c' in args:
     assert '-race' in args, args
     output = args.index('-o')+1
     target = Path(args[output])
-    binaries = [target/(package.rsplit('/',1)[1]+'.test') for package in args[output+1:]] if target.is_dir() else [target]
-    for binary in binaries:
-        binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(names) + "\n")
+    for package in args[output+1:]:
+        binary = target/(package.rsplit('/',1)[1]+'.test') if target.is_dir() else target
+        binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(test_names(package)) + "\n")
         binary.chmod(0o700)
 elif '-list=.' in args:
     for package in args[args.index('-list=.')+1:]:
-        for name in names:
+        for name in test_names(package):
             print(json.dumps({'Package':package,'Output':name+'\n'}))
 else:
     if args[:2] == ['tool', 'test2json']:
@@ -186,7 +187,7 @@ else:
         assert '-race' in args and '-count=1' in args, args
         package = module+'test/ordering' if args[:3] == ['-C','test/ordering','test'] else args[-1]
         pattern = next((a.split('=',1)[1] for a in args if a.startswith('-run=')), '.')
-    for name in names:
+    for name in test_names(package):
         if re.search(pattern, name):
             for action in ['run','pass']:
                 print(json.dumps({'Action':action,'Package':package,'Test':name}))

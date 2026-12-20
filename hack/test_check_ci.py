@@ -70,6 +70,7 @@ class CIShards(unittest.TestCase):
                 with patch.dict(os.environ, CHECK_ARTIFACTS=directory, GOTMPDIR=directory,
                                 TMPDIR=str(root / 'tmp'), CHECK_PARALLEL='2'), \
                         patch.object(check_go.Runner, 'run', probe), patch.object(check_go.signal, 'signal'), \
+                        patch.object(check_go, 'measured_seconds', return_value={}), \
                         patch.object(check_go, 'test_litter', return_value=False):  # the live checkout is not under test
                     status = check_go.main('installer-0')
                 self.assertEqual(0 if not broken else (1 if broken == 'missing-event' else 9), status)
@@ -120,7 +121,7 @@ class CIShards(unittest.TestCase):
                     events = [{"Test": n, "Action": a} for n in chosen for a in ("run", "pass")]
                     return (9 if broken == name else 0), events[1:] if broken == "missing-event" else events, ""
                 base = dict(os.environ, GOTMPDIR=directory, TMPDIR=str(root / "tmp"))
-                with patch.object(check_go.Runner, "run", probe), patch.object(check_go, "measured_seconds", lambda package: {names[0]: 121}):
+                with patch.object(check_go.Runner, "run", probe), patch.object(check_go, "measured_seconds", return_value={names[0]: 121}):
                     result = check_go.run_shards(check_go.Runner(root), base, 6, 2, index=2)
                 self.assertEqual(0 if not broken else (1 if broken == "missing-event" else 9), result)
                 if not broken:
@@ -220,7 +221,7 @@ class CurrentSource(unittest.TestCase):
                 if name == 'cli-list':
                     return 0, [], 'TestRecovery\n'
                 return 0, [{'Test': 'TestRecovery', 'Action': a} for a in ('run', 'pass')], ''
-            with patch.object(check_go.Runner, 'run', compile_probe), patch.object(check_go, 'measured_seconds', lambda package: {}):
+            with patch.object(check_go.Runner, 'run', compile_probe), patch.object(check_go, 'measured_seconds', return_value={}):
                 for expected in (9, 0):
                     try:
                         status = check_go.run_shards(check_go.Runner(root), base, 1, 2, index=0)
@@ -304,6 +305,19 @@ class MeasuredCommandWeights(unittest.TestCase):
         loads = [sum(measured.get(name, 1) for name in shard) for shard in check_go.shard_plan(names, count, measured)]
         self.assertLess(max(loads) - min(loads), 60, loads)
 
+    def test_linux_weights_follow_platform_inventory_outside_own_ci(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'hack').mkdir()
+            data = {'example': {'TestBoth': 3, 'TestLinux': 9}}
+            (root / 'hack/ci-test-weights.json').write_text(json.dumps(data))
+            with patch.object(check_go, 'ROOT', root):
+                with patch.object(check_go.sys, 'platform', 'darwin'):
+                    self.assertEqual({'TestBoth': 3}, check_go.measured_seconds('example', ['TestBoth']))
+                with patch.object(check_go.sys, 'platform', 'linux'):
+                    with self.assertRaisesRegex(ValueError, 'known names'):
+                        check_go.shard_plan(['TestBoth'], 1, check_go.measured_seconds('example', ['TestBoth']))
+
 
 class MeasuredServiceWeights(unittest.TestCase):
     def test_service_pods_use_node_weights_and_complete_the_partition(self):
@@ -311,14 +325,14 @@ class MeasuredServiceWeights(unittest.TestCase):
         measured = json.loads((check_go.ROOT / 'hack/ci-test-weights.json').read_text())['internal/service']
         count = json.loads((check_go.ROOT / 'hack/ci-shards.json').read_text())['service']['test_shards']
         self.assertEqual(3, count, 'service needs three leaves')
-        self.assertEqual(72.29, measured['TestReviewHeldCountsHistoryCost'])
+        self.assertGreater(measured['TestReviewHeldCountsHistoryCost'], 0)
         names = [*measured, *('TestSmall' + str(i) for i in range(931))]
         weights = {package + ' ' + name: seconds for name, seconds in measured.items()}
         plan = check_go.shard_plan([package + ' ' + name for name in names], count, weights)
         self.assertEqual(Counter(names), Counter(name.split(' ', 1)[1] for shard in plan for name in shard))
         self.assertEqual(plan, check_go.shard_plan([package + ' ' + name for name in reversed(names)], count, weights))
         loads = [sum(weights.get(name, 1) for name in shard) for shard in plan]
-        self.assertLess(max(loads), 480, loads)
+        self.assertLess(max(loads) - min(loads), 2, loads)
         for index in range(count):
             with self.subTest(index=index), tempfile.TemporaryDirectory() as directory:
                 chosen = [name.split(' ', 1)[1] for name in plan[index]]

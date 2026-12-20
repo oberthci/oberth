@@ -32,7 +32,7 @@ TEST_LIMIT_EXCEPTIONS = {
     (STORE, "TestObservationFleetBudgets"): (240, "124.96s with race in loaded run 869b1bbd; retain until measured below 120s under load"),
     (CLI.removesuffix("cmd/oberth") + "internal/service", "TestBusyIdentityPollsAndPromotesWithoutRetainedTasks"): (240, "174.16s with race in loaded shards; retain until measured below 120s under load"),
     (CLI, "TestComposedUpgradeRecordsCompletionWithoutReplayingOnAuditFailure"): (240, "real composed upgrade"),
-    (CLI, "TestAuditReadsCompleteByteLimitedHistory"): (240, "reads 10 MB of audit records under race across the reply limit"),
+    (CLI, "TestAuditReadsCompleteByteLimitedHistory"): (240, "reads about 4 MB of audit records under race across the reply limit"),
 }
 # A leaf shares the node with up to seven others, so its tests take several times
 # their solo duration. This bound stops a hang; the 45-minute step deadline stays above it.
@@ -60,8 +60,12 @@ def shard_plan(names, count, weights=None):
     return shards
 
 
-def measured_seconds(package):
-    return json.loads((ROOT / "hack/ci-test-weights.json").read_text()).get(package, {})
+def measured_seconds(package, names=None):
+    weights = json.loads((ROOT / "hack/ci-test-weights.json").read_text()).get(package, {})
+    if names is not None and sys.platform != "linux":
+        # Own CI measures Linux tests that other platforms may exclude from the binary.
+        return {name: weights[name] for name in set(names) & weights.keys()}
+    return weights
 
 
 def run_pattern(names):
@@ -237,7 +241,7 @@ def run_shards(runner, base, count, parallel, index=None):
     if status:
         return status
     names = [name for name in listing.splitlines() if name.startswith(("Test", "Fuzz", "Example"))]
-    plan = shard_plan(names, count, None if index is None else measured_seconds("cmd/oberth"))
+    plan = shard_plan(names, count, None if index is None else measured_seconds("cmd/oberth", names))
     expected = names if index is None else plan[index]
     (runner.artifacts / "cli-before.txt").write_text("\n".join(sorted(expected)) + "\n")
     (runner.artifacts / "cli-shards.json").write_text(json.dumps(plan, indent=2) + "\n")
@@ -327,7 +331,7 @@ def run_ci_shard(runner, base, name):
     weights = {}
     if len(packages) == 1:
         relative = packages[0].removeprefix(CLI.removesuffix('cmd/oberth'))
-        weights = {packages[0] + " " + test: seconds for test, seconds in measured_seconds(relative).items()}
+        weights = {packages[0] + " " + test: seconds for test, seconds in measured_seconds(relative, tests[packages[0]]).items()}
     selected = shard_plan(expected, count, weights)[index] if expected else []
     (runner.artifacts / "ci-inventory.json").write_text(json.dumps({"all": sorted(expected), "selected": selected}, indent=2) + "\n")
     result, failed = 0, []
