@@ -6,6 +6,26 @@ import {test} from 'node:test';
 const root=new URL('../../',import.meta.url),box={document:{querySelectorAll:()=>[]}};vm.createContext(box);
 const source=await readFile(new URL('internal/api/ui/status-glossary.js',root),'utf8');
 vm.runInContext(source+';globalThis.glossary=statusGlossary;',box);
+
+test('every renderable server status has an explanation or an explicit plain label',async()=>{
+ const statuses=new Set(['held for a fix','online','offline','requested','delivered','working','blocked','merged','idle','backlog','assisted','fixed','withheld detail','expired']);
+ for(const path of ['internal/stepmodel/enums.go','internal/model/enums.go','internal/model/issue.go']){
+  const text=await readFile(new URL(path,root),'utf8');
+  for(const [,status] of text.matchAll(/\b(?:RunStatus|StepStatus|IssueState|IssueWorkStatus|PublicationStatus|PromotionStatus)\s*=\s*"([^"]+)"/g))statuses.add(status);
+ }
+ const list=await readFile(new URL('internal/api/ui/list-filter.js',root),'utf8');
+ const issueViews=vm.runInNewContext(list+';listQueries.issues.views');
+ const explanations=new Map(issueViews.map(([view,,description])=>[view,description]));
+ const aliases=new Map([['waiting','blocked'],['working','in-progress']]);
+ const plain=new Set(['running','passed','failed','queued','open','closed','online','offline']);
+ const missing=[...statuses].filter(status=>{
+  const meaning=aliases.get(status) || status;
+  const text=box.glossary[meaning] || explanations.get(meaning);
+  return !plain.has(status) && !(typeof text==='string' && text.trim() && text.trim().toLowerCase()!==status);
+ });
+ assert.deepEqual(missing.sort(),[],'server statuses without an explanation');
+});
+
 test('qualified passes explain the run cause instead of reader permissions',async()=>{
  const app=await readFile(new URL('internal/api/ui/app.js',root),'utf8');
  const pill={h:(tag,attrs,...children)=>({tag,attrs,children}),assistMark:()=>null,statusGlossary:box.glossary};vm.createContext(pill);
