@@ -173,10 +173,10 @@ type AssistStatsCounts struct {
 	Agents []AssistAgentCount `json:"agents"`
 }
 
-// AssistAgentCount attributes holds to the label a caller gave on its claim,
-// exec or resume, else to its identity. The label is unverified: rows stay
-// apart per authenticated identity (Actor). Opened counts holds the agent
-// claimed, exec'd or resumed; Resumed and Passed credit each hold's first
+// AssistAgentCount attributes holds to the label a caller gave on its action,
+// else to its identity. The label is unverified: rows stay apart per
+// authenticated identity (Actor). Opened counts holds the agent claimed, looked
+// at, exec'd, patched or resumed; Resumed and Passed credit each hold's first
 // accepted resume. Audits without participant receipts are not attributed.
 type AssistAgentCount struct {
 	Agent              string `json:"agent"`

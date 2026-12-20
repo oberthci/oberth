@@ -24,7 +24,7 @@ Read:
 arming/input refusals, lost receipts.
 [recovery](references/observe.md) only for gaps, claims/renewal, deadlines, cancellation, lost
 replies, restarts/upgrades, host/protocol trouble, notices or event/issue reads and priority.
-Reuse evidence; no reference needs rereading.
+Reuse evidence and references.
 With consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
 No oberth.run/oberth.resume: parked and creates no run.
@@ -61,11 +61,12 @@ a passed test alone is not delivery. object_sha accepted; commit_sha tested.
 
 ## Fix-resume
 Open in time with run_hold_claim; diagnose, patch, test there, then resume.
-Source holds allow one exec at a time; resume stops it; patch reads refuse during exec.
-Operators handle pods/exec refusals. Exec skips sibling waits.
-Bounded helper waits; native results decide. MCP Tasks: after_task.
+Operators fix pods/exec refusals. Exec skips sibling waits.
+Bound helper waits; native decides. MCP Tasks: after_task.
 Pass your label as agent on run_hold_claim, run_hold_exec and run_resume.
 Files from earlier steps can be fixed here.
+Capture/resume stops held processes, exec too, restores the Git index and clears
+.git/index.lock; other .git edits refuse resume.
 Unrelated flake: resume once unpatched; report its issue.
 Release superseded holds; they retain Pods and CPU.
 Native deadline too soon: raise it next run; assist TTL cannot extend it.
