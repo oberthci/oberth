@@ -68,18 +68,20 @@ func TestAgentSkillFileByteBudgets(t *testing.T) {
 	}
 }
 
-func TestRunGetFullViewGuidance(t *testing.T) {
-	const sentence = "View full adds step timing, log references and attempt history."
-	skill, err := os.ReadFile("skills/oberth-ci/references/display.md")
-	if err != nil || !strings.Contains(string(skill), sentence) {
-		t.Fatalf("display skill must explain view full: %v", err)
-	}
+// An agent sees only the description in tools/list: what the tool reads, how to page and what view full adds.
+func TestRunGetDescriptionNamesPurposePagingAndFullView(t *testing.T) {
 	for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
-		if d.Name == "run_get" && strings.Contains(d.Description, sentence) {
-			return
+		if d.Name != "run_get" {
+			continue
 		}
+		for _, text := range []string{"Read run evidence and steps", "next_step_offset", "View full adds step timing, log references and attempt history."} {
+			if !strings.Contains(d.Description, text) {
+				t.Errorf("run_get description %q lacks %q", d.Description, text)
+			}
+		}
+		return
 	}
-	t.Fatal("run_get description must explain view full")
+	t.Fatal("run_get is missing")
 }
 
 func TestToolResultsOmitDiscoveryCacheHints(t *testing.T) {
