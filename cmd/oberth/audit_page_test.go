@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,8 +23,8 @@ func TestAuditReadsCompleteByteLimitedHistory(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, _, _ := repositoryKeyFixture(t)
 		db := a.owner.c.store
-		// Fifty of these records exceed the real reply budget. The history also
-		// exceeds the CLI's count limit, so both byte and count paging are needed.
+		// The newest large records force the first byte cut. Enough small
+		// records follow for the next page to hit the CLI's count limit.
 		const count = 107
 		seedAuditHistory(t, db, count)
 		want, err := db.AdministrativeAudit(t.Context(), nil, stateport.AdministrativeFilter{Limit: 200})
@@ -33,13 +34,7 @@ func TestAuditReadsCompleteByteLimitedHistory(t *testing.T) {
 		slices.Reverse(want)
 		svc := repositoryListService(t, a, nil)
 		app, out, diagnostic := fixture(t, svc.Bindings())
-		if code := app.run(t.Context(), []string{"tool", "audit_list", `{"limit":200}`, "--json"}); code != 0 {
-			t.Fatal("bounded raw page failed", code, diagnostic.String())
-		}
-		var page apicontract.AuditPage
-		if err := json.Unmarshal(out.Bytes(), &page); err != nil || len(page.Records) == 0 || len(page.Records) >= 50 || page.NextCursor == "" {
-			t.Fatal("audit page did not stop at the byte budget", len(page.Records), page.NextCursor, err)
-		}
+		assertAuditPagingBoundaries(t, app, out, diagnostic)
 		for _, asJSON := range []bool{false, true} {
 			out.Reset()
 			diagnostic.Reset()
@@ -55,10 +50,33 @@ func TestAuditReadsCompleteByteLimitedHistory(t *testing.T) {
 	})
 }
 
+func assertAuditPagingBoundaries(t *testing.T, app application, out, diagnostic *bytes.Buffer) {
+	t.Helper()
+	if code := app.run(t.Context(), []string{"tool", "audit_list", `{"limit":200}`, "--json"}); code != 0 {
+		t.Fatal("bounded raw page failed", code, diagnostic.String())
+	}
+	var bytePage apicontract.AuditPage
+	if err := json.Unmarshal(out.Bytes(), &bytePage); err != nil || len(bytePage.Records) == 0 || len(bytePage.Records) >= 50 || bytePage.NextCursor == "" {
+		t.Fatal("audit page did not stop at the byte budget", len(bytePage.Records), bytePage.NextCursor, err)
+	}
+	out.Reset()
+	if code := app.run(t.Context(), []string{"tool", "audit_list", `{"before":` + bytePage.NextCursor + `}`, "--json"}); code != 0 {
+		t.Fatal("count-bounded raw page failed", code, diagnostic.String())
+	}
+	var countPage apicontract.AuditPage
+	if err := json.Unmarshal(out.Bytes(), &countPage); err != nil || len(countPage.Records) != 50 || countPage.NextCursor == "" {
+		t.Fatal("audit page did not stop at the count limit", len(countPage.Records), countPage.NextCursor, err)
+	}
+}
+
 func seedAuditHistory(t *testing.T, db *store.Store, count int) {
 	t.Helper()
-	details := `{"blob":"` + strings.Repeat("x", 100<<10) + `"}`
+	large := `{"blob":"` + strings.Repeat("x", 100<<10) + `"}`
 	for i := range count {
+		details := `{"blob":"small"}`
+		if i >= count-41 {
+			details = large
+		}
 		if err := db.RecordAction(t.Context(), model.AuditAction{Actor: "operator", Action: "audit.fixture", ResourceType: "installation", ResourceID: fmt.Sprint(i), Details: details}); err != nil {
 			t.Fatal(err)
 		}

@@ -571,7 +571,7 @@ class CheckFlow(unittest.TestCase):
     def test_ci_shards_run_only_their_lane_and_preserve_failures(self):
         for shard, stages, failing in (
                 ("installer-0", ["product", "go"], "go"),
-                ("plans", ["product", "plans", "check-tests"], "check-tests"),
+                ("plans", ["product", "check-tests"], "check-tests"),
                 ("python", ["product", "python", "python", "docs-symbols", "python", "python", "python"], "python"),
                 ("vet", ["product"] + ["vet"] * 4, "vet"),
                 ("workflow-0", ["product", "go"] + ["vet"] * 4 + ["store", "git-floor"], "go"),

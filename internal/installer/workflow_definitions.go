@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"helm.sh/helm/v3/pkg/chart"
 	definitions "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -81,8 +82,8 @@ func pinnedDefinitions(ch *chart.Chart) ([]definitions.CustomResourceDefinition,
 			if !strings.HasPrefix(file.Name, "files/crds/minimal/") || !strings.HasSuffix(file.Name, ".yaml") {
 				continue
 			}
-			var crd definitions.CustomResourceDefinition
-			if err := yaml.Unmarshal(file.Data, &crd); err != nil {
+			crd, err := parsedDefinition(file.Data)
+			if err != nil {
 				return nil, problem("chart-files", err)
 			}
 			result = append(result, crd)
@@ -93,6 +94,35 @@ func pinnedDefinitions(ch *chart.Chart) ([]definitions.CustomResourceDefinition,
 	}
 	slices.SortFunc(result, func(a, b definitions.CustomResourceDefinition) int { return strings.Compare(a.Name, b.Name) })
 	return result, nil
+}
+
+//nolint:gochecknoglobals // Read-only CRD definitions are reusable across previews of the same chart.
+var definitionFiles struct {
+	sync.Mutex
+	byContent map[string]definitions.CustomResourceDefinition
+}
+
+func parsedDefinition(data []byte) (definitions.CustomResourceDefinition, error) {
+	const maxFile = 1 << 20
+	const maxEntries = 32
+	var definition definitions.CustomResourceDefinition
+	if len(data) > maxFile {
+		err := yaml.Unmarshal(data, &definition)
+		return definition, err
+	}
+	definitionFiles.Lock()
+	defer definitionFiles.Unlock()
+	if cached, ok := definitionFiles.byContent[string(data)]; ok {
+		return cached, nil
+	}
+	if err := yaml.Unmarshal(data, &definition); err != nil {
+		return definition, err
+	}
+	if definitionFiles.byContent == nil || len(definitionFiles.byContent) == maxEntries {
+		definitionFiles.byContent = make(map[string]definitions.CustomResourceDefinition)
+	}
+	definitionFiles.byContent[string(data)] = definition
+	return definition, nil
 }
 
 func skipSharedDefinitions(ch *chart.Chart, values map[string]any) {

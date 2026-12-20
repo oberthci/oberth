@@ -168,12 +168,12 @@ def unreachable(module, test, targets):
     return [finding("DEADCODE", fn["Position"]["File"], fn["Position"]["Line"], fn["Name"])
             for package in json.loads(result.stdout) or [] for fn in package["Funcs"]]
 
-def deadcode(module, report):
+def deadcode(module, report, *, shared=False):
     rows = report["Lines"][:]
     if not report["Product"]: return rows
+    if shared and (built := GO.reachability(ROOT, command, module, report)) is not None: return rows + tool_output("GO", built)
     rows.extend(unreachable(module, "true", ["./..."]))
-    if any((hit := RULE.search(row)) and hit[1] == "GO" for row in rows):
-        return rows
+    if any((hit := RULE.search(row)) and hit[1] == "GO" for row in rows): return rows
     product = Path(report["Product"])
     root = module+"/"+str(product)
     if any(p.is_symlink() for p in (product, *product.glob("*.go"))) or root not in (report["Roots"] or []):
@@ -199,12 +199,12 @@ def checks(private=True):
     markers = "|".join(s.strip() for s in KEYWORDS.search(Path(".golangci.yml").read_text())[1].split(","))
     rows.extend(hits(["-nIwE", markers, "--", *text_paths("leftovers"), ":!*.go", ":!.golangci.yml"], "LEFTOVER"))
     rows.extend(hits(["-nIE", SKIPS, "--", "*_test.go", *text_paths("leftovers")[1:]], "SKIP"))
-    return rows + (tool_output("HISTORY", command(["python3", "-I", "hack/history.py", "HEAD"])) if private else []) + deadcode(module, report)
+    return rows + (tool_output("HISTORY", command(["python3", "-I", "hack/history.py", "HEAD"])) if private else []) + deadcode(module, report, shared=True)
 
 if __name__ == "__main__":
     try:
         mode = sys.argv[1] if len(sys.argv) > 1 else ""
-        result = names(sys.argv[2]) + pins(sys.argv[2]) if mode == "names" else deadcode(*analysis()) if mode == "deadcode" else checks(mode != "public")
+        result = names(sys.argv[2]) + pins(sys.argv[2]) if mode == "names" else deadcode(*analysis(), shared=True) if mode == "deadcode" else checks(mode != "public")
         print("\n".join(result))
         sys.exit(any(RULE.search(line) for line in result))
     except NamesError as error:

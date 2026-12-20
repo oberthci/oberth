@@ -29,6 +29,7 @@ class ReadOnlySourceTests(unittest.TestCase):
                 # Refuse a host that can bypass the permission guard (for example root).
                 with self.assertRaises(PermissionError):
                     (checkout / "write-probe").write_text("must fail")
+                # CI runs the complete plans suite only here (plan_tests in hack/check.sh).
                 suites = (
                     ("plans", "hack/plans", "test_*.py", ()),
                     ("train", "hack/train", "test_train.py", ("test_digest_regenerated_and_plan_driver_used",
@@ -45,6 +46,7 @@ class ReadOnlySourceTests(unittest.TestCase):
                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                         self.assertEqual(0, result.returncode, result.stdout)
                         summary = next(line for line in result.stdout.splitlines() if line.startswith("Ran "))
+                        self.assertGreater(int(summary.split()[1]), 0, result.stdout)
                         print(f"read-only {suite}: {summary}", flush=True)
             finally:
                 for path in directories:

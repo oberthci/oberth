@@ -43,7 +43,22 @@ func TestMigrationReleaseCoverage(t *testing.T) {
 		if preserved != key {
 			t.Fatal("migration changed the recorded repository key")
 		}
+		if number == 22 {
+			assertCopiedStoreLayout(t, s)
+		}
 		requireOK(t, s.Close())
+	}
+}
+
+func assertCopiedStoreLayout(t *testing.T, migrated *Store) {
+	t.Helper()
+	copy := testStore(t)
+	want, err := schemaObjects(t.Context(), migrated.readers)
+	requireOK(t, err)
+	got, err := schemaObjects(t.Context(), copy.readers)
+	requireOK(t, err)
+	if got != want {
+		t.Fatal("copied store differs from a full migration")
 	}
 }
 

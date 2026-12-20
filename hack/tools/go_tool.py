@@ -79,6 +79,21 @@ def tool(modfile, package, execute, *arguments):
                                            stdout=(error.stdout or "") + (error.stderr or ""))
     return execute([program, *arguments], env=environment())
 
+def reachability(root, execute, module, report):
+    """Prove both root sets and link the product, or defer to the diagnostic analyzer."""
+    product = Path(report["Product"])
+    roots = report["Roots"] or []
+    product_import = module+"/"+str(product)
+    if product_import not in roots or any(p.is_symlink() for p in (product, *product.glob("*.go"))):
+        return None
+    source = root/"hack/tools/guard_reachability.go"
+    pin = root/"hack/tools/deadcode.mod"
+    result = execute(["go", "run", "-modfile="+str(pin), str(source), module,
+                      " ".join(roots), *(report["Packages"] or [])], env=dict(environment(), GOGC="50"))
+    if result.returncode:
+        return None
+    return execute(["go", "build", "-p=2", "-buildvcs=false", "-buildmode=exe", "-o", os.devnull, product_import])
+
 
 def checksum(path):
     digest = hashlib.sha256()

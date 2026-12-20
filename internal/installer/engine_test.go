@@ -58,10 +58,7 @@ func setup(t *testing.T) fixture {
 			t.Error(err)
 		}
 	})
-	release, err := installer.LocalRelease(fixtureChartPath(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	release := localFixtureRelease(t)
 	charts := &fake.Chart{Client: client}
 	e := &installer.Engine{Definitions: &fake.Definitions{}, Cluster: kubeconfig.Target{Context: "test", Config: &rest.Config{Host: "https://cluster.oberth.ci:6443"}, Client: client}, Charts: charts, Credentials: credentials, Random: rand.Reader, Now: func() time.Time { return time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC) }, CheckEndpoint: func(context.Context, installer.Profile) error { return nil }}
 	backend := &storefake.Store{}
