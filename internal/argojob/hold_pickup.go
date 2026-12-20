@@ -2,33 +2,43 @@ package argojob
 
 import (
 	"context"
+	"strconv"
+	"time"
+
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 )
 
-// PickupHold grants the helper's assist window after an authorized agent read.
+// PickupHold opens the helper's assist window or applies a claim estimate.
 // Passive observation and native listing only read status.
-func (e *Executor) PickupHold(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
+func (e *Executor) PickupHold(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold, expectS *int64) (time.Time, error) {
 	if err := e.verifyHold(ctx, b, h); err != nil {
-		return err
+		return time.Time{}, err
 	}
 	if err := e.holdReleaseReadiness(ctx, b, h); err != nil {
-		return err
+		return time.Time{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
 	defer cancel()
-	command := holdOperation(h, "pickup", "logs")
+	command := holdOperation(h, "pickup", "pickup")
+	if expectS != nil {
+		command = append(command, "--expect-s", strconv.FormatInt(*expectS, 10))
+	}
 	output := &boundedOutput{limit: 4096}
 	err := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: &boundedOutput{limit: 4096}, Err: output})
 	frame, _, ok := holdReply(output.body.Bytes())
 	if !ok || !completeHoldReply(frame, h, command, err) {
-		return execUnknown(err)
+		return time.Time{}, execUnknown(err)
 	}
 	if frame.Type != "held" || !validHoldStatus(frame) {
-		return notHeld(err)
+		return time.Time{}, notHeld(err)
 	}
 	e.observeHoldClock(h, frame)
-	return nil
+	applyHoldClock(&h, frame)
+	if !h.OpenBy.IsZero() {
+		return h.OpenBy, nil
+	}
+	return e.config.Now().UTC().Add(time.Duration(h.RemainingMS) * time.Millisecond), nil
 }
 
 // A granted pickup replaces the notice window at once; the next read must not

@@ -15,7 +15,7 @@ func TestAssistRunGetUsesOneHeldObservation(t *testing.T) {
 	for _, second := range []string{"held", "error", "unknown"} {
 		t.Run(second, func(t *testing.T) {
 			f, h := pickupReadFixture(t)
-			pickUpLog(t, f)
+			claimCurrentHold(t, f)
 			calls := 0
 			f.holds.Listing = func(context.Context, stateport.Run) ([]model.LiveHold, error) {
 				calls++

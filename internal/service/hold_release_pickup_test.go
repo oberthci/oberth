@@ -11,7 +11,7 @@ import (
 )
 
 func TestHoldReleaseRetryClosesPickupAfterIntent(t *testing.T) {
-	f := heldFixture(t)
+	f, _ := pickupReadFixture(t)
 	calls := 0
 	failure := errors.New("helper unavailable")
 	f.holds.Stop = func(context.Context, stateport.Run, model.LiveHold) error {
@@ -22,12 +22,15 @@ func TestHoldReleaseRetryClosesPickupAfterIntent(t *testing.T) {
 		f.holds.setLive(runID, nil)
 		return nil
 	}
+	claimCurrentHold(t, f)
 	q := apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "infra"}
 	call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), q)
 	if _, err = execute(t.Context(), call, err); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
-	pickUpLog(t, f)
+	if err := readPickup(t, f, "log"); err != nil {
+		t.Fatal(err)
+	}
 	call, err = f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), q)
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)

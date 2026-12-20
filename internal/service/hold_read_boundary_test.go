@@ -2,7 +2,9 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
@@ -30,34 +32,52 @@ func checkHoldReadBoundary(t *testing.T, kind, role string) {
 	r := mustFixtureRun(t, f)
 	pickups := 0
 	holds := f.c.Holds.(ports.HoldExecFuncs)
-	holds.PickupFunc = func(_ context.Context, got stateport.Run, selected model.LiveHold) error {
+	holds.PickupFunc = func(_ context.Context, got stateport.Run, selected model.LiveHold, _ *int64) (time.Time, error) {
 		if got.ID != r.ID || selected.ContinuationKey() != h.ContinuationKey() {
 			t.Fatal("pickup changed hold binding", got.ID, selected)
 		}
 		pickups++
-		return nil
+		return time.Time{}, nil
 	}
 	f.c.Holds = holds
 	f.restart(t)
 
 	readHeldRun(t, f, c, kind)
-	want := boundaryPickups(kind, role)
 	after := mustFixtureRun(t, f)
-	if pickups != want || len(after.Assistance.Cycles) != want || after.Origin.Assisted != (want == 1) {
-		t.Fatalf("pickups=%d cycles=%+v assisted=%v, want %d", pickups, after.Assistance.Cycles, after.Origin.Assisted, want)
+	if pickups != 0 || len(after.Assistance.Cycles) != 0 || after.Origin.Assisted {
+		t.Fatalf("read opened a hold: pickups=%d cycles=%+v", pickups, after.Assistance.Cycles)
+	}
+	want := 0
+	if kind == "log" || kind == "logs" {
+		switch role {
+		case "agent", "SSH-bound bearer", "default owner", "push-only":
+			want = 1
+		}
+	}
+	if got := holdLogLookCount(t, f, h); got != want {
+		t.Fatalf("look receipts=%d, want %d", got, want)
 	}
 }
 
-// Only the run's pusher opens a hold by reading its log; others only look.
-func boundaryPickups(kind, role string) int {
-	if kind != "log" && kind != "logs" {
-		return 0
+func holdLogLookCount(t *testing.T, f *fixture, h model.LiveHold) int {
+	t.Helper()
+	n := 0
+	for _, row := range f.store.native.Audits() {
+		if row.ResourceID != h.RunID || row.Action != "run.assist" {
+			continue
+		}
+		var receipt stateport.HoldAudit
+		if err := json.Unmarshal([]byte(row.Details), &receipt); err != nil {
+			t.Fatal(err)
+		}
+		if receipt.Cycle != nil && receipt.Cycle.Operation == "looked" && receipt.Cycle.Generation == h.Generation && receipt.NodeID == h.NodeID {
+			if row.Actor != caller().Identity || receipt.Participant == nil || receipt.Participant.Actor != caller().Identity {
+				t.Fatal("look receipt lost its reader", row)
+			}
+			n++
+		}
 	}
-	switch role {
-	case "agent", "SSH-bound bearer", "default owner", "push-only":
-		return 1
-	}
-	return 0
+	return n
 }
 
 func configurePickupReader(t *testing.T, f *fixture, role string) apicontract.Caller {
@@ -134,10 +154,10 @@ func TestHoldLogPickupRecordsActor(t *testing.T) {
 			}
 		}
 		f.restart(t)
-		r := mustFixtureRun(t, f)
-		if len(r.Assistance.Cycles) != int(generation) || r.Assistance.Cycles[generation-1].Actor != caller().Identity {
-			t.Fatal("pickup lost actor or duplicated cycle", r.Assistance)
+		if n := holdLogLookCount(t, f, h); n != 1 {
+			t.Fatal("read lost or duplicated the look receipt", n)
 		}
+		assertNativeOffer(t, mustFixtureRun(t, f))
 	}
 }
 
@@ -176,7 +196,10 @@ func checkHoldLogSelection(t *testing.T, name string) {
 	}
 	pickups := 0
 	holds := f.c.Holds.(ports.HoldExecFuncs)
-	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold) error { pickups++; return nil }
+	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold, *int64) (time.Time, error) {
+		pickups++
+		return time.Time{}, nil
+	}
 	f.c.Holds = holds
 	f.restart(t)
 	call, err := f.s.PrepareRunLogs(t.Context(), workerCaller(), q)
@@ -187,9 +210,10 @@ func checkHoldLogSelection(t *testing.T, name string) {
 	if name == "step" || name == "node" {
 		want = 1
 	}
-	if pickups != want || len(mustFixtureRun(t, f).Assistance.Cycles) != want {
-		t.Fatalf("pickup selection changed: pickups=%d, want %d", pickups, want)
+	if got := holdLogLookCount(t, f, h); pickups != 0 || got != want {
+		t.Fatalf("look selection changed: pickups=%d receipts=%d, want %d receipts", pickups, got, want)
 	}
+	assertNativeOffer(t, mustFixtureRun(t, f))
 }
 
 func pickupSelection(h model.LiveHold, name string) logcontract.Selector {

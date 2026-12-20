@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -52,8 +53,7 @@ func (s *Service) claimHold(ctx context.Context, request holdRequest, q apicontr
 	if err != nil {
 		return apicontract.RunHoldClaimResult{}, err
 	}
-	end, err := s.claimEnd(h, q)
-	if err != nil {
+	if err := s.checkHoldClaim(h, q); err != nil {
 		return apicontract.RunHoldClaimResult{}, s.recordHoldRefusal(ctx, stateport.Action{Actor: current.actor.Identity}, holdRefusal(current.run, h), err)
 	}
 	if err = s.ReconcileHold(ctx, h); err != nil {
@@ -70,29 +70,33 @@ func (s *Service) claimHold(ctx context.Context, request holdRequest, q apicontr
 	if err = s.c.HoldStore.Assist(ctx, stateport.Action{Actor: current.actor.Identity, Events: []stateport.EventWrite{event}}, intent); err != nil {
 		return apicontract.RunHoldClaimResult{}, err
 	}
-	if err = s.c.Holds.Pickup(ctx, current.run, h); err != nil {
+	end, err := s.c.Holds.Pickup(ctx, current.run, h, q.ExpectS)
+	if err != nil {
 		return apicontract.RunHoldClaimResult{}, err
 	}
-	return s.claimedHoldEnd(ctx, current.run, h, end)
+	return apicontract.RunHoldClaimResult{End: end, OtherOpenHolds: s.otherOpenHolds(ctx, current.run, h.HeldNotice)}, nil
 }
 
-func (s *Service) claimEnd(h model.LiveHold, q apicontract.RunHoldClaimArgs) (time.Time, error) {
+func (s *Service) checkHoldClaim(h model.LiveHold, q apicontract.RunHoldClaimArgs) error {
 	if h.Generation != q.HoldGeneration {
-		return time.Time{}, publicerr.New(publicerr.Conflict, "hold generation changed", model.HoldRetryRemedy, nil)
+		return publicerr.New(publicerr.Conflict, "hold generation changed", model.HoldRetryRemedy, nil)
 	}
 	if h.State != "held" || h.AvailabilityUnknown {
-		return time.Time{}, publicerr.New(publicerr.Conflict, "hold is not available", model.HoldRetryRemedy, nil)
+		return publicerr.New(publicerr.Conflict, "hold is not available", model.HoldRetryRemedy, nil)
 	}
-	end := s.holdEnd(h)
-	// An unopened helper replaces its notice window with what it reports an open
-	// grants. The claim itself never extends that window again.
-	if h.OpenedMS > h.RemainingMS {
-		end = s.c.Now().UTC().Add(time.Duration(h.OpenedMS) * time.Millisecond)
+	if q.ExpectS != nil {
+		largest := min(h.SecondsAfterOpen, int64(admissioncontract.MaxHoldTTL/time.Second))
+		switch {
+		case h.OpenedMS > h.RemainingMS:
+			largest = min(largest, h.OpenedMS/1000)
+		case h.ClockReason == "native deadline", h.ClockReason == "4h hold cap":
+			largest = min(largest, max(0, int64(s.holdEnd(h).Sub(s.c.Now())/time.Second)))
+		}
+		if *q.ExpectS > largest {
+			return publicerr.New(publicerr.InvalidInput, "estimate exceeds hold end", fmt.Sprintf("Claim again with an estimate of at most %d seconds.", largest), nil)
+		}
 	}
-	if largest := max(0, int64(end.Sub(s.c.Now())/time.Second)); q.ExpectS != nil && *q.ExpectS > largest {
-		return time.Time{}, publicerr.New(publicerr.InvalidInput, "estimate exceeds hold end", fmt.Sprintf("Claim again with an estimate of at most %d seconds.", largest), nil)
-	}
-	return end, nil
+	return nil
 }
 
 func (s *Service) claimParticipant(ctx context.Context, identity string, q apicontract.RunHoldClaimArgs) *model.HoldParticipant {
@@ -102,21 +106,4 @@ func (s *Service) claimParticipant(ctx context.Context, identity string, q apico
 		p.ExpectedAt = new(p.At.Add(time.Duration(*q.ExpectS) * time.Second))
 	}
 	return p
-}
-
-// Pickup may replace the unopened notice window. Read its returned clock before
-// answering; the estimate never supplies or extends the helper's deadline.
-func (s *Service) claimedHoldEnd(ctx context.Context, r stateport.Run, h model.LiveHold, observed time.Time) (apicontract.RunHoldClaimResult, error) {
-	holds, err := s.c.Holds.List(ctx, r)
-	if err != nil {
-		return apicontract.RunHoldClaimResult{}, err
-	}
-	for _, current := range holds {
-		if current.NodeID != h.NodeID || current.PodUID != h.PodUID || current.Generation != h.Generation {
-			continue
-		}
-		observed = s.holdEnd(current)
-		break
-	}
-	return apicontract.RunHoldClaimResult{End: observed, OtherOpenHolds: s.openHoldLine(ctx, r, h.HeldNotice, holds)}, nil
 }

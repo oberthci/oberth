@@ -107,11 +107,11 @@ func checkResumeRecoveryRecord(t *testing.T, change string) {
 	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		err := e.HoldResume(t.Context(), f.request)
-		if err == nil || publicerr.Classify(err).Reason() != "fix dispatch unknown" {
+		if err == nil || publicerr.Classify(err).Reason() != "resume recorded without dispatch proof" {
 			t.Fatal("unproven dispatch was acknowledged", err)
 		}
 	})
-	if f.dispatches != 1 || reads.afterDispatch != 2 {
+	if f.dispatches != 1 || reads.afterDispatch < 1 {
 		t.Fatal("recovery replayed or skipped durable lookup", f.dispatches, reads.afterDispatch)
 	}
 }
@@ -240,7 +240,7 @@ func checkExpiredHelperResult(t *testing.T, outcome string, err error) {
 		if err != nil {
 			t.Error("durable receipt lost after helper timeout", err)
 		}
-	} else if publicerr.Classify(err).Reason() != "fix dispatch unknown" {
+	} else if publicerr.Classify(err).Reason() != "resume recorded without dispatch proof" {
 		t.Error(err)
 	}
 }

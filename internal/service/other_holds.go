@@ -54,11 +54,14 @@ func (s *Service) openHoldLine(ctx context.Context, r stateport.Run, target mode
 }
 
 func isHoldAnswerTarget(target model.HeldNotice, h model.LiveHold, selector string, total int) bool {
-	if target.PodUID != "" {
-		return target.PodUID == h.PodUID && target.Generation == h.Generation
-	}
-	if target.Step != "" {
+	switch {
+	case target.PodUID != "" && target.PodUID == h.PodUID:
+		return true
+	case target.NodeID != "":
+		return target.Step == h.Step
+	case target.Step != "":
 		return target.Step == selector
+	default:
+		return target.PodUID == "" && total == 1
 	}
-	return total == 1
 }

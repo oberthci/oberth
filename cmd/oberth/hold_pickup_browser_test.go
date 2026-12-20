@@ -22,7 +22,7 @@ func TestBrowserUplinkHeldLog(t *testing.T) {
 }
 
 func TestSSHBoundAgentHeldLogWithBearer(t *testing.T) {
-	checkUplinkHeldLog(t, uplinkReader{fingerprint: "SHA256:" + strings.Repeat("a", 43), pusher: true}, 1)
+	checkUplinkHeldLog(t, uplinkReader{fingerprint: "SHA256:" + strings.Repeat("a", 43), pusher: true}, 0)
 }
 
 // Another identity's held log read is a look; it never opens the hold.

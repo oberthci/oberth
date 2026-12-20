@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -62,6 +63,53 @@ func (s *Service) holdEndRecord(ctx context.Context, r stateport.Run, h model.He
 	}
 	e.Event = page.Events[0]
 	return e, true, nil
+}
+
+func (s *Service) holdResumeRecorded(ctx context.Context, r stateport.Run, h model.HeldNotice) (bool, error) {
+	if h.Generation < 1 || h.RunID != r.ID || r.Origin.NativeUID() == "" {
+		return false, nil
+	}
+	record, err := s.c.HoldStore.HoldRecord(ctx, holdCycleIntent(r, model.LiveHold{HeldNotice: h}, ""))
+	return record.ResumedAt != nil, err
+}
+
+// Historical notices keep their identity after a resume intent, without
+// presenting the opening time or actionable flag as a current observation.
+func (s *Service) historicalHold(ctx context.Context, r stateport.Run, h model.HeldNotice) model.HeldNotice {
+	recorded, err := s.holdResumeRecorded(ctx, r, h)
+	if err != nil {
+		s.c.OnError(err)
+	}
+	if recorded || err != nil {
+		h.Actionable = false
+		h.OpenBy, h.HoldDeadline = time.Time{}, time.Time{}
+		h.Reason = model.HoldResumeRecordedReason
+		if err != nil {
+			h.Reason = model.HoldAvailabilityUnknownReason
+		}
+	}
+	return h
+}
+
+func (s *Service) journalHoldAvailability(ctx context.Context, r stateport.Run, h model.HeldNotice) model.HeldNotice {
+	history := s.historicalHold(ctx, r, h)
+	if !h.Actionable || history.Reason != model.HoldResumeRecordedReason {
+		return history
+	}
+	rows, err := s.liveHolds(ctx, r)
+	if err != nil {
+		return history
+	}
+	for _, row := range s.unendedLiveHolds(ctx, r, rows) {
+		if verifiedHoldNotice(r.ID, h, row) {
+			return row.Notice()
+		}
+	}
+	return history
+}
+
+func verifiedHoldNotice(run string, h model.HeldNotice, row model.LiveHold) bool {
+	return row.ContinuationKey() == h.ContinuationKey() && row.BoundTo(run) && row.State == "held" && row.Actionable
 }
 
 func (s *Service) expiredHoldEvent(ctx context.Context, r stateport.Run, h model.LiveHold) error {

@@ -406,10 +406,11 @@ func (e *Executor) pauseRun(ctx context.Context, t *tracking, w *wf.Workflow, no
 		{"op": "add", "path": "/spec/suspend", "value": true},
 		{"op": "add", "path": "/metadata/annotations", "value": annotations},
 	})
-	if err == nil {
-		e.config.Logger.Info("held run paused", "run", t.binding.RunID, "workflow", w.Name, "nodes", len(nodes))
+	if err != nil {
+		return e.holdPauseWriteError(ctx, w, err)
 	}
-	return err
+	e.config.Logger.Info("held run paused", "run", t.binding.RunID, "workflow", w.Name, "nodes", len(nodes))
+	return nil
 }
 
 // endHoldPause lifts the pause and applies any necessary stop or cleanup
@@ -451,7 +452,7 @@ func (e *Executor) endHoldPause(ctx context.Context, t *tracking, graph holdPaus
 	}
 	changes = append(changes, map[string]any{"op": "add", "path": "/metadata/annotations", "value": annotations})
 	if _, err = e.patchUpstream(ctx, w, changes); err != nil {
-		return err
+		return e.holdPauseWriteError(ctx, w, err)
 	}
 	e.config.Logger.Info("held run pause ended", "run", t.binding.RunID, "workflow", w.Name, "reason", reason)
 	return nil

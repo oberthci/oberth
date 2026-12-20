@@ -59,7 +59,7 @@ func checkUnreadableWholeRunHold(t *testing.T, follow bool) {
 	if strings.Count(out.String(), "--- FAIL: TestFirst\n") != 1 {
 		t.Fatal("retained output missing or repeated", out.String())
 	}
-	if strings.Count(out.String(), "held for a fix; inspect with") != 1 {
+	if strings.Count(out.String(), "held; not opened yet, 1 min left; inspect with") != 1 {
 		t.Fatal("hold notice missing or repeated", out.String())
 	}
 }

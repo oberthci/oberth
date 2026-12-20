@@ -26,13 +26,13 @@ func TestHoldClaimReturnsTheHelperEndAfterPickup(t *testing.T) {
 	f := heldFixture(t)
 	holds := f.c.Holds.(ports.HoldExecFuncs)
 	end := at().Add(90 * time.Second)
-	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold) error {
+	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold, *int64) (time.Time, error) {
 		h := fixtureHold(runID)
 		h.OpenBy = end
 		h.ClockReason = "assist window"
 		h.RemainingMS = 90000
 		f.holds.setLive(runID, []model.LiveHold{h})
-		return nil
+		return end, nil
 	}
 	f.c.Holds = holds
 	f.restart(t)
@@ -135,7 +135,7 @@ func TestHoldParticipationStatesAndReadOnlyBrowser(t *testing.T) {
 	}
 }
 
-func TestHoldClaimsAreConcurrentDisplayOnly(t *testing.T) {
+func TestHoldClaimsRetainBothParticipants(t *testing.T) {
 	f := heldFixture(t)
 	f.holds.Stop = func(context.Context, stateport.Run, model.LiveHold) error {
 		t.Fatal("claim released the hold")
@@ -151,18 +151,18 @@ func TestHoldClaimsAreConcurrentDisplayOnly(t *testing.T) {
 	}
 	seconds := int64(120)
 	first, err := claimHold(t, f, holdWorker(), &seconds)
-	if err != nil || !first.End.Equal(at().Add(20*time.Minute)) {
+	if err != nil || !first.End.Equal(at().Add(2*time.Minute)) {
 		t.Fatal(first, err)
 	}
 	assertParticipation(t, t.Context(), f, "lane is on it, expects 2 min")
-	f.offset.Store(int64(3 * time.Minute))
-	assertParticipation(t, t.Context(), f, "lane is on it, 1 min over")
+	f.offset.Store(int64(time.Minute))
+	assertParticipation(t, t.Context(), f, "lane is on it, expects 2 min")
 	second := holdWorker()
 	second.LeaseSession, second.Agent = "session-two", "helper"
 	if _, err = claimHold(t, f, second, nil); err != nil {
 		t.Fatal("another claimant refused", err)
 	}
-	assertParticipation(t, t.Context(), f, "lane is on it, 1 min over; helper is on it, last action 0s ago")
+	assertParticipation(t, t.Context(), f, "lane is on it, expects 2 min; helper is on it, last action 0s ago")
 	r, _ := f.store.Run(t.Context(), runID)
 	if !r.Origin.Assisted || r.Assistance.Count != 1 {
 		t.Fatal("claim was not a pickup", r)
@@ -183,7 +183,7 @@ func TestHoldClaimsAreConcurrentDisplayOnly(t *testing.T) {
 }
 
 func TestHoldClaimRefusalsAndCurrentAuthority(t *testing.T) {
-	for _, mode := range []string{"too-long", "stale-generation", "multiline", "long-note", "revoked", "default-owner", "no-assist"} {
+	for _, mode := range []string{"stale-generation", "multiline", "long-note", "revoked", "default-owner", "no-assist"} {
 		t.Run(mode, func(t *testing.T) {
 			checkHoldClaimRefusal(t, mode)
 		})
@@ -264,11 +264,8 @@ func checkHoldClaimRefusal(t *testing.T, mode string) {
 	if err == nil {
 		t.Fatal("claim accepted", mode)
 	}
-	if mode == "too-long" && publicerr.Classify(err).Remedy() != "Claim again with an estimate of at most 1200 seconds." {
-		t.Fatal(err)
-	}
 	rows := f.store.native.Audits()[before:]
-	if mode == "too-long" || mode == "stale-generation" {
+	if mode == "stale-generation" {
 		assertHoldRefusalAudit(t, rows, publicerr.Classify(err).Reason())
 	} else if len(rows) != 0 {
 		t.Fatal("unauthorized or invalid claim wrote audit", rows)
@@ -282,8 +279,6 @@ func checkHoldClaimRefusal(t *testing.T, mode string) {
 func holdRefusalInput(t *testing.T, f *fixture, mode string, q apicontract.RunHoldClaimArgs) apicontract.RunHoldClaimArgs {
 	t.Helper()
 	switch mode {
-	case "too-long":
-		q.ExpectS = new(int64(1201))
 	case "stale-generation":
 		q.HoldGeneration = 2
 	case "multiline":

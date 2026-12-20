@@ -83,7 +83,7 @@ func (s *Service) snapshotHoldEvent(ctx context.Context, a actor.Actor, r statep
 		}
 		e.Data, _ = json.Marshal(data)
 	} else {
-		s.projectWatchEvent(ctx, a, &e)
+		s.projectWatchEvent(ctx, a, &e, false)
 	}
 	return e
 }

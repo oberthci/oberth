@@ -21,6 +21,7 @@ func TestHoldProbeActionRacesWithRunningPod(t *testing.T) {
 		for name, failure := range map[string]error{
 			"exit 137":     kexec.CodeExitError{Err: errors.New("command terminated with exit code 137"), Code: 137},
 			"missing task": apierrors.NewInternalError(errors.New("error executing command in container: failed to exec in container: failed to load task: no running task found: task task-id not found")),
+			"stopped task": apierrors.NewInternalError(errors.New(`error executing command in container: failed to exec in container: failed to create exec "exec-id": cannot exec in a stopped state`)),
 		} {
 			t.Run(action+"/"+name, func(t *testing.T) {
 				checkHoldProbeActionRace(t, action, failure)

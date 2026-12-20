@@ -10,13 +10,15 @@ import (
 )
 
 const (
-	MaxHoldStdin             = 64 << 10
-	HoldReleasePendingReason = "hold release pending"
-	HoldReleasedReason       = "hold already released"
-	HoldClosedReason         = "hold cycle closed"
-	HoldGoneRemedy           = "List holds; if none remain, read the run status."
-	HoldRetryRemedy          = "List holds, then retry with the current pod UID and generation."
-	HoldAbandonRemedy        = "Abandon the hold; this run cannot resume in place."
+	MaxHoldStdin                  = 64 << 10
+	HoldReleasePendingReason      = "hold release pending"
+	HoldReleasedReason            = "hold already released"
+	HoldClosedReason              = "hold cycle closed"
+	HoldResumeRecordedReason      = "resume recorded"
+	HoldAvailabilityUnknownReason = "availability unknown"
+	HoldGoneRemedy                = "List holds; if none remain, read the run status."
+	HoldRetryRemedy               = "List holds, then retry with the current pod UID and generation."
+	HoldAbandonRemedy             = "Abandon the hold; this run cannot resume in place."
 )
 
 // HeldNotice describes one observed hold entry. It carries no outcome or live countdown.
@@ -53,7 +55,7 @@ func (h HeldNotice) Blocked() bool { return !h.Actionable && h.Reason != "" }
 func (h HeldNotice) FixedBlockReason() string {
 	if h.Blocked() {
 		switch h.Reason {
-		case HoldSecretStepReason, HoldDeadlineReason:
+		case HoldSecretStepReason, HoldDeadlineReason, HoldResumeRecordedReason, HoldAvailabilityUnknownReason:
 			return h.Reason
 		}
 	}
@@ -118,6 +120,11 @@ func (h LiveHold) BoundTo(run string) bool {
 // ResumePending identifies passing refusals that can recover without a new hold.
 func (h LiveHold) ResumePending() bool {
 	return !h.Actionable && (h.Reason == "run is still finishing" || h.Reason == "starting")
+}
+
+// ResumeRecorded identifies a listed hold whose resume still runs; waits skip it.
+func (h LiveHold) ResumeRecorded() bool {
+	return !h.Actionable && h.Reason == HoldResumeRecordedReason
 }
 
 // Notice is the hold as offered to agents. A hold that only waits to settle is

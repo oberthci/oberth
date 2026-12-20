@@ -151,9 +151,9 @@ func (p *holdNativeProbe) RunPatch(_ context.Context, b nativebinding.RunBinding
 	return assistpatch.PageResult{}, nil
 }
 
-func (p *holdNativeProbe) PickupHold(_ context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
+func (p *holdNativeProbe) PickupHold(_ context.Context, b nativebinding.RunBinding, h model.LiveHold, _ *int64) (time.Time, error) {
 	p.check(b, h)
-	return nil
+	return h.OpenBy, nil
 }
 
 func TestPatchOnlyNativeAdapter(t *testing.T) {

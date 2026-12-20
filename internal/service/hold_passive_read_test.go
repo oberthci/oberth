@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -23,13 +24,16 @@ func TestHoldPickupRequiresActiveAgentRead(t *testing.T) {
 
 func checkHoldPickupRead(t *testing.T, kind, role string) {
 	t.Helper()
-	f, _ := pickupReadFixture(t)
+	f, h := pickupReadFixture(t)
 	if role == "human" {
 		f.store.Policies[caller().Fingerprint] = service.KeyPolicy{}
 	}
 	pickups := 0
 	holds := f.c.Holds.(ports.HoldExecFuncs)
-	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold) error { pickups++; return nil }
+	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold, *int64) (time.Time, error) {
+		pickups++
+		return time.Time{}, nil
+	}
 	f.c.Holds = holds
 	f.restart(t)
 	c := workerCaller()
@@ -40,8 +44,11 @@ func checkHoldPickupRead(t *testing.T, kind, role string) {
 	if role != "agent" || kind == "list" {
 		want = 0
 	}
-	if err != nil || len(r.Assistance.Cycles) != want || pickups != want || r.Origin.Assisted != (role == "agent" && kind == "log") {
-		t.Fatal("read pickup differs from intent", r.Assistance, pickups, err)
+	if err != nil || len(r.Assistance.Cycles) != 0 || pickups != 0 || r.Origin.Assisted {
+		t.Fatal("read opened a hold", r.Assistance, pickups, err)
+	}
+	if got := holdLogLookCount(t, f, h); got != want {
+		t.Fatalf("read left %d look receipts; want %d", got, want)
 	}
 }
 
