@@ -43,6 +43,12 @@ func TestProductionTimingRowsFitTheirBudget(t *testing.T) {
 	}
 }
 
+// onlyCausesDropped says that both attempts and both sources stayed and that every dropped cause is counted.
+func onlyCausesDropped(got stepmodel.NativeTiming, dropped int) bool {
+	return len(got.Attempts) == 2 && len(got.Sources) == 2 && len(got.Causes) == 8-dropped &&
+		got.Omitted == stepmodel.NativeOmissions{Causes: uint64(dropped)} && got.Incomplete
+}
+
 func TestOversizedTimingRowDropsCausesNotItself(t *testing.T) {
 	t.Parallel()
 	path := strings.Repeat("p", 512)
@@ -56,7 +62,7 @@ func TestOversizedTimingRowDropsCausesNotItself(t *testing.T) {
 	if err != nil || len(body)+len(path)+512 > NativeTimingBytes {
 		t.Fatal("row escaped its budget", len(body), err)
 	}
-	if len(got.Attempts) != 2 || len(got.Sources) != 2 || got.Omitted != (stepmodel.NativeOmissions{Causes: 7}) || !got.Incomplete {
+	if !onlyCausesDropped(got, 7) {
 		t.Fatalf("expected only dropped causes: attempts=%d sources=%d omitted=%+v incomplete=%v", len(got.Attempts), len(got.Sources), got.Omitted, got.Incomplete)
 	}
 	if !slices.ContainsFunc(got.Causes, func(c stepmodel.NativeCauseInterval) bool { return c.Cause == "image" }) {
@@ -66,7 +72,7 @@ func TestOversizedTimingRowDropsCausesNotItself(t *testing.T) {
 		value.Causes[i].NodeID = strings.Repeat("n", NativeTimingBytes)
 	}
 	got = BoundNativeTiming(value, path)
-	if len(got.Attempts) != 2 || len(got.Sources) != 2 || len(got.Causes) != 0 || got.Omitted != (stepmodel.NativeOmissions{Causes: 8}) {
+	if !onlyCausesDropped(got, 8) {
 		t.Fatalf("the row was dropped with its causes: attempts=%d sources=%d omitted=%+v", len(got.Attempts), len(got.Sources), got.Omitted)
 	}
 }
