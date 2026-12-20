@@ -1534,6 +1534,7 @@
       "internal/restartretry",
       "internal/sourcecontract",
       "internal/stepmodel",
+      "internal/strictjson",
       "internal/apicontract"
     ],
     "internal/restartretry": [],
