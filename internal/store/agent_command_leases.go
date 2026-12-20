@@ -27,8 +27,12 @@ func (s *Store) CommandAgentLease(ctx context.Context, requested stateport.Agent
 		if !create && lease.Members[member].IsZero() {
 			return refuse(forbidden, nil)
 		}
-		lease.Members[member] = now.Add(stateport.AgentLeaseTTL)
-		lease.Action = requested.Action
+		if expiry := now.Add(stateport.AgentLeaseTTL); expiry.After(lease.Members[member]) {
+			lease.Members[member] = expiry
+		}
+		if !now.Before(lease.Action.At) {
+			lease.Action = requested.Action
+		}
 		if _, err = tx.ExecContext(ctx, `DELETE FROM agent_leases WHERE expires_at<=?`, now.UnixNano()); err != nil {
 			return databaseError(err)
 		}

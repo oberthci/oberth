@@ -50,6 +50,25 @@ func TestChannelAgentLeaseSharesOneRosterRowAndRenewsOnReads(t *testing.T) {
 	peer.close(t)
 }
 
+func TestBrowserBooksOnlyWithAnAgentCredential(t *testing.T) {
+	p, handler, _ := agentBookingAPI(t)
+	for _, test := range []struct {
+		token string
+		live  int
+	}{{"observer", 0}, {"valid", 1}} {
+		request := httptest.NewRequest(http.MethodGet, "/api/issues?workspace=true", nil)
+		request.Header.Set("Authorization", "Bearer "+test.token)
+		request.Header.Set(apicontract.CommandLeaseHeader, "book browser-fixture-session")
+		request.Header.Set(apicontract.CommandLeaseVendorHeader, "web")
+		reply := httptest.NewRecorder()
+		handler.ServeHTTP(reply, request)
+		rows, err := p.state.LiveAgentLeases(t.Context(), p.f.c.Now())
+		if reply.Code != http.StatusOK || len(rows) != test.live || err != nil {
+			t.Fatalf("browser status %d, live rows %d, error %v", reply.Code, len(rows), err)
+		}
+	}
+}
+
 type channelLeaseProbe struct {
 	handler http.Handler
 	label   model.IssueSession

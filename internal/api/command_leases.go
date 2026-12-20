@@ -53,7 +53,7 @@ func (s *Server) admitWork(w http.ResponseWriter, r *http.Request, c apicontract
 	lease, err := store.CommandAgentLease(r.Context(), booking, apicontract.SecretDigest(member), mode == "book")
 	if err != nil {
 		if s.config.Classify(err).Code() == publicerr.Forbidden {
-			err = workLeaseRequired()
+			err = publicerr.New(publicerr.Forbidden, "Command lease expired.", "Run the command again.", nil)
 		}
 		return c, err
 	}
