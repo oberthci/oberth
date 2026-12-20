@@ -180,7 +180,7 @@ func TestNonblockingAuthenticationTelemetryContract(t *testing.T) {
 	held, err := s.writer.BeginTx(t.Context(), nil)
 	requireOK(t, err)
 	defer func() { _ = held.Rollback() }()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {

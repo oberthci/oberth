@@ -61,9 +61,9 @@ func (t *timingOwner) workflowObject(event argowatch.NativeObservation, w *wf.Wo
 	}
 }
 
-// missedSteps records that steps ended before this process watched the run.
+// missedSteps records work already running or finished at the first workflow observation.
 func (t *timingOwner) missedSteps(event argowatch.NativeObservation, w *wf.Workflow) {
-	if event.Sequence != 0 && !trustedTimingSource(t.workflow, event.Source) && endedPodNode(w) {
+	if event.Sequence != 0 && !trustedTimingSource(t.workflow, event.Source) && startedPodNode(w) {
 		t.workflow.Gaps = append(t.workflow.Gaps, stepmodel.NativeObservationGap{Source: event.Source, Until: new(event.At)})
 	}
 }
@@ -73,9 +73,9 @@ func trustedTimingSource(value stepmodel.NativeTiming, source string) bool {
 	return slices.ContainsFunc(value.Sources, func(c stepmodel.NativeCoverage) bool { return c.Source == source && c.LastTrusted != nil })
 }
 
-func endedPodNode(w *wf.Workflow) bool {
+func startedPodNode(w *wf.Workflow) bool {
 	for _, node := range w.Status.Nodes {
-		if node.Type == wf.NodeTypePod && node.Fulfilled() {
+		if node.Type == wf.NodeTypePod && (node.Phase == wf.NodeRunning || node.Fulfilled()) {
 			return true
 		}
 	}

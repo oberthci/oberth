@@ -2,6 +2,7 @@ package installer_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,9 +27,7 @@ func TestSchema11RollbackReviewRequiresSchema10Recovery(t *testing.T) {
 	before := directoryBytes(t, f.dir)
 	f.client.ClearActions()
 	lines, err := m.RollbackReview()
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireRollbackSchemaRefusal(t, err)
 	text := strings.Join(lines, "\n")
 	for _, want := range []string{"cannot apply this schema transition", "v0.30.23-rc3 cannot open schema 11", "matching signed schema-10 release", "schema-10 database-only archive: " + r.BackupPath, "separate empty data volume", "Essential pre-backup: no run history; later changes lost.", "excludes installation Secrets, store data and logs"} {
 		if !strings.Contains(text, want) {
@@ -38,9 +37,7 @@ func TestSchema11RollbackReviewRequiresSchema10Recovery(t *testing.T) {
 	if strings.Contains(text, "Before downgrading") {
 		t.Fatal("impossible downgrade still offers ordinary prerequisites")
 	}
-	if err := m.Rollback(t.Context()); err == nil {
-		t.Fatal("cross-schema rollback applied")
-	}
+	requireRollbackSchemaRefusal(t, m.Rollback(t.Context()))
 	after := directoryBytes(t, f.dir)
 	if len(f.client.Actions()) != 0 || len(before) != len(after) {
 		t.Fatal("recovery review or refusal changed installation")
@@ -49,6 +46,14 @@ func TestSchema11RollbackReviewRequiresSchema10Recovery(t *testing.T) {
 		if string(body) != string(after[name]) {
 			t.Fatal("recovery review changed file", name)
 		}
+	}
+}
+
+func requireRollbackSchemaRefusal(t *testing.T, err error) {
+	t.Helper()
+	var refusal *installer.Problem
+	if !errors.As(err, &refusal) || refusal.Code != "rollback-schema" {
+		t.Fatal("rollback did not refuse the schema transition", err)
 	}
 }
 

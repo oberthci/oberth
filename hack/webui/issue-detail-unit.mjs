@@ -42,7 +42,24 @@ test('the issue list and detail use the same label for each issue state', async 
   assert.equal(listBadge(issue).textContent,label,view);
   assert.equal(box.workChip(box.workspaceIssue(issue).view).textContent,label,view);
  }
- assert.equal(box.workChip('passed').textContent,'passed');
+ for (const result of ['passed','merged','released']) assert.equal(box.workChip(result).textContent,result);
+});
+
+test('a priority write names the newest revision only while its priority and state are on the page', async () => {
+ const shown = {id:42, revision:3, priority:'medium', state:'open'};
+ for (const [latest, revision] of [
+  [{...shown, revision:5}, 5], [{...shown, revision:5, priority:'low'}, 3], [{...shown, revision:5, state:'closed'}, 3]
+ ]) {
+  const box = await context(), sent = [];
+  box.exchange = async (path, options) => { sent.push(JSON.parse(options.body)); };
+  box.refresh = async () => {};
+  const select = box.issuePriority({latestIssue:latest, controller:{signal:{aborted:false}}}, shown);
+  select.value = 'high';
+  select.blur = () => {};
+  const change = select.attrs.onchange || select.onchange;
+  await change({target:select});
+  assert.deepEqual(sent, [{id:42, priority:'high', expected_revision:revision}]);
+ }
 });
 
 test('milestone reasons stay beside their facts on both tabs',async()=>{

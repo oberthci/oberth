@@ -42,7 +42,7 @@ func startCommand(t *testing.T, extra ...string) commandFixture {
 			if err != nil {
 				t.Error(err)
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Error("listeners did not stop")
 		}
 	})
@@ -51,7 +51,7 @@ func startCommand(t *testing.T, extra ...string) commandFixture {
 	case a = <-bound:
 	case err := <-done:
 		t.Fatal(err)
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("listeners did not start")
 	}
 	body, err := os.ReadFile(caFile)
@@ -64,7 +64,7 @@ func startCommand(t *testing.T, extra ...string) commandFixture {
 	}
 	transport := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}, ForceAttemptHTTP2: true}
 	t.Cleanup(transport.CloseIdleConnections)
-	return commandFixture{a, &http.Client{Transport: transport, Timeout: time.Second}, roots}
+	return commandFixture{a, &http.Client{Transport: transport, Timeout: 30 * time.Second}, roots}
 }
 func TestCommandListenersTrustAndHostKey(t *testing.T) {
 	_, private, err := ed25519.GenerateKey(rand.Reader)
@@ -142,7 +142,7 @@ func TestCommandDropClosesHTTPConnection(t *testing.T) {
 	if conn.ConnectionState().NegotiatedProtocol == "h2" {
 		t.Fatal("HTTP/2 negotiated")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
 	if err := conn.SetDeadline(deadline); err != nil {

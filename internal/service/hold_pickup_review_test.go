@@ -96,7 +96,7 @@ func TestAssistWrenchFinalAndLiveStates(t *testing.T) {
 		for _, status := range []stepmodel.StepStatus{stepmodel.StepPending, stepmodel.StepQueued, stepmodel.StepRunning, stepmodel.StepHeld, stepmodel.StepPassed, stepmodel.StepFailed, stepmodel.StepSkipped, stepmodel.StepUnknown, "canceled", "lost"} {
 			t.Run(fmt.Sprint(active, "/", status), func(t *testing.T) {
 				f, h := pickupReadFixture(t)
-				pickUpLog(t, f)
+				claimCurrentHold(t, f)
 				h.State = "lost"
 				f.holds.setLive(runID, []model.LiveHold{h})
 				f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "build", Status: status}})
@@ -127,11 +127,13 @@ func checkPickupRepeatRead(t *testing.T, kind, first string) {
 			t.Fatal(err)
 		}
 	} else {
-		pickUpLog(t, f)
+		claimCurrentHold(t, f)
 	}
 	// The first log inspection after an exec records a distinct looked action.
-	if first == "exec" && kind == "log" {
-		pickUpLog(t, f)
+	if kind == "log" {
+		if err := readPickup(t, f, "log"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	before := f.store.Calls()["Assist"]
 	f.store.WriteError = errors.New("writer unavailable")

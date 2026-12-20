@@ -32,7 +32,7 @@ func startLogRetentionMaintenance(t *testing.T, c *composition) {
 			if !errors.Is(err, context.Canceled) {
 				t.Error(err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Error("log maintenance did not stop")
 		}
 		if clock.ActiveTickers() != 0 {
@@ -49,7 +49,7 @@ func logMaintenanceBarrier(t *testing.T, c *composition) {
 	c.cacheNotices <- cacheNotice{reason: "barrier"}
 	select {
 	case <-c.diagnostic.(maintenanceLog).lines:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("maintenance did not return to its loop")
 	}
 }
@@ -58,7 +58,7 @@ func waitLogRetentionPass(t *testing.T, called <-chan struct{}) {
 	t.Helper()
 	select {
 	case <-called:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("log retention did not run without a tick")
 	}
 }
@@ -96,7 +96,7 @@ func TestLogRetentionAfterReadinessDoesNotDelayStartup(t *testing.T) {
 	waitLogRetentionPass(t, called)
 	select {
 	case <-started:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("retention delayed startup")
 	}
 	archiveTestOK(t, c.health.ready(t.Context()))

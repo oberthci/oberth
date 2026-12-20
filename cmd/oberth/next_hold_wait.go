@@ -124,7 +124,7 @@ func waitReplyDelivered(r apicontract.WaitResult) bool {
 }
 
 func waitHoldEligible(run string, h model.LiveHold) bool {
-	return h.BoundTo(run) && !h.ResumePending()
+	return h.BoundTo(run) && !h.ResumePending() && !h.ResumeRecorded()
 }
 
 func waitHoldNotices(run string, holds []model.LiveHold, previous []string) []model.HeldNotice {

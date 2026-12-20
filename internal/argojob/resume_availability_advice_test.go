@@ -7,6 +7,7 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
@@ -69,45 +70,89 @@ func TestResumeAvailabilityReachesAdvice(t *testing.T) {
 			r, err := db.Run(t.Context(), binding.RunID)
 			compositionOK(t, err)
 			compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
-			compositionOK(t, argojob.ReleaseCollected(executor, t.Context(), binding, w.DeepCopy()))
 			fixed := strings.Repeat("f", 40)
-			_, planErr := argojob.PlanResume(t.Context(), argojob.ResumeInput{Predecessor: binding, Sealed: p.View(), Workflow: native.Object, RunID: "28552855285528552855285528552855", Commit: fixed, Now: resumeNow()})
 			expected := scenario != "remaining output parameters"
-			if (planErr == nil) != expected {
-				t.Fatalf("fixture native plan=%v", planErr)
-			}
 			svc := conditionalService(t, db, db, func(c *service.Config) {
 				c.Authority = stopFinishAuthority{}
 				c.Logs = availabilityNoLogs{}
 				c.Now = resumeNow
 				c.Git = availabilityFixedHead{commit: fixed}
 			})
-			caller := apicontract.Caller{Actor: request.Actor}
-			get, err := svc.PrepareRunGet(t.Context(), caller, apicontract.RunGetArgs{ID: r.ID})
-			compositionOK(t, err)
-			detail, err := get(t.Context())
-			compositionOK(t, err)
-			list, err := svc.PrepareRunList(t.Context(), caller, apicontract.RunListArgs{Repo: []string{r.Repo}})
-			compositionOK(t, err)
-			page, err := list(t.Context())
-			compositionOK(t, err)
-			if len(page.Runs) != 1 {
-				t.Fatal("fixture list", page)
+			advice := collectedResumeAdvice{service: svc, run: r, actor: request.Actor, fix: fixed}
+			advice.check(t, false)
+			compositionOK(t, argojob.ReleaseCollected(executor, t.Context(), binding, w.DeepCopy()))
+			_, planErr := argojob.PlanResume(t.Context(), argojob.ResumeInput{Predecessor: binding, Sealed: p.View(), Workflow: native.Object, RunID: "28552855285528552855285528552855", Commit: fixed, Now: resumeNow()})
+			if (planErr == nil) != expected {
+				t.Fatalf("fixture native plan=%v", planErr)
 			}
-			decision, err := svc.Decide(t.Context(), service.RefUpdate{ID: "fixed", Repo: r.Repo, Ref: r.Ref, ObjectSHA: fixed, CommitSHA: fixed, Actor: request.Actor, Resume: true})
-			compositionOK(t, err)
-			t.Logf("native planner=%v; get=%q; list=%q; receive_resume=%t fallback=%q", planErr, detail.Advisory, page.Runs[0].Advisory, decision.Resume != nil, decision.ResumeReason)
-			if strings.Contains(detail.Advisory, "-o oberth.resume=1") != expected {
-				t.Errorf("detail advice contradicts native eligibility: %q, want resume=%t", detail.Advisory, expected)
-			}
-			if strings.Contains(page.Runs[0].Advisory, "-o oberth.resume=1") {
-				t.Error("summary lacks the step timing needed for resume advice", page.Runs[0].Advisory)
-			}
-			if (decision.Resume != nil) != expected {
-				t.Errorf("receive selection contradicts native eligibility: resume=%t want=%t", decision.Resume != nil, expected)
-			}
+			advice.check(t, expected)
 		})
 	}
+}
+
+type collectedResumeAdvice struct {
+	service *service.Service
+	run     stateport.Run
+	actor   actor.Actor
+	fix     string
+}
+
+func (a collectedResumeAdvice) check(t *testing.T, resume bool) {
+	t.Helper()
+	svc, r := a.service, a.run
+	ctx, caller := t.Context(), apicontract.Caller{Actor: a.actor, CredentialID: a.actor.Identity}
+	get, err := svc.PrepareRunGet(ctx, caller, apicontract.RunGetArgs{ID: r.ID})
+	detail := readAvailabilityAdvice(t, get, err)
+	wait, err := svc.PrepareRunWait(ctx, caller, apicontract.RunWaitArgs{ID: r.ID, Until: "finished"})
+	result := readAvailabilityAdvice(t, wait, err)
+	readStatus, err := svc.PrepareStatus(ctx, caller, apicontract.StatusArgs{Repo: r.Repo, Ref: *r.CommitSHA})
+	status := readAvailabilityAdvice(t, readStatus, err)
+	want, pushOpt := "push_full_run", "oberth.run=1"
+	if resume {
+		want, pushOpt = "push_resume", "oberth.resume=1"
+	}
+	if result.Run == nil {
+		t.Fatal("terminal wait omitted its run")
+	}
+	// The run page shows the command form of the answer to run get.
+	commands := apicontract.Definitions(apicontract.Bindings{})
+	for i, next := range []*stepmodel.NextStep{detail.Next, result.Run.Next, status.Next} {
+		if next == nil || next.Before != want || apicontract.CommandForm(next, commands) != "git push oberth HEAD -o "+pushOpt {
+			t.Fatalf("reader %d next=%+v; want %s", i, next, want)
+		}
+	}
+	a.checkPush(t, resume)
+	page, err := svc.PrepareRunList(ctx, caller, apicontract.RunListArgs{Repo: []string{r.Repo}})
+	list := readAvailabilityAdvice(t, page, err)
+	if len(list.Runs) != 1 || strings.Contains(list.Runs[0].Advisory, "-o oberth.resume=1") {
+		t.Fatal("summary lacks the step timing needed for resume advice", list)
+	}
+}
+
+func (a collectedResumeAdvice) checkPush(t *testing.T, resume bool) {
+	t.Helper()
+	q := service.RefUpdate{ID: "fixed", Repo: a.run.Repo, Ref: a.run.Ref, ObjectSHA: a.fix, CommitSHA: a.fix, Actor: a.actor, Resume: resume, Run: !resume}
+	opt, err := a.service.Decide(t.Context(), q)
+	compositionOK(t, err)
+	if (opt.Resume != nil) != resume || opt.Action != "run" || opt.ResumeReason != "" {
+		t.Fatalf("recommended push was refused: want resume=%t decision=%+v", resume, opt)
+	}
+	if !resume {
+		q.Resume, q.Run = true, false
+		refused, err := a.service.Decide(t.Context(), q)
+		compositionOK(t, err)
+		if refused.Resume != nil || refused.ResumeReason != "run cannot resume; full run" {
+			t.Fatal("ineligible resume push did not fall back", refused.ResumeReason)
+		}
+	}
+}
+
+func readAvailabilityAdvice[T any](t *testing.T, call apicontract.Call[T], err error) T {
+	t.Helper()
+	compositionOK(t, err)
+	result, err := call(t.Context())
+	compositionOK(t, err)
+	return result
 }
 
 type availabilityNoLogs struct{ service.Logs }

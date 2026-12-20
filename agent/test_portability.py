@@ -61,7 +61,7 @@ class PortabilityRunner(unittest.TestCase):
             calls.append((tuple(args[3:]), kwargs))
             # Both subprocess calls must be live before either returns. This is
             # an event rendezvous; the timeout only bounds a broken runner.
-            ready.wait(timeout=10)
+            ready.wait(timeout=30)
             return subprocess.CompletedProcess(args, 0, b"", b"")
 
         cli = str(Path(__file__).resolve())

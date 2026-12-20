@@ -69,7 +69,7 @@ func checkNativeDispatchRecord(t *testing.T, change string, phase wf.NodePhase) 
 	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		err := e.HoldResume(t.Context(), f.request)
-		if err == nil || publicerr.Classify(err).Reason() != "fix dispatch unknown" {
+		if err == nil || publicerr.Classify(err).Reason() != "resume recorded without dispatch proof" {
 			t.Fatal("unproven native receipt accepted", err)
 		}
 	})

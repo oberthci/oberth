@@ -190,7 +190,7 @@ func TestWholeRunLogHeldStepWaitsWithoutRepeating(t *testing.T) {
 		if delay != time.Second {
 			t.Fatal(delay)
 		}
-		if !strings.Contains(out.String(), "held for a fix; inspect with oberth run get "+f.run.ID) {
+		if !strings.Contains(out.String(), "held; not opened yet, 1 min left; inspect with oberth run get "+f.run.ID) {
 			t.Fatal("held step has no way on", out.String())
 		}
 		if waits == 3 {
@@ -201,7 +201,7 @@ func TestWholeRunLogHeldStepWaitsWithoutRepeating(t *testing.T) {
 	if code := app.run(t.Context(), []string{"log", f.run.ID, "--follow"}); code != 0 || diagnostic.Len() != 0 {
 		t.Fatal(code, waits, out.String(), diagnostic.String())
 	}
-	for _, part := range []string{"== build ==\n", pods.text, "after release\n", "held for a fix; inspect with"} {
+	for _, part := range []string{"== build ==\n", pods.text, "after release\n", "held; not opened yet, 1 min left; inspect with"} {
 		if strings.Count(out.String(), part) != 1 {
 			t.Fatal("repeated or lost output", part, out.String())
 		}

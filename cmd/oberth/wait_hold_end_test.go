@@ -142,7 +142,7 @@ func TestHeldWaitSkipsOwnResumeAndTakesListCursor(t *testing.T) {
 func checkHeldWaitAfterResume(t *testing.T, f *heldStatusFixture, h model.LiveHold, mode string) {
 	t.Helper()
 	rows := []model.LiveHold{h}
-	useNativeHoldPort(t, f, func() []model.LiveHold { return rows })
+	useNativeHoldPort(t, f, func() []model.LiveHold { return rows }, nil)
 	endNativeHold(t, f, h, "resumed")
 	cursor := listResumeCursor(t, f, mode)
 	call := directHeldWaitCaller(t, f, mode)

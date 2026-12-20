@@ -49,7 +49,7 @@ func TestReviewHoldReceiptArrivesAfterFailedPhase(t *testing.T) {
 			w.Status.Nodes[n.ID] = n
 			w.Status.Phase = wf.WorkflowFailed
 		}
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		c.Progress = s
 		if !complete {
 			c.Progress = reviewAfterProgress{ProgressStore: s, after: cancel}

@@ -12,21 +12,29 @@ import (
 
 // ObserveHoldsForTest runs one observer discovery without starting other workers.
 func (e *Executor) ObserveHoldsForTest(ctx context.Context, b nativebinding.RunBinding) error {
-	raw, err := e.Adopt(ctx, b)
-	if err != nil {
-		return err
-	}
-	w := raw.DeepCopy()
-	if err := packer.DecompressWorkflow(ctx, w); err != nil {
-		return err
-	}
+	return e.ObserveHoldPassesForTest(ctx, b, 1)
+}
+
+func (e *Executor) ObserveHoldPassesForTest(ctx context.Context, b nativebinding.RunBinding, passes int) error {
 	r, err := e.config.Runs.Run(ctx, b.RunID)
 	if err != nil {
 		return err
 	}
 	t := &tracking{binding: b, plan: r.Admission.Plan, holds: map[string]bool{}}
-	_, err = e.reportHolds(ctx, t, holdReportInput{graph: holdDiscoveryGraph{workflow: w, storage: workflowNodeStorage(raw)}, pods: e.config.Cache.Pods(w.Name)})
-	return err
+	for range passes {
+		raw, err := e.Adopt(ctx, b)
+		if err != nil {
+			return err
+		}
+		w := raw.DeepCopy()
+		if err := packer.DecompressWorkflow(ctx, w); err != nil {
+			return err
+		}
+		if _, err = e.reportHolds(ctx, t, holdReportInput{graph: holdDiscoveryGraph{workflow: w, storage: workflowNodeStorage(raw)}, pods: e.config.Cache.Pods(w.Name)}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DiscoverHoldForTest probes one candidate with the caller's observation budget.

@@ -50,7 +50,21 @@ func (e *Executor) LiveHolds(ctx context.Context, r stateport.Run) ([]model.Live
 	if errors.As(err, new(ErrAbsent)) {
 		return []model.LiveHold{}, nil
 	}
+	e.markRunningResume(r.ID, holds)
 	return holds, err
+}
+
+// markRunningResume keeps the hold listed: its resume can still be refused.
+func (e *Executor) markRunningResume(run string, holds []model.LiveHold) {
+	active, ok := e.holdResumes.Load(run)
+	if !ok {
+		return
+	}
+	for i := range holds {
+		if h := &holds[i]; h.State == "held" && active == h.ContinuationKey() {
+			h.Actionable, h.Reason = false, model.HoldResumeRecordedReason
+		}
+	}
 }
 
 // Candidate membership is only a cheap read filter; the recorded binding and
@@ -318,10 +332,15 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, in holdR
 	// a waiter. Receipt backoff does not postpone the execution decision.
 	receiptPending := e.observeHoldBatch(ctx, t, holds)
 	if pauseErr := e.steerHoldPause(ctx, t, w, heldPass{holds: holds, pods: pods, receiptPending: receiptPending}); pauseErr != nil {
-		e.config.Logger.Warn("hold pause not changed", "run", t.binding.RunID, "workflow", w.Name, "error", pauseErr)
+		conflict := errors.Is(pauseErr, errHoldPauseConflict)
+		if !conflict || t.holdPauseConflict {
+			e.config.Logger.Warn("hold pause not changed", "run", t.binding.RunID, "workflow", w.Name, "error", pauseErr)
+		}
+		t.holdPauseConflict = conflict
 		e.queue.AddAfter(w.Name, time.Second)
 		return false, nil
 	}
+	t.holdPauseConflict = false
 	e.publishHolds(holds)
 	if e.config.Now().Before(t.holdReportRetryAt) {
 		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError

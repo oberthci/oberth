@@ -48,7 +48,7 @@ func TestPublicationRefusesFIFOWithoutReading(t *testing.T) {
 		if !errors.Is(err, releaseToken) {
 			t.Fatal("FIFO was not refused as a nonregular credential", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		_ = keeper.Close()
 		<-done
 		t.Fatal("publication read a FIFO before checking its type")

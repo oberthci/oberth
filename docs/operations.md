@@ -49,7 +49,7 @@ Commit in your checkout on the original branch, then push without a run using a 
 `oberth run resume <run> <commit> --step <step> --pod-uid <pod> --hold-generation <generation>`.
 The held step sees the fix at HEAD. Omit patch and from_step.
 `Next hold:` skips seen generations. Use `--follow`. Notice: 300s (assist.notice_ttl_seconds);
-claim/exec/patch/resume/pusher log opens for 1800s. Usable holds print resume.
+claim/exec/patch/resume opens for 1800s; a claim estimate ends it sooner. Holds print resume.
 Exec skips sibling waits; stdin: 65536 bytes/60s. Old helpers refuse before recording inspection.
 For read-only source, mv a sibling temporary file. Operators fix `pods/exec` refusals.
 `oberth run hold release <run> --step <step> --category outside-container`. Uses Pod/run slots.

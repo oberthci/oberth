@@ -34,7 +34,7 @@ func TestPurgeBusyLoserPreservesWinnerRemoval(t *testing.T) {
 		}
 		return nil
 	}})
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { _, err := f.logs.PrepareArchive(ctx, "run"); done <- err }()

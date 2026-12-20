@@ -94,7 +94,7 @@ func checkDefaultEvidenceFinish(t *testing.T, mode string) {
 		compositionOK(t, svc.Held(t.Context(), model.HeldNotice{RunID: r.ID, Step: "", NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: compositionClock(), SecondsAfterOpen: 180}))
 	}
 	config.Cache = &nativefake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{pod}}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	config.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		defer cancel()

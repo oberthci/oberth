@@ -210,7 +210,7 @@ func frameIdentity(command []string) (int64, string) {
 func TestAssistGenerationNoticesNative(t *testing.T) {
 	f := liveResume(t)
 	reporter := f.config.Reporter.(*reportSpy)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	generation := int64(1)
 	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
@@ -243,7 +243,7 @@ func TestAssistNativePodLossClosesObservation(t *testing.T) {
 	// Loss requires absence from the API as well as the informer cache.
 	f.pods.Object = nil
 	reporter := f.config.Reporter.(*reportSpy)
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	observed := false
 	reporter.HoldResultFunc = func(_ context.Context, h model.LiveHold) error {

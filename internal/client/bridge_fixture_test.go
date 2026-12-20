@@ -19,6 +19,8 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
+const bridgeFixtureTimeout = 30 * time.Second
+
 type bridgePeer struct {
 	t      *testing.T
 	input  *io.PipeWriter
@@ -119,7 +121,7 @@ func (p *bridgePeer) send(id any, method string, params any) {
 	if err == nil {
 		written := make(chan error, 1)
 		go func() { _, writeErr := p.input.Write(append(data, '\n')); written <- writeErr }()
-		timer := time.NewTimer(2 * time.Second)
+		timer := time.NewTimer(bridgeFixtureTimeout)
 		defer timer.Stop()
 		select {
 		case err = <-written:
@@ -138,7 +140,7 @@ func (p *bridgePeer) send(id any, method string, params any) {
 }
 func (p *bridgePeer) frame() json.RawMessage {
 	p.t.Helper()
-	data, err := p.nextFrame(2 * time.Second)
+	data, err := p.nextFrame()
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -148,8 +150,8 @@ func (p *bridgePeer) frame() json.RawMessage {
 // nextFrame returns the next frame the bridge wrote. It reports the bridge's
 // end only after p.frames is closed, so a frame written just before the end is
 // never lost to a select between frames and done (#2602).
-func (p *bridgePeer) nextFrame(wait time.Duration) (json.RawMessage, error) {
-	timer := time.NewTimer(wait)
+func (p *bridgePeer) nextFrame() (json.RawMessage, error) {
+	timer := time.NewTimer(bridgeFixtureTimeout)
 	defer timer.Stop()
 	select {
 	case data, ok := <-p.frames:

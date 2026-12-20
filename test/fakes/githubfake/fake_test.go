@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -196,23 +197,32 @@ func TestHTTPInjectedErrors(t *testing.T) {
 func TestHTTPSlowAndDrop(t *testing.T) {
 	for _, kind := range []string{"slow", "drop"} {
 		t.Run(kind, func(t *testing.T) {
-			f := newFake(t)
+			gate := newDelayGate()
+			f := configuredFake(t, Config{Delay: gate.wait})
 			path := "/org/oberth/releases/download/v1/fixture"
 			seed(t, f, Seed{Assets: []Asset{{Path: path, Bytes: []byte("bytes")}}})
 			server := httptest.NewTLSServer(f)
 			defer server.Close()
+			defer gate.open()
 			if err := f.Inject(Fault{Method: "GET", Path: path, Kind: kind, Remaining: 1, DelayMS: 150}); err != nil {
 				t.Fatal(err)
 			}
-			transport := server.Client().Transport.(*http.Transport).Clone()
-			defer transport.CloseIdleConnections()
-			client := &http.Client{Transport: transport, Timeout: 40 * time.Millisecond}
-			res, err := client.Get(server.URL + path)
-			if res != nil {
-				res.Body.Close()
+			ctx, stop := context.WithTimeout(t.Context(), 30*time.Second)
+			defer stop()
+			ctx, cancel := context.WithCancelCause(ctx)
+			defer cancel(nil)
+			req, err := http.NewRequestWithContext(ctx, "GET", server.URL+path, nil)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if err == nil {
-				t.Fatal("injected transport error succeeded")
+			failed := make(chan httpResult, 1)
+			go func() { failed <- readHTTPResponse(server.Client(), req) }()
+			if kind == "slow" {
+				gate.await(t, 150*time.Millisecond)
+				cancel(context.DeadlineExceeded)
+			}
+			if result := <-failed; result.err == nil || kind == "slow" && !errors.Is(result.err, context.DeadlineExceeded) {
+				t.Fatal("injected transport error did not decide the request", result)
 			}
 			status, _, body := request(t, server.Client(), testRequest{"GET", server.URL + path, nil})
 			if status != 200 || string(body) != "bytes" {

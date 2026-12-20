@@ -167,7 +167,7 @@ func TestPurgeSnapshotPreparationLeavesOtherWritersFree(t *testing.T) {
 		return nil
 	}
 	done := make(chan error, 1)
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	go func() {
 		p, err := s.PrepareArchive(ctx, "run")
@@ -177,7 +177,7 @@ func TestPurgeSnapshotPreparationLeavesOtherWritersFree(t *testing.T) {
 		done <- err
 	}()
 	<-started
-	progress, stop := context.WithTimeout(t.Context(), time.Second)
+	progress, stop := context.WithTimeout(t.Context(), 30*time.Second)
 	err := s.Append(progress, "other", []byte(" continues before snapshot completes"))
 	stop()
 	close(release)

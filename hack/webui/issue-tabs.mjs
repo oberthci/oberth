@@ -63,6 +63,7 @@ async function issueDetailLive(client) {
    const range=document.createRange(), text=document.querySelector('.issue-body').firstChild;
    range.setStart(text,0);range.setEnd(text,13);window.getSelection().addRange(range);
    scrollTo(0,200);window.liveScroll=scrollY;window.liveBody=text.parentElement;
+   const link=document.querySelector('.page-side a');link.focus({preventScroll:true});window.liveLink=link.href;
   }`);
   const before = await read('liveIssueTest.reads');
   await read('liveIssueTest.waiting({kind:"issue.updated",issue_id:99999})');
@@ -73,7 +74,15 @@ async function issueDetailLive(client) {
    await ready('open issue follows '+change, `${status}===${JSON.stringify(label)} && liveIssueTest.waiting`);
    check(await read(`scrollY===liveScroll && document.querySelector('.issue-body')===liveBody && String(getSelection())==='Choose a line'`),
     'live issue retains the selected text and scroll during '+change);
+   check(await read('document.activeElement.href===liveLink'),'live issue keeps the keyboard focus during '+change);
   }
+  const burst = await read('liveIssueTest.reads');
+  for (let i = 0; i < 20; i++) {
+   await read('changeLiveIssue("close")');
+   await ready('live wait takes the next event', 'liveIssueTest.waiting');
+  }
+  const bursts = await read('liveIssueTest.reads') - burst;
+  check(bursts <= 4,'twenty quick events made '+bursts+' issue reads');
   await read('getSelection().removeAllRanges()');
   await ready('changed description paints after selection clears', 'document.querySelector(".issue-body").textContent.startsWith("Updated description.")');
   await read('hideLiveIssue(true);changeLiveIssue("reopen",false)');
@@ -81,31 +90,19 @@ async function issueDetailLive(client) {
   check(await read(status)==='Closed','hidden issue retains its prior state');
   await read('hideLiveIssue(false)');
   await ready('visible issue rereads without another event', `${status}==="Idle" && liveIssueTest.waiting`);
-  await read(`{
-   window.priority = document.querySelector('select[aria-label=Priority]');
-   window.activityTab = document.querySelector('.ltab:last-child');
-   window.focusedBody = document.querySelector('.issue-body');
-   window.focusedTitle = document.title;
-   priority.focus();
-  }`);
-  const picker = await client.cdp('Runtime.evaluate',{expression:'priority.showPicker()',userGesture:true});
+  await read('window.liveMenu=document.querySelector(".page-side select");liveMenu.focus({preventScroll:true})');
+  const picker = await client.cdp('Runtime.evaluate',{expression:'liveMenu.showPicker()',userGesture:true});
   check(!picker.exceptionDetails,'Priority menu opens');
   const held = await read('liveIssueTest.reads');
-  await read(`liveIssue.title='Update while choosing'; changeLiveIssue('claim')`);
-  await ready('new detail read completes with Priority open',`liveIssueTest.reads>${held} && !screen.reading && liveIssueTest.waiting`);
-  check(await read(`document.activeElement===priority && priority.isConnected && ${status}==='Idle' &&
-   document.title===focusedTitle && document.querySelector('.issue-body')===focusedBody`),'open Priority menu keeps the issue page intact');
+  await read('liveIssue.title="Update while choosing";changeLiveIssue("claim")');
+  await ready('event is read behind the open menu',`liveIssueTest.reads>${held} && !screen.reading && liveIssueTest.waiting`);
+  check(await read(`liveMenu.isConnected && document.activeElement===liveMenu && ${status}==="Idle"`),'a live event keeps the Priority menu in use');
+  check(await read('document.title.includes("Update while choosing")'),'the rest of the issue stays live behind the menu');
   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape'});
   await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape'});
-  await read('activityTab.focus()');
-  const transferred = await read('liveIssueTest.reads');
-  await read(`liveIssue.title='Latest change'; changeLiveIssue('close')`);
-  await ready('new detail read completes with another control focused',`liveIssueTest.reads>${transferred} && !screen.reading && liveIssueTest.waiting`);
-  check(await read(`document.activeElement===activityTab && priority.isConnected && ${status}==='Idle' &&
-   document.title===focusedTitle && document.querySelector('.issue-body')===focusedBody`),'focus on an issue control keeps every pane intact');
-  await read('activityTab.blur()');
-  await ready('latest issue paints when focus leaves',`${status}==="Closed" && document.title.includes('Latest change') &&
-   document.querySelector('.issue-body')!==focusedBody && !priority.isConnected`);
+  await read('document.querySelector(".page-side a").focus({preventScroll:true})');
+  await ready('facts follow once the menu is left', `${status}==="In progress"`);
+  check(await read('document.activeElement.href===liveLink'),'leaving the menu keeps the next focus');
  } finally { await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier}); }
 }
 

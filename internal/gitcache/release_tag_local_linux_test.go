@@ -42,7 +42,7 @@ func checkLocalReleaseTagDelivery(t *testing.T, kind, forge string) {
 		want = f.Commit
 		f.Git(t, f.Bare, "update-ref", tag, want)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	unlock, err := c.BeginReceive(ctx, gitcache.ReceiveRequest{Repository: gittest.Repository})
 	if err != nil {

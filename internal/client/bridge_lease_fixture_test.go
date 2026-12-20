@@ -3,12 +3,17 @@ package client
 import (
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 // These transports exercise MCP forwarding independently of the lease store.
@@ -130,4 +135,75 @@ func TestBridgeUnknownToolKeepsAgentAndLease(t *testing.T) {
 			t.Errorf("agent %q sent %q, want %q", tc.agent, got, tc.want)
 		}
 	}
+}
+
+func TestBridgeObserverWithoutLeaseGetsPingResult(t *testing.T) {
+	status, reply := bridgeUnbookedReply(t, `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"_meta":{"io.oberth/observer":true}}}`)
+	if status != http.StatusOK || reply.Result.ResultType != "complete" || reply.Error != nil {
+		t.Fatalf("observer response: HTTP %d, %+v", status, reply)
+	}
+}
+
+func TestBridgeUnknownCallWithoutLeaseGetsUnknownTool(t *testing.T) {
+	status, reply := bridgeUnbookedReply(t, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"invented_missing_tool"}}`)
+	if status != http.StatusBadRequest || reply.Error == nil || reply.Error.Code != -32602 || reply.Error.Message != "Tool or route is unknown." {
+		t.Fatalf("unknown call response: HTTP %d, %+v", status, reply)
+	}
+}
+
+type bridgeBoundaryReply struct {
+	Result struct{ ResultType string }
+	Error  *struct {
+		Code    int
+		Message string
+	}
+}
+
+func bridgeUnbookedReply(t *testing.T, request string) (int, bridgeBoundaryReply) {
+	t.Helper()
+	bindings, clock := fake.Bindings(), fake.NewClock()
+	registry, err := api.Builtin(bindings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := fake.NewAuth(apicontract.Caller{Actor: actor.Actor{Identity: "worker", Kind: "agent", AuthMethod: "bearer"}, CredentialID: "credential"})
+	s, err := api.New(api.Config{
+		Registry: registry, Auth: auth, Runtime: clock.Runtime(), Classify: publicerr.Classify,
+		AgentLeases:  struct{ stateport.AgentLeases }{},
+		Observations: fake.NewObservations(bindings, clock.Now, clock.Nonce),
+		FailureLog:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.BeginDrain)
+	c := testClient(t, handlerTransport(s.Handler()), nil)
+	c.bookAgent = true
+	var rpc rpcRequest
+	if err := json.Unmarshal([]byte(request), &rpc); err != nil {
+		t.Fatal(err)
+	}
+	var params map[string]json.RawMessage
+	if err := json.Unmarshal(rpc.Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	meta := apicontract.ClientMetadata()
+	if raw := params["_meta"]; raw != nil {
+		if err := json.Unmarshal(raw, &meta); err != nil {
+			t.Fatal(err)
+		}
+	}
+	params["_meta"], _ = json.Marshal(meta)
+	rpc.Params, _ = json.Marshal(params)
+	body, _ := json.Marshal(rpc)
+	resp, err := c.send(t.Context(), http.MethodPost, body, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var reply bridgeBoundaryReply
+	if err := json.NewDecoder(resp.Body).Decode(&reply); err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, reply
 }

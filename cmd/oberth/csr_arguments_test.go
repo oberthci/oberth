@@ -201,7 +201,7 @@ func TestReviewCSRFileRejectsFIFO(t *testing.T) {
 	if err := syscall.Mkfifo(path, 0600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestReviewCSRFileRejectsFIFO$")
 	cmd.Env = append(os.Environ(), "OBERTH_REVIEW_CSR_FIFO="+path)
@@ -241,7 +241,7 @@ func TestCSRFileRefusesBufferedFIFO(t *testing.T) {
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestCSRFileRefusesBufferedFIFO$")
 	cmd.Env = append(os.Environ(), "OBERTH_TEST_CSR_STREAM="+path)

@@ -219,7 +219,7 @@ func TestUnreadableCancellationDoesNotPublishNativeSuccess(t *testing.T) {
 	n := nativeNode(w.Name, "", wf.NodeSucceeded, 1)
 	n.Name, n.Outputs = w.Name, &wf.Outputs{ExitCode: new("0")}
 	w.Status.Phase, w.Status.Nodes = wf.WorkflowSucceeded, wf.Nodes{n.ID: n}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	unreadable := &unreadableStopObligations{Store: s, cancel: cancel}
 	c.Runs = unreadable

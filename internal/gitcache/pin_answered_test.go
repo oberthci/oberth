@@ -1,10 +1,13 @@
 package gitcache_test
 
 import (
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/gitcache"
+	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
@@ -14,6 +17,12 @@ import (
 // default branch no longer holds is refused (the copy is still updating),
 // never admitted from the older head the cache holds.
 func TestAnsweredHeadDecidesWhileItsTransferRuns(t *testing.T) {
+	contracttest.NativeProcess(t)
+	synctest.Test(t, checkAnsweredHeadWhileFetching)
+}
+
+func checkAnsweredHeadWhileFetching(t *testing.T) {
+	t.Helper()
 	x := newFetchFixture(t, transferring)
 	f := x.f
 	f.Write(t, "removed", []byte("a commit the forge drops"))
@@ -27,14 +36,29 @@ func TestAnsweredHeadDecidesWhileItsTransferRuns(t *testing.T) {
 	x.mu.Lock()
 	x.now = x.now.Add(gitcache.RefreshInterval)
 	x.mu.Unlock()
-	gitcache.SetHeadWait(c, 500*time.Millisecond)
+	entered, imported := make(chan struct{}), make(chan struct{})
+	allowImport := sync.OnceFunc(func() { close(imported) })
+	defer allowImport()
+	gitcache.EvidenceBarrier(c, func(phase string) {
+		if phase == "snapshot" {
+			close(entered)
+			<-imported
+		}
+	})
+	// Let native Git finish. Hold the import while the virtual proof clock runs.
+	x.slow.release(t)
 	gitcache.SetRefreshWait(c, 3*time.Second)
 	head, reachable, err := c.DefaultAncestor(t.Context(), sourcecontract.Revision{Repository: gittest.Repository, Commit: removed})
 	if reachable || err == nil {
 		t.Fatal("a commit the answered forge head excludes was admitted from the cache", head, err)
 	}
 	checkStillUpdating(t, err)
-	x.slow.release(t)
+	select {
+	case <-entered:
+	default:
+		t.Fatal("the fetch did not reach snapshot import")
+	}
+	allowImport()
 	gitcache.WaitBackground(c)
 }
 
@@ -45,7 +69,8 @@ func TestAnsweredHeadDecidesWhileItsTransferRuns(t *testing.T) {
 func TestAnsweredAbsenceDecidesWhileTheListingRuns(t *testing.T) {
 	x := newPinFixture(t)
 	x.start(t)
-	gitcache.SetHeadWait(x.c, 2*time.Second)
+	gitcache.SetHeadWait(x.c, 5*time.Second)
+	gitcache.SetRefreshWait(x.c, 5*time.Second)
 	f := x.pipeline
 	f.Git(t, f.Work, "push", "-q", f.Bare, "main:refs/heads/other")
 	f.Git(t, f.Bare, "update-ref", "-d", "refs/heads/main")

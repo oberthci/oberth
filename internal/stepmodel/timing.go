@@ -40,7 +40,7 @@ type NativeAttemptTiming struct {
 	Containers         []NativeContainerTiming `json:"containers,omitempty"`
 }
 
-// CPUUsage measures only the original authored command, excluding assist holds.
+// CPUUsage measures authored command executions in one container, including in-place resumes.
 type CPUUsage struct {
 	CPUSeconds  float64 `json:"cpu_seconds"`
 	WallSeconds float64 `json:"wall_seconds"`

@@ -27,6 +27,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -100,6 +101,19 @@ func TestLiveCommitCLIAndMCPRecordServerPatch(t *testing.T) {
 	}
 }
 
+func TestLiveCommitResumeLogNamesStagedCommit(t *testing.T) {
+	f := newLiveFixFixture(t, false)
+	f.park(t)
+	f.priorOverlay(t)
+	f.resume(t, "CLI")
+	body, _, err := f.o.c.logs.Read(t.Context(), f.run.ID, runlog.ReadRequest{
+		Selector: runlog.Selector{Step: f.hold.Step}, Filter: runlog.Filter{Limit: 100},
+	})
+	if err != nil || !bytes.Contains(body, []byte("- resume commit: "+liveFixSHA+"\n")) || bytes.Contains(body, []byte("patch sha256 ")) {
+		t.Fatalf("commit resume log: %s (%v)", body, err)
+	}
+}
+
 // A dispatch that never reached the helper leaves the hold open. The caller's
 // next identical request must run the recorded fix, not refuse until release.
 func TestLiveCommitRepeatsDispatchThatNeverArrived(t *testing.T) {
@@ -109,17 +123,19 @@ func TestLiveCommitRepeatsDispatchThatNeverArrived(t *testing.T) {
 	f.dropDispatch = true
 	q := apicontract.RunResumeArgs{ID: f.run.ID, Commit: liveFixSHA, Step: f.hold.Step, PodUID: f.hold.PodUID, HoldGeneration: f.hold.Generation}
 	server := liveLogAPI(t, f.svc.Bindings())
-	if reply, refused := heldStatusToolReply(t, server, "run_resume", q); !refused || f.launches != 0 || !bytes.Contains(reply, []byte("fix dispatch unknown")) {
-		t.Fatal("lost dispatch was not reported", string(reply), f.launches)
-	}
-	f.denyPush.Store(true)
-	if reply, refused := heldStatusToolReply(t, server, "run_resume", q); !refused || f.launches != 0 {
-		t.Fatal("a revoked key repeated the dispatch", string(reply), f.launches)
-	}
-	f.denyPush.Store(false)
-	if reply, refused := heldStatusToolReply(t, server, "run_resume", q); refused || f.launches != 1 {
-		t.Fatal("the recorded fix can no longer run", string(reply), f.launches)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		if reply, refused := heldStatusToolReply(t, server, "run_resume", q); !refused || f.launches != 0 || !bytes.Contains(reply, []byte("resume recorded without dispatch proof")) {
+			t.Fatal("lost dispatch was not reported", string(reply), f.launches)
+		}
+		f.denyPush.Store(true)
+		if reply, refused := heldStatusToolReply(t, server, "run_resume", q); !refused || f.launches != 0 {
+			t.Fatal("a revoked key repeated the dispatch", string(reply), f.launches)
+		}
+		f.denyPush.Store(false)
+		if reply, refused := heldStatusToolReply(t, server, "run_resume", q); refused || f.launches != 1 {
+			t.Fatal("the recorded fix can no longer run", string(reply), f.launches)
+		}
+	})
 	f.verifyRestartedPatch(t)
 }
 
@@ -199,6 +215,7 @@ func newLiveFixFixture(t *testing.T, laterSecret bool) *liveFixFixture {
 	o := f.o
 	config, workflow := prepareHoldWorkflow(t, f.deliveryFixture, io.Discard, liveFixWorkflow(laterSecret))
 	configurePatchChannels(t, &config, workflow, o.c.clock.Now)
+	config.Logs = o.c.logs
 	if laterSecret {
 		bindLiveFixDAG(workflow, config.Pods.(*argofake.Pods))
 	}

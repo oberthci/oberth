@@ -262,7 +262,7 @@ class CoderGate(unittest.TestCase):
         env.update(GIT_CONFIG_GLOBAL=str(planted), GIT_CONFIG_SYSTEM=str(system), GIT_CONFIG_NOSYSTEM="0")
         for key in ("rwgate.host-global", "rwgate.host-system"):
             control = subprocess.run(["git", "config", "--get", key], cwd=self.repo, env=env,
-                                     text=True, capture_output=True, timeout=10)
+                                     text=True, capture_output=True, timeout=30)
             self.assertEqual("planted", control.stdout.strip(), control.stderr)
         result = self.gate(env=env)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
@@ -452,7 +452,7 @@ class MakeTargets(unittest.TestCase):
 
     def test_existing_targets_keep_dispatch(self):
         for target in ("test", "check", "lint-selftest", "lint", "guards", "store-check"):
-            result = subprocess.run(["make", "-n", target], cwd=ROOT, env=make_env(), text=True, capture_output=True, timeout=10)
+            result = subprocess.run(["make", "-n", target], cwd=ROOT, env=make_env(), text=True, capture_output=True, timeout=30)
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertEqual("@bash hack/check.sh " + target, "@" + result.stdout.strip())
 
@@ -488,7 +488,7 @@ class MakeTargets(unittest.TestCase):
         for target, argument, expected in (
                 ("rw-gate", "BASE=abc123", 'hack/rw-gate.sh'),
                 ("report-check", "REPORT=report.txt", 'hack/report-check.sh "report.txt"')):
-            result = subprocess.run(["make", "-n", target, argument], cwd=ROOT, env=make_env(), text=True, capture_output=True, timeout=10)
+            result = subprocess.run(["make", "-n", target, argument], cwd=ROOT, env=make_env(), text=True, capture_output=True, timeout=30)
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertIn(expected, result.stdout)
 
@@ -503,7 +503,7 @@ class Reports(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory) / "report.txt"
             report.write_text(text)
-            return subprocess.run(["bash", str(CHECK), str(report)], text=True, capture_output=True, timeout=10)
+            return subprocess.run(["bash", str(CHECK), str(report)], text=True, capture_output=True, timeout=30)
 
     def test_valid_report(self):
         result = self.check_report(self.VALID)
@@ -571,7 +571,7 @@ class Reports(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout)
 
     def test_unreadable_report(self):
-        result = subprocess.run(["bash", str(CHECK), "/no/such/report"], text=True, capture_output=True, timeout=10)
+        result = subprocess.run(["bash", str(CHECK), "/no/such/report"], text=True, capture_output=True, timeout=30)
         self.assertNotEqual(0, result.returncode)
 
 

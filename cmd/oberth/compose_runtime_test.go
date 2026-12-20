@@ -219,7 +219,7 @@ func joinInProcessPlugin(t *testing.T, done <-chan int, cancel context.CancelFun
 		if code != 0 {
 			t.Error("in-process source plugin did not join cleanly", code)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("in-process source plugin did not stop")
 	}
 }

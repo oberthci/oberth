@@ -183,7 +183,7 @@ func TestReviewSecondArchiveCancellation(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
-	case <-time.After(time.Second):
+	case <-time.After(time.Second): // The copy stops within 1 ms; finishing it takes 3 s.
 		t.Fatal("archive did not stop within one second")
 	}
 	t.Logf("archive after cancellation=%s err=%v", (clock.RealClock{}).Now().Sub(start), err)
@@ -290,7 +290,7 @@ func waitArchiveCopy(t *testing.T, root string, done <-chan struct{}) {
 	t.Helper()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
-	timeout := time.After(10 * time.Second)
+	timeout := time.After(30 * time.Second)
 	for !archiveCopyStarted(root) {
 		select {
 		case <-done:

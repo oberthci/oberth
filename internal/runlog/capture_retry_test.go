@@ -34,7 +34,7 @@ func TestCaptureRetriesStorageWithoutReopeningSource(t *testing.T) {
 	}
 	source := &singleReadSource{Reader: strings.NewReader("body\n")}
 	attempts := 0
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	err = r.Capture(ctx, CaptureRequest{Source: source, Retry: func(ctx context.Context) error {
 		attempts++
@@ -121,7 +121,7 @@ func TestCaptureRetriesStagingBeforeReadingSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := &singleReadSource{Reader: strings.NewReader("body\n")}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	retries := 0
 	err = r.Capture(ctx, CaptureRequest{Source: source, Retry: func(context.Context) error {

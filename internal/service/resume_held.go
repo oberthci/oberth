@@ -43,8 +43,11 @@ const remedySecretStepPush = "Ask an identity that may push to this ref to repai
 
 func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run, q apicontract.RunResumeArgs) (out apicontract.ResumeResult, resultErr error) {
 	refusal := stateport.HoldRefusal{RunID: r.ID}
+	target := model.HeldNotice{Step: q.Step, PodUID: q.PodUID}
 	defer func() {
-		if resultErr != nil && out.Cycle == 0 {
+		if resultErr == nil {
+			out.OtherOpenHolds = s.otherOpenHolds(ctx, r, target)
+		} else if out.Cycle == 0 {
 			refusal.Resume = true
 			resultErr = s.recordHoldRefusal(ctx, stateport.Action{Actor: a.Identity}, refusal, resultErr)
 		}
@@ -68,7 +71,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	if err != nil {
 		return out, err
 	}
-	refusal = holdRefusal(r, h)
+	refusal, target = holdRefusal(r, h), h.HeldNotice
 	if err = checkHoldTarget(h, q); err != nil {
 		return out, err
 	}
@@ -84,14 +87,6 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	err = s.c.Holds.Resume(ctx, r, h, resume)
 	out.Cycle = attempt.sequence
 	return out, attempt.result(ctx, holdLease{run: r, hold: h}, err)
-}
-
-func (s *Service) resumeHeldAnswer(ctx context.Context, a actor.Actor, r stateport.Run, q apicontract.RunResumeArgs) (apicontract.ResumeResult, error) {
-	out, err := s.resumeHeld(ctx, a, r, q)
-	if err == nil {
-		out.OtherOpenHolds = s.otherOpenHolds(ctx, r, model.HeldNotice{Step: q.Step, PodUID: q.PodUID, Generation: q.HoldGeneration})
-	}
-	return out, err
 }
 
 func mixedCommitResume(q apicontract.RunResumeArgs) bool {
@@ -149,6 +144,8 @@ func (s *Service) ReconcileHold(ctx context.Context, h model.LiveHold) error {
 		return s.finishHoldCycle(ctx, r, cycle, result)
 	}
 	switch h.State {
+	case "rerunning":
+		return s.observeRerun(ctx, r, h, cycle)
 	case "held":
 		if h.Generation > cycle.Generation {
 			current, err := s.c.Runs.LookupRun(ctx, nil, r.ID)
@@ -160,6 +157,19 @@ func (s *Service) ReconcileHold(ctx context.Context, h model.LiveHold) error {
 	}
 	return nil
 }
+func (s *Service) observeRerun(ctx context.Context, r stateport.Run, h model.LiveHold, cycle model.AssistCycle) error {
+	if h.AvailabilityUnknown || h.PodUID != cycle.PodUID || h.Generation != cycle.Generation || cycle.Cause != "dispatch_unknown" {
+		return nil
+	}
+	q := holdCycleIntent(r, h, "observe")
+	q.Cycle.Cause = "dispatch_unknown"
+	event, err := s.holdEndEvent(ctx, r, q, model.HoldEnd{Outcome: stepmodel.HoldResumed})
+	if err != nil {
+		return err
+	}
+	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: "native", Events: []stateport.EventWrite{event}}, q)
+}
+
 func (s *Service) finishHoldCycle(ctx context.Context, r stateport.Run, cycle model.AssistCycle, result model.HoldResult) error {
 	current, err := s.c.Runs.LookupRun(ctx, nil, r.ID)
 	if err != nil {

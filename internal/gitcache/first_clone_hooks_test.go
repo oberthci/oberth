@@ -64,3 +64,15 @@ func HeadWaiters(c *Cache, repo string) int {
 	}
 	return waiting
 }
+
+// CloneHasWaiter reports whether an Init caller has joined the first clone.
+func CloneHasWaiter(c *Cache, repo string) bool {
+	p, err := c.path(repo)
+	if err != nil {
+		return false
+	}
+	c.transfers.mu.Lock()
+	defer c.transfers.mu.Unlock()
+	clone := c.transfers.running[p]
+	return clone != nil && clone.waiting > 0
+}

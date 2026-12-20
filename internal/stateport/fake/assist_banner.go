@@ -19,7 +19,7 @@ func (f *Runs) AssistBanner(ctx context.Context, q stateport.HoldAction) (model.
 			audits = append(audits, a)
 		}
 	}
-	return c, stateport.AssistBanner(c, audits), nil
+	return c, stateport.AssistBanner(c, audits, q.Cycle.FixSHA), nil
 }
 
 func bannerAudit(row model.AuditAction, q stateport.HoldAction) (stateport.HoldAudit, bool) {

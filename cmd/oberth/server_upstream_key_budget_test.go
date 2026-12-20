@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -20,39 +21,44 @@ func TestUpstreamSharedKeyStalledForgeDoesNotStarveOtherProbes(t *testing.T) {
 	t.Parallel()
 	for _, stalled := range [][]string{{"a"}, {"a", "b", "c"}, {"c"}} {
 		t.Run(strings.Join(stalled, ","), func(t *testing.T) {
-			a := upstreamKeyAdministration(t, "a", "b", "c")
-			prepareUpstreamKeyProbes(t, a, []string{"a", "b", "c"})
-			private, public := replacementUpstreamKey(t)
-			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-			defer cancel()
-			var checked []string
-			a.owner.checks = &app.Checks{Deadline: context.WithTimeout, Git: keyProbeGit{read: func(probe context.Context, repo, _ string) (gitport.Ref, error) {
-				name, _, _ := strings.Cut(repo, "/")
-				checked = append(checked, name)
-				if slices.Contains(stalled, name) {
-					<-probe.Done()
-					return gitport.Ref{}, probe.Err()
-				}
-				if name == "b" {
-					return gitport.Ref{}, errors.New(gitssh.ReasonIdentityRefused)
-				}
-				return gitport.Ref{}, nil
-			}}}
-			out, err := a.PersistKey(ctx, apicontract.UpstreamProvideKeyArgs{Name: "a", PrivateKey: private, Shared: true})
-			if err != nil {
-				t.Fatal("import failed before probe accounting", err)
-			}
-			assertUpstreamKeyPersisted(t, a, "shared", private)
-			if !slices.Equal(checked, []string{"a", "b", "c"}) || len(out.Upstreams) != 3 {
-				t.Fatal("stalled forge starved other shared identity probes", checked)
-			}
-			if ctx.Err() != nil {
-				t.Fatal("shared identity probes consumed the reply budget")
-			}
-			assertCompletedKeyProbes(t, out.Upstreams, stalled, public)
-			assertUpstreamKeyResultPrivate(t, a, private, out)
+			synctest.Test(t, func(t *testing.T) { checkStalledSharedKeyProbes(t, stalled) })
 		})
 	}
+}
+
+func checkStalledSharedKeyProbes(t *testing.T, stalled []string) {
+	t.Helper()
+	a := upstreamKeyAdministration(t, "a", "b", "c")
+	prepareUpstreamKeyProbes(t, a, []string{"a", "b", "c"})
+	private, public := replacementUpstreamKey(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var checked []string
+	a.owner.checks = &app.Checks{Deadline: context.WithTimeout, Git: keyProbeGit{read: func(probe context.Context, repo, _ string) (gitport.Ref, error) {
+		name, _, _ := strings.Cut(repo, "/")
+		checked = append(checked, name)
+		if slices.Contains(stalled, name) {
+			<-probe.Done()
+			return gitport.Ref{}, probe.Err()
+		}
+		if name == "b" {
+			return gitport.Ref{}, errors.New(gitssh.ReasonIdentityRefused)
+		}
+		return gitport.Ref{}, nil
+	}}}
+	out, err := a.PersistKey(ctx, apicontract.UpstreamProvideKeyArgs{Name: "a", PrivateKey: private, Shared: true})
+	if err != nil {
+		t.Fatal("import failed before probe accounting", err)
+	}
+	assertUpstreamKeyPersisted(t, a, "shared", private)
+	if !slices.Equal(checked, []string{"a", "b", "c"}) || len(out.Upstreams) != 3 {
+		t.Fatal("stalled forge starved other shared identity probes", checked)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("shared identity probes consumed the reply budget")
+	}
+	assertCompletedKeyProbes(t, out.Upstreams, stalled, public)
+	assertUpstreamKeyResultPrivate(t, a, private, out)
 }
 
 func assertCompletedKeyProbes(t *testing.T, probes []apicontract.Upstream, stalled []string, public ssh.PublicKey) {

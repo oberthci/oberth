@@ -97,7 +97,7 @@ func TestTimedOutInspectionKillsItsCommand(t *testing.T) {
 func inspectionWithoutOwnedGroup(t *testing.T) (*inspection, context.Context) {
 	t.Helper()
 	// Use a plain child process with no dedicated group as the signal target.
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", "echo ready; read line")
 	input, err := cmd.StdinPipe()

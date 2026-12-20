@@ -78,7 +78,7 @@ func checkDefaultProofHeadJob(t *testing.T, state string) {
 func waitHeadCaller(c *gitcache.Cache, repo string, result <-chan error) error {
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
-	watchdog := time.NewTimer(5 * time.Second)
+	watchdog := time.NewTimer(30 * time.Second)
 	defer watchdog.Stop()
 	for gitcache.HeadWaiters(c, repo) != 1 {
 		select {

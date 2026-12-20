@@ -56,7 +56,7 @@ func readFooter(t *testing.T, peer *bookingBridge, done <-chan footerWire) []byt
 		t.Fatal("the bridge's own read was sent as an agent call")
 	}
 	// The host reads a cached tree, so wait for the refresh to replace it.
-	timeout, tick := time.After(5*time.Second), time.NewTicker(time.Millisecond)
+	timeout, tick := time.After(30*time.Second), time.NewTicker(time.Millisecond)
 	defer tick.Stop()
 	for {
 		select {

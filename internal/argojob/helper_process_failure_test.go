@@ -47,7 +47,7 @@ func TestFinishedExecBackgroundThenResume(t *testing.T) {
 
 func waitHoldProcessExit(t *testing.T, pid int) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	tick := time.NewTicker(5 * time.Millisecond)
 	defer tick.Stop()

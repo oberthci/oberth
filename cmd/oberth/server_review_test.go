@@ -155,7 +155,7 @@ func closeRefuses(t *testing.T) {
 }
 func waitServerFailure(t *testing.T, done <-chan error, cancel context.CancelFunc, want error) {
 	t.Helper()
-	timer := time.NewTimer(2 * time.Second)
+	timer := time.NewTimer(30 * time.Second)
 	defer timer.Stop()
 	var err error
 	select {

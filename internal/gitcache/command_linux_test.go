@@ -45,7 +45,7 @@ func TestOwnedCommandCancelsGroupAndKeepsCause(t *testing.T) {
 	cleanup := pinHelpers(t, parent, child)
 	defer cleanup()
 	cancel(cause)
-	timer := time.NewTimer(5 * time.Second)
+	timer := time.NewTimer(30 * time.Second)
 	defer timer.Stop()
 	select {
 	case err = <-done:

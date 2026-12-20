@@ -229,7 +229,7 @@ func waitHolds(r stateport.RunState, o *waitOptions, live holdSnapshot) ([]model
 	out := make([]model.HeldNotice, 0, len(live.holds))
 	unusable := false
 	for _, h := range live.holds {
-		if !heldStepBinding(r.ID, h) {
+		if !heldStepBinding(r.ID, h) || h.ResumeRecorded() {
 			continue
 		}
 		if slices.Contains(o.afterHolds, h.ContinuationKey()) {

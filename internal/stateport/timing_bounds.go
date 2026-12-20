@@ -99,8 +99,7 @@ func trimTiming(t *stepmodel.NativeTiming) bool {
 		}
 	}
 	if len(t.Causes) > 2 {
-		t.Causes = append(t.Causes[:1], t.Causes[2:]...)
-		t.Omitted.Causes++
+		dropTimingCause(t)
 		return true
 	}
 	if len(t.Attempts) > 2 {
@@ -116,7 +115,21 @@ func trimTiming(t *stepmodel.NativeTiming) bool {
 		}
 		return true
 	}
+	if len(t.Causes) > 0 {
+		dropTimingCause(t)
+		return true
+	}
 	return false
+}
+
+// dropTimingCause gives up an ordinary start that is over before any other cause, then the middle history.
+func dropTimingCause(t *stepmodel.NativeTiming) {
+	index := slices.IndexFunc(t.Causes, func(c stepmodel.NativeCauseInterval) bool { return c.Cause == "startup" && !c.Open })
+	if index < 0 {
+		index = max(0, min(1, len(t.Causes)-2))
+	}
+	t.Causes = slices.Delete(t.Causes, index, index+1)
+	t.Omitted.Causes++
 }
 
 // BoundNativeDetail retains a whole encoded message or only its digest/size.

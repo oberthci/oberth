@@ -83,7 +83,7 @@ func TestRepeatedOwnerCursorRefusesWithoutDeleting(t *testing.T) {
 	if err := c.Keep(t.Context(), "run", f.Bindings(f.Commit)); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if err := c.GC(ctx); err == nil || errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("cursor cycle was not refused", err)

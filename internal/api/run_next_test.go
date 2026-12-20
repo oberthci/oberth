@@ -37,3 +37,18 @@ func TestRunNextPreservedAcrossHTTPAndMCP(t *testing.T) {
 		t.Fatal(reply.Code, reply.Body.String())
 	}
 }
+
+func TestRunPageShowsTheServersPushAdvice(t *testing.T) {
+	for before, want := range map[string]string{"push_resume": "oberth.resume=1", "push_full_run": "oberth.run=1"} {
+		next := stepmodel.NextCall("run_logs", map[string]any{"id": "12345678"})
+		next.Before = before
+		f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
+			run := apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "12345678", Status: stepmodel.RunFailed, Next: next}}
+			b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: run}
+		})
+		reply := request(f, "GET", "/api/runs/12345678?view=dashboard", nil)
+		if reply.Code != 200 || !strings.Contains(reply.Body.String(), `"next_display":"git push oberth HEAD -o `+want+`"`) {
+			t.Fatal(before, reply.Code, reply.Body.String())
+		}
+	}
+}

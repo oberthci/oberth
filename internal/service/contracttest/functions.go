@@ -2,6 +2,7 @@ package contracttest
 
 import (
 	"context"
+	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -96,7 +97,7 @@ func (p LogsFuncs) Read(ctx context.Context, r stateport.Run, q apicontract.RunL
 func (p LogsFuncs) Purge(ctx context.Context, r stateport.Run) error { return p.PurgeFunc(ctx, r) }
 
 type HoldExecFuncs struct {
-	PickupFunc  func(context.Context, stateport.Run, model.LiveHold) error
+	PickupFunc  func(context.Context, stateport.Run, model.LiveHold, *int64) (time.Time, error)
 	PatchFunc   func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error)
 	ResumeFunc  func(context.Context, stateport.Run, model.LiveHold, service.HoldResumption) error
 	ListFunc    func(context.Context, stateport.Run) ([]model.LiveHold, error)
@@ -128,9 +129,9 @@ func (p HoldExecFuncs) Resume(ctx context.Context, r stateport.Run, h model.Live
 	return p.ResumeFunc(ctx, r, h, q)
 }
 
-func (p HoldExecFuncs) Pickup(ctx context.Context, r stateport.Run, h model.LiveHold) error {
+func (p HoldExecFuncs) Pickup(ctx context.Context, r stateport.Run, h model.LiveHold, expectS *int64) (time.Time, error) {
 	if p.PickupFunc != nil {
-		return p.PickupFunc(ctx, r, h)
+		return p.PickupFunc(ctx, r, h, expectS)
 	}
-	return nil
+	return h.OpenBy, nil
 }

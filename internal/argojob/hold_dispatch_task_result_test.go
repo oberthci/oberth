@@ -98,7 +98,7 @@ func TestResumeHelperReceiptIdentity(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 				defer cancel()
-				if err := e.HoldResume(ctx, f.request); publicerr.Classify(err).Reason() != "fix dispatch unknown" {
+				if err := e.HoldResume(ctx, f.request); publicerr.Classify(err).Reason() != "resume recorded without dispatch proof" {
 					t.Fatal("unbound receipt accepted", err)
 				}
 			})
@@ -107,24 +107,7 @@ func TestResumeHelperReceiptIdentity(t *testing.T) {
 }
 
 func TestResumeHeldReplyDoesNotWaitForController(t *testing.T) {
-	f, native := laggedDispatch(t, 0, 0)
-	transport := f.transport
-	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
-		if q.Command[1] == "rerun" {
-			f.dispatches++
-			native.dispatched = true
-			return errors.New("exec failed")
-		}
-		return transport(ctx, q)
-	}
-	e := newTestExecutor(t, f.config)
-	synctest.Test(t, func(t *testing.T) {
-		start := (clock.RealClock{}).Now()
-		err := e.HoldResume(t.Context(), f.request)
-		if publicerr.Classify(err).Reason() != "fix dispatch unknown" || (clock.RealClock{}).Now().Sub(start) > time.Second || native.reads != 0 {
-			t.Fatal("held reply waited for controller", err, native.reads)
-		}
-	})
+	checkResumeUnconfirmed(t, "helper still held")
 }
 
 type timedTaskResults struct {
@@ -203,7 +186,7 @@ func TestResumeTaskReceiptPollRate(t *testing.T) {
 			wg.Go(func() {
 				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 				defer cancel()
-				if err := executors[i].HoldResume(ctx, f.request); publicerr.Classify(err).Reason() != "fix dispatch unknown" {
+				if err := executors[i].HoldResume(ctx, f.request); publicerr.Classify(err).Reason() != "resume recorded without dispatch proof" {
 					t.Error(err)
 				}
 			})

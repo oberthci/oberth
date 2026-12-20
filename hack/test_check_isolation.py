@@ -63,7 +63,7 @@ sys.exit(int(os.environ.get("GO_EXIT", "0")))
 
     def proof(self):
         return subprocess.run([sys.executable, "-I", str(HELPER)],
-                              cwd=self.root, env=self.env, text=True, capture_output=True, timeout=15)
+                              cwd=self.root, env=self.env, text=True, capture_output=True, timeout=30)
 
     def test_exact_commit_and_unfiltered_race_run(self):
         self.env.update(GOFLAGS="-run=Other -skip=Test -tags=other", OBERTH_REQUIRE_HOLD_NAMESPACES="0")

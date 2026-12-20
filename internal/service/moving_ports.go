@@ -52,6 +52,7 @@ type HoldStore interface {
 	HoldRecord(context.Context, stateport.HoldAction) (model.HoldRecord, error)
 	HoldCounts(context.Context, string) (*model.HoldCounts, error)
 	AssistHistory(context.Context, string, int64, int) (model.AssistHistory, error)
+	AssistPatchHead(context.Context, string) (model.AssistCycle, error)
 	AssistCycle(context.Context, stateport.HoldAction) (model.AssistCycle, error)
 	OpenAssistCycle(context.Context, string, string) (model.AssistCycle, error)
 	Assist(context.Context, stateport.Action, stateport.HoldAction) error
@@ -78,7 +79,7 @@ type HoldInspection struct {
 
 // HoldExec is implemented by native execution and logs; service owns authority/audit.
 type HoldExec interface {
-	Pickup(context.Context, stateport.Run, model.LiveHold) error
+	Pickup(context.Context, stateport.Run, model.LiveHold, *int64) (time.Time, error)
 	Patch(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error)
 	Resume(context.Context, stateport.Run, model.LiveHold, HoldResumption) error
 	List(context.Context, stateport.Run) ([]model.LiveHold, error)

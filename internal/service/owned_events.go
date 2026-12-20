@@ -7,6 +7,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -18,7 +19,7 @@ func (s *Service) projectEvents(ctx context.Context, a actor.Actor, page *model.
 	// One page is one read: its finished runs share one advice budget.
 	watch := withNextRead(ctx, "run_get")
 	for i := range page.Events {
-		if s.projectWatchEvent(watch, a, &page.Events[i]) {
+		if s.projectWatchEvent(watch, a, &page.Events[i], true) {
 			continue
 		}
 		entry := model.EventPage{Events: page.Events[i : i+1]}
@@ -27,23 +28,12 @@ func (s *Service) projectEvents(ctx context.Context, a actor.Actor, page *model.
 }
 
 // Watch summaries use fixed words and bounded identifiers.
-func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model.AgentEvent) bool {
+func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model.AgentEvent, journal bool) bool {
 	var data json.RawMessage
 	switch model.EventKind(e.Kind) {
 	case model.EventRunHeld:
-		var h model.HeldNotice
-		_ = json.Unmarshal(e.Data, &h)
-		e.Summary = "Run " + e.RunID + " held"
-		if h.Blocked() {
-			e.Summary += "; not actionable"
-			if reason := h.FixedBlockReason(); reason != "" {
-				e.Summary += ": " + reason
-			}
-		} else if !h.OpenBy.IsZero() {
-			e.Summary += "; open by " + h.OpenBy.UTC().Format(time.RFC3339)
-		}
+		e.Summary, data = s.watchHeldEvent(ctx, a, *e, journal)
 		e.NextCommand = stepmodel.NextCall("run_hold_list", map[string]any{"id": e.RunID})
-		data, _ = json.Marshal(model.HeldNotice{Step: s.watchStep(ctx, a, *e, h.Step), NodeID: watchIdentifier(h.NodeID), HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, HoldDeadline: h.HoldDeadline, Actionable: h.Actionable, Reason: h.FixedBlockReason()})
 	case model.EventRunHoldEnded:
 		e.Summary, data = s.watchHoldEnd(ctx, a, *e)
 		e.NextCommand = stepmodel.NextCall("run_get", map[string]any{"id": e.RunID})
@@ -71,21 +61,61 @@ func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model
 	return true
 }
 
+func (s *Service) watchHeldEvent(ctx context.Context, a actor.Actor, event model.AgentEvent, journal bool) (string, json.RawMessage) {
+	var h model.HeldNotice
+	_ = json.Unmarshal(event.Data, &h)
+	if journal && h.RunID == event.RunID && h.Generation > 0 {
+		r, err := s.resolveRun(ctx, a, runQuery{ID: event.RunID, View: true})
+		if err == nil && r.Repo == event.Repo {
+			h = s.journalHoldAvailability(ctx, r, h)
+		}
+	}
+	summary := "Run " + event.RunID + " held"
+	if h.Blocked() {
+		summary += "; not actionable"
+		if reason := h.FixedBlockReason(); reason != "" {
+			summary += ": " + reason
+		}
+	} else if !h.OpenBy.IsZero() {
+		summary += "; open by " + h.OpenBy.UTC().Format(time.RFC3339)
+	}
+	data, _ := json.Marshal(model.HeldNotice{Step: s.watchStep(ctx, a, event, h.Step), NodeID: watchIdentifier(h.NodeID), HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, HoldDeadline: h.HoldDeadline, Actionable: h.Actionable, Reason: h.FixedBlockReason()})
+	return summary, data
+}
+
 func (s *Service) watchFinished(ctx context.Context, a actor.Actor, e *model.AgentEvent) stepmodel.RunStatus {
-	r, err := s.resolveRun(ctx, a, runQuery{ID: e.RunID})
-	if err != nil || r.Repo != e.Repo {
+	if !validRunID(e.RunID) || !a.CanTouchRepository(e.Repo) {
 		return ""
 	}
-	switch r.Status {
-	case stepmodel.RunFailed:
-		e.Summary = "Run " + e.RunID + " failed"
-	case stepmodel.RunCancelled:
-		e.Summary = "Run " + e.RunID + " cancelled"
-	case stepmodel.RunPassed:
-		e.Summary = "Run " + e.RunID + " passed"
+	// The page already carries the canonical repository and full run identity.
+	r, err := s.c.Runs.LookupRun(ctx, []string{e.Repo}, e.RunID)
+	if err != nil || r.Repo != e.Repo || r.ID != e.RunID {
+		return ""
 	}
-	if v, err := s.view(ctx, a, r); err == nil {
-		e.NextCommand = v.Next
+	if terminal(r.Status) {
+		e.Summary = "Run " + e.RunID + " " + string(r.Status)
+		if next := s.finishedEventAdvice(ctx, a, r); next != nil {
+			e.NextCommand = next
+		}
 	}
 	return r.Status
+}
+
+func (s *Service) finishedEventAdvice(ctx context.Context, a actor.Actor, r stateport.Run) *stepmodel.NextStep {
+	var v stepmodel.RunSummary
+	if r.Status == stepmodel.RunPassed {
+		v = summary(stepmodel.RunSummary{Status: r.Status, DisplayReason: r.DisplayReason, Diagnostic: r.Diagnostic}, a.Admin, r.Origin.NativeUID())
+		evidenceReason(&v, r.Origin)
+	}
+	if r.FinishedAt != nil && (r.Origin.AssistRequested || r.Origin.Assisted) && holdToolPolicy(a, r) == nil {
+		head, err := s.c.HoldStore.AssistPatchHead(ctx, r.ID)
+		if err != nil {
+			return nil
+		}
+		v.AssistPatch = &stepmodel.AssistPatch{PatchDigest: head.Patch.Digest, State: head.Patch.State}
+	}
+	// Late-failure advice needs only the starts of the failed steps.
+	r.Steps = nil
+	permissions := s.nextAuthority(ctx, a, r, v)
+	return runNext(r, v, holdSnapshot{}, permissions)
 }

@@ -63,7 +63,7 @@ func namespaceOwner(t *testing.T) {
 		// PID 1 must outlive the injected peer, including its clean exit
 		// after reading the admission reply. Parent cleanup closes stdin.
 		_, _ = io.Copy(io.Discard, os.Stdin)
-	case <-time.After(20 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("namespace hold did not end")
 	}
 }

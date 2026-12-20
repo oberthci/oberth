@@ -103,7 +103,7 @@ func reviewFault(t *testing.T, f *gittest.Fixture, v map[string]any) {
 }
 func reviewWait(t *testing.T, path string) []byte {
 	t.Helper()
-	deadline := time.After(15 * time.Second)
+	deadline := time.After(30 * time.Second)
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
 	for {

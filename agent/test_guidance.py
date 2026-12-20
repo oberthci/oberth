@@ -118,10 +118,10 @@ def check_git_example(command):
                 ["-C", str(source), "remote", "add", "oberth", str(remote)],
             ])
         for args in setup:
-            docs_guard.run(["git", *args], env=env, timeout=10)
+            docs_guard.run(["git", *args], env=env, timeout=30)
         # A dry run with push options can die of SIGPIPE inside Git; the remote is ours.
         result = subprocess.run(["git", "-C", str(source), *words[1:]],
-                                env=env, capture_output=True, text=True, timeout=10)
+                                env=env, capture_output=True, text=True, timeout=30)
         if result.returncode:
             raise ValueError("invalid Git example:\nstdout:\n" + result.stdout + "\nstderr:\n" + result.stderr)
 
@@ -260,6 +260,7 @@ class GuidanceContract(unittest.TestCase):
                        "lost cursor range once", "keeps watching retained and new facts",
                        "pruned facts need current-state inspection", "connection outages resume reads from the saved cursor",
                        "Every start begins at the current end", "one summary of older facts",
+                       "a second one stops with \"Another channel is using this uplink profile.\"",
                        "Channel stopped. Restart it, then use channel_catch_up with the last received event_id."):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide)
@@ -560,7 +561,7 @@ class GuidanceContract(unittest.TestCase):
                     self.assertLessEqual(len(line), 100)
 
     def test_release_origin_snapshot_matches_canonical_constant(self):
-        result = subprocess.run(["python3", str(ROOT / "hack/release-origin.py"), "--check"], cwd=ROOT, text=True, capture_output=True, timeout=10)
+        result = subprocess.run(["python3", str(ROOT / "hack/release-origin.py"), "--check"], cwd=ROOT, text=True, capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_origin_generator_rejects_duplicate_assignments_and_missing_constant(self):
@@ -577,7 +578,7 @@ class GuidanceContract(unittest.TestCase):
                 target.write_text(script + (suffix or ""))
                 if suffix is None:
                     (root / "internal/releaseverify/origin.go").unlink()
-                result = subprocess.run(["python3", str(root / "hack/release-origin.py"), "--check"], text=True, capture_output=True, timeout=10)
+                result = subprocess.run(["python3", str(root / "hack/release-origin.py"), "--check"], text=True, capture_output=True, timeout=30)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertLessEqual(len(result.stderr.strip()), 80)

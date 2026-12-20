@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -140,6 +142,28 @@ func (s *Store) Steps(ctx context.Context, id string) ([]stepmodel.RunStep, erro
 		return nil, err
 	}
 	return stateport.ProjectSteps(r, nodes), nil
+}
+
+// FailedStepStarts reads the timing inputs for retry advice without decoding step details.
+func (s *Store) FailedStepStarts(ctx context.Context, id string) ([]*time.Time, error) {
+	var body []byte
+	err := s.readers.QueryRowContext(ctx, `SELECT (
+ SELECT json_group_array(json_extract(step.value,'$.started_at')) FROM json_each(n.value) step
+ WHERE json_extract(step.value,'$.status')='failed')
+ FROM native_steps n WHERE n.run_id=?`, id).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Older evidence can still be projected from the saved plan and nodes.
+		steps, err := s.Steps(ctx, id)
+		return stepmodel.FailedStepStarts(steps), err
+	}
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	var starts []*time.Time
+	if err := json.Unmarshal(body, &starts); err != nil {
+		return nil, undecodable(stepsRecord, err)
+	}
+	return starts, nil
 }
 
 // Nodes returns independently retained native evidence from one snapshot.

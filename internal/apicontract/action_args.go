@@ -64,7 +64,7 @@ type RunHoldClaimArgs struct {
 	ID             string `json:"id,omitempty" required:"true" desc:"Run ID or 8+ hex prefix." sensitive:"false" position:"1"`
 	Step           string `json:"step,omitempty" required:"true" desc:"Use exact listed held step." sensitive:"false" position:"2"`
 	HoldGeneration int64  `json:"hold_generation,omitempty" required:"true" min:"1" desc:"Use the generation from run_hold_list." sensitive:"false" position:"0"`
-	ExpectS        *int64 `json:"expect_s,omitempty" min:"0" desc:"Expected work seconds, up to hold end." sensitive:"false" position:"0"`
+	ExpectS        *int64 `json:"expect_s,omitempty" min:"0" desc:"Expected work seconds. Sets the hold end within its limits." sensitive:"false" position:"0"`
 	Note           string `json:"note,omitempty" desc:"One line, max 80 chars; display only." sensitive:"false" position:"0"`
 }
 

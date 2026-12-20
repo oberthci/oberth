@@ -321,11 +321,12 @@ restricts exec; undeclared flows grant no new audience and are not certified sec
 Run views read cycle metadata from C7: exact count, steps in first-cycle order,
 current digest-chain metadata and bounded sequence pages with actors and fixed
 causes. Each returned step has assist_count, assist_state and assist_detail from complete per-step facts,
-independent of the cycle-page cursor. Hold listings only read. The first successful held-step
-log read by an exec-authorized SSH-bound agent opens that generation after the final
-authorization check. A failed opening write is logged and the read can still succeed.
-Attributed or closed cycles bypass the write gate. Exec and resume join that generation.
-Its first opening actor remains the operator. Browser reads leave holds unopened.
+independent of the cycle-page cursor. Hold listings only read. A held-step log read by an
+exec-authorized SSH-bound pusher records a look after the final authorization check. A failed
+receipt write is logged and the read can still succeed. Claim, exec, patch and resume open the
+assist window. A claim's estimate sets its end within the existing hold limits. A new claim can
+move the end, and the answer gives the helper's deadline. The first opening actor remains the
+operator.
 Default holds attribute opening only to agents allowed by the same pusher/admin policy
 as live hold actions. The [hold vocabulary](../pipelines.md#ordering-retries-and-deadlines) applies to all run views.
 Grey requires a currently held or running step in an active run. An ending receipt can
@@ -334,8 +335,8 @@ TestPickupWriteFailureKeepsRead, TestPickupFinalAuthorizationRefusalRecordsNothi
 TestHoldUntouchedExpiryPollingDoesNotWrite and TestAssistWrenchFinalAndLiveStates guard this.
 `TestAssistStateMultipleCycles`, `TestAssistStateAbandonAndExpiry`,
 `TestAssistPickupReadsUseAgentPolicyAndSelectedStep` and `TestAssistStepCountsUseCompleteHistory`
-guard derivation, agent policy, read authority and pagination. Log pickup uses the log owner's
-resolved path or native attempt, so default focus and display names cannot mark other holds;
+guard derivation, agent policy, read authority and pagination. A log look uses the log owner's
+resolved path or native attempt, so default focus and display names attribute only the selected hold;
 `TestAssistLogPickupUsesResolvedSelection` guards that selection.
 Lists and waits carry summary metadata; only run get carries cycle pages.
 Statistics count each opened hold once, using the [opening definition](../pipelines.md#ordering-retries-and-deadlines).
@@ -396,12 +397,14 @@ Hold participation is computed when read from the assistance audit, current help
 transport session ends and live run/event observations. Browser reads neither watch nor open holds.
 The existing reason line carries `hold_reason` consistently in run get and hold list.
 `run_hold_claim` uses inspection authority and audit, opens the hold and records the session's
-label, host, optional one-line 80-character note and estimate. Estimates never control execution
-or extend a hold. Concurrent sessions may claim; an estimate beyond the end refuses.
+label, host, optional one-line 80-character note and estimate. The estimate sets the hold's end;
+the next exec, patch or resume restores the full assist window, and running work is never cut off.
+Concurrent sessions may claim; an estimate beyond the largest window refuses.
 One generation-bound `run.hold_ended` fact records the [hold ending](../pipelines.md#ordering-retries-and-deadlines)
 and any release category and reason. Event watchers and continued held waits return it before
 the run verdict. Statistics count claims
-and holds with a recorded end past an estimate. TestHoldClaimsAreConcurrentDisplayOnly,
+and holds with a recorded end past an estimate. TestHoldClaimsRetainBothParticipants,
+TestWorkAfterEstimateRestoresAssistWindow, TestEstimateNeverCutsRunningExec,
 TestHoldEndActionsNotifyEventAndTaskWatchers and TestHoldNoticeReceiptRequiresSuccessfulAnswerWrite
 pin the boundary and delivery, including failed writes and passive browser reads.
 

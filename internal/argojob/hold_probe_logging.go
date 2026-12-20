@@ -189,38 +189,81 @@ func holdProbeFailure(err error) holdProbeFailureKind {
 }
 
 func holdProbeFailureMessage(message string) holdProbeFailureKind {
-	const loadPrefix = "failed to load task: no running task found: "
-	const createPrefix = "failed to create exec "
 	message = strings.TrimPrefix(message, "failed to exec in container: ")
-	kind := holdProbeAmbiguousEnd
-	switch {
-	case message == "context deadline exceeded":
+	switch message {
+	case "context deadline exceeded":
 		return holdProbeDeadline
-	case message == loadPrefix+"not found":
-		return holdProbeMissingTask
-	case message == "ttrpc: closed", message == "failed to load task: ttrpc: closed":
+	case "ttrpc: closed", "failed to load task: ttrpc: closed":
 		return holdProbeAmbiguousEnd
-	case strings.HasPrefix(message, loadPrefix):
-		message = strings.TrimPrefix(message, loadPrefix)
-	case strings.HasPrefix(message, createPrefix):
-		exec, tail, ok := strings.Cut(strings.TrimPrefix(message, createPrefix), ": ")
-		if !ok || exec == "" {
-			return holdProbeUnknown
-		}
-		if tail == "cannot exec in a deleted state" {
-			return holdProbeMissingTask
-		}
-		if tail == "ttrpc: closed" {
-			return holdProbeAmbiguousEnd
-		}
-		message, kind = tail, holdProbeMissingTask
-	default:
-		return holdProbeUnknown
 	}
-	if holdProbeTaskNotFound(message) {
-		return kind
+	cause := holdProbeExecCause(message)
+	for _, form := range heldRuntimeStateForms {
+		if matchHoldProbeForm(cause, form.message) {
+			return form.kind
+		}
 	}
 	return holdProbeUnknown
+}
+
+// holdProbeExecCause writes every exec phase as "exec", because each phase can
+// meet a task that is not running. The shim's untyped errors may end with
+// containerd's unknown class.
+func holdProbeExecCause(message string) string {
+	message = strings.TrimSuffix(message, ": unknown")
+	for _, phase := range []string{"failed to create exec ", "failed to start exec ", "failed to wait for process ", "failed while waiting for exec ", "failed to kill exec "} {
+		if rest, ok := strings.CutPrefix(message, phase); ok {
+			if id, cause, ok := strings.Cut(rest, ": "); ok && id != "" {
+				return "exec: " + cause
+			}
+		}
+	}
+	return message
+}
+
+func matchHoldProbeForm(message, form string) bool {
+	before, after, id := strings.Cut(form, "*")
+	if !id {
+		return message == form
+	}
+	return len(message) > len(before)+len(after) && strings.HasPrefix(message, before) && strings.HasSuffix(message, after)
+}
+
+// The k3s versions v1.35.5 and v1.37.2 ship containerd v2.2.3 and v2.3.7 with
+// runc v1.4.2. Read in internal/cri/server/container_execsync.go,
+// client/container.go, plugins/services/tasks/local.go and
+// cmd/containerd-shim-runc-v2 (task, runc, process), and in runc's exec.go and
+// libcontainer/error.go (the same in v1.3.4).
+//
+//nolint:gochecknoglobals // The probe classifier uses the fixed forms of the supported runtimes.
+var heldRuntimeStateForms = [...]struct {
+	message string
+	kind    holdProbeFailureKind
+}{
+	{"container is in CONTAINER_CREATED state", holdProbeMissingTask},
+	{"container is in CONTAINER_EXITED state", holdProbeMissingTask},
+	{"container is in CONTAINER_UNKNOWN state", holdProbeMissingTask},
+	{`failed to find container "*" in store: not found`, holdProbeMissingTask},
+	{`failed to get container spec: container "*": not found`, holdProbeMissingTask},
+	{"failed to load task: no running task found: not found", holdProbeMissingTask},
+	{"failed to load task: no running task found: task * not found", holdProbeAmbiguousEnd},
+	{"exec: ttrpc: closed", holdProbeAmbiguousEnd},
+	{`exec: an error occurred when try to find container "*": not found`, holdProbeMissingTask},
+	{`exec: an error occurred when try to find sandbox "*": not found`, holdProbeMissingTask},
+	{"exec: task * not found", holdProbeMissingTask},
+	{"exec: container not created: not found", holdProbeMissingTask},
+	{"exec: container must be created: failed precondition", holdProbeMissingTask},
+	{"exec: container * init process is not running: failed precondition", holdProbeMissingTask},
+	{"exec: process does not exist *: not found", holdProbeMissingTask},
+	{"exec: cannot exec in a created state", holdProbeMissingTask},
+	{"exec: cannot exec in a paused state", holdProbeMissingTask},
+	{"exec: cannot exec in a stopped state", holdProbeMissingTask},
+	{"exec: cannot exec in a deleted state", holdProbeMissingTask},
+	{"exec: cannot start a stopped process", holdProbeMissingTask},
+	{"exec: cannot start a deleted process", holdProbeMissingTask},
+	{"exec: OCI runtime exec failed: exec failed: cannot exec in a stopped container", holdProbeMissingTask},
+	{"exec: OCI runtime exec failed: exec failed: cannot exec in a paused container (use --ignore-paused to override)", holdProbeMissingTask},
+	{"exec: OCI runtime exec failed: exec failed: container does not exist", holdProbeMissingTask},
+	{"exec: OCI runtime exec failed: exec failed: container not running", holdProbeMissingTask},
 }
 
 // A stale running Pod can outlive main. Keep other exec failures actionable.
@@ -238,9 +281,4 @@ func endedHoldContainer(err error) bool {
 		}
 	}
 	return false
-}
-
-func holdProbeTaskNotFound(message string) bool {
-	const prefix, suffix = "task ", " not found"
-	return strings.HasPrefix(message, prefix) && strings.HasSuffix(message, suffix) && len(message) > len(prefix)+len(suffix)
 }

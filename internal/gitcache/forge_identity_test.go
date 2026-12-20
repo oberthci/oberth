@@ -67,7 +67,7 @@ func TestHeadObjectOfAMovedUpstreamImportsNothing(t *testing.T) {
 	x.start(t)
 	x.forge.arm(t, "pipeline")
 	x.forge.holdOnly(t, "fetch")
-	gitcache.SetHeadWait(x.c, 300*time.Millisecond)
+	gitcache.SetRefreshWait(x.c, 5*time.Second)
 	f := x.pipeline
 	f.Write(t, "next", []byte("a head the cache lacks"))
 	next := f.CommitFile(t, "next head")
@@ -75,6 +75,7 @@ func TestHeadObjectOfAMovedUpstreamImportsNothing(t *testing.T) {
 	if _, reachable, err := x.c.DefaultAncestor(t.Context(), sourcecontract.Revision{Repository: pinnedPipeline, Commit: next}); err == nil || reachable {
 		t.Fatal("a head whose transfer runs decided", reachable, err)
 	}
+	reviewWait(t, x.forge.log)
 	x.move(pinnedPipeline, x.moved)
 	x.forge.release()
 	gitcache.WaitBackground(x.c)

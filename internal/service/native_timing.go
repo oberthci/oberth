@@ -42,19 +42,26 @@ func publicTiming(value stepmodel.NativeTiming, uid string) *stepmodel.NativeTim
 			}
 		}
 	}
-	value.Causes = slices.DeleteFunc(value.Causes, func(c stepmodel.NativeCauseInterval) bool {
-		return schedulingDescription(c.Cause) == "" || !timingSource(c.Source)
-	})
-	for i := range value.Causes {
-		value.Causes[i].PodUID, value.Causes[i].Details, value.Causes[i].Epoch = "", nil, 0
-		value.Causes[i].NodeID, value.Causes[i].Container = "", ""
-	}
+	value.Causes = publicCauses(value.Causes)
 	value.Sources = slices.DeleteFunc(value.Sources, func(c stepmodel.NativeCoverage) bool { return !timingSource(c.Source) })
 	for i := range value.Sources {
 		value.Sources[i].Epoch, value.Sources[i].Sequence = 0, 0
 	}
 	value.Gaps = slices.DeleteFunc(value.Gaps, func(g stepmodel.NativeObservationGap) bool { return !timingSource(g.Source) })
 	return &value
+}
+
+// publicCauses edits the caller's own copy.
+// An ordinary start that is over stays in the record. An answer without container names cannot use it.
+func publicCauses(causes []stepmodel.NativeCauseInterval) []stepmodel.NativeCauseInterval {
+	causes = slices.DeleteFunc(causes, func(c stepmodel.NativeCauseInterval) bool {
+		return c.Cause == "startup" && !c.Open || schedulingDescription(c.Cause) == "" || !timingSource(c.Source)
+	})
+	for i := range causes {
+		causes[i].PodUID, causes[i].Details, causes[i].Epoch = "", nil, 0
+		causes[i].NodeID, causes[i].Container = "", ""
+	}
+	return causes
 }
 
 func timingSource(source string) bool {

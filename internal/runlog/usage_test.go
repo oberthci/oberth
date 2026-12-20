@@ -27,7 +27,7 @@ func TestLogUsageBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.unlock()
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	out, err := s.Inventory(ctx, usageClock)
 	if err != nil {

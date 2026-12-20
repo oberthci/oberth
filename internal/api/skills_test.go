@@ -197,6 +197,15 @@ func TestSkillExamplesUseRegisteredToolsAndArguments(t *testing.T) {
 	}
 }
 
+func TestSkillExplainsHowAuthoredRetriesAndHoldsCombine(t *testing.T) {
+	f := setup(t, nil)
+	text := readSkillText(t, f, skillManifest(t, f).URI)
+	const sentence = "A hold can follow authored retries if the last one fails."
+	if !strings.Contains(text, sentence) {
+		t.Fatal("skill must explain that authored retries run before a hold on the final failed attempt")
+	}
+}
+
 func checkSkillInvocations(f *fixture, text string) (int, error) {
 	examples, err := skillInvocations(text)
 	if err != nil {

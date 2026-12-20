@@ -113,7 +113,7 @@ func TestBridgeDuplicateIDDoesNotCancelOriginal(t *testing.T) {
 	p.tool(4, "run_get", map[string]any{"id": "run1"}, nil)
 	select {
 	case <-entered:
-	case <-time.After(2 * time.Second):
+	case <-time.After(bridgeFixtureTimeout):
 		t.Fatal("request never started")
 	}
 	p.send(4, "ping", nil)

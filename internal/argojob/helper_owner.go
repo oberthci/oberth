@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 type holdOwner struct {
@@ -54,6 +55,7 @@ type holdOwner struct {
 	since, deadline time.Time
 	nativeDeadline  time.Time
 	pickedUp        bool
+	estimated       bool
 	pausedAt        time.Time
 	deadlineChanged chan struct{}
 	stopped, done   chan struct{}
@@ -70,6 +72,7 @@ type holdCommandResult struct {
 	request        holdRequest
 	code           int
 	duration       time.Duration
+	cpu            *stepmodel.CPUUsage
 	infrastructure bool
 	timedOut       bool
 	cleanupErr     error
@@ -225,8 +228,13 @@ func validHoldRequest(r holdRequest) bool {
 	if len(r.Stdin) > model.MaxHoldStdin || r.Version != holdProtocol || r.UID == "" || r.TimeoutMS < 0 || r.TimeoutMS > MaxExecTimeout.Milliseconds() || len(r.Argv) > 256 || len(r.OperationID) > 128 || r.Generation < 0 {
 		return false
 	}
-	return validHoldOperation(r)
+	return validHoldEstimate(r) && validHoldOperation(r)
 }
+
+func validHoldEstimate(r holdRequest) bool {
+	return r.ExpectS == nil || r.Op == "pickup" && *r.ExpectS >= 0
+}
+
 func validHoldOperation(r holdRequest) bool {
 	if r.FixSHA != "" || r.Op == "stage-commit" {
 		return validCommitOperation(r)

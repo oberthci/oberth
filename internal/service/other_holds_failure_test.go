@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
+	ports "github.com/oberthci/oberth/internal/service/contracttest"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -22,9 +23,6 @@ func (failingOffers) UnclaimedHolds(context.Context, string, string, []model.Hel
 func TestOtherHoldsFailureKeepsTheAnswer(t *testing.T) {
 	for _, read := range []string{"store", "live list"} {
 		for _, action := range []string{"claim", "exec", "patch", "resume"} {
-			if read == "live list" && action == "claim" {
-				continue // A claim already needs this list for the end it answers.
-			}
 			t.Run(read+"/"+action, func(t *testing.T) { checkOtherHoldsFailure(t, read, action) })
 		}
 	}
@@ -36,7 +34,13 @@ func checkOtherHoldsFailure(t *testing.T, read, action string) {
 	h.OpenBy = f.c.Now().Add(time.Minute)
 	sibling := h
 	sibling.Step, sibling.NodeID, sibling.PodUID = "other", "other-node", "other-pod"
-	acted := action == "claim" // Its own write has no port to watch.
+	acted := false
+	holds := f.c.Holds.(ports.HoldExecFuncs)
+	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold, *int64) (time.Time, error) {
+		acted = true
+		return h.OpenBy, nil
+	}
+	f.c.Holds = holds
 	f.holds.Listing = func(context.Context, stateport.Run) ([]model.LiveHold, error) {
 		if acted && read == "live list" {
 			return nil, errors.New("live list failed")

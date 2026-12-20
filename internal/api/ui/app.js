@@ -147,12 +147,7 @@ function duration(start, end, now = Date.now()) {
 function clock(value) { return h("span", {class: "duration", "data-start": value.started_at, "data-end": value.finished_at}, duration(value.started_at, value.finished_at)); }
 function refreshTimes() {
  const now = Date.now();
- const issue = document.activeElement?.closest(".issue");
- document.querySelectorAll("time[datetime]").forEach(node => {
-  if (issue?.contains(node)) return;
-  node.textContent = relativeAge(node.dateTime, now, node.dataset.compact);
-  node.title = fullTime(node.dateTime);
- });
+ document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
  document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
  fitStepClocks();
 }

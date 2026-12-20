@@ -80,3 +80,23 @@ func TestNativeTimingReadIsPagedBoundAndWithholdsInternalReferences(t *testing.T
 		t.Fatal("foreign receipt disclosed", got)
 	}
 }
+
+func TestRunAnswerLeavesFinishedStartsInTheRecord(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	r := f.seed("passed")
+	r.Origin.WorkflowUID = "own"
+	f.store.native.SeedRun(r)
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "unit", Name: "unit", Status: stepmodel.StepPassed}})
+	f.c.Timing = &timingReadFixture{value: stepmodel.NativeTiming{WorkflowUID: "own", Process: "p", Sequence: 1, Causes: []stepmodel.NativeCauseInterval{
+		{Cause: "startup", Source: "pod", Container: "init"}, {Cause: "image", Source: "pod", Container: "main"}, {Cause: "startup", Source: "pod", Container: "main", Open: true}}}}
+	f.restart(t)
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []stepmodel.NativeCauseInterval{{Cause: "image", Source: "pod"}, {Cause: "startup", Source: "pod", Open: true}}
+	if causes := got.Steps[0].Timing.Causes; !reflect.DeepEqual(causes, want) {
+		t.Fatal("answer causes:", causes)
+	}
+}

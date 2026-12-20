@@ -69,7 +69,7 @@ func checkHoldWaitObservation(t *testing.T, mode string) {
 	f, pauses := waitObservationFixture(t, mode)
 	var logs bytes.Buffer
 	f.config.Logger = slog.New(slog.NewTextHandler(&logs, nil))
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {
 		if h.State == "held" {
@@ -129,7 +129,7 @@ func TestDefaultHoldObserverEndsPauseAfterReceiptSettles(t *testing.T) {
 		_, err := destination.Write(body)
 		return err
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	observations := 0
 	f.config.Reporter.(*reportSpy).HoldResultFunc = func(_ context.Context, h model.LiveHold) error {

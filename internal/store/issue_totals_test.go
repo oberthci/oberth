@@ -237,27 +237,38 @@ func TestFailedFactUpdateDropsCache(t *testing.T) {
 // critical section, so no reader pins a snapshot between commit and update.
 func TestIssueCommitHoldsFactsLock(t *testing.T) {
 	t.Parallel()
-	s := testStore(t)
+	s, probe := groupFixture(t)
 	importIssue(t, s, spec{"origin", "origin/team/repo", model.IssuePriority(""), false, time.Hour}.record(1))
-	s.issueFacts.mu.Lock()
-	done := make(chan error, 1)
-	go func() {
-		status := model.IssueHigh
-		_, err := s.UpdateIssue(t.Context(), importAdmin(), model.IssuePatch{ID: 1, Priority: &status})
-		done <- err
-	}()
-	var early int64
-	select {
-	case err := <-done:
-		s.issueFacts.mu.Unlock()
-		t.Fatal("issue write finished while the facts lock was held", err)
-	case <-time.After(100 * time.Millisecond):
-		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT revision FROM issues WHERE id=1`).Scan(&early))
+	checkLock := func() {
+		if s.issueFacts.mu.TryLock() {
+			s.issueFacts.mu.Unlock()
+			t.Error("issue write committed outside the facts lock")
+		}
 	}
-	s.issueFacts.mu.Unlock()
-	requireOK(t, <-done)
-	if early != 1 {
-		t.Fatal("issue write committed outside the facts lock", early)
+	probe.before = func() error {
+		checkLock()
+		checkIssueRevisionAtCommit(t, s, 1)
+		return nil
+	}
+	probe.after = func() error {
+		checkIssueRevisionAtCommit(t, s, 2)
+		checkLock()
+		return nil
+	}
+	commits := probe.commits.Load()
+	status := model.IssueHigh
+	_, err := s.UpdateIssue(t.Context(), importAdmin(), model.IssuePatch{ID: 1, Priority: &status})
+	requireOK(t, err)
+	if probe.commits.Load() != commits+1 {
+		t.Fatal("issue update did not commit exactly once")
+	}
+}
+
+func checkIssueRevisionAtCommit(t *testing.T, s *Store, want int64) {
+	t.Helper()
+	var revision int64
+	if err := s.readers.QueryRowContext(t.Context(), `SELECT revision FROM issues WHERE id=1`).Scan(&revision); err != nil || revision != want {
+		t.Errorf("issue revision at commit = %d, want %d: %v", revision, want, err)
 	}
 }
 

@@ -77,12 +77,12 @@ func (h noticeReadHolds) List(ctx context.Context, _ stateport.Run) ([]model.Liv
 	applyHoldClock(&h.hold, f)
 	return []model.LiveHold{h.hold}, nil
 }
-func (h noticeReadHolds) Pickup(ctx context.Context, _ stateport.Run, _ model.LiveHold) error {
-	_, f, _, _ := h.owner.admit(ctx, holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "log-read", Op: "pickup"})
+func (h noticeReadHolds) Pickup(ctx context.Context, _ stateport.Run, _ model.LiveHold, expectS *int64) (time.Time, error) {
+	_, f, _, _ := h.owner.admit(ctx, holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "claim", Op: "pickup", ExpectS: expectS})
 	if f.Type != "held" {
-		return notHeld(nil)
+		return time.Time{}, notHeld(nil)
 	}
-	return nil
+	return f.OpenBy, nil
 }
 
 type noticeReadTimer struct{}
@@ -97,29 +97,43 @@ func (noticeReadLogs) Read(context.Context, stateport.Run, apicontract.RunLogsAr
 	return result, nil
 }
 
-func TestDeliberateHeldLogPicksUpAssistWindow(t *testing.T) {
+func TestHeldLogDoesNotOpenButClaimSetsEnd(t *testing.T) {
 	o, clock := noticeOwner(t, 1800, int(admissioncontract.DefaultHoldNoticeTTL/time.Second))
 	svc, runs, caller := noticeReadService(t, o, clock)
 	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held; not opened yet, 5 min left", 300000, "notice window"})
 	clock.advance(150 * time.Second)
-	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held; not opened yet, 3 min left", 150000, "notice window"})
-	call, err := svc.PrepareRunLogs(t.Context(), caller, apicontract.RunLogsArgs{ID: "abcdef01", Step: "build"})
+	log, err := svc.PrepareRunLogs(t.Context(), caller, apicontract.RunLogsArgs{ID: "abcdef01", Step: "build"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := call(t.Context())
-	if err != nil || out.Content != "original failure" || o.timeLeft() != 30*time.Minute {
-		t.Fatal("deliberate log read lost pickup", out, o.timeLeft(), err)
+	out, err := log(t.Context())
+	if err != nil || out.Content != "original failure" || o.timeLeft() != 150*time.Second {
+		t.Fatal("log read moved the notice window", out, o.timeLeft(), err)
 	}
 	r, err := runs.Run(t.Context(), "abcdef01")
-	if err != nil || !r.Origin.Assisted || len(r.Assistance.Cycles) != 1 {
-		t.Fatal("deliberate log read lost pickup audit", r.Assistance, err)
+	if err != nil || r.Origin.Assisted || len(r.Assistance.Cycles) != 0 {
+		t.Fatal("log read attributed assistance", r.Assistance, err)
 	}
-	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held for a fix", 1800000, "assist window"})
-	clock.advance(150 * time.Second)
-	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held for a fix", 1650000, "assist window"})
-	if o.expire() {
-		t.Fatal("worked hold ended at notice deadline")
+	claim := func(seconds int64) time.Time {
+		t.Helper()
+		call, err := svc.PrepareRunHoldClaim(t.Context(), caller, apicontract.RunHoldClaimArgs{ID: r.ID, Step: "build", HoldGeneration: 1, ExpectS: &seconds})
+		result, err := execute(t, call, err)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.End
+	}
+	if end := claim(30); !end.Equal(clock.Now().Add(30 * time.Second)) {
+		t.Fatal("claim answered with the wrong end", end)
+	}
+	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held for a fix", 30000, "assist window"})
+	clock.advance(20 * time.Second)
+	if end := claim(60); !end.Equal(clock.Now().Add(time.Minute)) {
+		t.Fatal("new claim did not move the end", end)
+	}
+	clock.advance(time.Minute)
+	if !o.expire() {
+		t.Fatal("claimed hold outlived its estimate")
 	}
 }
 

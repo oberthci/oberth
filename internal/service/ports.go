@@ -49,6 +49,7 @@ type RunStore interface {
 	RecentRuns(context.Context, []string, int) (map[string][]stateport.RunMark, error)
 	Nodes(context.Context, string) ([]stateport.Node, error)
 	Steps(context.Context, string) ([]stepmodel.RunStep, error)
+	FailedStepStarts(context.Context, string) ([]*time.Time, error)
 	Finish(context.Context, stateport.Action, stateport.RunUpdate) error
 	Cancel(context.Context, stateport.Action, stateport.RunCancellation) (stateport.Obligation, error)
 	Obligations(context.Context, string) ([]stateport.Obligation, error)

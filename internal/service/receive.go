@@ -155,15 +155,6 @@ func (s *Service) pushPolicy(ctx context.Context, a actor.Actor, repo stateport.
 	return policy, err
 }
 
-func (s *Service) pushAllowed(ctx context.Context, a actor.Actor, run stateport.Run) bool {
-	repo, err := s.resolveRepo(ctx, a, run.Repo)
-	if err != nil {
-		return false
-	}
-	_, err = s.pushPolicy(ctx, a, repo, pushRef{run.Ref, func() (string, error) { return s.adviceDefaultBranch(ctx, run.Repo) }})
-	return err == nil
-}
-
 func checkAgentPush(policy KeyPolicy, ref string, currentDefault func() (string, error)) error {
 	if !policy.Agent {
 		return nil
