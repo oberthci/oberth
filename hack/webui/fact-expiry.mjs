@@ -77,7 +77,8 @@ const fixture = `
   if (url.pathname === "/mcp" && query.has("hold")) {
    const request = JSON.parse(options.body), call = request.params.name;
    if (call === "run_hold_list") {
-    const holds = elapsed < 40_000 ? [{step:holdStep, actionable:true, held_since:new Date(start - 20_000).toISOString(), end:new Date(start + 40_000).toISOString(), remaining_seconds:40 - elapsed/1000}] : [];
+    // At the deadline the held time outgrows the narrow header, so the refit moves the focused Raw control.
+    const holds = elapsed < 40_000 ? [{step:holdStep, actionable:true, held_since:new Date(start - 30_000).toISOString(), end:new Date(start + 40_000).toISOString(), remaining_seconds:40 - elapsed/1000}] : [];
     reads.push(call);
     return Promise.resolve(Response.json({result:{structuredContent:{holds}}}));
    }
