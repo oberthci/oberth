@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/gitoid"
@@ -19,8 +20,11 @@ func (c *Cache) readCommitRange(ctx context.Context, path, base, result string) 
 	return scan.result(), err
 }
 
+// The newest commits of a longer range still name their issues.
+const maxRangeCommits = 10_000
+
 func commitRangeArgs(base, result string) []string {
-	args := []string{"log", "--format=%H%x00%P%x00%B%x00", result}
+	args := []string{"log", "--max-count=" + strconv.Itoa(maxRangeCommits), "--format=%H%x00%P%x00%B%x00", result}
 	if base != "" {
 		args = append(args, "^"+base)
 	}

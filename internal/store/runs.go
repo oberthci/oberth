@@ -67,6 +67,9 @@ func (s *Store) insertRun(ctx context.Context, tx *sql.Tx, input stateport.Accep
 		result.Origin.ResumedFrom, result.Origin.ResumeUID, result.Origin.WorkflowName = origin.ResumedFrom, origin.ResumeUID, origin.WorkflowName
 		result.Origin.ResumePlan, result.Origin.Assisted = origin.ResumePlan, true
 		result.Origin.AssistanceExclusion = origin.AssistanceExclusion
+		if len(r.CommitIssueIDs) == 0 {
+			issueSource = origin.ResumedFrom // The repair goes on with the same work.
+		}
 	}
 	admission, err := storeAdmission(ctx, tx, input.Prepared)
 	if err != nil {

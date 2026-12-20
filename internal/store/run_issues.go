@@ -65,7 +65,7 @@ func rerunIssueSource(ctx context.Context, tx *sql.Tx, input stateport.Acceptanc
 	if source.Repo != r.Repo || source.Ref != r.Ref {
 		return "", refuse(conflict, nil)
 	}
-	if len(r.CommitIssueIDs) == 0 && r.CommitSHA != nil && source.CommitSHA != nil && *r.CommitSHA == *source.CommitSHA {
+	if len(r.CommitIssueIDs) == 0 {
 		return source.ID, nil
 	}
 	return "", nil

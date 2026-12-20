@@ -44,6 +44,27 @@ func TestReceiveIssueRangeUsesRecordedTargetAndExactUpdate(t *testing.T) {
 	}
 }
 
+// The first push to a repository has no target commit to count from.
+func TestReceiveIssueRangeNeedsAKnownTarget(t *testing.T) {
+	contracttest.NativeProcess(t)
+	c, err := New(t.Context(), Config{Root: t.TempDir(), Scratch: t.TempDir(), Binary: "/usr/bin/git"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	repo := t.TempDir()
+	issueRangeGit(t, repo, "", "init", "--initial-branch=main")
+	issueRangeGit(t, repo, "", "commit", "--allow-empty", "-m", "Old work (#5)")
+	commit := issueRangeGit(t, repo, "", "rev-parse", "HEAD")
+	request := model.CIRequest{ReceiveID: "receive", Repo: "origin/team/repo", Ref: "refs/heads/main", ObjectSHA: commit, CommitSHA: &commit}
+	event := ReceiveEvent{ID: request.ReceiveID, Repository: request.Repo, Admission: ReleaseAdmission{DefaultBranch: request.Ref},
+		Updates: []RefUpdate{{Ref: request.Ref, NewSHA: commit}}}
+	ctx := c.receiveIssueContext(t.Context(), repo, Reservation{Event: event})
+	if got := model.ReceiveIssueLookup(ctx)(ctx, request); len(got) != 0 {
+		t.Fatalf("the whole history counted as pushed work: %v", got)
+	}
+}
+
 func TestReceiveIssueBaseUsesHeadAtReservation(t *testing.T) {
 	early, latest := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	record := Reservation{Event: ReceiveEvent{Admission: ReleaseAdmission{DefaultBranch: "refs/heads/main", SHA: early}}}

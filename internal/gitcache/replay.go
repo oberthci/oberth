@@ -206,7 +206,8 @@ func (c *Cache) receiveIssueContext(ctx context.Context, path string, record Res
 	event := record.Event
 	base := receiveIssueBase(record)
 	return model.WithReceiveIssueLookup(ctx, func(ctx context.Context, request model.CIRequest) []int64 {
-		if request.ReceiveID != event.ID || request.Repo != event.Repository || request.CommitSHA == nil || !gitoid.Valid(*request.CommitSHA) {
+		// Without a known target commit the range would be the whole history.
+		if !gitoid.Valid(base) || request.ReceiveID != event.ID || request.Repo != event.Repository || request.CommitSHA == nil || !gitoid.Valid(*request.CommitSHA) {
 			return nil
 		}
 		for _, update := range event.Updates {
