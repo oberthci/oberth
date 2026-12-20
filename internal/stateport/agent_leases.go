@@ -22,6 +22,10 @@ type AgentLease struct {
 	Vendor                   string
 	Scope                    []string
 	Issue                    int64
+	Source                   string               `json:",omitempty"`
+	Group                    string               `json:",omitempty"`
+	KeepUntil                time.Time            `json:"-"`
+	Members                  map[string]time.Time `json:",omitempty"`
 	// SessionRef links claims to this booking's server-owned session generation.
 	SessionRef string `json:",omitempty"`
 }
@@ -48,6 +52,12 @@ type AgentLeases interface {
 	EndAgentLease(context.Context, AgentLease) (bool, error)
 	LiveAgentLeases(context.Context, time.Time) ([]AgentLeaseObservation, error)
 	RecordLeaseRunRead(context.Context, string, string, string) error
+}
+
+type CommandAgentLeases interface {
+	CommandAgentLease(context.Context, AgentLease, string, bool) (AgentLease, error)
+	CommandAgentLeaseLive(context.Context, AgentLease, string, time.Time) bool
+	EndCommandAgentLease(context.Context, string, string, time.Time) error
 }
 
 type agentLeaseAttributionKey struct{}

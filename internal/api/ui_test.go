@@ -136,7 +136,7 @@ func TestUICallsDeclaredOperations(t *testing.T) {
 			t.Fatal("operation missing", match[1])
 		}
 	}
-	routes := map[string]bool{"/api/runs": true, "/api/repos": true, "/api/issues": true, "/api/status": true, "/api/events/wait": true}
+	routes := map[string]bool{"/api/runs": true, "/api/repos": true, "/api/issues": true, "/api/status": true, "/api/events/wait": true, apicontract.CommandLeaseEndPath: true}
 	for _, match := range regexp.MustCompile(`"(/api/[^"?]*)`).FindAllStringSubmatch(js, -1) {
 		path := strings.TrimSuffix(match[1], "/")
 		if !routes[path] && path != "/api/runs/counts" {

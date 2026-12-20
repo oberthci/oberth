@@ -165,8 +165,8 @@ func serveRotatingAdminGit(t *testing.T, f *signedMaintenance, git *gittest.Fixt
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := &serverOwners{c: &composition{store: db}}
-	server, err := sshserver.New(sshserver.Config{Signer: host, Lookup: owner.sshIdentity, Now: now, Run: func(ctx context.Context, session sshserver.Session) error {
+	owner := &serverOwners{c: &composition{store: db, clock: serverClock{Now: now}}}
+	server, err := sshserver.New(sshserver.Config{Signer: host, Lookup: owner.sshIdentity, Now: now, BookLease: owner.bookGitLease, Run: func(ctx context.Context, session sshserver.Session) error {
 		if session.Command.Service != "git-upload-pack" || session.Command.Repository != gittest.Repository || session.Identity.Actor != "install-admin" {
 			return errors.New("unexpected administrator Git session")
 		}

@@ -29,7 +29,7 @@ func (o *serverOwners) sourcePart(ctx context.Context) (Part, error) {
 	if err != nil {
 		return Part{}, err
 	}
-	server, err := sshserver.New(sshserver.Config{Signer: o.c.hostKey, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil)), Lookup: o.sshIdentity, Run: o.gitSession, Refused: o.refusedSession, Now: o.c.clock.Now})
+	server, err := sshserver.New(sshserver.Config{Signer: o.c.hostKey, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil)), Lookup: o.sshIdentity, BookLease: o.bookGitLease, Run: o.gitSession, Refused: o.refusedSession, Now: o.c.clock.Now})
 	if err != nil {
 		return Part{}, err
 	}

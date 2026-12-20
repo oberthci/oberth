@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -328,12 +329,24 @@ func agentBookingServer(t *testing.T) (*peopleFixture, *api.Server, *apifake.Aut
 	auth := apifake.NewAuth(bookingCaller())
 	runtime := apifake.NewClock().Runtime()
 	runtime.Now = p.f.c.Now
-	s, err := api.New(api.Config{AgentLeases: p.state, IssueSessions: p.state, Registry: registry, Views: p.f.s.Views(), Auth: auth, Runtime: runtime, Classify: publicerr.Classify, FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	s, err := api.New(api.Config{AgentLeases: p.state, IssueSessions: p.state, Registry: registry, Views: p.f.s.Views(), Auth: bookingObserverAuth{auth}, Runtime: runtime, Classify: publicerr.Classify, FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.BeginDrain)
 	return p, s, auth
+}
+
+type bookingObserverAuth struct{ *apifake.Authenticator }
+
+func (a bookingObserverAuth) Bearer(ctx context.Context, token string) (apicontract.Caller, error) {
+	if token != "observer" {
+		return a.Authenticator.Bearer(ctx, token)
+	}
+	caller, err := a.Authenticator.Bearer(ctx, "valid")
+	caller.Actor.Kind = "operator"
+	caller.CredentialID = "observer-credential"
+	return caller, err
 }
 
 func issueBookingWire(t *testing.T, handler http.Handler, path string) apicontract.IssuePage {
@@ -356,7 +369,7 @@ func issueBookingDetail(t *testing.T, handler http.Handler, id int64) model.Issu
 func bookingRead(t *testing.T, handler http.Handler, path string, out any) {
 	t.Helper()
 	r := httptest.NewRequest(http.MethodGet, path, nil)
-	r.Header.Set("Authorization", "Bearer valid")
+	r.Header.Set("Authorization", "Bearer observer")
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, r)
 	if err := json.Unmarshal(w.Body.Bytes(), out); w.Code != 200 || err != nil {

@@ -78,9 +78,7 @@ func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http
 		return nil, err
 	}
 	if ctx.Value(footerPollKey{}) == true {
-		// The footer is the bridge's own read. Without a lease it stays current
-		// while the agent is idle.
-		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers})
+		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: c.bridgeLeases.get("")})
 	}
 	if req.Observer() {
 		// Background observations can use a lease, but cannot create one.
@@ -98,6 +96,13 @@ func (c *Client) sendBridgeRPC(ctx context.Context, req rpcRequest, headers http
 		c.bridgeLeases.booking.Unlock()
 	}
 	return c.sendLeasedRPC(ctx, req, headers, label)
+}
+
+func (c *Client) sendChannelRPC(ctx context.Context, req rpcRequest, headers http.Header) (*http.Response, error) {
+	if req.Method == apicontract.SessionEndMethod {
+		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: c.bridgeLeases.get("")})
+	}
+	return c.sendLeasedRPC(ctx, req, headers, "")
 }
 
 // A newer server can accept a call this bridge does not know. It books nothing,

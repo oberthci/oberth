@@ -213,6 +213,7 @@ func (s *flowSession) reloadReadIdentity() (bool, error) {
 		return false, err
 	}
 	s.close()
+	remote.ResetCommandLease()
 	s.remote, s.resolved, identity.digest = remote, resolved, digest
 	return true, nil
 }

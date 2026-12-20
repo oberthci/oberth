@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -33,7 +34,11 @@ func (s *Server) authenticateAgentLease(ctx context.Context, r *http.Request, c 
 	if r.Pattern != "POST /mcp" && !isAgentLogRoute(r.Pattern) {
 		return apicontract.Caller{}, refusal("auth")
 	}
-	return s.resolveAgentLease(ctx, c, header[0])
+	caller, err := s.resolveAgentLease(ctx, c, header[0])
+	if err == nil && caller.AgentLease.Source == "channel" && r.Pattern != "POST /mcp" {
+		return apicontract.Caller{}, refusal("auth")
+	}
+	return caller, err
 }
 
 func (s *Server) resolveAgentLease(ctx context.Context, c apicontract.Caller, token string) (apicontract.Caller, error) {
@@ -81,6 +86,12 @@ func (s *Server) bookAgentLease(w http.ResponseWriter, r *http.Request, req rpcR
 	booking.Credential, booking.Session = c.CredentialID, session
 	booking.Label = label
 	booking.Vendor = model.IssueAgentVendor(clientName(req))
+	if c.AgentLease.ID == "" {
+		booking.Group, booking.Source = leaseRosterMetadata(req)
+	} else if c.AgentLease.Source == "channel" {
+		problem := refusal("forbidden")
+		return &rpcError{-32000, problem.Reason(), problem}
+	}
 	key, ok := agentBookingKey(&booking, c.AgentLease)
 	if !ok {
 		problem := refusal("forbidden")
@@ -105,6 +116,18 @@ func (s *Server) bookAgentLease(w http.ResponseWriter, r *http.Request, req rpcR
 	w.Header().Set(apicontract.AgentLeaseIDHeader, booking.ID)
 	w.Header().Set(apicontract.AgentLeaseLabelHeader, booking.Label.Agent)
 	return nil
+}
+
+func leaseRosterMetadata(req rpcRequest) (group, source string) {
+	meta := req.Metadata().Meta
+	_ = json.Unmarshal(meta[apicontract.AgentLeaseGroupMeta], &group)
+	if !validLeaseSessionID(group) {
+		group = ""
+	}
+	if json.Unmarshal(meta[apicontract.AgentLeaseSourceMeta], &source) != nil || source != "channel" {
+		source = ""
+	}
+	return group, source
 }
 
 func (s *Server) saveAgentBooking(ctx context.Context, req rpcRequest, c apicontract.Caller, booking stateport.AgentLease) (bool, error) {
@@ -186,10 +209,13 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 		return nil, err
 	}
 	sessions := map[string]stateport.AgentLeaseObservation{}
+	channels := map[string][]string{}
+	bridges := map[string][]string{}
 	for _, v := range leases {
 		if row, ok := bookedAgent(v, q); ok {
 			if v.Bridge == "" {
 				out[v.Key] = row
+				addRosterLeaseGroup(v, channels, bridges)
 			}
 			if v.SessionRef != "" {
 				sessions[v.SessionRef] = v
@@ -197,7 +223,41 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 		}
 	}
 	addBookedHelpers(out, sessions, q)
+	for key, channel := range channels {
+		matching := bridges[key]
+		if len(channel) == 1 && len(matching) == 1 {
+			mergeChannelRow(out, channel[0], matching[0])
+		}
+	}
 	return out, nil
+}
+
+func addRosterLeaseGroup(lease stateport.AgentLeaseObservation, channels, bridges map[string][]string) {
+	key := rosterLeaseGroup(lease)
+	switch lease.Source {
+	case "channel":
+		channels[key] = append(channels[key], lease.Key)
+	case "":
+		bridges[key] = append(bridges[key], lease.Key)
+	}
+}
+
+func rosterLeaseGroup(lease stateport.AgentLeaseObservation) string {
+	return lease.Credential + "\x00" + lease.Label.Key() + "\x00" + lease.Group + "\x00" + strings.Join(lease.Scope, "\x00")
+}
+
+func mergeChannelRow(rows map[string]model.OnlineAgent, channelKey, bridgeKey string) {
+	channel := rows[channelKey]
+	for key, row := range rows {
+		if key == bridgeKey || strings.HasPrefix(key, bridgeKey+"\x00") && row.Agent == channel.Agent {
+			if channel.LastSeen.After(row.LastSeen) {
+				row.LastSeen, row.LastAction = channel.LastSeen, channel.LastAction
+			}
+			rows[key] = row
+			delete(rows, channelKey)
+			return
+		}
+	}
 }
 
 func addBookedHelpers(rows map[string]model.OnlineAgent, sessions map[string]stateport.AgentLeaseObservation, q apicontract.AgentRosterQuery) {

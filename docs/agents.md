@@ -1,6 +1,5 @@
 # Connect an agent
-An uplink is an authenticated agent identity, separate from the administrator; pipeline declarations
-cannot widen its access. Use the [agent skill](../agent/skills/oberth/SKILL.md) for setup.
+For scoped agent access, set up an uplink using the [agent skill](../agent/skills/oberth/SKILL.md).
 ## Install, invite and join
 Choose the Kubernetes context; follow [install review](install.md#review-and-install). Reuse
 consent; show deploy key, next actions and private recovery copies. Administrators invite to one
@@ -29,7 +28,6 @@ The server, enrollment, CLI and tools bridge speak MCP 2026-07-28. The bridge ne
 initialize version with its server protocol. Blocking waits last at most 600 seconds.
 Codex users set `mcp_servers.oberth.tool_timeout_sec = 900`.
 For pushes, use the [narrow sandbox permissions and command](../agent/README.md).
-For assistance, use `run_wait until=held`; on timeout, follow the tool answer.
 
 | Host | Handshake | Waits | Channel |
 | --- | --- | --- | --- |
@@ -45,9 +43,11 @@ Use `--priority` on issue create, update and list; list accepts a comma-separate
 ## Run many agents
 The tools bridge books a 15m lease as `OBERTH_AGENT` (1–24 ASCII letters, digits, dots, hyphens,
 underscores; first a letter or digit; default: uplink identity). `OBERTH_ISSUE` links an issue.
-Calls renew it; reads do not. Calls after expiry book again. Exit ends leases. CLI/Git log uplink.
+Tools renew on calls. The channel renews on reads. CLI and Git book and end leases automatically.
 Sub-leases use `io.oberth/agent` metadata or a call's `agent`. Leases inherit uplink scope.
-Keep per-agent scoped profiles and private keys. Join an SSH invite or add a local bearer:
+See [lease exceptions](security.md#agent-leases). Use scoped keys. When agents share a profile and
+label, give each pair of bridges its own `OBERTH_AGENT_SESSION` (16–64 ASCII letters, digits,
+underscores or hyphens).
 `oberth uplink add --identity agent --scope '["<upstream/org/repo>"]' --bearer-file <private-file>`.
 Size install/upgrade with `--source-concurrent-runs N` (1..100, default 4) or the chart's
 `sourceDelivery.concurrentRuns`. Source delivery and storage scale independently of admission.
@@ -55,16 +55,16 @@ Each identity may hold 64 HTTP event waits, 64 native log streams and 64 active 
 waits and four streams outside shared pools of max(256,64+N) each.
 `observations.retainedPerIdentity` sets Tasks per identity (1..65536, default 1024). At limit times
 N, the largest holder's oldest finished Task goes after its first hour. Refusals show usage and time
-until a slot opens. Discovery, polling, mutations and CLI waits retain no Tasks. Close unused waits.
-Quota follow notices preserve promotion success. Follow them later. Cancel unused Tasks or streams.
+until a slot opens. Discovery, polling, mutations and CLI waits retain no Tasks. Close unused waits,
+Tasks and streams. Follow quota notices later. Promotion success is preserved.
 ## Push, observe and respond
 Review the commit and obtain consent, then request CI with `git push oberth HEAD:refs/heads/change
 -o oberth.run=1`. Without oberth.run or oberth.resume, pushes are parked (no run). Use the table's
-handshake for the versioned skill and references. On upgrade, reconnect and reload or read fresh
-resources, or start a fresh conversation. Verify origin, complete manifest, hashes and sizes before
-CI. Without MCP Tasks, background `oberth run wait <run>`; `oberth log <run>` shows logs. For
-assistance, use `oberth run wait <run> --until held`. See the
-[wait guidance](../internal/api/skills/oberth-ci/references/observe.md).
+handshake for the versioned skill and references. Upgrade the server first, then install the
+verified client, repoint pinned helpers and reconnect both bridges. Reload the skill and references.
+Verify origin, complete manifest, hashes and sizes before CI. Without MCP Tasks, background
+`oberth run wait <run>`. Read logs with `oberth log <run>`. On timeout, follow the tool answer.
+See [hold waits](../internal/api/skills/oberth-ci/references/observe.md).
 ## Evidence, promotion and release
 Paste canonical bridge display blocks verbatim; without tools, paste public CLI run output whole.
 Keep reasons complete, native detail separate, accepted objects distinct from tested commits. Use a
@@ -80,8 +80,6 @@ Call MCP `tools/list` for the connected identity’s current tools, generated fr
 Listed tools still require live credentials, repository scope, ownership and service policy.
 A :push identity stays restricted even with admin set. Metrics-only and unauthenticated callers
 cannot use tools. SSH keys, bearer and certificates do not widen these authority classes.
-
-For :push, each repair action has the following answer under the service's current guards:
 
 | Repair action | :push | Reason |
 | --- | --- | --- |

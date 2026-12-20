@@ -913,3 +913,4 @@ webui:status-pills-controls.mjs:control:accessible-reason # #2641. runMessages a
 webui:status-pills-controls.mjs:control:tooltip # #2641. status-glossary-unit and renderedStatusExplanation cover current tooltip copy.
 webui:function:heldRunProtection # #2641 restored shard merge. Its held-run counts run under runViews on the original shard.
 webui:function:runDetailProtection # #2641 restored shard merge. Its assertions are shared by pagesDesign, runReview and runMessages on their original shards.
+go:internal/service:TestFooterStaysCurrentAfterAgentLeaseEnds # #2621 replaces the unleased footer expectation with TestFooterDoesNotRebookAnExpiredAgentLease.

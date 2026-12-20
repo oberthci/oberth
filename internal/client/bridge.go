@@ -69,6 +69,8 @@ func Bridge(ctx context.Context, in io.Reader, out io.Writer, config BridgeConfi
 	if remote != nil {
 		remote.leaseSession = rand.Text()
 		remote.bookAgent = !config.Channel
+		remote.channelAgent = config.Channel
+		remote.agentGroup = os.Getenv("OBERTH_AGENT_SESSION")
 		remote.bridgeAgent = os.Getenv("OBERTH_AGENT")
 		remote.bookingIssue = bridgeBookingIssue()
 		defer remote.Close()
@@ -127,6 +129,7 @@ func bridgeClient(config BridgeConfig) (*Client, error) {
 		return nil, failure("bridge_admin", nil)
 	}
 	config.Config.Options = inheritProfile(Options{}, p, dir)
+	config.Config.CommandLease = nil
 	config.Config.Diagnostic = config.Diagnostic
 	if config.Channel {
 		// Reconnect progress must not wait for the host to drain stderr.

@@ -70,7 +70,7 @@ func newPagedGapFixture(t *testing.T) *pagedGapFixture {
 	who := workerCaller()
 	who.CredentialID = "paged-gap-proof"
 	p := &pagedGapFixture{db: db, between: make(chan struct{}), ready: make(chan struct{}), paused: make(chan struct{}), resume: make(chan struct{}), resumeLive: make(chan struct{})}
-	p.handler = serviceHTTPServer(t, f, apifake.NewAuth(who)).Handler()
+	p.handler = apifake.BridgeLeaseHandler(serviceHTTPServer(t, f, apifake.NewAuth(who)).Handler())
 	p.peer = measuredChannelPeer(t, reviewAddressTransport(p.serve), f.c.Now, nil)
 	<-p.ready
 	if err := f.s.Held(t.Context(), notice); err != nil {

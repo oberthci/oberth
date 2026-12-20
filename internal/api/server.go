@@ -176,7 +176,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /livez", s.probe(s.config.Live, false))
 	s.mux.HandleFunc("GET /readyz", s.probe(s.config.Ready, true))
 	s.mux.HandleFunc("POST /mcp", s.mcpPrivate(s.mcp))
-	s.mux.HandleFunc("POST /api/events/wait", s.mcpPrivate(s.webEventWait))
+	s.mux.HandleFunc("POST /api/events/wait", s.mcpPrivate(s.leasedEndpoint("events_wait", s.webEventWait)))
+	s.mux.HandleFunc("POST "+apicontract.CommandLeaseEndPath, s.mcpPrivate(s.commandLeaseEnd))
 	s.mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "POST")
 		s.writeError(w, r, refusal("mcpMethod"), http.StatusMethodNotAllowed)
@@ -185,7 +186,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/admin/{action}", s.private(s.admin))
 	s.mux.HandleFunc("POST /api/backup/database", s.accountBackup)
 	s.mux.HandleFunc("GET /metrics", s.private(s.metrics))
-	s.mux.HandleFunc("GET /api/runs/{run}/containerlog/stream", s.private(s.nativeStream))
+	s.mux.HandleFunc("GET /api/runs/{run}/containerlog/stream", s.private(s.leasedEndpoint("run_logs", s.nativeStream)))
 	s.readRoutes()
 	s.uiRoutes()
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { s.writeError(w, r, refusal("unknown"), 404) })

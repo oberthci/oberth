@@ -26,6 +26,9 @@ func cliForwardGap(t *testing.T, app *application, tool string) *int {
 	base := app.config.Transport
 	failures := 0
 	app.config.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == apicontract.CommandLeaseEndPath {
+			return base.RoundTrip(r)
+		}
 		body, err := r.GetBody()
 		if err != nil {
 			return nil, err
