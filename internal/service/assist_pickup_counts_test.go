@@ -16,7 +16,7 @@ import (
 
 func TestRefusedFixAfterPickupKeepsCount(t *testing.T) {
 	f, _ := pickupReadFixture(t)
-	pickUpLog(t, f)
+	claimCurrentHold(t, f)
 	refusal := publicerr.New(publicerr.InvalidTransition, "fix refused", "Push for a full run.", nil)
 	f.holds.Preflight = func() error { return refusal }
 	call, err := f.s.PrepareRunHoldExec(t.Context(), workerCaller(), apicontract.RunHoldExecArgs{ID: runID, Argv: []string{"true"}})
@@ -36,8 +36,8 @@ func TestRefusedFixAfterPickupKeepsCount(t *testing.T) {
 	if out.Steps[0].AssistCount != 1 || out.Steps[0].AssistState != "released" || out.AssistanceExclusion.Reason == "" {
 		t.Fatal("pickup lost the wrench or evidence exclusion", out)
 	}
-	assertAssistWireDetail(t, out, "held, released without a patch")
-	assertAssistWireDetail(t, out.Steps[0], "held, released without a patch")
+	assertAssistWireDetail(t, out, "held, claimed by worker, released without a patch")
+	assertAssistWireDetail(t, out.Steps[0], "held, claimed by worker, released without a patch")
 }
 
 func TestPickupPagesUseSequence(t *testing.T) {
@@ -45,7 +45,7 @@ func TestPickupPagesUseSequence(t *testing.T) {
 	for generation := int64(1); generation <= 3; generation++ {
 		h.Generation = generation
 		f.holds.setLive(runID, []model.LiveHold{h})
-		pickUpLog(t, f)
+		claimCurrentHold(t, f)
 		abandon, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{Category: "outside-container", ID: runID})
 		if _, err = execute(t.Context(), abandon, err); err != nil {
 			t.Fatal(err)

@@ -887,3 +887,9 @@ webui:web-texts-controls.mjs:control:key-meaning # #2641 web-texts-controls.mjs.
 webui:web-texts-controls.mjs:control:summary-reruns # #2641 web-texts-controls.mjs. Layout A replaces the old overview or list fact copy. The status card and current wire counts supply the relevant facts.
 webui:web-texts-controls.mjs:control:summary-resumes # #2641 web-texts-controls.mjs. Layout A replaces the old overview or list fact copy. The status card and current wire counts supply the relevant facts.
 webui:web-texts-controls.mjs:control:summary-runs # #2641 web-texts-controls.mjs. Layout A replaces the old overview or list fact copy. The status card and current wire counts supply the relevant facts.
+go:internal/argojob:TestHeldLogFooterTellsTheOpenedDeadline # TestHeldLogFooterTellsTheNoticeDeadline checks the footer against the unchanged helper deadline.
+go:internal/argojob:TestHoldProbeEndedDeletedState # TestHoldProbeRuntimeStateAfterHoldEnds includes the deleted shim state with the same observation and severity checks.
+go:internal/argojob:TestDeliberateHeldLogPicksUpAssistWindow # TestHeldLogDoesNotOpenButClaimSetsEnd checks the passive read and then the explicit claim on the same helper.
+go:internal/argojob:TestNoticeTimesBeforeAndAfterLogPickup # TestNoticeTimesBeforeAndAfterClaim checks both clocks around the explicit opening action.
+go:internal/service:TestHeldLogReadOpensOnlyForPusher # TestHeldLogReadLeavesNoticeWindow checks the unchanged window for the same four reader roles.
+go:internal/service:TestHoldClaimsAreConcurrentDisplayOnly # TestHoldClaimsRetainBothParticipants preserves independent claim records and checks the estimate deadline without launching work.

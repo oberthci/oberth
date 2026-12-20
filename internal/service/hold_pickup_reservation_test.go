@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
@@ -24,14 +25,18 @@ func checkPickupAfterUndispatchedResume(t *testing.T, writeFails bool) {
 	f, before := undispatchedResumeFixture(t)
 	pickups := 0
 	holds := f.c.Holds.(ports.HoldExecFuncs)
-	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold) error { pickups++; return nil }
+	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold, *int64) (time.Time, error) {
+		pickups++
+		return time.Time{}, nil
+	}
 	f.c.Holds = holds
 	f.restart(t)
 	if writeFails {
 		f.store.WriteError = errors.New("pickup write unavailable")
 	}
-	if err := readPickup(t, f, "log"); err != nil {
-		t.Fatal("optional pickup failed the log read", err)
+	_, err := claimHold(t, f, workerCaller(), nil)
+	if (err != nil) != writeFails {
+		t.Fatal("claim returned an unexpected result", err)
 	}
 	after := mustFixtureRun(t, f)
 	if writeFails {

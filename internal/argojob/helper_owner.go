@@ -228,6 +228,9 @@ func validHoldRequest(r holdRequest) bool {
 	return validHoldOperation(r)
 }
 func validHoldOperation(r holdRequest) bool {
+	if r.ExpectS != nil && (r.Op != "pickup" || *r.ExpectS < 0) {
+		return false
+	}
 	if r.FixSHA != "" || r.Op == "stage-commit" {
 		return validCommitOperation(r)
 	}

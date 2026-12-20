@@ -78,7 +78,7 @@ type HoldInspection struct {
 
 // HoldExec is implemented by native execution and logs; service owns authority/audit.
 type HoldExec interface {
-	Pickup(context.Context, stateport.Run, model.LiveHold) error
+	Pickup(context.Context, stateport.Run, model.LiveHold, *int64) (time.Time, error)
 	Patch(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error)
 	Resume(context.Context, stateport.Run, model.LiveHold, HoldResumption) error
 	List(context.Context, stateport.Run) ([]model.LiveHold, error)

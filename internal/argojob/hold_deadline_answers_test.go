@@ -47,7 +47,7 @@ func checkHoldAnswerDeadlines(t *testing.T, paused bool) {
 	}
 	clock.advance(time.Minute)
 	refuseEstimate(t, svc, caller, 1800)
-	opened := clock.Now().Add(30 * time.Minute)
+	opened := clock.Now().Add(15 * time.Minute)
 	if end := claimEstimate(t, svc, caller, 900); !end.Equal(opened) {
 		t.Fatal("claim answered another deadline", end, opened)
 	}
@@ -55,19 +55,20 @@ func checkHoldAnswerDeadlines(t *testing.T, paused bool) {
 	if paused {
 		return
 	}
-	if got := footer(t, svc, caller); got != "30m left" {
+	if got := footer(t, svc, caller); got != "15m left" {
 		t.Fatal("opened footer", got)
 	}
 	clock.advance(10 * time.Minute)
-	refuseEstimate(t, svc, caller, 1200)
-	if end := claimEstimate(t, svc, caller, 1200); !end.Equal(opened) {
-		t.Fatal("second claim moved the deadline", end, opened)
+	refuseEstimate(t, svc, caller, 1800)
+	renewed := clock.Now().Add(20 * time.Minute)
+	if end := claimEstimate(t, svc, caller, 1200); !end.Equal(renewed) {
+		t.Fatal("second claim did not move the deadline", end, renewed)
 	}
-	answeredHold(t, svc, caller, opened)
+	answeredHold(t, svc, caller, renewed)
 }
 
-// A log read that opens the hold is followed by a footer for the opened clock.
-func TestHeldLogFooterTellsTheOpenedDeadline(t *testing.T) {
+// Log reads leave the notice deadline in the footer.
+func TestHeldLogFooterTellsTheNoticeDeadline(t *testing.T) {
 	o, clock := noticeOwner(t, 1800, int(admissioncontract.DefaultHoldNoticeTTL/time.Second))
 	svc, _, caller := noticeReadService(t, o, clock)
 	notice := clock.Now().Add(5 * time.Minute)
@@ -77,9 +78,9 @@ func TestHeldLogFooterTellsTheOpenedDeadline(t *testing.T) {
 	if _, err = execute(t, call, err); err != nil {
 		t.Fatal(err)
 	}
-	answeredHold(t, svc, caller, clock.Now().Add(30*time.Minute))
-	if got := footer(t, svc, caller); got != "30m left" {
-		t.Fatal("log footer kept the pickup countdown", got)
+	answeredHold(t, svc, caller, notice)
+	if got := footer(t, svc, caller); got != "3m left to pick up" {
+		t.Fatal("log footer lost the notice countdown", got)
 	}
 }
 
@@ -180,4 +181,55 @@ func reportedFrame(o *holdOwner) holdFrame {
 	o.mu.Lock()
 	defer o.unlock()
 	return o.statusFrame("status")
+}
+
+func TestHoldClaimEstimateSetsAndMovesExpiry(t *testing.T) {
+	o, clock := noticeOwner(t, 1800, 300)
+	claim := func(seconds int64, want time.Duration) {
+		t.Helper()
+		_, f, _, _ := o.admit(t.Context(), holdRequest{
+			Version: holdProtocol, UID: "uid", Op: "pickup", Generation: 1,
+			OperationID: "claim", ExpectS: &seconds,
+		})
+		if f.Type != "held" || !f.OpenBy.Equal(clock.Now().Add(want)) {
+			t.Fatalf("claim %ds should end in %s, got %+v", seconds, want, f)
+		}
+	}
+	claim(30, 30*time.Second)
+	clock.advance(15 * time.Second)
+	claim(60, time.Minute)
+	clock.advance(59 * time.Second)
+	if o.expire() {
+		t.Fatal("the old claim expired the hold")
+	}
+	clock.advance(time.Second)
+	if !o.expire() {
+		t.Fatal("the claimed hold did not expire")
+	}
+}
+
+func TestHoldClaimEstimateRespectsWindowBounds(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		seconds   int64
+		cap, want time.Duration
+	}{
+		{"minimum", 0, 0, time.Second},
+		{"configured maximum", 86400, 0, 30 * time.Minute},
+		{"native maximum", 86400, 6 * time.Minute, 6 * time.Minute},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			o, clock := noticeOwner(t, 1800, 300)
+			if tt.cap != 0 {
+				o.nativeDeadline = clock.Now().Add(tt.cap)
+			}
+			_, f, _, _ := o.admit(t.Context(), holdRequest{
+				Version: holdProtocol, UID: "uid", Op: "pickup", Generation: 1,
+				OperationID: "claim", ExpectS: &tt.seconds,
+			})
+			if f.Type != "held" || !f.OpenBy.Equal(clock.Now().Add(tt.want)) {
+				t.Fatalf("want end in %s, got %+v", tt.want, f)
+			}
+		})
+	}
 }

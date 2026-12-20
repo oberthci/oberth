@@ -80,7 +80,7 @@ func TestImplicitHoldActionIgnoresReleasedSibling(t *testing.T) {
 	for _, action := range []string{"exec", "resume", "abandon"} {
 		t.Run(action, func(t *testing.T) {
 			f := heldFixture(t)
-			pickUpLog(t, f)
+			claimCurrentHold(t, f)
 			call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
 			if _, err = execute(t.Context(), call, err); err != nil {
 				t.Fatal(err)

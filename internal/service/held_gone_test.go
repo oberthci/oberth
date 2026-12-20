@@ -19,7 +19,7 @@ func TestHeldHeaderTracksAbsenceUnknownAndSecondHold(t *testing.T) {
 func checkHeldHeaderLifecycle(t *testing.T, next string) {
 	t.Helper()
 	f := heldFixture(t)
-	pickUpLog(t, f)
+	claimCurrentHold(t, f)
 	frozen := model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: "build"}
 	read := func(want model.AssistanceExclusion) {
 		t.Helper()

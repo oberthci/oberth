@@ -123,7 +123,7 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 		if s.Metadata.State != "" {
 			return assistpatch.State{}, assistpatch.Unavailable()
 		}
-		if err := e.PickupHold(ctx, p.binding, h); err != nil {
+		if _, err := e.PickupHold(ctx, p.binding, h, nil); err != nil {
 			return assistpatch.State{}, err
 		}
 		return s.Fold(0, assistpatch.Capture{}, nil, nil)

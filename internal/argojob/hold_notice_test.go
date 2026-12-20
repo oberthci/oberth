@@ -53,7 +53,7 @@ func TestNoticeUnpickedExpiresAndFreesSlot(t *testing.T) {
 func TestNoticePickupAt150ResumeAt400(t *testing.T) {
 	o, clock := noticeOwner(t, 1800, 300)
 	clock.advance(150 * time.Second)
-	req := holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "logs", Op: "pickup"}
+	req := holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "claim", Op: "pickup"}
 	_, frame, _, _ := o.admit(t.Context(), req)
 	if frame.Type != "held" || o.timeLeft() != 30*time.Minute {
 		t.Fatal("pickup did not grant full TTL", frame, o.timeLeft())

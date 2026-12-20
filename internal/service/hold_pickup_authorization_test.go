@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -25,7 +26,10 @@ func checkPickupExecAuthority(t *testing.T, kind, change string) {
 	f, _ := pickupReadFixture(t)
 	pickups := 0
 	holds := f.c.Holds.(ports.HoldExecFuncs)
-	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold) error { pickups++; return nil }
+	holds.PickupFunc = func(context.Context, stateport.Run, model.LiveHold, *int64) (time.Time, error) {
+		pickups++
+		return time.Time{}, nil
+	}
 	f.c.Holds = holds
 	changed := false
 	f.c.Authority = ports.AuthorityFuncs{CurrentFunc: f.store.Current, KeyPolicyFunc: func(ctx context.Context, a actor.Actor) (service.KeyPolicy, error) {

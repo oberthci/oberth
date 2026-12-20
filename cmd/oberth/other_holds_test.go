@@ -33,7 +33,10 @@ func checkOtherHoldAnswers(t *testing.T, transport string, other bool) {
 	if other {
 		rows = append(rows, sibling)
 	}
-	useNativeHoldRows(t, f, rows)
+	useNativeHoldPort(t, f, func() []model.LiveHold { return rows }, func() {
+		// The same helper held this step again before resume returned.
+		rows[0].Generation++
+	})
 	server := liveLogAPI(t, f.svc.Bindings())
 	actions := []struct {
 		tool string

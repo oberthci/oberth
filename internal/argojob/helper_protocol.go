@@ -25,6 +25,7 @@ type holdRequest struct {
 	ReadStdin      bool                 `json:"-"`
 	Op             string               `json:"op"`
 	UID            string               `json:"uid"`
+	ExpectS        *int64               `json:"expect_s,omitempty"`
 	TimeoutMS      int64                `json:"timeout_ms,omitempty"`
 	Argv           []string             `json:"argv,omitempty"`
 	Generation     int64                `json:"generation"`

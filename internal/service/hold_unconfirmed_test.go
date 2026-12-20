@@ -40,7 +40,7 @@ func TestExplicitResumeBeforeFirstHoldObservation(t *testing.T) {
 
 func TestMissingHoldAfterCycleKeepsGoneGuidance(t *testing.T) {
 	f := heldFixture(t)
-	pickUpLog(t, f)
+	claimCurrentHold(t, f)
 	f.holds.setLive(runID, nil)
 	_, err := resumeLive(t, f, fixtureHold(runID))
 	checkGoneHoldRefusal(t, err, "no active hold", model.HoldGoneRemedy)

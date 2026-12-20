@@ -132,14 +132,14 @@ func (o *holdOwner) resumeExpiryTimer(timer <-chan time.Time) <-chan time.Time {
 
 // The first explicit pickup replaces notice time with the full assist budget.
 // A patch-only resume applies before it captures, so its apply counts too.
-// A server wait preserves that budget; the original absolute cap stays.
+// A claim with an estimate replaces the idle budget, within the same caps.
 func (o *holdOwner) pickupLocked(r holdRequest, f holdFrame) holdFrame {
 	switch r.Op {
 	case "pickup", "exec", "rerun", "preview", "capture", "apply":
 	default:
 		return f
 	}
-	if o.pickedUp {
+	if o.pickedUp && r.ExpectS == nil {
 		return f
 	}
 	o.pickedUp = true
@@ -147,7 +147,12 @@ func (o *holdOwner) pickupLocked(r holdRequest, f holdFrame) holdFrame {
 	if !o.pausedAt.IsZero() {
 		now = o.pausedAt
 	}
-	o.deadline = now.Add(o.config.ttl)
+	budget := o.config.ttl
+	if r.ExpectS != nil {
+		seconds := min(max(1, *r.ExpectS), int64(budget/time.Second))
+		budget = time.Duration(seconds) * time.Second
+	}
+	o.deadline = now.Add(budget)
 	select {
 	case o.deadlineChanged <- struct{}{}:
 	default:

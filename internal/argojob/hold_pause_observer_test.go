@@ -1,9 +1,12 @@
 package argojob_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -150,6 +153,8 @@ func TestGoOnDispatchFailureDoesNotLiftPause(t *testing.T) {
 func TestObserverWithholdsActionableHoldUntilPauseIsWritten(t *testing.T) {
 	f, _ := observerPauseFixture(t, observerPauseCase{listened: true})
 	workflows := f.config.Workflows.(*fake.Workflows)
+	var logs bytes.Buffer
+	f.config.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 	workflows.BeforePatch = func() {
 		workflows.Object.ResourceVersion += "1"
 	}
@@ -174,10 +179,26 @@ func TestObserverWithholdsActionableHoldUntilPauseIsWritten(t *testing.T) {
 	if workflows.Patches != 1 || opened != 0 || actionable != 0 || slices.ContainsFunc(rows, func(h model.LiveHold) bool { return h.Actionable }) {
 		t.Fatal("failed suspension exposed the hold", workflows.Patches, opened, actionable, rows)
 	}
+	if strings.Contains(logs.String(), "hold pause not changed") {
+		t.Fatal("first write conflict warned before the next observation", logs.String())
+	}
 	workflows.BeforePatch = nil
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	if opened == 0 || actionable == 0 || workflows.Object.Spec.Suspend == nil || !*workflows.Object.Spec.Suspend {
 		t.Fatal("successful suspension did not publish the hold", opened, actionable)
+	}
+}
+
+func TestObserverWarnsWhenHoldPauseWriteKeepsConflicting(t *testing.T) {
+	f, _ := observerPauseFixture(t, observerPauseCase{listened: true})
+	workflows := f.config.Workflows.(*fake.Workflows)
+	workflows.BeforePatch = func() { workflows.Object.ResourceVersion += "1" }
+	var logs bytes.Buffer
+	f.config.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	e := newTestExecutor(t, f.config)
+	compositionOK(t, e.ObserveHoldPassesForTest(t.Context(), f.request.Binding, 2))
+	if strings.Count(logs.String(), "hold pause not changed") != 1 || !strings.Contains(logs.String(), "workflow write conflict") || workflows.Object.Spec.Suspend != nil {
+		t.Fatal("persistent conflict lacks a warning or changed the pause", logs.String(), workflows.Object.Spec.Suspend)
 	}
 }
 

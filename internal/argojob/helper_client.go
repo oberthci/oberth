@@ -137,6 +137,12 @@ func holdClientOption(request *holdRequest, option, value string) error {
 			return err
 		}
 		request.TimeoutMS = n
+	case "--expect-s":
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return err
+		}
+		request.ExpectS = &n
 	case "--generation":
 		n, err := strconv.ParseInt(value, 10, 64)
 		if err != nil {

@@ -318,10 +318,15 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, in holdR
 	// a waiter. Receipt backoff does not postpone the execution decision.
 	receiptPending := e.observeHoldBatch(ctx, t, holds)
 	if pauseErr := e.steerHoldPause(ctx, t, w, heldPass{holds: holds, pods: pods, receiptPending: receiptPending}); pauseErr != nil {
-		e.config.Logger.Warn("hold pause not changed", "run", t.binding.RunID, "workflow", w.Name, "error", pauseErr)
+		conflict := errors.Is(pauseErr, errHoldPauseConflict)
+		if !conflict || t.holdPauseConflict {
+			e.config.Logger.Warn("hold pause not changed", "run", t.binding.RunID, "workflow", w.Name, "error", pauseErr)
+		}
+		t.holdPauseConflict = conflict
 		e.queue.AddAfter(w.Name, time.Second)
 		return false, nil
 	}
+	t.holdPauseConflict = false
 	e.publishHolds(holds)
 	if e.config.Now().Before(t.holdReportRetryAt) {
 		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
