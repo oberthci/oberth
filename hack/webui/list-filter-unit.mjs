@@ -176,7 +176,7 @@ test('repositories filter, order and count the full catalog, and the request nev
 test('issue columns retain exact widths, name priority and disclose title text', () => {
  const state = view => ({query:parsed('issues','is:'+view),page:{milestones:[{id:7,title:'Plan'}]}});
  const widths = view => Array.from(box.issueColumns(state(view)),([label,width])=>[label,width]);
- assert.deepEqual(widths('open'),[['#','78px'],['Issue','minmax(0,1fr)'],['Repo','64px'],['State','112px'],['Agent','190px'],['Updated','76px']]);
+ assert.deepEqual(widths('open'),[['#','78px'],['Issue','minmax(0,1fr)'],['Repo','144px'],['State','112px'],['Agent','190px'],['Updated','76px']]);
  assert.equal(widths('in-progress')[4][1],'150px');
  assert.deepEqual(widths('idle').slice(-2),[['Worked','64px'],['Idle for','72px']]);
  assert.equal(widths('closed').at(-2)[0],'Closed by');

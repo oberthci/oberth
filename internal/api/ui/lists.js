@@ -48,7 +48,7 @@ const listViews = {
   columns: state => issueColumns(state), rail: (...args) => milestoneRail(...args),
   href: (item, raw) => "/issues/" + item.id + "?" + new URLSearchParams({q: raw}),
   title: item => item.title,
-  sort: {open: "state, priority, then recent", idle: "priority, then most recently left", closed: "closed time, newest first"},
+  sort: {open: "state, priority, then recent", idle: "priority, then last change", closed: "closed time, newest first"},
   empty: {backlog: "Backlog is empty. Backlog is for issues nobody picks up unless asked.", "in-progress": "No agent holds an issue right now."}
  },
  runs: {columns: state => runColumns(state), rail: (...args) => runRail(...args), href: item => "/runs/" + encodeURIComponent(item.id),

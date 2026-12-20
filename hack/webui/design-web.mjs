@@ -320,6 +320,7 @@ export async function designWeb(client) {
   await action('document.querySelector(".msr").click()');
   await action('document.querySelector(".tab[title^=Started]").click()');
   await expect('document.querySelector(".tab[aria-current=page]").textContent','Idle150');
+  await expect('document.querySelector(".issues-table .foot > span").textContent','Sorted by priority, then last change');
   await action('document.querySelector(".tab").click()');
   await read('document.querySelector(".combo").click(); document.querySelector("#priority-options input:last-of-type").focus()');
   await read('scrollTo(0,340)');
@@ -369,6 +370,7 @@ export async function designWeb(client) {
   await expect('document.querySelector(".combo b").textContent','None');
   await client.loaded('/issues?q=is:closed+pri:medium+agent:builder+label:ready+repo:api+milestone:%237','.issues-table a.row');
   await expect('document.querySelector(".issues-table .thead").textContent.includes("Closed by")',true);
+  await expect('document.querySelector(".issues-table .foot > span").textContent','Sorted by closed time, newest first');
   await expect('document.querySelector(".issues-table a.row").textContent.includes("releaser")',true);
   await expect('document.querySelector(".combo .small").hidden',true);
   await expect('document.querySelector(".ttl").textContent','Closed sample 0');

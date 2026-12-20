@@ -7,8 +7,10 @@ export async function issueHolder(client) {
  const fixture=designWebData();
  const agent='agent-'.repeat(4), host='runner-'.repeat(5)+'node1';
  const active=fixture.lists.issues.issues[0], past=fixture.lists.issues.issues.find(issue=>issue.view==='closed');
- Object.assign(active,{agent,host});
+ const repo = "origin/team/harbor-indexer16";
+ Object.assign(active,{agent,host,repo});
  past.closed_by=agent+"@"+host;
+ past.repo=repo;
  const source=designWebInjection(fixture);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source});
  try {
@@ -21,13 +23,18 @@ export async function issueHolder(client) {
      const column=[...table.querySelector('.thead').children].findIndex(cell=>cell.textContent===${JSON.stringify(label)});
      const row=table.querySelector('[data-key="${issue.id}"]');
      const cell=row?.children[column]?.firstElementChild;
+     const repo=row?.children[2]?.firstElementChild;
      return {title:cell?.title, display:cell?.textContent, column, height:row?.getBoundingClientRect().height,
+      repo:repo?.textContent, repoTitle:repo?.title, repoFits:repo?.scrollWidth===repo?.clientWidth,
       overflow:document.documentElement.scrollWidth>innerWidth};
     })()`);
     assert.ok(read.column>=0,'Agent must have its own list column');
     assert.equal(read.title,agent+'@'+host,'Agent disclosure retains the full identity');
     assert.equal(read.display,read.title);
     assert.equal(read.height,37,'Agent text keeps the row on one line');
+    assert.equal(read.repo,repo.split('/').at(-1));
+    assert.equal(read.repoTitle,repo);
+    assert.equal(read.repoFits,true,'16-character repository name is readable at '+width+'px');
     assert.equal(read.overflow,false,'Agent text must fit the table scroller');
    }
   }

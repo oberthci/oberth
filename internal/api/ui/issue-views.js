@@ -32,7 +32,7 @@ function issueColumns(state) {
  const columns = [
   ["#", "78px", issueNumber, "pad14"],
   ["Issue", "minmax(0,1fr)", issue => issueListCell(issue, state)],
-  ["Repo", "64px", issue => cellText(issue.repo ? shortIssueRepo(issue.repo) : "—", "sec", issue.repo)]
+  ["Repo", "144px", issue => cellText(issue.repo ? shortIssueRepo(issue.repo) : "—", "sec", issue.repo)]
  ];
  const agent = [view === "idle" ? "Last agent" : "Agent", "190px", issueListAgent];
  const updated = [view === "closed" ? "Closed" : "Updated", "76px", issue => time(view === "closed" ? issue.closed_at : issue.updated_at, {class: "sec num", "data-compact": "true"}), "r"];
@@ -48,8 +48,12 @@ function milestoneRail(state, filter, turn) {
  const milestones = state.page.milestones || [], page = state.page;
  const scope = {offset: page.milestones_offset, total: page.milestones_total, next_after: page.milestone_next_after, next_before: page.milestone_next_before};
  const archived = state.query.values("milestones").includes("closed");
+ let parent = null;
  const entries = milestones.map((item, index) => {
-  const done = item.done, total = item.total, child = Boolean(item.parent), count = item.count;
+  // A branch sign belongs to the current on-page parent in server order.
+  const child = item.parent != null && item.parent === parent;
+  if (!child) parent = item.parent == null ? item.id : null;
+  const {done, total, count} = item;
   const title = item.title + " · " + fmt(done) + "/" + fmt(total) + " done";
   const fork = milestones[index + 1]?.parent === item.parent ? "├" : "└";
   return railButton(state, "milestone", String(item.id), "#" + item.id, title, filter,
