@@ -15,7 +15,7 @@ func TestStalledHeadReadEndsAtTheIdleLimit(t *testing.T) {
 	x := newPinFixture(t)
 	x.start(t)
 	x.forge.arm(t, "pipeline")
-	gitcache.DeltaSetNativeIdle(x.c, 30*time.Second)
+	gitcache.DeltaSetNativeIdle(x.c, 5*time.Second)
 	gitcache.SetHeadWait(x.c, 100*time.Millisecond)
 	at := sourcecontract.Revision{Repository: pinnedPipeline, Commit: x.pipeline.Commit}
 	_, _, _ = x.c.Pin(t.Context(), at)

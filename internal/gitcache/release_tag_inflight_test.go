@@ -58,7 +58,7 @@ func releaseTagReceive(t *testing.T, p *releaseTagPush, configure func(*gitcache
 	t.Helper()
 	f := p.f
 	c := configuredReceiveCache(t, f, func(cfg *gitcache.Config) {
-		cfg.AdmissionTimeout = 30 * time.Second
+		cfg.AdmissionTimeout = 5 * time.Second
 		cfg.PreReceive = func(ctx context.Context, _ gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
 			return admit(ctx, s)
 		}
@@ -148,7 +148,7 @@ func TestServerStopBeforeADeliveryIsRecordedIsNeutral(t *testing.T) {
 	select {
 	case err := <-done:
 		t.Fatal("admission expiry ended the wait for delivery", err)
-	default:
+	case <-time.After(time.Second): // Git needs a moment to end a refused receive.
 	}
 	stop()
 	if err := <-done; err == nil || !strings.Contains(output.String(), "push admission is unavailable") || strings.Contains(output.String(), "no ref moved") || strings.Contains(output.String(), "version is used") {

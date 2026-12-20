@@ -69,8 +69,8 @@ func checkAnsweredHeadWhileFetching(t *testing.T) {
 func TestAnsweredAbsenceDecidesWhileTheListingRuns(t *testing.T) {
 	x := newPinFixture(t)
 	x.start(t)
-	gitcache.SetHeadWait(x.c, 30*time.Second)
-	gitcache.SetRefreshWait(x.c, 30*time.Second)
+	gitcache.SetHeadWait(x.c, 5*time.Second)
+	gitcache.SetRefreshWait(x.c, 5*time.Second)
 	f := x.pipeline
 	f.Git(t, f.Work, "push", "-q", f.Bare, "main:refs/heads/other")
 	f.Git(t, f.Bare, "update-ref", "-d", "refs/heads/main")

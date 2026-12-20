@@ -246,7 +246,7 @@ func TestNativeFetchEndingAtItsBoundIsRecorded(t *testing.T) {
 	x.advance(t)
 	// Native process startup needs a real I/O budget. The virtual-clock test
 	// checks the exact 300ms expiry independently of process scheduling.
-	gitcache.SetBackgroundBound(c, 30*time.Second)
+	gitcache.SetBackgroundBound(c, 5*time.Second)
 	finished := make(chan struct{})
 	go func() {
 		_, _ = c.RemoteRef(t.Context(), gittest.Repository, "refs/heads/main")

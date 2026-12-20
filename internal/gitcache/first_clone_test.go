@@ -171,7 +171,7 @@ func TestFirstCloneEndsAtItsBound(t *testing.T) {
 	cfg := reviewConfig(t, f)
 	_, log := slowForge(t, f, &cfg)
 	c := reviewNew(t, cfg)
-	gitcache.SetBackgroundBound(c, 30*time.Second)
+	gitcache.SetBackgroundBound(c, 3*time.Second)
 	for attempt := 1; attempt <= 2; attempt++ {
 		err := c.Init(t.Context(), gittest.Repository)
 		if err == nil || publicerr.Permanent(err) {

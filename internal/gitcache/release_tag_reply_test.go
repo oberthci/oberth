@@ -33,7 +33,7 @@ func TestDeliveredTagRefusalSaysTheVersionIsUsed(t *testing.T) {
 	for _, late := range []bool{false, true} {
 		t.Run(map[bool]string{false: "in time", true: "past the deadline"}[late], func(t *testing.T) {
 			p := newReleaseTagPush(t)
-			err := p.gate(t, 30*time.Second, func(ctx context.Context, s *gitcache.ReceiveSource) error {
+			err := p.gate(t, 5*time.Second, func(ctx context.Context, s *gitcache.ReceiveSource) error {
 				if err := s.DeliverTag(ctx, p.tag); err != nil {
 					return err
 				}
@@ -62,7 +62,7 @@ func TestServerStopAfterDeliverySaysTheVersionIsUsed(t *testing.T) {
 	lifetime, stop := context.WithCancel(context.Background())
 	defer stop()
 	c := configuredReceiveCache(t, f, func(cfg *gitcache.Config) {
-		cfg.AdmissionTimeout = 30 * time.Second
+		cfg.AdmissionTimeout = 5 * time.Second
 		cfg.DeliveryContext = lifetime
 		cfg.PreReceive = func(ctx context.Context, _ gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
 			if err := s.DeliverTag(ctx, p.tag); err != nil {

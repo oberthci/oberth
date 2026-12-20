@@ -118,7 +118,8 @@ func TestThirdReceiveCleanupKeepsLiveGateHolderLocks(t *testing.T) {
 }
 
 func thirdLockRemoved(lock string) bool {
-	deadline := time.NewTimer(30 * time.Second)
+	// A correct cleanup never removes the lock, so every passing run waits this out.
+	deadline := time.NewTimer(3 * time.Second)
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer deadline.Stop()
 	defer ticker.Stop()

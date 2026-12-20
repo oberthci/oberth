@@ -175,7 +175,7 @@ func TestDeliveredTagIsNotRefusedPastTheAdmissionDeadline(t *testing.T) {
 		deliver bool
 		budget  time.Duration
 	}{
-		{"delivered", true, 30 * time.Second},
+		{"delivered", true, 5 * time.Second},
 		{"nothing delivered", false, 2 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -67,7 +67,7 @@ func TestHeadObjectOfAMovedUpstreamImportsNothing(t *testing.T) {
 	x.start(t)
 	x.forge.arm(t, "pipeline")
 	x.forge.holdOnly(t, "fetch")
-	gitcache.SetRefreshWait(x.c, 30*time.Second)
+	gitcache.SetRefreshWait(x.c, 5*time.Second)
 	f := x.pipeline
 	f.Write(t, "next", []byte("a head the cache lacks"))
 	next := f.CommitFile(t, "next head")
