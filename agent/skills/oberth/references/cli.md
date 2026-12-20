@@ -21,7 +21,7 @@ Failure: `oberth log <run> <step> --tail --pattern <pattern>`.
 Held logs offer exec or patch. `oberth log <run> <step> --follow` waits.
 Default: pusher/administrator.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
-Reuse push consent; review step, argv and timeout:
+Reuse assisted push consent; review the current step, argv and timeout:
 `oberth run hold exec <run> --step <step> --argv '["pwd"]'`.
 `oberth run hold exec <run> --stdin`: 65536 bytes/60s max; MCP string; older helpers refuse.
 Mv a sibling temporary file over source. Keep mounts/identity; outputs can change.
