@@ -16,16 +16,18 @@ const terminalHoldRetryInterval = 2 * time.Second
 const terminalHoldPassInterval = 100 * time.Millisecond
 
 type holdReportInput struct {
-	graph holdDiscoveryGraph
-	pods  []*core.Pod
-	steps []stepmodel.RunStep
+	graph      holdDiscoveryGraph
+	pods       []*core.Pod
+	steps      []stepmodel.RunStep
+	diagnostic *stepmodel.NativeDiagnostic
 }
 
 type terminalHoldScan struct {
-	tracking  *tracking
-	workflow  *wf.Workflow
-	steps     []stepmodel.RunStep
-	remaining int
+	tracking   *tracking
+	workflow   *wf.Workflow
+	steps      []stepmodel.RunStep
+	diagnostic *stepmodel.NativeDiagnostic
+	remaining  int
 }
 
 type terminalHoldCheck struct {

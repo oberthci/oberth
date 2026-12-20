@@ -331,7 +331,7 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, in holdR
 		return e.holdReportRetry(t, err), err
 	}
 	liveErr := e.reportLiveHolds(ctx, t, holds)
-	pass := terminalHoldScan{tracking: t, workflow: w, steps: in.steps, remaining: terminalHoldLookupAllowance}
+	pass := terminalHoldScan{tracking: t, workflow: w, steps: in.steps, diagnostic: in.diagnostic, remaining: terminalHoldLookupAllowance}
 	pending, endedErr := e.reportEndedHolds(ctx, &pass, pods)
 	t.terminalHoldsPending = pending
 	err = errors.Join(liveErr, endedErr)

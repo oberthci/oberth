@@ -32,7 +32,7 @@ func (e *Executor) reportEndedHold(ctx context.Context, pass *terminalHoldScan, 
 		return false, e.reportMissingHold(ctx, pass, n, h)
 	}
 	observeEndedPodHold(pass, n, p, &h)
-	explainLostHold(pass.steps, h)
+	explainLostHold(pass, h)
 	return false, e.config.Reporter.HoldResult(ctx, h)
 }
 
@@ -62,7 +62,7 @@ func (e *Executor) reportMissingHold(ctx context.Context, pass *terminalHoldScan
 	if e.config.Pods != nil && mayLoseHold(w, n, nil) {
 		h.LossCause = stepmodel.HoldLossPodGone
 		keepLossExit(&h, result)
-		explainLostHold(pass.steps, h)
+		explainLostHold(pass, h)
 	} else {
 		h.PodUID = ""
 	}
@@ -77,37 +77,32 @@ func keepLossExit(h *model.LiveHold, receipt *holdTerminalResult) {
 
 // Refine the opened hold's evidence only when the settled native loss is bound
 // to the same physical Pod. The step's recorded command exit is left intact.
-func explainLostHold(steps []stepmodel.RunStep, h model.LiveHold) {
+func explainLostHold(pass *terminalHoldScan, h model.LiveHold) {
 	if h.LossCause == "" || h.PodUID == "" {
 		return
 	}
-	for i := range steps {
-		step := &steps[i]
-		if step.Path != h.Step || latestNode(step.Attempts) != h.NodeID || step.Diagnostic == nil {
-			continue
+	nameHoldLoss(pass.diagnostic, h)
+	for i := range pass.steps {
+		step := &pass.steps[i]
+		if step.Path == h.Step && latestNode(step.Attempts) == h.NodeID && nameHoldLoss(step.Diagnostic, h) {
+			step.Detail = strings.ReplaceAll(step.Detail, "hold ended: interrupted", "hold ended: "+stepmodel.HoldLossDetail(h.LossCause))
 		}
-		refineHoldLossFact(step, h.PodUID, h.LossCause)
-		return
 	}
 }
 
-func refineHoldLossFact(step *stepmodel.RunStep, podUID, cause string) {
-	facts := step.Diagnostic.FailureFacts
-	for _, fact := range facts {
-		if fact.Kind == "Hold" && fact.UID == podUID && stepmodel.HoldLossReason(fact.Reason) {
-			cause = fact.Reason
-			break
-		}
+func nameHoldLoss(d *stepmodel.NativeDiagnostic, h model.LiveHold) bool {
+	if d == nil {
+		return false
 	}
-	evidence := failureEvidence{facts: facts[:0]}
-	for _, fact := range facts {
-		if fact.Kind == "Hold" && fact.UID == podUID && fact.Reason == "interrupted" {
-			fact.Reason = cause
-			step.Detail = strings.ReplaceAll(step.Detail, "hold ended: interrupted", "hold ended: "+stepmodel.HoldLossDetail(cause))
+	named, evidence := false, failureEvidence{}
+	for _, fact := range d.FailureFacts {
+		if fact.Kind == "Hold" && fact.UID == h.PodUID && fact.Reason == "interrupted" {
+			fact.Reason, named = h.LossCause, true
 		}
 		evidence.fact(fact)
 	}
-	step.Diagnostic.FailureFacts = evidence.facts
+	d.FailureFacts = evidence.facts
+	return named
 }
 
 // The initial result records the authored exit as soon as the hold opens. A
