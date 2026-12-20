@@ -181,6 +181,7 @@ func (o *holdOwner) startAuthored(ctx context.Context, request holdRequest) {
 func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult) bool {
 	o.mu.Lock()
 	defer o.unlock()
+	o.runtime.cpu = addCommandCPU(o.runtime.cpu, result.cpu)
 	if o.abandonedLocked() {
 		o.active, o.rerun = nil, nil
 		return true
@@ -193,7 +194,6 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 	o.active, o.rerun = nil, nil
 	o.originalExit = result.code
 	o.commandDuration = result.duration
-	o.runtime.cpu = addCommandCPU(o.runtime.cpu, result.cpu)
 	o.config.patchOnly = o.config.patchOnly || result.timedOut
 	expired := result.code != 0 && !o.closed && o.remainingLocked() <= 0
 	if expired {

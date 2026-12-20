@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -15,6 +16,7 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -165,6 +167,44 @@ func checkResumedCPU(t *testing.T, resumeStat string) {
 		}
 	} else if want := (stepmodel.CPUUsage{CPUSeconds: 448, WallSeconds: 20}); got == nil || *got != want {
 		t.Fatalf("stored attempt CPU = %+v, want %+v", got, want)
+	}
+}
+
+// A release can stop a resumed command. The receipt counts what it used, so the
+// first attempt never stands alone as the total.
+func TestCPUReceiptCountsReleasedRerun(t *testing.T) {
+	r, clock := testHoldRuntime(t)
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	r.cpuStatPath = filepath.Join(r.root, "cpu.stat")
+	writeCPUCounter(t, r.cpuStatPath, "usage_usec 60000000")
+	r.cpu = &stepmodel.CPUUsage{CPUSeconds: 48, WallSeconds: 10}
+	r.command = []string{"sh", "-c", `printf 'usage_usec 460000000' > "$1"; printf 'started\n'; kill -STOP $$`, "sh", r.cpuStatPath}
+	r.commandEnv = controllertest.Environment()
+	r.streams = HoldIO{Out: writer, Err: io.Discard}
+	o, socket := startTestHoldOwner(t, r)
+	_, next := sendHold(t, socket, fixRequest(1, "cycle-1"))
+	if f := next(); f.Type != "rerunning" {
+		t.Fatal(f)
+	}
+	o.startAuthored(t.Context(), <-o.dispatch)
+	if line, err := bufio.NewReader(reader).ReadString('\n'); err != nil || line != "started\n" {
+		t.Fatal("resumed command did not start", line, err)
+	}
+	clock.advance(10 * time.Second)
+	_, next = sendHold(t, socket, releaseRequest(1))
+	assertReleaseFrame(t, next())
+	if !o.finishAuthored(t.Context(), <-o.completed) {
+		t.Fatal("released command stayed held")
+	}
+	o.saveResult()
+	body, err := os.ReadFile(filepath.Join(r.root, "result.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := projectCPUReceipt(t, body), (stepmodel.CPUUsage{CPUSeconds: 448, WallSeconds: 20}); got == nil || *got != want {
+		t.Fatalf("released rerun CPU = %+v, want %+v", got, want)
 	}
 }
 
