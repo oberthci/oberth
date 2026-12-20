@@ -36,23 +36,24 @@ Passing and publication are separate; check publication if a tag has not reached
 Failed runs: follow the [run advice](dev/LANES.md#failed-run-advice). Receipts explain fallback.
 Rerun: `oberth run rerun <run>`. `--timeout-s` spans 600s waits plus 30s for summary; MCP calls
 again. Timeout leaves work running (exit 0); failure/refusal/unavailability: 1. Caller interruption
-wins. Save and review the patch before resuming. Held exec refuses or undoes Git metadata writes.
-Repeat using the hold list. Never commit or push between live fixes. Commit outside the hold.
+wins. Follow `next:` from push. Wait up to 24h or until held. Repeat using the hold list.
+Save and review each patch page before resuming. Held exec refuses or undoes Git metadata writes.
+Never commit or push between live fixes. Commit outside the hold.
 ```sh
-oberth run wait <run> --until held
-oberth run hold list <run>
+oberth run wait <run>
+oberth log <run> '<step>'
 oberth run hold exec <run> --step '<step>' --argv '["pwd"]'
-oberth run patch <run> --step '<step>' --json
+oberth run patch <run>
+oberth run hold list <run>
 oberth run resume <run> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
 oberth run wait <run>
 ```
-Usable holds print resume. `Next hold:` skips known generations; it needs notices and text output.
-Held logs finish; `oberth log <run> <step> --follow` waits. Hold notice: 300s
-(assist.notice_ttl_seconds); claim/exec/patch/resume/pusher log grants 1800s TTL. Exec stdin: 65536
-bytes/60s max; older helpers refuse before recording inspection. Exec accepts ready steps while
-siblings settle. Read-only sources: write a sibling file; mv. Release: `oberth run hold release
-<run> --step <step> --category outside-container`. Idle holds use Pod/run capacity for TTL; pauses
-cap at 4h. H=min(notice+assist, 4h): Pod budget N+H; command budget N. Init/source delivery may last
+Usable holds print resume. `Next hold:` skips known generations with notices in text mode.
+Held logs end without `--follow`. Notice: 300s (assist.notice_ttl_seconds). Claim, exec, patch,
+resume or pusher log grants 1800s TTL. Exec stdin: 65536 bytes/60s max. Older helpers refuse before
+recording inspection. Exec needn't wait for siblings. Read-only source: write a sibling file and mv.
+`oberth run hold release <run> --step <step> --category outside-container`. Holds use Pod/run
+capacity for TTL. H=min(notice+assist, 4h). Pod budget N+H, command N. Init/source delivery may last
 N+H but cannot start the user command late. Timeout holds: patch-only (no exec); explicit resume
 resets N. Workflow deadlines/cancellation win. Fix live in the held step; resume to learn whether
 the fix works; then commit the fix and push unassisted. At the last hold before final resume, save
