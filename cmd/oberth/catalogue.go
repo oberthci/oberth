@@ -43,7 +43,7 @@ func commandCatalogue() map[string]commandSyntax {
 	var destination string
 	restoreFlags := restoreDatabaseFlags(&destination, &stateport.Options{})
 	rows[restoreFlags.Name()] = commandSyntax{Summary: "Restore a verified database stream to an absent path.", Flags: helpSyntax(flagSyntax(restoreFlags))}
-	rows[issueNoteMigration] = commandSyntax{Summary: "Remove host names from legacy issue note headers offline.", Flags: helpSyntax(flagSyntax(issueNoteMigrationFlags(&issueNoteMigrationOptions{})))}
+	rows[issueNoteMigration] = commandSyntax{Summary: "Remove host names from legacy issue note headers. Stop the server before preview or apply.", Flags: helpSyntax(flagSyntax(issueNoteMigrationFlags(&issueNoteMigrationOptions{})))}
 	rows["serve"] = commandSyntax{Summary: "Start the configured server.", Flags: helpSyntax(map[string]int{"--config": 1})}
 	rows["tool"] = commandSyntax{Summary: "Invoke a raw tool for agents or scripts.", Args: [2]int{1, 2}, Flags: transportSyntax(map[string]int{})}
 	rows["tool list"] = commandSyntax{Summary: "List raw tool names.", Flags: helpSyntax(map[string]int{})}

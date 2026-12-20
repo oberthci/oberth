@@ -14,6 +14,16 @@ import (
 	"github.com/oberthci/oberth/internal/store"
 )
 
+func TestIssueMigrateNotesHelpRequiresStoppedServer(t *testing.T) {
+	var out, diagnostic bytes.Buffer
+	a := application{out: &out, diagnostic: &diagnostic}
+	code := a.run(t.Context(), []string{"issue", "migrate-notes", "--help"})
+	help := strings.Join(strings.Fields(out.String()), " ")
+	if code != 0 || !strings.Contains(help, "Stop the server before preview or apply.") {
+		t.Fatalf("migrate-notes help must require a stopped server for both modes: exit %d, output %q, diagnostic %q", code, out.String(), diagnostic.String())
+	}
+}
+
 func TestIssueMigrateNotesDryRunApplyAndReplay(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notes.sqlite")
 	options := store.DefaultOptions(func() time.Time { return time.Unix(100, 0).UTC() })
