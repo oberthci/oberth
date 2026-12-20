@@ -8,7 +8,7 @@ export const controls=[
  {name:'step-page-url',file:'run-views.js',from:'view.offset = Math.max(0, Number(query.get("step_offset")) || 0);',to:'view.offset = 0;',failure:'pager Steps 101-200 of 340 timed out'},
  ]),
  ...inLane('run-views',[
- {name:'run-issue-link',file:'run-views.js',from:'...(run.issues || []).map',to:'...[].map',failure:'run has no link to its issue'},
+ {name:'run-issue-link',file:'run-views.js',from:'...issues.map(issue => h("a", {class: "run-issue-chip",',to:'...[].map(issue => h("a", {class: "run-issue-chip",',failure:'run has no link to its issue'},
  ]),
 ];
 if(runsDirectly(import.meta.url))await runSelectedControls(controls);

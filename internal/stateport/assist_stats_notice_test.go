@@ -30,7 +30,7 @@ func TestUnopenedHoldNoticeReceiptsUseExactBinding(t *testing.T) {
 			if variant == "told" || variant == "duplicate" {
 				told, untold = 1, 0
 			}
-			if variant == "picked" {
+			if variant == "picked" || variant == "looked" {
 				told, untold = 0, 0
 			}
 			assertNoticeSplit(t, []model.AssistStatsCounts{counts, repos[0].AssistStatsCounts}, told, untold)

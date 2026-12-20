@@ -64,7 +64,7 @@ interventions stays ordinary evidence. An assisted run is never promotion eviden
 counts attempted interventions, including no-exec resume and unknown dispatch; refusals without
 rerun dispatch count zero. Binary files use the same path and size checks. Never print secrets,
 credential files or the environment during assistance. Passed before patch is stale. Changed
-artifact inputs refuse resume.
+artifact inputs refuse resume. See [fix-resume statistics](dev/fix-resume-stats.md).
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Cancel:
 `oberth run cancel <run>`; purge: `oberth run purge --id <run> --what logs --reason <reason>`. Saved
 patches use at most 2,200 MiB, with the old file during atomic replacement; saves keep 8 MiB and an
@@ -95,15 +95,18 @@ Revocation cannot retract copied data. Issue bodies are plain text. An administr
 issue with `oberth issue close <id> --reason '<why>'`. Views use claims, live runs and delivery.
 Only review and waiting are authored; waiting requires a reason. Clear work_status to end a handoff.
 ## Issue work leases
-`OBERTH_AGENT` sets the CLI/bridge label. A call's `agent` wins. Push uses `-o oberth.agent=lane`.
-Agents online counts unique live owner/agent pairs. Labels default to the owner and grant no access.
+`OBERTH_AGENT` sets the CLI/bridge label ([lanes](dev/LANES.md)). A call's `agent` wins.
+Push uses `-o oberth.agent=lane`. Labels default to the owner and grant no access.
+Agents online counts [live stdio bookings](agents.md#run-many-agents), even without claims.
 Push `fix/<n>[-<n>...]-slug` claims open issues you may edit. Merged or deleted branches can relink
 without takeover. With upstream access, a manual issue there gets the pushed repo if none was set.
 Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
 8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat.
-Review/waiting/close, release, delete or proven `fix/` merge by leading ID ends it (slug optional).
-Idle bridges end after 1h; EOF/INT/TERM/HUP sends best-effort close. Generations survive restart.
-Leases limit status/close/delete to holders. Admins need reasons. [Issue notes](dev/LANES.md#notes).
+Review/waiting/close, release, deletion or a proven `fix/` merge by leading ID ends the claim (slug optional).
+New work after an end gets a new claim.
+Issue bridge generations survive restart and idle out in 1h. EOF/INT/TERM/HUP asks to close.
+Leases limit status/close/delete to holders. Admins need reasons. Appends label authors.
+See [issue notes](dev/LANES.md#notes).
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
 Receipts name claim/refusal; issue answers warn at ≤15m or ended. `issue.leased`/`issue.released`:
 leases; `issue.updated`: edits. Ended claims are Idle; untouched work stays Backlog.

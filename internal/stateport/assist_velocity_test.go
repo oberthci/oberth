@@ -123,7 +123,7 @@ func TestAssistVelocityLiveTriesAndTerminalPass(t *testing.T) {
 	f.Audits = append(f.Audits, audit, audit)
 	c, _ := aggregateStats(t, []AssistStatsRun{f})
 	j := velocityJSON(t, c)
-	if c.Resumes != 3 || c.ResumedPassedRuns != 1 || c.ResumedFailedRuns != 1 || j["steps_continued"] != float64(3) || c.SuccessfulContinuations != 2 {
+	if c.Resumes != 3 || c.ResumedPassedRuns != 1 || c.ResumedFailedRuns != 0 || j["steps_continued"] != float64(3) || c.SuccessfulContinuations != 2 {
 		t.Fatal("count each continuation and fix try, a fixed run once", j)
 	}
 }

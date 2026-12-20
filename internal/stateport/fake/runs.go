@@ -103,7 +103,11 @@ func (f *Runs) transact(ctx context.Context, events []stateport.EventWrite, appl
 		if errors.As(err, &unchanged) {
 			return nil
 		}
-		return err
+		var audit auditOnlyRunChange
+		if !errors.As(err, &audit) {
+			return err
+		}
+		events = nil
 	}
 	if err := next.appendEvents(events); err != nil {
 		return err
@@ -122,6 +126,10 @@ func (f *Runs) transact(ctx context.Context, events []stateport.EventWrite, appl
 	f.notifications.Publish(changes)
 	return nil
 }
+
+type auditOnlyRunChange struct{}
+
+func (auditOnlyRunChange) Error() string { return "audit-only mutation" }
 
 type noRunChange struct{}
 

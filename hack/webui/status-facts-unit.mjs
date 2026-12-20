@@ -14,9 +14,9 @@ class Node {
  get textContent(){return this.children.map(node=>typeof node==='object'?node.textContent:String(node)).join('');}
 }
 const source=async name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
-async function facts(shared=false){
+async function facts(shared=false, stats){
  const main=new Node('main'),signal={aborted:false};
- const box={URL,URLSearchParams,Date,window:{},number:String,time:String,detail:()=>null,refresh(){},location:{href:'http://test/status?upstreams=mirror'},document:{querySelector:selector=>selector==='#main'?main:new Node('div'),createElement:tag=>new Node(tag)},get:async path=>path.startsWith('/api/status')?{version:'1',settings:[]}:path.startsWith('/api/repos')?{repositories:[{},{}],upstreams:[]}:path.startsWith('/api/issues')?{agents:{count:7}}:{server_time:'2026-12-09T12:00:00Z',passed:4,failed:1,queued:0,running:0,cancelled:0},call:async()=>({totals:{run_count:0,resumes:0,resumed_passed_runs:0,steps_continued:0}})};
+ const box={URL,URLSearchParams,Date,window:{},number:String,time:String,detail:()=>null,refresh(){},location:{href:'http://test/status?upstreams=mirror'},document:{querySelector:selector=>selector==='#main'?main:new Node('div'),createElement:tag=>new Node(tag)},get:async path=>path.startsWith('/api/status')?{version:'1',settings:[]}:path.startsWith('/api/repos')?{repositories:[{},{}],upstreams:[]}:path.startsWith('/api/issues')?{agents:{count:7}}:{server_time:'2026-12-09T12:00:00Z',passed:4,failed:1,queued:0,running:0,cancelled:0},call:async()=>stats??({totals:{window_run_count:0,run_count:0,resumes:0,resumed_passed_runs:0,steps_continued:0}})};
  vm.createContext(box);
  const app=await source('app.js');vm.runInContext(app.match(/^function countText.*$/m)[0],box);vm.runInContext(app.slice(0,app.indexOf('function button(')),box);
  for(const name of ['upstreams.js','issue-data.js','milestones.js','issue-views.js','status.js'])vm.runInContext(await source(name),box);
@@ -24,7 +24,7 @@ async function facts(shared=false){
  if(shared)vm.runInContext('milestoneAgents=agents=>h("a",{href:"/agents?view=online"},String(agents.online-1)+" active agents")',box);
  const view={controller:{signal}};box.statusScreen(view);await view.read();
  const nodes=node=>node instanceof Node?[node,...node.children.flatMap(nodes)]:[];
- return nodes(main).filter(node=>node.attrs.class?.split(' ').includes('page-fact'));
+ return stats?nodes(main):nodes(main).filter(node=>node.attrs.class?.split(' ').includes('page-fact'));
 }
 test('Status fact homes explicitly select every upstream despite a hidden selection',async()=>{
  for(const fact of await facts())for(const link of fact.children[1].children.filter(node=>node?.tag==='a'))assert.equal(new URL(link.href,'http://test').searchParams.get('upstreams'),'*',fact.textContent);
@@ -71,4 +71,14 @@ test('Status fact title must retain the whole displayed value',async()=>{
 });
 test('whole one-line Status facts retain matching titles',async()=>{
  const facts=await statusFacts({evaluate:async()=>Array.from({length:4},()=>({...fact}))},{width:320});assert.equal(facts[0].title,facts[0].text);
+});
+
+test('Status uses the server window and assisted cohorts at every scope',async()=>{
+ const totals={window_run_count:10,run_count:4,resumes:0,resumed_passed_runs:0,steps_continued:0};
+ const nodes=await facts(false,{totals,repositories:[{...totals,repo:'origin/team/api',window_run_count:7,run_count:3}]});
+ assert.match(nodes.find(node=>node.tag==='summary'&&node.textContent.includes('Fix-resume')).textContent,/10 runs/);
+ const rows=nodes.filter(node=>node.attrs.class?.split(' ').includes('setting-row'));
+ for(const [label,want] of [['Totals',['10 runs']],['origin/team/api',['7 runs']],['Assisted runs',['4','3']]]){
+  assert.deepEqual(rows.filter(node=>node.children[0].textContent===label).map(node=>node.children[1].textContent),want);
+ }
 });

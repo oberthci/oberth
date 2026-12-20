@@ -35,7 +35,7 @@ func (o *Observations) CreateTask(ctx context.Context, c apicontract.Caller, nam
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	task := apicontract.Task{TaskID: o.nonce(), Status: "working", CreatedAt: o.now(), LastUpdatedAt: o.now(), TTLMS: 90000000, PollIntervalMS: 2000}
+	task := apicontract.Task{Operation: name, TaskID: o.nonce(), Status: "working", CreatedAt: o.now(), LastUpdatedAt: o.now(), TTLMS: 90000000, PollIntervalMS: 2000}
 	o.entries[task.TaskID] = observation{owner: c.Actor.Identity, task: task, read: read}
 	return task, nil
 }

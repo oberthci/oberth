@@ -40,7 +40,7 @@ func TestAbandonCategoryDurableAuditAndStats(t *testing.T) {
 	requireOK(t, s.Assist(t.Context(), stateport.Action{Actor: "agent"}, q))
 	current, err = s.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	q.Revision, q.Cycle.Operation = current.Revision, "abandon_ack"
+	q.Revision, q.Cycle.Operation, q.Category = current.Revision, "abandon_ack", ""
 	requireOK(t, s.Assist(t.Context(), stateport.Action{Actor: "agent"}, q))
 	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)})
 	requireOK(t, err)
@@ -58,7 +58,7 @@ func TestAbandonStatsLoadAuditIdentity(t *testing.T) {
 		q.Category = category
 		cycleWriteForTest(t, s, "agent", q)
 	}
-	q.Cycle.Operation = "abandon_ack"
+	q.Cycle.Operation, q.Category = "abandon_ack", ""
 	r = cycleWriteForTest(t, s, "agent", q)
 	tx, err := s.readers.BeginTx(t.Context(), nil)
 	requireOK(t, err)

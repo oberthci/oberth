@@ -35,7 +35,7 @@ func TestAssistStatsPageIncludesOnlyAssistedRuns(t *testing.T) {
 	q := stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: now.Add(time.Hour)}
 	got, err := frozenAssistStats(t, s, q)
 	requireOK(t, err)
-	if got.Partial || got.Totals.HoldsOffered != 5 || got.CoveredThrough == nil || !got.CoveredThrough.Equal(*r.StartedAt) {
+	if got.Partial || got.Totals.HoldsOffered != 5 || got.CoveredThrough == nil || !got.CoveredThrough.Equal(r.CreatedAt) {
 		t.Fatal("assisted SQL filter or full-window coverage lost", got)
 	}
 	cloneStatsRuns(t, s, r.ID, statsCloneBatch{1, now.Add(-time.Minute)})

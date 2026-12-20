@@ -13,7 +13,7 @@ type AgentAction struct {
 	At        time.Time `json:"at"`
 }
 
-// OnlineAgent is one scoped live claimant, with all its visible issue IDs.
+// OnlineAgent is one scoped roster row with its visible issue IDs.
 // Transport session references and account metadata are never included.
 type OnlineAgent struct {
 	LastAction *AgentAction `json:"last_action,omitempty"`
@@ -23,6 +23,7 @@ type OnlineAgent struct {
 	Vendor     string       `json:"vendor"`
 	Issues     []int64      `json:"issues"`
 	LastSeen   time.Time    `json:"last_seen"`
+	StartedAt  time.Time    `json:"started_at,omitzero"`
 	RunID      string       `json:"run_id,omitempty"`
 	RunState   string       `json:"run_state,omitempty"`
 	Step       string       `json:"step,omitempty"`
@@ -93,7 +94,7 @@ func OnlineAgents(agents map[string]OnlineAgent, includeRows bool) AgentsOnline 
 		if n := cmp.Compare(a.Host, b.Host); n != 0 {
 			return n < 0
 		}
-		return b.Issues[0] < a.Issues[0]
+		return slices.Compare(b.Issues, a.Issues) < 0
 	})
 	return out
 }

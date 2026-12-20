@@ -8,10 +8,13 @@ import (
 // Caller binds a call to live credentials. CredentialID never appears on the wire.
 type Caller struct {
 	// PassiveRead suppresses hold pickup for web observations, never authority checks.
-	Agent, Host string
-	PassiveRead bool
+	Agent, Host  string
+	ClientName   string
+	HoldDelivery string
+	PassiveRead  bool
 	// ChannelWatch attributes event delivery to the bridge. It grants no authority.
 	ChannelWatch bool
+	HTTPRead     bool
 	LeaseSession string
 	AgentVendor  string
 	Actor        actor.Actor

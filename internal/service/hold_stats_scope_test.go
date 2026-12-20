@@ -100,7 +100,7 @@ func checkRunHoldStats(t *testing.T, f *fixture, id string) int {
 	if err != nil || record == nil {
 		t.Fatal(record, err)
 	}
-	answer := model.HoldCounts{Offered: c.HoldsOffered, Opened: c.HoldsOpened, ExecPatchOrResume: c.HoldsWithExecPatchOrResume, Resumed: c.HoldsResumed, Failed: c.HoldsFailed, Passed: c.HoldsPassed}
+	answer := model.HoldCounts{Offered: c.HoldsOffered, Opened: c.HoldsOpened, ExecPatchOrResume: c.HoldsWithExecPatchOrResume, PatchOrResume: c.HoldsWithPatchOrResume, Resumed: c.HoldsResumed, Failed: c.HoldsFailed, Passed: c.HoldsPassed}
 	counts := *record
 	counts.StepEnds = nil
 	if c.RunCount != 1 || c.TopHoldRuns[0].ID[:8] != id[:8] || !reflect.DeepEqual(answer, counts) || !got.Until.Equal(at()) || got.Claims == nil {

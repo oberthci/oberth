@@ -7,6 +7,7 @@ type HoldCounts struct {
 	// Opened counts holds with a claim, look, exec or resume.
 	Opened            int `json:"opened" desc:"Holds with a claim, look, exec or resume."`
 	ExecPatchOrResume int `json:"exec_patch_or_resume"`
+	PatchOrResume     int `json:"patch_or_resume"`
 	Resumed           int `json:"resumed"`
 	Failed            int `json:"failed"`
 	Passed            int `json:"passed"`

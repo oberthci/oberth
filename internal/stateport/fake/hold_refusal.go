@@ -3,7 +3,6 @@ package fake
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -18,33 +17,41 @@ func (f *Runs) RefuseHold(ctx context.Context, a stateport.Action, q stateport.H
 		if a.Actor == "" || !q.Valid() {
 			return runProblem(publicerr.InvalidInput)
 		}
-		if m.recentHoldRefusal(a.Actor, q) {
+		fold := m.recentHoldRefusal(a.Actor, q)
+		if fold.ReasonSeen && fold.AttemptSeen {
 			return noRunChange{}
 		}
-		v := q.Audit()
-		m.appendAudit(model.AuditAction{Actor: a.Actor, Action: "run.assist", ResourceType: "run", ResourceID: q.RunID, Details: jsonValue(v)})
+		m.appendHoldRefusal(a.Actor, q.RunID, q.Audit(), fold.ReasonSeen)
 		return nil
 	})
 }
 
-func (m *runMemory) recentHoldRefusal(actor string, q stateport.HoldRefusal) bool {
+func (m *runMemory) appendHoldRefusal(actor, run string, audit stateport.HoldAudit, folded bool) {
+	audit.FoldedRefusal = folded
+	m.appendAudit(model.AuditAction{Actor: actor, Action: "run.assist", ResourceType: "run", ResourceID: run, Details: jsonValue(audit)})
+}
+
+func (m *runMemory) recentHoldRefusal(actor string, q stateport.HoldRefusal) stateport.HoldRefusalFold {
+	var fold stateport.HoldRefusalFold
 	for i := len(m.audits) - 1; i >= 0; i-- {
 		row := m.audits[i]
 		if row.ResourceType != "run" || row.Action != "run.assist" || row.ResourceID != q.RunID || !q.Reported && row.Actor != actor {
 			continue
 		}
-		if !sameHoldRefusal(row.Details, q) {
+		var v stateport.HoldAudit
+		if json.Unmarshal([]byte(row.Details), &v) != nil || !sameHoldRefusal(v, q) {
 			continue
 		}
-		age := m.now.Sub(row.CreatedAt)
-		return q.Reported || age >= 0 && age < time.Minute
+		fold.Observe(q, v, m.now.Sub(row.CreatedAt))
+		if fold.ReasonSeen && fold.AttemptSeen {
+			break
+		}
 	}
-	return false
+	return fold
 }
 
-func sameHoldRefusal(raw string, q stateport.HoldRefusal) bool {
-	var v stateport.HoldAudit
-	if json.Unmarshal([]byte(raw), &v) != nil || v.Step != q.Step || v.RefusalReason != q.Reason || v.NodeID != q.NodeID || v.PodUID != q.PodUID || v.Reported != q.Reported {
+func sameHoldRefusal(v stateport.HoldAudit, q stateport.HoldRefusal) bool {
+	if v.Step != q.Step || v.RefusalReason != q.Reason || v.NodeID != q.NodeID || v.PodUID != q.PodUID || v.Reported != q.Reported {
 		return false
 	}
 	generation, native := int64(0), ""

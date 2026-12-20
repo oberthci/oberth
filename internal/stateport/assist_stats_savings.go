@@ -18,23 +18,10 @@ func ParticipantsCoverage(facts []AssistStatsRun) *time.Time {
 	return since
 }
 
-func (a *assistAccumulator) savedMinutes(f AssistStatsRun, c model.AssistCycle) {
-	held := f.holdStartedAt(c)
-	if !validSavedTimes(f.Run.StartedAt, held, c.StartedAt) {
-		a.counts.MinutesNotRepeatedUnknown++
-		return
-	}
-	if a.counts.MinutesNotRepeated == nil {
-		a.counts.MinutesNotRepeated = new(float64)
-	}
-	*a.counts.MinutesNotRepeated += held.Sub(*f.Run.StartedAt).Minutes()
-	a.counts.MinutesNotRepeatedSamples++
-}
-
 func (f AssistStatsRun) holdStartedAt(c model.AssistCycle) time.Time {
 	var held time.Time
 	for _, v := range f.Audits {
-		if v.Kind == "offer" && sameStatsHold(v, c) {
+		if sameStatsHold(v, c) {
 			held = earlierHoldTime(held, v.HeldSince)
 		}
 	}

@@ -17,7 +17,7 @@ import (
 type HoldRefusal struct {
 	RunID, Step, Reason, NodeID, PodUID, NativeUID string
 	Generation                                     int64
-	Reported                                       bool
+	Reported, Resume                               bool
 	Participant                                    *model.HoldParticipant
 }
 
@@ -34,6 +34,9 @@ func (q HoldRefusal) Audit() HoldAudit {
 	a := HoldAudit{Kind: "refusal", Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, RefusalReason: q.Reason, Reason: q.Reason, Participant: q.Participant, Reported: q.Reported}
 	if q.Generation > 0 {
 		a.Cycle = &AssistCycleChange{Operation: "refusal", NativeUID: q.NativeUID, Generation: q.Generation}
+		if q.Resume {
+			a.Cycle.Operation = "resume_refused"
+		}
 	}
 	return a
 }
@@ -62,6 +65,8 @@ func ValidHoldRefusalReason(reason string) bool {
 // HoldAction carries a generation-bound action or metadata-only native offer.
 // Action intent does not prove a command started or a release finished.
 type HoldAction struct {
+	Delivery                          string
+	Flake, Planted                    bool
 	Participant                       *model.HoldParticipant
 	HeldSince                         time.Time
 	OpenBy                            time.Time
@@ -85,10 +90,23 @@ func (q HoldAction) Valid() bool {
 	if q.RunID == "" || q.NodeID == "" || q.PodUID == "" || !q.validResumeLog() || !q.validFromStep() || !q.validRefusal() {
 		return false
 	}
+	if !q.validStatsMark() {
+		return false
+	}
 	if q.Kind == "offer" {
 		return q.validOffer()
 	}
 	return q.Kind == "cycle" && q.validCycleAction()
+}
+
+func (q HoldAction) validStatsMark() bool {
+	if q.Flake && (q.Cycle == nil || q.Cycle.Operation != "reserve" && q.Cycle.Operation != "resume") {
+		return false
+	}
+	if q.Planted && (q.Cycle == nil || q.Cycle.Operation != "claim") {
+		return false
+	}
+	return true
 }
 
 func (q HoldAction) validFromStep() bool {
@@ -148,6 +166,10 @@ func validInspection(q HoldAction) bool {
 
 // HoldAudit identifies an inspection without retaining command arguments.
 type HoldAudit struct {
+	FoldedRefusal                      bool                   `json:",omitempty"`
+	Flake                              bool                   `json:",omitempty"`
+	Delivery                           string                 `json:",omitempty"`
+	Planted                            bool                   `json:",omitempty"`
 	Participant                        *model.HoldParticipant `json:",omitempty"`
 	SupersededBy                       string                 `json:",omitempty"`
 	OpenBy                             time.Time              `json:",omitzero"`
@@ -169,13 +191,14 @@ type HoldAudit struct {
 
 func (q HoldAction) Audit(reason string) HoldAudit {
 	raw, _ := json.Marshal(q.Argv)
-	return HoldAudit{Participant: q.Participant, FromStep: q.FromStep, HeldSince: q.HeldSince, OpenBy: q.OpenBy, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
+	return HoldAudit{Flake: q.Flake, Delivery: q.Delivery, Planted: q.Planted, Participant: q.Participant, FromStep: q.FromStep, HeldSince: q.HeldSince, OpenBy: q.OpenBy, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
 }
 
 func (q HoldAction) Refusal() HoldRefusal {
-	r := HoldRefusal{RunID: q.RunID, Step: q.Step, Reason: q.RefusalReason, NodeID: q.NodeID, PodUID: q.PodUID}
+	r := HoldRefusal{Participant: q.Participant, RunID: q.RunID, Step: q.Step, Reason: q.RefusalReason, NodeID: q.NodeID, PodUID: q.PodUID}
 	if q.Cycle != nil {
 		r.Generation, r.NativeUID = q.Cycle.Generation, q.Cycle.NativeUID
+		r.Resume = q.Cycle.Operation == "resume_refused"
 	}
 	return r
 }

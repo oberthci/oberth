@@ -73,7 +73,7 @@ func TestAssistStatsResourceStopKeepsCompletePrefix(t *testing.T) {
 			}
 			got, err := read.collect(t.Context(), t.Context(), stateport.AssistStatsFilter{Since: read.out.Since, Until: read.out.Until})
 			requireOK(t, err)
-			if !got.Partial || got.CoveredThrough == nil || !got.CoveredThrough.Equal(*r.StartedAt) || got.CoveredSequence != r.Sequence || got.Totals.HoldsOffered != 0 || len(got.Repositories) != 1 {
+			if !got.Partial || got.CoveredThrough == nil || !got.CoveredThrough.Equal(r.CreatedAt) || got.CoveredSequence != r.Sequence || got.Totals.HoldsOffered != 0 || len(got.Repositories) != 1 {
 				t.Fatal("resource stop changed completed prefix", got)
 			}
 		})

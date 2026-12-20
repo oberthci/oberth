@@ -12,6 +12,7 @@ const TaskPollInterval = time.Second
 
 // Task describes an observation, independently of the CI lifetime and verdict.
 type Task struct {
+	Operation      string          `json:"-"`
 	TaskID         string          `json:"taskId"`
 	Status         string          `json:"status"`
 	StatusMessage  string          `json:"statusMessage,omitempty"`

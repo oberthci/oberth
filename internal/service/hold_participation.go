@@ -10,7 +10,7 @@ import (
 )
 
 func holdCallerContext(ctx context.Context, c apicontract.Caller) context.Context {
-	p := model.HoldParticipant{Actor: c.Actor.Identity, Label: c.Agent, Host: c.Host, Session: c.LeaseSession}
+	p := model.HoldParticipant{Actor: c.Actor.Identity, Label: c.Agent, Host: c.Host, Session: c.LeaseSession, ClientName: c.ClientName}
 	if c.PassiveRead {
 		p.Actor = ""
 	}
@@ -82,8 +82,17 @@ func (s *Service) RecordHoldDelivery(ctx context.Context, c apicontract.Caller, 
 		return nil
 	}
 	ctx = holdCallerContext(ctx, c)
-	via := model.HoldToldWait
+	delivery := c.HoldDelivery
+	if delivery == "" {
+		delivery = model.HoldToldWait
+		if c.ChannelWatch {
+			delivery = "notice"
+		}
+	}
+	via := delivery
 	if c.ChannelWatch {
+		// The bridge received the reply. A journal acknowledgment records a
+		// separate receipt after the bridge has written the host notification.
 		via = model.HoldToldChannel
 	}
 	for _, h := range notices {
@@ -98,6 +107,7 @@ func (s *Service) RecordHoldDelivery(ctx context.Context, c apicontract.Caller, 
 		q := holdCycleIntent(r, model.LiveHold{HeldNotice: h}, "told")
 		q.Participant = s.holdParticipant(ctx, a.Identity)
 		q.Participant.At = at.UTC()
+		q.Delivery = delivery
 		q.Participant.ToldVia = []string{via}
 		if err = s.c.HoldStore.TellHold(ctx, stateport.Action{Actor: a.Identity}, q); err != nil {
 			return err

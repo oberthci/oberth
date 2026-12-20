@@ -36,13 +36,14 @@ func (f *Runs) AssistStats(ctx context.Context, q stateport.AssistStatsFilter) (
 	if len(assisted) > 0 {
 		out.CoveredSequence = assisted[len(assisted)-1].Run.Sequence
 	}
-	var aggregate stateport.AssistStatsAccumulator
+	aggregate := stateport.NewAssistStatsAccumulator(q)
 	if _, err := aggregate.Add(ctx, facts); err != nil {
 		return out, err
 	}
 	claims := f.statsClaims(ctx, q)
 	out.Claims = claims
 	out.Totals, out.Repositories = aggregate.Result()
+	aggregate.AddHistory(&out)
 	return out, ctx.Err()
 }
 
@@ -74,7 +75,7 @@ func (f *Runs) statsFacts(q stateport.AssistStatsFilter) []stateport.AssistStats
 		if r.StartedAt != nil {
 			at = *r.StartedAt
 		}
-		if !visibleRun(q.Repositories, r.Repo) || at.Before(q.Since) || !at.Before(q.Until) || q.RunID != "" && r.ID != q.RunID {
+		if !visibleRun(q.Repositories, r.Repo) || at.Before(q.Since) || !at.Before(q.Until) || q.OnlyRun && q.RunID != "" && r.ID != q.RunID {
 			continue
 		}
 		facts = append(facts, stateport.AssistStatsRun{Run: r.Clone(), Cycles: r.Assistance.Clone().Cycles, Nodes: statsCycleNodes(f.data.native[r.ID].Stored, r.Assistance.Cycles)})
@@ -126,7 +127,7 @@ func newestStatsRun(a, b stateport.AssistStatsRun) int {
 	if bt == nil {
 		bt = &b.Run.CreatedAt
 	}
-	if order := bt.Compare(*at); order != 0 {
+	if order := bt.Round(time.Millisecond).Compare(at.Round(time.Millisecond)); order != 0 {
 		return order
 	}
 	if a.Run.Sequence > b.Run.Sequence {

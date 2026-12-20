@@ -51,7 +51,7 @@ func (f AssistStatsRun) holdEndReceipts() holdEndReceipts {
 	}
 	for _, a := range f.Audits {
 		if a.Cycle != nil && a.RefusalReason == "" && a.Cycle.Operation == "abandon_ack" {
-			receipts.acknowledgements[statsAuditKey(a)] = true
+			receipts.acknowledgements[a.key()] = true
 		}
 	}
 	return receipts

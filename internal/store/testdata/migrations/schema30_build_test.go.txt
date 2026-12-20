@@ -1,0 +1,39 @@
+package store
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"testing"
+)
+
+// Run as schema30_build_test.go in internal/store of the recorded batch tree.
+func TestBuildMigrationFixture(t *testing.T) {
+	path := os.Getenv("OBERTH_SCHEMA_FIXTURE")
+	if path == "" {
+		t.Skip("explicit evidence run only")
+	}
+	body, fixture, err := readMigrationFixture("testdata/migrations", 29)
+	requireOK(t, err)
+	requireOK(t, os.WriteFile(path, body, 0600))
+	s, err := Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	requireOK(t, checkSchema(t.Context(), s.readers, 30))
+	assertMigrationRecords(t, s, fixture)
+	requireOK(t, s.Close())
+
+	body, err = os.ReadFile(path)
+	requireOK(t, err)
+	builder, err := os.ReadFile("schema30_build_test.go")
+	requireOK(t, err)
+	metadata, err := os.ReadFile("testdata/migrations/schema29.json")
+	requireOK(t, err)
+	var records map[string]json.RawMessage
+	requireOK(t, json.Unmarshal(metadata, &records))
+	records["schema"] = json.RawMessage(encode(Schema))
+	records["source_tree"] = json.RawMessage(encode(os.Getenv("OBERTH_FIXTURE_TREE")))
+	records["sha256"] = json.RawMessage(encode(fmt.Sprintf("%x", sha256.Sum256(body))))
+	records["builder_sha256"] = json.RawMessage(encode(fmt.Sprintf("%x", sha256.Sum256(builder))))
+	requireOK(t, os.WriteFile(path+".json", []byte(encode(records)+"\n"), 0600))
+}

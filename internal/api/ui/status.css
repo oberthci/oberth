@@ -21,6 +21,9 @@
 .setting-row.head { background: var(--panel2); color: var(--muted); font-weight: var(--weight-strong); }
 .stats-details { margin-top: 16px; }
 .stats-details > summary { padding: 8px 0; }
+.stats-filter { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.stats-filter label { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.stats-filter input:not([type=checkbox]) { min-width: 0; max-width: 18ch; }
 .stats-details p { font-size: var(--text-xs); color: var(--muted); }
 .stats-region { max-width: 100%; }
 .hold-stats-table { display: grid; width: 100%; grid-template-columns: fit-content(calc(100% - 14ch)) minmax(0, 1fr); font-size: var(--text-sm); }
@@ -128,6 +131,7 @@
 .issue-detail-workspace .page-fact { block-size: auto; min-block-size: var(--row); padding-block: 7px; }
 .issue-detail-workspace .fact-value { max-width: none; height: auto; overflow: visible; text-overflow: clip; }
 .issue-detail-workspace .page-fact .fact-value * { text-overflow: clip; }
+.issue-detail-workspace .page-fact .fact-value .issue-booking-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .issue-detail-workspace .labels { display: flex; flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; gap: 4px; white-space: normal; }
 .issue-detail-workspace .issue-label { flex: none; margin: 0; white-space: nowrap; font-size: var(--text-xs); height: auto; min-height: 18px; }
 .detail-milestone { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }

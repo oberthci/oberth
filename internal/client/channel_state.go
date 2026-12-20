@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/oberthci/oberth/internal/apicontract"
 	"golang.org/x/sys/unix"
 )
 
@@ -15,11 +16,17 @@ type channelCursor struct {
 	GapThrough int64  `json:"gap_through,omitempty"`
 }
 
+type channelCursorFile struct {
+	channelCursor
+	HoldReceipts []apicontract.ChannelHoldReceipt `json:"hold_receipts,omitempty"`
+}
+
 type channelDisk struct {
-	path   string
-	lock   *os.File
-	cursor channelCursor
-	saved  bool
+	path     string
+	lock     *os.File
+	cursor   channelCursor
+	receipts []apicontract.ChannelHoldReceipt
+	saved    bool
 }
 
 func openChannelDisk(config BridgeConfig) (*channelDisk, error) {
@@ -50,11 +57,12 @@ func openChannelDisk(config BridgeConfig) (*channelDisk, error) {
 		disk.close()
 		return nil, err
 	}
-	if json.Unmarshal(data, &disk.cursor) != nil || disk.cursor.EventID < 0 || disk.cursor.GapThrough < 0 {
+	var journal channelCursorFile
+	if json.Unmarshal(data, &journal) != nil || journal.EventID < 0 || journal.GapThrough < 0 || len(journal.HoldReceipts) > 200 {
 		disk.close()
 		return nil, failure("channel_cursor", nil)
 	}
-	disk.saved = true
+	disk.cursor, disk.receipts, disk.saved = journal.channelCursor, journal.HoldReceipts, true
 	return disk, nil
 }
 
@@ -66,11 +74,15 @@ func lockChannelCursor(lock *os.File) bool {
 func (d *channelDisk) close() { _ = d.lock.Close() }
 
 func (d *channelDisk) save(next channelCursor) error {
-	data, _ := json.Marshal(next)
+	return d.saveJournal(next, d.receipts)
+}
+
+func (d *channelDisk) saveJournal(next channelCursor, receipts []apicontract.ChannelHoldReceipt) error {
+	data, _ := json.Marshal(channelCursorFile{channelCursor: next, HoldReceipts: receipts})
 	if err := WritePrivate(d.path, data); err != nil {
 		return err
 	}
-	d.cursor, d.saved = next, true
+	d.cursor, d.receipts, d.saved = next, receipts, true
 	return nil
 }
 

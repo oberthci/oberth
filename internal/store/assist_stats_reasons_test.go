@@ -53,12 +53,12 @@ func assertUnrecordedStats(t *testing.T, s *Store, r stateport.Run, reason strin
 	requireOK(t, json.Unmarshal(raw, &fresh))
 	c := fresh.Totals
 	want := model.AssistStatsCounts{
-		RunCount: 1, MedianExecSessionsPerRun: new(0.0), MedianHoldsOfferedPerRun: new(0.0), MedianResumesPerRun: new(0.0), TopExecRuns: []model.AssistRunContribution{}, TopHoldRuns: []model.AssistRunContribution{},
+		RunCount: 1, WindowRunCount: 2, MedianExecSessionsPerRun: new(0.0), MedianHoldsOfferedPerRun: new(0.0), MedianResumesPerRun: new(0.0), TopExecRuns: []model.AssistRunContribution{}, TopHoldRuns: []model.AssistRunContribution{},
 		AssistedFailedRuns: 1, FailedSteps: 1, FailedStepsWithoutRecordedHold: 1,
 		UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: reason, Count: 1}},
 		NotOpenedReasons:      []model.AssistReasonCount{},
 		NotOfferedReasons:     []model.AssistReasonCount{}, Refusals: []model.AssistReasonCount{},
-		ReleaseReasons: []model.AssistReasonCount{}, ExpiredHoldReasons: []model.AssistReasonCount{}, Agents: []model.AssistAgentCount{},
+		ReleaseReasons: []model.AssistReasonCount{}, OutcomeCauses: []model.AssistReasonCount{}, ExpiredHoldReasons: []model.AssistReasonCount{}, Agents: []model.AssistAgentCount{},
 	}
 	if r.Origin.Resumed() {
 		want.StepsContinued = 1

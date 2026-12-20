@@ -20,7 +20,7 @@ func TestAssistStatsAbandonCategoryCountsHoldsOnce(t *testing.T) {
 	later.ID, later.At = 2, first.At.Add(time.Minute)
 	// Repeated intents and the acknowledgement describe the same held generation.
 	ack := later
-	ack.Cycle = new(*later.Cycle)
+	ack.ID, ack.Category, ack.Cycle = 3, "", new(*later.Cycle)
 	ack.Cycle.Operation = "abandon_ack"
 	legacyAck := ack
 	legacyAck.NodeID, legacyAck.PodUID = "old", "old"

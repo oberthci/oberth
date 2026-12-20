@@ -50,4 +50,4 @@ the delivered git index, remove stale .git/index.lock; other .git edits refuse r
 An assisted run is never promotion evidence. Fix live in the held step; resume to learn whether the
 fix works; then commit the fix and push unassisted. Even on land/*. Before final resume, open [patch
 review](patch.md). Never replace input artifacts.
-`run_hold_stats {"since":"7d"}`: sealed captures; missing unknown; row-cap partial
+`run_hold_stats`: run/time, `exclude_planted`; missing unknown, cap partial.

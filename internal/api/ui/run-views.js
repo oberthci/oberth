@@ -148,13 +148,43 @@ async function runsScreen(view) {
 function runFacts(run) {
  const live = run.status === "running", failed = live && run.failed > 0 ? ", " + run.failed + " failed" : "";
  return h("div", {class: "run-facts" + (live ? " live-progress" : "")},
-  h("span", {class: "run-commit"}, "commit ", h("b", {title: run.commit_sha}, run.commit_sha?.slice(0, 12) || "unknown")),
+  h("span", {class: "run-commit"}, h("span", {class: "run-fact-label"}, "commit "), h("b", {title: run.commit_sha}, run.commit_sha?.slice(0, 12) || "unknown")),
+  h("span", {class: "run-number", title: run.id}, "run ", run.id.slice(0, 8)),
   h("span", {class: "run-duration"}, clock(run)),
   h("span", {class: "run-started"}, "started ", run.started_at ? time(run.started_at) : "not started"),
   h("span", {class: "run-trigger"}, runOrigin(run)),
   run.selected_file ? h("span", {class: "run-workflow", title: run.selected_file}, "Workflow: " + run.selected_file) : null,
-  h("span", {class: "run-progress"}, run.passed || 0, "/", run.steps_planned_exact ? run.step_count : ">=" + run.step_count, " steps passed", failed),
-  ...(run.issues || []).map(issue => h("a", {href: "/issues/" + issue.id, title: issue.title}, "#" + issue.id + " " + issueListTitle(issue))));
+  h("span", {class: "run-progress"}, run.passed || 0, "/", run.steps_planned_exact ? run.step_count : ">=" + run.step_count, h("span", {class: "run-fact-label"}, " steps"), " passed", failed),
+  run.issues?.length ? runIssueLinks(run.issues) : null);
+}
+function runIssueLinks(issues) {
+ const more = h("button", {type: "button", class: "run-issues-more", hidden: ""});
+ const list = h("div", {class: "run-issue-list", popover: "auto", ontoggle: event => {
+  if (event.newState === "open") placePopover(list, more);
+ }}, ...issues.map(issue => h("a", {href: "/issues/" + issue.id, title: issue.title}, "#" + issue.id + " " + issueListTitle(issue))));
+ more.popoverTargetElement = list;
+ return h("div", {class: "run-issues"}, ...issues.map(issue => h("a", {class: "run-issue-chip",
+  href: "/issues/" + issue.id, title: issueListTitle(issue)}, "#" + issue.id)), more, list);
+}
+function fitRunIssues(group) {
+ const chips = [...group.querySelectorAll(".run-issue-chip")], more = group.querySelector(".run-issues-more");
+ const room = group.getBoundingClientRect().width, gap = parseFloat(getComputedStyle(group).columnGap);
+ for (const chip of chips) chip.hidden = false;
+ const widths = chips.map(chip => chip.getBoundingClientRect().width + gap);
+ let used = widths.reduce((total, width) => total + width, 0), shown = chips.length;
+ more.hidden = used - gap <= room;
+ if (!more.hidden) {
+  do {
+   used -= widths[--shown];
+   more.textContent = "+" + (chips.length - shown) + " more";
+  } while (shown && used + more.getBoundingClientRect().width > room);
+ }
+ for (const chip of chips.slice(shown)) chip.hidden = true;
+ const list = more.popoverTargetElement;
+ if (list.matches(":popover-open")) {
+  if (more.hidden) list.hidePopover();
+  else placePopover(list, more);
+ }
 }
 function runScreen(view, id) {
  const signal = view.controller.signal, path = "/api/runs/" + encodeURIComponent(id), query = new URLSearchParams(location.search);
@@ -162,16 +192,36 @@ function runScreen(view, id) {
  view.offset = Math.max(0, Number(query.get("step_offset")) || 0);
  const header = h("section", {class: "run-head"}), steps = h("nav", {class: "steps", "aria-label": "Steps"});
  const pane = h("section", {class: "log", id: "log", "aria-label": "Step log"});
+ const issueFit = new ResizeObserver(entries => {
+  for (const {target} of entries) if (target.isConnected) fitRunIssues(target);
+ });
+ signal.addEventListener("abort", () => issueFit.disconnect(), {once: true});
  main.append(header, h("div", {class: "run-workspace"}, steps, pane));
  view.read = async () => {
   const run = await get(path + "?" + params({view: "dashboard", step_limit: 100, step_offset: view.offset}), signal);
   if (signal.aborted) return;
-  if (!visibleRepo(run.repo)) { view.logs?.abort(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
+  if (!visibleRepo(run.repo)) { issueFit.disconnect(); view.logs?.abort(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
   view.repositories ||= get("/api/repos?" + params({repo: run.repo}), signal).catch(error => {view.repositories = null; throw error;});
   const [repositories, holds] = await Promise.all([view.repositories, call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}))]);
   if (signal.aborted) return;
   view.run = run; view.holds = holds.holds; view.holdsUnknown = holds.unknown;
+  const openList = header.querySelector(".run-issue-list:popover-open");
+  const scrollTop = openList?.scrollTop, focused = openList?.contains(document.activeElement) && document.activeElement.href;
   replace(header, runHeader(run, runActions(view, run, repositories.repositories)));
+  issueFit.disconnect();
+  const issues = header.querySelector(".run-issues");
+  if (issues) {
+   fitRunIssues(issues);
+   const more = issues.querySelector(".run-issues-more");
+   if (openList && !more.hidden) {
+    const list = more.popoverTargetElement;
+    list.showPopover({source: more});
+    list.scrollTop = scrollTop;
+    if (focused) [...list.children].find(link => link.href === focused)?.focus({preventScroll: true});
+   }
+   issueFit.observe(issues);
+   document.fonts.ready.then(() => { if (issues.isConnected) fitRunIssues(issues); });
+  }
   const visible = run.steps || [];
   let outside;
   if (!query.has("step_offset") && !visible.some(step => step.plan_path === view.selected) && (run.failed || holds.unknown && run.held || holds.holds.some(hold => hold.actionable || hold.availability_unknown)) && !visible.some(step => ["failed", "held"].includes(step.status))) {
