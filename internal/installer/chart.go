@@ -84,7 +84,9 @@ func (l ChartLibrary) upgrade(ctx context.Context, config *action.Configuration,
 	checked.Releases = &releases
 	checked.KubeClient = deletionGuard{Interface: config.KubeClient, ctx: ctx, request: r}
 	a := l.upgradeAction(&checked, r, false)
-	_, err := a.RunWithContext(ctx, "oberth", r.Chart, r.Values)
+	running, stop := newActionContext(ctx)
+	defer stop()
+	_, err := a.RunWithContext(running, "oberth", r.Chart, r.Values) //nolint:contextcheck // It follows ctx until the action returns.
 	return err
 }
 func (l ChartLibrary) upgradeAction(config *action.Configuration, r ChartRequest, dry bool) *action.Upgrade {
