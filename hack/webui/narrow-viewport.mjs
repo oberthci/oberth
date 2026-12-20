@@ -1,8 +1,6 @@
 import {ruleLayout} from './rule-layout.mjs';
-import {assertFontSet} from './font-sets.mjs';
 import {writeFile} from 'node:fs/promises';
-import {check,step} from './cdp.mjs';
-import {statusFacts} from './status-facts.mjs';
+import {check} from './cdp.mjs';
 import {headerLabel} from './header-labels.mjs';
 import {pageOverflow} from './page-overflow.mjs';
 
@@ -40,7 +38,7 @@ export async function narrowViewport(client) {
  const results=[];
  for(const width of [320,390,700,1000,1480])for(const palette of palettes){
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-  for(const [path,selector] of [['/issues/42','.issue-head'],['/issues/42?tab=activity','.issue-event'],['/runs/22222222','.run-head h1']]) {
+  for(const [path,selector] of [['/issues/42','.issue-head'],['/issues/42?tab=activity','.issue-event'],['/runs/22222222','.run-head h1'],['/status','.server-facts .page-fact']]) {
    await client.loaded(path,selector);
    await classicScrollbar(client,17);
    await client.evaluate(`theme("${palette}")`);

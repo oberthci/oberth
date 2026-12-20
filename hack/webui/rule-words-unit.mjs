@@ -10,14 +10,14 @@ test('G3 run and step words are closed across the server and UI',async()=>{
 });
 test('G3 each new pill or row label fails while reason text remains unrestricted',()=>{
  for(const step of [false,true])for(const text of ['invented','held for debugging','assisted']){
-  const facts={rows:[],regions:[],messages:[],counts:[],exposures:[],labels:[],words:[{text,step}]};
+  const facts={rows:[],regions:[],messages:[],exposures:[],labels:[],words:[{text,step}]};
   assert.equal(ruleFailures(facts)[0].rule,'G3');
   facts.words[0].text='passed';assert.deepEqual(ruleFailures(facts),[]);
  }
 });
 
 test('G3 permits the existing held-for-a-fix pill only on a held run header',()=>{
- const facts={rows:[],regions:[],messages:[],counts:[],exposures:[],labels:[],words:[{text:'held for a fix',step:false,held:true}]};
+ const facts={rows:[],regions:[],messages:[],exposures:[],labels:[],words:[{text:'held for a fix',step:false,held:true}]};
  assert.deepEqual(ruleFailures(facts),[]);
  facts.words[0].held=false;assert.equal(ruleFailures(facts)[0].rule,'G3');
 });

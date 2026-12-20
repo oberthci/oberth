@@ -20,7 +20,7 @@ async function context() {
   replace:(parent,children)=>parent.replaceChildren(...children),
   get:async path=>{
    reads.push(new URL(path,'http://example.test'));
-   if(path==='/api/status') return {version:'v0.1.0',detail:'Store diagnostic',parts:[{name:'Store',ready:false,display_reason:'Error',remedy:'Open the store log.'}],settings:[{name:'second',value:'default',source:'default'},{name:'first',value:'chosen',source:'chosen'}]};
+   if(path==='/api/status') return {version:'v0.1.0',detail:'Store diagnostic',parts:[{name:'Store',ready:false,display_reason:'Error',remedy:'Open the store log.'}],settings:[{name:'second',value:'default',source:'default'},{name:'third',value:'3',source:'cluster'},{name:'first',value:'chosen',source:'chosen'}]};
    if(path.startsWith('/api/runs?')) return {counts:{views:{'failed-today':3,'passed-today':12}}};
    if(path.startsWith('/api/repos')) return {repositories:[{}],upstreams:[{},{}]};
    if(path.startsWith('/api/issues')) return {agents:{count:3,rows:[{issues:[1,2]},{issues:[]},{issues:null}]}};
@@ -56,7 +56,7 @@ test('Status shows counted agents and repositories, configuration sources and th
  // Roster issue associations can be a booking hint before the agent claims an issue.
  assert.equal(nodes.find(n=>n.attrs['data-key']==='issues').textContent,'3 agents');
  assert.equal(nodes.find(n=>n.children[0]?.textContent==='Repositories').children[1].textContent,'1, 2 upstreams');
- assert.deepEqual(nodes.filter(n=>n.attrs.class==='cfg cfgrow').map(row=>row.children[0].textContent),['first','second']);
+ assert.deepEqual(nodes.filter(n=>n.attrs.class==='cfg cfgrow').map(row=>[row.children[0].textContent,row.children[2].textContent]),[['first','set'],['second','default'],['third','observed']]);
  assert.equal(nodes.find(n=>n.attrs.class==='part-remedy').textContent,'Open the store log.');
  assert.equal(nodes.find(n=>n.tag==='details').textContent,'Store diagnostic');
 });

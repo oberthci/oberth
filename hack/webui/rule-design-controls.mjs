@@ -10,7 +10,7 @@ import {runsDirectly} from './removal-controls.mjs';
 // Read the renderers in the tree being tested; no delivered branch is required.
 const source=(await Promise.all(['run.js','run-views.js'].map(name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8')))).join('\n');
 let client;const path='/runs/22222222?view=all';
-const read=()=>client.evaluate('('+ruleGeometry.toString()+')(undefined,'+headerLabel.toString()+')');
+const read=()=>client.evaluate('('+ruleGeometry.toString()+')('+headerLabel.toString()+')');
 const paint=async()=>{
  await client.loaded(path,'.run-head');await client.evaluate('screen.reading');
  await client.evaluate(`(()=>{
