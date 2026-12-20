@@ -31,7 +31,7 @@ type RunListArgs struct {
 	Branch    string   `json:"branch,omitempty" desc:"Part of a branch ref." sensitive:"false" position:"0"`
 	Agent     string   `json:"agent,omitempty" desc:"Identity that pushed or patched the run." sensitive:"false" position:"0"`
 	Status    string   `json:"status,omitempty" desc:"Run state; a pass does not prove delivery." sensitive:"false" position:"0"`
-	Upstreams []string `json:"upstreams,omitempty" desc:"Visible upstreams before paging; omit for all." maxItems:"32" sensitive:"false" position:"0"`
+	Upstreams []string `json:"upstreams,omitempty" desc:"Limit upstreams before paging. Omit for all authorized upstreams. An empty selection means none." maxItems:"32" sensitive:"false" position:"0"`
 	View      string   `json:"view,omitempty" desc:"all, running, held, failed-today or passed-today; running excludes open cycles." default:"all" sensitive:"false" position:"0"`
 }
 

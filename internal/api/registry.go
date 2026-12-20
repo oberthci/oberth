@@ -65,7 +65,7 @@ func bindDefinition(d apicontract.Definition) Tool {
 	return Tool{meta: m, bound: d.Bound, inputType: d.InputType, prepare: func(ctx context.Context, c apicontract.Caller, raw []byte) (prepared, error) {
 		input := d.NewInput()
 		if err := decode(raw, input, m.InputBytes); err != nil {
-			return prepared{}, err
+			return prepared{}, inputDecodeRefusal(m.Name, err)
 		}
 		if err := validateInput(input); err != nil {
 			return prepared{}, err

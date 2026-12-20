@@ -27,7 +27,7 @@ func (s *Service) PrepareRunGet(ctx context.Context, c apicontract.Caller, q api
 }
 func (s *Service) PrepareRunList(ctx context.Context, c apicontract.Caller, q apicontract.RunListArgs) (apicontract.Call[apicontract.RunPage], error) {
 	if !stateport.ValidRunListView(q.View) {
-		return nil, bad("view")
+		return nil, publicerr.New(publicerr.InvalidInput, "Invalid field: view.", "Use all, running, held, failed-today or passed-today.", nil)
 	}
 	if q.Held {
 		if q.View != "" && q.View != "all" && q.View != "held" {

@@ -56,35 +56,14 @@ func compareMilestones(a, b MilestoneProgress) int {
 }
 
 func milestoneBounds(rows []MilestoneProgress, f IssueFilter) (int, int) {
-	start, end := 0, len(rows)
-	cursor := f.MilestoneBefore
-	if f.MilestoneAfter > 0 {
-		cursor = f.MilestoneAfter
-	}
-	if cursor > 0 {
-		// Missing/deleted/hidden cursors yield an empty page without revealing existence.
-		start, end = 0, 0
-		for i, m := range rows {
-			if m.ID != cursor {
-				continue
-			}
-			if f.MilestoneAfter > 0 {
-				end = i
-			} else {
-				start, end = i+1, len(rows)
-			}
-			break
-		}
-	}
 	limit := f.MilestoneLimit
 	if limit == 0 {
 		limit = 20
 	}
+	cursor := f.MilestoneBefore
 	if f.MilestoneAfter > 0 {
-		start = max(0, end-limit)
-	} else {
-		end = min(end, start+limit)
+		cursor = f.MilestoneAfter
 	}
-
-	return start, end
+	anchor := slices.IndexFunc(rows, func(m MilestoneProgress) bool { return cursor > 0 && m.ID == cursor })
+	return issueCursorWindow(len(rows), limit, anchor, f.MilestoneAfter > 0)
 }

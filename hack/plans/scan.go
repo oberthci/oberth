@@ -125,7 +125,7 @@ func registryValue(name string) bool {
 func registryFunction(name string) bool {
 	switch name {
 	case "toolDefinitions", "agentLoopToolDefinitions", "administrationToolDefinitions",
-		"issueReadProperties", "issueWorkStatusProperty", "promotionInputSchema", "withTimeout":
+		"issueReadProperties", "promotionInputSchema", "withTimeout":
 		return true
 	default:
 		return false

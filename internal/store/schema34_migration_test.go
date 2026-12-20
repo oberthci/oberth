@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -44,4 +45,18 @@ func TestSchema34RemovesIssueWorkFieldsAndKeepsEvidence(t *testing.T) {
 	}
 	_, err = s.CreateIssue(ctx, stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "Invented backlog", Priority: model.IssueBacklog, Upstream: "origin"})
 	requireOK(t, err)
+}
+
+func TestIssueActivityAndCloseAttributionUseIndexes(t *testing.T) {
+	s := testStore(t)
+	at := s.options.Clock().UTC().Format(timestampFormat)
+	repo := "origin/team/repo"
+	events := boundQueryPlan(t, s, issueActivityQuery, []any{repo, int64(50), repo, "origin", model.IssueActivityLimit})
+	if !strings.Contains(events, "SEARCH e USING INDEX issue_event") {
+		t.Fatal("issue activity lacks an indexed lookup", events)
+	}
+	closer := boundQueryPlan(t, s, issueNativeCloserQuery, []any{repo, int64(50), at, repo, "origin", "50", at})
+	if !strings.Contains(closer, "SEARCH e USING INDEX issue_event") || !strings.Contains(closer, "SEARCH audit USING INDEX issue_close_audit") {
+		t.Fatal("closing attribution lacks indexed evidence lookups", closer)
+	}
 }

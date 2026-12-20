@@ -10,6 +10,14 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+const issueActivityQuery = `SELECT e.value FROM events e
+ WHERE e.repo=? AND e.kind IN ('issue.updated','issue.leased','issue.released')
+ AND json_extract(e.value,'$.issue_id')=?
+ AND coalesce(json_extract(e.value,'$.repo'),'')=? AND coalesce(json_extract(e.value,'$.upstream'),'')=?
+ AND (e.kind='issue.updated' OR EXISTS (SELECT 1 FROM json_each(e.value,'$.data') d
+   WHERE json_extract(CASE WHEN d.type='object' THEN d.value END,'$.kind')='holder'))
+ ORDER BY e.id DESC LIMIT ?`
+
 // The authorized issue and matching event ownership fence historical events too:
 // moving an issue never grants its reader access to the former repository.
 func (s *Store) issueAllActivity(ctx context.Context, q stateport.IssueActivityQuery) ([]model.IssueActivity, error) {
@@ -32,15 +40,8 @@ func (s *Store) issueAllActivity(ctx context.Context, q stateport.IssueActivityQ
 		}
 		out = append(out, delivery...)
 	}
-	const query = `SELECT e.value FROM events e
- WHERE e.repo=? AND e.kind IN ('issue.updated','issue.leased','issue.released')
- AND json_extract(e.value,'$.issue_id')=?
- AND coalesce(json_extract(e.value,'$.repo'),'')=? AND coalesce(json_extract(e.value,'$.upstream'),'')=?
- AND (e.kind='issue.updated' OR EXISTS (SELECT 1 FROM json_each(e.value,'$.data') d
-   WHERE json_extract(CASE WHEN d.type='object' THEN d.value END,'$.kind')='holder'))
- ORDER BY e.id DESC LIMIT ?`
 	eventScope := stateport.EventScope(model.AgentEvent{Repo: v.Repo, Upstream: v.Upstream})
-	rows, err := s.readers.QueryContext(ctx, query, eventScope, v.ID, v.Repo, v.Upstream, model.IssueActivityLimit)
+	rows, err := s.readers.QueryContext(ctx, issueActivityQuery, eventScope, v.ID, v.Repo, v.Upstream, model.IssueActivityLimit)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -98,8 +99,7 @@ func readClosedBy(ctx context.Context, tx *sql.Tx, v *model.Issue) error {
 	return nil
 }
 
-func readNativeCloser(ctx context.Context, tx *sql.Tx, v *model.Issue) error {
-	const query = `SELECT coalesce(
+const issueNativeCloserQuery = `SELECT coalesce(
  (SELECT json_extract(d.value,'$.actor') FROM events e CROSS JOIN json_each(e.value,'$.data') d
    WHERE e.repo=? AND e.kind IN ('issue.updated','issue.leased','issue.released') AND e.kind='issue.updated'
    AND json_extract(e.value,'$.issue_id')=? AND e.at=?
@@ -108,7 +108,9 @@ func readNativeCloser(ctx context.Context, tx *sql.Tx, v *model.Issue) error {
    ORDER BY e.id DESC LIMIT 1),
  (SELECT actor FROM audit WHERE resource_type='issue' AND action='issue.close'
    AND resource_id=? AND created_at=? ORDER BY id DESC LIMIT 1),'')`
+
+func readNativeCloser(ctx context.Context, tx *sql.Tx, v *model.Issue) error {
 	at := v.ClosedAt.UTC().Format(timestampFormat)
 	scope := stateport.EventScope(model.AgentEvent{Repo: v.Repo, Upstream: v.Upstream})
-	return databaseError(tx.QueryRowContext(ctx, query, scope, v.ID, at, v.Repo, v.Upstream, formatID(v.ID), at).Scan(&v.ClosedBy))
+	return databaseError(tx.QueryRowContext(ctx, issueNativeCloserQuery, scope, v.ID, at, v.Repo, v.Upstream, formatID(v.ID), at).Scan(&v.ClosedBy))
 }

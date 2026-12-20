@@ -11,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -470,7 +471,7 @@ func issuePagingSelectors(f model.IssueFilter) error {
 
 func issueViewSelector(f model.IssueFilter) error {
 	if !model.ValidIssueView(f.View) {
-		return bad("view")
+		return publicerr.New(publicerr.InvalidInput, "Invalid field: view.", "Use open, in-progress, idle, backlog or closed.", nil)
 	}
 	return nil
 }

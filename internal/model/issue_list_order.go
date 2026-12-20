@@ -67,20 +67,24 @@ func (f IssueFilter) CompareListOrder(a, b IssueListOrder) int {
 // IssueListWindow returns the bounds around an anchor in the selected order.
 func IssueListWindow(ids []int64, f IssueFilter) (int, int) {
 	if f.After > 0 {
-		end := slices.Index(ids, f.After)
-		if end < 0 {
-			return 0, 0
-		}
-		return max(0, end-f.Limit), end
+		return issueCursorWindow(len(ids), f.Limit, slices.Index(ids, f.After), true)
 	}
-	start := 0
 	if f.Before > 0 {
-		start = slices.Index(ids, f.Before) + 1
-		if start == 0 {
-			return len(ids), len(ids)
-		}
+		return issueCursorWindow(len(ids), f.Limit, slices.Index(ids, f.Before), false)
 	}
-	return start, min(len(ids), start+f.Limit)
+	return issueCursorWindow(len(ids), f.Limit, -1, false)
+}
+
+// An anchor outside the selected order restarts at the first page.
+func issueCursorWindow(total, limit, anchor int, newer bool) (int, int) {
+	if anchor < 0 {
+		return 0, min(total, limit)
+	}
+	if newer {
+		return max(0, anchor-limit), anchor
+	}
+	start := anchor + 1
+	return start, min(total, start+limit)
 }
 
 // MatchesLabels requires every selected label part to match some issue label.
