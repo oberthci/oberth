@@ -95,15 +95,14 @@ issue with `oberth issue close <id> --reason '<why>'`. Views use claims, live ru
 Only review and waiting are authored; waiting requires a reason. Clear work_status to end a handoff.
 ## Issue work leases
 `OBERTH_AGENT` sets the CLI/bridge label. A call's `agent` wins. Push uses `-o oberth.agent=lane`.
-Agents online counts distinct live owner and agent pairs. The label defaults to the owner and grants no access.
-Push `fix/<n>[-<n>...]-slug` claims open issues you may edit. Merged or deleted branches can relink without takeover.
-With upstream access it sets an empty manual issue repo to the pushed repo in that upstream.
+Agents online counts unique live owner/agent pairs. Labels default to the owner and grant no access.
+Push `fix/<n>[-<n>...]-slug` claims open issues you may edit. Merged or deleted branches can relink
+without takeover. With upstream access, a manual issue there gets the pushed repo if none was set.
 Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
 8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat.
 Review/waiting/close, release, delete or proven `fix/` merge by leading ID ends it (slug optional).
 Idle bridges end after 1h; EOF/INT/TERM/HUP sends best-effort close. Generations survive restart.
-Live leases limit status/close/delete to holders. Admins need reasons.
-Notes show the unverified agent label or owner and omit the host. [Issue notes](dev/LANES.md#notes).
+Leases limit status/close/delete to holders. Admins need reasons. [Issue notes](dev/LANES.md#notes).
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
 Receipts name claim/refusal; issue answers warn at ≤15m or ended. `issue.leased`/`issue.released`:
 leases; `issue.updated`: edits. Ended claims are Idle; untouched work stays Backlog.
