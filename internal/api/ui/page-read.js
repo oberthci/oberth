@@ -13,22 +13,38 @@ function showInitialTimeout(view) {
  view.readController?.abort(); view.controller.abort(); view.logs?.abort();
  notice.replaceChildren(h("p", {}, copy.initialTimeout[0], " ", button("Try again", () => location.reload())));
 }
-async function readPage(view, signal) {
- if (view.readSucceeded) return view.read();
+async function readPage(view, signal, read = view.read) {
+ if (view.readSucceeded) return read();
  const attempt = AbortSignal.any([signal, AbortSignal.timeout(initialReadTimeout)]);
  let stop;
  const ended = new Promise((_, reject) => {
   stop = () => reject(attempt.reason);
   attempt.addEventListener("abort", stop, {once: true});
  });
- try { return await Promise.race([view.read(), ended]); }
+ try { return await Promise.race([read(), ended]); }
  finally { attempt.removeEventListener("abort", stop); }
 }
-function refresh(view, spaced = false, reuseList = false) {
+function setPageExpiry(view, fact, at, read) {
+ view.expiries ||= new Map();
+ if (Number.isFinite(at)) view.expiries.set(fact, {at, read});
+ else view.expiries.delete(fact);
+}
+function refreshExpired(view) {
+ if (document.hidden || view?.controller.signal.aborted || view?.reading || view?.filterPending || !view?.expiries?.size) return;
+ const now = performance.now(), reads = [];
+ for (const [fact, {at, read}] of view.expiries) {
+  if (at > now) continue;
+  view.expiries.delete(fact);
+  reads.push(read);
+ }
+ if (reads.length) return refresh(view, false, false, reads.every(Boolean) ? () => Promise.all(reads.map(read => read())) : undefined);
+}
+function refresh(view, spaced = false, reuseList = false, read) {
  if (view.controller.signal.aborted) return Promise.resolve(false);
  if (!reuseList) view.invalidateList?.();
  if (view.filterPending) { view.dirty = true; return view.reading || Promise.resolve(); }
  view.dirty = true; view.urgent ||= !spaced;
+ view.pendingRead = read;
  if (!spaced) view.readPause?.abort();
  if (!view.reading) {
   const reading = redraw(view, spaced).finally(() => {
@@ -46,10 +62,11 @@ async function redraw(view, spaced) {
   while (view.dirty && !signal.aborted) {
    if (signal.aborted || document.hidden) return false;
    const immediate = view.urgent; view.urgent = false; view.dirty = false;
+   const read = view.pendingRead; view.pendingRead = undefined;
    const revision = view.revision, reader = view.requery ? new AbortController() : null;
    const stop = () => reader?.abort();
    if (reader) { view.readController = reader; signal.addEventListener("abort", stop, {once: true}); }
-   try { await readPage(view, reader?.signal || signal); }
+   try { await readPage(view, reader?.signal || signal, read); }
    catch (error) { if (revision === view.revision) throw error; }
    finally { signal.removeEventListener("abort", stop); updateReloadLinks(); }
    if (revision !== view.revision) return false;

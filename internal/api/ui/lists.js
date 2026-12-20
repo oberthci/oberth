@@ -18,9 +18,12 @@ const facetCount = value => h("span", {class: "r num b" + (value ? "" : " muted"
 function badge(tone, label, mark, title) {
  return h("span", {class: "badge t-" + tone, title}, h("span", {class: "badge-mark " + (mark || ""), "aria-hidden": "true"}), label);
 }
+function progressPercent(done, total) {
+ return (total > 0 ? Math.max(0, Math.min(100, Math.round(100 * done / total))) : 0) + "%";
+}
 function progressBar(css, done, total) {
  const fill = h("span");
- fill.style.width = (total > 0 ? Math.max(0, Math.min(100, Math.round(100 * done / total))) : 0) + "%";
+ fill.style.width = progressPercent(done, total);
  return h("span", {class: css, "aria-hidden": "true"}, fill);
 }
 function listPosition(page, length) {
@@ -202,6 +205,7 @@ function listScreen(view, kind) {
   const request = view.readController?.signal || signal;
   const state = {raw: input.value, query: parsed()}, started = generation, requested = selection();
   if (shown === undefined && !stopLoading) showLoading();
+  const midnight = kind === "runs" ? performance.now() + nextLocalMidnight() : undefined;
   state.page = await reader.read(state.query, history.state?.listPage || {}, upstreamSelection, request);
   if (request.aborted || signal.aborted) return;
   // Drop one event-outdated result in a row so continuous activity cannot prevent a paint.
@@ -210,6 +214,16 @@ function listScreen(view, kind) {
   if (kind === "repos") state.page = repositoryView(state.page, state.query);
   page = state.page;
   const items = page[kind === "repos" ? "repositories" : kind] || [];
+  if (kind === "issues") {
+   const observed = performance.now(), now = Date.now();
+   state.leaseEnds = new Map(items.map(item => [item.id, issueLeaseCountdown(item, now, observed)]));
+   const claims = items.filter(item => !item.lock?.run_live).map(item => state.leaseEnds.get(item.id));
+   setPageExpiry(view, "list", Math.min(...claims.filter(Number.isFinite)));
+  }
+  if (kind === "runs") {
+   const counts = page.counts?.views;
+   setPageExpiry(view, "list", counts?.["failed-today"] || counts?.["passed-today"] ? midnight : undefined);
+  }
   state.repoLabels = repositoryLabels([...new Set([...Object.keys(page.counts?.repositories || {}), ...items.map(item => item.repo).filter(Boolean)])]);
   const columns = layout.columns(state), template = columns.map(([, width]) => width).join(" ");
   rows.style.setProperty("--columns", template);

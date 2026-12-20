@@ -59,7 +59,10 @@ value=CASE WHEN value='Terminate' THEN value ELSE 'Stop' END,actor=excluded.acto
 	if err != nil {
 		return stateport.Obligation{}, databaseError(err)
 	}
-	return o, resolveRemainders(ctx, tx, id)
+	if err := resolveRemainders(ctx, tx, id); err != nil {
+		return o, err
+	}
+	return o, s.writeMissingRunFinished(ctx, tx, r, nil)
 }
 
 func cancellableRuns(ctx context.Context, tx *sql.Tx, repoID int64, ref string) ([]string, error) {

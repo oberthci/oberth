@@ -24,7 +24,7 @@ func TestSchemaNumberPinsBaselineLayout(t *testing.T) {
 		31: {baseline31, "b651e442850273542d5f9256e752c406c4dbcb602d7c345b454938b07890e3ae"},
 		32: {baseline32, "3b99eb157fb675d57df9024d8546c9650fcb40bdc70b4cd12ea0573c602acbc1"},
 		33: {baseline33, "49a456dd0c735892803be1025f95544c58a7418eac679c89bed6e3eb3293916a"},
-		34: {baseline, "0aca4a4eb2d8dea073dd77ea286a1072b3db43f6e79639509face836026ee319"},
+		34: {baseline, "902c37e94dc1203651996873edeb62472a95b8dd08ca0bd93b1f94fdd18d073a"},
 	}
 	for number, pinned := range layouts {
 		got := fmt.Sprintf("%x", sha256.Sum256([]byte(pinned.layout)))

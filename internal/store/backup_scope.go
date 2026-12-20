@@ -67,6 +67,9 @@ func backupTables(number int) map[string]bool {
 	if number >= 26 && number <= 29 {
 		tables["observation_owners"] = false
 	}
+	if number >= 34 {
+		tables["run_issue_mentions"] = false // History: accepted commit links.
+	}
 	return tables
 }
 

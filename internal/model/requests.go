@@ -1,11 +1,14 @@
 package model
 
 import (
+	"slices"
+
 	"github.com/oberthci/oberth/internal/actor"
 )
 
 // CIRequest carries an attributed ref update; release authority is decided by admission.
 type CIRequest struct {
+	CommitIssueIDs []int64     `json:"-"`
 	ReceiveID      string      `json:"receive_id"`
 	Repo           string      `json:"repo"`
 	Ref            string      `json:"ref"`
@@ -25,5 +28,6 @@ func (v CIRequest) Clone() CIRequest {
 	v.CommitSHA = copyPointer(v.CommitSHA)
 	v.Assist = copyPointer(v.Assist)
 	v.Actor = v.Actor.Clone()
+	v.CommitIssueIDs = slices.Clone(v.CommitIssueIDs)
 	return v
 }

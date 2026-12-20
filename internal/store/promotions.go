@@ -34,6 +34,10 @@ func (s *Store) PreparePromotion(ctx context.Context, a stateport.Action, p mode
 			return err
 		}
 		p.RecordIssueCommits()
+		p.MentionedIssueIDs, p.MoreMentionedIssues, err = mentionedIssues(ctx, tx, p.Repo, p.MentionedIssueIDs)
+		if err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO promotions(id,repo_id,revision,status,caller,value) VALUES(?,?,?,?,?,?)`, p.ID, id, p.Revision, p.Status, encode(p.Caller), encode(p))
 		if err != nil {
 			return refuse(conflict, err)
@@ -138,6 +142,9 @@ func (s *Store) linkPromotion(ctx context.Context, tx *sql.Tx, a stateport.Accep
 	}
 	if p.RunID != "" && p.RunID != r.ID {
 		return refuse(conflict, nil)
+	}
+	if err := saveRunIssues(ctx, tx, r.ID, runIssueMentions{ids: p.MentionedIssueIDs, more: p.MoreMentionedIssues}); err != nil {
+		return err
 	}
 	p.RunID = r.ID
 	p.Revision++

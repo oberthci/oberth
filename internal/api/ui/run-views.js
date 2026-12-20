@@ -85,6 +85,11 @@ async function runHoldPage(id, signal) {
  }
  return {...holds, hold_ends: ends};
 }
+function holdClockEnd(hold, observed) {
+ if (hold.ttl_paused || hold.availability_unknown) return;
+ const remaining = hold.remaining_ms || hold.remaining_seconds * 1000;
+ if (remaining > 0) return observed + remaining;
+}
 function runScreen(view, id) {
  const signal = view.controller.signal, path = "/api/runs/" + encodeURIComponent(id), query = new URLSearchParams(location.search);
  view.filter = {run_ids: [id]};
@@ -96,15 +101,26 @@ function runScreen(view, id) {
  });
  signal.addEventListener("abort", () => issueFit.disconnect(), {once: true});
  main.append(header, h("div", {class: "run-workspace"}, steps, pane));
+ const readHolds = async () => {
+  const holds = await runHoldPage(id, signal), observed = performance.now();
+  if (signal.aborted) return holds;
+  view.holds = holds.holds; view.holdsUnknown = holds.unknown; view.holdEnds = holds.hold_ends;
+  setPageExpiry(view, "holds", Math.min(...holds.holds.map(hold => holdClockEnd(hold, observed)).filter(Number.isFinite)), readExpiredHolds);
+  return holds;
+ };
+ const readExpiredHolds = async () => {
+  await readHolds();
+  if (!signal.aborted && view.logStep) updateSelectedStep(view, view.logStep);
+ };
  view.read = async () => {
   const run = await get(path + "?" + params({view: "full", step_limit: 100, step_offset: view.offset}), signal);
   if (signal.aborted) return;
-  if (!visibleRepo(run.repo)) { issueFit.disconnect(); view.logs?.abort(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
-  const holds = await runHoldPage(id, signal);
+  if (!visibleRepo(run.repo)) { setPageExpiry(view, "holds"); issueFit.disconnect(); view.logs?.abort(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
+  const holds = await readHolds();
   if (signal.aborted) return;
   const title = [shortIssueRepo(run.repo), refName(run.ref), runHeld(run) ? "held for a fix" : run.status].join(" ");
   document.title = [title, "oberth"].join(" · ");
-  view.run = run; view.holds = holds.holds; view.holdsUnknown = holds.unknown; view.holdEnds = holds.hold_ends;
+  view.run = run;
   const openList = header.querySelector(".run-issue-list:popover-open");
   const scrollTop = openList?.scrollTop, focused = openList?.contains(document.activeElement) && document.activeElement.href;
   replace(header, runHeader(run, runActions(view, run)));

@@ -1,9 +1,11 @@
 package service_test
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,4 +165,42 @@ func assertRunIssueBounds(t *testing.T, p *peopleFixture) {
 	}
 	run.Ref = "refs/heads/topic"
 	p.f.store.native.SeedRun(run)
+}
+
+func TestAcceptedCommitMentionsReachRunRecord(t *testing.T) {
+	p := people(t)
+	p.f.c.Runs = p.state
+	p.f.restart(t)
+	own := seedRunIssue(t, p, repository, "different")
+	foreign := seedRunIssue(t, p, "origin/team/neighbor", "batch")
+	actor := workerCaller().Actor
+	request := model.CIRequest{ReceiveID: "mention-receive", Repo: repository, Ref: "refs/heads/batch", ObjectSHA: head, CommitSHA: new(head),
+		Actor: actor, Trigger: model.TriggerBranch}
+	calls := 0
+	ctx := model.WithReceiveIssueLookup(t.Context(), func(_ context.Context, got model.CIRequest) []int64 {
+		calls++
+		if got.ReceiveID != request.ReceiveID || got.Ref != request.Ref {
+			t.Fatalf("issue lookup did not use the received commit: %+v", got)
+		}
+		return []int64{own.ID, foreign.ID}
+	})
+	input := stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: repository, Actor: actor,
+		Runs: []stateport.Acceptance{{Request: request, Prepared: landedAdmission(t, runID, request)}}}
+	_, err := p.f.s.Accept(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		got := readRunIssueLinks(t, p)
+		if len(got) != 1 || got[0].ID != own.ID || calls != 1 {
+			t.Fatalf("run issue links = %v, Git lookup calls = %d", got, calls)
+		}
+	}
+	call, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: own.ID, Activity: "6h"})
+	issue, err := execute(t.Context(), call, err)
+	if err != nil || issue.View != model.IssueViewInProgress || !slices.ContainsFunc(issue.Activity, func(row model.IssueActivity) bool {
+		return row.Kind == "run" && row.RunID == runID
+	}) {
+		t.Fatalf("issue did not show the active run: %+v, %v", issue.Activity, err)
+	}
 }

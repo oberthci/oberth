@@ -61,9 +61,27 @@ func (s *Service) issueActivity(ctx context.Context, a actor.Actor, v *model.Iss
 			v.Activity = append(v.Activity, *row)
 		}
 	}
+	s.mentionRunActivity(ctx, a, v, q)
 	slices.SortStableFunc(v.Activity, func(a, b model.IssueActivity) int { return b.Time.Compare(a.Time) })
 	v.Activity = v.Activity[:min(model.IssueActivityLimit, len(v.Activity))]
 	return nil
+}
+
+func (s *Service) mentionRunActivity(ctx context.Context, a actor.Actor, v *model.Issue, q stateport.IssueActivityQuery) {
+	if v.RunID == "" || !a.CanTouchRepository(v.Repo) || slices.ContainsFunc(v.Activity, func(row model.IssueActivity) bool {
+		return row.Kind == "run" && row.RunID == v.RunID
+	}) {
+		return
+	}
+	run, err := s.c.Runs.LookupRun(ctx, []string{v.Repo}, v.RunID)
+	if err != nil || run.ID != v.RunID || run.Repo != v.Repo || terminal(run.Status) {
+		return
+	}
+	if run.CreatedAt.After(q.Until) || !q.All && run.CreatedAt.Before(q.Since) {
+		return
+	}
+	v.Activity = append(v.Activity, model.IssueActivity{Time: run.CreatedAt, Kind: "run", Summary: model.IssueActivityText(run.Ref),
+		Status: string(run.Status), Actor: run.Origin.Actor, RunID: run.ID})
 }
 
 func repositoryIssueActivity(a actor.Actor, repo string, rows []model.IssueActivity) []model.IssueActivity {

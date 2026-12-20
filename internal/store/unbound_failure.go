@@ -39,7 +39,11 @@ func (s *Store) FailUnbound(ctx context.Context, action stateport.Action, input 
 			encode(summary), r.ID); err != nil {
 			return databaseError(err)
 		}
-		return resolveRemainders(ctx, tx, r.ID)
+		if err := resolveRemainders(ctx, tx, r.ID); err != nil {
+			return err
+		}
+		r.RunSummary = summary
+		return s.writeMissingRunFinished(ctx, tx, r, action.Events)
 	}, action.Events...)
 }
 

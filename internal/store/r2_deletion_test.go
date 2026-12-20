@@ -158,6 +158,23 @@ func TestDeletionOnlyCancelsActiveRunsOnItsRef(t *testing.T) {
 	requireOK(t, s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: passed.ID, Revision: passed.Revision, Status: stepmodel.RunPassed}))
 	input.Request.ReceiveID = "delete"
 	requireOK(t, recordDeletion(t, s, deletionForTest(input.Request)))
+	page, err := s.Events(t.Context(), stateport.EventFilter{
+		InitialHistory: true, Limit: 10, Kinds: []model.EventKind{model.EventRunFinished},
+	})
+	requireOK(t, err)
+	wantEvents := map[string]bool{r.ID: true, "second-main": true}
+	for _, event := range page.Events {
+		if event.RunID == passed.ID && event.Summary == "run passed" {
+			continue // its own end, before the deletion
+		}
+		if !wantEvents[event.RunID] || event.Ref != r.Ref || event.Repo != r.Repo || event.Summary != stateport.ReasonBranchDeleted {
+			t.Fatalf("unexpected run completion: %+v", event)
+		}
+		delete(wantEvents, event.RunID)
+	}
+	if len(wantEvents) != 0 {
+		t.Fatalf("run completion events missing: %v", wantEvents)
+	}
 	for id, want := range map[string]stepmodel.RunStatus{r.ID: stepmodel.RunCancelled, "second-main": stepmodel.RunCancelled, "active-other": stepmodel.RunQueued, "active-tag": stepmodel.RunQueued, passed.ID: stepmodel.RunPassed} {
 		got, err := s.Run(t.Context(), id)
 		requireOK(t, err)

@@ -1,56 +1,115 @@
 package gitcache
 
 import (
+	"bytes"
 	"context"
-	"errors"
-	"github.com/oberthci/oberth/internal/boundedio"
-	"github.com/oberthci/oberth/internal/gitoid"
-	"github.com/oberthci/oberth/internal/gitport"
-	"github.com/oberthci/oberth/internal/model"
+	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/oberthci/oberth/internal/gitoid"
+	"github.com/oberthci/oberth/internal/model"
 )
 
-// Only the new source range provides batch evidence. Overflow declines batch
-// attribution without preventing promotion; old history is never scanned on reads.
-func (c *Cache) promotionCommits(ctx context.Context, path string, r gitport.PromotionRequest, result string) (map[string]string, []string, error) {
-	args := []string{"log", "--max-count=1001", "--format=%H%x00%P%x00%B%x00", result}
-	if r.Target.CommitSHA != "" {
-		args = append(args, "^"+r.Target.CommitSHA)
-	}
-	args = append(args, "--")
-	data, err := c.capture(ctx, command{dir: path, args: args}, 4<<20)
-	if err != nil {
-		var limit *boundedio.LimitError
-		if errors.As(err, &limit) {
-			return nil, nil, nil
-		}
-		return nil, nil, err
-	}
-	commits, reverts := promotionCommitRecords(data)
-	return commits, reverts, nil
+// One local Git query serves both kinds of evidence. Strict attribution
+// retains its old 1,000-commit and 4 MiB limits. Display attribution keeps
+// only subjects that name issues and the revert markers that can disprove them.
+func (c *Cache) readCommitRange(ctx context.Context, path, base, result string) (commitRange, error) {
+	scan := newCommitRangeScan()
+	err := c.run(ctx, command{dir: path, args: commitRangeArgs(base, result), output: scan})
+	return scan.result(), err
 }
 
-func promotionCommitRecords(data []byte) (map[string]string, []string) {
-	fields := strings.Split(string(data), "\x00")
-	if len(fields) > 3001 || len(fields)%3 != 1 || strings.TrimSpace(fields[len(fields)-1]) != "" {
-		return nil, nil
+// The newest commits of a longer range still name their issues.
+const maxRangeCommits = 10_000
+
+func commitRangeArgs(base, result string) []string {
+	args := []string{"log", "--max-count=" + strconv.Itoa(maxRangeCommits), "--format=%H%x00%P%x00%B%x00", result}
+	if base != "" {
+		args = append(args, "^"+base)
 	}
-	commits := map[string]string{}
-	merge := false
-	for i := 0; i+2 < len(fields); i += 3 {
-		sha := strings.TrimSpace(fields[i])
-		if !gitoid.Valid(sha) {
-			return nil, nil
+	return append(args, "--")
+}
+
+type commitRange struct {
+	strict   map[string]string
+	mentions []int64
+	reverts  []string
+}
+
+type commitRangeScan struct {
+	field             []byte
+	sha               string
+	merge             bool
+	bad               bool
+	part, count, size int
+	strict            map[string]string
+	subjects          map[string]string
+	reverts           []string
+	sawMerge          bool
+}
+
+func newCommitRangeScan() *commitRangeScan {
+	return &commitRangeScan{strict: map[string]string{}, subjects: map[string]string{}}
+}
+
+func (s *commitRangeScan) Write(data []byte) (int, error) {
+	size := len(data)
+	for len(data) != 0 {
+		part, rest, complete := bytes.Cut(data, []byte{0})
+		s.field = append(s.field, part...)
+		s.size += len(part)
+		if !complete {
+			break
 		}
-		message := strings.TrimSpace(fields[i+2])
-		if len(strings.Fields(fields[i+1])) > 1 {
-			merge = true
+		s.size++
+		s.readField(string(s.field))
+		s.field = s.field[:0]
+		data = rest
+	}
+	return size, nil
+}
+
+func (s *commitRangeScan) readField(field string) {
+	switch s.part {
+	case 0:
+		s.sha = strings.TrimSpace(field)
+		s.bad = s.bad || !gitoid.Valid(s.sha)
+	case 1:
+		s.merge = len(strings.Fields(field)) > 1
+		s.sawMerge = s.sawMerge || s.merge
+	case 2:
+		s.recordMessage(strings.TrimSpace(field))
+	}
+	s.part = (s.part + 1) % 3
+}
+
+func (s *commitRangeScan) recordMessage(message string) {
+	s.count++
+	if s.count > 1000 || s.size > 4<<20 || s.sawMerge {
+		s.strict = nil
+	}
+	if s.strict != nil {
+		s.strict[s.sha] = message
+	}
+	reverts := model.PromotionMessageReverts(message)
+	s.reverts = append(s.reverts, reverts...)
+	if !s.merge && len(reverts) == 0 {
+		subject, _, _ := strings.Cut(message, "\n")
+		if strings.Contains(subject, "(#") {
+			s.subjects[s.sha] = strings.Clone(subject)
 		}
-		commits[sha] = message
 	}
-	reverts := model.PromotionRevertedCommits(commits)
-	if merge {
-		return nil, reverts
+}
+
+func (s *commitRangeScan) result() commitRange {
+	if s.bad || s.part != 0 || len(bytes.TrimSpace(s.field)) != 0 {
+		return commitRange{}
 	}
-	return commits, reverts
+	out := commitRange{strict: s.strict, mentions: model.CommitIssueMentions(s.subjects, s.reverts)}
+	if s.count <= 1000 && s.size <= 4<<20 {
+		slices.Sort(s.reverts)
+		out.reverts = slices.Compact(s.reverts)
+	}
+	return out
 }

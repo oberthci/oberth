@@ -15,7 +15,7 @@ func TestIssueDetailTabsAndActivityScope(t *testing.T) {
 		t.Fatal("node unavailable")
 	}
 	var source string
-	for _, file := range []string{"list-filter.js", "issue-data.js", "issue-views.js", "issues.js"} {
+	for _, file := range []string{"list-filter.js", "issue-data.js", "issue-views.js", "issues.js", "page-read.js"} {
 		source += uiRequest(setup(t, nil), "/assets/"+file).Body.String() + "\n"
 	}
 	common := uiRequest(setup(t, nil), "/assets/app.js").Body.String()
@@ -23,7 +23,7 @@ func TestIssueDetailTabsAndActivityScope(t *testing.T) {
 	encoded, _ := json.Marshal(source)
 	script := `const vm=require('node:vm'),assert=require('node:assert/strict');
  const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(Infinity).filter(x=>x!=null),append(...nodes){this.children.push(...nodes.flat(Infinity).filter(x=>x!=null))},replaceChildren(...nodes){this.children=nodes.flat(Infinity).filter(x=>x!=null)},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join(' ')}});
- const box={h,number:String,statusGlossary:{},statusInfo:()=>null,tabGlossary:()=>null,URLSearchParams,Date,main:h('main'),location:{search:''},params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null)).toString(),fullTime:x=>x,time:x=>x,refName:x=>x,visibleIssue:()=>true,empty:words=>h('p',{},words),document:{addEventListener(){},createDocumentFragment:()=>h('fragment')}};
+ const box={h,number:String,statusGlossary:{},statusInfo:()=>null,tabGlossary:()=>null,URLSearchParams,Date,performance,main:h('main'),location:{search:''},params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null)).toString(),fullTime:x=>x,time:x=>x,refName:x=>x,visibleIssue:()=>true,empty:words=>h('p',{},words),document:{addEventListener(){},createDocumentFragment:()=>h('fragment')}};
  vm.createContext(box);vm.runInContext(` + string(encoded) + `,box);
  const find=(node,cls)=>node.attrs?.class===cls?node:node.children?.map(child=>typeof child==='object'?find(child,cls):null).find(Boolean);
  const issue=box.workspaceIssue({id:42,title:'Task',body:'The complete description',kind:'manual',state:'open',view:'in-progress',repo:'origin/team/api',branch:'fix/42',occurrences:1,activity:Array.from({length:25},(_,i)=>({time:'2026-12-11T12:00:00Z',kind:'run',summary:'Branch run '+i,status:'passed',run_id:'run-'+i}))});

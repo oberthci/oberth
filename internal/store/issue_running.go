@@ -3,18 +3,21 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 
 	"github.com/oberthci/oberth/internal/model"
 )
 
-const issueRunningQuery = `SELECT p.canonical,r.ref,coalesce(json_extract(r.origin,'$.actor'),'') FROM runs r INDEXED BY run_repo_status JOIN repositories p ON p.id=r.repo_id WHERE r.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?))) AND r.status IN ('queued','running') ORDER BY r.sequence DESC`
+const issueRunningQuery = `SELECT p.canonical,r.ref,r.id,coalesce(json_extract(r.origin,'$.actor'),''),coalesce(m.issue_ids,'[]') FROM runs r INDEXED BY run_repo_status JOIN repositories p ON p.id=r.repo_id LEFT JOIN run_issue_mentions m ON m.run_id=r.id WHERE r.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?))) AND r.status IN ('queued','running') ORDER BY r.sequence DESC`
+
+type issueRun struct{ id, actor string }
 
 // Read live runs once, scoped to visible issue repositories. A run is
 // display evidence only: it never creates or extends a claimant's write fence.
-func issueRunning(ctx context.Context, tx *sql.Tx, scope issueScope, facts []issueFact) (map[int64]string, error) {
+func issueRunning(ctx context.Context, tx *sql.Tx, scope issueScope, facts []issueFact) (map[int64]issueRun, error) {
 	repos, byBranch, byID := issueRunKeys(scope, facts)
-	out := map[int64]string{}
+	out := map[int64]issueRun{}
 	if len(repos) == 0 {
 		return out, nil
 	}
@@ -24,25 +27,30 @@ func issueRunning(ctx context.Context, tx *sql.Tx, scope issueScope, facts []iss
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var repo, ref, actor string
-		if err := rows.Scan(&repo, &ref, &actor); err != nil {
+		var repo, ref, raw string
+		var run issueRun
+		if err := rows.Scan(&repo, &ref, &run.id, &run.actor, &raw); err != nil {
 			return nil, databaseError(err)
 		}
-		for _, id := range byBranch[repo+"\x00"+ref] {
-			if _, known := out[id]; !known {
-				out[id] = actor
-			}
+		var mentions []int64
+		if err := json.Unmarshal([]byte(raw), &mentions); err != nil {
+			return nil, undecodable(runRecord, err)
 		}
-		ids, _ := model.FixBranchIssues(ref)
-		for _, id := range ids {
-			if byID[repo][id] {
-				if _, known := out[id]; !known {
-					out[id] = actor
-				}
-			}
-		}
+		run.record(mentions, byID[repo], out)
+		run.id = "" // The branch already supplies its own activity.
+		fixIDs, _ := model.FixBranchIssues(ref)
+		run.record(byBranch[repo+"\x00"+ref], byID[repo], out)
+		run.record(fixIDs, byID[repo], out)
 	}
 	return out, databaseError(rows.Err())
+}
+
+func (r issueRun) record(ids []int64, visible map[int64]bool, newest map[int64]issueRun) {
+	for _, id := range ids {
+		if _, known := newest[id]; !known && visible[id] {
+			newest[id] = r
+		}
+	}
 }
 
 func issueRunKeys(scope issueScope, facts []issueFact) ([]string, map[string][]int64, map[string]map[int64]bool) {

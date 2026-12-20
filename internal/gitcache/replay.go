@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+
+	"github.com/oberthci/oberth/internal/gitoid"
+	"github.com/oberthci/oberth/internal/model"
 )
 
 // Construction may use a short-lived context; accepted work belongs to the
@@ -61,7 +64,7 @@ func (
 		return lines, err
 	}
 	if len(record.Event.Updates) > 0 {
-		delivered, deliveryErr := c.deliver(ctx, record.Event, deliver)
+		delivered, deliveryErr := c.deliver(c.receiveIssueContext(ctx, p, record), record.Event, deliver)
 		lines = append(lines, delivered.Lines...)
 		var abandoned *AbandonReceiveError
 		if errors.As(deliveryErr, &abandoned) {
@@ -197,4 +200,34 @@ func (
 	_, err := c.replay(ctx, p, deliver)
 	c.recordReplayProblem(p, err)
 	return err
+}
+
+func (c *Cache) receiveIssueContext(ctx context.Context, path string, record Reservation) context.Context {
+	event := record.Event
+	base := receiveIssueBase(record)
+	return model.WithReceiveIssueLookup(ctx, func(ctx context.Context, request model.CIRequest) []int64 {
+		// Without a known target commit the range would be the whole history.
+		if !gitoid.Valid(base) || request.ReceiveID != event.ID || request.Repo != event.Repository || request.CommitSHA == nil || !gitoid.Valid(*request.CommitSHA) {
+			return nil
+		}
+		for _, update := range event.Updates {
+			if update.Ref == request.Ref && update.NewSHA == request.ObjectSHA && *request.CommitSHA != base {
+				evidence, err := c.readCommitRange(ctx, path, base, *request.CommitSHA)
+				if err != nil {
+					return nil // Attribution must not change the result of an admitted receive.
+				}
+				return evidence.mentions
+			}
+		}
+		return nil
+	})
+}
+
+// The reservation captures local refs after the receive slot is acquired.
+// Its head can be newer than the initial admission snapshot if a push waited.
+func receiveIssueBase(record Reservation) string {
+	if head := record.Before[record.Event.Admission.DefaultBranch]; gitoid.Valid(head) {
+		return head
+	}
+	return record.Event.Admission.SHA
 }

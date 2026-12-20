@@ -1,8 +1,10 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
+import {factExpiry} from './fact-expiry.mjs';
 import {workspaceFixture, workspaceInjection} from './workspace-fixture.mjs';
 
 export async function relativeTimes(client) {
+ const expiries = await factExpiry(client);
  const results = [];
  const fixture = workspaceFixture();
  fixture.issues[0].activity[0].time = '2026-11-16T20:21:20Z';
@@ -47,6 +49,6 @@ export async function relativeTimes(client) {
    const before = Date.now; try {Date.now = () => at + 7500000; refreshTimes(); return {text: node.textContent, sameRow: row === node.closest('.row'), title: node.title};} finally {Date.now = before;}
   })()`);
   check(tick.text === '2h 5m ago' && tick.sameRow && /GMT\+0100/.test(tick.title), 'browser tick did not update existing timestamp ' + JSON.stringify(tick));
-  return {results, tick, mcpTick};
+  return {results, tick, mcpTick, expiries};
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: injection.identifier});}
 }

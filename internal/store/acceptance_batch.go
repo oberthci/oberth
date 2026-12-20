@@ -83,7 +83,19 @@ func (s *Store) AcceptBatch(ctx context.Context, input stateport.BatchAcceptance
 	err = s.observe(ctx, func(tx *sql.Tx) error {
 		var err error
 		result, err = s.acceptBatch(ctx, tx, batch)
-		return err
+		if err != nil || len(batch.Events) != 0 {
+			return err
+		}
+		for i, run := range result.Runs {
+			item := batch.Runs[i]
+			if item.Rejected == nil {
+				continue
+			}
+			if err := s.writeMissingRunFinished(ctx, tx, run, item.Events); err != nil {
+				return err
+			}
+		}
+		return nil
 	}, batch.events...)
 	if err != nil {
 		return stateport.AcceptanceResult{}, err

@@ -273,7 +273,11 @@ function stepHeader(step, view = {}) {
   }});
    release.classList.add("hold-release"); tools.append(release);
   }
-  tools.append(button("Raw", () => rawStepLog(view)), button("Copy", async () => { try { await navigator.clipboard.writeText(view.logRegions?.output.textContent || ""); } catch { showError({reason: "Copy was refused.", remedy: "Select and copy the log text."}); } }));
+  tools.append(h("button", {type: "button", "data-key": "raw", onclick: () => rawStepLog(view)}, "Raw"),
+   h("button", {type: "button", "data-key": "copy", onclick: async () => {
+    try { await navigator.clipboard.writeText(view.logRegions?.output.textContent || ""); }
+    catch { showError({reason: "Copy was refused.", remedy: "Select and copy the log text."}); }
+   }}, "Copy"));
  }
  const liveStatus = heldAt == null ? null : [
   h("span", {class: "hold-duration-facts"}, runTime ? "ran " + runTime + " · " : "", "held ", clock({started_at: live.held_since})),
@@ -317,6 +321,8 @@ function fitStepHeader(line) {
   ["without-tools", "without-duration"] : ["without-duration", "without-tools"];
  const classes = ["without-pod", "without-start", "without-attempt", ...secondary, "without-status", "name-floor", "without-action"];
  const tools = line.querySelector(".log-tools"), more = line.nextElementSibling, first = more.querySelector(".primary");
+ // Moving a control takes its focus away; the person keeps it.
+ const active = line.parentElement.contains(document.activeElement) ? document.activeElement : null;
  line.classList.remove(...classes);
  if (first) tools.prepend(first);
  tools.append(...more.children);
@@ -327,6 +333,7 @@ function fitStepHeader(line) {
   if (value === "without-tools") more.append(...[...tools.children].slice(1));
   if (value === "without-action") more.prepend(...tools.children);
  }
+ if (active?.isConnected && document.activeElement !== active) active.focus({preventScroll: true});
 }
 function stepHeaderClipped(line) {
  const range = document.createRange();

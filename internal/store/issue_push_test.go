@@ -30,6 +30,23 @@ func acceptClaim(t *testing.T, s *Store, b stateport.BatchAcceptance, want strin
 	}
 }
 
+func assertPushIssueEvents(t *testing.T, s *Store, v model.Issue, kinds ...model.EventKind) {
+	t.Helper()
+	page, err := s.Events(t.Context(), stateport.EventFilter{
+		InitialHistory: true, Limit: 20, Repositories: []string{v.Repo},
+		Kinds: []model.EventKind{model.EventIssueLeased, model.EventIssueReleased},
+	})
+	requireOK(t, err)
+	if len(page.Events) != len(kinds) {
+		t.Fatalf("issue events = %+v, want %v", page.Events, kinds)
+	}
+	for i, event := range page.Events {
+		if event.Kind != string(kinds[i]) || event.IssueID != v.ID || event.Repo != v.Repo || event.Ref != v.Branch {
+			t.Fatalf("event %d = %+v, want %s for issue %d on %s", i, event, kinds[i], v.ID, v.Branch)
+		}
+	}
+}
+
 func TestPushClaimBindsRepository(t *testing.T) {
 	s := testStore(t)
 	repo := atomicRepository(t, s).Canonical
@@ -44,6 +61,7 @@ func TestPushClaimBindsRepository(t *testing.T) {
 	if got.Repo != repo || got.Upstream != v.Upstream || got.Branch != b.Received[0].Ref || got.Lock == nil || got.Lock.Owner != b.Actor.Identity || got.Revision != v.Revision+1 {
 		t.Fatal("push did not bind and claim the issue", got)
 	}
+	assertPushIssueEvents(t, s, got, model.EventIssueLeased)
 }
 
 func TestPushClaimRequiresAccessToUnlinkedIssue(t *testing.T) {
@@ -104,6 +122,7 @@ func TestPushClaimStartsRenewsReplaysAndExpires(t *testing.T) {
 	if renewed.Lock.ExpiresAt != now.Add(time.Hour) || renewed.Lock.AcquiredAt != first.Lock.AcquiredAt || renewed.Revision != first.Revision || renewed.UpdatedAt != first.UpdatedAt {
 		t.Fatal("renew changed authored facts or failed", renewed)
 	}
+	assertPushIssueEvents(t, s, renewed, model.EventIssueLeased)
 	assertPushClaimExpiry(t, s, b, now)
 }
 
@@ -220,6 +239,9 @@ func TestPushClaimEndsOnHandoffReleaseAndDeletion(t *testing.T) {
 			requireOK(t, err)
 			if len(page.LeaseAgents) != 0 {
 				t.Fatal("ended claim counted", page.LeaseAgents)
+			}
+			if mode == "delete" {
+				assertPushIssueEvents(t, s, got, model.EventIssueLeased, model.EventIssueReleased)
 			}
 		})
 	}

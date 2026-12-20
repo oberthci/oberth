@@ -50,14 +50,9 @@ func validatePlan(plan admissioncontract.Plan) error {
 
 func (s *Store) insertRun(ctx context.Context, tx *sql.Tx, input stateport.Acceptance) (stateport.Run, error) {
 	r := input.Request
-	if input.RerunOf != "" {
-		source, err := loadRun(ctx, tx, input.RerunOf)
-		if err != nil {
-			return stateport.Run{}, err
-		}
-		if source.Repo != r.Repo || source.Ref != r.Ref {
-			return stateport.Run{}, refuse(conflict, nil)
-		}
+	issueSource, err := rerunIssueSource(ctx, tx, input)
+	if err != nil {
+		return stateport.Run{}, err
 	}
 	repoID, err := repositoryNumber(ctx, tx, r.Repo)
 	if err != nil {
@@ -72,6 +67,9 @@ func (s *Store) insertRun(ctx context.Context, tx *sql.Tx, input stateport.Accep
 		result.Origin.ResumedFrom, result.Origin.ResumeUID, result.Origin.WorkflowName = origin.ResumedFrom, origin.ResumeUID, origin.WorkflowName
 		result.Origin.ResumePlan, result.Origin.Assisted = origin.ResumePlan, true
 		result.Origin.AssistanceExclusion = origin.AssistanceExclusion
+		if len(r.CommitIssueIDs) == 0 {
+			issueSource = origin.ResumedFrom // The repair goes on with the same work.
+		}
 	}
 	admission, err := storeAdmission(ctx, tx, input.Prepared)
 	if err != nil {
@@ -88,7 +86,13 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, result.ID, repoID, r.Ref, result.Status, input
 		return stateport.Run{}, err
 	}
 	result.Sequence, err = inserted.LastInsertId()
-	return result, databaseError(err)
+	if err != nil {
+		return result, databaseError(err)
+	}
+	if issueSource != "" {
+		return result, copyRunIssues(ctx, tx, result.ID, issueSource)
+	}
+	return result, recordRunIssues(ctx, tx, result.ID, r)
 }
 
 func repositoryNumber(ctx context.Context, tx *sql.Tx, canonical string) (int64, error) {
