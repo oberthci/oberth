@@ -94,6 +94,17 @@ func checkHoldSiblingAfterWait(t *testing.T, first, outcome string) {
 	if len(pausedNodes(f.native.w.Annotations)) != 2 || f.listener.asks != 1 {
 		t.Fatal("the first waiter did not cover both siblings", f.native.w.Annotations, f.listener.asks)
 	}
+	finishHoldSibling(t, f, b, outcome)
+	f.pass(t)
+	if outcome == "release" {
+		f.requireFailure(t, reasonHoldReleased)
+	} else if suspended(f.native.w) || f.native.w.Spec.Shutdown.Enabled() {
+		t.Fatal("completed sibling blocked continuation", f.native.w.Annotations)
+	}
+}
+
+func finishHoldSibling(t *testing.T, f *pauseFixture, b model.LiveHold, outcome string) {
+	t.Helper()
 	switch outcome {
 	case "pass":
 		f.node(b.NodeID, wf.NodeSucceeded, nil)
@@ -105,12 +116,6 @@ func checkHoldSiblingAfterWait(t *testing.T, first, outcome string) {
 			}
 		}
 		f.node(b.NodeID, wf.NodeFailed, &holdTerminalResult{PodUID: b.PodUID, Generation: 1, Reason: reasonHoldReleased, GoOn: goOn})
-	}
-	f.pass(t)
-	if outcome == "release" {
-		f.requireFailure(t, reasonHoldReleased)
-	} else if suspended(f.native.w) || f.native.w.Spec.Shutdown.Enabled() {
-		t.Fatal("completed sibling blocked continuation", f.native.w.Annotations)
 	}
 }
 

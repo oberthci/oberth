@@ -107,37 +107,51 @@ func (e *Executor) rememberPauseListeners(ctx context.Context, t *tracking, w *w
 		return nil
 	}
 	attended := pruneHoldAttendance(t, w, holds) || len(paused) > 0
-	listened, checked := attended, attended
+	unchecked := uncheckedHoldAttendance(t, paused, holds, attended)
+	if len(unchecked) == 0 {
+		return nil
+	}
+	listened, err := e.config.HoldListeners.HoldListened(ctx, t.binding.RunID)
+	if err != nil {
+		return err
+	}
+	for _, h := range unchecked {
+		saveHoldAttendance(t, h, listened)
+	}
+	return nil
+}
+
+func uncheckedHoldAttendance(t *tracking, paused []pausedHold, holds []model.LiveHold, attended bool) []model.LiveHold {
 	if t.holdListened == nil {
 		t.holdListened = make(map[pausedHold]holdAttendance)
 	}
+	var unchecked []model.LiveHold
 	for _, h := range holds {
 		if !h.BoundTo(t.binding.RunID) || h.State != "held" || permanentlyRefused(h) || containsPausedNode(paused, h.NodeID) {
 			continue
 		}
-		key := pausedHold{h.NodeID, h.PodUID}
-		previous, seen := t.holdListened[key]
-		if seen && (previous == holdAttended || previous == holdUnattended && !attended) {
-			continue
-		}
-		if !seen && !checked {
-			var err error
-			listened, err = e.config.HoldListeners.HoldListened(ctx, t.binding.RunID)
-			if err != nil {
-				return err
-			}
-			checked = true
-		}
+		previous, seen := t.holdListened[pausedHold{h.NodeID, h.PodUID}]
 		switch {
-		case h.Actionable && (listened || previous == holdAwaitingEligibility):
-			t.holdListened[key] = holdAttended
-		case listened || previous == holdAwaitingEligibility:
-			t.holdListened[key] = holdAwaitingEligibility
-		case h.Actionable:
-			t.holdListened[key] = holdUnattended
+		case previous == holdAttended:
+		case attended || previous == holdAwaitingEligibility:
+			saveHoldAttendance(t, h, true)
+		case !seen:
+			unchecked = append(unchecked, h)
 		}
 	}
-	return nil
+	return unchecked
+}
+
+func saveHoldAttendance(t *tracking, h model.LiveHold, listened bool) {
+	key := pausedHold{h.NodeID, h.PodUID}
+	switch {
+	case listened && h.Actionable:
+		t.holdListened[key] = holdAttended
+	case listened:
+		t.holdListened[key] = holdAwaitingEligibility
+	case h.Actionable:
+		t.holdListened[key] = holdUnattended
+	}
 }
 
 func pruneHoldAttendance(t *tracking, w *wf.Workflow, holds []model.LiveHold) bool {
