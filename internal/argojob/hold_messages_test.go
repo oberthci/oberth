@@ -96,15 +96,18 @@ func TestHoldRecoveryDoesNotFollowDiagnosticText(t *testing.T) {
 
 func TestHoldRecoverySurvivesRewordingAndWrapping(t *testing.T) {
 	t.Parallel()
+	// A retry keeps the remedy its source chose; gone and sibling-wait holds
+	// replace whatever remedy the refusing check carried.
 	for _, test := range []struct {
-		kind   holdRecovery
-		remedy string
+		kind           holdRecovery
+		source, remedy string
 	}{
-		{holdRetry, model.HoldRetryRemedy},
-		{holdGone, model.HoldGoneRemedy},
-		{holdSiblingWait, holdWaitingRemedy},
+		{holdRetry, model.HoldRetryRemedy, model.HoldRetryRemedy},
+		{holdRetry, remedyResumeWait, remedyResumeWait},
+		{holdGone, remedyResume, model.HoldGoneRemedy},
+		{holdSiblingWait, remedyResume, holdWaitingRemedy},
 	} {
-		original := publicerr.New(publicerr.InvalidTransition, "Reworded refusal", test.remedy, nil)
+		original := publicerr.New(publicerr.InvalidTransition, "Reworded refusal", test.source, nil)
 		original.ID, original.Detail, original.Context = "diagnostic", "Reworded detail", []string{"held step"}
 		err := fmt.Errorf("native check: %w", &holdRecoveryError{original, test.kind})
 		p := publicerr.Classify(holdActionError(err))
