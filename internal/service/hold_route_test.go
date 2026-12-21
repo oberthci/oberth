@@ -34,24 +34,7 @@ func TestHoldRouteAcrossListNoticeAndWait(t *testing.T) {
 			t.Fatal(wait, err)
 		}
 		requireRoute(t, wait.HeldNotices[0], only)
-		events, err := f.store.Events(t.Context(), stateport.EventFilter{RunIDs: []string{runID}, Kinds: []model.EventKind{model.EventRunHeld}, Limit: 20, InitialHistory: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		found := false
-		for _, e := range events.Events {
-			var notice model.HeldNotice
-			if err := json.Unmarshal(e.Data, &notice); err != nil {
-				t.Fatal(err)
-			}
-			if notice.Generation == 2 {
-				requireRoute(t, notice, only)
-				found = true
-			}
-		}
-		if !found {
-			t.Fatal("notice missing")
-		}
+		requireRecordedRoute(t, f, only)
 	}
 }
 
@@ -105,5 +88,27 @@ func TestOwnedEventsRepairRoute(t *testing.T) {
 			t.Fatal(page)
 		}
 		requireRoute(t, page.Events[0].Data, only)
+	}
+}
+
+func requireRecordedRoute(t *testing.T, f *fixture, only bool) {
+	t.Helper()
+	events, err := f.store.Events(t.Context(), stateport.EventFilter{RunIDs: []string{runID}, Kinds: []model.EventKind{model.EventRunHeld}, Limit: 20, InitialHistory: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range events.Events {
+		var notice model.HeldNotice
+		if err := json.Unmarshal(e.Data, &notice); err != nil {
+			t.Fatal(err)
+		}
+		if notice.Generation == 2 {
+			requireRoute(t, notice, only)
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("notice missing")
 	}
 }
