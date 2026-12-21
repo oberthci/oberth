@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -204,9 +205,21 @@ func saveProductionReceipts(t *testing.T, f *heldStatusFixture, w *wf.Workflow) 
 
 func (f *productionChain) run(t *testing.T, want int, words ...string) []byte {
 	t.Helper()
-	caller := f.status.caller()
-	caller.CredentialID = "operator"
-	app, out, diagnostic := fixtureCaller(t, f.status.svc.Bindings(), caller)
+	status := f.status
+	// Reuse the API only while the fixture keeps the service it was built for.
+	app := func() application {
+		status.cliMu.Lock()
+		defer status.cliMu.Unlock()
+		if status.cliFor != status.svc {
+			caller := status.caller()
+			caller.CredentialID = "operator"
+			status.cli, _, _ = fixtureCaller(t, status.svc.Bindings(), caller)
+			status.cliFor = status.svc
+		}
+		return status.cli
+	}()
+	var out, diagnostic bytes.Buffer
+	app.in, app.out, app.diagnostic = strings.NewReader(""), &out, &diagnostic
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if code := app.run(ctx, words); code != want {

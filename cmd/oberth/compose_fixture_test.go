@@ -6,8 +6,8 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
-	"errors"
 	"encoding/pem"
+	"errors"
 	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"net"
 	"os"
@@ -72,7 +72,7 @@ func composeFixture(t *testing.T, binary string) *composedFixture {
 			t.Fatal(err)
 		}
 	}
-	f.config.DatabaseFile = filepath.Join(t.TempDir(), "fresh", "state.db")
+	f.config.DatabaseFile = serverFixtureDatabase.Path(t)
 	f.workflowWatch(t)
 	stamp := func(a ktest.Action) (bool, runtime.Object, error) {
 		object := a.(ktest.CreateAction).GetObject()
@@ -86,12 +86,9 @@ func composeFixture(t *testing.T, binary string) *composedFixture {
 	f.kube.PrependReactor("create", "serviceaccounts", stamp)
 	f.argo.PrependReactor("create", "workflows", stamp)
 	f.argo.PrependReactor("create", "cronworkflows", stamp)
-	sshDir, forgeDir := t.TempDir(), t.TempDir()
-	f.config.Files.SSHHostKey, _ = composeSSHKey(t, sshDir, "mounted-host-key")
 	forge := composeForge(t, f.git)
 	f.forge = forge
 	f.identity, _ = composeSSHKey(t, t.TempDir(), client.UplinkPushKeyFile)
-	f.config.Files.ForgeKey, _ = composeSSHKey(t, forgeDir, "mounted-forge-key")
 	raw, _ := json.Marshal(serverRuntime{Routes: workflowpolicy.ReleaseRoutes{gittest.Repository: {{Pattern: "v*", File: ".oberth/release.yaml"}}}, GitBinary: f.git.Binary, SourceTimeoutSeconds: 15, AdmissionTimeoutSeconds: 40, SourceClientBurst: 30, DefaultBranch: "refs/heads/main", ImagePrefixes: []string{"oberth.ci/"}})
 	f.config.Runtime = raw
 	platform := serverPlatform{cluster: func(context.Context) (clusterClients, error) {
@@ -157,7 +154,17 @@ func composeSSHKey(t *testing.T, dir, name string) (string, ssh.PublicKey) {
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	_, key, err := ed25519.GenerateKey(rand.Reader)
+	data, public := fixtureSSHKey(t)
+	path := filepath.Join(dir, name)
+	if err := client.WritePrivate(path, data); err != nil {
+		t.Fatal(err)
+	}
+	return path, public
+}
+
+func fixtureSSHKey(t *testing.T) ([]byte, ssh.PublicKey) {
+	t.Helper()
+	public, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,16 +172,13 @@ func composeSSHKey(t *testing.T, dir, name string) (string, ssh.PublicKey) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, name)
-	if err = client.WritePrivate(path, pem.EncodeToMemory(block)); err != nil {
-		t.Fatal(err)
-	}
-	signer, err := ssh.NewSignerFromKey(key)
+	sshPublic, err := ssh.NewPublicKey(public)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return path, signer.PublicKey()
+	return pem.EncodeToMemory(block), sshPublic
 }
+
 func (f *composedFixture) seed(ctx context.Context, base string) error {
 	db, err := store.Open(ctx, f.config.DatabaseFile, f.storeOptions())
 	if err != nil {

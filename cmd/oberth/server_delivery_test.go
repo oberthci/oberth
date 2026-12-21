@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -61,8 +60,8 @@ func newDeliveryFixtureFor(t *testing.T, id string) deliveryFixture {
 func newDeliveryFixtureWithArming(t *testing.T, id string, armed bool) deliveryFixture {
 	t.Helper()
 	c := testComposition(t)
-	c.config.DatabaseFile = filepath.Join(t.TempDir(), "state.db")
-	db, err := store.Create(t.Context(), c.config.DatabaseFile, store.DefaultOptions(c.clock.Now))
+	c.config.DatabaseFile = defaultFixtureDatabase.Path(t)
+	db, err := store.Open(t.Context(), c.config.DatabaseFile, store.DefaultOptions(c.clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}

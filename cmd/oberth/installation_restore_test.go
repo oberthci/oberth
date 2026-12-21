@@ -74,8 +74,8 @@ func newRestoreFixture(t *testing.T) *restoreFixture {
 func restoreDatabaseFixture(t *testing.T) (*store.Backup, stateport.Options) {
 	t.Helper()
 	options := stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema}
-	path := filepath.Join(t.TempDir(), "source.sqlite")
-	database, err := store.Create(t.Context(), path, store.Options{Protocol: options.Protocol, Clock: setupClock})
+	path := defaultFixtureDatabase.Path(t)
+	database, err := store.Open(t.Context(), path, store.Options{Protocol: options.Protocol, Clock: setupClock})
 	if err != nil {
 		t.Fatal(err)
 	}

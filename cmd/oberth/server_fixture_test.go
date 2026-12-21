@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -24,6 +25,7 @@ import (
 	"github.com/oberthci/oberth/internal/cronsync"
 	cronfake "github.com/oberthci/oberth/internal/cronsync/fake"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
 	"github.com/oberthci/oberth/internal/store/storetest"
 	"github.com/oberthci/oberth/internal/testdb"
@@ -134,18 +136,29 @@ func serverFixtureConfig(t *testing.T) serverConfig {
 	return cfg
 }
 
-//nolint:gochecknoglobals // Server tests own private copies of one closed, immutable database.
-var serverFixtureDatabase = storetest.New(func(t *testing.T, path string) {
-	options := store.DefaultOptions(fake.NewClock().Now)
-	options.Protocol = serverFixtureConfig(t).Protocol
-	db, err := store.Create(t.Context(), path, options)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-})
+//nolint:gochecknoglobals // Tests own private copies of these closed databases.
+var (
+	serverFixtureDatabase = emptyStoreBaseline(func(t *testing.T) stateport.Protocol {
+		return serverFixtureConfig(t).Protocol
+	})
+	defaultFixtureDatabase = emptyStoreBaseline(func(*testing.T) stateport.Protocol {
+		return stateport.DefaultProtocol()
+	})
+)
+
+func emptyStoreBaseline(protocol func(*testing.T) stateport.Protocol) *storetest.Baseline {
+	return storetest.New(func(t *testing.T, path string) {
+		options := store.DefaultOptions(fake.NewClock().Now)
+		options.Protocol = protocol(t)
+		db, err := store.Create(t.Context(), path, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
 
 func fixtureServer(t *testing.T) *serverFixture {
 	t.Helper()
@@ -156,35 +169,71 @@ func fixtureServer(t *testing.T) *serverFixture {
 	return f
 }
 
-// Composition startup creates its own fresh database. Share the remaining
-// fixture without building an initialized database that it would discard.
+// Build the server files independently of how the caller initializes storage.
 func serverFixtureFiles(t *testing.T) *serverFixture {
 	t.Helper()
 	clock := fake.NewClock()
 	cfg := serverFixtureConfig(t)
 	cfg.DatabaseFile = filepath.Join(t.TempDir(), "state.db")
 	f := &serverFixture{t: t, clock: clock, config: cfg, trace: &serverTrace{ready: make(chan struct{})}, listeners: map[string]*memoryListener{}, contexts: map[string]context.Context{}, sshContext: make(chan context.Context, 1), source: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })}
-	f.ca, f.key = authority(t, clock.Now())
+	keys := sharedServerFixtureKeys(t)
+	f.ca, f.key = bytes.Clone(keys.ca), bytes.Clone(keys.caKey)
 	f.deps = serverDependencies{clock: serverClock{clock.Now, clock.Ticker}, listen: f.listen, timeout: context.WithTimeout, issueDeliveryBudget: testdb.IssueDeliveryBudget}
 	caDir, adminDir := t.TempDir(), t.TempDir()
 	f.config.Files.CACertificate, f.config.Files.CAPrivateKey = filepath.Join(caDir, "tls.crt"), filepath.Join(caDir, "tls.key")
 	f.config.Files.SecretStoreCA, f.config.Files.SecretStoreToken = filepath.Join(caDir, "store.crt"), filepath.Join(caDir, "store.token")
 	f.config.Files.AdminPublicKey, f.config.Files.AdminPushKey = filepath.Join(adminDir, "admin.pub"), filepath.Join(adminDir, "push.pub")
-	for path, data := range map[string][]byte{f.config.Files.CACertificate: f.ca, f.config.Files.CAPrivateKey: f.key, f.config.Files.SecretStoreCA: f.ca, f.config.Files.SecretStoreToken: []byte("server-projected-token")} {
+	hostDir, forgeDir := t.TempDir(), t.TempDir()
+	for _, dir := range []string{hostDir, forgeDir} {
+		if err := os.Chmod(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.config.Files.SSHHostKey = filepath.Join(hostDir, "host-key")
+	f.config.Files.ForgeKey = filepath.Join(forgeDir, "forge-key")
+	for path, data := range map[string][]byte{
+		f.config.Files.CACertificate: f.ca, f.config.Files.CAPrivateKey: f.key,
+		f.config.Files.SecretStoreCA: f.ca, f.config.Files.SecretStoreToken: []byte("server-projected-token"),
+		f.config.Files.AdminPublicKey: keys.admin, f.config.Files.AdminPushKey: keys.push,
+		f.config.Files.SSHHostKey: keys.host, f.config.Files.ForgeKey: keys.forge,
+	} {
 		if err := os.WriteFile(path, data, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	writeAdminKey(t, adminDir, "admin.pub")
-	writeAdminKey(t, adminDir, "push.pub")
-	f.config.Files.SSHHostKey, _ = composeSSHKey(t, t.TempDir(), "host-key")
-	f.config.Files.ForgeKey, _ = composeSSHKey(t, t.TempDir(), "forge-key")
 	f.config.Runtime = validRuntime()
 	f.healthyStore(t)
 
 	f.deps.constructors = constructors{CacheNew: f.cache, NativeNew: f.native, WiringNew: f.wiring, ServiceNew: f.service, SourceNew: f.delivery}
 	return f
 }
+
+type serverFixtureKeys struct {
+	ca, caKey, admin, push, host, forge []byte
+}
+
+//nolint:gochecknoglobals // Key material is initialized once and copied to each fixture.
+var serverKeyTemplate struct {
+	sync.Mutex
+	keys *serverFixtureKeys
+}
+
+func sharedServerFixtureKeys(t *testing.T) *serverFixtureKeys {
+	t.Helper()
+	serverKeyTemplate.Lock()
+	defer serverKeyTemplate.Unlock()
+	if serverKeyTemplate.keys == nil {
+		ca, caKey := authority(t, fake.NewClock().Now())
+		host, _ := fixtureSSHKey(t)
+		forge, _ := fixtureSSHKey(t)
+		serverKeyTemplate.keys = &serverFixtureKeys{
+			ca: ca, caKey: caKey, host: host, forge: forge,
+			admin: fixtureAdminPublicKey(t), push: fixtureAdminPublicKey(t),
+		}
+	}
+	return serverKeyTemplate.keys
+}
+
 func (f *serverFixture) listen(_ context.Context, _, address string) (net.Listener, error) {
 	f.trace.record("bind " + address)
 	l := &memoryListener{incoming: make(chan net.Conn), closed: make(chan struct{}), onClose: func() { f.trace.record("drain " + address) }}

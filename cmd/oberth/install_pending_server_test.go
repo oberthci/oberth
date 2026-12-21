@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -43,14 +42,7 @@ func newPendingAdministratorServer(t *testing.T, engine *installer.Engine, schem
 	if schema == 22 {
 		p.database = previousUpgradeDatabase(t)
 	} else {
-		p.database = filepath.Join(t.TempDir(), "state.sqlite")
-		s, err := store.Create(t.Context(), p.database, store.DefaultOptions(engine.Now))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = s.Close(); err != nil {
-			t.Fatal(err)
-		}
+		p.database = defaultFixtureDatabase.Path(t)
 	}
 	p.server = httptest.NewUnstartedServer(http.HandlerFunc(p.serve))
 	t.Cleanup(p.server.Close)

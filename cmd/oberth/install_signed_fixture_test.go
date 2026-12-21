@@ -40,10 +40,10 @@ type signedChartKey struct {
 	schema  int
 }
 
-//nolint:gochecknoglobals // Only immutable archive bytes are shared; loads and files stay private.
+//nolint:gochecknoglobals // Signed fixture bytes are read-only; each load and materialization is private.
 var signedCharts struct {
 	sync.Mutex
-	archives map[signedChartKey][]byte
+	fixtures map[signedChartKey]fstest.MapFS
 }
 
 func signedInstallRelease(t *testing.T, version string) (installer.Release, string) {
@@ -53,16 +53,21 @@ func signedInstallRelease(t *testing.T, version string) (installer.Release, stri
 
 func signedInstallSchema(t *testing.T, version string, schema int) (installer.Release, string) {
 	t.Helper()
-	return signedInstallArchive(t, version, signedChartArchive(t, version, schema))
+	return writeSignedInstallFixture(t, version, signedChartFiles(t, version, schema))
 }
 
 func signedChartArchive(t *testing.T, version string, schema int) []byte {
 	t.Helper()
+	return signedChartFiles(t, version, schema)["oberth.tgz"].Data
+}
+
+func signedChartFiles(t *testing.T, version string, schema int) fstest.MapFS {
+	t.Helper()
 	signedCharts.Lock()
 	defer signedCharts.Unlock()
 	key := signedChartKey{version, schema}
-	if body, ok := signedCharts.archives[key]; ok {
-		return body
+	if files, ok := signedCharts.fixtures[key]; ok {
+		return files
 	}
 	chart, err := loader.Load("../../charts/oberth")
 	if err != nil {
@@ -90,11 +95,12 @@ func signedChartArchive(t *testing.T, version string, schema int) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if signedCharts.archives == nil {
-		signedCharts.archives = make(map[signedChartKey][]byte)
+	files := signInstallFixture(t, version, body, chart.Values)
+	if signedCharts.fixtures == nil {
+		signedCharts.fixtures = make(map[signedChartKey]fstest.MapFS)
 	}
-	signedCharts.archives[key] = body
-	return body
+	signedCharts.fixtures[key] = files
+	return files
 }
 
 func signedInstallArchive(t *testing.T, version string, body []byte) (installer.Release, string) {
@@ -103,7 +109,12 @@ func signedInstallArchive(t *testing.T, version string, body []byte) (installer.
 	if err != nil {
 		t.Fatal(err)
 	}
-	record, err := json.Marshal(releaseverify.Record{Version: version, Commit: strings.Repeat("a", 40), Base: "sha256:" + strings.Repeat("d", 64), Images: map[string]string{"oberth": chart.Values["imageDigest"].(string), "oberth-source-plugin": chart.Values["sourcePluginImageDigest"].(string)}})
+	return writeSignedInstallFixture(t, version, signInstallFixture(t, version, body, chart.Values))
+}
+
+func signInstallFixture(t *testing.T, version string, body []byte, values map[string]any) fstest.MapFS {
+	t.Helper()
+	record, err := json.Marshal(releaseverify.Record{Version: version, Commit: strings.Repeat("a", 40), Base: "sha256:" + strings.Repeat("d", 64), Images: map[string]string{"oberth": values["imageDigest"].(string), "oberth-source-plugin": values["sourcePluginImageDigest"].(string)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +123,11 @@ func signedInstallArchive(t *testing.T, version string, body []byte) (installer.
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := fstest.MapFS{"oberth.tgz": {Data: body}, "release.json": {Data: record}, "SHA256SUMS": {Data: sums}, "SHA256SUMS.sigstore.json": {Data: signature}}
+	return fstest.MapFS{"oberth.tgz": {Data: body}, "release.json": {Data: record}, "SHA256SUMS": {Data: sums}, "SHA256SUMS.sigstore.json": {Data: signature}}
+}
+
+func writeSignedInstallFixture(t *testing.T, version string, files fstest.MapFS) (installer.Release, string) {
+	t.Helper()
 	release, err := installer.LoadRelease(t.Context(), files, version)
 	if err != nil {
 		t.Fatal(err)

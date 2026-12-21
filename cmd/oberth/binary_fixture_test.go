@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,6 +23,11 @@ var cliBinary struct {
 }
 
 func TestMain(m *testing.M) {
+	flag.Parse()
+	// Inventory discovery runs in a separate process before each shard.
+	if flag.Lookup("test.list").Value.String() != "" {
+		os.Exit(m.Run())
+	}
 	os.Exit(verifytest.WithKey(commandTests{m}))
 }
 

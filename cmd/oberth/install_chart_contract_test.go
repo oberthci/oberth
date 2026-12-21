@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/installer"
@@ -83,14 +84,19 @@ func TestRenderedChartStrictConfigAndMountedFiles(t *testing.T) {
 	}
 }
 
-func renderedContractObjects(t *testing.T) map[string]json.RawMessage {
-	t.Helper()
+//nolint:gochecknoglobals // Callers parse private objects from immutable manifest strings.
+var contractManifests = sync.OnceValues(func() (map[string]string, error) {
 	chart, err := loader.Load("../../charts/oberth")
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	values := map[string]any{"secretStore": map[string]any{"audience": "contract-varying-audience"}}
-	manifests, err := installer.Render(chart, values, "oberth")
+	return installer.Render(chart, values, "oberth")
+})
+
+func renderedContractObjects(t *testing.T) map[string]json.RawMessage {
+	t.Helper()
+	manifests, err := contractManifests()
 	if err != nil {
 		t.Fatal(err)
 	}

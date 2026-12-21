@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -19,6 +21,11 @@ func TestComposedBinaryReadyBeforeTests(t *testing.T) {
 	command.Env = append(os.Environ(), "OBERTH_TEST_COMPOSED_BINARY_READY=1", "PATH=")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("fresh suite did not prepare the shared product without Go: %v\n%s", err, output)
+	}
+	command = exec.CommandContext(t.Context(), binary, "-test.list=^TestComposedBinaryReadyBeforeTests$")
+	command.Env = append(os.Environ(), "PATH=", "OBERTH_CLI="+filepath.Join(t.TempDir(), "missing"))
+	if output, err := command.CombinedOutput(); err != nil || strings.TrimSpace(string(output)) != "TestComposedBinaryReadyBeforeTests" {
+		t.Fatalf("test listing required a product fixture: %v\n%s", err, output)
 	}
 }
 
