@@ -11,7 +11,7 @@ import (
 // Missing IDs remain unclassified, never reclaimable.
 // Purge authorization still checks retainedLogProtection in its writer transaction.
 func (s *Store) LogProtectionSnapshot(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.auditReaders.QueryContext(ctx, logProtectionSnapshotSQL)
+	rows, err := s.auditReaders.QueryContext(ctx, `SELECT id FROM (`+logProtectionSnapshotSQL+`) UNION SELECT id FROM (`+proofLogProtectionSQL+`)`, s.proofLogCutoffs()...)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -59,5 +59,11 @@ func (s *Store) LogProtection(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return retainedLogProtection(ctx, tx, r)
+	reason, err := retainedLogProtection(ctx, tx, r)
+	if err != nil || reason != archiveEligibilityUnknown {
+		return reason, err
+	}
+	args := append(s.proofLogCutoffs(), id)
+	err = tx.QueryRowContext(ctx, `SELECT coalesce((SELECT reason FROM (`+proofLogProtectionSQL+`) WHERE id=? ORDER BY reason DESC LIMIT 1),?)`, append(args, archiveEligibilityUnknown)...).Scan(&reason)
+	return reason, databaseError(err)
 }

@@ -201,6 +201,12 @@ func (s *settingsRows) logRetention(ctx context.Context, a serverAdministration)
 			if usage.RetainedBytes >= usage.BudgetBytes-usage.BudgetBytes/5 {
 				warning = "Retained logs at 80% of budget or more."
 			}
+			evicted, proofErr := a.owner.c.store.ProofLogsEvicted(ctx)
+			if proofErr != nil {
+				warning = "Proof log retention unavailable."
+			} else if evicted {
+				warning = "Protected proof logs evicted; raise logs.retention_budget_bytes."
+			}
 			s.observe("log retention warning", warning)
 		} else {
 			for _, name := range []string{"retained log bytes", "log evictions", "log trims refused", "log budget excess bytes", "log accounting complete", "log retention warning"} {

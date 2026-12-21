@@ -47,7 +47,7 @@ func TestOperationsExplainsLogCleanupAndEviction(t *testing.T) {
 		"300 seconds after success, 24 hours after failure",
 		"Eligible finished log bodies are evicted above the 2 GiB budget",
 		"indexes and trim receipts remain",
-		"All bodies count; protected ones stay",
+		"All bodies count; durable fences stay",
 		"Timing expires 30 days after finish during daily maintenance",
 		"install.md#review-and-install", "../charts/oberth/values.yaml",
 	} {
@@ -141,6 +141,24 @@ func TestDocumentationUsesNativeCapacityAndPublicationLocks(t *testing.T) {
 		}
 		if name == "releasing" && !strings.Contains(string(raw), "upstream/org/repo/release-publish") {
 			t.Fatal("release guide omits repository publication mutex")
+		}
+	}
+}
+
+func TestInstallExplainsLogBudgetSizing(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/install.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(string(raw)), " ")
+	for _, fact := range []string{
+		"runs/day × bytes/run × days",
+		"2GiB holds 32 runs at the 64MiB cap; 50 runs/day need 3.1GiB",
+		"Proofs go last (24h review, 7d promoted)",
+		"Add index disk",
+	} {
+		if !strings.Contains(text, fact) {
+			t.Errorf("install omits budget sizing guidance: %s", fact)
 		}
 	}
 }
