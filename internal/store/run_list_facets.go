@@ -161,13 +161,8 @@ func (s *Store) runListCandidates(ctx context.Context, tx *sql.Tx, f stateport.R
 }
 
 func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilter) ([]stateport.RunListCandidate, int, error) {
-	predicate, args := runPredicate(f)
-	source, sourceArgs := runReadSource(f)
-	args = append(sourceArgs, args...)
-	// Walking runs in sequence order keeps the compact columns contiguous
-	// even when repositories are interleaved in the on-disk history.
-	rows, err := tx.QueryContext(ctx, `SELECT runs.sequence,runs.revision,runs.summary,runs.origin,runs.patch_actors,json_array_length(runs.patch_actors)>0
- FROM `+source+` WHERE `+predicate+` ORDER BY runs.sequence DESC`, args...)
+	query, args := runListCandidateQuery(f)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, databaseError(err)
 	}
@@ -194,6 +189,18 @@ func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilte
 	}
 	size += cap(candidates) * int(reflect.TypeFor[stateport.RunListCandidate]().Size())
 	return candidates, size, databaseError(rows.Err())
+}
+
+func runListCandidateQuery(f stateport.RunFilter) (string, []any) {
+	predicate, args := runPredicate(f)
+	// The predicate owns the creation window. Candidate payloads are read in
+	// sequence order, without forcing a repository-history walk and sort.
+	f.Since, f.Until = time.Time{}, nil
+	source, sourceArgs := runReadSource(f)
+	args = append(sourceArgs, args...)
+	query := `SELECT runs.sequence,runs.revision,runs.summary,runs.origin,runs.patch_actors,json_array_length(runs.patch_actors)>0
+ FROM ` + source + ` WHERE ` + predicate + ` ORDER BY runs.sequence DESC`
+	return query, args
 }
 
 func runListCandidateBytes(row stateport.RunListCandidate) int {

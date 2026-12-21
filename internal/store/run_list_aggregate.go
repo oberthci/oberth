@@ -45,9 +45,16 @@ func facetView(f stateport.RunListFilter) string {
 func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []any) {
 	predicate, scopeArgs := runPredicate(f.RunFilter)
 	args := []any{}
+	// Ref-filtered facets must seek the ref before reading historical facts.
+	index := func(fallback string) string {
+		if f.Ref != "" {
+			return "run_ref"
+		}
+		return fallback
+	}
 	subquery := func(columns, condition string) string {
 		args = append(args, scopeArgs...)
-		return `(SELECT ` + columns + ` FROM runs INDEXED BY run_list_facets WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND (` + condition + `))`
+		return `(SELECT ` + columns + ` FROM runs INDEXED BY ` + index("run_list_facets") + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND (` + condition + `))`
 	}
 	plain := f.RunFilter
 	plain.Repositories, plain.Limit, plain.Before, plain.Cursor, plain.Newer = nil, 0, 0, "", false
@@ -80,12 +87,13 @@ func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []a
 	}
 	// Seek the next distinct key instead of visiting every historical actor.
 	// This also avoids SQLite recomputing an indexed JSON expression inside DISTINCT aggregates.
-	distinct := func(column, index string) string {
+	distinct := func(column, fallback string) string {
+		selected := index(fallback)
 		args = append(args, scopeArgs...)
 		args = append(args, scopeArgs...)
 		return `(WITH RECURSIVE names(value) AS (
-   SELECT min(` + column + `) FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `)
-   UNION ALL SELECT (SELECT min(` + column + `) FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND ` + column + `>names.value) FROM names WHERE value IS NOT NULL)
+   SELECT min(` + column + `) FROM runs INDEXED BY ` + selected + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `)
+   UNION ALL SELECT (SELECT min(` + column + `) FROM runs INDEXED BY ` + selected + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND ` + column + `>names.value) FROM names WHERE value IS NOT NULL)
    SELECT json_group_array(value) FROM names WHERE value IS NOT NULL)`
 	}
 	actors := distinct(facetActor, "run_list_agents")
