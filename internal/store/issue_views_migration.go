@@ -27,5 +27,9 @@ CREATE INDEX issue_close_audit ON audit(resource_id,id)
 
 func migrateIssueViews(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, issueBacklogSchema+runIssueSchema)
+	if err != nil {
+		return databaseError(err)
+	}
+	_, err = tx.ExecContext(ctx, runPatchFactsSchema)
 	return databaseError(err)
 }

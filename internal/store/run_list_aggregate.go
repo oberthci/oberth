@@ -1,0 +1,284 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+const facetActor = `json_extract(runs.origin,'$.actor')`
+const facetFinish = `rtrim(json_extract(runs.summary,'$.finished_at'),'Z')`
+const facetActive = `runs.status IN ('queued','running')`
+
+func facetToday(f stateport.RunListFilter, status string) string {
+	if f.TodaySince.IsZero() {
+		return "0"
+	}
+	// The formatted UTC timestamp contains no SQL metacharacters.
+	return `(runs.status='` + status + `' AND coalesce(` + facetFinish + `>='` + strings.TrimSuffix(f.TodaySince.UTC().Format(time.RFC3339Nano), "Z") + `',0))`
+}
+
+func facetView(f stateport.RunListFilter) string {
+	switch f.View {
+	case "running":
+		return facetActive
+	case "held":
+		return "0"
+	case "failed-today":
+		return facetToday(f, "failed")
+	case "passed-today":
+		return facetToday(f, "passed")
+	default:
+		return "1"
+	}
+}
+
+// Covering aggregates return one row per repository. Only the live observation
+// window and the selected page leave SQLite as individual run records.
+func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []any) {
+	predicate, scopeArgs := runPredicate(f.RunFilter)
+	args := []any{}
+	subquery := func(columns, condition string) string {
+		args = append(args, scopeArgs...)
+		return `(SELECT ` + columns + ` FROM runs INDEXED BY run_list_facets WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND (` + condition + `))`
+	}
+	all := subquery("count(*)", "1")
+	running := subquery("count(*)", facetActive)
+	failed := subquery("count(*)", facetToday(f, "failed"))
+	passed := subquery("count(*)", facetToday(f, "passed"))
+	selected := "all_runs"
+	switch f.View {
+	case "running":
+		selected = "running"
+	case "held":
+		selected = "0"
+	case "failed-today":
+		selected = "failed"
+	case "passed-today":
+		selected = "passed"
+	}
+	offset := "0"
+	if cursor > 0 || f.Newer {
+		comparison := "runs.sequence>=?"
+		if f.Newer {
+			comparison = "runs.sequence>?"
+		}
+		offset = subquery("count(*)", "("+facetView(f)+") AND "+comparison)
+		args = append(args, cursor)
+	}
+	// Seek the next distinct key instead of visiting every historical actor.
+	// This also avoids SQLite recomputing an indexed JSON expression inside DISTINCT aggregates.
+	distinct := func(column, index string) string {
+		args = append(args, scopeArgs...)
+		args = append(args, scopeArgs...)
+		return `(WITH RECURSIVE names(value) AS (
+   SELECT min(` + column + `) FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `)
+   UNION ALL SELECT (SELECT min(` + column + `) FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND ` + column + `>names.value) FROM names WHERE value IS NOT NULL)
+   SELECT json_group_array(value) FROM names WHERE value IS NOT NULL)`
+	}
+	actors := distinct(facetActor, "run_list_agents")
+	patches := distinct("runs.patch_actors", "run_patch_actors")
+	query := `WITH facts AS MATERIALIZED (SELECT repositories.canonical,` + all + ` AS all_runs,` + running + ` AS running,` + failed + ` AS failed,` + passed + ` AS passed,` + offset + ` AS offset,` + actors + ` AS actors,` + patches + ` AS patches FROM repositories)
+ SELECT canonical,all_runs,running,failed,passed,` + selected + `,offset,actors,patches FROM facts WHERE all_runs>0`
+	return query, args
+}
+
+func readRunListAggregates(ctx context.Context, tx *sql.Tx, f stateport.RunListFilter, cursor int64) (stateport.RunListPage, error) {
+	_, page := f.SelectRunList(nil, 0, nil, nil)
+	query, args := runListAggregateQuery(f, cursor)
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return page, databaseError(err)
+	}
+	defer rows.Close()
+	repos, agents := map[string]bool{}, map[string]bool{}
+	for rows.Next() {
+		var repo, actorJSON, patchJSON string
+		var all, running, failed, passed, selected, offset int
+		if err := rows.Scan(&repo, &all, &running, &failed, &passed, &selected, &offset, &actorJSON, &patchJSON); err != nil {
+			return page, databaseError(err)
+		}
+		repos[repo] = true
+		if err := addFacetAgents(agents, actorJSON, patchJSON); err != nil {
+			return page, err
+		}
+		if selected > 0 {
+			page.Counts.Repositories[repo] = selected
+		}
+		if f.SelectedRepos == nil || slices.Contains(f.SelectedRepos, repo) {
+			page.Counts.Views["all"] += all
+			page.Counts.Views["running"] += running
+			page.Counts.Views["failed-today"] += failed
+			page.Counts.Views["passed-today"] += passed
+			page.Total += selected
+			page.Offset += offset
+		}
+	}
+	page.Suggestions = stateport.RunListSuggestions{Repos: append([]string{}, slices.Sorted(maps.Keys(repos))...), Agents: append([]string{}, slices.Sorted(maps.Keys(agents))...)}
+	return page, databaseError(rows.Err())
+}
+
+func (s *Store) aggregateRunList(ctx context.Context, tx *sql.Tx, read runListRead) (stateport.RunListPage, error) {
+	f, cursor := read.filter, read.cursor
+	page, err := readRunListAggregates(ctx, tx, f, cursor)
+	if err != nil {
+		return page, err
+	}
+	live := f.RunFilter
+	live.HoldCandidatesOnly, live.HoldFinishedSince = true, read.holdSince
+	candidates, err := s.runListCandidates(ctx, tx, live, read.generation)
+	if err != nil {
+		return page, err
+	}
+
+	sequences := []int64{}
+	f.SelectRunList(candidates, 0, nil, func(r stateport.Run) bool {
+		if !read.observe(r) {
+			return false
+		}
+		sequences = append(sequences, r.Sequence)
+		applyFacetHold(&page, read, r)
+		return true
+	})
+	if f.Newer {
+		page.Offset = max(0, page.Offset-f.Limit)
+	}
+	return s.readAggregateRunPage(ctx, tx, read, aggregateRunPage{sequences: sequences, page: page})
+}
+
+func runListAggregatePageQuery(f stateport.RunListFilter, cursor int64, held []int64) (string, []any) {
+	predicate, args := runPredicate(f.RunFilter)
+	source, sourceArgs := runReadSource(f.RunFilter)
+	args = append(sourceArgs, args...)
+	scope, scopeArgs := scopePredicate("repositories.canonical", f.SelectedRepos)
+	predicate += " AND " + scope
+	args = append(args, scopeArgs...)
+	view := facetView(f)
+	if f.View == "held" || f.View == "running" {
+		membership := "runs.sequence IN (SELECT value FROM json_each(?))"
+		if f.View == "running" {
+			view = "(" + view + ") AND NOT (" + membership + ")"
+		} else {
+			view = membership
+		}
+		args = append(args, encode(held))
+	}
+	query := `SELECT runs.sequence,json_array_length(runs.patch_actors)>0 FROM ` + source + ` WHERE ` + predicate + ` AND (` + view + `)`
+	filter := f.RunFilter
+	filter.Before = cursor
+	return runPageQuery(query, args, filter, "runs.sequence")
+}
+
+type aggregateRunPage struct {
+	sequences []int64
+	page      stateport.RunListPage
+}
+
+func (s *Store) readAggregateRunPage(ctx context.Context, tx *sql.Tx, read runListRead, result aggregateRunPage) (stateport.RunListPage, error) {
+	f, page := read.filter, result.page
+	query, args := runListAggregatePageQuery(f, read.cursor, result.sequences)
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return page, databaseError(err)
+	}
+	sequences := []int64{}
+	patched := map[int64]bool{}
+	for rows.Next() {
+		var seq int64
+		var patch bool
+		if err := rows.Scan(&seq, &patch); err != nil {
+			_ = rows.Close()
+			return page, databaseError(err)
+		}
+		sequences = append(sequences, seq)
+		patched[seq] = patch
+	}
+	err = rows.Err()
+	_ = rows.Close()
+	if err != nil {
+		return page, databaseError(err)
+	}
+	if len(sequences) == 0 {
+		return page, nil
+	}
+	page.Runs, err = s.runListRows(ctx, tx, listRunSelection(f, sequences), read.generation)
+	for i := range page.Runs {
+		page.Runs[i].Patched = patched[page.Runs[i].Sequence] || page.Runs[i].Origin.Resumed()
+	}
+	return page, err
+}
+
+func addFacetAgents(agents map[string]bool, actorJSON, patchJSON string) error {
+	var actors, patches []string
+	if err := json.Unmarshal([]byte(actorJSON), &actors); err != nil {
+		return undecodable(runRecord, err)
+	}
+	if err := json.Unmarshal([]byte(patchJSON), &patches); err != nil {
+		return undecodable(runRecord, err)
+	}
+	for _, patch := range patches {
+		var names []string
+		if err := json.Unmarshal([]byte(patch), &names); err != nil {
+			return undecodable(runRecord, err)
+		}
+		actors = append(actors, names...)
+	}
+	for _, actor := range actors {
+		if actor != "" {
+			agents[actor] = true
+		}
+	}
+	return nil
+}
+
+func applyFacetHold(page *stateport.RunListPage, read runListRead, r stateport.Run) {
+	f, cursor := read.filter, read.cursor
+	inRepo := f.SelectedRepos == nil || slices.Contains(f.SelectedRepos, r.Repo)
+	active := r.Status == "queued" || r.Status == "running"
+	if inRepo {
+		page.Counts.Views["held"]++
+		if active {
+			page.Counts.Views["running"]--
+		}
+	}
+	delta := facetHoldDelta(f.View, active)
+	if delta == 0 {
+		return
+	}
+	page.Counts.Repositories[r.Repo] += delta
+	if page.Counts.Repositories[r.Repo] == 0 {
+		delete(page.Counts.Repositories, r.Repo)
+	}
+	if !inRepo {
+		return
+	}
+	page.Total += delta
+	if facetCursorContains(f.Newer, cursor, r.Sequence) {
+		page.Offset += delta
+	}
+}
+
+func facetHoldDelta(view string, active bool) int {
+	switch view {
+	case "held":
+		return 1
+	case "running":
+		if active {
+			return -1
+		}
+	}
+	return 0
+}
+
+func facetCursorContains(newer bool, cursor, sequence int64) bool {
+	if newer {
+		return sequence > cursor
+	}
+	return cursor > 0 && sequence >= cursor
+}

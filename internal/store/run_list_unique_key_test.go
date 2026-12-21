@@ -18,7 +18,7 @@ func TestRunListPagesEachSimultaneousRunOnce(t *testing.T) {
 	}
 	read := func(cursor string, newer bool) string {
 		q := stateport.RunListFilter{RunFilter: stateport.RunFilter{Cursor: cursor, Newer: newer, Limit: 1}}
-		page, err := s.ReadRunList(t.Context(), q, func(stateport.Run) bool { return false })
+		page, err := s.ReadRunList(t.Context(), q, nil, func(stateport.Run) bool { return false })
 		requireOK(t, err)
 		if len(page.Runs) == 0 {
 			return ""

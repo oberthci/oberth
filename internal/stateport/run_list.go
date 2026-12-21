@@ -197,3 +197,11 @@ func runListWindow(sequences []int64, cursor int64, limit int, newer bool) (int,
 	}
 	return start, min(len(sequences), start+limit)
 }
+
+// RunListHoldObserver retains unrestricted observers when no bound is supplied.
+// A service can use its existing native-hold window to avoid observing history.
+func RunListHoldObserver(since *time.Time, held func(Run) bool) func(Run) bool {
+	return func(r Run) bool {
+		return (since == nil || r.HoldCandidate() && r.WithinHoldWindow(*since)) && held(r)
+	}
+}

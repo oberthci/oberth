@@ -16,7 +16,8 @@ func (s *Service) runListPage(ctx context.Context, a actor.Actor, f stateport.Ru
 		return v.DisplayReason, v.Detail
 	}
 	snapshots := map[string]holdSnapshot{}
-	result, err := s.c.Runs.ReadRunList(ctx, f, func(r stateport.Run) bool {
+	cutoff := s.liveRunCutoff()
+	result, err := s.c.Runs.ReadRunList(ctx, f, &cutoff, func(r stateport.Run) bool {
 		if !r.HoldCandidate() {
 			delete(snapshots, r.ID)
 			return false

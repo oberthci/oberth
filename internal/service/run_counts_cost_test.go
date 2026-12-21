@@ -24,8 +24,8 @@ func (r *reviewRunReads) Runs(ctx context.Context, f stateport.RunFilter) ([]sta
 	r.rows += len(rows)
 	return rows, err
 }
-func (r *reviewRunReads) ReadRunList(ctx context.Context, f stateport.RunListFilter, held func(stateport.Run) bool) (stateport.RunListPage, error) {
-	page, err := r.RunStore.ReadRunList(ctx, f, held)
+func (r *reviewRunReads) ReadRunList(ctx context.Context, f stateport.RunListFilter, holdSince *time.Time, held func(stateport.Run) bool) (stateport.RunListPage, error) {
+	page, err := r.RunStore.ReadRunList(ctx, f, holdSince, held)
 	r.calls++
 	r.rows += len(page.Runs)
 	return page, err

@@ -5,13 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func (f *Runs) ReadRunList(ctx context.Context, q stateport.RunListFilter, held func(stateport.Run) bool) (stateport.RunListPage, error) {
+func (f *Runs) ReadRunList(ctx context.Context, q stateport.RunListFilter, holdSince *time.Time, held func(stateport.Run) bool) (stateport.RunListPage, error) {
 	candidates, rows, cursor, err := f.runListCandidates(ctx, q)
 	if err != nil {
 		return stateport.RunListPage{}, err
@@ -24,7 +25,7 @@ func (f *Runs) ReadRunList(ctx context.Context, q stateport.RunListFilter, held 
 			textMatches[row.Sequence] = true
 		}
 	}
-	chosen, page := q.SelectRunList(candidates, cursor, textMatches, held)
+	chosen, page := q.SelectRunList(candidates, cursor, textMatches, stateport.RunListHoldObserver(holdSince, held))
 	for _, seq := range chosen {
 		i := bySequence[seq]
 		v := rows[i]

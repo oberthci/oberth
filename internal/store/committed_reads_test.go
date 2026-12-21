@@ -168,7 +168,7 @@ func TestRunListFactsStayCachedWithLongText(t *testing.T) {
 	ctx := t.Context()
 	_, err := s.writer.ExecContext(ctx, `UPDATE runs SET summary=json_set(summary,'$.detail',?) WHERE id=?`, strings.Repeat("x", generationReadBytes), r.ID)
 	requireOK(t, err)
-	page, err := s.ReadRunList(ctx, stateport.RunListFilter{RunFilter: stateport.RunFilter{Limit: 50}}, func(stateport.Run) bool { return false })
+	page, err := s.ReadRunList(ctx, stateport.RunListFilter{RunFilter: stateport.RunFilter{Limit: 50}}, nil, func(stateport.Run) bool { return false })
 	requireOK(t, err)
 	if page.Total != 1 || len(s.runFacts.values) != 1 || s.runFacts.bytes > 4096 {
 		t.Fatal("run text reached the cached list facts", page.Total, len(s.runFacts.values), s.runFacts.bytes)
@@ -183,7 +183,7 @@ func TestRunListFacetsKeepOneDurableGeneration(t *testing.T) {
 	ctx := t.Context()
 	filter := stateport.RunListFilter{RunFilter: stateport.RunFilter{Limit: 50}, TodaySince: s.options.Clock().Add(-time.Hour)}
 	read := func(held func(stateport.Run) bool) stateport.RunListPage {
-		page, err := s.ReadRunList(ctx, filter, held)
+		page, err := s.ReadRunList(ctx, filter, nil, held)
 		requireOK(t, err)
 		return page
 	}

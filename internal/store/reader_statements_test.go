@@ -14,7 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-type statementMeter struct{ prepares, closes, queries, controls, decoded atomic.Int64 }
+type statementMeter struct{ prepares, closes, queries, controls, decoded, returned atomic.Int64 }
 
 type meteredReaderDriver struct {
 	driver.Driver
@@ -328,13 +328,14 @@ func TestReaderStatementsHotPaths(t *testing.T) {
 
 // Count rows entering the JSON decoder, not a timing-dependent estimate.
 func meteredProjectionRows(rows driver.Rows, err error, projection bool, meter *statementMeter) (driver.Rows, error) {
-	if err != nil || !projection {
+	if err != nil {
 		return rows, err
 	}
-	return projectionRows{Rows: rows, meter: meter}, nil
+	return projectionRows{Rows: rows, meter: meter, projection: projection}, nil
 }
 
 type projectionRows struct {
+	projection bool
 	driver.Rows
 	meter *statementMeter
 }
@@ -342,7 +343,10 @@ type projectionRows struct {
 func (r projectionRows) Next(values []driver.Value) error {
 	err := r.Rows.Next(values)
 	if err == nil {
-		r.meter.decoded.Add(1)
+		r.meter.returned.Add(1)
+		if r.projection {
+			r.meter.decoded.Add(1)
+		}
 	}
 	return err
 }

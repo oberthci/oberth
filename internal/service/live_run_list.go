@@ -11,7 +11,7 @@ import (
 // walkLiveRuns bounds candidate history and shares live observations across list/count reads.
 // A minute-stable SQL bound is inclusive; listedHolds applies the exact window.
 func (s *Service) walkLiveRuns(ctx context.Context, f stateport.RunFilter, visit func(stateport.Run, holdSnapshot) (bool, error)) error {
-	cutoff := s.c.Now().Add(-admissioncontract.MaxHoldTTL - time.Minute).Truncate(time.Minute)
+	cutoff := s.liveRunCutoff()
 	f.HoldFinishedSince = &cutoff
 	f.Limit = stateport.RunPageLimit
 	for {
@@ -30,4 +30,8 @@ func (s *Service) walkLiveRuns(ctx context.Context, f stateport.RunFilter, visit
 		}
 		f.Cursor = rows[len(rows)-1].ID
 	}
+}
+
+func (s *Service) liveRunCutoff() time.Time {
+	return s.c.Now().Add(-admissioncontract.MaxHoldTTL - time.Minute).Truncate(time.Minute)
 }

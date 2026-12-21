@@ -22,7 +22,7 @@ func TestSeededRunsKeepTheirOwnListKeys(t *testing.T) {
 	got, cursor := []string{}, ""
 	for range want {
 		q := stateport.RunListFilter{RunFilter: stateport.RunFilter{Cursor: cursor, Limit: 1}}
-		page, err := f.ReadRunList(t.Context(), q, func(stateport.Run) bool { return false })
+		page, err := f.ReadRunList(t.Context(), q, nil, func(stateport.Run) bool { return false })
 		if err != nil || len(page.Runs) != 1 {
 			t.Fatalf("page after %q: %d runs, %v", cursor, len(page.Runs), err)
 		}
