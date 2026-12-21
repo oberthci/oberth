@@ -37,14 +37,16 @@ CREATE INDEX run_list_facets ON runs(repo_id,status,
 CREATE TRIGGER run_patch_cycle_insert AFTER INSERT ON assist_cycles
 WHEN NEW.patch_state='sealed' OR NEW.fix_sha!=''
 BEGIN UPDATE runs SET patch_actors=` + patchActors + ` WHERE id=NEW.run_id; END;
-CREATE TRIGGER run_patch_cycle_update AFTER UPDATE ON assist_cycles
+CREATE TRIGGER run_patch_cycle_update AFTER UPDATE OF run_id,seq,actor,native_uid,node_id,pod_uid,hold_generation,patch_state,patch_digest,fix_sha ON assist_cycles
 WHEN OLD.patch_state='sealed' OR OLD.fix_sha!='' OR NEW.patch_state='sealed' OR NEW.fix_sha!=''
-BEGIN UPDATE runs SET patch_actors=` + patchActors + ` WHERE id=NEW.run_id; END;
+BEGIN UPDATE runs SET patch_actors=` + patchActors + ` WHERE id IN (OLD.run_id,NEW.run_id); END;
 CREATE TRIGGER run_patch_cycle_delete AFTER DELETE ON assist_cycles
 WHEN OLD.patch_state='sealed' OR OLD.fix_sha!=''
 BEGIN UPDATE runs SET patch_actors=` + patchActors + ` WHERE id=OLD.run_id; END;
 CREATE TRIGGER run_patch_audit AFTER INSERT ON audit
 WHEN NEW.resource_type='run' AND NEW.action='run.assist'
+ AND (coalesce(json_extract(NEW.details,'$.Cycle.Patch.Digest'),'')!=''
+   OR coalesce(json_extract(NEW.details,'$.Cycle.FixSHA'),'')!='')
  AND EXISTS(SELECT 1 FROM assist_cycles WHERE run_id=NEW.resource_id AND ` + patchApplied + `)
 BEGIN UPDATE runs SET patch_actors=` + patchActors + ` WHERE id=NEW.resource_id; END;
 `
