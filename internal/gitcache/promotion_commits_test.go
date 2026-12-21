@@ -1,6 +1,7 @@
 package gitcache
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/boundedio"
 	"github.com/oberthci/oberth/internal/model"
 )
 
@@ -89,15 +91,30 @@ func readCommitRecords(data []byte) commitRange {
 
 func TestPromotionWideMentionsSurviveStrictOutputLimit(t *testing.T) {
 	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
-	payload := a + "\x00\x00maintenance (#1)\n\n" + strings.Repeat("x", 4<<20) + "\x00\n" +
+	record := a + "\x00\x00maintenance (#1)\x00\n"
+	evidence := readCommitRecords([]byte(strings.Repeat(record, 1000) + b + "\x00" + a + "\x00maintenance (#2)\x00"))
+	if evidence.strict != nil || !slices.Equal(evidence.mentions, []int64{1, 2}) {
+		t.Fatalf("range over the strict commit count yielded mentions %v", evidence.mentions)
+	}
+}
+
+func TestCommitRangeStopsAtFourMiB(t *testing.T) {
+	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	prefix := a + "\x00\x00maintenance (#1)\n\n"
+	const limit = 4 << 20
+	payload := prefix + strings.Repeat("x", limit-len(prefix)+1) + "\x00\n" +
 		b + "\x00" + a + "\x00maintenance (#2)\x00"
 	scan := newCommitRangeScan()
-	for start := 0; start < len(payload); start += 8192 {
-		_, _ = scan.Write([]byte(payload[start:min(start+8192, len(payload))]))
+	for start := 0; start < limit; start += 8192 {
+		chunk := payload[start : start+8192]
+		if n, err := scan.Write([]byte(chunk)); n != len(chunk) || err != nil {
+			t.Fatalf("read at %d: %d bytes, %v", start, n, err)
+		}
 	}
-	got := scan.result()
-	if got.strict != nil || !slices.Equal(got.mentions, []int64{1, 2}) {
-		t.Fatalf("oversized strict evidence yielded %+v", got.mentions)
+	n, err := scan.Write([]byte(payload[limit:]))
+	var overflow *boundedio.LimitError
+	if scan.size != limit || n != 0 || !errors.As(err, &overflow) || overflow.Limit != limit {
+		t.Fatalf("oversized range: retained %d of %d bytes, last write accepted %d bytes with error %v", scan.size, limit, n, err)
 	}
 }
 

@@ -7,16 +7,24 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/boundedio"
 	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/model"
 )
 
-// One local Git query serves both kinds of evidence. Strict attribution
-// retains its old 1,000-commit and 4 MiB limits. Display attribution keeps
-// only subjects that name issues and the revert markers that can disprove them.
+const maxCommitRangeBytes = 4 << 20
+
+// One bounded Git query serves both kinds of evidence. Overflow declines
+// attribution without preventing receive delivery or promotion.
 func (c *Cache) readCommitRange(ctx context.Context, path, base, result string) (commitRange, error) {
 	scan := newCommitRangeScan()
 	err := c.run(ctx, command{dir: path, args: commitRangeArgs(base, result), output: scan})
+	if scan.overflow {
+		if c.config.Log != nil {
+			c.config.Log(reasonCommitRangeLarge, path+": "+base+".."+result)
+		}
+		return commitRange{}, nil
+	}
 	return scan.result(), err
 }
 
@@ -42,6 +50,7 @@ type commitRangeScan struct {
 	sha               string
 	merge             bool
 	bad               bool
+	overflow          bool
 	part, count, size int
 	strict            map[string]string
 	subjects          map[string]string
@@ -55,14 +64,17 @@ func newCommitRangeScan() *commitRangeScan {
 
 func (s *commitRangeScan) Write(data []byte) (int, error) {
 	size := len(data)
+	if s.overflow || size > maxCommitRangeBytes-s.size {
+		s.overflow = true
+		return 0, &boundedio.LimitError{Limit: maxCommitRangeBytes}
+	}
+	s.size += size
 	for len(data) != 0 {
 		part, rest, complete := bytes.Cut(data, []byte{0})
 		s.field = append(s.field, part...)
-		s.size += len(part)
 		if !complete {
 			break
 		}
-		s.size++
 		s.readField(string(s.field))
 		s.field = s.field[:0]
 		data = rest
@@ -86,7 +98,7 @@ func (s *commitRangeScan) readField(field string) {
 
 func (s *commitRangeScan) recordMessage(message string) {
 	s.count++
-	if s.count > 1000 || s.size > 4<<20 || s.sawMerge {
+	if s.count > 1000 || s.sawMerge {
 		s.strict = nil
 	}
 	if s.strict != nil {
@@ -107,7 +119,7 @@ func (s *commitRangeScan) result() commitRange {
 		return commitRange{}
 	}
 	out := commitRange{strict: s.strict, mentions: model.CommitIssueMentions(s.subjects, s.reverts)}
-	if s.count <= 1000 && s.size <= 4<<20 {
+	if s.count <= 1000 {
 		slices.Sort(s.reverts)
 		out.reverts = slices.Compact(s.reverts)
 	}
