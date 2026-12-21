@@ -34,6 +34,9 @@ func (s *Service) runListPage(ctx context.Context, a actor.Actor, f stateport.Ru
 		r.Steps = nil
 		r.NextStepOffset = nil
 		live := snapshots[r.ID]
+		if !r.WithinRunListHoldScope(&cutoff) {
+			live = holdSnapshot{}
+		}
 		record, err := s.record(ctx, a, r, runRecordOptions{holds: &live})
 		if err != nil {
 			return page, err

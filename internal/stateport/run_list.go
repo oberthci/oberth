@@ -202,6 +202,11 @@ func runListWindow(sequences []int64, cursor int64, limit int, newer bool) (int,
 // A service can use its existing native-hold window to avoid observing history.
 func RunListHoldObserver(since *time.Time, held func(Run) bool) func(Run) bool {
 	return func(r Run) bool {
-		return (since == nil || r.HoldCandidate() && r.WithinHoldWindow(*since)) && held(r)
+		return r.WithinRunListHoldScope(since) && held(r)
 	}
+}
+
+// WithinRunListHoldScope includes every run when no observation bound is supplied.
+func (r Run) WithinRunListHoldScope(since *time.Time) bool {
+	return since == nil || r.HoldCandidate() && r.WithinHoldWindow(*since)
 }
