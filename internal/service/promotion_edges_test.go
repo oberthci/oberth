@@ -82,3 +82,36 @@ func TestDeliveredPublicationIsAnIdempotentNoOp(t *testing.T) {
 		t.Fatal("delivered publication was attempted again", stored, err)
 	}
 }
+
+// A newer pass in another repository is never the source of this promotion.
+func TestPromotionSourceStaysInRepository(t *testing.T) {
+	for _, local := range []bool{false, true} {
+		t.Run(map[bool]string{false: "foreign-only", true: "local-and-foreign"}[local], func(t *testing.T) {
+			f := setup(t)
+			source := f.seed(stepmodel.RunPassed)
+			foreign := source
+			foreign.ID, foreign.Repo = "foreign-proof", "origin/team/other"
+			if !local {
+				source.Repo = foreign.Repo
+				f.store.native.SeedRun(source)
+			}
+			f.store.native.SeedRun(foreign)
+			call, err := f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
+			if !local {
+				requireCode(t, err, publicerr.NotFound)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := call(t.Context())
+			if err != nil || out.TestedRunID != source.ID {
+				t.Fatal("promotion borrowed foreign evidence", out, err)
+			}
+			p, err := f.store.Promotion(t.Context(), out.ID)
+			if err != nil || p.Repo != source.Repo || p.SourceRunID != source.ID {
+				t.Fatal("foreign source saved", p, err)
+			}
+		})
+	}
+}

@@ -24,7 +24,7 @@ func TestSchema34RemovesIssueWorkFieldsAndKeepsEvidence(t *testing.T) {
 	s, err := Open(ctx, path, options)
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, s.Close()) })
-	requireOK(t, checkSchema(ctx, s.readers, 34))
+	requireOK(t, checkSchema(ctx, s.readers, Schema))
 	assertMigrationPreservedRows(t, s.readers, before)
 	assertMigrationRecords(t, s, fixture)
 	var removed int

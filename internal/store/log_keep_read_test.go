@@ -1,14 +1,15 @@
 package store
 
 import (
+	"cmp"
 	"maps"
 	"testing"
 	"time"
 )
 
 func TestProofLogProtectionOneRunMatchesSet(t *testing.T) {
-	s := testStore(t)
-	proofReadProofSeed(t, s, 1750, 604)
+	t.Parallel()
+	s, ids := proofReadStore(t, 19)
 	now := s.options.Clock().UTC()
 	compared := 0
 	for _, back := range []time.Duration{0, 36 * time.Hour, 5 * 24 * time.Hour, 11 * 24 * time.Hour, 20 * 24 * time.Hour} {
@@ -36,35 +37,39 @@ func TestProofLogProtectionOneRunMatchesSet(t *testing.T) {
 		if !maps.Equal(current, want) {
 			t.Fatalf("back %s: set readers changed", back)
 		}
-		rows, err = s.readers.QueryContext(t.Context(), `SELECT id FROM runs ORDER BY sequence`)
+		// Judge every original run/clock pair through the changed one-run SQL.
+		// Batching avoids repeating unrelated Go run decoding 8750 times.
+		rows, err = s.readers.QueryContext(t.Context(), `SELECT me.id,coalesce(nullif((`+oneRunProofLogProtectionSQL+`),''),?3) FROM runs me ORDER BY sequence`, append(s.proofLogCutoffs(), archiveEligibilityUnknown)...)
 		requireOK(t, err)
-		var ids []string
 		for rows.Next() {
-			var id string
-			requireOK(t, rows.Scan(&id))
-			ids = append(ids, id)
-		}
-		requireOK(t, rows.Err())
-		requireOK(t, rows.Close())
-		for _, id := range ids {
-			got, err := s.LogProtection(t.Context(), id)
-			requireOK(t, err)
-			reason := want[id]
-			if reason == "" {
-				reason = archiveEligibilityUnknown
-			}
+			var id, got string
+			requireOK(t, rows.Scan(&id, &got))
+			reason := cmp.Or(want[id], archiveEligibilityUnknown)
 			if got != reason {
 				t.Fatalf("back %s run %s: one-run %q, set %q", back, id, got, reason)
 			}
 			compared++
 		}
+		requireOK(t, rows.Err())
+		requireOK(t, rows.Close())
+		// The real API still covers each result kind and the large summaries
+		// at every clock. Other LogProtection wrapper paths have their own pins.
+		for _, id := range []string{ids.oldMain, ids.branchHead, ids.promotedSource, proofReadSHA("run", 1)[:32]} {
+			got, err := s.LogProtection(t.Context(), id)
+			requireOK(t, err)
+			reason := cmp.Or(want[id], archiveEligibilityUnknown)
+			if got != reason {
+				t.Fatalf("back %s API run %s: %q != %q", back, id, got, reason)
+			}
+		}
+
 	}
 	t.Logf("%d one-run answers equal frozen set at five clock positions", compared)
 }
 
 func TestLogProtectionWorkIgnoresOtherDeliveries(t *testing.T) {
-	s := testStore(t)
-	ids := proofReadProofSeed(t, s, 1750, 604)
+	t.Parallel()
+	s, ids := proofReadStore(t, 19)
 	measure := func() []int {
 		var work []int
 		for _, id := range []string{ids.oldMain, ids.branchHead, ids.promotedSource} {
@@ -89,8 +94,8 @@ func TestLogProtectionWorkIgnoresOtherDeliveries(t *testing.T) {
 }
 
 func TestProofLogsEvictedOnlyChecksTrimmedRuns(t *testing.T) {
-	s := testStore(t)
-	ids := proofReadProofSeed(t, s, 1750, 604)
+	t.Parallel()
+	s, ids := proofReadStore(t, 19)
 	got, err := s.ProofLogsEvicted(t.Context())
 	requireOK(t, err)
 	if got {
@@ -119,8 +124,8 @@ func TestProofLogsEvictedOnlyChecksTrimmedRuns(t *testing.T) {
 // An installation over its log budget trims every run but the newest few. The
 // status read must not ask the one-run question of every trimmed run.
 func TestProofLogsEvictedOverBudgetAsksOnlyCandidates(t *testing.T) {
-	s := testStore(t)
-	proofReadProofSeed(t, s, 1750, 604)
+	t.Parallel()
+	s, _ := proofReadStore(t, 19)
 	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET archive_trimmed=(sequence<=(SELECT max(sequence)-300 FROM runs))`)
 	requireOK(t, err)
 	now := s.options.Clock().UTC()
@@ -148,8 +153,8 @@ func TestProofLogsEvictedOverBudgetAsksOnlyCandidates(t *testing.T) {
 }
 
 func TestProofLogProtectionWalksPromotionsOnce(t *testing.T) {
-	s := testStore(t)
-	ids := proofReadProofSeed(t, s, 1750, 604)
+	t.Parallel()
+	s, ids := proofReadStore(t, 19)
 	_, err := s.writer.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<2000)
  INSERT INTO promotions(id,repo_id,revision,status,caller,value)
  SELECT printf('unrelated-%d',i),1,1,'passed','{}',json_object('source_run_id',printf('other-%d',i)) FROM n`)

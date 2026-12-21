@@ -17,11 +17,23 @@ def judge(path):
             by.setdefault(name, {}).setdefault(row["who"], {}).setdefault(
                 row["round"], []).extend(values)
     over = []
+    if not by:
+        print("MISSING reads: no samples")
+        return True
     print(f"{'read':30} {'old':>7} {'new':>7} {'d new':>7} {'limit':>6} "
           f"{'d ctl':>6} slower  verdict")
     for name, versions in sorted(by.items()):
+        missing = [who for who in ("old", "control", "new") if who not in versions]
+        if missing:
+            print(f"MISSING read {name}: {', '.join(missing)}")
+            over.append(name)
+            continue
         common = sorted(set(versions["old"]) & set(versions["control"]) &
                         set(versions["new"]))
+        if not common:
+            print(f"MISSING paired rounds for read {name}: old, control, new")
+            over.append(name)
+            continue
         medians = {who: {n: st.median(values[n]) for n in common}
                    for who, values in versions.items()}
         old = st.median(medians["old"].values())
