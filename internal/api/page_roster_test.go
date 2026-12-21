@@ -60,7 +60,9 @@ func (s pageBookingStore) CommandAgentLease(_ context.Context, lease stateport.A
 	return lease, nil
 }
 
-func (s pageBookingStore) EndCommandAgentLease(context.Context, string, string, time.Time) error { return nil }
+func (s pageBookingStore) EndCommandAgentLease(context.Context, string, string, time.Time) error {
+	return nil
+}
 
 func (s pageBookingStore) LiveAgentLeases(context.Context, time.Time) ([]stateport.AgentLeaseObservation, error) {
 	return *s.booked, nil
