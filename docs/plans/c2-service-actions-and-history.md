@@ -423,3 +423,10 @@ complete total; `refusals` contains the latest 128 entries, or the latest suffix
 an existing hold-end event. Receipt deduplication retains actor, label, host and session;
 participant display merges sessions while preserving first-action times.
 Refusal totals include a live patch read rejected while a source inspection is running.
+
+## Issue work and run list fields
+
+**Delta:** Issue views derive work from leases and live runs. The `work_status`, `waiting_reason`,
+`waiting_detail` and `working` fields are retired. Issue reads return the current record in full.
+`oberth issue update <id>` edits issue metadata and accepts `--expected-revision`.
+Run lists use repeatable `repo` selection in place of `repos`.

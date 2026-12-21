@@ -27,8 +27,8 @@ type IssueImportHeader struct {
 	Count int `json:"count"`
 }
 
-// IssueImportRecord is the neutral, version-independent issue file record.
-// Source identities remain uninterpreted text in the ordinary issue projection.
+// IssueImportRecord holds one manual issue from a JSON Lines import file.
+// The imported issue preserves source attribution and history as text evidence.
 type IssueImportRecord struct {
 	ID         int64          `json:"id"`
 	Upstream   string         `json:"upstream"`
