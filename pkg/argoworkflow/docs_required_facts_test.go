@@ -153,7 +153,8 @@ func TestInstallExplainsLogBudgetSizing(t *testing.T) {
 	text := strings.Join(strings.Fields(string(raw)), " ")
 	for _, fact := range []string{
 		"runs/day × bytes/run × days",
-		"default holds about 32 runs at an assumed 64MiB/run",
+		"2GiB holds 32 runs at the 64MiB cap; 50 runs/day need 3.1GiB",
+		"Proofs go last (24h review, 7d promoted)",
 		"Add index disk",
 	} {
 		if !strings.Contains(text, fact) {
