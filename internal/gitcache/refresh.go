@@ -38,8 +38,9 @@ func (c *Cache) refresh(ctx context.Context, repo string, force bool) error {
 // the cache lifetime and the background bound, one per repository at a time,
 // so a fetch with much to transfer finishes even when no caller waits that
 // long. A caller that stops waiting is told the forge copy is still updating
-// once the forge is sending a pack, and that the forge did not answer while
-// it sends none; a fetch every caller left announces the refs it moved itself.
+// once the forge starts sending a pack or completes its fetch, and that the
+// forge did not answer before that. A fetch every caller left announces the
+// refs it moved itself.
 func (c *Cache) refreshQuietly(ctx context.Context, repo string, force bool) ([]RefUpdate, error) {
 	if c.unscoped != nil {
 		return c.unscoped.refreshQuietly(ctx, repo, force)
@@ -215,8 +216,8 @@ func (c *Cache) ResolveFresh(ctx context.Context, repo, ref string) (gitport.Ref
 
 // LookForMissing asks the forge for refs the cache lacks, under the same
 // lookDue bound as ResolveFresh, and returns the public refs that moved. It
-// refreshes quietly, so the caller hands the moves on, and returns a forge that
-// did not answer as its error.
+// refreshes quietly, so the caller hands the moves on, and returns an error
+// if the fetch fails or the caller's wait expires.
 func (c *Cache) LookForMissing(ctx context.Context, repo string) ([]RefUpdate, error) {
 	p, err := c.path(repo)
 	if err != nil {

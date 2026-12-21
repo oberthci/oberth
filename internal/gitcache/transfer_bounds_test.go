@@ -27,6 +27,39 @@ func TestStalledFetchOutlivesCallerBeforeIdleLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) { checkFetchDeadlineOrder(t, true) })
 }
 
+// A forced look past the wait says the forge copy is still updating once the
+// forge answered (its fetch finished and local import work goes on), and that
+// the forge did not answer while it stays silent.
+func TestForcedFetchWaitSaysWhetherTheForgeAnswered(t *testing.T) {
+	for name, answered := range map[string]bool{"answered": true, "silent": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				const repo = "origin/team/widget"
+				c, p, _, _ := fetchDeadlineFixture(t, false)
+				c.budgets.background = time.Hour
+				job := c.joinTransfer(p+"/fetch", nil, func(ctx context.Context, sending *atomic.Bool) outcome {
+					sending.Store(answered)
+					<-ctx.Done()
+					return outcome{err: ctx.Err()}
+				}, noEnd)
+				at := c.config.Now()
+				_, err := c.refreshQuietly(t.Context(), repo, true)
+				var outage *gitport.UnavailableError
+				forge := errors.As(err, &outage) && outage.Op == "forge"
+				unfinished := publicerr.Classify(err).Reason() == gitport.FetchUnfinishedReason
+				if answered && (forge || !unfinished) || !answered && (!forge || unfinished) {
+					t.Fatalf("forced fetch wait with answered=%v reported %v", answered, err)
+				}
+				if elapsed := c.config.Now().Sub(at); elapsed != gitport.ForgeWaitLimit {
+					t.Fatalf("caller left after %s", elapsed)
+				}
+				<-job.done
+				c.transfers.wait.Wait()
+			})
+		})
+	}
+}
+
 func checkFetchDeadlineOrder(t *testing.T, idle bool) {
 	t.Helper()
 	const repo = "origin/team/widget"

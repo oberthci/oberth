@@ -12,6 +12,10 @@ func (c *Cache) refTransaction(ctx context.Context, store string, updates []RefU
 	if len(updates) == 0 {
 		return nil
 	}
+	return c.run(ctx, refTransactionCommand(store, updates))
+}
+
+func refTransactionCommand(store string, updates []RefUpdate) command {
 	var tx strings.Builder
 	tx.WriteString("start\n")
 	var names []string
@@ -33,6 +37,6 @@ func (c *Cache) refTransaction(ctx context.Context, store string, updates []RefU
 		tx.WriteByte('\n')
 	}
 	tx.WriteString("prepare\ncommit\n")
-	return c.run(ctx, command{dir: store, args: []string{"update-ref", "--stdin", "--no-deref"},
-		input: strings.NewReader(tx.String()), refWrites: names, refDeletes: deletes})
+	return command{dir: store, args: []string{"update-ref", "--stdin", "--no-deref"},
+		input: strings.NewReader(tx.String()), refWrites: names, refDeletes: deletes}
 }

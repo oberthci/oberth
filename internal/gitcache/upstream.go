@@ -141,7 +141,7 @@ func (c *Cache) Fetch(ctx context.Context, repo string) error {
 }
 
 // fetchTarget is one refresh fetch: the repository, its store and remote, and
-// the flag its forge command sets once the forge is sending a pack.
+// the flag set when the forge sends a pack or its fetch succeeds.
 type fetchTarget struct {
 	store, repo string
 	remote      Remote
@@ -235,6 +235,9 @@ func (c *Cache) fetchSnapshot(ctx context.Context, dir string, t fetchTarget) (m
 	}
 	if err := c.run(ctx, command{dir: dir, args: args, remote: &r, sending: t.sending}); err != nil {
 		return nil, time.Time{}, err
+	}
+	if t.sending != nil {
+		t.sending.Store(true)
 	}
 	observed := c.config.Now()
 	if c.evidenceReady != nil {

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"k8s.io/utils/clock"
 )
 
 // Every push is one pack, so its flushes do not grow with its commits.
@@ -69,6 +71,42 @@ func TestOnlyLastingRefsAreFlushed(t *testing.T) {
 				t.Errorf("pin: %q", got)
 			}
 		})
+	}
+}
+
+func TestMirrorRefWritesDoNotFlushEachRef(t *testing.T) {
+	cache, store := durabilityCache(t)
+	tree := durabilityOutput(t, cache, store, "mktree")
+	commit := durabilityOutput(t, cache, store, "commit-tree", tree, "-m", "fixture")
+	for _, count := range []int{1, 8190} {
+		var tx strings.Builder
+		for i := range count {
+			fmt.Fprintf(&tx, "update refs/oberth/upstream/heads/round%d-%04d %s\n", count, i, commit)
+		}
+		write := command{dir: store, args: []string{"update-ref", "--stdin"}, input: strings.NewReader(tx.String())}
+		start := (clock.RealClock{}).Now()
+		flushes := durabilityFlushes(t, cache, mirrorRefCommand(write))
+		t.Logf("%d refs: %d Git flushes in %s", count, flushes, (clock.RealClock{}).Since(start))
+		if flushes != 0 {
+			t.Errorf("%d mirrored refs requested %d individual flushes", count, flushes)
+		}
+	}
+}
+
+// A mirror deletion rewrites packed-refs, which also holds packed run pins and
+// accepted heads, so its rewrite is flushed before it replaces the old file.
+func TestMirrorDeletionFlushesPackedRefs(t *testing.T) {
+	cache, store := durabilityCache(t)
+	commit := durabilityOutput(t, cache, store, "commit-tree", durabilityOutput(t, cache, store, "mktree"), "-m", "fixture")
+	durabilityOutput(t, cache, store, "update-ref", "refs/oberth/upstream/heads/gone", commit)
+	durabilityOutput(t, cache, store, "update-ref", "refs/heads/accepted", commit)
+	durabilityOutput(t, cache, store, "pack-refs", "--all")
+	write := refTransactionCommand(store, []RefUpdate{{Ref: "refs/oberth/upstream/heads/gone", OldSHA: commit}})
+	if flushes := durabilityFlushes(t, cache, mirrorRefCommand(write)); flushes == 0 {
+		t.Error("a mirror deletion replaced packed-refs without a flush")
+	}
+	if got := durabilityOutput(t, cache, store, "rev-parse", "refs/heads/accepted"); got != commit {
+		t.Fatalf("packed accepted head: %q", got)
 	}
 }
 

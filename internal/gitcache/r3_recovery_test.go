@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"k8s.io/utils/clock"
+
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/testwait"
@@ -141,17 +143,13 @@ func TestScalePartialGenerationAndAnotherSnapshotKeepRecoveryBounded(t *testing.
 		t.Fatalf("third inventory enlarged the recovery marker to %d names", count)
 	}
 	_ = c.Close()
-	// The bound under test is the marker, not the disk: a flush per ref makes the
-	// 8190-ref retry exceed the 30 s forge wait on a busy node (70 s measured).
-	unflushed := filepath.Join(f.Root, "unflushed-git")
-	if err := testwait.WriteExecutable(unflushed, []byte("#!/bin/sh\nexec "+shellQuote(f.Binary)+" -c core.fsync=none \"$@\"\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	cfg.Binary = unflushed
+	cfg.Binary = f.Binary
 	c = reviewNew(t, cfg)
+	start := (clock.RealClock{}).Now()
 	if err = c.ForceFetch(t.Context(), gittest.Repository); err != nil {
 		t.Fatal("retry after second interruption", err)
 	}
+	t.Logf("managed fetch retry for 8190 refs: %s", (clock.RealClock{}).Since(start))
 	got := f.Git(t, f.Store(), "for-each-ref", "--format=%(refname)", "refs/oberth/upstream/")
 	if len(strings.Fields(got)) != sourcecontract.MaxRefs || strings.Contains(got, "/old") {
 		t.Fatal("tracking did not converge to the admitted snapshot")
