@@ -59,6 +59,8 @@ test('Status shows counted agents and repositories, configuration sources and th
  const nodes=walk(box.main);
  // Roster issue associations can be a booking hint before the agent claims an issue.
  assert.equal(nodes.find(n=>n.attrs['data-key']==='issues').textContent,'3 agents');
+ // The server owns the tab priority default, so the tab In progress opened from here shows every priority (#2641).
+ assert.equal(new URL(nodes.find(n=>n.attrs['data-key']==='issues').attrs.href,'http://example.test').searchParams.get('q'),'is:open upstream:*');
  assert.equal(nodes.find(n=>n.children[0]?.textContent==='Repositories').children[1].textContent,'1, 2 upstreams');
  assert.deepEqual(nodes.filter(n=>n.attrs.class==='cfg cfgrow').map(row=>[row.children[0].textContent,row.children[2].textContent]),[['first','set'],['second','default'],['third','observed']]);
  assert.equal(nodes.find(n=>n.attrs.class==='part-remedy').textContent,'Open the store log.');

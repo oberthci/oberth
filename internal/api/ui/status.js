@@ -64,7 +64,7 @@ function statusScreen(view) {
  }
  const todayPassed = document.createTextNode("");
  const todayLink = h("a", {class: "acc", href: listURL("runs", "is:failed-today", "upstream:*"), "data-key": "runs"});
- const agentLink = h("a", {class: "acc", href: listURL("issues", "is:open", "pri:high,medium", "upstream:*"), "data-key": "issues"});
+ const agentLink = h("a", {class: "acc", href: listURL("issues", "is:open", "upstream:*"), "data-key": "issues"});
  const scope = () => upstreamSelection?.length === 0 ? "" : null;
  const readToday = async () => {
   const midnight = performance.now() + nextLocalMidnight();
