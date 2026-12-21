@@ -1,8 +1,9 @@
-"""Measure TestReleaseLogReadTiming in three release test binaries.
+"""Measure TestReleaseLogReadTiming in three release trees.
 
-Usage: python3 -I hack/measure_log_reads.py old.test@old-tree control.test@control-tree new.test@new-tree > samples.jsonl
-Build each binary with the same cmd/oberth/release_log_timing_test.go. Run from
-its cmd/oberth directory with an absolute GOTMPDIR, then judge with limit97c.py.
+Usage: python3 -I hack/measure_log_reads.py old-tree control-tree new-tree > samples.jsonl
+Copy cmd/oberth/release_log_timing_test.go to each tree. Use an absolute
+GOTMPDIR, then judge samples.jsonl with limit97c.py. Direct go test preserves
+the signing fixture overlays required by the command package.
 All histories are invented; no production database or server access is needed.
 """
 import json
@@ -12,19 +13,21 @@ import subprocess
 import sys
 
 
-def measure(binaries):
+def measure(trees):
     env = dict(os.environ, REL_LOG_TIMING="1", GOMAXPROCS="3")
     for number in range(6):
-        versions = list(zip(("old", "control", "new"), binaries))
+        versions = list(zip(("old", "control", "new"), trees))
         if number % 2:
             versions.reverse()
-        for who, binary in versions:
-            # The binary's source tree is supplied with BINARY@WORKTREE.
-            executable, tree = binary.split("@", 1)
-            result = subprocess.run([str(Path(executable).resolve()),
-                                     "-test.run=^TestReleaseLogReadTiming$", "-test.timeout=5m", "-test.v"],
-                                    cwd=Path(tree) / "cmd/oberth", env=env,
-                                    capture_output=True, text=True, check=True)
+        for who, tree in versions:
+            result = subprocess.run(["go", "test", "-count=1",
+                                     "-run=^TestReleaseLogReadTiming$", "-timeout=5m",
+                                     "-v", "./cmd/oberth"],
+                                    cwd=Path(tree), env=env,
+                                    capture_output=True, text=True, check=False)
+            if result.returncode:
+                sys.stderr.write(result.stdout + result.stderr)
+                raise RuntimeError(f"{who}: release log read test failed")
             samples = {}
             for line in result.stdout.splitlines():
                 if "RELEASE_LOG_SAMPLES " in line:
