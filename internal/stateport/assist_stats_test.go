@@ -100,3 +100,12 @@ func TestAssistStatsExcludeRecoveredStepsFromFailures(t *testing.T) {
 		t.Fatalf("run with only a green resumed step still has failures: %+v", c)
 	}
 }
+
+func TestAuthorCommitFailureCountedAsNotOffered(t *testing.T) {
+	r := Run{RunSummary: stepmodel.RunSummary{ID: "author-commit", Repo: "origin/team/repo", Status: stepmodel.RunFailed, Steps: []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}}}, Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}}}
+	r.Admission.Plan.Entries = []admissioncontract.PlanEntry{{Path: "test", HoldRefusal: admissioncontract.HoldAuthorCommit}}
+	c, _ := aggregateStats(t, []AssistStatsRun{{Run: r}})
+	if c.HoldsNotOffered != 1 || len(c.NotOfferedReasons) != 1 || c.NotOfferedReasons[0].Reason != "not armed: author: needs a commit" {
+		t.Fatalf("author refusal lost: %+v", c)
+	}
+}

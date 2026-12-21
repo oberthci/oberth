@@ -147,3 +147,15 @@ func TestRunViewValidatesAdmissionOnce(t *testing.T) {
 		t.Fatalf("run view uses %d JSON validations, want one for admission and one for the source export", n)
 	}
 }
+
+func TestAuthorCommitRefusalSurvivesAdviceProjection(t *testing.T) {
+	s := testStore(t)
+	r, _ := accepted(t, s, "author-advice")
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET summary=json_set(summary,'$.failure',json(?)),admission=json_set(admission,'$.plan.entries[0].hold_refusal','author: needs a commit') WHERE id=?`, encode(stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Step: "build"}), r.ID)
+	requireOK(t, err)
+	got, err := s.LookupRun(t.Context(), nil, r.ID)
+	requireOK(t, err)
+	if len(got.Admission.Plan.Entries) != 1 || got.Admission.Plan.Entries[0].HoldRefusal != "author: needs a commit" {
+		t.Fatalf("history lost author refusal: %+v", got.Admission.Plan)
+	}
+}

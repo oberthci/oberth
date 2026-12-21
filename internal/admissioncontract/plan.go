@@ -8,6 +8,8 @@ const AssistEnabled = true
 // HoldRefusal identifies why a template cannot be armed for assistance.
 type HoldRefusal string
 
+const HoldAuthorCommit HoldRefusal = "author: needs a commit"
+
 const (
 	CredentialWithheldReason   = "credential withheld: not default branch"
 	CredentialUnverifiedReason = "credential withheld: default unverified"

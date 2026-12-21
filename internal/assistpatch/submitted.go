@@ -341,8 +341,5 @@ func submittedPath(p string) error {
 	if !validPath(p) {
 		return Refuse("patch path outside source")
 	}
-	if p == ".oberth" || strings.HasPrefix(p, ".oberth/") {
-		return Refuse("patch includes .oberth files")
-	}
-	return nil
+	return oberthPath(p)
 }

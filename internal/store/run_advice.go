@@ -3,11 +3,11 @@ package store
 // Empty or unreadable historical admissions have no advice facts.
 const runAdviceBody = `CASE WHEN length(runs.admission)>0 AND json_valid(runs.admission) THEN runs.admission END`
 
-// Keep the failed-step identity and executable root name for history readers.
+// Keep failed-step identity, repair refusal and executable root name for history readers.
 // Assisted detail reads additionally need the complete plan, never the Workflow body.
 const runAdviceAdmission = `json_object('plan',json_object('entries',json(coalesce(
  (SELECT json_group_array(json_object('plan_path',json_extract(value,'$.plan_path'),
- 'name',json_extract(value,'$.name'))) FROM json_each(CASE WHEN json_type(` + runAdviceBody + `,'$.plan.entries')='array'
+ 'name',json_extract(value,'$.name'),'hold_refusal',json_extract(value,'$.hold_refusal'))) FROM json_each(CASE WHEN json_type(` + runAdviceBody + `,'$.plan.entries')='array'
  THEN json_extract(` + runAdviceBody + `,'$.plan.entries') END)
  WHERE json_extract(value,'$.plan_path')=json_extract(runs.summary,'$.failure.failed_step')
  OR json_extract(value,'$.plan_path')=''),'[]'))))`

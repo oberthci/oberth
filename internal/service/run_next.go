@@ -66,6 +66,12 @@ func nextFailure(r stateport.Run, p nextPermissions) *stepmodel.NextStep {
 		next.Message = "Push for a full run."
 		return next
 	}
+	if p.push && authorCommitFailure(r) {
+		next := nextReadCommand(r)
+		next.Before = "fix_commit_push"
+		next.Message = "Commit the fix and push with -o oberth.run=1."
+		return next
+	}
 	if p.failurePush {
 		next := nextReadCommand(r)
 		next.Before = "push_full_run"

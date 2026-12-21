@@ -1,8 +1,10 @@
 package service
 
 import (
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func unarmedSteps(r stateport.Run) []model.UnarmedStep {
@@ -16,4 +18,21 @@ func unarmedSteps(r stateport.Run) []model.UnarmedStep {
 		}
 	}
 	return out
+}
+
+func authorCommitFailure(r stateport.Run) bool {
+	for _, e := range r.Admission.Plan.Entries {
+		if e.HoldRefusal != admissioncontract.HoldAuthorCommit {
+			continue
+		}
+		if r.Failure != nil && r.Failure.Step == e.Path {
+			return true
+		}
+		for _, step := range r.Steps {
+			if step.Path == e.Path && step.Status == stepmodel.StepFailed {
+				return true
+			}
+		}
+	}
+	return false
 }

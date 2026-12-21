@@ -152,8 +152,8 @@ func CollectSource(ctx context.Context, root string, before Snapshot, policy Sou
 	out := Capture{Changes: map[string]Change{}}
 	total := 0
 	for _, p := range changedPaths(before, now) {
-		if p == ".oberth" || strings.HasPrefix(p, ".oberth/") {
-			return Capture{}, Refuse("patch includes .oberth files")
+		if err := oberthPath(p); err != nil {
+			return Capture{}, err
 		}
 		if policy.skip(p) {
 			continue

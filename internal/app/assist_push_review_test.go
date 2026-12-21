@@ -111,3 +111,33 @@ func checkFailureRetryPushArmsFinalAttempt(t *testing.T, policy wf.RetryPolicy) 
 		t.Fatal("delivery replay repeated native creation", f.creates.Load())
 	}
 }
+
+func TestAuthorRepairDeclarationInCheckAndPush(t *testing.T) {
+	f := newFixture(t)
+	w := workflow()
+	w.Spec.Templates[0].Metadata = wf.Metadata{Annotations: map[string]string{"oberth.ci/repair": "commit"}}
+	f.setDocument(w)
+	s := f.new(t)
+	req := request()
+	req.Assist = new(true)
+	checked, err := s.Check(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := checked.View().Plan.Entries[0]
+	if e.HoldRefusal != "author: needs a commit" || e.HoldEligible || e.HoldArmed {
+		t.Fatalf("check lost declaration: %+v", e)
+	}
+	r := receive()
+	r.Source = f.source
+	r.Updates[0].Request.Assist = new(true)
+	for range 2 {
+		out, err := s.Deliver(t.Context(), r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.Join(out.Lines(), "\n"), "assist not used: build: author: needs a commit") {
+			t.Fatal(out.Lines())
+		}
+	}
+}

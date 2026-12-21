@@ -102,7 +102,7 @@ type CommitFiles struct {
 func (s State) Replace(seq int64, base Base, fix CommitFiles) (State, error) {
 	out := Empty()
 	out.Ignores, out.IgnoredTracked, out.Tracked = base.Ignores, base.IgnoredTracked, base.Tracked
-	for p := range fix.Paths {
+	for _, p := range Paths(fix.Paths) {
 		a, old := base.Files[p]
 		b, added := fix.Files[p]
 		if err := submittedPath(p); err != nil {

@@ -83,7 +83,7 @@ func TestHoldFailureLogUsesEffectiveDeadline(t *testing.T) {
 				t.Fatal("failed rerun did not log its hold and clock", holdDiagnosticText(sink))
 			}
 			got := holdDiagnosticText(sink)
-			if !strings.Contains(got, "command exited 23; held for a fix; an agent") {
+			if !strings.Contains(got, "command exited 23; held for a fix: repair here and resume, or release") {
 				t.Fatalf("failure line names a deadline: %q", got)
 			}
 			if want := deadline.UTC().Format("15:04"); strings.Count(got, "until ") != strings.Count(got, "held until "+want+" UTC") {
