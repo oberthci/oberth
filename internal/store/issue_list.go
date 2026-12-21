@@ -125,7 +125,8 @@ func (list issueList) agentClaims(facts []issueFact) []stateport.AgentClaim {
 }
 
 func issueRowsQuery(ids []int64) (string, []any) {
-	return `SELECT issues.value FROM json_each(?) AS page JOIN issues ON issues.id=page.value ORDER BY page.key`, []any{encode(ids)}
+	return `SELECT issues.value,leases.value,coalesce(leases.released,0) FROM json_each(?) AS page
+ JOIN issues ON issues.id=page.value LEFT JOIN issue_leases leases ON leases.issue_id=issues.id ORDER BY page.key`, []any{encode(ids)}
 }
 
 func (l issueList) readRows(ctx context.Context, ids []int64) ([]model.Issue, error) {
@@ -139,14 +140,20 @@ func (l issueList) readRows(ctx context.Context, ids []int64) ([]model.Issue, er
 	for rows.Next() {
 		var body string
 		var v model.Issue
-		if err := rows.Scan(&body); err != nil {
+		var lease sql.NullString
+		var released bool
+		if err := rows.Scan(&body, &lease, &released); err != nil {
 			return nil, databaseError(err)
 		}
 		if err := json.Unmarshal([]byte(body), &v); err != nil {
 			return nil, undecodable(issueRecord, err)
 		}
 		l.rowMemberships(&v)
-		if err := l.readRowLease(ctx, &v); err != nil {
+		if v.State == model.IssueClosed {
+			if err := decodeIssueLease(&v, lease, released); err != nil {
+				return nil, err
+			}
+		} else if err := l.readRowLease(ctx, &v); err != nil {
 			return nil, err
 		}
 		run, live := l.running[v.ID]

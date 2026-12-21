@@ -103,7 +103,9 @@ func listRunSelection(f stateport.RunListFilter, seqs []int64) runFacetPageSelec
 	values := encode(seqs)
 	scope := runFacetPageSelection{key: "list:" + values, sequences: values}
 	all := f.View == "" || f.View == "all"
-	if all && f.SelectedRepos == nil && f.Branch == "" && f.Agent == "" && f.Words == "" && reuseRunFirstPage(f.RunFilter) {
+	content := f.RunFilter
+	content.Repositories = nil
+	if all && f.SelectedRepos == nil && f.Branch == "" && f.Agent == "" && f.Words == "" && reuseRunFirstPage(content) {
 		// Keep compact list pages separate from generic Runs pages.
 		scope.key = "list:" + encode(f.RunFilter)
 		scope.reuseRows = true
@@ -221,7 +223,8 @@ func runListCandidateBytes(row stateport.RunListCandidate) int {
 	return size
 }
 
+// Status selections reuse candidate snapshots between polls instead of repeating counts.
 func (read runListRead) aggregatable() bool {
 	f := read.filter
-	return read.holdSince != nil && f.HoldFinishedSince == nil && (f.Since.IsZero() || onlyRunListSince(f.RunFilter)) && f.Until == nil && f.Branch == "" && f.Agent == "" && f.Words == ""
+	return f.Status == "" && read.holdSince != nil && f.HoldFinishedSince == nil && (f.Since.IsZero() || onlyRunListSince(f.RunFilter)) && f.Until == nil && f.Branch == "" && f.Agent == "" && f.Words == ""
 }
