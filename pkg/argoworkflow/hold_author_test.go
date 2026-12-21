@@ -51,6 +51,33 @@ func TestAuthorRepairDeclarationPassesAdmission(t *testing.T) {
 	}
 }
 
+func TestAuthorRepairDeclarationRejectsParents(t *testing.T) {
+	for _, kind := range []string{"dag", "steps"} {
+		t.Run(kind, func(t *testing.T) {
+			w := simpleWorkflow()
+			child := w.Spec.Templates[0]
+			child.Name = "build"
+			parent := wf.Template{Name: "main"}
+			if kind == "dag" {
+				parent.DAG = &wf.DAGTemplate{Tasks: []wf.DAGTask{{Name: "build", Template: "build"}}}
+			} else {
+				parent.Steps = []wf.ParallelSteps{{Steps: []wf.WorkflowStep{{Name: "build", Template: "build"}}}}
+			}
+			w.Spec.Templates = []wf.Template{parent, child}
+			if _, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks()); err != nil {
+				t.Fatal("ordinary parent refused", err)
+			}
+			w.Spec.Templates[0].Metadata.Annotations = map[string]string{RepairAnnotation: "commit"}
+			_, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks())
+			findings := admissionFindings(t, err)
+			want := finding(`spec.templates["main"].metadata.annotations[`+RepairAnnotation+`]`, "repair")
+			if len(findings) != 1 || findings[0] != want {
+				t.Fatal("parent needs the repair declaration refusal", findings)
+			}
+		})
+	}
+}
+
 func TestAuthorRepairDeclarationStaysOnItsTemplate(t *testing.T) {
 	w := simpleWorkflow()
 	blocked := w.Spec.Templates[0]
