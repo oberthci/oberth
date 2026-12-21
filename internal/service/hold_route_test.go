@@ -91,3 +91,19 @@ func TestAuthorCommitFailureAdvice(t *testing.T) {
 	}
 	requireNextAdvice(t, got.RunSummary, "git push oberth HEAD -o oberth.run=1 # fix and commit first")
 }
+
+func TestOwnedEventsRepairRoute(t *testing.T) {
+	for _, only := range []bool{false, true} {
+		f, _, _, h := realNoticeFixture(t)
+		task := createObservation(t, f, "events_wait", apicontract.EventsWaitArgs{Own: true, Kinds: model.CIFactKinds()})
+		h.PatchOnly = only
+		if err := f.s.Held(t.Context(), h); err != nil {
+			t.Fatal(err)
+		}
+		page := observationPayload[apicontract.EventResult](t, readObservation(t, f, task.TaskID))
+		if len(page.Events) != 1 {
+			t.Fatal(page)
+		}
+		requireRoute(t, page.Events[0].Data, only)
+	}
+}
