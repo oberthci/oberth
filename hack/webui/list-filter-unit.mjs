@@ -48,12 +48,31 @@ test('controls edit one qualifier and keep unrelated query text', () => {
  assert.equal(box.changeQualifier(q,'pri',['high,medium']),'is:idle pri:high,medium milestone:#7 fix label:stable ');
  assert.equal(box.changeQualifier(q,'milestone',[]),'is:idle priority:low fix label:stable ');
  assert.equal(box.changeQualifier(q,'label',['ready & safe'],true),'is:idle priority:low milestone:#7 fix label:stable label:"ready & safe" ');
- assert.equal(box.resetQuery('issues',q),'is:idle pri:high,medium ');
+ assert.equal(box.resetQuery('issues',q),'is:idle ');
  const branch = new URL(box.issueRunURL('origin/team/api','refs/tags/Spring 1'),'http://example.test');
  assert.equal(branch.pathname,'/runs');
  assert.deepEqual([...branch.searchParams],[['q','repo:origin/team/api branch:"refs/tags/Spring 1"']]);
  assert.equal(box.refName('refs/tags/Spring 1'),'tag Spring 1');
  assert.equal(parsed('runs',branch.searchParams.get('q')).values('branch')[0],'refs/tags/Spring 1');
+});
+
+test('issue tabs leave the priority default to the server and preserve every explicit filter', async () => {
+ const requests = [];
+ box.get = async (path, _signal, headers) => { requests.push({query:params(path), headers}); return {issues:[]}; };
+ const read = raw => box.readIssuesList(parsed('issues',raw),{},null,new AbortController().signal,async()=>[]);
+ const source = 'is:open pri:high,medium label:ready';
+ for (const view of ['open','in-progress','idle','backlog','closed']) {
+  await read('is:'+view);
+  await read(box.changeListView(source,view));
+ }
+ for (let i=0; i<requests.length; i+=2) {
+  assert.equal(requests[i].query.get('priority'),null);
+  assert.equal(requests[i+1].query.get('priority'),'high,medium');
+  assert.equal(requests[i].headers['Oberth-Web-Priority-Defaults'],'true');
+  assert.equal(requests[i+1].headers['Oberth-Web-Priority-Defaults'],'true');
+ }
+ assert.equal(box.addressQuery('issues',new URL('http://example.test/issues')).trim(),'is:open');
+ assert.equal(box.resetQuery('issues','is:in-progress pri:low').trim(),'is:in-progress');
 });
 
 test('an unfinished quote is preserved when a control changes the query', () => {
@@ -82,6 +101,7 @@ test('one issue read preserves rows, view and priority facets, labels, and opaqu
  assert.equal(request.get('before'),'123');
  assert.equal(request.get('milestone_after'),'19');
  assert.equal(request.get('workspace'),'true');
+ assert.equal(request.get('matching_milestones'),'true');
  assert.equal(page,result);
 });
 

@@ -15,8 +15,13 @@ export async function milestoneSegments(client) {
   {id:200,title:'Mirror plan',upstream:mirror},
   {id:201,parent:200,title:'Mirror child',upstream:mirror},
   {id:300,title:'Third plan',upstream:third},
-  ...Array.from({length:16},(_,i)=>({id:301+i,parent:300,title:'Third child '+i,upstream:third}))
+  ...Array.from({length:16},(_,i)=>({id:301+i,parent:300,title:'Third child '+i,upstream:third})),
+  {id:500,title:'Empty phase',upstream:origin}
  ].map(row=>({...row,state:'open'}));
+ for (const [index, member] of [101,102].entries()) sample.issues[91+index].milestones = [member];
+ for (const row of sample.milestones.filter(item=>item.parent && item.parent !== parent)) sample.issues.push({
+  id:1000+row.id,title:'Phase task',priority:'medium',view:'todo',upstream:row.upstream,milestones:[row.id]
+ });
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:designWebInjection(fixture)+`;
  {
   const native=window.fetch;
@@ -46,6 +51,10 @@ export async function milestoneSegments(client) {
   check(JSON.stringify(second)===JSON.stringify([[315,'',false],[316,'',false]]),'children without an on-page parent have no branch signs');
   await client.evaluate('document.querySelector(".issues-rail [data-key=milestone_after]").click(); screen.reading');
   check(JSON.stringify(await tree())===JSON.stringify(first),'newer milestone page restores the same tree');
+  check(await client.evaluate('document.querySelector(".issues-rail .foot > span").textContent.endsWith("1 milestone left out")'),'server omitted count is visible');
+  await client.loaded('/issues?q=is:open+milestone:%23101','.issues-rail .pbar');
+  check(JSON.stringify(await tree())===JSON.stringify([[parent,'',false],[101,'└',true]]),'the selected child and its parent share one matching issue');
+  check(await client.evaluate('document.querySelector(".issues-rail .foot > span").textContent.endsWith("21 milestones left out")'),'omitted count follows the list filter');
   await client.loaded('/issues?q=is:closed','.issues-rail [data-key=none]');
   for(const width of [390,1280,1480])for(const palette of ['light','dark']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});

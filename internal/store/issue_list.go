@@ -106,7 +106,7 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 		return page, err
 	}
 	if f.Workspace {
-		page.Workspace, err = list.workspace(ctx, scope, now)
+		page.Workspace, err = list.workspace(ctx, scope, now, page.MilestoneCounts)
 	}
 	return page, err
 }
@@ -190,14 +190,12 @@ func (l issueList) pageOrder(counts *model.IssueCounts) ([]model.IssueListOrder,
 		}
 		view := l.views[v.id]
 		if counts != nil {
-			if l.filter.IncludesViewPriority(view, v.priority) {
-				counts.CountIssue(view, 1)
-			}
+			l.filter.CountListIssue(counts, view, v.priority)
 			if priority.MatchesState(v.state) && priority.MatchesView(view) {
 				counts.CountSelectedPriority(v.priority, 1)
 			}
 		}
-		if !l.selects(v) || !l.filter.IncludesViewPriority(view, v.priority) {
+		if !l.matchesSelection(v) {
 			continue
 		}
 		keys = append(keys, l.orderKey(v, view))

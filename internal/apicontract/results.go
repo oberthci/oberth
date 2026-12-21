@@ -214,6 +214,7 @@ type IssuePage struct {
 	Milestones          *[]IssueMilestoneRow   `json:"milestones,omitempty"`
 	MilestonesOffset    *int                   `json:"milestones_offset,omitempty"`
 	MilestonesTotal     *int                   `json:"milestones_total,omitempty"`
+	MilestonesOmitted   *int                   `json:"milestones_omitted,omitempty"`
 	MilestoneNextBefore int64                  `json:"milestone_next_before,omitempty"`
 	MilestoneNextAfter  int64                  `json:"milestone_next_after,omitempty"`
 	UnassignedCount     *int                   `json:"unassigned_count,omitempty"`
@@ -226,6 +227,8 @@ type IssuePage struct {
 	NextBefore          int64                  `json:"next_before,omitempty"`
 	NextAfter           int64                  `json:"next_after,omitempty"`
 	Workspace           *IssueWorkspace        `json:"-"`
+
+	PrioritySelection *model.IssuePrioritySelection `json:"priority_selection,omitempty" schema:"-"`
 }
 
 type IssueResult struct {

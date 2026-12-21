@@ -1,6 +1,6 @@
 "use strict";
 const listQueries = {
- issues: {label: "Filter issues", start: "is:open pri:high,medium", keys: ["pri", "milestone", "label", "agent", "repo", "milestones"], views: [
+ issues: {label: "Filter issues", start: "is:open", keys: ["pri", "milestone", "label", "agent", "repo", "milestones"], views: [
   ["open", "Open", "Every open issue"], ["in-progress", "In progress", "An agent holds the lease right now"],
   ["idle", "Idle", "Started, then left. Finish these first", "run"], ["backlog", "Backlog", "Below low. Not doing unless asked"], ["closed", "Closed", "Finished"]]},
  runs: {label: "Filter runs", start: "is:all", keys: ["repo", "branch", "agent"], views: [
@@ -63,8 +63,9 @@ function changeQualifier(query, key, values, append = false) {
 function addressQuery(kind, url = new URL(location.href)) { return url.searchParams.get("q") ?? listQueries[kind].start + " "; }
 function resetQuery(kind, query) {
  const parsed = readListQuery(kind, query);
- return changeQualifier(listQueries[kind].start, "is", [parsed.view]);
+ return changeListView(listQueries[kind].start, parsed.view);
 }
+function changeListView(raw, view) { return changeQualifier(raw, "is", [view]); }
 function listURL(kind, ...tokens) {
  return "/" + kind + (tokens.length ? "?" + new URLSearchParams({q: tokens.join(" ")}) : "");
 }
@@ -131,7 +132,7 @@ async function repositorySelection(words, catalog, upstreams) {
  return selection.unknown === undefined || !kept ? selection : select(await catalog(true));
 }
 function emptyMatch(noun, key, word) { return "No " + noun + " match " + qualifier(key, word) + "."; }
-async function readList(path, fields, signal) {
+async function readList(path, fields, signal, headers) {
  if (fields.upstreams && fields.upstreams.split(",").length > upstreamListLimit) {
   throw Object.assign(new Error(), {reason: "Select up to 32 upstreams.", remedy: "Choose All to include every upstream."});
  }
@@ -140,7 +141,7 @@ async function readList(path, fields, signal) {
   if (Array.isArray(value)) value.forEach(item => args.append(key, item));
   else if (value != null) args.set(key, value);
  }
- return get(path + "?" + args, signal);
+ return get(path + "?" + args, signal, headers);
 }
 async function readRunsList(query, cursor, upstreams, signal, catalog) {
  const values = query.values, branch = values("branch").at(-1), exact = branch?.startsWith("refs/");

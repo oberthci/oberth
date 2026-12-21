@@ -122,7 +122,8 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		q.Repo = r.Canonical
 	}
 	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Label: q.Label, Labels: slices.Clone(q.Labels), Agent: q.Agent, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
-	f.MilestoneState = q.MilestoneState
+	f.WebPriorityDefaults = c.WebIssuePriorities
+	f.MilestoneState, f.MatchingMilestones = q.MilestoneState, q.Workspace && q.MatchingMilestones && q.WorkspaceMilestone == 0
 	f.MilestoneQuery, f.MilestoneLimit, f.MilestoneBefore, f.MilestoneAfter = q.MilestoneQuery, q.MilestoneLimit, q.MilestoneBefore, q.MilestoneAfter
 	f.Unassigned = q.Unassigned
 	f.Workspace, f.WorkspaceMilestone = q.Workspace, q.WorkspaceMilestone
@@ -163,29 +164,29 @@ func selectedIssueScope(a actor.Actor, selected []string) stateport.IssueScope {
 func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f model.IssueFilter, c apicontract.Caller) (apicontract.IssuePage, error) {
 	page, err := s.c.People.Issues.ScopedIssues(ctx, scope, f)
 	out := apicontract.IssuePage{Issues: []model.Issue{}, Counts: page.Counts, Suggestions: page.Suggestions,
-		Total: page.Total, Offset: page.Offset, Workspace: page.Workspace}
+		Total: page.Total, Offset: page.Offset, Workspace: page.Workspace, PrioritySelection: f.PrioritySelection(page.Counts)}
 	if err != nil {
 		return out, err
 	}
 	fillMilestoneList(&out, page)
-	now := s.c.Now()
-	includeRows := f.Workspace && c.PassiveRead
-	agents := page.LeaseAgents
-	if roster := apicontract.ReadAgentRoster(ctx); roster != nil {
-		includeRows = f.Workspace && c.HTTPRead
-		agents, err = roster(ctx, apicontract.AgentRosterQuery{Scope: scope, Now: now, Claims: page.AgentClaims})
-		if err != nil {
-			return out, err
-		}
-	} else if presence := apicontract.Presence(ctx); presence != nil && includeRows {
-		presence.ObserveAgents(c.Actor, now, agents)
+	if f.MatchingMilestones && page.Workspace != nil {
+		out.MilestonesOmitted = &page.Workspace.Omitted
 	}
-	online := model.OnlineAgents(agents, includeRows)
-	out.Agents = &online
+	now := s.c.Now()
+	q := apicontract.AgentRosterQuery{Scope: scope, Now: now, Claims: page.AgentClaims}
+	agents, bookings, err := observeIssueListAgents(ctx, q, c, page)
+	if err != nil {
+		return out, err
+	}
+	out.Agents = &agents
 	for _, v := range page.Issues {
 		v.Body = ""
 		v.History = nil
 		v = withoutExpiredLock(publicIssueLease(v, c.Actor), now)
+		if rows := bookings[v.ID]; len(rows) != 0 {
+			online := model.OnlineAgents(rows, true)
+			v.Agents = &online
+		}
 		v.Next = model.ClaimNext(v, c.Actor.Identity, now)
 		out.Issues = append(out.Issues, v)
 	}

@@ -68,6 +68,7 @@ type IssueMilestoneCount struct {
 }
 
 type IssueWorkspace struct {
+	Omitted    int                 `json:"-"`
 	Total      int                 `json:"total"`
 	Offset     int                 `json:"offset"`
 	Before     int64               `json:"before,omitempty"`

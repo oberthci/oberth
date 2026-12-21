@@ -17,3 +17,7 @@ func TestIssuePriorityInvalidList(t *testing.T) {
 		t.Fatal("invalid priority filter accepted")
 	}
 }
+
+func TestIssueTabPriorities(t *testing.T) {
+	contracttest.IssueTabPriorities(t, runFixture(t).Port.(contracttest.MilestonePort))
+}

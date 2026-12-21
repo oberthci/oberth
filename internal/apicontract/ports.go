@@ -25,6 +25,8 @@ type Caller struct {
 	AuditTarget  string
 	// CertificateDigest is the clientcert.Digest of the verified client certificate; empty otherwise.
 	CertificateDigest string
+
+	WebIssuePriorities bool
 }
 
 // Call observes or executes an already authorized typed operation once. Durable

@@ -213,14 +213,17 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 	sessions := map[string]stateport.AgentLeaseObservation{}
 	groups := rosterLeases{channels: map[string][]string{}, bridges: map[string][]string{}, agents: map[string]string{}}
 	for _, v := range leases {
-		if row, ok := bookedAgent(v, q); ok {
-			if v.Bridge == "" {
-				out[v.Key] = row
-				groups.add(v)
-			}
-			if v.SessionRef != "" {
-				sessions[v.SessionRef] = v
-			}
+		row, ok := bookedAgent(v, q)
+		if !ok {
+			continue
+		}
+		addIssueBooking(q.IssueBookings, v, row)
+		if v.Bridge == "" {
+			out[v.Key] = row
+			groups.add(v)
+		}
+		if v.SessionRef != "" {
+			sessions[v.SessionRef] = v
 		}
 	}
 	unbooked := addBookedHelpers(out, sessions, q)
@@ -228,6 +231,23 @@ func (s *Server) bookedAgents(ctx context.Context, q apicontract.AgentRosterQuer
 	addClaimAgents(out, leases, unbooked, q.Now)
 	sortRosterIssues(out)
 	return out, nil
+}
+
+// addIssueBooking adds a lease to the row of the issue it names, once per agent:
+// the channel and the tools bridge of one agent are one name, as in the roster.
+func addIssueBooking(bookings map[int64]map[string]model.OnlineAgent, v stateport.AgentLeaseObservation, row model.OnlineAgent) {
+	rows, collect := bookings[v.Issue]
+	if !collect || len(row.Issues) == 0 {
+		return
+	}
+	if rows == nil {
+		rows = map[string]model.OnlineAgent{}
+		bookings[v.Issue] = rows
+	}
+	key := rosterAgent(v)
+	if seen, ok := rows[key]; !ok || row.LastSeen.After(seen.LastSeen) {
+		rows[key] = row
+	}
 }
 
 // rosterLeases finds the leases that belong to one agent, so it has one row.

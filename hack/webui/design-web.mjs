@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {deadline} from './cdp.mjs';
 
-import {fixtureIssueCounts, fixtureIssuePage, fixtureCursorPage} from './workspace-fixture.mjs';
+import {fixtureIssuePage, fixtureCursorPage} from './workspace-fixture.mjs';
 
 export const designWebInjection = data =>
- '('+designWebFixture+')('+JSON.stringify(data)+','+fixtureIssueCounts+','+fixtureIssuePage+','+fixtureCursorPage+')';
-export function designWebFixture(data, countIssues, issuePage, paginate) {
+ '('+designWebFixture+')('+JSON.stringify(data)+','+fixtureIssuePage+','+fixtureCursorPage+')';
+export function designWebFixture(data, issuePage, paginate) {
  const fetchNative = window.fetch;
  const reply = value => new Response(JSON.stringify(value), {headers:{'Content-Type':'application/json'}});
  window.designReads = [];
@@ -43,7 +43,7 @@ export function designWebFixture(data, countIssues, issuePage, paginate) {
      {status:matches.length?400:404}));
     q.set('repo',matches[0].repo);
    }
-   return Promise.resolve(reply({...issuePage(data.lists.issues,q,paginate,countIssues), agents:{count:data.online}}));
+   return Promise.resolve(reply({...issuePage(data.lists.issues,q,paginate,options.headers?.['Oberth-Web-Priority-Defaults'] === 'true'), agents:{count:data.online}}));
   }
   if ([...q.keys()].some(key=>!['view','since','repo','agent','ref','branch','query','upstreams','before','after','limit'].includes(key))) throw Error('Invalid run selector');
   const view=q.get('view'), repos=q.getAll('repo'), branch=(q.get('branch')||'').toLowerCase(), agent=q.get('agent'),
@@ -71,9 +71,11 @@ export function designWebData() {
  const issues = Array.from({length:206}, (_, i) => ({
   id:601-i, title:i === 0 ? '<b>Invoice & routing</b>' : 'Invoice routing '+i, short_title:i === 0 ? '<b>Invoice & routing</b>' : '',
   body:i === 0 ? 'body keyword' : 'visible example', priority:i >= 60 && i < 66 ? 'low' : 'medium',
-  labels:['ready & safe'], view:i === 0 ? 'in-progress' : i<=156 ? 'idle' : 'todo', repo:'origin/team/api', milestones:[28],
+  labels:['ready & safe'], view:i === 0 || i === 60 ? 'in-progress' : i<=156 ? 'idle' : 'todo', repo:'origin/team/api', milestones:[8 + i % 21],
   updated_at:at, ...(i===0?{...worker,lease_expires_at:'2026-11-16T21:40:00Z',lease_seconds:7080}:i<=156?{...worker,worked_seconds:1260,idle_since:at}:{})
  }));
+ Object.assign(issues[60], {lock:{agent:'builder'}, agents:{rows:[{agent:'builder',host:'worker'},{agent:'reviewer-one'},{agent:'reviewer-two'}]}});
+ issues[1].milestones.push(29);
  issues[1].idle_since = new Date(time - 40 * 60_000).toISOString();
  issues[2].idle_since = new Date(time - 12 * 60_000).toISOString();
  issues[2].updated_at = new Date(time - 25 * 60_000).toISOString();
@@ -213,6 +215,20 @@ async function closedRepositoryAndPriority(client) {
  }
 }
 
+async function tabCountsMatchLists(client) {
+ const read = expression => client.evaluate(expression);
+ for (const priority of ['', ' pri:low']) {
+  await client.loaded('/issues?q='+encodeURIComponent('label:tab-check'+priority),'.list-table .thead');
+  await read('screen.reading');
+  const counts = await read('[...document.querySelectorAll(".tab .cnt")].map(node=>Number(node.textContent))');
+  for (let i=0; i<counts.length; i++) {
+   await read(`document.querySelectorAll(".tab")[${i}].click(); screen.reading`);
+   assert.equal(await read('document.querySelectorAll(".issues-table a.row").length'),counts[i],
+    'tab '+i+' shows the same count from the landing page'+priority);
+  }
+ }
+}
+
 async function backlogPriority(client) {
  const read = expression => client.evaluate(expression);
  const path = '/issues?q=is:backlog+pri:none';
@@ -281,9 +297,19 @@ export async function designWeb(client) {
  const closed = filters.lists.issues.issues.find(row => row.view === 'closed');
  filters.lists.issues.issues.unshift({...closed, id:901, ...mirror}, {...closed, view:'in-progress', id:902, ...mirror});
  filters.lists.issues.milestones.unshift({id:72,title:'Mirror-only milestone',state:'open',...mirror});
+ const tabRows = filters.lists.issues.issues;
+ for (const row of [tabRows.find(row=>row.priority==='low' && row.view==='in-progress'),
+  tabRows.find(row=>row.priority==='low' && row.view==='idle'), tabRows.find(row=>row.view==='backlog'), closed]) {
+  row.labels = [...(row.labels || []), 'tab-check'];
+ }
+ tabRows.find(row=>row.id===901).priority = 'low';
+ tabRows.find(row=>row.id===901).labels = ['tab-check'];
 
  const focused = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:designWebInjection(filters)});
- try { await closedRepositoryAndPriority(client); }
+ try {
+  await closedRepositoryAndPriority(client);
+  await tabCountsMatchLists(client);
+ }
  finally { await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier:focused.identifier}); }
  const fixture = designWebData();
  fixture.lists.issues.issues[0].repo = 'origin/team/warehouse-export';
@@ -316,6 +342,8 @@ export async function designWeb(client) {
   await expect('document.querySelector(".list-pages .num").textContent','1–50 of 200');
   await expect('designReads.filter(([kind])=>kind==="issues").length',1);
   await expect('document.querySelector(".issues-rail .msr .num.b").textContent','200');
+  await expect('document.querySelector(".issues-rail .foot > span").textContent','Click to filter · again to clear');
+  await expect('document.querySelector(".issues-rail [data-key=none]") === null',true);
   await expect(`(() => {const target=document.querySelector(".list-card .scroll");target.focus();return target.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true,cancelable:true}));})()`,true);
   await expect('document.querySelector(".list-pages .num").textContent','1–50 of 200');
   await expect('document.querySelector(".ttl").textContent','<b>Invoice & routing</b>');
@@ -331,13 +359,25 @@ export async function designWeb(client) {
   await expect('document.querySelector(".issues-rail .list-pages .num").textContent','21–22 of 22');
   await action('document.querySelector(".issues-rail .list-pages button").click()');
   await action('document.querySelector(".msr").click()');
-  await expect('new URL(location.href).searchParams.get("q")?.trim()','is:open pri:high,medium milestone:#7');
+  await expect('new URL(location.href).searchParams.get("q")?.trim()','is:open milestone:#7');
   await action('document.querySelector(".msr").click()');
   await action('document.querySelector(".tab[title^=Started]").click()');
   await expect('document.querySelector(".tab[aria-current=page]").textContent','Idle150');
   await expect('document.querySelector(".issues-table .foot > span").textContent','Sorted by priority, then most recently left');
   await expect('document.querySelector(".issues-table a.row").dataset.key','599');
   await action('document.querySelector(".tab").click()');
+  await action('document.querySelector(".tab:nth-child(2)").click()');
+  await expect('document.querySelector(".tab[aria-current=page]").textContent','In progress2');
+  await expect('document.querySelectorAll(".issues-table a.row").length',2);
+  await expect('document.querySelector(".combo b").textContent','Any');
+  await expect('new URL(location.href).searchParams.get("q").trim()','is:in-progress');
+  await expect('document.querySelector(".issue-agents").textContent','builder@worker +2');
+  await expect('document.querySelector(".issue-agents").title','builder@worker, reviewer-one, reviewer-two');
+  await client.loaded('/issues?q=is:in-progress','.issue-agents');
+  await expect('document.querySelector(".tab[aria-current=page]").textContent','In progress2');
+  await action('document.querySelector(".tab").click()');
+  await expect('new URL(location.href).searchParams.get("q").trim()','is:open');
+  await expect('document.querySelector(".combo b").textContent','High, Medium');
   await read('document.querySelector(".combo").click(); document.querySelector("#priority-options input:last-of-type").focus()');
   await read('scrollTo(0,340)');
   const menu = await read('({y:scrollY,key:document.activeElement.getAttribute("aria-label")})');
@@ -367,7 +407,10 @@ export async function designWeb(client) {
   await expect('designReads.some(([kind,args])=>kind==="issues" && args.some(([key,value])=>key==="milestone_state"&&value==="closed"))',true);
   await expect('designReads.some(([kind,args])=>kind==="issues" && args.some(([key,value])=>key==="priority" && value==="none"))',true);
   await expect('document.querySelectorAll(".issues-table a.row").length',0);
-  await expect('document.querySelector(".issues-rail .msr").textContent.includes("Milestone 23")',true);
+  await expect(`document.querySelector('.issues-rail [data-key="29"]')`,null);
+  await expect('document.querySelector(".issues-rail .foot > span").textContent','Click to filter · again to clear · 1 milestone left out');
+  await client.loaded('/issues?q=is:open+milestones:closed','.issues-rail [data-key="29"]');
+  await expect(`document.querySelector('.issues-rail [data-key="29"] .num:last-child').textContent`,'1');
   await read('sessionStorage.setItem("design.refuse","1")');
   await client.loaded('/issues','.list-feedback p');
   await deadline('both first reads were refused', () => read(`new Promise(resolve=>{

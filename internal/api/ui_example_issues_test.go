@@ -55,13 +55,13 @@ func exampleIssueView(store *storefake.Runs) apicontract.HandlerFunc[apicontract
 		if limit == 0 {
 			limit = 50
 		}
-		filter := model.IssueFilter{View: q.View, Priority: q.Priority, Labels: q.Labels, Agent: q.Agent, Repo: q.Repo, Query: q.Query,
+		filter := model.IssueFilter{View: q.View, Priority: q.Priority, WebPriorityDefaults: who.WebIssuePriorities, Labels: q.Labels, Agent: q.Agent, Repo: q.Repo, Query: q.Query,
 			Before: q.Before, After: q.After, Limit: limit, Milestones: q.Milestones, Unassigned: q.Unassigned, Workspace: q.Workspace,
 			MilestoneState: q.MilestoneState, MilestoneLimit: q.MilestoneLimit, MilestoneBefore: q.MilestoneBefore, MilestoneAfter: q.MilestoneAfter}
 		return func(ctx context.Context) (apicontract.IssuePage, error) {
 			scope := stateport.IssueScope{Upstreams: q.Upstreams, Global: true}
 			result, err := store.ScopedIssues(ctx, scope, filter)
-			page := apicontract.IssuePage{Issues: result.Issues, Offset: result.Offset, Total: result.Total, Counts: result.Counts, Suggestions: result.Suggestions}
+			page := apicontract.IssuePage{Issues: result.Issues, Offset: result.Offset, Total: result.Total, Counts: result.Counts, Suggestions: result.Suggestions, PrioritySelection: filter.PrioritySelection(result.Counts)}
 			if err != nil {
 				return page, err
 			}

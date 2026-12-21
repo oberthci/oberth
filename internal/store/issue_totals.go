@@ -254,6 +254,11 @@ func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 	if !f.MatchesAgent(lock, l.running[v.id].actor) {
 		return false, true
 	}
+	return l.matchesMembership(v)
+}
+
+func (l issueList) matchesMembership(v *issueFact) (bool, bool) {
+	f := l.filter
 	if f.Unassigned && len(v.milestones) > 0 {
 		return false, true
 	}
@@ -266,7 +271,11 @@ func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 	return factInMilestones(*v, l.parents), true
 }
 
-// selects is the selection rule over a listed record.
+func (l issueList) matchesSelection(v *issueFact) bool {
+	return l.selects(v) && l.filter.IncludesViewPriority(l.views[v.id], v.priority)
+}
+
+// selects applies the state and view selectors.
 func (l issueList) selects(v *issueFact) bool {
 	f := l.filter
 	view := l.views[v.id]

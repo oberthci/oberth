@@ -50,9 +50,59 @@ func (f IssueFilter) IncludesPriority(p IssuePriority) bool {
 	return false
 }
 
+// SelectedPriority resolves the dashboard default for the tab being read.
+func (f IssueFilter) SelectedPriority() string {
+	if f.WebPriorityDefaults && f.Priority == "" {
+		switch f.View {
+		case "", IssueViewOpen, IssueViewIdle, IssueViewClosed:
+			return "high,medium"
+		}
+	}
+	return f.Priority
+}
+
 // IncludesViewPriority keeps backlog selectable independently of the priority toggles.
 func (f IssueFilter) IncludesViewPriority(view string, p IssuePriority) bool {
+	f.Priority = f.SelectedPriority()
 	return view == IssueViewBacklog || f.IncludesPriority(p)
+}
+
+// IssuePrioritySelection describes the dashboard's active toggles and hidden low rows.
+type IssuePrioritySelection struct {
+	Selected  string `json:"selected"`
+	LowHidden int    `json:"low_hidden"`
+}
+
+func (f IssueFilter) PrioritySelection(c IssueCounts) *IssuePrioritySelection {
+	if !f.WebPriorityDefaults {
+		return nil
+	}
+	out := &IssuePrioritySelection{Selected: f.SelectedPriority()}
+	if !f.IncludesViewPriority(f.View, IssueLow) {
+		out.LowHidden = c.Low
+	}
+	return out
+}
+
+// CountListIssue applies each destination tab's priority selection to its count.
+func (f IssueFilter) CountListIssue(c *IssueCounts, view string, p IssuePriority) {
+	if !f.WebPriorityDefaults || f.Priority != "" {
+		if f.IncludesViewPriority(view, p) {
+			c.CountIssue(view, 1)
+		}
+		return
+	}
+	f.View = view
+	if view == IssueViewTodo {
+		f.View = IssueViewOpen
+	}
+	if f.IncludesViewPriority(view, p) {
+		c.countView(view, 1)
+	}
+	f.View = IssueViewOpen
+	if issueViewRank(view) < 3 && f.IncludesViewPriority(view, p) {
+		c.countOpen(1)
+	}
 }
 
 // ForPriorityCounts keeps the row filters other than priority. Backlog shows open counts.

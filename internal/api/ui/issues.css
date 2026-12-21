@@ -107,6 +107,7 @@
 :is(.lbar,.pbar) { border-radius: 2px; background: var(--line); overflow: hidden; }
 :is(.lbar,.pbar) span { display: block; height: 100%; background: var(--passed); }
 .lbar span { background: var(--accent); }
+.issue-agents { display: flex; gap: .6ch; white-space: nowrap; }
 .idlefor { color: var(--running); font-weight: 700; } .reason { color: var(--running); }
 .hist { display: inline-flex; gap: 2px; height: 22px; vertical-align: middle; }
 .hist span { width: 7px; border-radius: 1px; }

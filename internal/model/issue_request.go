@@ -70,11 +70,12 @@ func (v IssuePatch) Validate() error {
 // or all. Before pages to older issues and After to newer ones, by issue ID. Empty selectors and zero
 // limits take the service defaults.
 type IssueFilter struct {
-	MilestoneState  string `json:"milestone_state,omitempty"`
-	MilestoneQuery  string `json:"milestone_query,omitempty"`
-	MilestoneLimit  int    `json:"milestone_limit,omitempty"`
-	MilestoneBefore int64  `json:"milestone_before,omitempty"`
-	MilestoneAfter  int64  `json:"milestone_after,omitempty"`
+	MatchingMilestones bool   `json:"-"`
+	MilestoneState     string `json:"milestone_state,omitempty"`
+	MilestoneQuery     string `json:"milestone_query,omitempty"`
+	MilestoneLimit     int    `json:"milestone_limit,omitempty"`
+	MilestoneBefore    int64  `json:"milestone_before,omitempty"`
+	MilestoneAfter     int64  `json:"milestone_after,omitempty"`
 
 	Priority           string   `json:"priority,omitempty"`
 	Milestones         []int64  `json:"milestones,omitempty"`
@@ -94,6 +95,8 @@ type IssueFilter struct {
 	Before int64     `json:"before,omitempty"`
 	After  int64     `json:"after,omitempty"`
 	Limit  int       `json:"limit,omitempty"`
+
+	WebPriorityDefaults bool `json:"-"`
 }
 
 // MilestoneIDs selects existing scopes; an empty selection means every scope.
