@@ -65,10 +65,9 @@ function statusScreen(view) {
  const todayPassed = document.createTextNode("");
  const todayLink = h("a", {class: "acc", href: listURL("runs", "is:failed-today", "upstream:*"), "data-key": "runs"});
  const agentLink = h("a", {class: "acc", href: listURL("issues", "is:open", "upstream:*"), "data-key": "issues"});
- const scope = () => upstreamSelection?.length === 0 ? "" : null;
  const readToday = async () => {
   const midnight = performance.now() + nextLocalMidnight();
-  const page = await readList("/api/runs", {view: "failed-today", since: localMidnight(), upstreams: scope(), limit: 1}, signal);
+  const page = await readList("/api/runs", {view: "failed-today", since: localMidnight(), limit: 1}, signal);
   if (signal.aborted) return;
   const passed = page.counts.views["passed-today"], failed = page.counts.views["failed-today"];
   todayPassed.data = fmt(passed) + " passed, ";
@@ -76,24 +75,28 @@ function statusScreen(view) {
   setPageExpiry(view, "today", passed || failed ? midnight : undefined, readToday);
  };
  const readPresence = async () => {
-  const upstreams = scope();
-  const presence = await readList("/api/issues", {view: "open", limit: 1, upstreams}, signal);
+  const presence = await readList("/api/issues", {view: "open", limit: 1}, signal);
   if (signal.aborted) return;
-  const agents = upstreams === "" ? 0 : presence.agents?.count;
+  const agents = presence.agents?.count;
   agentLink.textContent = agents == null ? "unknown" : countText(agents, "agent");
   setPageExpiry(view, "agents", presence.agents?.next_expiry_s > 0 ? performance.now() + presence.agents.next_expiry_s * 1000 : undefined, readPresence);
  };
  view.read = async () => {
-  const none = scope() === "";
+  const none = upstreamSelection?.length === 0;
+  if (none) {
+   setPageExpiry(view, "today");
+   setPageExpiry(view, "agents");
+  }
   const [status, repositories] = await Promise.all([
-   get("/api/status", signal), get("/api/repos?names_only=true", signal), readPresence(), readToday()]);
+   get("/api/status", signal), get("/api/repos?names_only=true", signal), ...(none ? [] : [readPresence(), readToday()])]);
   if (signal.aborted) return;
   finishLoading();
   const services = status.parts || [], bad = services.filter(part => !part.ready);
-  const items = [["Version", status.version],
-   ["Repositories", [h("a", {class: "acc", href: listURL("repos", "is:all", "upstream:*"), "data-key": "repos"}, fmt(none ? 0 : repositories.repositories.length)), ", " + countText(none ? 0 : (repositories.upstreams || []).length, "upstream")]],
+  const items = [["Version", status.version]];
+  if (!none) items.push(
+   ["Repositories", [h("a", {class: "acc", href: listURL("repos", "is:all", "upstream:*"), "data-key": "repos"}, fmt(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],
    ["Runs today", [todayPassed, todayLink]],
-   ["Agents", agentLink]];
+   ["Agents", agentLink]);
   const active = general.contains(document.activeElement) ? document.activeElement : null;
   replace(general, [...items.map(([name, value]) => h("div", {class: "kv page-fact"}, h("span", {class: "muted"}, name), h("span", {class: "fact-value"}, value))),
    detail(status.detail, general.querySelector("details")?.open)]);

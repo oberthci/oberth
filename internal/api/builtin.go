@@ -13,6 +13,9 @@ func Builtin(b apicontract.Bindings) (*Registry, error) {
 }
 
 func builtinTools(b apicontract.Bindings) []Tool {
+	if !nilHandler(b.RunList.Handler) {
+		b.RunList.Handler = runListInput{b.RunList.Handler}
+	}
 	entries := []Tool{}
 	for _, d := range apicontract.Definitions(b) {
 		entries = append(entries, bindDefinition(d))
