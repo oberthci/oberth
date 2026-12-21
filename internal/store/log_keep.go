@@ -16,27 +16,28 @@ const (
 // promotion is the authoritative protected-branch head: direct pushes to that
 // branch are refused. Replacement after its latest head tenure starts grace. Failed
 // and pending deliveries cannot replace that head. Both source and tested result
-// are retained; all joins stay inside one repository.
-const proofLogProtectionSQL = `WITH landed AS (
- SELECT d.repo_id, d.run_id, d.value, p.value AS promotion
- FROM publications d JOIN promotions p ON p.repo_id=d.repo_id
+// are retained; all joins stay inside one repository. Every delivery after an
+// object's latest tenure carries another object, so the ref's latest delivery
+// before the cutoff decides replacement in one grouped pass, not one scan per proof.
+const proofLogProtectionSQL = `WITH delivered AS (
+ SELECT repo_id, run_id, value, json_extract(value,'$.ref') AS ref,
+ json_extract(value,'$.object_sha') AS object, rtrim(json_extract(value,'$.updated_at'),'Z') AS at
+ FROM publications WHERE status='delivered'
+), landed AS (
+ SELECT d.repo_id, d.run_id, d.ref, d.object, p.value AS promotion
+ FROM delivered d JOIN promotions p ON p.repo_id=d.repo_id
  AND p.id=json_extract(d.value,'$.promotion_id')
- WHERE d.status='delivered' AND p.status='passed'
- AND json_extract(d.value,'$.ref')=json_extract(p.value,'$.target_ref')
- AND json_extract(d.value,'$.object_sha')=json_extract(p.value,'$.result_sha')
+ WHERE p.status='passed' AND d.ref=json_extract(p.value,'$.target_ref')
+ AND d.object=json_extract(p.value,'$.result_sha')
  AND json_extract(d.value,'$.commit_sha')=json_extract(p.value,'$.result_sha')
-), proof_heads AS (
- SELECT l.*, (SELECT max(rtrim(json_extract(same.value,'$.updated_at'),'Z'))
- FROM publications same WHERE same.repo_id=l.repo_id AND same.status='delivered'
- AND json_extract(same.value,'$.ref')=json_extract(l.value,'$.ref')
- AND json_extract(same.value,'$.object_sha')=json_extract(l.value,'$.object_sha')) AS head_at
- FROM landed l
+), tenures AS (
+ SELECT repo_id, ref, object, max(at) AS head_at FROM delivered GROUP BY repo_id, ref, object
+), replaced AS (
+ SELECT repo_id, ref, max(at) AS last_at FROM delivered WHERE at<=? GROUP BY repo_id, ref
 ), kept AS (
- SELECT l.* FROM proof_heads l WHERE NOT EXISTS (
- SELECT 1 FROM publications newer WHERE newer.repo_id=l.repo_id AND newer.status='delivered'
- AND json_extract(newer.value,'$.ref')=json_extract(l.value,'$.ref') AND json_extract(newer.value,'$.object_sha')<>json_extract(l.value,'$.object_sha')
- AND rtrim(json_extract(newer.value,'$.updated_at'),'Z')>l.head_at
- AND rtrim(json_extract(newer.value,'$.updated_at'),'Z')<=?)
+ SELECT l.* FROM landed l JOIN tenures t ON t.repo_id=l.repo_id AND t.ref=l.ref AND t.object=l.object
+ LEFT JOIN replaced x ON x.repo_id=l.repo_id AND x.ref=l.ref
+ WHERE x.last_at IS NULL OR x.last_at<=t.head_at
 )
 SELECT run_id AS id,'promoted proof protects logs' AS reason FROM kept WHERE run_id IS NOT NULL
 UNION SELECT json_extract(promotion,'$.source_run_id'),'promoted proof protects logs' FROM kept
