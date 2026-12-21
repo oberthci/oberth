@@ -286,40 +286,74 @@ func TestReviewHelperProcessEntry(t *testing.T) {
 	os.Exit(r.dispatch(context.Background(), args, HoldIO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}))
 }
 
-func reviewStartHelper(t *testing.T) (*exec.Cmd, string) {
+func reviewStartHelper(t *testing.T, ctx context.Context) (func() error, string) {
 	t.Helper()
 	root := holdTempDir(t)
 	args, _ := json.Marshal([]string{"run", "--", "sh", "-c", "exit 7"})
-	cmd := exec.Command(os.Args[0], "-test.run=^TestReviewHelperProcessEntry$", "-test.count=1")
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestReviewHelperProcessEntry$", "-test.count=1")
 	cmd.Env = controllertest.Environment("GORACE=atexit_sleep_ms=0", "REVIEW_HOLD_HELPER=1", "REVIEW_ROOT="+root, "REVIEW_ARGS="+string(args),
 		"OBERTH_HOLD_ATTEMPT=0", "OBERTH_HOLD_LIMIT=0", "OBERTH_HOLD_TTL=60", "OBERTH_HOLD_NOTICE_TTL=60", "OBERTH_HOLD_POD_UID=uid",
 		"OBERTH_HOLD_PROTOCOL=3")
+	// A file lets Wait report the helper's exit even if a child inherited its output.
+	output, err := os.Create(filepath.Join(root, "helper.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	cmd.Stdout, cmd.Stderr = output, output
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	exited := make(chan struct{})
+	var waitErr error
+	go func() {
+		waitErr = cmd.Wait()
+		close(exited)
+	}()
+	wait := func() error {
+		<-exited
+		return waitErr
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		<-exited
+	})
 	sock := filepath.Join(root, "hold.sock")
-	for i := 0; ; i++ {
+	poll := time.NewTicker(10 * time.Millisecond)
+	defer poll.Stop()
+	for {
 		// Binding precedes the authored command. A closed pre-hold reply is
 		// not readiness to release a hold that has not started yet.
 		if reviewHoldStatus(sock) == "held" {
-			break
+			return wait, sock
 		}
-		if i > 500 {
-			_ = cmd.Process.Kill()
-			t.Fatal("helper never held")
+		select {
+		case <-exited:
+			data, err := os.ReadFile(output.Name())
+			if err != nil {
+				t.Fatalf("helper exited before held: %v (read helper output: %v)", waitErr, err)
+			}
+			t.Fatalf("helper exited before held: %v\n%s", waitErr, data)
+		case <-ctx.Done():
+			t.Fatalf("waiting for helper to hold: %v", ctx.Err())
+		case <-poll.C:
 		}
-		reviewPause(10 * time.Millisecond)
 	}
-	return cmd, sock
 }
 
 func TestReviewReleaseReplyBeforeExit(t *testing.T) {
 	// Rounds stay serial: all releases contribute to the same lost-reply count.
 	t.Parallel()
+	ctx := t.Context()
+	if deadline, ok := t.Deadline(); ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, deadline)
+		defer cancel()
+	}
 	lost := 0
 	const rounds = 200
 	for i := 0; i < rounds; i++ {
-		cmd, sock := reviewStartHelper(t)
+		wait, sock := reviewStartHelper(t, ctx)
 		conn, err := net.Dial("unix", sock)
 		if err != nil {
 			t.Fatal(err)
@@ -330,7 +364,7 @@ func TestReviewReleaseReplyBeforeExit(t *testing.T) {
 		var f holdFrame
 		err = readHoldFrame(conn, &f)
 		_ = conn.Close()
-		werr := cmd.Wait()
+		werr := wait()
 		var ee *exec.ExitError
 		if !errors.As(werr, &ee) || ee.ExitCode() != 7 {
 			t.Fatal("helper exit", werr)
