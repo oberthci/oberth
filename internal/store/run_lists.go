@@ -50,7 +50,7 @@ func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]
 	page, args := runListSelection(filter, before)
 	var result []stateport.Run
 	var size int
-	branch := filter.LatestRepository && filter.CurrentRefs && strings.HasPrefix(filter.Ref, "refs/heads/")
+	branch := repositoryBranchFilter(filter)
 	switch {
 	case reuseRunFirstPage(filter) || branch && len(filter.Repositories) == 1:
 		result, size, err = s.readRunRows(ctx, tx, page, args)
@@ -100,7 +100,7 @@ FROM ` + source + ` WHERE ` + predicate + `) SELECT sequence AS page_sequence FR
 // Filters belong inside the seek; the cursor belongs outside so an older run
 // cannot replace a group's latest run on the next page.
 func latestRunSelection(f stateport.RunFilter, before int64) (string, []any) {
-	if f.LatestRepository && f.CurrentRefs && strings.HasPrefix(f.Ref, "refs/heads/") {
+	if repositoryBranchFilter(f) {
 		return repositoryBranchSelection(f, before)
 	}
 	predicate, args := runPredicateFor(f, "candidate")
@@ -117,6 +117,10 @@ WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + predicate + ` ORDER B
 	f.Before = before
 	page, args := runPageQuery(query, args, f, "runs.sequence")
 	return page, args
+}
+
+func repositoryBranchFilter(f stateport.RunFilter) bool {
+	return f.LatestRepository && f.CurrentRefs && strings.HasPrefix(f.Ref, "refs/heads/")
 }
 
 // An exact current branch can acquire a tested result by delivery. Compare
