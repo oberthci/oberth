@@ -5,13 +5,90 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
 )
+
+func assertSeedOrdering(t *testing.T, w *wf.Workflow, file string) {
+	t.Helper()
+	dag := w.GetTemplateByName(w.Spec.Entrypoint).DAG
+	tasks := make(map[string]wf.DAGTask, len(dag.Tasks))
+	for _, task := range dag.Tasks {
+		tasks[task.Name] = task
+	}
+	if tasks["prepare-base"].Depends != "cache-warm.Succeeded" {
+		t.Fatal("Go writers must wait for module and build seeds")
+	}
+	want := "release-bytes-build.Succeeded"
+	if file == "build" {
+		if dag.FailFast == nil || *dag.FailFast {
+			t.Error("the root DAG must wait for cache-save on failure")
+		}
+		targets := strings.Fields(dag.Target)
+		for _, name := range []string{"go-tests-pass-with-race", "store-check", "lint-and-guards-pass", "policy-names-pass"} {
+			task := tasks[name]
+			if !slices.Contains(targets, name) || task.ContinuesOn(wf.NodeFailed) || task.ContinuesOn(wf.NodeError) {
+				t.Error("the check must contribute its phase to the workflow", name)
+			}
+			want += " && (" + name + ".Succeeded || " + name + ".Failed || " + name + ".Errored)"
+		}
+	}
+	if actual := tasks["cache-save"].Depends; strings.Join(strings.Fields(actual), " ") != want {
+		t.Fatalf("cache-save depends on %q, want %q", actual, want)
+	}
+}
+
+func TestOwnBuildSeedRevision(t *testing.T) {
+	w := cacheSeedWorkflow(t, "build")
+	dir := cacheSeedFixture(t)
+	repo := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", repo}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "--quiet")
+	t.Setenv("GIT_DIR", filepath.Join(repo, ".git"))
+	git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "--allow-empty", "-m", "seed")
+	sha := git("rev-parse", "HEAD")
+	assertBuildSeedLine(t, runCacheSeedCommand(t, w, "cache-warm", dir), "unknown")
+	runCacheSeedCommand(t, w, "cache-save", dir)
+	revision := filepath.Join(dir, "seed/build.revision")
+	body, err := os.ReadFile(revision)
+	if err != nil || string(body) != sha+" test-run\n" {
+		t.Fatalf("build.revision = %q, %v", body, err)
+	}
+	assertBuildSeedLine(t, runCacheSeedCommand(t, w, "cache-warm", dir), "Go seed from "+sha+" (test-run), 0 commits behind")
+	git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "--allow-empty", "-m", "next")
+	assertBuildSeedLine(t, runCacheSeedCommand(t, w, "cache-warm", dir), "Go seed from "+sha+" (test-run), 1 commits behind")
+	if err := os.WriteFile(revision, []byte(strings.Repeat("0", len(sha))+" test-run\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	assertBuildSeedLine(t, runCacheSeedCommand(t, w, "cache-warm", dir), "unknown")
+}
+
+func assertBuildSeedLine(t *testing.T, log, want string) {
+	t.Helper()
+	var lines []string
+	for _, line := range strings.Split(log, "\n") {
+		if line == "unknown" || strings.HasPrefix(line, "Go seed from ") {
+			lines = append(lines, line)
+		}
+	}
+	if !slices.Equal(lines, []string{want}) {
+		t.Fatalf("seed age lines = %q, want %q\n%s", lines, want, log)
+	}
+}
 
 func TestCacheSeedCopiesOnlyNewOrResizedEntries(t *testing.T) {
 	dir := incrementalSeedFixture(t)

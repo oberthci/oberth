@@ -37,7 +37,12 @@ func TestOwnColdCacheLeavesSharedBuildSeedUntouched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runCacheSeedCommand(t, w, "cache-warm", dir)
+	revision := filepath.Join(dir, "seed/build.revision")
+	record := "0123456789012345678901234567890123456789 previous-run\n"
+	if err := os.WriteFile(revision, []byte(record), 0600); err != nil {
+		t.Fatal(err)
+	}
+	assertBuildSeedLine(t, runCacheSeedCommand(t, w, "cache-warm", dir), "unknown")
 	if _, err := os.Stat(filepath.Join(dir, "cache/build/existing")); !os.IsNotExist(err) {
 		t.Fatal("cold run imported the shared build cache", err)
 	}
@@ -51,6 +56,10 @@ func TestOwnColdCacheLeavesSharedBuildSeedUntouched(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "seed/build/new")); !os.IsNotExist(err) {
 		t.Fatal("cold run published build cache entries", err)
+	}
+	body, err := os.ReadFile(revision)
+	if err != nil || string(body) != record {
+		t.Fatalf("cold run changed build.revision: %q, %v", body, err)
 	}
 	assertSeedDownloads(t, "build", dir)
 }
@@ -128,25 +137,6 @@ func assertSeedReaders(t *testing.T, w *wf.Workflow) {
 		}
 		if wantReadonly {
 			assertSeedModuleDirectory(t, effective.Container)
-		}
-	}
-}
-
-func assertSeedOrdering(t *testing.T, w *wf.Workflow, file string) {
-	t.Helper()
-	tasks := w.GetTemplateByName(w.Spec.Entrypoint).DAG.Tasks
-	for _, task := range tasks {
-		if task.Name == "prepare-base" && task.Depends != "cache-warm.Succeeded" {
-			t.Fatal("Go writers must wait for module and build seeds", task)
-		}
-		if task.Name == "cache-save" {
-			want := "release-bytes-build.Succeeded"
-			if file == "build" {
-				want += " && go-tests-pass-with-race.Succeeded && store-check.Succeeded && lint-and-guards-pass.Succeeded && policy-names-pass.Succeeded"
-			}
-			if task.Depends != want {
-				t.Fatal("save must wait for all public cache writers", task)
-			}
 		}
 	}
 }
@@ -430,6 +420,9 @@ func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) string 
 	command := exec.CommandContext(t.Context(), step.Container.Command[0], args...)
 	command.Dir = "../.."
 	command.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "DOWNLOAD_LOG="+filepath.Join(dir, "downloads"), "NATIVE_MODULE="+filepath.Join(dir, "native"))
+	for _, entry := range step.Container.Env {
+		command.Env = append(command.Env, entry.Name+"="+replace.Replace(entry.Value))
+	}
 	output, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s: %v\n%s", name, err, output)

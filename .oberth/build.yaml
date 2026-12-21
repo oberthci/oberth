@@ -46,6 +46,8 @@ spec:
     - name: build
       dag:
         target: policy-names-pass lint-and-guards-pass store-check go-tests-pass-with-race cache-save
+        # Keep the check targets so their failures still determine the run result.
+        failFast: false
         tasks:
           # Test lanes wait for the checked base and prepared native Git fixtures.
           # Resource requests govern concurrent Go steps.
@@ -56,7 +58,14 @@ spec:
           - {name: release-bytes-build, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: build-bytes}]}}
           - {name: policy-names-pass, template: policy-names-pass, depends: release-bytes-build.Succeeded}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
-          - {name: cache-save, template: cache-save, depends: "release-bytes-build.Succeeded && go-tests-pass-with-race.Succeeded && store-check.Succeeded && lint-and-guards-pass.Succeeded && policy-names-pass.Succeeded"}
+          - name: cache-save
+            template: cache-save
+            depends: >-
+              release-bytes-build.Succeeded &&
+              (go-tests-pass-with-race.Succeeded || go-tests-pass-with-race.Failed || go-tests-pass-with-race.Errored) &&
+              (store-check.Succeeded || store-check.Failed || store-check.Errored) &&
+              (lint-and-guards-pass.Succeeded || lint-and-guards-pass.Failed || lint-and-guards-pass.Errored) &&
+              (policy-names-pass.Succeeded || policy-names-pass.Failed || policy-names-pass.Errored)
     # Early gitcache and plans overlap browser preparation; the bulk follows it.
     # All browser leaves are offered before the bulk can occupy their CPU requests.
     # Browser compilation failure still permits the independent Go checks.
@@ -295,7 +304,7 @@ spec:
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
         command: [bash, hack/prepare-base.sh]
         resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
-    # Only these two unarmed Pods write the shared, nonsecret seed.
+    # The unarmed cache Pods write the shared, nonsecret seed. Save waits for the Go writers to finish.
     # .oberth/cold-cache skips Go seed import/export and rebuilds then saves native Git fixtures.
     - name: cache-warm
       inputs:
@@ -308,11 +317,18 @@ spec:
             mkdir -p /cache/build /cache/tmp /cache-seed/modules /cache-seed/build
             mkdir -p /cache/golangci-lint /cache-seed/golangci-lint
             mkdir -p /cache/git-fixtures /cache-seed/git-fixtures
+            seed_age=unknown
             if [ ! -f .oberth/cold-cache ]; then
               python3 -I hack/cache-seed.py --verify /cache-seed/git-fixtures /cache/git-fixtures
               python3 -I hack/cache-seed.py --build /cache-seed/build /cache/build
               python3 -I hack/cache-seed.py --build /cache-seed/golangci-lint /cache/golangci-lint
+              if read -r revision run 2>/dev/null </cache-seed/build.revision &&
+                 [ -n "$revision" ] && [ -n "$run" ] &&
+                 behind=$(git rev-list --count --end-of-options "$revision..HEAD" -- 2>/dev/null); then
+                seed_age="Go seed from $revision ($run), $behind commits behind"
+              fi
             fi
+            printf '%s\n' "$seed_age"
             go mod download
             go -C test/ordering mod download
             go -C test/walk/fixture mod download
@@ -330,11 +346,17 @@ spec:
       inputs:
         artifacts: *source-artifacts
       container:
+        env: [{name: SEED_WORKFLOW, value: '{{workflow.name}}'}]
         command: [bash, -ec]
         args:
           - |
             if [ ! -f .oberth/cold-cache ]; then
               python3 -I hack/cache-seed.py --build /cache/build /cache-seed/build
+              revision=$(git rev-parse HEAD)
+              staging=$(mktemp /cache-seed/build.revision.XXXXXX)
+              trap 'rm -f -- "$staging"' EXIT
+              printf '%s %s\n' "$revision" "$SEED_WORKFLOW" >"$staging"
+              mv -f -- "$staging" /cache-seed/build.revision
               python3 -I hack/cache-seed.py --build /cache/golangci-lint /cache-seed/golangci-lint
             fi
             python3 -I hack/cache-seed.py --verify /cache/git-fixtures /cache-seed/git-fixtures
