@@ -70,9 +70,38 @@ func TestAuthorRepairDeclarationRejectsParents(t *testing.T) {
 			w.Spec.Templates[0].Metadata.Annotations = map[string]string{RepairAnnotation: "commit"}
 			_, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks())
 			findings := admissionFindings(t, err)
-			want := finding(`spec.templates["main"].metadata.annotations[`+RepairAnnotation+`]`, "repair")
+			want := finding(`spec.templates["main"].metadata.annotations["`+RepairAnnotation+`"]`, "feature")
 			if len(findings) != 1 || findings[0] != want {
-				t.Fatal("parent needs the repair declaration refusal", findings)
+				t.Fatal("parent needs the same placement refusal", findings)
+			}
+		})
+	}
+}
+
+func TestAuthorRepairDeclarationOtherPlacementsKeepCause(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		set  func(*wf.Workflow)
+	}{
+		{"workflow", func(w *wf.Workflow) { w.Annotations = map[string]string{RepairAnnotation: "commit"} }},
+		{"pod", func(w *wf.Workflow) {
+			w.Spec.PodMetadata = &wf.Metadata{Annotations: map[string]string{RepairAnnotation: "commit"}}
+		}},
+		{"defaults", func(w *wf.Workflow) {
+			w.Spec.TemplateDefaults = &wf.Template{Metadata: wf.Metadata{Annotations: map[string]string{RepairAnnotation: "commit"}}}
+		}},
+		{"label", func(w *wf.Workflow) {
+			w.Spec.Templates[0].Metadata.Labels = map[string]string{RepairAnnotation: "commit"}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := simpleWorkflow()
+			tc.set(w)
+			_, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks())
+			findings := admissionFindings(t, err)
+			want := finding("", "feature")
+			if len(findings) != 1 || findings[0].Code != want.Code || findings[0].Reason != want.Reason || findings[0].Remedy != want.Remedy {
+				t.Fatal("repair placement refusal changed", findings)
 			}
 		})
 	}
