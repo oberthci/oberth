@@ -32,14 +32,15 @@ func uncachedRunListFilters() []struct {
 } {
 	day := time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)
 	base := stateport.RunListFilter{RunFilter: stateport.RunFilter{Limit: 50}, TodaySince: day}
-	repo, since, failed, passed, held := base, base, base, base, base
+	repo, since, ref, failed, passed, held := base, base, base, base, base, base
 	repo.SelectedRepos = []string{"origin/team/repo1"}
 	since.Since = day
+	ref.Ref = "refs/heads/held"
 	failed.View, passed.View, held.View = "failed-today", "passed-today", "held"
 	return []struct {
 		name   string
 		filter stateport.RunListFilter
-	}{{"default", base}, {"after_write", base}, {"repository", repo}, {"since", since},
+	}{{"default", base}, {"after_write", base}, {"repository", repo}, {"since", since}, {"ref", ref},
 		{"failed_today", failed}, {"passed_today", passed}, {"held", held}}
 }
 

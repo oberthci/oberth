@@ -45,55 +45,119 @@ func facetView(f stateport.RunListFilter) string {
 func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []any) {
 	predicate, scopeArgs := runPredicate(f.RunFilter)
 	args := []any{}
-	subquery := func(columns, condition string) string {
+	subquery := func(columns, condition, index string) string {
 		args = append(args, scopeArgs...)
-		return `(SELECT ` + columns + ` FROM runs INDEXED BY run_list_facets WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND (` + condition + `))`
+		return `(SELECT ` + columns + ` FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND (` + condition + `))`
 	}
-	plain := f.RunFilter
-	plain.Repositories, plain.Limit, plain.Before, plain.Cursor, plain.Newer = nil, 0, 0, "", false
-	all := "repositories.run_count"
+	plain := runListContentFilter(f.RunFilter)
+	refOnly := plain
+	refOnly.Ref = ""
+	refSeek := f.Ref != "" && reflect.DeepEqual(refOnly, stateport.RunFilter{})
+	all, index := "repositories.run_count", "run_list_facets"
+	if refSeek {
+		index = "run_ref"
+	}
 	if !reflect.DeepEqual(plain, stateport.RunFilter{}) {
-		all = subquery("count(*)", "1")
+		all = subquery("count(*)", "1", index)
 	}
-	running := subquery("count(*)", facetActive)
-	failed := subquery("count(*)", facetToday(f, "failed"))
-	passed := subquery("count(*)", facetToday(f, "passed"))
-	selected := "all_runs"
-	switch f.View {
-	case "running":
-		selected = "running"
-	case "held":
-		selected = "0"
-	case "failed-today":
-		selected = "failed"
-	case "passed-today":
-		selected = "passed"
-	}
+	running := subquery("count(*)", facetActive, "run_list_facets")
+	failed := subquery("count(*)", facetToday(f, "failed"), "run_list_facets")
+	passed := subquery("count(*)", facetToday(f, "passed"), "run_list_facets")
+	selected := facetSelectedCount(f.View)
 	offset := "0"
 	if cursor > 0 || f.Newer {
 		comparison := "runs.sequence>=?"
 		if f.Newer {
 			comparison = "runs.sequence>?"
 		}
-		offset = subquery("count(*)", "("+facetView(f)+") AND "+comparison)
+		offsetIndex := index
+		if selected != "all_runs" {
+			offsetIndex = "run_list_facets"
+		}
+		offset = subquery("count(*)", "("+facetView(f)+") AND "+comparison, offsetIndex)
 		args = append(args, cursor)
 	}
-	// Seek the next distinct key instead of visiting every historical actor.
-	// This also avoids SQLite recomputing an indexed JSON expression inside DISTINCT aggregates.
-	distinct := func(column, index string) string {
-		args = append(args, scopeArgs...)
-		args = append(args, scopeArgs...)
-		return `(WITH RECURSIVE names(value) AS (
+	scope, repoArgs := scopePredicate("repositories.canonical", f.Repositories)
+	if refSeek {
+		args = append(args, repoArgs...)
+	}
+	actors, actorArgs := runListFacetNamesQuery(f, facetActor, "run_list_agents", refSeek)
+	patches, patchArgs := runListFacetNamesQuery(f, "runs.patch_actors", "run_patch_actors", refSeek)
+	args = append(args, actorArgs...)
+	args = append(args, patchArgs...)
+	counts := all + ` AS all_runs,` + running + ` AS running,` + failed + ` AS failed,` + passed + ` AS passed,` + offset + ` AS offset`
+	if refSeek {
+		// Reuse the matching count to bound ref scans. Broad refs retain distinct
+		// index seeks, and repositories without matches do not read names at all.
+		query := `WITH facts AS MATERIALIZED (SELECT repositories.id,repositories.canonical,` + counts + ` FROM repositories WHERE ` + scope + `)
+ SELECT canonical,all_runs,running,failed,passed,` + selected + `,offset,` + actors + `,` + patches + ` FROM facts AS repositories WHERE all_runs>0`
+		return query, args
+	}
+	args = append(args, repoArgs...)
+	query := `WITH facts AS MATERIALIZED (SELECT repositories.canonical,` + counts + `,` + actors + ` AS actors,` + patches + ` AS patches FROM repositories WHERE ` + scope + `)
+ SELECT canonical,all_runs,running,failed,passed,` + selected + `,offset,actors,patches FROM facts WHERE all_runs>0`
+	return query, args
+}
+
+// Classification ignores scope and paging; the SQL predicates keep both.
+func runListContentFilter(f stateport.RunFilter) stateport.RunFilter {
+	f.Repositories, f.Limit, f.Before, f.Cursor, f.Newer = nil, 0, 0, "", false
+	return f
+}
+
+func onlyRunListSince(f stateport.RunFilter) bool {
+	if f.Since.IsZero() {
+		return false
+	}
+	content := runListContentFilter(f)
+	content.Since = time.Time{}
+	return reflect.DeepEqual(content, stateport.RunFilter{})
+}
+
+func facetSelectedCount(view string) string {
+	switch view {
+	case "running":
+		return "running"
+	case "held":
+		return "0"
+	case "failed-today":
+		return "failed"
+	case "passed-today":
+		return "passed"
+	default:
+		return "all_runs"
+	}
+}
+
+func runListFacetNamesQuery(f stateport.RunListFilter, column, index string, refSeek bool) (string, []any) {
+	if onlyRunListSince(f.RunFilter) {
+		predicate, args := runPredicate(f.RunFilter)
+		// The covering index supplies creation time and names in one pass; an
+		// actor-index MIN would revisit raw historical summaries for the date bound.
+		// Materialization also prevents DISTINCT from re-evaluating the indexed
+		// actor expression against raw origin JSON.
+		query := `(WITH names AS MATERIALIZED (SELECT ` + column + ` AS value
+ FROM runs INDEXED BY run_list_facets WHERE runs.repo_id=repositories.id AND (` + predicate + `))
+ SELECT json_group_array(value) FROM (SELECT DISTINCT value FROM names WHERE value IS NOT NULL ORDER BY value))`
+		return query, args
+	}
+	broad, args := runListNamesQuery(f.RunFilter, column, index)
+	if !refSeek {
+		return broad, args
+	}
+	sparse, sparseArgs := runListNamesQuery(f.RunFilter, column, "run_ref")
+	params := append([]any{f.Limit}, sparseArgs...)
+	return `CASE WHEN all_runs<=? THEN ` + sparse + ` ELSE ` + broad + ` END`, append(params, args...)
+}
+
+// Seek the next distinct key instead of visiting every historical actor.
+func runListNamesQuery(f stateport.RunFilter, column, index string) (string, []any) {
+	predicate, scopeArgs := runPredicate(f)
+	args := append(append([]any{}, scopeArgs...), scopeArgs...)
+	query := `(WITH RECURSIVE names(value) AS (
    SELECT min(` + column + `) FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `)
    UNION ALL SELECT (SELECT min(` + column + `) FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND ` + column + `>names.value) FROM names WHERE value IS NOT NULL)
    SELECT json_group_array(value) FROM names WHERE value IS NOT NULL)`
-	}
-	actors := distinct(facetActor, "run_list_agents")
-	patches := distinct("runs.patch_actors", "run_patch_actors")
-	scope, repoArgs := scopePredicate("repositories.canonical", f.Repositories)
-	args = append(args, repoArgs...)
-	query := `WITH facts AS MATERIALIZED (SELECT repositories.canonical,` + all + ` AS all_runs,` + running + ` AS running,` + failed + ` AS failed,` + passed + ` AS passed,` + offset + ` AS offset,` + actors + ` AS actors,` + patches + ` AS patches FROM repositories WHERE ` + scope + `)
- SELECT canonical,all_runs,running,failed,passed,` + selected + `,offset,actors,patches FROM facts WHERE all_runs>0`
 	return query, args
 }
 
@@ -164,7 +228,7 @@ func (s *Store) aggregateRunList(ctx context.Context, tx *sql.Tx, read runListRe
 
 func runListAggregatePageQuery(f stateport.RunListFilter, cursor int64, held []int64) (string, []any) {
 	predicate, args := runPredicate(f.RunFilter)
-	source, sourceArgs := runReadSource(f.RunFilter)
+	source, sourceArgs := runListReadSource(f.RunFilter)
 	args = append(sourceArgs, args...)
 	scope, scopeArgs := scopePredicate("repositories.canonical", f.SelectedRepos)
 	predicate += " AND " + scope

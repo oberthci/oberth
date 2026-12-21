@@ -104,7 +104,8 @@ func listRunSelection(f stateport.RunListFilter, seqs []int64) runFacetPageSelec
 	scope := runFacetPageSelection{key: "list:" + values, sequences: values}
 	all := f.View == "" || f.View == "all"
 	if all && f.SelectedRepos == nil && f.Branch == "" && f.Agent == "" && f.Words == "" && reuseRunFirstPage(f.RunFilter) {
-		scope.key = encode(f.RunFilter)
+		// Keep compact list pages separate from generic Runs pages.
+		scope.key = "list:" + encode(f.RunFilter)
 		scope.reuseRows = true
 	}
 	return scope
@@ -123,9 +124,9 @@ func (s *Store) runListRows(ctx context.Context, tx *sql.Tx, scope runFacetPageS
 	var size int
 	var err error
 	if scope.reuseRows {
-		runs, size, err = s.readRunRows(ctx, tx, selection, args)
+		runs, size, err = s.readRunListRows(ctx, tx, selection, args)
 	} else {
-		runs, size, err = readHistoryRows(ctx, tx, runHistoryQuery(selection, false), args)
+		runs, size, err = readHistoryRows(ctx, tx, runListHistoryQuery(selection, false), args)
 	}
 	if err == nil && generation != 0 {
 		size += cap(runs) * int(reflect.TypeFor[stateport.Run]().Size())
@@ -161,13 +162,8 @@ func (s *Store) runListCandidates(ctx context.Context, tx *sql.Tx, f stateport.R
 }
 
 func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilter) ([]stateport.RunListCandidate, int, error) {
-	predicate, args := runPredicate(f)
-	source, sourceArgs := runReadSource(f)
-	args = append(sourceArgs, args...)
-	// Walking runs in sequence order keeps the compact columns contiguous
-	// even when repositories are interleaved in the on-disk history.
-	rows, err := tx.QueryContext(ctx, `SELECT runs.sequence,runs.revision,runs.summary,runs.origin,runs.patch_actors,json_array_length(runs.patch_actors)>0
- FROM `+source+` WHERE `+predicate+` ORDER BY runs.sequence DESC`, args...)
+	query, args := runListCandidateQuery(f)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, databaseError(err)
 	}
@@ -196,6 +192,22 @@ func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilte
 	return candidates, size, databaseError(rows.Err())
 }
 
+func runListCandidateQuery(f stateport.RunFilter) (string, []any) {
+	predicate, args := runPredicate(f)
+	source, sourceArgs := runListReadSource(f)
+	args = append(sourceArgs, args...)
+	query := `SELECT runs.sequence,runs.revision,runs.summary,runs.origin,runs.patch_actors,json_array_length(runs.patch_actors)>0
+ FROM ` + source + ` WHERE ` + predicate + ` ORDER BY runs.sequence DESC`
+	return query, args
+}
+
+// Creation bounds belong to the predicate. List reads can walk sequence order
+// without forcing the repository-history index and a temporary sort.
+func runListReadSource(f stateport.RunFilter) (string, []any) {
+	f.Since, f.Until = time.Time{}, nil
+	return runReadSource(f)
+}
+
 func runListCandidateBytes(row stateport.RunListCandidate) int {
 	size := len(row.ID) + len(row.Repo) + len(row.Ref) + len(row.CommitSHA) + len(row.Actor) +
 		len(row.WorkflowName) + len(row.WorkflowUID) + len(row.ResumedFrom) + len(row.ResumeUID)
@@ -211,5 +223,5 @@ func runListCandidateBytes(row stateport.RunListCandidate) int {
 
 func (read runListRead) aggregatable() bool {
 	f := read.filter
-	return read.holdSince != nil && f.HoldFinishedSince == nil && f.Since.IsZero() && f.Until == nil && f.Branch == "" && f.Agent == "" && f.Words == ""
+	return read.holdSince != nil && f.HoldFinishedSince == nil && (f.Since.IsZero() || onlyRunListSince(f.RunFilter)) && f.Until == nil && f.Branch == "" && f.Agent == "" && f.Words == ""
 }

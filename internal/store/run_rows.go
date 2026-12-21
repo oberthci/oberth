@@ -23,6 +23,8 @@ type runRowKey struct {
 	counts                         stepmodel.LogicalStepCounts
 	status                         string
 	release, present               bool
+	// List summaries cannot supply full history's steps or detail cursor.
+	list bool
 }
 
 type runRowValue struct {
@@ -97,25 +99,45 @@ func (c *runRowCache) empty() bool {
 // A cold first page projects and seeds in one statement. Warm pages validate
 // raw inputs; only changed rows need a projection, with no second parsing pass.
 func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args []any) ([]stateport.Run, int, error) {
+	return s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args})
+}
+
+func (s *Store) readRunListRows(ctx context.Context, tx *sql.Tx, page string, args []any) ([]stateport.Run, int, error) {
+	return s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args, list: true})
+}
+
+type runRowRead struct {
+	query string
+	args  []any
+	list  bool
+}
+
+func (s *Store) readRunPageRows(ctx context.Context, tx *sql.Tx, read runRowRead) ([]stateport.Run, int, error) {
+	projection := runHistoryInputQuery
+	if read.list {
+		projection = func(page string) string { return runListHistoryQuery(page, true) }
+	}
 	if s.runRows.empty() {
-		rows, size, err := s.readCachedHistory(ctx, tx, runHistoryInputQuery(page), args)
+		rows, size, err := s.readCachedHistory(ctx, tx, runRowRead{query: projection(read.query), args: read.args, list: read.list})
 		// Sort the compact projection instead of sorting raw admissions in SQLite.
 		slices.SortFunc(rows, func(a, b stateport.Run) int { return cmp.Compare(b.Sequence, a.Sequence) })
 		return rows, size, err
 	}
-	query := `WITH page AS MATERIALIZED (` + page + `) SELECT ` + historyPayloadColumns + `,admission,status,admission IS NOT NULL FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence ORDER BY runs.sequence DESC`
-	rows, err := tx.QueryContext(ctx, query, args...)
+	query := `WITH page AS MATERIALIZED (` + read.query + `) SELECT ` + historyPayloadColumns + `,admission,status,admission IS NOT NULL FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence ORDER BY runs.sequence DESC`
+	rows, err := tx.QueryContext(ctx, query, read.args...)
 	if err != nil {
 		return nil, 0, databaseError(err)
 	}
-	result, err := s.readRunRowInputs(rows)
+	result, err := s.readRunRowInputs(rows, read.list)
 	if err != nil {
 		return nil, 0, err
 	}
 	if len(result.missing) == 0 {
 		return result.rows, result.size, nil
 	}
-	changed, n, err := s.readCachedHistory(ctx, tx, runHistoryInputQuery(`SELECT value AS page_sequence FROM json_each(?)`), []any{encode(result.missing)})
+	changed, n, err := s.readCachedHistory(ctx, tx, runRowRead{
+		query: projection(`SELECT value AS page_sequence FROM json_each(?)`), args: []any{encode(result.missing)}, list: read.list,
+	})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -148,8 +170,8 @@ func runHistoryInputQuery(page string) string {
 	return runHistoryColumns(page, "", true, runDefaultBranch)
 }
 
-func (s *Store) readCachedHistory(ctx context.Context, tx *sql.Tx, query string, args []any) ([]stateport.Run, int, error) {
-	rows, err := tx.QueryContext(ctx, query, args...)
+func (s *Store) readCachedHistory(ctx context.Context, tx *sql.Tx, read runRowRead) ([]stateport.Run, int, error) {
+	rows, err := tx.QueryContext(ctx, read.query, read.args...)
 	if err != nil {
 		return nil, 0, databaseError(err)
 	}
@@ -168,7 +190,7 @@ func (s *Store) readCachedHistory(ctx context.Context, tx *sql.Tx, query string,
 		size += n
 		if cacheable {
 			key := runRowKey{sequence: r.Sequence, revision: r.Revision, repository: r.RepositoryID, counts: r.LogicalStepCounts, status: status, release: r.Release, present: r.HasAdmission,
-				summary: sha256.Sum256(summary), origin: sha256.Sum256([]byte(data.origin)), admission: sha256.Sum256(admission)}
+				summary: sha256.Sum256(summary), origin: sha256.Sum256([]byte(data.origin)), admission: sha256.Sum256(admission), list: read.list}
 			s.runRows.retain(key, r, n)
 		}
 	}
@@ -182,11 +204,11 @@ type runRowPage struct {
 	size      int
 }
 
-func (s *Store) readRunRowInputs(rows *sql.Rows) (runRowPage, error) {
+func (s *Store) readRunRowInputs(rows *sql.Rows, list bool) (runRowPage, error) {
 	result := runRowPage{rows: make([]stateport.Run, 0), positions: make(map[int64]int), size: 128}
 	var err error
 	for rows.Next() {
-		var key runRowKey
+		key := runRowKey{list: list}
 		var summary, origin, admission sql.RawBytes
 		err = rows.Scan(&key.repository, &key.sequence, &key.revision, &summary, &origin, &key.release, &key.counts.Total, &key.counts.Exact, &key.counts.Pending, &key.counts.Queued, &key.counts.Running, &key.counts.Passed, &key.counts.Failed, &key.counts.Skipped, &key.counts.Unknown, &admission, &key.status, &key.present)
 		if err != nil {
