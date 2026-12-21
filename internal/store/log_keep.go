@@ -60,15 +60,13 @@ func (s *Store) ProofLogsEvicted(ctx context.Context) (bool, error) {
 	return evicted, databaseError(err)
 }
 
-// Only durable trim fences need the proof question. The run flags are scanned
-// without decoding summaries. An installation over its budget trims most runs,
-// so the one-run question is asked only of trimmed runs that can hold a proof:
-// a landing of their own, a passed promotion's source, or a finish inside the
-// review day. Each is necessary for a reason, so the answer is unchanged.
+// The partial trim index avoids reading untrimmed run bodies. Each candidate
+// checks its own deliveries and promotion sources through indexed lookups.
 const proofLogsEvictedSQL = `SELECT EXISTS(SELECT 1 FROM runs me
  WHERE me.archive_trimmed=1 AND (EXISTS(SELECT 1 FROM publications d WHERE d.status='delivered' AND d.run_id=me.id
  AND coalesce(json_extract(d.value,'$.promotion_id'),'')<>'')
- OR me.id IN (SELECT json_extract(value,'$.source_run_id') FROM promotions WHERE status='passed')
+ OR EXISTS(SELECT 1 FROM promotions p WHERE p.repo_id=me.repo_id
+ AND CAST(json_extract(p.value,'$.source_run_id') AS TEXT)=me.id AND p.status='passed')
  OR me.sequence IN (SELECT sequence FROM runs INDEXED BY run_hold_candidates WHERE ` + holdCandidateFinish + `>?2))
  AND (` + oneRunProofLogProtectionSQL + `)<>'')`
 
@@ -82,27 +80,27 @@ const proofReviewMatchSQL = `r.status='passed' AND r.ref LIKE 'refs/heads/%'
  AND coalesce(json_extract(r.origin,'$.resumed_from'),'')=''
  AND rtrim(json_extract(r.summary,'$.finished_at'),'Z')>?2`
 
-// me is the single outer run. Result publications seek publication_status;
-// source promotions have no source-run index, so they are walked once, without
-// reading publications for nonmatches. Delivery history is confined to each
-// matching landing's repository and ref through publication_branch_delivery.
+// me is the single outer run. Each landing seeks its run or promotion identity;
+// tenure and replacement seek the latest delivery for the object and ref.
 const oneRunProofLogProtectionSQL = `WITH landed AS (
  SELECT d.repo_id, json_extract(d.value,'$.ref') AS ref, json_extract(d.value,'$.object_sha') AS object
  FROM publications d JOIN promotions p ON p.repo_id=d.repo_id AND p.id=json_extract(d.value,'$.promotion_id')
  WHERE d.status='delivered' AND d.run_id=me.id AND ` + proofLandingMatchSQL + `
  UNION ALL
  SELECT d.repo_id, json_extract(d.value,'$.ref'), json_extract(d.value,'$.object_sha')
- FROM promotions p CROSS JOIN publications d
+ FROM promotions p CROSS JOIN publications d INDEXED BY publication_promotion_delivery
  ON d.status='delivered' AND d.repo_id=p.repo_id
  AND json_extract(d.value,'$.ref')=json_extract(p.value,'$.target_ref')
- AND json_extract(d.value,'$.promotion_id')=p.id
- WHERE p.repo_id=me.repo_id AND json_extract(p.value,'$.source_run_id')=me.id
+ AND CAST(json_extract(d.value,'$.promotion_id') AS TEXT)=p.id
+ WHERE p.repo_id=me.repo_id AND CAST(json_extract(p.value,'$.source_run_id') AS TEXT)=me.id
  AND ` + proofLandingMatchSQL + `
 ), judged AS (
- SELECT (SELECT max(rtrim(json_extract(t.value,'$.updated_at'),'Z')) FROM publications t WHERE t.status='delivered'
-  AND t.repo_id=l.repo_id AND json_extract(t.value,'$.ref')=l.ref AND json_extract(t.value,'$.object_sha')=l.object) AS head_at,
- (SELECT max(rtrim(json_extract(x.value,'$.updated_at'),'Z')) FROM publications x WHERE x.status='delivered'
-  AND x.repo_id=l.repo_id AND json_extract(x.value,'$.ref')=l.ref AND rtrim(json_extract(x.value,'$.updated_at'),'Z')<=?1) AS last_at
+ SELECT (SELECT rtrim(json_extract(t.value,'$.updated_at'),'Z') FROM publications t WHERE t.status='delivered'
+  AND t.repo_id=l.repo_id AND json_extract(t.value,'$.ref')=l.ref AND json_extract(t.value,'$.object_sha')=l.object
+  ORDER BY rtrim(json_extract(t.value,'$.updated_at'),'Z') DESC LIMIT 1) AS head_at,
+ (SELECT rtrim(json_extract(x.value,'$.updated_at'),'Z') FROM publications x WHERE x.status='delivered'
+  AND x.repo_id=l.repo_id AND json_extract(x.value,'$.ref')=l.ref AND rtrim(json_extract(x.value,'$.updated_at'),'Z')<=?1
+  ORDER BY rtrim(json_extract(x.value,'$.updated_at'),'Z') DESC LIMIT 1) AS last_at
  FROM landed l
 )
 SELECT CASE

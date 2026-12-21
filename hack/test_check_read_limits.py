@@ -23,6 +23,20 @@ class ReadLimits(unittest.TestCase):
             return subprocess.run([sys.executable, "-I", str(JUDGE), str(path)],
                                   capture_output=True, text=True, check=False)
 
+    def test_missing_read_names_each_absent_version(self):
+        for missing in ("old", "control", "new"):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "samples.jsonl"
+                path.write_text("".join(json.dumps({"round": 0, "who": who,
+                    "s": {"run_logs first": [1]}}) + "\n"
+                    for who in ("old", "control", "new") if who != missing))
+                result = subprocess.run([sys.executable, "-I", str(JUDGE), str(path)],
+                                        capture_output=True, text=True, check=False)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("run_logs first", result.stdout)
+                self.assertIn(missing, result.stdout)
+                self.assertNotIn("Traceback", result.stderr)
+
     def test_ref_and_since_are_limits_for_every_cache_state(self):
         for read in ("run_list_ref", "run_list_since"):
             for phase in ("first", "after commit", "warm"):

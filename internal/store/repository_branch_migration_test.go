@@ -19,7 +19,7 @@ func TestSchema34IndexesExistingBranchDeliveries(t *testing.T) {
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, s.Close()) })
-	requireOK(t, checkSchema(t.Context(), s.readers, 34))
+	requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 	assertMigrationPreservedRows(t, s.readers, before)
 	assertMigrationRecords(t, s, fixture)
 	query := `SELECT id FROM publications WHERE repo_id=? AND status='delivered'
@@ -75,6 +75,6 @@ func TestRepositoryBranchMigrationTimingAtEightThousandRuns(t *testing.T) {
 	elapsed := time.Since(start) //nolint:forbidigo // Include the complete transactional migration and open.
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, s.Close()) })
-	requireOK(t, checkSchema(t.Context(), s.readers, 34))
-	t.Logf("schema 33 -> 34, runs=%d elapsed=%s", runs, elapsed)
+	requireOK(t, checkSchema(t.Context(), s.readers, Schema))
+	t.Logf("schema 33 -> %d, runs=%d elapsed=%s", Schema, runs, elapsed)
 }
