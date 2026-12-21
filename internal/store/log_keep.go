@@ -61,9 +61,16 @@ func (s *Store) ProofLogsEvicted(ctx context.Context) (bool, error) {
 }
 
 // Only durable trim fences need the proof question. The run flags are scanned
-// without decoding summaries; the correlated expression is skipped otherwise.
+// without decoding summaries. An installation over its budget trims most runs,
+// so the one-run question is asked only of trimmed runs that can hold a proof:
+// a landing of their own, a passed promotion's source, or a finish inside the
+// review day. Each is necessary for a reason, so the answer is unchanged.
 const proofLogsEvictedSQL = `SELECT EXISTS(SELECT 1 FROM runs me
- WHERE me.archive_trimmed=1 AND (` + oneRunProofLogProtectionSQL + `)<>'')`
+ WHERE me.archive_trimmed=1 AND (EXISTS(SELECT 1 FROM publications d WHERE d.status='delivered' AND d.run_id=me.id
+ AND coalesce(json_extract(d.value,'$.promotion_id'),'')<>'')
+ OR me.id IN (SELECT json_extract(value,'$.source_run_id') FROM promotions WHERE status='passed')
+ OR me.sequence IN (SELECT sequence FROM runs INDEXED BY run_hold_candidates WHERE ` + holdCandidateFinish + `>?2))
+ AND (` + oneRunProofLogProtectionSQL + `)<>'')`
 
 const proofLandingMatchSQL = `p.status='passed' AND json_extract(d.value,'$.ref')=json_extract(p.value,'$.target_ref')
  AND json_extract(d.value,'$.object_sha')=json_extract(p.value,'$.result_sha')

@@ -116,6 +116,37 @@ func TestProofLogsEvictedOnlyChecksTrimmedRuns(t *testing.T) {
 	}
 }
 
+// An installation over its log budget trims every run but the newest few. The
+// status read must not ask the one-run question of every trimmed run.
+func TestProofLogsEvictedOverBudgetAsksOnlyCandidates(t *testing.T) {
+	s := testStore(t)
+	proofReadProofSeed(t, s, 1750, 604)
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET archive_trimmed=(sequence<=(SELECT max(sequence)-300 FROM runs))`)
+	requireOK(t, err)
+	now := s.options.Clock().UTC()
+	for _, back := range []time.Duration{0, 36 * time.Hour, 5 * 24 * time.Hour, 11 * 24 * time.Hour, 20 * 24 * time.Hour} {
+		s.options.Clock = func() time.Time { return now.Add(-back) }
+		var want bool
+		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT EXISTS(SELECT 1 FROM runs r JOIN (`+frozenProofProtectionSQL+`) p ON p.id=r.id WHERE r.archive_trimmed=1)`, s.proofLogCutoffs()...).Scan(&want))
+		got, err := s.ProofLogsEvicted(t.Context())
+		requireOK(t, err)
+		if got != want {
+			t.Fatalf("back %s: got %v want %v", back, got, want)
+		}
+	}
+	// Without an evicted proof the statement cannot stop early: every trimmed run is decided.
+	s.options.Clock = func() time.Time { return now }
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET archive_trimmed=0 WHERE id IN (SELECT id FROM (`+frozenProofProtectionSQL+`))`, s.proofLogCutoffs()...)
+	requireOK(t, err)
+	got, err := s.ProofLogsEvicted(t.Context())
+	requireOK(t, err)
+	_, _, steps := holdSQLWork(t, s, proofLogsEvictedSQL, s.proofLogCutoffs())
+	t.Logf("%d VM steps for 1750 runs, most trimmed, evicted=%v", steps, got)
+	if got || steps > 1750*50 {
+		t.Fatalf("status asks every trimmed run: %d VM steps, evicted=%v", steps, got)
+	}
+}
+
 func TestProofLogProtectionWalksPromotionsOnce(t *testing.T) {
 	s := testStore(t)
 	ids := proofReadProofSeed(t, s, 1750, 604)
