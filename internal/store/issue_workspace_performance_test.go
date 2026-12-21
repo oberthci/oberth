@@ -100,7 +100,7 @@ func TestIssueWorkspaceProductionQueryCost(t *testing.T) {
 	measureLeaseRead(t, "workspace groups", func() { _, err = list.workspaceGroups(t.Context(), scope, s.options.Clock()) })
 	requireOK(t, err)
 	requireOK(t, tx.Rollback())
-	filter := model.IssueFilter{State: "open", Limit: 50, Workspace: true}
+	filter := model.IssueFilter{State: "open", Query: "workspace bbbbb", Limit: 50, Workspace: true}
 	for range 2 {
 		_, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, filter)
 		requireOK(t, err)
@@ -108,9 +108,14 @@ func TestIssueWorkspaceProductionQueryCost(t *testing.T) {
 	probe := probeQueries(t, s)
 	_, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, filter)
 	requireOK(t, err)
-	for _, q := range probe.take() {
-		if strings.Contains(q, "count(*) FILTER") || strings.Contains(q, "FROM issues ORDER BY id") && strings.Contains(q, "json_extract") {
-			t.Error("warm leased workspace decoded all issue bodies again for totals")
+	queries := probe.takeQueries()
+	reads := issueSearchReadCounts(t, s, queries)
+	if reads.bodyReads != 1 || reads.bodyRows != 2230 || reads.pageReads != 1 || reads.pageRows != 50 {
+		t.Fatalf("workspace search read budget: %+v", reads)
+	}
+	for _, q := range queries {
+		if strings.Contains(q.text, "count(*) FILTER") || strings.Contains(q.text, "GROUP BY") && strings.Contains(q.text, "FROM issues") {
+			t.Error("warm workspace grouped or counted authored issue rows in SQL")
 		}
 	}
 }

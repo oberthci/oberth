@@ -132,7 +132,7 @@ func (v *Issue) Release(now time.Time) bool {
 // ObserveMerge ends the claim at its first qualifying landing in a read projection.
 // A claim that ended or ran out before the landing keeps that earlier end.
 func (l *IssueLock) ObserveMerge(end time.Time) {
-	if worked := l.WorkEndedAt(); end.IsZero() && l.EndedAt != nil || end.After(worked) {
+	if worked := l.WorkEndedAt(); end.IsZero() || end.After(worked) {
 		end = worked
 	}
 	if end.Before(l.AcquiredAt) {

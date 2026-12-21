@@ -30,8 +30,9 @@ func (s *Store) landedIssueEvents(ctx context.Context, tx *sql.Tx, publication m
 		return nil
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT id,upstream FROM issues WHERE repo=? AND state='open'
- AND (id IN (SELECT value FROM json_each(?) UNION SELECT value FROM json_each(?))
- OR json_extract(value,'$.branch')=nullif(?,'')) ORDER BY id`,
+ AND CASE WHEN json_valid(value) THEN
+ (id IN (SELECT value FROM json_each(?) UNION SELECT value FROM json_each(?))
+ OR json_extract(value,'$.branch')=nullif(?,'')) END ORDER BY id`,
 		p.Repo, encode(p.MentionedIssueIDs), encode(p.IssueIDs), p.SourceRef)
 	var events []stateport.EventWrite
 	err = deliveryRows(rows, err, func(rows *sql.Rows) error {

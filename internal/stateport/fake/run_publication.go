@@ -45,7 +45,9 @@ func (m *runMemory) deleteBranch(b stateport.BatchAcceptance, d stateport.Branch
 		return runProblem(publicerr.Conflict)
 	}
 	m.deletedBranches[r.Repo+"\x00"+r.Ref] = true
-	m.cancelBranch(r, at, stops)
+	if err := m.cancelBranch(r, at, stops); err != nil {
+		return err
+	}
 	p.Status = model.PublicationPending
 	m.publications[p.ID] = p.Clone()
 	m.record(r.Actor.Identity, "branch.delete", r.Repo, "")
@@ -85,7 +87,7 @@ func runlessPublication(p model.Publication, previous string) error {
 	}
 	return nil
 }
-func (m *runMemory) cancelBranch(r model.CIRequest, at time.Time, stops *[]stateport.Obligation) {
+func (m *runMemory) cancelBranch(r model.CIRequest, at time.Time, stops *[]stateport.Obligation) error {
 	for id, run := range m.runs {
 		if run.Repo != r.Repo || run.Ref != r.Ref || runTerminal(run) {
 			continue
@@ -96,6 +98,9 @@ func (m *runMemory) cancelBranch(r model.CIRequest, at time.Time, stops *[]state
 		run.DisplayReason = stateport.ReasonBranchDeleted
 		run.Revision++
 		run.FinishedAt = new(at.UTC())
+		if err := m.writeMissingRunFinished(run, nil); err != nil {
+			return err
+		}
 		m.runs[id] = run
 		key := id + "\x00stop"
 		o := m.obligations[key]
@@ -109,6 +114,7 @@ func (m *runMemory) cancelBranch(r model.CIRequest, at time.Time, stops *[]state
 		m.obligations[key] = o
 		*stops = append(*stops, o)
 	}
+	return nil
 }
 
 func passingPublication(p model.Publication, r stateport.Run) bool {

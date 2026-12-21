@@ -151,7 +151,7 @@ func mutateRunListLink(t *testing.T, s *Store, r stateport.Run, step int) {
 	issue := model.Issue{ID: int64(100000 + step), Revision: 1, Kind: model.IssueManual, Title: "property link", Repo: r.Repo, Upstream: "origin", Branch: r.Ref, State: model.IssueOpen, CreatedAt: s.options.Clock(), UpdatedAt: s.options.Clock()}
 	_, err := s.writer.ExecContext(t.Context(), `INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(?,1,'origin',?,'open',?)`, issue.ID, issue.Repo, encode(issue))
 	requireOK(t, err)
-	links, e := s.RunIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, stateport.IssueBranch{Repo: r.Repo, Ref: r.Ref})
+	links, _, e := s.RunIssuesForRun(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, stateport.IssueBranch{Repo: r.Repo, Ref: r.Ref}, r.ID)
 	requireOK(t, e)
 	if strings.HasPrefix(r.Ref, "refs/heads/") && !slices.ContainsFunc(links, func(link model.Issue) bool { return link.ID == issue.ID }) {
 		t.Fatal("new issue link was hidden")

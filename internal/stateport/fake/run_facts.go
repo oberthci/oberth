@@ -25,44 +25,51 @@ func (f *Runs) Finish(ctx context.Context, a stateport.Action, u stateport.RunUp
 		return err
 	}
 	return f.transact(ctx, a.Events, func(m *runMemory) error {
-		r, err := m.mutable(u.ID, u.Revision)
-		if err != nil {
+		if err := m.finishRun(ctx, a, u); err != nil {
 			return err
 		}
-		m.markAssistance(&r)
-		if u.ProjectCI && (r.Origin.HasAssistance()) {
-			return runProblem(publicerr.Conflict)
-		}
-		r.Status = u.Status
-		outcome := "unknown"
-		if u.Status == stepmodel.RunCancelled {
-			if _, err := m.cancelHoldOffers(ctx, a, r, stateport.RunCancellation{ID: r.ID}); err != nil {
-				return err
-			}
-			outcome = "canceled"
-		}
-		if err := m.closeAssistCycles(&r, outcome, f.clock().UTC()); err != nil {
-			return err
-		}
-		finishRemainders(&r)
-		r.Failure = u.Failure
-		r.DisplayReason = u.Reason
-		if u.Restart {
-			r.DisplayReason = stateport.ReasonRestart
-		}
-		r.Detail = u.Detail
-		r.Diagnostic = u.Diagnostic.Clone()
-		r.NativePhase = u.NativePhase
-		r.Revision++
-		r.FinishedAt = new(f.clock().UTC())
-		if u.Publication != nil {
-			if err := m.publication(a, u.Publication.Publication, r); err != nil {
-				return err
-			}
-		}
-		m.runs[r.ID] = r.Clone()
-		return nil
+		return m.writeMissingRunFinished(m.runs[u.ID], a.Events)
 	})
+}
+
+func (m *runMemory) finishRun(ctx context.Context, a stateport.Action, u stateport.RunUpdate) error {
+	r, err := m.mutable(u.ID, u.Revision)
+	if err != nil {
+		return err
+	}
+	m.markAssistance(&r)
+	if u.ProjectCI && (r.Origin.HasAssistance()) {
+		return runProblem(publicerr.Conflict)
+	}
+	r.Status = u.Status
+	outcome := "unknown"
+	if u.Status == stepmodel.RunCancelled {
+		if _, err := m.cancelHoldOffers(ctx, a, r, stateport.RunCancellation{ID: r.ID}); err != nil {
+			return err
+		}
+		outcome = "canceled"
+	}
+	if err := m.closeAssistCycles(&r, outcome, m.now); err != nil {
+		return err
+	}
+	finishRemainders(&r)
+	r.Failure = u.Failure
+	r.DisplayReason = u.Reason
+	if u.Restart {
+		r.DisplayReason = stateport.ReasonRestart
+	}
+	r.Detail = u.Detail
+	r.Diagnostic = u.Diagnostic.Clone()
+	r.NativePhase = u.NativePhase
+	r.Revision++
+	r.FinishedAt = new(m.now)
+	if u.Publication != nil {
+		if err := m.publication(a, u.Publication.Publication, r); err != nil {
+			return err
+		}
+	}
+	m.runs[r.ID] = r.Clone()
+	return nil
 }
 
 func (m *runMemory) markAssistance(r *stateport.Run) {

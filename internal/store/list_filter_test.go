@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -61,6 +62,69 @@ func TestIssueListFilterFieldsAndViewCounts(t *testing.T) {
 	if len(page.Issues) != 0 {
 		t.Fatal("query broadened scope")
 	}
+}
+
+func TestIssueSearchReadsOnlyUnmatchedBodiesAndPageRows(t *testing.T) {
+	s := filterIssueFixture(t, 12)
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE issues SET value=json_set(value,'$.title','Cache NeedleText') WHERE id NOT IN (2,4,12,3000,3001)`)
+	requireOK(t, err)
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET upstream='hidden',repo='hidden/team/widget' WHERE id=12`)
+	requireOK(t, err)
+	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
+	filter := model.IssueFilter{Query: "CACHE needletext", Limit: 2, State: "all"}
+	_, err = s.ScopedIssues(t.Context(), scope, filter)
+	requireOK(t, err)
+
+	probe := probeQueries(t, s)
+	page, err := s.ScopedIssues(t.Context(), scope, filter)
+	requireOK(t, err)
+	if len(page.Issues) != 2 || page.Total != 11 {
+		t.Fatalf("search result = %d rows out of %d", len(page.Issues), page.Total)
+	}
+	reads := issueSearchReadCounts(t, s, probe.takeQueries())
+	if reads.bodyReads != 1 || reads.bodyRows != 2 || reads.pageReads != 1 || reads.pageRows != 2 {
+		t.Fatalf("search read budget: %+v", reads)
+	}
+}
+
+type issueSearchReads struct {
+	bodyReads, bodyRows, pageReads, pageRows int
+}
+
+func issueSearchReadCounts(t *testing.T, s *Store, queries []probedQuery) issueSearchReads {
+	t.Helper()
+	var reads issueSearchReads
+	for _, q := range queries {
+		switch {
+		case strings.Contains(q.text, "json_extract(i.value,'$.body')"):
+			reads.bodyReads++
+			reads.bodyRows += issueReadKeys(t, s, q)
+		case strings.Contains(q.text, "SELECT issues.value"):
+			reads.pageReads++
+			reads.pageRows += issueReadKeys(t, s, q)
+		case strings.Contains(q.text, "FROM issues ORDER BY id") && strings.Contains(q.text, "json_extract"):
+			t.Error("warm search reread authored metadata for the full issue set")
+		}
+	}
+	return reads
+}
+
+func issueReadKeys(t *testing.T, s *Store, q probedQuery) int {
+	t.Helper()
+	if len(q.args) != 1 {
+		t.Fatalf("issue read has %d bindings, want one list of issue keys", len(q.args))
+	}
+	raw, ok := q.args[0].(string)
+	if !ok {
+		t.Fatalf("issue read keys have type %T", q.args[0])
+	}
+	var ids []int64
+	requireOK(t, json.Unmarshal([]byte(raw), &ids))
+	plan := boundQueryPlan(t, s, q.text, q.args)
+	if !strings.Contains(plan, "USING INTEGER PRIMARY KEY (rowid=?)") {
+		t.Fatalf("issue read is not by key: %s", plan)
+	}
+	return len(ids)
 }
 
 func TestRunListFilterFieldsCountsAndPaging(t *testing.T) {

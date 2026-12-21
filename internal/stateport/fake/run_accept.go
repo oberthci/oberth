@@ -193,7 +193,13 @@ func (m *runMemory) writeReceive(b stateport.BatchAcceptance, at time.Time, stop
 		if err != nil {
 			return nil, err
 		}
+		if a.Rejected != nil && len(b.Events) == 0 {
+			if err := m.writeMissingRunFinished(r, a.Events); err != nil {
+				return nil, err
+			}
+		}
 		m.runs[r.ID] = r
+		m.recordRunMentions(r, a)
 		out = append(out, r.Clone())
 		ids = append(ids, r.ID)
 	}

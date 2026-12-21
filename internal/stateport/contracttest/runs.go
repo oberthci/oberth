@@ -16,6 +16,8 @@ import (
 
 // RunPort is the narrow owner contract exercised by service stores and fakes.
 type RunPort interface {
+	stateport.RunIssueReader
+	CreateIssue(context.Context, stateport.Action, model.Issue) (model.Issue, error)
 	Subscribe(stateport.ChangeScope) stateport.Subscription
 	ReceivedHeads(context.Context, stateport.ReceivedRef) ([]string, error)
 	AcceptBatch(context.Context, stateport.BatchAcceptance) (stateport.AcceptanceResult, error)
@@ -100,6 +102,8 @@ func RunSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"wakeups":               checkCommitWakeups,
 		"holds_verdict":         checkHoldsAndVerdict,
 		"events":                checkRunEvents,
+		"finished_event":        checkRunFinished,
+		"run_issue_links":       checkRunIssueLinks,
 		"held_event_filters":    checkHeldEventFilters,
 		"mixed_receive":         checkMixedReceive,
 		"received_heads":        checkReceivedHeads,

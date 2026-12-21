@@ -41,6 +41,7 @@ type runMemory struct {
 	ciCounted       map[string]bool
 	issueID         int64
 	runs            map[string]stateport.Run
+	runMentions     map[string]runIssueMentions
 	receipts        map[string]runReceipt
 	receivedHeads   map[string]receivedEvidence
 	deletedBranches map[string]bool
@@ -59,7 +60,7 @@ type runMemory struct {
 }
 
 func NewRuns(clock func() time.Time) *Runs {
-	return &Runs{clock: clock, data: runMemory{upstreams: map[string]stateport.Upstream{}, grants: map[string]stateport.GrantChange{}, issues: map[int64]model.Issue{}, ciSequences: map[string]int64{}, ciCounted: map[string]bool{}, runs: map[string]stateport.Run{}, receipts: map[string]runReceipt{}, receivedHeads: map[string]receivedEvidence{}, deletedBranches: map[string]bool{},
+	return &Runs{clock: clock, data: runMemory{upstreams: map[string]stateport.Upstream{}, grants: map[string]stateport.GrantChange{}, issues: map[int64]model.Issue{}, ciSequences: map[string]int64{}, ciCounted: map[string]bool{}, runs: map[string]stateport.Run{}, runMentions: map[string]runIssueMentions{}, receipts: map[string]runReceipt{}, receivedHeads: map[string]receivedEvidence{}, deletedBranches: map[string]bool{},
 		repos: map[string]stateport.Repository{}, obligations: map[string]stateport.Obligation{}, promotions: map[string]model.Promotion{},
 		native: map[string]nativeEvidence{}, pruned: map[string]int64{}, purges: map[string]stateport.PurgeReceipt{}, publications: map[string]model.Publication{}, dedupe: map[string]model.AgentEvent{}}}
 }
@@ -73,6 +74,7 @@ func (m runMemory) clone() runMemory {
 	m.ciCounted = maps.Clone(m.ciCounted)
 	m.pruned = maps.Clone(m.pruned)
 	m.runs = maps.Clone(m.runs)
+	m.runMentions = maps.Clone(m.runMentions)
 	m.receipts = maps.Clone(m.receipts)
 	m.receivedHeads = maps.Clone(m.receivedHeads)
 	m.deletedBranches = maps.Clone(m.deletedBranches)
