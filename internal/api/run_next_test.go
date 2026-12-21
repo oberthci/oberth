@@ -54,3 +54,17 @@ func TestRunPageShowsTheServersPushAdvice(t *testing.T) {
 		}
 	}
 }
+
+func TestRunDashboardShowsResumeCollectionDelay(t *testing.T) {
+	const want = "run is still finishing; resume possible in about 57 s"
+	next := stepmodel.NextCall("run_logs", map[string]any{"id": "12345678"})
+	next.Before, next.Message = stepmodel.BeforeResumeFinishing, want
+	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
+		run := apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "12345678", Status: stepmodel.RunFailed, Next: next}}
+		b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: run}
+	})
+	reply := request(f, "GET", "/api/runs/12345678?view=dashboard", nil)
+	if reply.Code != 200 || !strings.Contains(reply.Body.String(), `"next_display":"`+want+`"`) {
+		t.Fatal(reply.Code, reply.Body.String())
+	}
+}

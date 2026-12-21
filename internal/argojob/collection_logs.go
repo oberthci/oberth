@@ -112,7 +112,9 @@ func (s *collectionScan) node(ctx context.Context, n wf.NodeStatus) error {
 		s.entries = append(s.entries, s.old[n.ID]...)
 		return nil
 	}
-	if p == nil && !known {
+	// A terminal failed Pod can omit unstarted containers. Confirm that
+	// shape live before deciding which sources have no logs to archive.
+	if !known && collectionNeedsPod(p) {
 		if s.reads >= collectionBatch {
 			return errCollectionPending
 		}
@@ -180,8 +182,21 @@ func (e *Executor) collectionReceipts(ctx context.Context, id string) (map[strin
 	return byNode, err
 }
 
+// A Failed Pod without any status (kubelet rejection) is no handoff
+// candidate; the unfinished Pod path settles it.
+func collectionNeedsPod(p *core.Pod) bool {
+	if p == nil || p.Status.Phase != core.PodFailed {
+		return p == nil
+	}
+	statuses := slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses)
+	return len(statuses) > 0 && slices.ContainsFunc(slices.Concat(p.Spec.InitContainers, p.Spec.Containers), func(c core.Container) bool {
+		return !slices.ContainsFunc(statuses, func(s core.ContainerStatus) bool { return s.Name == c.Name })
+	})
+}
+
 func (e *Executor) collectionPod(ctx context.Context, w *wf.Workflow, n wf.NodeStatus, pods []*core.Pod) (*core.Pod, error) {
-	if p := boundPod(w, n, pods); p != nil {
+	p := boundPod(w, n, pods)
+	if !collectionNeedsPod(p) {
 		return p, nil
 	}
 	if e.config.Pods == nil {
@@ -190,7 +205,23 @@ func (e *Executor) collectionPod(ctx context.Context, w *wf.Workflow, n wf.NodeS
 	if err := e.collectionRead(ctx); err != nil {
 		return nil, err
 	}
-	return e.lookupBoundPod(ctx, w, n)
+	if p == nil {
+		return e.lookupBoundPod(ctx, w, n)
+	}
+	live, err := e.config.Pods.Get(ctx, p.Name, meta.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !podOwned(w, n, live) || live.UID != p.UID {
+		return nil, ownership(nil)
+	}
+	if !archivePodFinished(live) {
+		return nil, errCollectionPending
+	}
+	return live, nil
 }
 
 func (e *Executor) lookupBoundPod(ctx context.Context, w *wf.Workflow, n wf.NodeStatus) (*core.Pod, error) {

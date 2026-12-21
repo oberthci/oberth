@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -37,6 +38,43 @@ func resumeDeadline(w *wf.Workflow) time.Time {
 		return time.Time{}
 	}
 	return w.Status.FinishedAt.Add(ttl - ResumeMargin)
+}
+
+// ResumeCollectionDelay estimates the remaining observer grace for a Workflow
+// whose retry would otherwise be eligible. The actual retry still checks the
+// live finalizer and Pods before accepting any work.
+func (e *Executor) ResumeCollectionDelay(ctx context.Context, r stateport.Run) (time.Duration, bool) {
+	if e.config.Cache == nil {
+		return 0, false
+	}
+	w, ok := e.config.Cache.Workflow(r.Origin.WorkflowName)
+	if !ok || !slices.Contains(w.Finalizers, nativebinding.RecordFinalizer) && !pendingResumeAvailability(w) {
+		return 0, false
+	}
+	// Summary readers can omit the sealed Workflow body.
+	if r.Admission.Workflow == nil {
+		if e.config.Runs == nil {
+			return 0, false
+		}
+		full, err := e.config.Runs.Run(ctx, r.ID)
+		if err != nil || full.Origin.NativeUID() != r.Origin.NativeUID() {
+			return 0, false
+		}
+		r = full
+	}
+	b := runBinding(r.Admission, r.RepositoryID, nativebinding.Object{Namespace: r.Admission.Identity.Namespace, Name: r.Origin.WorkflowName, UID: r.Origin.NativeUID()})
+	now := e.config.Now()
+	projected := w.DeepCopy()
+	projected.Finalizers = slices.DeleteFunc(projected.Finalizers, func(f string) bool { return f == nativebinding.RecordFinalizer })
+	_, err := PlanResume(ctx, ResumeInput{Predecessor: b, Sealed: r.Admission, Workflow: projected, RunID: r.ID, Commit: b.Revision.Commit, Now: now})
+	if err != nil {
+		return 0, false
+	}
+	delay := terminalEvidenceGrace
+	if r.FinishedAt != nil {
+		delay = min(delay, r.FinishedAt.Add(terminalEvidenceGrace).Sub(now))
+	}
+	return max(time.Second, delay), true
 }
 
 func (e *Executor) recordResumeAvailability(ctx context.Context, b nativebinding.RunBinding, w *wf.Workflow) error {

@@ -99,6 +99,29 @@ type collectedResumeAdvice struct {
 
 func (a collectedResumeAdvice) check(t *testing.T, resume bool) {
 	t.Helper()
+	states := a.read(t)
+	ctx, caller := t.Context(), apicontract.Caller{Actor: a.actor, CredentialID: a.actor.Identity}
+	want, pushOpt := "push_full_run", "oberth.run=1"
+	if resume {
+		want, pushOpt = "push_resume", "oberth.resume=1"
+	}
+	// The run page shows the command form of the answer to run get.
+	commands := apicontract.Definitions(apicontract.Bindings{})
+	for i, next := range states {
+		if next == nil || next.Before != want || apicontract.CommandForm(next, commands) != "git push oberth HEAD -o "+pushOpt {
+			t.Fatalf("reader %d next=%+v; want %s", i, next, want)
+		}
+	}
+	a.checkPush(t, resume)
+	page, err := a.service.PrepareRunList(ctx, caller, apicontract.RunListArgs{Repo: []string{a.run.Repo}})
+	list := readAvailabilityAdvice(t, page, err)
+	if len(list.Runs) != 1 || strings.Contains(list.Runs[0].Advisory, "-o oberth.resume=1") {
+		t.Fatal("summary lacks the step timing needed for resume advice", list)
+	}
+}
+
+func (a collectedResumeAdvice) read(t *testing.T) []*stepmodel.NextStep {
+	t.Helper()
 	svc, r := a.service, a.run
 	ctx, caller := t.Context(), apicontract.Caller{Actor: a.actor, CredentialID: a.actor.Identity}
 	get, err := svc.PrepareRunGet(ctx, caller, apicontract.RunGetArgs{ID: r.ID})
@@ -107,26 +130,10 @@ func (a collectedResumeAdvice) check(t *testing.T, resume bool) {
 	result := readAvailabilityAdvice(t, wait, err)
 	readStatus, err := svc.PrepareStatus(ctx, caller, apicontract.StatusArgs{Repo: r.Repo, Ref: *r.CommitSHA})
 	status := readAvailabilityAdvice(t, readStatus, err)
-	want, pushOpt := "push_full_run", "oberth.run=1"
-	if resume {
-		want, pushOpt = "push_resume", "oberth.resume=1"
-	}
 	if result.Run == nil {
 		t.Fatal("terminal wait omitted its run")
 	}
-	// The run page shows the command form of the answer to run get.
-	commands := apicontract.Definitions(apicontract.Bindings{})
-	for i, next := range []*stepmodel.NextStep{detail.Next, result.Run.Next, status.Next} {
-		if next == nil || next.Before != want || apicontract.CommandForm(next, commands) != "git push oberth HEAD -o "+pushOpt {
-			t.Fatalf("reader %d next=%+v; want %s", i, next, want)
-		}
-	}
-	a.checkPush(t, resume)
-	page, err := svc.PrepareRunList(ctx, caller, apicontract.RunListArgs{Repo: []string{r.Repo}})
-	list := readAvailabilityAdvice(t, page, err)
-	if len(list.Runs) != 1 || strings.Contains(list.Runs[0].Advisory, "-o oberth.resume=1") {
-		t.Fatal("summary lacks the step timing needed for resume advice", list)
-	}
+	return []*stepmodel.NextStep{detail.Next, result.Run.Next, status.Next}
 }
 
 func (a collectedResumeAdvice) checkPush(t *testing.T, resume bool) {

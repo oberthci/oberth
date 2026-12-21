@@ -44,7 +44,8 @@ type Config struct {
 	Logs       Logs
 	Now        func() time.Time
 	// ResourceAllocatable reads only the existing native observation cache.
-	ResourceAllocatable func() (cpuMillis, memoryBytes int64)
+	ResourceAllocatable   func() (cpuMillis, memoryBytes int64)
+	ResumeCollectionDelay func(context.Context, stateport.Run) (time.Duration, bool)
 }
 type Service struct {
 	sourcePolicy   workflowpolicy.SourcePolicy

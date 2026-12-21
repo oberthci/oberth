@@ -292,3 +292,24 @@ func TestPushResumeRetainsPriorAssistMode(t *testing.T) {
 		}
 	}
 }
+
+func TestPushResumeReportsPendingCollection(t *testing.T) {
+	f, s, native, _, r := pushResumeFixture(t)
+	const want = "run is still finishing; this push runs in full (a resume is possible in about 57 s)"
+	f.runs.DecideFunc = func(_ context.Context, u service.RefUpdate) (service.Decision, error) {
+		d := decision(u, "")
+		if u.Resume {
+			d.ResumeReason = want
+		}
+		return d, nil
+	}
+	if _, err := s.Gate(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.Deliver(t.Context(), r)
+	if err != nil || len(out.Outcomes) != 1 || out.Outcomes[0].Reason != want || native.plans != 0 || native.applies != 0 {
+		t.Fatal(out, err)
+	}
+	requirePushFallbackLine(t, out.Lines()[0], "  "+want)
+	f.checkPushFallbackReceipt(t, s, r, want)
+}

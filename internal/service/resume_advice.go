@@ -14,7 +14,7 @@ import (
 // Detail and terminal waits use timing only for an available push-resume.
 func (s *Service) failurePushPermissions(ctx context.Context, a actor.Actor, r stateport.Run, p *nextPermissions) {
 	p.failurePush = p.push && r.Failed > 0
-	if !p.failurePush || p.savedPatch || p.newer != "" || !pushResumable(a, r, s.c.Now()) {
+	if !p.failurePush || p.savedPatch || p.newer != "" || !pushResumeCandidate(a, r) {
 		return
 	}
 	midpoint, ok := lateFailureMidpoint(r)
@@ -30,9 +30,20 @@ func (s *Service) failurePushPermissions(ctx context.Context, a actor.Actor, r s
 			return
 		}
 	}
-	p.resumePush = lateFailure(starts, midpoint, *r.FinishedAt) && checkResumeBranch(r, func() (string, error) {
+	if lateFailure(starts, midpoint, *r.FinishedAt) && checkResumeBranch(r, func() (string, error) {
 		return s.adviceDefaultBranch(ctx, r.Repo)
-	}) == nil && s.adviceLatestRun(ctx, r.Repo, r.Ref) == r.ID
+	}) == nil && s.adviceLatestRun(ctx, r.Repo, r.Ref) == r.ID {
+		p.resumePush, p.resumeFinishing = s.resumeAdviceAvailability(ctx, r)
+	}
+}
+
+// Advice keeps the short line; the push receipt also says the push runs in full.
+func (s *Service) resumeAdviceAvailability(ctx context.Context, r stateport.Run) (bool, string) {
+	available, finishing := s.resumeAvailability(ctx, r)
+	if finishing == 0 {
+		return available, ""
+	}
+	return false, fmt.Sprintf("run is still finishing; resume possible in about %d s", finishing)
 }
 
 func failedRunAdvice(r stateport.Run, counts *model.HoldCounts, next *stepmodel.NextStep) string {
@@ -41,6 +52,8 @@ func failedRunAdvice(r stateport.Run, counts *model.HoldCounts, next *stepmodel.
 	}
 	prefix := failedRunAdvicePrefix(r.Origin, counts)
 	switch next.Before {
+	case stepmodel.BeforeResumeFinishing:
+		return ""
 	case "fix_commit_push":
 		return prefix + "Fix and push with -o oberth.run=1."
 	case "push_full_run":

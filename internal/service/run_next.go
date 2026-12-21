@@ -69,7 +69,9 @@ func nextFailure(r stateport.Run, p nextPermissions) *stepmodel.NextStep {
 	if p.failurePush {
 		next := nextReadCommand(r)
 		next.Before = "push_full_run"
-		if p.resumePush {
+		if p.resumeFinishing != "" {
+			next.Before, next.Message = stepmodel.BeforeResumeFinishing, p.resumeFinishing
+		} else if p.resumePush {
 			next.Before = "push_resume"
 		}
 		return next

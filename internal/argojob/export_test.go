@@ -75,3 +75,17 @@ func ReviewExpiredArchivePasses(e *Executor, ctx context.Context, b nativebindin
 	}
 	return ready, len(t.pending), err
 }
+
+func (e *Executor) CaptureForTest(ctx context.Context) {
+	for {
+		job, ok := e.nextCapture()
+		if !ok {
+			return
+		}
+		e.captureBatch(ctx, job)
+	}
+}
+
+func (e *Executor) ProcessCollectedForTest(ctx context.Context, name string) {
+	e.collector.process(ctx, name)
+}
