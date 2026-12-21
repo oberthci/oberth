@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const originalDiagnostic = "oberth-hold: command exited 7; held for a fix; an agent can release the hold"
+const originalDiagnostic = "oberth-hold: command exited 7; held for a fix: repair here and resume, or release"
 
 func TestBOriginalDiagnosticIsNotNativeExit(t *testing.T) {
 	t.Parallel()
