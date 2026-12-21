@@ -119,3 +119,20 @@ func runListSQLBytes(t *testing.T, s *Store, q string, args []any) []string {
 	requireOK(t, rows.Err())
 	return result
 }
+
+func TestRunListComplexRefKeepsFrozenSQL(t *testing.T) {
+	now := time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)
+	for _, selector := range []stateport.RunFilter{
+		{Status: "failed"}, {Actor: "worker"}, {Active: true}, {SkipResumed: true},
+		{RefGlob: "refs/heads/*"}, {Since: now}, {Until: &now}, {Latest: true},
+		{CurrentRefs: true}, {Query: "build"}, {AfterSequence: 10},
+	} {
+		selector.Ref, selector.Limit = "refs/heads/main", 50
+		f := stateport.RunListFilter{RunFilter: selector, TodaySince: now}
+		q, args := runListAggregateQuery(f, 25)
+		frozen, frozenArgs := frozenRunListAggregateQuery(f, 25)
+		if q != frozen || encode(args) != encode(frozenArgs) {
+			t.Fatalf("complex ref query changed for %+v", selector)
+		}
+	}
+}

@@ -45,3 +45,27 @@ func TestRunListWindowCandidatesStayInSequenceOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestRunListBroadRefKeepsFacetSeeks(t *testing.T) {
+	for _, count := range []int{861, 8000} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			s := testStore(t)
+			seedUncachedRunList(t, s, count)
+			f := uncachedRunListFilters()[0].filter
+			f.Ref = "refs/heads/main"
+			for _, view := range []string{"all", "running", "held", "failed-today", "passed-today"} {
+				for _, cursor := range []int64{0, 4000} {
+					f.View = view
+					q, args := runListAggregateQuery(f, cursor)
+					frozen, frozenArgs := frozenRunListAggregateQuery(f, cursor)
+					_, _, steps := holdSQLWork(t, s, q, args)
+					_, _, baseline := holdSQLWork(t, s, frozen, frozenArgs)
+					t.Logf("broad ref view=%s cursor=%d VM steps=%d baseline=%d", view, cursor, steps, baseline)
+					if steps > baseline {
+						t.Fatal("broad ref lost covering facet and distinct-value seeks", steps, baseline)
+					}
+				}
+			}
+		})
+	}
+}
