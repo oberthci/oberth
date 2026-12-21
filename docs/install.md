@@ -9,9 +9,8 @@ sh fetch-oberth
 export PATH="$HOME/.local/bin:$PATH"
 oberth version
 ```
-The script from `main` verifies [release](https://github.com/oberthci/oberth/releases/download)
-checksums with its pinned key, then binary and release record digests. It is fetched over HTTPS.
-The export applies to this shell; for future macOS zsh login shells, add it to `~/.zprofile`.
+The HTTPS script verifies [release](https://github.com/oberthci/oberth/releases/download) checksums
+with its pinned key, then binary/record digests. Persist PATH in `~/.zprofile` for macOS zsh logins.
 ## Review and install
 `oberth install --context <context>` asks for missing answers/approval; Enter pages a tall review.
 Clients must reach `https://<API host>:30443` and SSH 30022. Kubeconfig stays. For unattended use:
@@ -43,6 +42,13 @@ Install/upgrade: `--logs-budget-bytes N` sets chart `logs.retention_budget_bytes
 Budget: runs/day × bytes/run × days; 2GiB holds 32 runs at the 64MiB cap; 50 runs/day need 3.1GiB.
 A*544MiB+budget+2GiB state/evidence+2GiB spools/mirrors/scratch fits `storage.size`; A=3*ceil(N/16).
 Add index disk; expand PVCs or lower budget/N. Proofs go last (24h review, 7d promoted); 80% warns.
+## Hosts with one disk
+Single-disk hosts share I/O between store and build caches; durable writes can stall.
+Separate PVCs still share I/O. Use `oberth install --parallel 1` or `oberth upgrade --parallel 1`;
+limit workflow `spec.parallelism` too. Keep SQLite WAL/`synchronous=FULL`; do not disable sync.
+Measure build load before raising concurrency; if adding a disk, separate database/build caches.
+The v0.30.76 walk (#2505), with DB on a second disk: two own builds, 21,710 writes, average 2.34 ms,
+0.07 % over 100 ms (16 writes), none over 1 s. This is no single-disk guarantee.
 ## A second installation in the same cluster
 Choose another namespace and two node ports; `--pipeline-namespace` selects the run namespace:
 ```sh
@@ -62,10 +68,9 @@ watches its pipeline namespace; names include namespaces. Rollback keeps shared 
 Install/upgrade: `--assist-default on|off`, `--assist-ttl 30m`, `--assist-default-ttl 30m`.
 Review/status show saved choices; omission keeps them. Whole seconds: 1m <= default TTL <= TTL.
 Defaults: on/30m/30m in chart `assist`. Off keeps explicit opt-in; holds occupy run slots.
-Removing the Argo release keeps them by resource policy; every run object depends on those
-definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
-release notes name as compatible. Install and upgrade refuse workflow definitions that would drop
-fields this version submits; after their owner upgrades them, run `oberth upgrade --dry-run`.
+Argo removal keeps definitions by resource policy; every run object needs them. Chart defaults
+replace their contents; use versions the release notes name as compatible. Install/upgrade refuse
+definitions dropping submitted fields; after their owner upgrades, run `oberth upgrade --dry-run`.
 See [v0.30.77 release notes](releases/v0.30.77.md) for server and client upgrade order.
 ## Keep the recovery files
 Copy `~/.config/oberth/<profile>/`, archives, `backup.agekey` and `recovery` off-machine privately.
@@ -281,11 +286,6 @@ link `~/.config/oberth/current` if it names a removed profile. Each checkout kee
 `oberth` and local `[oberth]` section: run `git remote remove oberth` and
 `git config --local --remove-section oberth` there. The forge keeps deploy keys: delete them there.
 ## Command counts
-| First green path | Commands | Flags |
-| --- | --- | --- |
-| Terminal, default ports: install with `--context` | 8 | 3 |
-| Unattended, mapped ports: apply only, with `--yes --url --ssh-port` | 8 | 6 |
-| Agent, mapped ports: address and SSH port on both commands | 9 | 10 |
-
-After CLI setup; includes registration refusal/retry. Agents add dry-run; required env adds a flag.
-Three release commands assume no refusals; grants add approval/retries. `secret put`: three flags.
+After CLI setup, registration refusal/retry included (commands/flags): terminal `--context` 8/3;
+unattended mapped `--yes --url --ssh-port` 8/6; agent mapped (address and SSH port twice) 9/10.
+Agents add dry-run; env adds a flag. Release: 3 + grants/approval/retries. `secret put`: 3 flags.

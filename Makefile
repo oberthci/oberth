@@ -4,7 +4,7 @@ SHELL := /bin/bash
 # check.sh owns concurrent lanes. On Linux CHECK_P defaults to min(nproc/3, 8)
 # (at least 1); CHECK_PARALLEL=12 controls heavy tests, CHECK_SHARDS=6 the CLI.
 export CHECK_P CHECK_PARALLEL CHECK_SHARDS
-.PHONY: test store-check lint lint-selftest guards guards-public check dev deadcode release-bytes build-bytes static ui-check setup
+.PHONY: docs test store-check lint lint-selftest guards guards-public check dev deadcode release-bytes build-bytes static ui-check setup
 
 setup:
 	@git config merge.plan-witness.name 'Merge reviewed plan witnesses'
@@ -13,6 +13,11 @@ setup:
 
 test store-check lint lint-selftest guards guards-public check:
 	@bash hack/check.sh $@
+
+docs:
+	@bash hack/gate-tools.sh go
+	@go test -count=1 ./pkg/argoworkflow -run '^Test(Documentation|ReleaseExample|OwnWorkflowsSubmitAdmission|Install|Operations)'
+	@python3 -I -m unittest discover -s hack -p 'test_docs.py'
 
 dev:
 	@bash hack/dev.sh
