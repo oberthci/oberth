@@ -50,9 +50,13 @@ func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]
 	page, args := runListSelection(filter, before)
 	var result []stateport.Run
 	var size int
-	if reuseRunFirstPage(filter) || filter.LatestRepository && filter.CurrentRefs && strings.HasPrefix(filter.Ref, "refs/heads/") {
+	branch := filter.LatestRepository && filter.CurrentRefs && strings.HasPrefix(filter.Ref, "refs/heads/")
+	switch {
+	case reuseRunFirstPage(filter) || branch && len(filter.Repositories) == 1:
 		result, size, err = s.readRunRows(ctx, tx, page, args)
-	} else {
+	case branch:
+		result, size, err = readHistoryRows(ctx, tx, runHistoryColumns(page, " ORDER BY runs.sequence DESC", false, runListDefaultBranch), args)
+	default:
 		result, size, err = readHistoryRows(ctx, tx, runHistoryQuery(page, false), args)
 	}
 	if err != nil {
