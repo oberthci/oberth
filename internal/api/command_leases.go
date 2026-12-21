@@ -103,6 +103,10 @@ func (s *Server) bookCommand(r *http.Request, c apicontract.Caller, store statep
 	if err != nil {
 		return booking, err
 	}
+	if r.Header.Get(apicontract.CommandLeaseVendorHeader) == webCommandVendor && s.config.Registry != nil && s.config.Registry.entries[operation].meta.Mutation {
+		// The vendor header is client-set: a change books outside the page key, so no agent hides its work from the roster.
+		booking.Key = commandLeaseKey(c.CredentialID, booking.Label, booking.Vendor)
+	}
 	now := s.config.Runtime.Now()
 	booking.ID, booking.Started = rand.Text(), now
 	booking.Action = model.AgentAction{Operation: operation, At: now}
