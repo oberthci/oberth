@@ -5,7 +5,7 @@ import (
 )
 
 // Two thousand promotions plus two branch deliveries each is a few weeks of a
-// busy installation. Run views read this set, so it must stay one grouped pass.
+// busy installation. Retention and storage preview need one grouped pass.
 func TestProofLogProtectionLinearInDeliveries(t *testing.T) {
 	s := testStore(t)
 	r, _ := accepted(t, s, "cost-seed")

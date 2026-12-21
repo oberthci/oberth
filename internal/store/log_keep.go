@@ -27,13 +27,11 @@ const proofLogProtectionSQL = `WITH delivered AS (
  SELECT d.repo_id, d.run_id, d.ref, d.object, p.value AS promotion
  FROM delivered d JOIN promotions p ON p.repo_id=d.repo_id
  AND p.id=json_extract(d.value,'$.promotion_id')
- WHERE p.status='passed' AND d.ref=json_extract(p.value,'$.target_ref')
- AND d.object=json_extract(p.value,'$.result_sha')
- AND json_extract(d.value,'$.commit_sha')=json_extract(p.value,'$.result_sha')
+ WHERE ` + proofLandingMatchSQL + `
 ), tenures AS (
  SELECT repo_id, ref, object, max(at) AS head_at FROM delivered GROUP BY repo_id, ref, object
 ), replaced AS (
- SELECT repo_id, ref, max(at) AS last_at FROM delivered WHERE at<=? GROUP BY repo_id, ref
+ SELECT repo_id, ref, max(at) AS last_at FROM delivered WHERE at<=?1 GROUP BY repo_id, ref
 ), kept AS (
  SELECT l.* FROM landed l JOIN tenures t ON t.repo_id=l.repo_id AND t.ref=l.ref AND t.object=l.object
  LEFT JOIN replaced x ON x.repo_id=l.repo_id AND x.ref=l.ref
@@ -45,11 +43,7 @@ UNION SELECT json_extract(promotion,'$.source_run_id'),'promoted proof protects 
 UNION SELECT r.id,'branch review protects logs' FROM runs r JOIN receive_heads h
  ON h.repo_id=r.repo_id AND h.ref=r.ref AND h.deleted=0
  AND h.object_sha=json_extract(r.summary,'$.object_sha')
- WHERE r.status='passed' AND r.ref LIKE 'refs/heads/%'
- AND coalesce(json_extract(r.origin,'$.assisted'),0)=0
- AND coalesce(json_extract(r.origin,'$.hold_excluded'),0)=0
- AND coalesce(json_extract(r.origin,'$.resumed_from'),'')=''
- AND rtrim(json_extract(r.summary,'$.finished_at'),'Z')>?
+ WHERE ` + proofReviewMatchSQL + `
  AND NOT EXISTS(SELECT 1 FROM landed l WHERE l.repo_id=r.repo_id
  AND (l.run_id=r.id OR json_extract(l.promotion,'$.source_run_id')=r.id))`
 
@@ -62,6 +56,52 @@ func (s *Store) proofLogCutoffs() []any {
 // and restart, using the durable trim fence rather than a process-only counter.
 func (s *Store) ProofLogsEvicted(ctx context.Context) (bool, error) {
 	var evicted bool
-	err := s.auditReaders.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM runs r JOIN (`+proofLogProtectionSQL+`) p ON p.id=r.id WHERE r.archive_trimmed=1)`, s.proofLogCutoffs()...).Scan(&evicted)
+	err := s.auditReaders.QueryRowContext(ctx, proofLogsEvictedSQL, s.proofLogCutoffs()...).Scan(&evicted)
 	return evicted, databaseError(err)
 }
+
+// Only durable trim fences need the proof question. The run flags are scanned
+// without decoding summaries; the correlated expression is skipped otherwise.
+const proofLogsEvictedSQL = `SELECT EXISTS(SELECT 1 FROM runs me
+ WHERE me.archive_trimmed=1 AND (` + oneRunProofLogProtectionSQL + `)<>'')`
+
+const proofLandingMatchSQL = `p.status='passed' AND json_extract(d.value,'$.ref')=json_extract(p.value,'$.target_ref')
+ AND json_extract(d.value,'$.object_sha')=json_extract(p.value,'$.result_sha')
+ AND json_extract(d.value,'$.commit_sha')=json_extract(p.value,'$.result_sha')`
+
+const proofReviewMatchSQL = `r.status='passed' AND r.ref LIKE 'refs/heads/%'
+ AND coalesce(json_extract(r.origin,'$.assisted'),0)=0
+ AND coalesce(json_extract(r.origin,'$.hold_excluded'),0)=0
+ AND coalesce(json_extract(r.origin,'$.resumed_from'),'')=''
+ AND rtrim(json_extract(r.summary,'$.finished_at'),'Z')>?2`
+
+// me is the single outer run. Result publications seek publication_status;
+// source promotions have no source-run index, so they are walked once, without
+// reading publications for nonmatches. Delivery history is confined to each
+// matching landing's repository and ref through publication_branch_delivery.
+const oneRunProofLogProtectionSQL = `WITH landed AS (
+ SELECT d.repo_id, json_extract(d.value,'$.ref') AS ref, json_extract(d.value,'$.object_sha') AS object
+ FROM publications d JOIN promotions p ON p.repo_id=d.repo_id AND p.id=json_extract(d.value,'$.promotion_id')
+ WHERE d.status='delivered' AND d.run_id=me.id AND ` + proofLandingMatchSQL + `
+ UNION ALL
+ SELECT d.repo_id, json_extract(d.value,'$.ref'), json_extract(d.value,'$.object_sha')
+ FROM promotions p CROSS JOIN publications d
+ ON d.status='delivered' AND d.repo_id=p.repo_id
+ AND json_extract(d.value,'$.ref')=json_extract(p.value,'$.target_ref')
+ AND json_extract(d.value,'$.promotion_id')=p.id
+ WHERE p.repo_id=me.repo_id AND json_extract(p.value,'$.source_run_id')=me.id
+ AND ` + proofLandingMatchSQL + `
+), judged AS (
+ SELECT (SELECT max(rtrim(json_extract(t.value,'$.updated_at'),'Z')) FROM publications t WHERE t.status='delivered'
+  AND t.repo_id=l.repo_id AND json_extract(t.value,'$.ref')=l.ref AND json_extract(t.value,'$.object_sha')=l.object) AS head_at,
+ (SELECT max(rtrim(json_extract(x.value,'$.updated_at'),'Z')) FROM publications x WHERE x.status='delivered'
+  AND x.repo_id=l.repo_id AND json_extract(x.value,'$.ref')=l.ref AND rtrim(json_extract(x.value,'$.updated_at'),'Z')<=?1) AS last_at
+ FROM landed l
+)
+SELECT CASE
+WHEN max(last_at IS NULL OR last_at<=head_at) THEN 'promoted proof protects logs'
+WHEN count(*)=0 AND EXISTS(SELECT 1 FROM runs r JOIN receive_heads h
+ ON h.repo_id=r.repo_id AND h.ref=r.ref AND h.deleted=0
+ AND h.object_sha=json_extract(r.summary,'$.object_sha')
+ WHERE r.id=me.id AND ` + proofReviewMatchSQL + `) THEN 'branch review protects logs'
+ELSE '' END FROM judged`

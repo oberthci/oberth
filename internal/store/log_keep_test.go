@@ -51,6 +51,11 @@ func checkProofProtection(t *testing.T, s *Store, id, want string) {
 	if reason != want {
 		t.Fatalf("%s: %q, want %q", id, reason, want)
 	}
+	var frozen string
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT coalesce((SELECT max(reason) FROM (`+frozenProofProtectionSQL+`) WHERE id=?),?)`, append(s.proofLogCutoffs(), id, archiveEligibilityUnknown)...).Scan(&frozen))
+	if frozen != want {
+		t.Fatalf("%s: frozen set %q, want %q", id, frozen, want)
+	}
 	snapshot, err := s.LogProtectionSnapshot(t.Context())
 	requireOK(t, err)
 	if snapshot[id] != (want != archiveEligibilityUnknown) {
