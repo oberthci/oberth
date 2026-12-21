@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -141,7 +142,13 @@ func TestLiveCommitCheckoutRestoresOriginalAfterFailedSwitch(t *testing.T) {
 
 func liveCheckoutFixture(t *testing.T) (string, string, io.Reader) {
 	t.Helper()
+	return liveCheckoutExtraFixture(t, nil)
+}
+
+func liveCheckoutExtraFixture(t *testing.T, extra map[string]string) (string, string, io.Reader) {
+	t.Helper()
 	root := indexRepository(t, "sha1")
+	writeCheckoutExtras(t, root, extra)
 	b := strings.TrimSpace(string(indexGit(t, root, "rev-parse", "HEAD")))
 	writeIndexFile(t, filepath.Join(root, "a.txt"), []byte("passes\n"))
 	indexGit(t, root, "add", "a.txt")
@@ -149,6 +156,7 @@ func liveCheckoutFixture(t *testing.T) (string, string, io.Reader) {
 	sha := strings.TrimSpace(string(indexGit(t, root, "rev-parse", "HEAD")))
 	indexGit(t, root, "checkout", "--detach", sha)
 	files := map[string]string{"a.txt": "passes\n"}
+	maps.Copy(files, extra)
 	err := filepath.WalkDir(filepath.Join(root, ".git"), func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -220,5 +228,16 @@ func TestLiveCommitFailureReholdsAtNewBaseline(t *testing.T) {
 	head := strings.TrimSpace(string(indexGit(t, root, "rev-parse", "HEAD")))
 	if o.generation != 2 || head != sha || o.gitIndex == nil || o.stagedCommit != nil {
 		t.Fatal("rehold lost the installed baseline", o.generation, head, o.gitIndex == nil)
+	}
+}
+
+func writeCheckoutExtras(t *testing.T, root string, extra map[string]string) {
+	t.Helper()
+	for name, data := range extra {
+		writeIndexFile(t, filepath.Join(root, name), []byte(data))
+	}
+	if len(extra) > 0 {
+		indexGit(t, root, "add", ".")
+		indexGit(t, root, "commit", "-m", "large source fixture")
 	}
 }

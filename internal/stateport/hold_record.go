@@ -80,6 +80,7 @@ func observeHoldClock(record *model.HoldRecord, a HoldAudit) {
 
 func observeHoldRefusal(record *model.HoldRecord, a HoldAudit, at time.Time, actor string) {
 	refusal := model.HoldRefusal{HeldNotice: record.HeldNotice, Actor: actor, Reason: a.RefusalReason, At: at}
+	refusal.PatchOnly = refusal.PatchOnly || a.PatchOnly
 	if a.Participant != nil {
 		refusal.Label, refusal.Host = a.Participant.Label, a.Participant.Host
 	}

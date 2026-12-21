@@ -35,6 +35,7 @@ type holdRequest struct {
 	FixSHA         string               `json:"fix_sha,omitempty"`
 }
 type holdFrame struct {
+	PatchOnly         bool               `json:"patch_only,omitempty"`
 	StdinLimit        int                `json:"stdin_limit,omitempty"`
 	Generation        int64              `json:"generation"`
 	OperationID       string             `json:"operation_id"`

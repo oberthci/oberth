@@ -26,20 +26,24 @@ func inspectionRefused(err error) bool {
 }
 
 func (s *Service) recordHoldRefusal(ctx context.Context, a stateport.Action, q stateport.HoldRefusal, cause error) error {
-	if cause == nil || errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
+	if cause == nil || ctx.Err() != nil {
 		return cause
 	}
 	q.Reason = holdRefusalReason(cause)
+	if q.Reason == "" && q.Resume && (errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded)) {
+		q.Reason = "resume unavailable"
+	}
 	if q.Reason == "" {
 		return cause
 	}
+	q.PatchOnly = q.PatchOnly || q.Reason == "patch-only hold: exec disabled"
 	q.Participant = s.holdParticipant(ctx, a.Actor)
 	err := s.c.HoldStore.RefuseHold(ctx, a, q)
 	return errors.Join(cause, err)
 }
 
 func holdRefusal(r stateport.Run, h model.LiveHold) stateport.HoldRefusal {
-	return stateport.HoldRefusal{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Generation: h.Generation, NativeUID: r.Origin.NativeUID()}
+	return stateport.HoldRefusal{PatchOnly: h.PatchOnly, RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Generation: h.Generation, NativeUID: r.Origin.NativeUID()}
 }
 
 func (s *Service) recordReportedRefusal(ctx context.Context, r stateport.Run, h model.LiveHold) error {

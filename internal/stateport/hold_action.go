@@ -18,7 +18,7 @@ type HoldRefusal struct {
 	RunID, Step, Reason, NodeID, PodUID, NativeUID string
 	Generation                                     int64
 	ExecID                                         string
-	Reported, Resume                               bool
+	Reported, Resume, PatchOnly                    bool
 	Participant                                    *model.HoldParticipant
 }
 
@@ -32,7 +32,7 @@ func (e *HoldRefusalError) Error() string { return e.Err.Error() }
 func (e *HoldRefusalError) Unwrap() error { return e.Err }
 
 func (q HoldRefusal) Audit() HoldAudit {
-	a := HoldAudit{Kind: "refusal", Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, RefusalReason: q.Reason, Reason: q.Reason, Participant: q.Participant, Reported: q.Reported}
+	a := HoldAudit{Kind: "refusal", Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, RefusalReason: q.Reason, Reason: q.Reason, Participant: q.Participant, Reported: q.Reported, PatchOnly: q.PatchOnly}
 	if q.Generation > 0 {
 		a.Cycle = &AssistCycleChange{Operation: "refusal", NativeUID: q.NativeUID, Generation: q.Generation, ExecID: q.ExecID}
 		if q.Resume {
@@ -180,6 +180,7 @@ func validInspection(q HoldAction) bool {
 
 // HoldAudit identifies an inspection without retaining command arguments.
 type HoldAudit struct {
+	PatchOnly                          bool                   `json:"patch_only,omitempty"`
 	FoldedRefusal                      bool                   `json:",omitempty"`
 	Flake                              bool                   `json:",omitempty"`
 	Delivery                           string                 `json:",omitempty"`

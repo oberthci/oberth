@@ -81,7 +81,7 @@ func (a *heldResumeAttempt) checkpointUnconfirmed(ctx context.Context, lease hol
 
 func (s *Service) refuseHeldResume(ctx context.Context, actor string, lease holdLease, cause error) error {
 	reason := holdRefusalReason(cause)
-	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
+	if ctx.Err() != nil {
 		return nil
 	}
 	if reason == "" {
