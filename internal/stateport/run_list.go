@@ -131,9 +131,12 @@ func (f RunListFilter) runView(r RunListCandidate, held bool) string {
 // The live hold predicate is evaluated once per matching candidate.
 func (f RunListFilter) SelectRunList(candidates []RunListCandidate, cursor int64, textMatches map[int64]bool, held func(Run) bool) ([]int64, RunListPage) {
 	page := RunListPage{Counts: RunListCounts{
-		Views:        map[string]int{"all": 0, "running": 0, "held": 0, "failed-today": 0, "passed-today": 0},
+		Views:        map[string]int{"all": 0, "running": 0, "held": 0},
 		Repositories: map[string]int{},
 	}}
+	if !f.TodaySince.IsZero() {
+		page.Counts.Views["failed-today"], page.Counts.Views["passed-today"] = 0, 0
+	}
 	selected := []int64{}
 	repos, agents := map[string]bool{}, map[string]bool{}
 	for _, row := range candidates {

@@ -19,13 +19,14 @@ const maxCommitRangeBytes = 4 << 20
 func (c *Cache) readCommitRange(ctx context.Context, path, base, result string) (commitRange, error) {
 	scan := newCommitRangeScan()
 	err := c.run(ctx, command{dir: path, args: commitRangeArgs(base, result), output: scan})
-	if scan.overflow {
+	evidence, overflow := scan.result()
+	if overflow != nil {
 		if c.config.Log != nil {
 			c.config.Log(reasonCommitRangeLarge, path+": "+base+".."+result)
 		}
 		return commitRange{}, nil
 	}
-	return scan.result(), err
+	return evidence, err
 }
 
 // The newest commits of a longer range still name their issues.
@@ -114,14 +115,17 @@ func (s *commitRangeScan) recordMessage(message string) {
 	}
 }
 
-func (s *commitRangeScan) result() commitRange {
+func (s *commitRangeScan) result() (commitRange, error) {
+	if s.overflow {
+		return commitRange{}, &boundedio.LimitError{Limit: maxCommitRangeBytes}
+	}
 	if s.bad || s.part != 0 || len(bytes.TrimSpace(s.field)) != 0 {
-		return commitRange{}
+		return commitRange{}, nil
 	}
 	out := commitRange{strict: s.strict, mentions: model.CommitIssueMentions(s.subjects, s.reverts)}
 	if s.count <= 1000 {
 		slices.Sort(s.reverts)
 		out.reverts = slices.Compact(s.reverts)
 	}
-	return out
+	return out, nil
 }

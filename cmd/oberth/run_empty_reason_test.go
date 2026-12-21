@@ -17,7 +17,7 @@ func TestRunDisplaysReadWellWithoutAReason(t *testing.T) {
 			if !strings.Contains(detail.String(), "Run 12345678  "+status) || strings.Contains(detail.String(), "Display reason") {
 				t.Fatal("empty reason added a fact or hid status", detail.String())
 			}
-			if err := renderRuns(&list, []any{run}, nil, false); err != nil {
+			if err := renderRuns(&list, []any{run}, nil, commonOptions{}); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(list.String(), status) || !strings.Contains(list.String(), "main") {

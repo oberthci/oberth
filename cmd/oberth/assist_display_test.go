@@ -76,7 +76,7 @@ func TestRunListDoesNotAddAssistLines(t *testing.T) {
 	for _, requested := range []bool{false, true} {
 		var out bytes.Buffer
 		run := map[string]any{"id": "run", "status": "passed", "ref": "refs/heads/topic", "display_reason": "run passed", "assist_requested": requested, "assist_count": json.Number("3"), "assist_note": "assist unavailable; running normally"}
-		if err := renderRuns(&out, []any{run}, nil, false); err != nil {
+		if err := renderRuns(&out, []any{run}, nil, commonOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		if strings.Count(strings.TrimSpace(out.String()), "\n") != 1 || strings.Contains(out.String(), "assist") {

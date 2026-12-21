@@ -56,7 +56,7 @@ func TestTrimTimingCaveatsOnlyHumanDetail(t *testing.T) {
 func TestTrimTimingDetailScopesEachRunAndWait(t *testing.T) {
 	run := timingRenderFixture()
 	var out bytes.Buffer
-	if err := renderRuns(&out, []any{run, run}, nil, true); err != nil {
+	if err := renderRuns(&out, []any{run, run}, nil, commonOptions{detail: true}); err != nil {
 		t.Fatal(err)
 	}
 	assertHumanTimingDetail(t, out.String(), 2)
