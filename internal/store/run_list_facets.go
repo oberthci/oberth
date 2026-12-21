@@ -104,7 +104,8 @@ func listRunSelection(f stateport.RunListFilter, seqs []int64) runFacetPageSelec
 	scope := runFacetPageSelection{key: "list:" + values, sequences: values}
 	all := f.View == "" || f.View == "all"
 	if all && f.SelectedRepos == nil && f.Branch == "" && f.Agent == "" && f.Words == "" && reuseRunFirstPage(f.RunFilter) {
-		scope.key = encode(f.RunFilter)
+		// Keep compact list pages separate from generic Runs pages.
+		scope.key = "list:" + encode(f.RunFilter)
 		scope.reuseRows = true
 	}
 	return scope
@@ -123,9 +124,9 @@ func (s *Store) runListRows(ctx context.Context, tx *sql.Tx, scope runFacetPageS
 	var size int
 	var err error
 	if scope.reuseRows {
-		runs, size, err = s.readRunRows(ctx, tx, selection, args)
+		runs, size, err = s.readRunListRows(ctx, tx, selection, args)
 	} else {
-		runs, size, err = readHistoryRows(ctx, tx, runHistoryQuery(selection, false), args)
+		runs, size, err = readHistoryRows(ctx, tx, runListHistoryQuery(selection, false), args)
 	}
 	if err == nil && generation != 0 {
 		size += cap(runs) * int(reflect.TypeFor[stateport.Run]().Size())

@@ -176,6 +176,22 @@ func runHistoryQuery(page string, newer bool) string {
 }
 
 func runHistoryColumns(page, order string, retain bool) string {
+	return projectRunHistory(page, order, retain, false)
+}
+
+// The service drops steps and their detail cursor from every list record.
+// Omit them before decoding while retaining the complete history projection
+// for generic Runs, repository panels and detail readers.
+func runListHistoryQuery(page string, retain bool) string {
+	order := " ORDER BY runs.sequence DESC"
+	if retain {
+		// The retained reader sorts compact rows after projection.
+		order = ""
+	}
+	return projectRunHistory(page, order, retain, true)
+}
+
+func projectRunHistory(page, order string, retain, list bool) string {
 	binary := strings.NewReplacer("json_extract(runs.advice_body,", "jsonb_extract(runs.advice_body,", "json_each(", "jsonb_each(")
 	project := func(query string) string {
 		return binary.Replace(strings.ReplaceAll(query, runAdviceBody, "runs.advice_body"))
@@ -195,6 +211,9 @@ func runHistoryColumns(page, order string, retain bool) string {
 	fallback := `(SELECT CASE WHEN json_valid(raw.admission,10) THEN raw.admission END
 FROM runs AS raw WHERE raw.sequence=runs.sequence)`
 	summary := binary.Replace(strings.ReplaceAll(qualifiedRunSummary, "runs.admission", "coalesce(runs.advice_body,"+fallback+")"))
+	if list {
+		summary = `json_remove(` + summary + `,'$.steps','$.next_step_offset')`
+	}
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
 	return `WITH page AS MATERIALIZED (` + page + `), admitted AS MATERIALIZED (
 SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission,
