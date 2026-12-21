@@ -38,7 +38,9 @@ For pushes, use the [narrow sandbox permissions and command](../agent/README.md)
 Use available host approval; otherwise read and follow the resource. Recovery never restarts CI.
 For negotiated waits, retain Task handles, honor pollIntervalMs and follow capability refusals.
 [Agent plugins](install.md#agent-plugins): setup and run display; [CI facts](../agent/channel.md).
-Use `--priority` on issue create, update and list; list accepts a comma-separated set. REST: POST
+Use `--priority` on issue create, update and list: high, medium, low or backlog. List accepts a
+comma-separated set, or none for no selection. Views still apply: use `--view backlog` to list
+backlog issues; the default open list hides them. REST: POST
 `/api/issues`, POST `/api/issues/update` (ID in body), GET `/api/issues?priority=high`.
 ## Run many agents
 The tools bridge books a 15m lease as `OBERTH_AGENT` (1–24 ASCII letters, digits, dots, hyphens,
