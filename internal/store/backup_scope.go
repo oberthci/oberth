@@ -197,7 +197,7 @@ func (b tableBackup) write(ctx context.Context, number int) error {
 		if !tables[name] {
 			continue
 		}
-		if err := b.copy(ctx, name); err != nil {
+		if err := b.copy(ctx, name, number); err != nil {
 			return err
 		}
 		if err := b.progress(ctx); err != nil {
@@ -207,7 +207,7 @@ func (b tableBackup) write(ctx context.Context, number int) error {
 	return nil
 }
 
-func (b tableBackup) copy(ctx context.Context, name string) error {
+func (b tableBackup) copy(ctx context.Context, name string, number int) error {
 	if name == "payload_list_refs" {
 		return nil // The payload insert trigger copies the projection with its owner.
 	}
@@ -224,6 +224,10 @@ func (b tableBackup) copy(ctx context.Context, name string) error {
 		}
 	}
 	query := `SELECT * FROM "` + name + `"`
+	if name == "repositories" && number >= 34 {
+		// Run inserts reconstruct the derived count for exactly the copied history.
+		query = `SELECT id,upstream,name,canonical,archived,ssh_key_fingerprint,0 FROM repositories`
+	}
 	if name == "issue_leases" {
 		// Generated session columns are reconstructed from the stored metadata.
 		query = `SELECT issue_id,value,released,observed FROM issue_leases`

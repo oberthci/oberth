@@ -58,7 +58,7 @@ func (s *Store) readRunList(ctx context.Context, read runListRead) (stateport.Ru
 	if err != nil {
 		return stateport.RunListPage{}, err
 	}
-	if holdSince != nil && f.HoldFinishedSince == nil && f.Branch == "" && f.Agent == "" && f.Words == "" {
+	if read.aggregatable() {
 		read.cursor = cursor
 		return s.aggregateRunList(ctx, tx, read)
 	}
@@ -207,4 +207,9 @@ func runListCandidateBytes(row stateport.RunListCandidate) int {
 		size += int(reflect.TypeFor[time.Time]().Size())
 	}
 	return size
+}
+
+func (read runListRead) aggregatable() bool {
+	f := read.filter
+	return read.holdSince != nil && f.HoldFinishedSince == nil && f.Since.IsZero() && f.Until == nil && f.Branch == "" && f.Agent == "" && f.Words == ""
 }

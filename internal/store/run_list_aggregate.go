@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -21,7 +22,7 @@ func facetToday(f stateport.RunListFilter, status string) string {
 		return "0"
 	}
 	// The formatted UTC timestamp contains no SQL metacharacters.
-	return `(runs.status='` + status + `' AND coalesce(` + facetFinish + `>='` + strings.TrimSuffix(f.TodaySince.UTC().Format(time.RFC3339Nano), "Z") + `',0))`
+	return `(runs.status='` + status + `' AND ` + facetFinish + `>='` + strings.TrimSuffix(f.TodaySince.UTC().Format(time.RFC3339Nano), "Z") + `')`
 }
 
 func facetView(f stateport.RunListFilter) string {
@@ -48,7 +49,12 @@ func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []a
 		args = append(args, scopeArgs...)
 		return `(SELECT ` + columns + ` FROM runs INDEXED BY run_list_facets WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND (` + condition + `))`
 	}
-	all := subquery("count(*)", "1")
+	plain := f.RunFilter
+	plain.Repositories, plain.Limit, plain.Before, plain.Cursor, plain.Newer = nil, 0, 0, "", false
+	all := "repositories.run_count"
+	if !reflect.DeepEqual(plain, stateport.RunFilter{}) {
+		all = subquery("count(*)", "1")
+	}
 	running := subquery("count(*)", facetActive)
 	failed := subquery("count(*)", facetToday(f, "failed"))
 	passed := subquery("count(*)", facetToday(f, "passed"))
@@ -84,7 +90,9 @@ func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []a
 	}
 	actors := distinct(facetActor, "run_list_agents")
 	patches := distinct("runs.patch_actors", "run_patch_actors")
-	query := `WITH facts AS MATERIALIZED (SELECT repositories.canonical,` + all + ` AS all_runs,` + running + ` AS running,` + failed + ` AS failed,` + passed + ` AS passed,` + offset + ` AS offset,` + actors + ` AS actors,` + patches + ` AS patches FROM repositories)
+	scope, repoArgs := scopePredicate("repositories.canonical", f.Repositories)
+	args = append(args, repoArgs...)
+	query := `WITH facts AS MATERIALIZED (SELECT repositories.canonical,` + all + ` AS all_runs,` + running + ` AS running,` + failed + ` AS failed,` + passed + ` AS passed,` + offset + ` AS offset,` + actors + ` AS actors,` + patches + ` AS patches FROM repositories WHERE ` + scope + `)
  SELECT canonical,all_runs,running,failed,passed,` + selected + `,offset,actors,patches FROM facts WHERE all_runs>0`
 	return query, args
 }

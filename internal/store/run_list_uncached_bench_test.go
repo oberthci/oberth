@@ -24,7 +24,7 @@ func BenchmarkRunListUncached(b *testing.B) {
 	}
 }
 
-func uncachedListHeld(r stateport.Run) bool { return r.Sequence%8 == 0 }
+func uncachedListHeld(r stateport.Run) bool { return r.Ref == "refs/heads/held" }
 
 func uncachedRunListFilters() []struct {
 	name   string
@@ -65,20 +65,14 @@ func seedUncachedRunList(t testing.TB, s *Store, count int) {
 	admission := `{"workflow":{"metadata":{"annotations":{"payload":"` + strings.Repeat("w", 8192) + `"}}},"plan":{"exact":true,"entries":[{"path":"build","name":"build","hold_eligible":true,"hold_armed":true}]}}`
 	for i := 1; i <= count; i++ {
 		id, repo := fmt.Sprintf("run-%06d", i), 1+(i-1)%8
-		status := "passed"
-		if i%4 == 1 {
-			status = "failed"
-		}
-		if i > count-20 && i%4 == 0 {
-			status = "running"
-		}
+		status, ref := uncachedRunState(count - i)
 		at := day.Add(time.Duration(i-count+24) * time.Hour)
-		summary := map[string]any{"id": id, "repo": fmt.Sprintf("origin/team/repo%d", repo), "ref": "refs/heads/main", "status": status, "created_at": at, "detail": strings.Repeat("d", 256)}
+		summary := map[string]any{"id": id, "repo": fmt.Sprintf("origin/team/repo%d", repo), "ref": ref, "status": status, "created_at": at, "detail": strings.Repeat("d", 256)}
 		if status != "running" {
 			summary["finished_at"] = at.Add(2 * time.Hour)
 		}
 		origin := encode(map[string]any{"actor": "worker", "trigger": "branch", "assist_requested": true, "workflow_name": id, "workflow_uid": id})
-		exec(`INSERT INTO runs(id,repo_id,ref,status,release,origin,summary,admission,step_count,steps_planned_exact,steps_pending,steps_running,steps_passed,steps_failed) VALUES(?,?,'refs/heads/main',?,0,?,?,?,1,1,0,?,?,?)`, id, repo, status, origin, encode(summary), admission, status == "running", status == "passed", status == "failed")
+		exec(`INSERT INTO runs(id,repo_id,ref,status,release,origin,summary,admission,step_count,steps_planned_exact,steps_pending,steps_running,steps_passed,steps_failed) VALUES(?,?,?,?,0,?,?,?,1,1,0,?,?,?)`, id, repo, ref, status, origin, encode(summary), admission, status == "running", status == "passed", status == "failed")
 		if i%5 != 0 {
 			continue
 		}
@@ -108,4 +102,18 @@ func benchmarkUncachedRunList(b *testing.B, s *Store, f stateport.RunListFilter,
 			b.Fatal(err)
 		}
 	}
+}
+
+func uncachedRunState(age int) (string, string) {
+	ref := "refs/heads/main"
+	if age < 20 && age%4 == 0 {
+		if age%8 == 0 {
+			ref = "refs/heads/held"
+		}
+		return "running", ref
+	}
+	if age%4 == 1 {
+		return "failed", ref
+	}
+	return "passed", ref
 }

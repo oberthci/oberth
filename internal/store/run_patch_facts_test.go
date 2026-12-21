@@ -17,6 +17,10 @@ func TestSchema34BackfillsPatchAttribution(t *testing.T) {
 	if mismatches != 0 {
 		t.Fatal("migration did not preserve existing patch attribution", mismatches)
 	}
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM repositories WHERE run_count!=(SELECT count(*) FROM runs WHERE repo_id=repositories.id)`).Scan(&mismatches))
+	if mismatches != 0 {
+		t.Fatal("migration did not fill repository totals", mismatches)
+	}
 }
 
 func TestRunPatchFactsFollowAuditAndRollback(t *testing.T) {
@@ -47,4 +51,29 @@ func TestRunPatchFactsFollowAuditAndRollback(t *testing.T) {
 	if changed != actors {
 		t.Fatal("rollback lost stored attribution", changed)
 	}
+}
+
+func TestRunListRepositoryTotalSharesRunTransaction(t *testing.T) {
+	s := testStore(t)
+	seedUncachedRunList(t, s, 861)
+	assert := func() {
+		var mismatches int
+		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM repositories WHERE run_count!=(SELECT count(*) FROM runs WHERE repo_id=repositories.id)`).Scan(&mismatches))
+		if mismatches != 0 {
+			t.Fatal("repository totals diverged from history", mismatches)
+		}
+	}
+	assert()
+	tx, err := s.writer.BeginTx(t.Context(), nil)
+	requireOK(t, err)
+	var before, after int
+	requireOK(t, tx.QueryRowContext(t.Context(), `SELECT run_count FROM repositories WHERE id=1`).Scan(&before))
+	_, err = tx.ExecContext(t.Context(), `UPDATE runs SET repo_id=2 WHERE sequence=1; DELETE FROM runs WHERE sequence=2`)
+	requireOK(t, err)
+	requireOK(t, tx.QueryRowContext(t.Context(), `SELECT run_count FROM repositories WHERE id=1`).Scan(&after))
+	if after != before-1 {
+		t.Fatal("repository move lost count in transaction", before, after)
+	}
+	requireOK(t, tx.Rollback())
+	assert()
 }

@@ -17,6 +17,17 @@ const patchActors = `(SELECT json_group_array(DISTINCT coalesce((
 const runPatchFactsSchema = `
 ALTER TABLE runs ADD COLUMN patch_actors TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(patch_actors) AND json_type(patch_actors)='array');
 UPDATE runs SET patch_actors=` + patchActors + `;
+ALTER TABLE repositories ADD COLUMN run_count INTEGER NOT NULL DEFAULT 0 CHECK(run_count>=0);
+UPDATE repositories SET run_count=(SELECT count(*) FROM runs WHERE repo_id=repositories.id);
+CREATE TRIGGER run_list_insert AFTER INSERT ON runs
+BEGIN UPDATE repositories SET run_count=run_count+1 WHERE id=NEW.repo_id; END;
+CREATE TRIGGER run_list_delete AFTER DELETE ON runs
+BEGIN UPDATE repositories SET run_count=run_count-1 WHERE id=OLD.repo_id; END;
+CREATE TRIGGER run_list_move AFTER UPDATE OF repo_id ON runs WHEN NEW.repo_id!=OLD.repo_id
+BEGIN
+ UPDATE repositories SET run_count=run_count-1 WHERE id=OLD.repo_id;
+ UPDATE repositories SET run_count=run_count+1 WHERE id=NEW.repo_id;
+END;
 CREATE INDEX run_patch_actors ON runs(repo_id,patch_actors);
 CREATE INDEX run_list_agents ON runs(repo_id,json_extract(origin,'$.actor'));
 CREATE INDEX run_list_facets ON runs(repo_id,status,
