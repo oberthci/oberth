@@ -23,7 +23,7 @@ function discoverUpstreams(page) {
  if (!unchanged) {
   const button = (text, selection) => h("button", {type: "button", class: "hbtn", "data-key": text, onclick: () => chooseUpstreams(selection)}, text);
   replace(upstreamOptions, [h("div", {class: "hrow"}, button("All", null), button("None", [])), ...names.map(name =>
-   h("label", {class: "opt hopt", title: name}, h("input", {type: "checkbox", "data-key": name, onchange: event => {
+   h("label", {class: "opt hopt", title: name, tabindex: "-1"}, h("input", {type: "checkbox", "data-key": name, onchange: event => {
     const selected = new Set(upstreamSelection === null ? upstreamNames : upstreamSelection);
     if (event.target.checked) selected.add(name); else selected.delete(name);
     chooseUpstreams([...selected].sort());
