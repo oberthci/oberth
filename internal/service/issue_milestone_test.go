@@ -31,7 +31,7 @@ func TestMilestoneChildrenRespectIssueAuthorization(t *testing.T) {
 			hidden := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "hidden", Kind: "milestone", Upstream: "other", Milestones: []int64{root.ID}})
 			one := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "visible task", Upstream: "origin", Milestones: []int64{visible.ID}, Labels: []string{"verified"}})
 			createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "hidden task", Upstream: "other", Milestones: []int64{hidden.ID}, Labels: []string{"verified"}})
-			query := apicontract.IssueListArgs{Milestone: root.ID, Label: "VERIFIED", State: "all"}
+			query := apicontract.IssueListArgs{Milestone: root.ID, Labels: []string{"VERIFIED"}, State: "all"}
 			page, ids := listIssueIDs(t, p, query)
 			if !slices.Equal(ids, []int64{one.ID}) || page.Counts.Open != 1 || page.Total != 1 || page.Offset != 0 || page.NextBefore != 0 || page.NextAfter != 0 {
 				t.Fatal("hidden child affected scoped page", page)

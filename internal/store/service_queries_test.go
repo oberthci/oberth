@@ -16,16 +16,34 @@ import (
 
 type queryProbe struct {
 	mu       sync.Mutex
-	queries  []string
+	queries  []probedQuery
 	prepares []string
 }
 
-func (p *queryProbe) record(q string) {
+type probedQuery struct {
+	text string
+	args []any
+}
+
+func (p *queryProbe) record(q string, named []driver.NamedValue) {
+	args := make([]any, len(named))
+	for i, arg := range named {
+		args[i] = arg.Value
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.queries = append(p.queries, q)
+	p.queries = append(p.queries, probedQuery{text: q, args: args})
 }
 func (p *queryProbe) take() []string {
+	queries := p.takeQueries()
+	out := make([]string, len(queries))
+	for i, q := range queries {
+		out[i] = q.text
+	}
+	return out
+}
+
+func (p *queryProbe) takeQueries() []probedQuery {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	out := p.queries
@@ -99,7 +117,7 @@ func (s probeStmt) Query(args []driver.Value) (driver.Rows, error) {
 	return s.QueryContext(context.Background(), values)
 }
 func (s probeStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
-	s.probe.record(s.query)
+	s.probe.record(s.query, args)
 	return s.Stmt.(driver.StmtQueryContext).QueryContext(ctx, args)
 }
 func (s probeStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
@@ -107,7 +125,7 @@ func (s probeStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (d
 }
 func (c probeConn) QueryContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
 	c.probe.recordPrepare(q)
-	c.probe.record(q)
+	c.probe.record(q, args)
 	return c.Conn.(driver.QueryerContext).QueryContext(ctx, q, args)
 }
 func (c probeConn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, error) {

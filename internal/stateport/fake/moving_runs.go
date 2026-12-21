@@ -17,25 +17,26 @@ func WithMoving(r *Runs) *MovingRuns { return &MovingRuns{nativeStore: r} }
 // Finish stages the native verdict and the service's projection/promotion together.
 func (f *MovingRuns) Finish(ctx context.Context, a stateport.Action, u stateport.RunUpdate) error {
 	return f.movingChange(ctx, "Finish", a.Events, func(m *runMemory) error {
-		staged := NewRuns(f.clock)
-		staged.data = *m
-		nativeAction := a
-		nativeAction.Events = nil
-		if err := staged.Finish(ctx, nativeAction, u); err != nil {
+		if err := fakeRunUpdate(u); err != nil {
 			return err
 		}
-		*m = staged.data
+		if err := m.finishRun(ctx, a, u); err != nil {
+			return err
+		}
 		if u.Promotion != nil {
 			if err := m.finishPromotion(a, *u.Promotion); err != nil {
 				return err
 			}
 		}
 		if u.ProjectCI {
-			return m.projectCI(m.runs[u.ID], f.clock())
+			if err := m.projectCI(m.runs[u.ID], m.now); err != nil {
+				return err
+			}
 		}
-		return nil
+		return m.writeMissingRunFinished(m.runs[u.ID], a.Events)
 	})
 }
+
 func (f *MovingRuns) Cancel(ctx context.Context, a stateport.Action, u stateport.RunCancellation) (stateport.Obligation, error) {
 	if err := f.before(ctx, "Cancel", true); err != nil {
 		return stateport.Obligation{}, err

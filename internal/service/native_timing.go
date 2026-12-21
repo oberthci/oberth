@@ -15,17 +15,23 @@ func (s *Service) projectRunGetTiming(ctx context.Context, r stateport.Run, v *s
 	if s.c.Timing == nil {
 		return nil
 	}
-	var paths, carried []string
+	var paths []string
+	var selected []*stepmodel.RunStep
 	if full {
+		var carried []string
 		var plan nativebinding.ResumePlan
 		if json.Unmarshal(r.Origin.ResumePlan, &plan) == nil {
 			carried = plan.Carried
 		}
 		paths = make([]string, 0, len(v.Steps))
-		for _, step := range v.Steps {
-			if !slices.Contains(carried, step.Path) {
-				paths = append(paths, step.Path)
+		selected = make([]*stepmodel.RunStep, 0, len(v.Steps))
+		for i := range v.Steps {
+			step := &v.Steps[i]
+			if slices.Contains(carried, step.Path) {
+				continue
 			}
+			paths = append(paths, step.Path)
+			selected = append(selected, step)
 		}
 	}
 	values, err := s.c.Timing.RunTiming(ctx, r.ID, paths)
@@ -34,9 +40,7 @@ func (s *Service) projectRunGetTiming(ctx context.Context, r stateport.Run, v *s
 	}
 	uid := r.Origin.NativeUID()
 	v.Timing = publicTiming(values.Workflow, uid)
-	if full {
-		projectStepTiming(values.Steps, uid, v.Steps, carried)
-	}
+	projectStepTiming(values.Steps, uid, selected)
 	return nil
 }
 
@@ -88,12 +92,8 @@ func timingSource(source string) bool {
 	return source == "workflow" || source == "pod" || source == "node"
 }
 
-func projectStepTiming(values map[string]stepmodel.NativeTiming, uid string, steps []stepmodel.RunStep, carried []string) {
-	for i := range steps {
-		step := &steps[i]
-		if slices.Contains(carried, step.Path) {
-			continue
-		}
+func projectStepTiming(values map[string]stepmodel.NativeTiming, uid string, steps []*stepmodel.RunStep) {
+	for _, step := range steps {
 		value, ok := values[step.Path]
 		if !ok {
 			continue

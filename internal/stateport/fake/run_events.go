@@ -25,6 +25,14 @@ func validEvents(events []stateport.EventWrite) error {
 	return nil
 }
 
+func (m *runMemory) writeMissingRunFinished(run stateport.Run, events []stateport.EventWrite) error {
+	event, ok := stateport.MissingRunFinished(run, events)
+	if !ok {
+		return nil
+	}
+	return m.appendEvents([]stateport.EventWrite{event})
+}
+
 func (m *runMemory) appendEvents(events []stateport.EventWrite) error {
 	for _, input := range events {
 		event := input.Event.Clone()

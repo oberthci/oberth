@@ -95,11 +95,6 @@ func (s *Store) IssueDelivery(ctx context.Context, scope stateport.IssueScope, i
 	return delivery, nil
 }
 
-// RunIssues returns at most 50 open issue references, scoped before matching a branch.
-func (s *Store) RunIssues(ctx context.Context, scope stateport.IssueScope, branch stateport.IssueBranch) ([]model.Issue, error) {
-	return s.runIssueLinks(ctx, scope, branch, "")
-}
-
 // RunIssuesForRun adds stored commit mentions to the existing branch issues.
 func (s *Store) RunIssuesForRun(ctx context.Context, scope stateport.IssueScope, branch stateport.IssueBranch, runID string) ([]model.Issue, bool, error) {
 	issues, err := s.runIssueLinks(ctx, scope, branch, runID)

@@ -134,8 +134,8 @@ func readRunIssueLinksAs(t *testing.T, p *peopleFixture, caller apicontract.Call
 
 func assertRunIssueScope(t *testing.T, p *peopleFixture, own model.Issue) {
 	t.Helper()
-	scoped, err := p.f.c.People.Issues.RunIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"private"}}, stateport.IssueBranch{Repo: repository, Ref: "refs/heads/topic"})
-	if err != nil || len(scoped) != 0 {
+	scoped, more, err := p.f.c.People.Issues.RunIssuesForRun(t.Context(), stateport.IssueScope{Upstreams: []string{"private"}}, stateport.IssueBranch{Repo: repository, Ref: "refs/heads/topic"}, runID)
+	if err != nil || len(scoped) != 0 || more {
 		t.Fatal("issue scope widened", scoped, err)
 	}
 	unchanged, err := p.f.c.People.Issues.ScopedIssue(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, own.ID)

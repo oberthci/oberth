@@ -16,7 +16,7 @@ func TestRequiredIssueFieldsNameTheirRecord(t *testing.T) {
 		run.Ref = "refs/heads/fix/1"
 		mutateRunListLink(t, s, run, 1)
 		execute(t, s.writer, `UPDATE issues SET value=json_remove(value,'$.title') WHERE id=100001`)
-		_, err := s.RunIssues(t.Context(), scope, stateport.IssueBranch{Repo: run.Repo, Ref: run.Ref})
+		_, _, err := s.RunIssuesForRun(t.Context(), scope, stateport.IssueBranch{Repo: run.Repo, Ref: run.Ref}, run.ID)
 		requireRecordFormat(t, err, issueRecord)
 	})
 	for _, path := range []string{"$.title", "$.state"} {

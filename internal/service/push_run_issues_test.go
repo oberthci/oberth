@@ -21,9 +21,9 @@ type pushRunIssuesProbe struct {
 	calls int
 }
 
-func (p *pushRunIssuesProbe) RunIssues(ctx context.Context, s stateport.IssueScope, b stateport.IssueBranch) ([]model.Issue, error) {
+func (p *pushRunIssuesProbe) RunIssuesForRun(ctx context.Context, s stateport.IssueScope, b stateport.IssueBranch, id string) ([]model.Issue, bool, error) {
 	p.calls++
-	return p.IssueStore.RunIssues(ctx, s, b)
+	return p.IssueStore.RunIssuesForRun(ctx, s, b, id)
 }
 
 func TestPushRunReadDoesNotDiscoverIssues(t *testing.T) {

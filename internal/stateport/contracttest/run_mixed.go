@@ -34,6 +34,7 @@ func checkMixedReceive(t *testing.T, f RunFixture) {
 	if got.Status != stepmodel.RunCancelled {
 		t.Fatal("mixed deletion did not cancel old branch")
 	}
+	assertRunFinishedEvent(t, f, got, stateport.ReasonBranchDeleted)
 	pub, err := f.Publication(t.Context(), p.ID)
 	mustRun(t, err)
 	if pub.RunID != "" || pub.PreviousSHA == nil || *pub.PreviousSHA != old.ObjectSHA {

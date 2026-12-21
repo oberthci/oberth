@@ -63,7 +63,6 @@ type IssueListArgs struct {
 	Unassigned         bool     `json:"unassigned,omitempty" desc:"Issues with no milestone set." sensitive:"false" position:"0"`
 	Upstreams          []string `json:"upstreams,omitempty" desc:"Upstreams; absent authorized, [] none." maxItems:"32" sensitive:"false" position:"0"`
 	Milestone          int64    `json:"milestone,omitempty" desc:"Milestone and all its children." min:"0" sensitive:"false" position:"0"`
-	Label              string   `json:"-"`
 	Labels             []string `json:"label,omitempty" desc:"Every label part must match; repeat." sensitive:"false" position:"0"`
 	Agent              string   `json:"agent,omitempty" desc:"Part of a live or last agent@host." sensitive:"false" position:"0"`
 	After              int64    `json:"after,omitempty" desc:"Use the newer page cursor." min:"0" sensitive:"false" position:"0"`

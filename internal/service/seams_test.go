@@ -79,7 +79,7 @@ func TestMixedBatchPreservesRejectedAndSealedOutcomes(t *testing.T) {
 	checkDeletedRun(t, f, old)
 	checkDeletionPublication(t, f)
 	checkDeletionCalls(t, before, f.store.Calls())
-	checkMixedObservations(t, f, b)
+	checkMixedObservations(t, f, b, old.ID)
 	audits := len(f.store.native.Audits())
 	ch := observeChanges(t, f.store)
 	if result, err := f.s.Accept(t.Context(), b); err != nil || result.Fresh || len(f.store.native.Audits()) != audits {
@@ -93,20 +93,20 @@ func TestMixedBatchPreservesRejectedAndSealedOutcomes(t *testing.T) {
 	checkRejectedSnapshotIsDetached(t, f, b)
 }
 
-func checkMixedObservations(t *testing.T, f *fixture, b stateport.BatchAcceptance) {
+func checkMixedObservations(t *testing.T, f *fixture, b stateport.BatchAcceptance, deletedRunID string) {
 	t.Helper()
 	page, err := f.store.Events(t.Context(), stateport.EventFilter{Limit: 500})
-	if err != nil || len(page.Events) != 3 {
+	if err != nil || len(page.Events) != 4 {
 		t.Fatalf("batch observations %+v %v", page, err)
 	}
-	terminal := 0
+	terminal := map[string]int{}
 	for _, e := range page.Events {
 		if e.Kind == string(model.EventRunFinished) {
-			terminal++
+			terminal[e.RunID]++
 		}
 	}
-	if terminal != 1 {
-		t.Fatal("rejected run lacks its terminal observation")
+	if len(terminal) != 2 || terminal[deletedRunID] != 1 || terminal[b.Runs[1].Rejected.ID] != 1 {
+		t.Fatalf("want one terminal observation per ended run, got %v", terminal)
 	}
 	found := false
 	for _, a := range f.store.native.Audits() {

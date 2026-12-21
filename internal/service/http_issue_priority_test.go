@@ -60,7 +60,7 @@ func TestIssuePriorityWorkspaceRESTCounts(t *testing.T) {
 	query := fmt.Sprintf("&workspace=true&repo=%s&milestone=%d&label=ready&query=needle&kind=manual", repository, root.ID)
 	for _, priority := range []string{"high,medium", "low", "high,medium,low", ""} {
 		page := readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), query+"&priority="+priority)
-		filtered, _ := listIssueIDs(t, p, apicontract.IssueListArgs{Workspace: true, Repo: repository, Milestone: root.ID, Label: "ready", Query: "needle", Kind: "manual", Priority: priority})
+		filtered, _ := listIssueIDs(t, p, apicontract.IssueListArgs{Workspace: true, Repo: repository, Milestone: root.ID, Labels: []string{"ready"}, Query: "needle", Kind: "manual", Priority: priority})
 		if !reflect.DeepEqual(page.Counts.Views, filtered.Counts.Views) || !reflect.DeepEqual(page.Counts.Priorities, filtered.Counts.Priorities) {
 			t.Fatalf("%q: HTTP counts must match the filtered list: %+v != %+v", priority, page.Counts, filtered.Counts)
 		}

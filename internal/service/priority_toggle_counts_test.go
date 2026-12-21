@@ -17,7 +17,7 @@ func TestPriorityToggleCountsMatchCandidateLists(t *testing.T) {
 			seedPriorityExclusions(t, p, base)
 			for _, view := range []string{"open", "in-progress", "closed"} {
 				for _, priority := range []string{"high,medium", "low", "high,medium,low"} {
-					q := apicontract.IssueListArgs{Workspace: true, Repo: repository, Milestone: root.ID, Label: "ready", Query: "needle", Kind: "manual", Priority: priority, View: view, Limit: 1}
+					q := apicontract.IssueListArgs{Workspace: true, Repo: repository, Milestone: root.ID, Labels: []string{"ready"}, Query: "needle", Kind: "manual", Priority: priority, View: view, Limit: 1}
 					page := workspaceRead(t, p, q)
 					checkToggleCounts(t, p, q, page)
 					if view == "open" && page.Counts.Low != 14 {
