@@ -84,31 +84,28 @@ func (s *Store) issueDeliveryActivity(ctx context.Context, repo, ref string, id 
 // Imported issues carry their source closer; a manual close is read from its
 // issue.close audit row and a release close from its release event.
 func readClosedBy(ctx context.Context, tx *sql.Tx, v *model.Issue) error {
-	if v.State != model.IssueClosed || v.ClosedAt == nil || v.ClosedBy != "" {
-		return nil
-	}
-	if v.Closer != "" {
-		v.ClosedBy = v.Closer
+	if !needsNativeCloser(v) {
 		return nil
 	}
 	if err := readNativeCloser(ctx, tx, v); err != nil {
 		return err
 	}
-	if v.ClosedBy == "" && v.Kind == model.IssueCI {
-		v.ClosedBy = "system"
-	}
+	setNativeCloser(v, v.ClosedBy)
 	return nil
 }
 
-const issueNativeCloserQuery = `SELECT coalesce(
+const issueCloserExpression = `coalesce(
  (SELECT json_extract(d.value,'$.actor') FROM events e CROSS JOIN json_each(e.value,'$.data') d
-   WHERE e.repo=? AND e.kind IN ('issue.updated','issue.leased','issue.released') AND e.kind='issue.updated'
-   AND json_extract(e.value,'$.issue_id')=? AND e.at=?
-   AND coalesce(json_extract(e.value,'$.repo'),'')=? AND coalesce(json_extract(e.value,'$.upstream'),'')=?
+   WHERE e.repo=closing.scope AND e.kind IN ('issue.updated','issue.leased','issue.released') AND e.kind='issue.updated'
+   AND json_extract(e.value,'$.issue_id')=closing.issue_id AND e.at=closing.at
+   AND coalesce(json_extract(e.value,'$.repo'),'')=closing.repo AND coalesce(json_extract(e.value,'$.upstream'),'')=closing.upstream
    AND json_extract(e.value,'$.summary')='Released; issue closed' AND json_extract(d.value,'$.kind')='delivery'
    ORDER BY e.id DESC LIMIT 1),
  (SELECT actor FROM audit WHERE resource_type='issue' AND action='issue.close'
-   AND resource_id=? AND created_at=? ORDER BY id DESC LIMIT 1),'')`
+   AND resource_id=closing.resource_id AND created_at=closing.audit_at ORDER BY id DESC LIMIT 1),'')`
+
+const issueNativeCloserQuery = `WITH closing(scope,issue_id,at,repo,upstream,resource_id,audit_at) AS (VALUES(?,?,?,?,?,?,?))
+ SELECT ` + issueCloserExpression + ` FROM closing`
 
 func readNativeCloser(ctx context.Context, tx *sql.Tx, v *model.Issue) error {
 	at := v.ClosedAt.UTC().Format(timestampFormat)

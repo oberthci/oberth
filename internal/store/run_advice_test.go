@@ -72,7 +72,7 @@ func TestRunAdviceDefaultRefExportEncodings(t *testing.T) {
 			if lookup.DefaultBranch() != tc.want {
 				t.Fatal("lookup default ref", lookup.DefaultBranch())
 			}
-			for _, filter := range []stateport.RunFilter{{Limit: 10}, {Limit: 10, LatestRepository: true}} {
+			for _, filter := range []stateport.RunFilter{{Limit: 10}, {Limit: 10, LatestRepository: true}, {Limit: 10, LatestRepository: true, CurrentRefs: true, Ref: r.Ref}} {
 				rows, err := s.Runs(t.Context(), filter)
 				requireOK(t, err)
 				if len(rows) != 1 || rows[0].DefaultBranch() != lookup.DefaultBranch() {
