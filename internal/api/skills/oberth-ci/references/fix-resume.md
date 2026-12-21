@@ -16,6 +16,7 @@ Pod-only consent: do not dispatch against a replacement; obtain a current-step d
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run.
 Never replace input artifacts or change mounts.
+Use a sibling temporary file, then mv.
 Git reads: status, diff, log, show, reflog HEAD, remote show, tag -l, `git branch --list`.
 Commit outside the hold.
 Source holds: one exec at a time; patch reads refuse during exec.
@@ -36,7 +37,6 @@ omit to rerun. Do not abandon before resume. Abandon only when the fix needs a c
 outside the container; release with
 run_hold_release:
 `run_hold_release {"id":"11111111","step":"test","category":"outside-container"}`.
-A listener pauses starts on a fixable hold.
 Pass/`go-on` continues; other ends stop the run.
 Capture/resume stop held-container processes (including exec), undo Git edits,
 restore delivered index and remove stale .git/index.lock; other .git edits refuse resume.
