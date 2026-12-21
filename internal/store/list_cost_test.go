@@ -24,57 +24,60 @@ func TestListReadsSingleRepositoryCost(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := singleRepositoryListCostStore(t)
 			meter := meterServerReaders(t, s)
-			cutoff := time.Date(2026, 11, 16, 11, 0, 0, 0, time.UTC)
-			read := func() string {
-				t.Helper()
-				var value any
-				switch name {
-				case "repository_after_commit":
-					rows, e := s.Runs(t.Context(), stateport.RunFilter{Repositories: []string{"origin/team/repo"}, Ref: "refs/heads/main", CurrentRefs: true, LatestRepository: true, Limit: 100})
-					requireOK(t, e)
-					value = rows
-				case "run_after_commit", "failed_cached":
-					f := stateport.RunListFilter{RunFilter: stateport.RunFilter{Repositories: []string{"origin/team/repo"}, Limit: 50}}
-					if name == "failed_cached" {
-						f.Status = "failed"
-					}
-					rows, e := s.ReadRunList(t.Context(), f, &cutoff, func(stateport.Run) bool { return false })
-					requireOK(t, e)
-					value = rows
-				case "closed_after_commit":
-					rows, e := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "closed", Limit: 50})
-					requireOK(t, e)
-					value = rows
-				}
-				return encode(value)
-			}
-			want := read()
+			want := encode(readSingleRepositoryList(t, s, name))
 			for range 2 {
 				if name != "failed_cached" {
-					_, e := s.writer.ExecContext(t.Context(), `UPDATE runs SET revision=revision+1 WHERE sequence=1`)
-					requireOK(t, e)
+					_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET revision=revision+1 WHERE sequence=1`)
+					requireOK(t, err)
 				}
-				beforeQ, beforeRows, beforeDecoded := meter.queries.Load(), meter.returned.Load(), meter.decoded.Load()
-				if got := read(); got != want {
+				queries, rows, projections := meter.queries.Load(), meter.returned.Load(), meter.decoded.Load()
+				if got := encode(readSingleRepositoryList(t, s, name)); got != want {
 					t.Fatal("committed noise changed the list answer")
 				}
-				t.Logf("queries=%d returned=%d decoded=%d", meter.queries.Load()-beforeQ, meter.returned.Load()-beforeRows, meter.decoded.Load()-beforeDecoded)
-				switch name {
-				case "repository_after_commit", "run_after_commit":
-					if decoded := meter.decoded.Load() - beforeDecoded; decoded != 0 {
-						t.Errorf("unchanged page repeated %d history projections", decoded)
-					}
-				case "failed_cached":
-					if rows := meter.returned.Load() - beforeRows; rows > 3 {
-						t.Errorf("cached failed list read %d rows, want only generation observations", rows)
-					}
-				case "closed_after_commit":
-					if queries := meter.queries.Load() - beforeQ; queries > 8 {
-						t.Errorf("closed page used %d queries, want a bounded page read", queries)
-					}
-				}
-
+				checkSingleRepositoryListCost(t, name, meter.queries.Load()-queries, meter.returned.Load()-rows, meter.decoded.Load()-projections)
 			}
 		})
+	}
+}
+
+func readSingleRepositoryList(t *testing.T, s *Store, name string) any {
+	t.Helper()
+	var value any
+	var err error
+	switch name {
+	case "repository_after_commit":
+		value, err = s.Runs(t.Context(), stateport.RunFilter{Repositories: []string{"origin/team/repo"}, Ref: "refs/heads/main", CurrentRefs: true, LatestRepository: true, Limit: 100})
+	case "run_after_commit", "failed_cached":
+		filter := stateport.RunListFilter{RunFilter: stateport.RunFilter{Repositories: []string{"origin/team/repo"}, Limit: 50}}
+		if name == "failed_cached" {
+			filter.Status = "failed"
+		}
+		cutoff := time.Date(2026, 11, 16, 11, 0, 0, 0, time.UTC)
+		value, err = s.ReadRunList(t.Context(), filter, &cutoff, func(stateport.Run) bool { return false })
+	case "closed_after_commit":
+		value, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "closed", Limit: 50})
+	default:
+		t.Fatal("unknown read", name)
+	}
+	requireOK(t, err)
+	return value
+}
+
+func checkSingleRepositoryListCost(t *testing.T, name string, queries, rows, projections int64) {
+	t.Helper()
+	t.Logf("queries=%d returned=%d history projection rows=%d", queries, rows, projections)
+	switch name {
+	case "repository_after_commit", "run_after_commit":
+		if projections != 0 {
+			t.Errorf("unchanged page repeated %d history projection rows", projections)
+		}
+	case "failed_cached":
+		if rows > 3 {
+			t.Errorf("cached failed list read %d rows, want only generation observations", rows)
+		}
+	case "closed_after_commit":
+		if queries > 8 {
+			t.Errorf("closed page used %d queries, want a bounded page read", queries)
+		}
 	}
 }
