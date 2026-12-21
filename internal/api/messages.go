@@ -36,6 +36,7 @@ func messages() map[string]message {
 		"invitation":         {publicerr.Forbidden, "Invitation redemption was refused.", "Check the invitation and local key material, or request a new invitation."},
 		"deadline":           {publicerr.Unavailable, "Observation timed out.", "Read the current state before retrying the observation."},
 		"cancelled":          {publicerr.Unavailable, "Request interrupted.", "Read the operation's current state when ready."},
+		"execTimeout":        {publicerr.Unavailable, "Action timed out; it may have completed.", "The exec result is lost and cannot be read later; read run_get for hold state and never replay an uncertain exec."},
 		"actionTimeout":      {publicerr.Unavailable, "Action timed out; it may have completed.", "Inspect the read tool named in detail before repeating this action."},
 		"input":              {publicerr.InvalidInput, "Invalid request arguments.", "Use the declared fields and limits for this operation."},
 		"registry":           {publicerr.Invariant, "Tool registry is incomplete or inconsistent.", "Bind every declared tool once with its typed handler and classification."},

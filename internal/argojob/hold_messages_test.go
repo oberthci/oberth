@@ -27,7 +27,7 @@ func TestHoldMessageBudgets(t *testing.T) {
 	}{
 		{notHeld(nil), model.HoldGoneRemedy},
 		{retryHoldRefusal("starting", "native node is Pending"), model.HoldRetryRemedy},
-		{resumeFinishing(""), model.HoldRetryRemedy},
+		{resumeFinishing(""), remedyResumeWait},
 		{siblingWait(true), holdWaitingRemedy},
 		{inPodSecretRefusal(), model.HoldAbandonRemedy},
 		{resumeRefusal(ReasonResumeStart, "Workflow or hold is not live"), model.HoldAbandonRemedy},
@@ -104,7 +104,7 @@ func TestHoldRecoverySurvivesRewordingAndWrapping(t *testing.T) {
 		{holdGone, model.HoldGoneRemedy},
 		{holdSiblingWait, holdWaitingRemedy},
 	} {
-		original := publicerr.New(publicerr.InvalidTransition, "Reworded refusal", remedyResume, nil)
+		original := publicerr.New(publicerr.InvalidTransition, "Reworded refusal", test.remedy, nil)
 		original.ID, original.Detail, original.Context = "diagnostic", "Reworded detail", []string{"held step"}
 		err := fmt.Errorf("native check: %w", &holdRecoveryError{original, test.kind})
 		p := publicerr.Classify(holdActionError(err))

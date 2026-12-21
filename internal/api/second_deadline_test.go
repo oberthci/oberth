@@ -86,6 +86,11 @@ type deadlineSignals struct{ expired, release chan struct{} }
 
 func secondDeadlineServer(t *testing.T, mutation bool, signals deadlineSignals) *Server {
 	t.Helper()
+	return secondDeadlineToolServer(t, "test", mutation, signals)
+}
+
+func secondDeadlineToolServer(t *testing.T, name string, mutation bool, signals deadlineSignals) *Server {
+	t.Helper()
 	h := apicontract.HandlerFunc[apicontract.Empty, apicontract.Receipt](func(context.Context, apicontract.Caller, apicontract.Empty) (apicontract.Call[apicontract.Receipt], error) {
 		return func(ctx context.Context) (apicontract.Receipt, error) {
 			<-ctx.Done()
@@ -94,7 +99,7 @@ func secondDeadlineServer(t *testing.T, mutation bool, signals deadlineSignals) 
 			return apicontract.Receipt{ID: "late-success"}, nil
 		}, nil
 	})
-	reg, err := NewRegistry([]Tool{bindDefinition(apicontract.Binding[apicontract.Empty, apicontract.Receipt]{Handler: h}.Definition(apicontract.Metadata{Name: "test", Description: "Inspect a test operation.", Access: apicontract.Read, InputBytes: apicontract.RequestBytes, OutputBytes: apicontract.ResponseBytes, Deadline: 20 * time.Millisecond, Mutation: mutation, Check: "run_get"}))})
+	reg, err := NewRegistry([]Tool{bindDefinition(apicontract.Binding[apicontract.Empty, apicontract.Receipt]{Handler: h}.Definition(apicontract.Metadata{Name: name, Description: "Inspect a test operation.", Access: apicontract.Read, InputBytes: apicontract.RequestBytes, OutputBytes: apicontract.ResponseBytes, Deadline: 20 * time.Millisecond, Mutation: mutation, Check: "run_get"}))})
 	if err != nil {
 		t.Fatal(err)
 	}

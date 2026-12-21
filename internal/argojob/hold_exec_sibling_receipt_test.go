@@ -9,7 +9,6 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
-	"github.com/oberthci/oberth/internal/model"
 	core "k8s.io/api/core/v1"
 )
 
@@ -32,7 +31,7 @@ func TestHoldExecDoesNotWaitForSiblingFinalReceipt(t *testing.T) {
 			f.pods.ExecFunc = actionableTransport(f, 1)
 			e := newTestExecutor(t, f.config)
 			execActionableHold(t, f, e)
-			checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), model.HoldRetryRemedy)
+			checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), finishingWaitRemedy)
 			if f.dispatches != 0 || f.writes != 0 {
 				t.Fatal("inspection reran a step", f.dispatches, f.writes)
 			}
