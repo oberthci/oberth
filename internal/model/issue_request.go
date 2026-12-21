@@ -65,10 +65,9 @@ func (v IssuePatch) Validate() error {
 	return publicerr.Classify(err)
 }
 
-// IssueFilter selects one page of an issue list; scope is supplied by Actor,
-// never by a caller-selected list of visible upstreams. State is open, closed
-// or all. Before pages to older issues and After to newer ones, by issue ID. Empty selectors and zero
-// limits take the service defaults.
+// IssueFilter selects one page within the actor's scope. View selects a
+// derived issue list. Before and After are issue IDs that anchor the page
+// in the selected order. Empty selectors and zero limits use service defaults.
 type IssueFilter struct {
 	MatchingMilestones bool   `json:"-"`
 	MilestoneState     string `json:"milestone_state,omitempty"`
