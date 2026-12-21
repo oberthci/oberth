@@ -187,7 +187,3 @@ Stream end proves no completion. `oberth log <run>` follows output/reports obser
 keep remedies. Recheck after reconnect/removal. Pending/failed outbox excludes push recovery.
 `oberth publication list --repo <repo>`; `oberth publication retry` / `oberth publication abandon`
 (help: ID/reason). Publication follows delivery of admitted tag, tested commit and receipt.
-
-A template that needs a committed fix can declare `metadata.annotations: {oberth.ci/repair: commit}`.
-Its hold refusal is "author: needs a commit"; commit the fix and push for a fresh run.
-The declaration applies to that template, including each invocation; other templates keep their eligibility.
