@@ -32,7 +32,7 @@ func TestOberthRepairBoundaryReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "Edits under .oberth/ cannot be resumed, even by reviewed commit: admission stays frozen.") || len(data) > 3228 {
+	if !strings.Contains(string(data), ".oberth/ edits cannot be resumed, even by reviewed commit: admission is frozen.") || len(data) > 3228 {
 		t.Fatal("repair boundary absent or over budget")
 	}
 }

@@ -16,7 +16,7 @@ Pod-only consent: do not dispatch against a replacement; obtain a current-step d
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run.
 Never replace input artifacts or change mounts.
-Use a sibling temporary file, then mv.
+Mv a sibling temporary file: cat f > f.tmp && mv f.tmp f.
 Git reads: status, diff, log, show, reflog HEAD, remote show, tag -l, `git branch --list`.
 Commit outside the hold.
 Source holds: one exec at a time; patch reads refuse during exec.
@@ -29,7 +29,7 @@ agent on all calls, even step-only. Use fresh hold list for pod_uid/hold_generat
 Commit, push without a run with a park-on-push key, then resume with
 `"commit":"<full-sha>"`. Use a descendant on the original branch. Step HEAD: that commit.
 Omit patch and from_step.
-Edits under .oberth/ cannot be resumed, even by reviewed commit: admission stays frozen.
+.oberth/ edits cannot be resumed, even by reviewed commit: admission is frozen.
 `"from_step":"gen"`: armed upstream plan path; path/dependants use fresh Pods and combined patch;
 unrelated passes stay. Cleanup waits up to 5s. Paused: repeat from_step/pod_uid/hold_generation;
 no retry starts on its own. Patch-only: no exec. Review /work/src diff for run_resume.patch;
