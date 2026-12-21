@@ -18,10 +18,10 @@ let screen, serial = 0;
 function stored(key) { try { return localStorage.getItem(key); } catch { return null; } }
 function storeValue(key, value) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* the view still works */ } }
 const readSpacing = 1000, mcpProtocol = "2026-07-28";
-const webLease = globalThis.crypto?.randomUUID?.();
+const webLease = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
 let webLeaseActive = false;
 function webLeaseHeaders(mode) {
- return webLease ? {"Oberth-Command-Lease": `${mode} ${webLease}`, "Oberth-Command-Vendor": "web"} : {};
+ return {"Oberth-Command-Lease": `${mode} ${webLease}`, "Oberth-Command-Vendor": "web"};
 }
 function closeWebLease() {
  if (!webLeaseActive) return;
