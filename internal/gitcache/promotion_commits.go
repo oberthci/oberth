@@ -21,7 +21,7 @@ func (c *Cache) readCommitRange(ctx context.Context, path, base, result string) 
 	err := c.run(ctx, command{dir: path, args: commitRangeArgs(base, result), output: scan})
 	if scan.overflow {
 		if c.config.Log != nil {
-			c.config.Log("commit range exceeds 4 MiB", "")
+			c.config.Log(reasonCommitRangeLarge, path+": "+base+".."+result)
 		}
 		return commitRange{}, nil
 	}

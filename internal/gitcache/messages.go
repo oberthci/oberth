@@ -18,6 +18,7 @@ const (
 	remedyTransactionPhase = "Use the packaged Git for this server."
 	reasonMirrorConflict   = "upstream ref conflicts with local branch"
 	reasonRecoveryAside    = "stuck mirror marker set aside"
+	reasonCommitRangeLarge = "commit range exceeds 4 MiB"
 
 	reasonRecovery         = "repository mirror recovery is blocked"
 	remedyRecovery         = "Inspect and repair this repository's reconciliation marker, then retry."
