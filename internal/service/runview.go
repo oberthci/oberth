@@ -97,10 +97,6 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	return record, nil
 }
 
-type runIssueReader interface {
-	RunIssuesForRun(context.Context, stateport.IssueScope, stateport.IssueBranch, string) ([]model.Issue, bool, error)
-}
-
 func (s *Service) runRecordIssues(ctx context.Context, a actor.Actor, r stateport.Run, record *apicontract.RunRecord) error {
 	if s.c.People.Issues == nil {
 		return nil
@@ -114,15 +110,11 @@ func (s *Service) runRecordIssues(ctx context.Context, a actor.Actor, r statepor
 	if !strings.HasPrefix(r.Ref, "refs/heads/") {
 		branch.Ref = ""
 	}
-	var issues []model.Issue
-	if store, ok := s.c.People.Issues.(runIssueReader); ok {
-		issues, record.MoreMentionedIssues, err = store.RunIssuesForRun(ctx, scope, branch, r.ID)
-	} else if branch.Ref != "" {
-		issues, err = s.c.People.Issues.RunIssues(ctx, scope, branch)
-	}
+	issues, more, err := s.c.People.Issues.RunIssuesForRun(ctx, scope, branch, r.ID)
 	if err != nil {
 		return err
 	}
+	record.MoreMentionedIssues = more
 	for _, issue := range issues {
 		record.Issues = append(record.Issues, apicontract.RunIssue{ID: issue.ID, Title: issue.Title, ShortTitle: issue.ShortTitle})
 	}

@@ -308,11 +308,21 @@ spec:
             mkdir -p /cache/build /cache/tmp /cache-seed/modules /cache-seed/build
             mkdir -p /cache/golangci-lint /cache-seed/golangci-lint
             mkdir -p /cache/git-fixtures /cache-seed/git-fixtures
+            seed_age=unknown
             if [ ! -f .oberth/cold-cache ]; then
               python3 -I hack/cache-seed.py --verify /cache-seed/git-fixtures /cache/git-fixtures
               python3 -I hack/cache-seed.py --build /cache-seed/build /cache/build
               python3 -I hack/cache-seed.py --build /cache-seed/golangci-lint /cache/golangci-lint
+              if read -r revision run 2>/dev/null </cache-seed/build.revision &&
+                 [ -n "$revision" ] && [ -n "$run" ] &&
+                 behind=$(git rev-list --count --end-of-options "$revision..HEAD" -- 2>/dev/null); then
+                seed_age="Go seed from $revision ($run), $behind commits behind"
+                if [ "$behind" -eq 0 ] && [ "$revision" != "$(git rev-parse HEAD)" ]; then
+                  seed_age="Go seed from $revision ($run), newer than this commit"
+                fi
+              fi
             fi
+            printf '%s\n' "$seed_age"
             go mod download
             go -C test/ordering mod download
             go -C test/walk/fixture mod download
@@ -330,11 +340,17 @@ spec:
       inputs:
         artifacts: *source-artifacts
       container:
+        env: [{name: SEED_WORKFLOW, value: '{{workflow.name}}'}]
         command: [bash, -ec]
         args:
           - |
             if [ ! -f .oberth/cold-cache ]; then
               python3 -I hack/cache-seed.py --build /cache/build /cache-seed/build
+              revision=$(git rev-parse HEAD)
+              staging=$(mktemp /cache-seed/build.revision.XXXXXX)
+              trap 'rm -f -- "$staging"' EXIT
+              printf '%s %s\n' "$revision" "$SEED_WORKFLOW" >"$staging"
+              mv -f -- "$staging" /cache-seed/build.revision
               python3 -I hack/cache-seed.py --build /cache/golangci-lint /cache-seed/golangci-lint
             fi
             python3 -I hack/cache-seed.py --verify /cache/git-fixtures /cache-seed/git-fixtures

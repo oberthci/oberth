@@ -80,8 +80,9 @@ func (s *Store) issueDeliveryActivity(ctx context.Context, repo, ref string, id 
 	return rows, nil
 }
 
-// readClosedBy uses stored source attribution first and then closure evidence
-// written by the previous native writer and the unchanged release path.
+// readClosedBy derives the closer: the stored issue keeps none (Content drops it).
+// Imported issues carry their source closer; a manual close is read from its
+// issue.close audit row and a release close from its release event.
 func readClosedBy(ctx context.Context, tx *sql.Tx, v *model.Issue) error {
 	if v.State != model.IssueClosed || v.ClosedAt == nil || v.ClosedBy != "" {
 		return nil

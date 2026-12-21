@@ -14,11 +14,11 @@ func TestMilestoneFilterCountsMatchSelectedLists(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
 			seedFilteredMilestones(t, p)
 			for _, priority := range []string{"high,medium", "high", "low"} {
-				page := workspaceRead(t, p, apicontract.IssueListArgs{Priority: priority, Repo: repository, Label: "ready", Query: "Needle", Kind: "manual", MilestoneLimit: 50, Limit: 50})
+				page := workspaceRead(t, p, apicontract.IssueListArgs{Priority: priority, Repo: repository, Labels: []string{"ready"}, Query: "Needle", Kind: "manual", MilestoneLimit: 50, Limit: 50})
 				if len(*page.Milestones) != 50 {
 					t.Fatal("milestone inventory lost", len(*page.Milestones))
 				}
-				selected := workspaceRead(t, p, apicontract.IssueListArgs{Priority: priority, Repo: repository, Label: "ready", Query: "Needle", Kind: "manual", Milestone: (*page.Milestones)[0].ID, MilestoneLimit: 50, Limit: 50})
+				selected := workspaceRead(t, p, apicontract.IssueListArgs{Priority: priority, Repo: repository, Labels: []string{"ready"}, Query: "Needle", Kind: "manual", Milestone: (*page.Milestones)[0].ID, MilestoneLimit: 50, Limit: 50})
 				if !reflect.DeepEqual(selected.Milestones, page.Milestones) {
 					t.Fatal("selected milestone narrowed comparison counts")
 				}
@@ -59,7 +59,7 @@ func seedFilteredMilestones(t *testing.T, p *peopleFixture) {
 
 func checkFilteredMilestone(t *testing.T, p *peopleFixture, priority string, milestone apicontract.IssueMilestoneRow) {
 	t.Helper()
-	q := apicontract.IssueListArgs{Priority: priority, Repo: repository, Label: "ready", Query: "Needle", Kind: "manual", Milestone: milestone.ID, View: "open", Limit: 50}
+	q := apicontract.IssueListArgs{Priority: priority, Repo: repository, Labels: []string{"ready"}, Query: "Needle", Kind: "manual", Milestone: milestone.ID, View: "open", Limit: 50}
 	page, _ := listIssueIDs(t, p, q)
 	if page.Total != milestone.Count || milestone.Done > milestone.Total {
 		t.Fatalf("priority=%s milestone=%d: grouped=%d selected=%d", priority, milestone.ID, milestone.Count, page.Total)

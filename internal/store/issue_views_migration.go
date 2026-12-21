@@ -26,10 +26,14 @@ CREATE INDEX issue_close_audit ON audit(resource_id,id)
 `
 
 func migrateIssueViews(ctx context.Context, tx *sql.Tx) error {
-	_, err := tx.ExecContext(ctx, issueBacklogSchema+runIssueSchema)
-	if err != nil {
+	if _, err := tx.ExecContext(ctx, issueBacklogSchema+runIssueSchema); err != nil {
 		return databaseError(err)
 	}
-	_, err = tx.ExecContext(ctx, runPatchFactsSchema)
+	// Step 34: repository branch delivery lookup, independent of issue views.
+	if _, err := tx.ExecContext(ctx, publicationBranchSchema); err != nil {
+		return databaseError(err)
+	}
+	// Step 34: persisted run-list facts, independent of repository delivery.
+	_, err := tx.ExecContext(ctx, runPatchFactsSchema)
 	return databaseError(err)
 }

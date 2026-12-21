@@ -35,6 +35,10 @@ func (a application) render(data json.RawMessage, refused bool, o commonOptions)
 		return a.renderRefusal(data, o)
 	}
 	if v, ok := value.(map[string]any); ok {
+		if o.resultName == "run_list" {
+			runs, _ := v["runs"].([]any)
+			return renderRuns(a.out, runs, v, o)
+		}
 		if publications, ok := v["publications"].([]any); ok {
 			return renderPublications(a.out, publications, v)
 		}
@@ -121,7 +125,7 @@ func renderView(out io.Writer, value map[string]any, detail bool) (bool, error) 
 		return true, renderWait(out, value, detail)
 	}
 	if runs, ok := value["runs"].([]any); ok {
-		return true, renderRuns(out, runs, value, detail)
+		return true, renderRuns(out, runs, value, commonOptions{detail: detail})
 	}
 	if _, ok := value["counts"].(map[string]any); ok && value["issues"] != nil {
 		return true, renderIssues(out, value, detail)

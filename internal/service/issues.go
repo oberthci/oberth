@@ -117,11 +117,15 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 	if q.Repo != "" {
 		r, err := s.resolveRepo(ctx, a, q.Repo)
 		if err != nil {
+			var problem *publicerr.Error
+			if errors.As(err, &problem) && problem.Code() == publicerr.Ambiguous {
+				return nil, refuse(ambiguous)
+			}
 			return nil, err
 		}
 		q.Repo = r.Canonical
 	}
-	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Label: q.Label, Labels: slices.Clone(q.Labels), Agent: q.Agent, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
+	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Labels: slices.Clone(q.Labels), Agent: q.Agent, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
 	f.WebPriorityDefaults = c.WebIssuePriorities
 	f.MilestoneState, f.MatchingMilestones = q.MilestoneState, q.Workspace && q.MatchingMilestones && q.WorkspaceMilestone == 0
 	f.MilestoneQuery, f.MilestoneLimit, f.MilestoneBefore, f.MilestoneAfter = q.MilestoneQuery, q.MilestoneLimit, q.MilestoneBefore, q.MilestoneAfter
@@ -444,10 +448,6 @@ func issueSelectors(f model.IssueFilter) error {
 	}
 	if !f.ValidMilestones() {
 		errs = append(errs, bad("milestone"))
-	}
-	if f.Label != "" {
-		_, err := model.NormalizeIssueLabel(f.Label)
-		errs = append(errs, err)
 	}
 	if f.Kind != "" && !f.Kind.Valid() {
 		errs = append(errs, bad("kind"))

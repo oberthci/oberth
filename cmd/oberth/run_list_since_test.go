@@ -56,3 +56,33 @@ func assertRunListSinceJSON(t *testing.T, want int, mcp []byte, responses ...[]b
 		}
 	}
 }
+
+func TestRunListTodayCountsAgreeAcrossCLIAndMCPAndREST(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	server := liveLogAPI(t, f.svc.Bindings())
+	for _, view := range []string{"all", "running", "held", "failed-today", "passed-today"} {
+		t.Run(view, func(t *testing.T) {
+			args := apicontract.RunListArgs{View: view, Repo: []string{f.run.Repo}, Since: f.run.CreatedAt.Format(time.RFC3339Nano)}
+			words := []string{"run", "list", "--view", view, "--repo", f.run.Repo, "--since", args.Since, "--json"}
+			cli, diag, code := runAgreementCLI(t, f, words)
+			if code != 0 {
+				t.Fatal(code, diag)
+			}
+			mcp := heldStatusTool(t, server, "run_list", args)
+			query := url.Values{"view": {view}, "repo": {f.run.Repo}, "since": {args.Since}}.Encode()
+			rest := siblingWebRead(t, server, "/api/runs?"+query, "")
+			var page apicontract.RunPage
+			if err := json.Unmarshal(mcp, &page); err != nil {
+				t.Fatal(err)
+			}
+			assertRunListSinceJSON(t, page.Total, mcp, []byte(cli), rest)
+			today := view == "failed-today" || view == "passed-today"
+			for _, key := range []string{"failed-today", "passed-today"} {
+				count, present := page.Counts.Views[key]
+				if present != today || count != 0 {
+					t.Errorf("%s: %s presence=%t count=%d, want presence=%t count=0", view, key, present, count, today)
+				}
+			}
+		})
+	}
+}

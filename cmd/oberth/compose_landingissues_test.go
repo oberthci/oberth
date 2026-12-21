@@ -13,7 +13,6 @@ import (
 
 // A landing branch is nobody's issue branch: only its commits name the work.
 func TestRealReceiveLandingShowsTheIssuesOfItsCommits(t *testing.T) {
-	t.Parallel()
 	f := composeFixture(t, composeBinary(t))
 	f.freshDataDirectory(t)
 	f.prepareCommit(t)
@@ -25,11 +24,19 @@ func TestRealReceiveLandingShowsTheIssuesOfItsCommits(t *testing.T) {
 	f.enrollJoined(t)
 	f.bindClient(t)
 	named, other := f.landingIssue(t, "named"), f.landingIssue(t, "other")
-	c := pushClaimFixture{composedFixture: f, issue: named, ref: "refs/heads/land/trial"}
-	c.git.Write(t, "repair", []byte("repair"))
-	c.git.CommitFile(t, fmt.Sprintf("Repair the parser (#%d)", named.ID))
-	c.push(t, "lane", "-o", "oberth.run=1")
-	run := c.waitRun(t, func(r stateport.Run) bool { return r.Ref == c.ref })
+	const ref = "refs/heads/land/trial"
+	f.git.Write(t, "repair", []byte("repair"))
+	f.git.CommitFile(t, fmt.Sprintf("Repair the parser (#%d)", named.ID))
+	output, err := f.pushResult(t, ref, "-o", "oberth.run=1", "-o", "oberth.agent=lane")
+	if err != nil {
+		t.Fatalf("push failed: %v: %s", err, output)
+	}
+	// The receive handler acknowledges the push after recording its run.
+	runs, err := f.owners.c.store.Runs(t.Context(), stateport.RunFilter{Ref: ref, Limit: 2})
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("want one run from the acknowledged push, got %v: %v; %s", runs, err, output)
+	}
+	run := runs[0]
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
 	for _, v := range []model.Issue{named, other} {
 		got, err := f.owners.c.store.ScopedIssue(t.Context(), scope, v.ID)

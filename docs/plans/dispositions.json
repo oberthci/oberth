@@ -9396,7 +9396,7 @@
     "docs/plans/c12-agent-client.md": "a888c272eddbe724f0fb8f02a29bf3ff88cad0ee447236549c25f8896a1a2631",
     "docs/plans/c13-own-pipelines.md": "83cfd5ed58acf2fd47f0f76b112a0509f54c6bce8a7761fdee85eae1b96d8133",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "ae9d388ed43d3a0a94eeea51ea2a9c14f0e980a0d62e73bc6279483b4744ab3a",
+    "docs/plans/c2-service-actions-and-history.md": "9b24f5f2fac06ac3090e81551c8d2587c8ce70f3a705c08184b6aaaa9077b576",
     "docs/plans/c3-wiring-and-submission.md": "dc9a388b30883fd0cd5df3a767e918536f88ceb897f473b27d7fda3b55243d6f",
     "docs/plans/c4-admission-rules-and-plan.md": "80ae42266896cf445b5bf5f708e58d84dd67ce8125d07cf69223c1732434f240",
     "docs/plans/c5-native-execution.md": "2071e3c90a5622e14170d0d65e9af889575c34899b941a8ac9fc1f9c9aef7392",
@@ -12683,6 +12683,136 @@
         {
           "category": "MCP tools",
           "name_regex": ".*"
+        }
+      ]
+    },
+    {
+      "spec": "docs/plans/c2-service-actions-and-history.md:429",
+      "markers": [
+        "**Delta:**"
+      ],
+      "scope": "behaviour",
+      "basis": "**Delta:** Issue views derive work from leases and live runs. The `work_status`, `waiting_reason`, `waiting_detail` and `working` fields are retired. Issue reads return the current record in full. Issue lists no longer accept `stale_after` or `active_stale_after`. `oberth issue update <id>` edits issue metadata and accepts `--expected-revision`. Run lists use repeatable `repo` selection in place of `repos`. Run list views are `all`, `running`, `held`, `failed-today` and `passed-today`. The `history` view is retired.",
+      "rows": [
+        {
+          "category": "CLI commands",
+          "name": "oberth issues update",
+          "disposition": "CHANGE",
+          "reason": "Use oberth issue update <id> for metadata edits.",
+          "basis": "`oberth issue update <id>` edits issue metadata and accepts `--expected-revision`.",
+          "item": 2651
+        },
+        {
+          "category": "CLI flags",
+          "name": "--id [runIssueWorkStatus]",
+          "disposition": "RETIRED",
+          "reason": "Issue update takes the issue ID as a positional argument.",
+          "basis": "`oberth issue update <id>` edits issue metadata and accepts `--expected-revision`.",
+          "item": 2651
+        },
+        {
+          "category": "CLI flags",
+          "name": "--work-status [runIssueWorkStatus]",
+          "disposition": "RETIRED",
+          "reason": "Issue updates edit metadata; work views derive from leases and live runs.",
+          "basis": "Issue views derive work from leases and live runs.",
+          "item": 2651
+        },
+        {
+          "category": "CLI flags",
+          "name": "--work-status [runIssues]",
+          "disposition": "RETIRED",
+          "reason": "Use issue list --view to select derived issue views.",
+          "basis": "Issue views derive work from leases and live runs.",
+          "item": 2651
+        },
+        {
+          "category": "MCP tools",
+          "name": "issue_update",
+          "disposition": "CHANGE",
+          "reason": "Updates edit metadata, including title and body; work status and waiting fields are absent.",
+          "basis": "Issue views derive work from leases and live runs.",
+          "item": 2651
+        },
+        {
+          "category": "MCP arguments",
+          "name": "issue_get.fields",
+          "disposition": "RETIRED",
+          "reason": "Single-issue reads return the current record in full.",
+          "basis": "Issue reads return the current record in full.",
+          "item": 2651
+        },
+        {
+          "category": "MCP arguments",
+          "name": "issue_get_many.fields",
+          "disposition": "RETIRED",
+          "reason": "Multi-issue reads return each current record in full.",
+          "basis": "Issue reads return the current record in full.",
+          "item": 2651
+        },
+        {
+          "category": "MCP arguments",
+          "name": "issue_list.active_stale_after",
+          "disposition": "RETIRED",
+          "reason": "The active stale window override is retired.",
+          "basis": "Issue lists no longer accept `stale_after` or `active_stale_after`.",
+          "item": 2651
+        },
+        {
+          "category": "MCP arguments",
+          "name": "issue_list.stale_after",
+          "disposition": "RETIRED",
+          "reason": "The general stale window override is retired.",
+          "basis": "Issue lists no longer accept `stale_after` or `active_stale_after`.",
+          "item": 2651
+        },
+        {
+          "category": "MCP arguments",
+          "name": "issue_list.work_status",
+          "disposition": "RETIRED",
+          "reason": "Use view to select derived work, including in-progress in place of working.",
+          "basis": "Issue views derive work from leases and live runs.",
+          "item": 2651
+        },
+        {
+          "category": "MCP arguments",
+          "name": "issue_update.work_status",
+          "disposition": "RETIRED",
+          "reason": "Explicit claims and their release supply the work evidence.",
+          "basis": "Issue views derive work from leases and live runs.",
+          "item": 2651
+        },
+        {
+          "category": "MCP arguments",
+          "name": "run_list.repo",
+          "disposition": "CHANGE",
+          "reason": "Repeat repo to select several repositories; the repos selector is retired.",
+          "basis": "Run lists use repeatable `repo` selection in place of `repos`.",
+          "item": 2651
+        },
+        {
+          "category": "MCP arguments",
+          "name": "run_list.view",
+          "disposition": "CHANGE",
+          "reason": "The history view is retired. Use all, running, held, failed-today or passed-today.",
+          "basis": "Run list views are `all`, `running`, `held`, `failed-today` and `passed-today`. The `history` view is retired.",
+          "item": 2651
+        },
+        {
+          "category": "Store tables",
+          "name": "issues",
+          "disposition": "CHANGE",
+          "reason": "Issue records have no stored work status or waiting fields; reads derive work views.",
+          "basis": "Issue views derive work from leases and live runs.",
+          "item": 2651
+        },
+        {
+          "category": "Store columns",
+          "name": "issues.work_status",
+          "disposition": "RETIRED",
+          "reason": "Issue work views derive from leases and live runs.",
+          "basis": "Issue views derive work from leases and live runs.",
+          "item": 2651
         }
       ]
     },

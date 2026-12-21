@@ -24,7 +24,7 @@ func TestResourceWaitRowsRemainOneLineAndWhole(t *testing.T) {
 		}
 		out.Reset()
 		runs := map[string]any{"runs": []any{map[string]any{"id": "12345678", "status": "queued", "ref": "main", "display_reason": reason}}}
-		if err := renderRuns(&out, runs["runs"].([]any), runs, false); err != nil {
+		if err := renderRuns(&out, runs["runs"].([]any), runs, commonOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		lines = strings.Split(strings.TrimSpace(out.String()), "\n")

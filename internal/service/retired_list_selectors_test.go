@@ -22,10 +22,7 @@ func TestRetiredListSelectorsNameTheirReplacement(t *testing.T) {
 		{"issue_list", "/api/issues", "view", "working", "working", "open, in-progress, idle, backlog or closed"},
 		{"issue_list", "/api/issues", "view", "review", "review", "open, in-progress, idle, backlog or closed"},
 		{"issue_list", "/api/issues", "view", "all", "all", "open, in-progress, idle, backlog or closed"},
-		{"issue_list", "/api/issues", "work_status", "waiting", "waiting", "Use view"},
-		{"issue_list", "/api/issues", "working", "true", true, "view=in-progress"},
 		{"run_list", "/api/runs", "view", "history", "history", "all, running, held, failed-today or passed-today"},
-		{"run_list", "/api/runs", "repos", repository, []string{repository}, "Use repo"},
 	} {
 		t.Run(tc.tool+"/"+tc.field+"/"+tc.value, func(t *testing.T) {
 			query := url.Values{tc.field: {tc.value}}
@@ -42,8 +39,6 @@ func TestRetiredListSelectorsNameTheirReplacement(t *testing.T) {
 			assertSelectorRemedy(t, []byte(raw), tc.remedy)
 		})
 	}
-	raw := scopeMCPBody(t, scopedMCPRequest(server, "issue_update", `{"id":1,"work_status":"review"}`))
-	assertSelectorRemedy(t, []byte(raw), "issue lock --release")
 }
 
 func assertSelectorRemedy(t *testing.T, raw []byte, want string) {

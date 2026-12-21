@@ -61,7 +61,7 @@ shared machines. Trust fetched executables only after checking signatures and di
 pinned key. Follow [key custody](install.md#keep-the-recovery-files),
 [secret recovery](install.md#back-up) and [manual unseal](install.md#unseal-after-restart). Never
 paste secrets, tokens, invitations, private keys or recovery values into reports/chat.
-
 ## Report a boundary failure
 
-Use private vulnerability reporting. Include the version and minimal reproduction. Omit credentials.
+Report boundary failures through the repository's private vulnerability reporting. Include the
+version and a minimal reproduction; never disclose credentials or exploits publicly.

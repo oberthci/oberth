@@ -20,7 +20,7 @@ type issueSearch struct {
 }
 
 func newIssueSearch(f model.IssueFilter, scope issueScope) *issueSearch {
-	words := strings.Fields(strings.ToLower(f.Query))
+	words := model.ListWords(f.Query)
 	if len(words) == 0 {
 		return nil
 	}
@@ -78,14 +78,7 @@ func (s *issueSearch) readMatches(ctx context.Context, tx *sql.Tx, facts []issue
 }
 
 func issueSearchWords(f *issueFact, words []string) []string {
-	fields := []string{"#" + strconv.FormatInt(f.id, 10), strings.ToLower(f.title), strings.ToLower(f.shortTitle), strings.ToLower(f.repo), strings.ToLower(strings.Join(f.labels, " "))}
-	var missing []string
-	for _, word := range words {
-		if !slices.ContainsFunc(fields, func(field string) bool { return strings.Contains(field, word) }) {
-			missing = append(missing, word)
-		}
-	}
-	return missing
+	return slices.Collect(model.UnmatchedListWords(words, "#"+strconv.FormatInt(f.id, 10), f.title, f.shortTitle, f.repo, strings.Join(f.labels, " ")))
 }
 
 func containsIssueWords(body []byte, words []string) bool {

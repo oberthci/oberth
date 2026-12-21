@@ -2,6 +2,7 @@ package model
 
 import (
 	"cmp"
+	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -166,17 +167,29 @@ func (f IssueFilter) MatchesState(state string) bool {
 
 // ListWordsMatch requires every query word to occur in at least one field.
 func ListWordsMatch(query string, fields ...string) bool {
-	words := strings.Fields(strings.ToLower(query))
-	if len(words) == 0 {
-		return true
-	}
-	for i, field := range fields {
-		fields[i] = strings.ToLower(field)
-	}
-	for _, word := range words {
-		if !slices.ContainsFunc(fields, func(field string) bool { return strings.Contains(field, word) }) {
-			return false
-		}
+	for range UnmatchedListWords(ListWords(query), fields...) {
+		return false
 	}
 	return true
+}
+
+func ListWords(query string) []string {
+	return strings.Fields(strings.ToLower(query))
+}
+
+// UnmatchedListWords yields each folded word absent from every field.
+func UnmatchedListWords(words []string, fields ...string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		if len(words) == 0 {
+			return
+		}
+		for i, field := range fields {
+			fields[i] = strings.ToLower(field)
+		}
+		for _, word := range words {
+			if !slices.ContainsFunc(fields, func(field string) bool { return strings.Contains(field, word) }) && !yield(word) {
+				return
+			}
+		}
+	}
 }

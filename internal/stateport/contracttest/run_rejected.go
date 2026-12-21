@@ -21,6 +21,7 @@ func checkRejectedAndRerun(t *testing.T, f RunFixture) {
 	if len(rows) != 1 || rows[0].HasAdmission || rows[0].DisplayReason != stateport.ReasonAdmission || len(rows[0].Findings) != 1 {
 		t.Fatal("rejected outcome gained admission or lost findings", rows)
 	}
+	assertRunFinishedEvent(t, f, rows[0], stateport.ReasonAdmission)
 	r := acceptOneRun(t, f, RunCase{ID: "source", Ref: "refs/heads/rerun"})
 	rerun := batchFor(t, f, RunCase{ID: "rerun", Ref: r.Ref})
 	rerun.Runs[0].RerunOf = r.ID

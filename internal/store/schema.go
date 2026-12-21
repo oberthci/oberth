@@ -377,5 +377,5 @@ var (
 	baseline31 = baseline30 + agentLeaseSchema
 	baseline32 = baseline30 + scopedAgentLeaseSchema
 	baseline33 = baseline32 + assistFixSchema
-	baseline   = baseline33 + issueBacklogSchema + runIssueSchema + runPatchFactsSchema
+	baseline   = baseline33 + issueBacklogSchema + runIssueSchema + publicationBranchSchema + runPatchFactsSchema
 )

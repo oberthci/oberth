@@ -122,8 +122,10 @@ func readRunListAggregates(ctx context.Context, tx *sql.Tx, f stateport.RunListF
 		if f.SelectedRepos == nil || slices.Contains(f.SelectedRepos, repo) {
 			page.Counts.Views["all"] += all
 			page.Counts.Views["running"] += running
-			page.Counts.Views["failed-today"] += failed
-			page.Counts.Views["passed-today"] += passed
+			if !f.TodaySince.IsZero() {
+				page.Counts.Views["failed-today"] += failed
+				page.Counts.Views["passed-today"] += passed
+			}
 			page.Total += selected
 			page.Offset += offset
 		}

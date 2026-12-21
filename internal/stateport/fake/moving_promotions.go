@@ -26,6 +26,8 @@ func (f *Runs) PreparePromotion(ctx context.Context, a stateport.Action, p model
 
 		p.IssueIDs = m.promotionIssueIDs(ctx, p)
 		p.RecordIssueCommits()
+		mentions := m.mentionedIssues(p.Repo, p.MentionedIssueIDs)
+		p.MentionedIssueIDs, p.MoreMentionedIssues = mentions.ids, mentions.more
 		p.Commits = nil
 		p.Revision = 1
 		p.Status = model.PromotionPending
