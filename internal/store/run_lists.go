@@ -179,7 +179,7 @@ func runHistoryQuery(page string, newer bool) string {
 }
 
 func runHistoryColumns(page, order string, retain bool, defaultBranch string) string {
-	return projectRunHistory(page, order, retain, false, defaultBranch)
+	return projectRunHistory(page, order, retain, runHistoryView{defaultBranch: defaultBranch})
 }
 
 // The service drops steps and their detail cursor from every list record.
@@ -191,15 +191,21 @@ func runListHistoryQuery(page string, retain bool) string {
 		// The retained reader sorts compact rows after projection.
 		order = ""
 	}
-	return projectRunHistory(page, order, retain, true, runDefaultBranch)
+	return projectRunHistory(page, order, retain, runHistoryView{defaultBranch: runDefaultBranch, list: true})
 }
 
-func projectRunHistory(page, order string, retain, list bool, defaultBranch string) string {
+// runHistoryView names the display branch source; list omits step detail.
+type runHistoryView struct {
+	defaultBranch string
+	list          bool
+}
+
+func projectRunHistory(page, order string, retain bool, view runHistoryView) string {
 	binary := strings.NewReplacer("json_extract(runs.advice_body,", "jsonb_extract(runs.advice_body,", "json_each(", "jsonb_each(")
 	project := func(query string) string {
 		return binary.Replace(strings.ReplaceAll(query, runAdviceBody, "runs.advice_body"))
 	}
-	advice, branch := project(runAdviceAdmission), project(defaultBranch)
+	advice, branch := project(runAdviceAdmission), project(view.defaultBranch)
 	var facts, join, extra string
 	if retain {
 		bindings := project(runAdviceBindings)
@@ -214,7 +220,7 @@ func projectRunHistory(page, order string, retain, list bool, defaultBranch stri
 	fallback := `(SELECT CASE WHEN json_valid(raw.admission,10) THEN raw.admission END
 FROM runs AS raw WHERE raw.sequence=runs.sequence)`
 	summary := binary.Replace(strings.ReplaceAll(qualifiedRunSummary, "runs.admission", "coalesce(runs.advice_body,"+fallback+")"))
-	if list {
+	if view.list {
 		summary = `json_remove(` + summary + `,'$.steps','$.next_step_offset')`
 	}
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
