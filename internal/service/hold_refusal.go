@@ -25,8 +25,23 @@ func inspectionRefused(err error) bool {
 	return err != nil && model.HoldGitInspectionError(publicerr.Classify(err).ID) != nil
 }
 
+// refusalContext keeps a refusal record when the server's own deadline ended
+// the action. A cancel (caller gone or server stopping) records nothing.
+func refusalContext(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+	switch ctx.Err() {
+	case nil:
+		return ctx, func() {}, true
+	case context.DeadlineExceeded:
+		record, cancel := context.WithTimeout(context.WithoutCancel(ctx), readTimeout)
+		return record, cancel, true
+	}
+	return ctx, func() {}, false
+}
+
 func (s *Service) recordHoldRefusal(ctx context.Context, a stateport.Action, q stateport.HoldRefusal, cause error) error {
-	if cause == nil || ctx.Err() != nil {
+	ctx, cancel, record := refusalContext(ctx)
+	defer cancel()
+	if cause == nil || !record {
 		return cause
 	}
 	q.Reason = holdRefusalReason(cause)

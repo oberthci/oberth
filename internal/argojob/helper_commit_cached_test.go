@@ -24,6 +24,11 @@ func TestLiveCommitCachedLargeArchive(t *testing.T) {
 	for _, only := range []bool{false, true} {
 		t.Run(map[bool]string{false: "exec", true: "patch-only"}[only], func(t *testing.T) {
 			bindings := repo.Bindings(base, fix)
+			// An admitted branch fix carries its ref snapshot; without refs/
+			// the installed .git is no repository.
+			bindings[1] = repo.Binding()
+			bindings[1].Revision.Commit = fix
+			bindings[1].Export.Ref.ObjectSHA, bindings[1].Export.Ref.CommitSHA = fix, fix
 			original, err := cache.Stage(t.Context(), bindings[0])
 			requirePatchStep(t, err)
 			data, err := io.ReadAll(original.Body)
