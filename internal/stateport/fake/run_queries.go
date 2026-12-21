@@ -98,7 +98,7 @@ func adviceAdmission(r stateport.Run, assistPlan bool) admissioncontract.Prepare
 	view := admissioncontract.PreparedView{}
 	for _, e := range r.Admission.Plan.Entries {
 		if r.Failure != nil && e.Path == r.Failure.Step {
-			view.Plan.Entries = append(view.Plan.Entries, admissioncontract.PlanEntry{Path: e.Path, Name: e.Name})
+			view.Plan.Entries = append(view.Plan.Entries, admissioncontract.PlanEntry{Path: e.Path, Name: e.Name, HoldRefusal: e.HoldRefusal})
 		}
 	}
 	if assistPlan {

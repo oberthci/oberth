@@ -55,6 +55,9 @@ func failedRunAdvice(r stateport.Run, counts *model.HoldCounts, next *stepmodel.
 	case stepmodel.BeforeResumeFinishing:
 		return ""
 	case "fix_commit_push":
+		if authorCommitFailure(r) {
+			return prefix + next.Message
+		}
 		return prefix + "Fix and push with -o oberth.run=1."
 	case "push_full_run":
 		if next.Message != "" {

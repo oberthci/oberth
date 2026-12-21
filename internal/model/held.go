@@ -33,6 +33,7 @@ type HeldNotice struct {
 	SecondsAfterOpen int64               `json:"seconds_after_open"`
 	PatchOnly        bool                `json:"patch_only"`
 	FirstCommand     *stepmodel.NextStep `json:"first_command,omitempty"`
+	RepairRoute      string              `json:"repair_route,omitempty"`
 	Guidance         string              `json:"guidance,omitempty"`
 	HoldDeadline     time.Time           `json:"hold_deadline,omitzero"`
 	// Actionable and Reason are the hold's availability. In an offered notice
@@ -168,4 +169,12 @@ type UnarmedStep struct {
 	Step   string `json:"step"`
 	Name   string `json:"name"`
 	Reason string `json:"reason"`
+}
+
+// HoldRepairRoute describes the supported input, independent of availability.
+func HoldRepairRoute(patchOnly bool) string {
+	if patchOnly {
+		return "patch-only: resume with a patch; edits under .oberth/ cannot be resumed"
+	}
+	return "exec, then resume; edits under .oberth/ cannot be resumed"
 }

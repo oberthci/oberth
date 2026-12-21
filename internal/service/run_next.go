@@ -66,15 +66,14 @@ func nextFailure(r stateport.Run, p nextPermissions) *stepmodel.NextStep {
 		next.Message = "Push for a full run."
 		return next
 	}
-	if p.failurePush {
+	if p.push && authorCommitFailure(r) {
 		next := nextReadCommand(r)
-		next.Before = "push_full_run"
-		if p.resumeFinishing != "" {
-			next.Before, next.Message = stepmodel.BeforeResumeFinishing, p.resumeFinishing
-		} else if p.resumePush {
-			next.Before = "push_resume"
-		}
+		next.Before = "fix_commit_push"
+		next.Message = "Commit the fix and push with -o oberth.run=1."
 		return next
+	}
+	if p.failurePush {
+		return nextFailurePush(r, p)
 	}
 	if r.Failure == nil {
 		return nextReadCommand(r)
@@ -141,4 +140,15 @@ func nextAction(r stateport.Run, p nextPermissions, call *stepmodel.NextStep, ac
 		return next
 	}
 	return call
+}
+
+func nextFailurePush(r stateport.Run, p nextPermissions) *stepmodel.NextStep {
+	next := nextReadCommand(r)
+	next.Before = "push_full_run"
+	if p.resumeFinishing != "" {
+		next.Before, next.Message = stepmodel.BeforeResumeFinishing, p.resumeFinishing
+	} else if p.resumePush {
+		next.Before = "push_resume"
+	}
+	return next
 }

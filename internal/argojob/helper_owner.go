@@ -157,7 +157,7 @@ func holdFailureDiagnostic(code int, w io.Writer) {
 // The log keeps lines once written, and opening replaces the notice window, so
 // this line names no deadline; the hold clock line follows each clock change.
 func holdFailureMessage(code int) string {
-	return fmt.Sprintf("oberth-hold: command exited %d; held for a fix; an agent can release the hold\n", code)
+	return fmt.Sprintf("oberth-hold: command exited %d; held for a fix: repair here and resume, or release\n", code)
 }
 func (o *holdOwner) close() { o.mu.Lock(); defer o.unlock(); o.closeLocked() }
 func (o *holdOwner) closeLocked() {

@@ -10,12 +10,12 @@ An eligible step can hold if its final configured attempt fails.
 
 open_by: unopened end; seconds_after_open: open TTL. Read first_command.
 Holds carry current availability: actionable/detail/remedy, even blocked.
-Page hold_ends by hold_end_cursor; hold_ends_unavailable or lookup failure: unknown.
+Page hold_ends by hold_end_cursor; hold_ends_unavailable/lookup failure: unknown.
 Use names exactly as listed.
 Pod-only consent: do not dispatch against a replacement; obtain a current-step decision first.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run.
-Check step/argv/timeout. Never replace input artifacts or change mounts.
+Never replace input artifacts or change mounts.
 Mv a sibling temporary file: cat f > f.tmp && mv f.tmp f.
 Git reads: status, diff, log, show, reflog HEAD, remote show, tag -l, `git branch --list`.
 Commit outside the hold.
@@ -29,6 +29,7 @@ agent on all calls, even step-only. Use fresh hold list for pod_uid/hold_generat
 Commit, push without a run with a park-on-push key, then resume with
 `"commit":"<full-sha>"`. Use a descendant on the original branch. Step HEAD: that commit.
 Omit patch and from_step.
+.oberth/ edits cannot be resumed, even by reviewed commit: admission is frozen.
 `"from_step":"gen"`: armed upstream plan path; path/dependants use fresh Pods and combined patch;
 unrelated passes stay. Cleanup waits up to 5s. Paused: repeat from_step/pod_uid/hold_generation;
 no retry starts on its own. Patch-only: no exec. Review /work/src diff for run_resume.patch;
@@ -36,7 +37,6 @@ omit to rerun. Do not abandon before resume. Abandon only when the fix needs a c
 outside the container; release with
 run_hold_release:
 `run_hold_release {"id":"11111111","step":"test","category":"outside-container"}`.
-A listener pauses starts on a fixable hold.
 Pass/`go-on` continues; other ends stop the run.
 Capture/resume stop held-container processes (including exec), undo Git edits,
 restore delivered index and remove stale .git/index.lock; other .git edits refuse resume.

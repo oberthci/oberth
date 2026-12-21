@@ -13,7 +13,7 @@ import (
 
 func TestHoldFailureUsesPlainWords(t *testing.T) {
 	got := holdFailureMessage(1)
-	want := "oberth-hold: command exited 1; held for a fix; an agent can release the hold\n"
+	want := "oberth-hold: command exited 1; held for a fix: repair here and resume, or release\n"
 	if got != want {
 		t.Fatalf("hold diagnostic = %q; want %q", got, want)
 	}

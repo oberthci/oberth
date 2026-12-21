@@ -14,6 +14,7 @@ func heldCommand(r stateport.Run, h model.HeldNotice) model.HeldNotice {
 	if h.Generation < 1 {
 		return h
 	}
+	h.RepairRoute = model.HoldRepairRoute(h.PatchOnly)
 	step := r.StepNames().StepSelector(h.Step)
 	h.FirstCommand = stepmodel.NextCall("run_logs", map[string]any{"id": r.ID, "step": step})
 	return h

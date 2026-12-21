@@ -30,6 +30,9 @@ func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
 			e.OutputParameters = len(n.template.Outputs.Parameters) > 0
 		}
 		e.HoldRefusal = admissioncontract.HoldRefusal(uses[e.Template])
+		if n := g.byKey[e.Template]; n != nil && n.template.Metadata.Annotations[RepairAnnotation] == "commit" {
+			e.HoldRefusal = admissioncontract.HoldAuthorCommit
+		}
 		if e.HoldRefusal == "" {
 			e.HoldRefusal = g.holdRefusal(*e)
 		}

@@ -26,3 +26,13 @@ func TestLiveCommitGuidanceNamesParkedPushAndResume(t *testing.T) {
 			"held step sees the fix at HEAD", "Omit patch and from_step")
 	})
 }
+
+func TestOberthRepairBoundaryReference(t *testing.T) {
+	data, err := os.ReadFile("skills/oberth-ci/references/fix-resume.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), ".oberth/ edits cannot be resumed, even by reviewed commit: admission is frozen.") || len(data) > 3228 {
+		t.Fatal("repair boundary absent or over budget")
+	}
+}

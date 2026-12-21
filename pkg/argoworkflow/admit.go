@@ -169,11 +169,7 @@ func (g *graph) admitNode(n *node) {
 	if n.scope != "" && (t.ServiceAccountName != "" || t.AutomountServiceAccountToken != nil || t.Executor != nil) {
 		g.refuse(p+".identity", "identity")
 	}
-	metadata := t.Metadata
-	if !n.isDefault {
-		metadata.Annotations = withoutSecretPaths(metadata.Annotations)
-	}
-	g.podMetadata(&metadata, p+".metadata")
+	g.templateMetadata(n)
 	g.metadataKeys(p+".annotations", t.Annotations, false)
 	g.podSecurity(t.SecurityContext, p+".securityContext")
 	g.templateLocks(t, p+".synchronization")
@@ -239,6 +235,7 @@ func (g *graph) metadataKeys(where string, entries map[string]string, pod bool) 
 		}
 	}
 }
+
 func reservedKey(key string) bool {
 	return strings.ContainsAny(key, "{}") || strings.HasPrefix(key, "oberth.ci/") || strings.HasPrefix(key, "workflows.argoproj.io/")
 }
