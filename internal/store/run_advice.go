@@ -35,6 +35,3 @@ const runDefaultBranch = `coalesce((SELECT ` + runExportDefaultRef + runMainExpo
 const runListExportDefaultRef = `CASE WHEN facts.default_ref IS NULL THEN
  (SELECT ` + runExportDefaultRef + ` FROM payloads WHERE payloads.digest=facts.digest)
  ELSE json_extract(facts.default_ref,'$[0]') END`
-
-const runListDefaultBranch = `coalesce((SELECT ` + runListExportDefaultRef + ` FROM json_each(` + runAdviceBindings + `) AS binding
- JOIN payload_list_refs AS facts ON facts.digest=` + runBindingExportDigest + runMainExportFilter + `),'')`

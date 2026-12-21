@@ -63,8 +63,13 @@ func TestRepoListUsesDeliveredLandingForDefaultBranch(t *testing.T) {
 	repoLandingOK(t, db.SettlePublication(t.Context(), action, stateport.PublicationResult{ID: pending.ID, Attempt: 1, Delivered: true}))
 	after, row := rest()
 	t.Logf("50 repositories, SQLite reader statements before delivery: %d, after delivery: %d", before, after)
-	if after != before {
-		t.Fatalf("delivery changed query count: %d -> %d", before, after)
+	// A newly selected delivered run validates row inputs and projects its one
+	// cache miss. Further reads reuse that projection in the same generation.
+	if after > before+1 {
+		t.Fatalf("delivery exceeded one projection miss: %d -> %d", before, after)
+	}
+	if warm, _ := rest(); warm > before {
+		t.Fatalf("cached delivery repeated its projection: %d -> %d", before, warm)
 	}
 	checkRepoLanding(t, row, topic, "")
 	mcp := scopedMCPRequest(server, "repo_list", `{}`)

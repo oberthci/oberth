@@ -1,7 +1,6 @@
 package store
 
 import (
-	"database/sql"
 	"testing"
 	"time"
 
@@ -28,12 +27,9 @@ func compareStatusListScopes(t *testing.T, s *Store, filter stateport.RunListFil
 		for _, cursor := range []int64{0, 94} {
 			for _, newer := range []bool{false, true} {
 				filter.SelectedRepos, filter.Before, filter.Newer = scope, cursor, newer
-				read := runListRead{filter: filter, holdSince: &cutoff, observe: uncachedListHeld, cursor: cursor}
-				tx, err := s.auditReaders.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
+				// The unrestricted selector is independent of the aggregate path.
+				want, err := s.readRunList(t.Context(), runListRead{filter: filter, observe: stateport.RunListHoldObserver(&cutoff, uncachedListHeld)})
 				requireOK(t, err)
-				want, err := s.aggregateRunList(t.Context(), tx, read)
-				requireOK(t, err)
-				requireOK(t, tx.Rollback())
 				got, err := s.ReadRunList(t.Context(), filter, &cutoff, uncachedListHeld)
 				requireOK(t, err)
 				if encode(got) != encode(want) {

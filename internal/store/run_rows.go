@@ -80,7 +80,7 @@ func (c *runRowCache) retain(key runRowKey, r stateport.Run, size int) {
 }
 
 // Broad, unfiltered first pages share row facts. Paging and narrowed generic
-// selections use one projection; single-repository panels retain their bounded page.
+// selections use one projection; current-branch panels retain their bounded page.
 func reuseRunFirstPage(f stateport.RunFilter) bool {
 	if len(f.Repositories) == 1 {
 		return false

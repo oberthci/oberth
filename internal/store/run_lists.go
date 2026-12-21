@@ -52,10 +52,8 @@ func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]
 	var size int
 	branch := repositoryBranchFilter(filter)
 	switch {
-	case reuseRunFirstPage(filter) || branch && len(filter.Repositories) == 1:
+	case reuseRunFirstPage(filter) || branch:
 		result, size, err = s.readRunRows(ctx, tx, page, args)
-	case branch:
-		result, size, err = readHistoryRows(ctx, tx, runHistoryColumns(page, " ORDER BY runs.sequence DESC", false, runListDefaultBranch), args)
 	default:
 		result, size, err = readHistoryRows(ctx, tx, runHistoryQuery(page, false), args)
 	}
