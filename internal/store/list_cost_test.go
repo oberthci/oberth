@@ -23,6 +23,12 @@ func TestListReadsSingleRepositoryCost(t *testing.T) {
 	for _, name := range []string{"repository_after_commit", "run_after_commit", "failed_cached", "closed_after_commit"} {
 		t.Run(name, func(t *testing.T) {
 			s := singleRepositoryListCostStore(t)
+			if name == "closed_after_commit" {
+				_, err := s.writer.ExecContext(t.Context(), `INSERT INTO issue_leases(issue_id,value,released,observed)
+ SELECT id,json_object('owner','worker','acquired_at','2026-11-01T00:00:00Z',
+ 'expires_at','2026-11-01T01:00:00Z','ended_at','2026-11-01T00:30:00Z'),1,0 FROM issues WHERE id>150`)
+				requireOK(t, err)
+			}
 			meter := meterServerReaders(t, s)
 			want := encode(readSingleRepositoryList(t, s, name))
 			for range 2 {
@@ -77,6 +83,9 @@ func checkSingleRepositoryListCost(t *testing.T, name string, work [3]int64) {
 			t.Errorf("cached failed list read %d rows, want only generation observations", rows)
 		}
 	case "closed_after_commit":
+		if rows > 360 {
+			t.Errorf("closed page repeated historical lease rows: %d rows", rows)
+		}
 		if queries > 8 {
 			t.Errorf("closed page used %d queries, want a bounded page read", queries)
 		}
