@@ -10,23 +10,6 @@ import (
 	"time"
 )
 
-type unknownField struct {
-	path  string
-	cause error
-}
-
-func (e unknownField) Error() string { return e.cause.Error() }
-func (e unknownField) Unwrap() error { return e.cause }
-
-// UnknownField identifies the exact field path rejected by strict decoding.
-func UnknownField(err error) string {
-	var field unknownField
-	if errors.As(err, &field) {
-		return field.path
-	}
-	return ""
-}
-
 func decodeError(err error, data []byte, typ reflect.Type) error {
 	if errors.Is(err, io.ErrUnexpectedEOF) {
 		return invalid("JSON object ended before it was complete", "complete the JSON object and close its strings and containers", err)
@@ -50,7 +33,7 @@ func decodeError(err error, data []byte, typ reflect.Type) error {
 		if len(site.accepted) == 0 {
 			accepted = "this object accepts no fields; remove the unknown field"
 		}
-		return invalidDetail("A JSON field is unknown.", "Remove the unknown field or use a name listed in the details.", fmt.Sprintf("Unknown field %q; %s", site.path, accepted), unknownField{site.path, err})
+		return invalidDetail("A JSON field is unknown.", "Remove the unknown field or use a name listed in the details.", fmt.Sprintf("Unknown field %q; %s", site.path, accepted), err)
 	}
 	return invalidDetail("A JSON field could not be decoded.", "Check the value against its declared field format.", fmt.Sprintf("Field %q could not be decoded", site.path), err)
 }
