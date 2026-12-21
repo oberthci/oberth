@@ -64,6 +64,9 @@ func (s *Store) LogProtection(ctx context.Context, id string) (string, error) {
 		return reason, err
 	}
 	args := append(s.proofLogCutoffs(), id)
-	err = tx.QueryRowContext(ctx, `SELECT coalesce((SELECT reason FROM (`+proofLogProtectionSQL+`) WHERE id=? ORDER BY reason DESC LIMIT 1),?)`, append(args, archiveEligibilityUnknown)...).Scan(&reason)
+	err = tx.QueryRowContext(ctx, logProtectionSQL, append(args, archiveEligibilityUnknown)...).Scan(&reason)
 	return reason, databaseError(err)
 }
+
+const logProtectionSQL = `SELECT coalesce(nullif((` + oneRunProofLogProtectionSQL + `),''),?4)
+ FROM runs me WHERE me.id=?3`
