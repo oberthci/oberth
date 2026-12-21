@@ -67,6 +67,7 @@ func observeHoldAction(record *model.HoldRecord, a HoldAudit, at time.Time, acto
 }
 
 func observeHoldClock(record *model.HoldRecord, a HoldAudit) {
+	record.PatchOnly = record.PatchOnly || a.PatchOnly
 	if !a.HeldSince.IsZero() && record.HeldSince.IsZero() {
 		record.HeldSince = a.HeldSince
 	}

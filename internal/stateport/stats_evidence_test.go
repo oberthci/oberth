@@ -148,3 +148,21 @@ func TestPendingReleaseWithoutOfferDoesNotCreateHold(t *testing.T) {
 		t.Fatal("pending release created a hold", counts, out.Holds, err)
 	}
 }
+
+func TestReleasedHoldCauseWithoutAuditCategoryUsesEnd(t *testing.T) {
+	f := savedStatsEvidence()
+	c := f.Cycles[0]
+	f.Run.Origin.WorkflowUID = c.NativeUID
+	f.Cycles[0].Outcome = "abandoned"
+	f.Audits[0].Cycle.Operation = "offer"
+	end := model.HoldEnd{HeldNotice: model.HeldNotice{RunID: f.Run.ID, Step: c.Step, NodeID: c.NodeID, PodUID: c.PodUID, Generation: c.Generation}, Outcome: stepmodel.HoldReleased, Category: "go-on"}
+	f.HoldEnds = []model.HoldEnd{end}
+	if got := statsForRun(t, f); len(got.Holds) != 1 || got.Holds[0].Cause != "released: go-on" {
+		t.Fatal(got.Holds)
+	}
+	f.HoldEnds = nil
+	f.Audits[0].Cycle.Operation = "abandon_ack"
+	if got := statsForRun(t, f); len(got.Holds) != 1 || got.Holds[0].Cause != "unknown" {
+		t.Fatal("missing end invented a category", got.Holds)
+	}
+}
