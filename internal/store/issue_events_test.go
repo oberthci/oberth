@@ -48,6 +48,24 @@ func TestIssueAllActivityScopeAndDelivery(t *testing.T) {
 	}
 }
 
+// The stored issue keeps no closer: a manual close is attributed from its audit row.
+func TestManualCloseAttributionReadsTheCloseAudit(t *testing.T) {
+	s := testStore(t)
+	atomicRepository(t, s)
+	issue := manualIssue(t, s)
+	requireOK(t, s.CloseIssue(t.Context(), stateport.Action{Actor: "closer"}, stateport.IssueClose{ID: issue.ID, Revision: issue.Revision}))
+	var stored bool
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT json_type(value,'$.closed_by') IS NOT NULL OR json_type(value,'$.closer') IS NOT NULL FROM issues WHERE id=?`, issue.ID).Scan(&stored))
+	if stored {
+		t.Fatal("manual close stored its closer in the issue value")
+	}
+	got, err := s.ScopedIssue(t.Context(), stateport.IssueScope{}, issue.ID)
+	requireOK(t, err)
+	if got.ClosedBy != "closer" {
+		t.Fatalf("closed_by = %q, want the closing actor", got.ClosedBy)
+	}
+}
+
 func TestIssueAllActivityCachedHistoryUpdatesAndSnapshots(t *testing.T) {
 	s := testStore(t)
 	r := atomicRepository(t, s)
