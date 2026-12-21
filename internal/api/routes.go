@@ -31,7 +31,7 @@ func (s *Server) read(name string) endpoint {
 		c.PassiveRead = true
 		c.HTTPRead = true
 		t := s.config.Registry.entries[name]
-		raw, err := queryObject(r, t.meta.InputSchema, t.meta.Name)
+		raw, err := queryObject(r, t.meta.InputSchema)
 		if err != nil {
 			s.writeError(w, r, err, 400)
 			return
@@ -81,7 +81,7 @@ func (s *Server) readView(t Tool) endpoint {
 			s.writeError(w, r, refusal("forbidden"), 403)
 			return
 		}
-		raw, err := queryObject(r, t.meta.InputSchema, t.meta.Name)
+		raw, err := queryObject(r, t.meta.InputSchema)
 		if err != nil {
 			s.writeError(w, r, err, 400)
 			return
@@ -112,7 +112,7 @@ func (s *Server) readView(t Tool) endpoint {
 		s.writeJSON(w, r, jsonReply{200, value, apicontract.ResponseBytes})
 	}
 }
-func queryObject(r *http.Request, schema apicontract.Schema, tool string) ([]byte, error) {
+func queryObject(r *http.Request, schema apicontract.Schema) ([]byte, error) {
 	query, err := parseQuery(r)
 	if err != nil {
 		return nil, err
@@ -122,9 +122,6 @@ func queryObject(r *http.Request, schema apicontract.Schema, tool string) ([]byt
 	for k, values := range query {
 		prop, ok := properties[k].(apicontract.Schema)
 		if !ok {
-			if hint := renamedListArgument(tool, k); hint != nil {
-				return nil, hint
-			}
 			return nil, argumentError(k)
 		}
 		value, err := queryArgument(k, values, prop)

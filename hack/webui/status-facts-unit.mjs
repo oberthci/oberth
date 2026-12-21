@@ -99,3 +99,11 @@ test('Status rereads the agent count on the page expiry clock without an event',
  assert.deepEqual(reads.filter(url=>url.pathname==='/api/issues').map(url=>url.searchParams.get('limit')),['1','1']);
  assert.deepEqual(reads.filter(url=>url.pathname!=='/api/issues').map(url=>url.pathname),['/api/status','/api/repos','/api/runs']);
 });
+
+test('Status hides upstream facts when the hidden picker is set to None', async () => {
+ const {box,reads}=await context(),view={controller:new AbortController()};
+ box.upstreamSelection=[];
+ box.statusScreen(view);await view.read();
+ assert.deepEqual(walk(box.main).filter(node=>node.attrs.class==='kv page-fact').map(node=>node.children[0].textContent),['Version']);
+ assert.deepEqual(reads.map(url=>url.pathname),['/api/status','/api/repos']);
+});

@@ -89,28 +89,6 @@ func argumentError(field string) error {
 	return e
 }
 
-// renamedListArgument describes retired wire fields without accepting them.
-func renamedListArgument(tool, field string) error {
-	switch {
-	case tool == "issue_list" && field == "working":
-		return publicerr.New(publicerr.InvalidInput, "The working filter was removed.", "Use view=in-progress.", nil)
-	case tool == "issue_list" && field == "work_status":
-		return publicerr.New(publicerr.InvalidInput, "The work_status filter was removed.", "Use view to filter by observed work.", nil)
-	case tool == "issue_update" && field == "work_status":
-		return publicerr.New(publicerr.InvalidInput, "The work_status field was removed.", "Use issue lock --release to end a claim.", nil)
-	case tool == "run_list" && field == "repos":
-		return publicerr.New(publicerr.InvalidInput, "The repos filter was removed.", "Use repo, repeating it for multiple repositories.", nil)
-	}
-	return nil
-}
-
-func inputDecodeRefusal(tool string, err error) error {
-	if hint := renamedListArgument(tool, strictjson.UnknownField(err)); hint != nil {
-		return hint
-	}
-	return err
-}
-
 func logDefaults(v reflect.Value) {
 	if v.FieldByName("SourceClose").Bool() {
 		return

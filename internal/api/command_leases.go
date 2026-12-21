@@ -15,8 +15,14 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func workLeaseRequired() *publicerr.Error {
-	return publicerr.New(publicerr.Forbidden, apicontract.AgentLeaseRequiredReason, "Run sh fetch-oberth --force, then reconnect or repeat the command.", nil)
+const webCommandVendor = "web"
+
+func workLeaseRequired(r *http.Request) *publicerr.Error {
+	remedy := "Run sh fetch-oberth --force, then reconnect or repeat the command."
+	if r.Header.Get(apicontract.CommandLeaseVendorHeader) == webCommandVendor {
+		remedy = "Reload the page."
+	}
+	return publicerr.New(publicerr.Forbidden, apicontract.AgentLeaseRequiredReason, remedy, nil)
 }
 
 func leaseLimitReached() *publicerr.Error {
@@ -54,11 +60,15 @@ func commandBooking(r *http.Request, c apicontract.Caller) (stateport.AgentLease
 	}
 	label = label.ForActor(c.Actor.Identity)
 	vendor := r.Header.Get(apicontract.CommandLeaseVendorHeader)
-	if vendor != "web" {
+	if vendor != webCommandVendor {
 		vendor = model.LeaseVendor(vendor)
 	}
-	key := apicontract.SecretDigest("command\x00" + c.CredentialID + "\x00" + label.Key() + "\x00" + vendor)
+	key := commandLeaseKey(c.CredentialID, label, vendor)
 	return stateport.AgentLease{Key: key, Credential: c.CredentialID, Label: label, Vendor: model.LeaseVendor(vendor), Source: "cli", Scope: c.Actor.Scope}, nil
+}
+
+func commandLeaseKey(credential string, label model.IssueSession, vendor string) string {
+	return apicontract.SecretDigest("command\x00" + credential + "\x00" + label.Key() + "\x00" + vendor)
 }
 
 func (s *Server) admitWork(w http.ResponseWriter, r *http.Request, c apicontract.Caller, operation string) (apicontract.Caller, error) {
@@ -68,7 +78,7 @@ func (s *Server) admitWork(w http.ResponseWriter, r *http.Request, c apicontract
 	}
 	agent := c.Actor.Kind == "agent"
 	value := r.Header.Get(apicontract.CommandLeaseHeader)
-	if !agent && (value == "" || r.Header.Get(apicontract.CommandLeaseVendorHeader) == "web") {
+	if !agent && (value == "" || r.Header.Get(apicontract.CommandLeaseVendorHeader) == webCommandVendor) {
 		return c, nil
 	}
 	lease, err := s.bookCommand(r, c, store, operation)
@@ -87,7 +97,7 @@ func (s *Server) admitWork(w http.ResponseWriter, r *http.Request, c apicontract
 func (s *Server) bookCommand(r *http.Request, c apicontract.Caller, store stateport.CommandAgentLeases, operation string) (stateport.AgentLease, error) {
 	mode, member, _ := strings.Cut(r.Header.Get(apicontract.CommandLeaseHeader), " ")
 	if mode != "book" || !validLeaseSessionID(member) || len(r.Header.Values(apicontract.CommandLeaseHeader)) != 1 {
-		return stateport.AgentLease{}, workLeaseRequired()
+		return stateport.AgentLease{}, workLeaseRequired(r)
 	}
 	booking, err := commandBooking(r, c)
 	if err != nil {

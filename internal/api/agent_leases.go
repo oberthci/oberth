@@ -409,6 +409,10 @@ func bookedClaimAgent(row model.OnlineAgent, lease stateport.AgentLeaseObservati
 }
 
 func bookedAgent(v stateport.AgentLeaseObservation, q apicontract.AgentRosterQuery) (model.OnlineAgent, bool) {
+	// The command key distinguishes pages from other clients whose vendor is stored as "other".
+	if v.Source == "cli" && v.Vendor == "other" && v.Key == commandLeaseKey(v.Credential, v.Label, webCommandVendor) {
+		return model.OnlineAgent{}, false
+	}
 	booker := bookingIssueScope(v)
 	if booker.Upstreams != nil && len(booker.Upstreams) == 0 || !presenceOverlap(actor.Actor{Scope: q.Scope.Upstreams}, actor.Actor{Scope: booker.Upstreams}) {
 		return model.OnlineAgent{}, false

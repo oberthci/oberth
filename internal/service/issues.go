@@ -117,6 +117,10 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 	if q.Repo != "" {
 		r, err := s.resolveRepo(ctx, a, q.Repo)
 		if err != nil {
+			var problem *publicerr.Error
+			if errors.As(err, &problem) && problem.Code() == publicerr.Ambiguous {
+				return nil, refuse(ambiguous)
+			}
 			return nil, err
 		}
 		q.Repo = r.Canonical

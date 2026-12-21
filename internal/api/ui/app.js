@@ -21,7 +21,7 @@ const readSpacing = 1000, mcpProtocol = "2026-07-28";
 const webLease = globalThis.crypto?.randomUUID?.();
 let webLeaseActive = false;
 function webLeaseHeaders(mode) {
- return webLease ? {"Oberth-Command-Lease": `${mode} ${webLease}`, "Oberth-Command-Vendor": "web"} : {};
+ return {"Oberth-Command-Vendor": "web", ...(webLease ? {"Oberth-Command-Lease": `${mode} ${webLease}`} : {})};
 }
 function closeWebLease() {
  if (!webLeaseActive) return;
@@ -128,7 +128,6 @@ function pager(position, newerHref, olderHref, label = "Pages", words = ["Newer"
 }
 function countText(count, noun) { return count + " " + noun + (count === 1 ? "" : "s"); }
 function pagePosition(page, length, exact = true) { return (length ? number((page.offset || 0) + 1) + "-" + number((page.offset || 0) + length) : "0") + " of " + (exact ? "" : ">=") + number(page.total); }
-
 function placePopover(popup, trigger, right = false, gap = right ? 6 : 4) {
  const box = trigger.getBoundingClientRect(), size = popup.getBoundingClientRect();
  popup.style.left = Math.max(8, Math.min(right ? box.right - size.width : box.left, document.documentElement.clientWidth - size.width - 8)) + "px";
@@ -178,15 +177,17 @@ function refreshCountdowns(now) {
  });
 }
 function refreshTimes() {
- const now = Date.now();
- document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
- document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
- tickHold(now);
- fitStepClocks();
- refreshCountdowns(performance.now());
- const reading = refreshExpired(screen);
- armPageClock(performance.now() + 30_000);
- return reading;
+ try {
+  const now = Date.now();
+  document.querySelectorAll("time[datetime]").forEach(node => { node.textContent = relativeAge(node.dateTime, now, node.dataset.compact); node.title = fullTime(node.dateTime); });
+  document.querySelectorAll("[data-start]").forEach(node => { node.textContent = duration(node.dataset.start, node.dataset.end, now); });
+  tickHold(now);
+  fitStepClocks();
+  refreshCountdowns(performance.now());
+  return refreshExpired(screen);
+ } finally {
+  armPageClock(performance.now() + 30_000);
+ }
 }
 // The held time of the header moves with "now": two clocks in one box must not disagree.
 function tickHold(now) {
@@ -210,7 +211,6 @@ function state(status, reason) {
  return h("span", {class: "state " + kind, title: kind === "other" ? statusGlossary[qualifiedPassMeanings[reason]] || plainReason(reason) : statusGlossary[reason === "held for a fix" ? "held" : status] || status}, mark, status + " ");
 }
 function plainReason(reason) { return reason === "passed before patch; not predictive" ? "assisted; not checked by every step" : reason; }
-// Qualified passes keep their reason and use the neutral colour.
 const qualifiedPassMeanings = {
  "resumed; not evidence": "fixed",
  "assisted; not evidence": "assisted",

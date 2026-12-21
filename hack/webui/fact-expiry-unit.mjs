@@ -54,7 +54,7 @@ function scheduledClock() {
  };
  box.armPageClock();
  const publish = async () => {box.updateReloadLinks();};
- return {box, reads, view, ticks, advance, publish, wake: () => timer.at};
+ return {box, reads, view, ticks, advance, publish, wake: () => timer?.at};
 }
 
 test('one page timer wakes for the earliest expiry and falls back to thirty seconds', async () => {
@@ -159,4 +159,15 @@ test('local midnight follows calendar days across a daylight-saving change', () 
   if (previous === undefined) delete process.env.TZ;
   else process.env.TZ = previous;
  }
+});
+
+test('the page clock schedules the next tick when a paint throws', async () => {
+ const {box, ticks, advance, wake} = scheduledClock();
+ const failed = new Error('one failed paint');
+ box.fitStepClocks = () => { throw failed; };
+ await assert.rejects(advance(30_000), error => error === failed);
+ assert.equal(wake(), 60_000);
+ box.fitStepClocks = () => {};
+ await advance(60_000);
+ assert.deepEqual(ticks, [60_000]);
 });
