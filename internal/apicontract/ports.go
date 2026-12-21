@@ -27,6 +27,7 @@ type Caller struct {
 	CertificateDigest string
 
 	WebIssuePriorities bool
+	WebRunTodayStart   string
 }
 
 // Call observes or executes an already authorized typed operation once. Durable

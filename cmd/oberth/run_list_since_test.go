@@ -1,0 +1,58 @@
+package main
+
+import (
+	"encoding/json"
+	"net/url"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+)
+
+func TestRunListSinceAgreesAcrossCLIAndMCP(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	server := liveLogAPI(t, f.svc.Bindings())
+	for _, tc := range []struct {
+		name string
+		at   time.Time
+		want int
+	}{
+		{"at creation", f.run.CreatedAt, 2},
+		{"after creation", f.run.CreatedAt.Add(time.Nanosecond), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			since := tc.at.Format(time.RFC3339Nano)
+			repo := f.run.Repo
+			cli, diag, code := runAgreementCLI(t, f, []string{"run", "list", "--repo", repo, "--since", since, "--json"})
+			if code != 0 {
+				t.Fatal(code, diag)
+			}
+			mcp := heldStatusTool(t, server, "run_list", apicontract.RunListArgs{Repo: []string{repo}, Since: since})
+			query := url.Values{"repo": {repo}, "since": {since}}.Encode()
+			rest := siblingWebRead(t, server, "/api/runs?"+query, "")
+			assertRunListSinceJSON(t, tc.want, mcp, []byte(cli), rest)
+		})
+	}
+}
+
+func assertRunListSinceJSON(t *testing.T, want int, mcp []byte, responses ...[]byte) {
+	t.Helper()
+	var page apicontract.RunPage
+	if err := json.Unmarshal(mcp, &page); err != nil || len(page.Runs) != want || page.Total != want {
+		t.Fatalf("MCP wanted %d runs: %s (%v)", want, mcp, err)
+	}
+	var expected any
+	if err := json.Unmarshal(mcp, &expected); err != nil {
+		t.Fatal(err)
+	}
+	for _, response := range responses {
+		var got any
+		if err := json.Unmarshal(response, &got); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, expected) {
+			t.Fatalf("run list JSON differs:\nResponse: %s\nMCP: %s", response, mcp)
+		}
+	}
+}

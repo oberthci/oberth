@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -70,8 +69,11 @@ func runPageSelectors(q runQuery) error {
 }
 
 func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (stateport.RunListFilter, error) {
-	since, err := runListSelectors(q)
-	if err != nil {
+	f := stateport.RunListFilter{
+		RunFilter: stateport.RunFilter{CurrentRefs: q.Latest, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)},
+		View:      q.ListView, Branch: q.Branch, Agent: q.Agent, Words: q.Query,
+	}
+	if err := runListSelectors(q, &f); err != nil {
 		return stateport.RunListFilter{}, err
 	}
 	base := q
@@ -84,10 +86,10 @@ func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (st
 	if err != nil {
 		return stateport.RunListFilter{}, err
 	}
-	if q.Repo == "" && len(q.Repos) == 0 {
-		selected = nil
+	f.Repositories = scope
+	if q.Repo != "" || len(q.Repos) != 0 {
+		f.SelectedRepos = selected
 	}
-	f := stateport.RunListFilter{RunFilter: stateport.RunFilter{CurrentRefs: q.Latest, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}, SelectedRepos: selected, TodaySince: since, View: q.ListView, Branch: q.Branch, Agent: q.Agent, Words: q.Query}
 	if q.After != "" {
 		f.Cursor = q.After
 		f.Newer = true
@@ -154,18 +156,28 @@ func (s *Service) prepareRunList(ctx context.Context, a actor.Actor, q runQuery)
 	}), nil
 }
 
-func runListSelectors(q runQuery) (time.Time, error) {
+func runListSelectors(q runQuery, f *stateport.RunListFilter) error {
 	if err := runPageSelectors(q); err != nil {
-		return time.Time{}, err
+		return err
 	}
 	if q.Status != "" && !q.Status.Valid() {
-		return time.Time{}, bad("status")
+		return bad("status")
 	}
 	if !stateport.ValidRefGlob(q.RefGlob) {
-		return time.Time{}, bad("ref_glob")
+		return bad("ref_glob")
 	}
-	if q.Since == "" && (q.ListView == "failed-today" || q.ListView == "passed-today") {
-		return time.Time{}, bad("since")
+	since, err := runTimeBound(q.Since, "since")
+	if err != nil {
+		return err
 	}
-	return runTimeBound(q.Since, "since")
+	if q.ListView == "failed-today" || q.ListView == "passed-today" {
+		if q.Since == "" {
+			return bad("since")
+		}
+		f.TodaySince = since
+		return nil
+	}
+	f.Since = since
+	f.TodaySince, err = runTimeBound(q.WebTodayStart, "Oberth-Web-Today-Start")
+	return err
 }
