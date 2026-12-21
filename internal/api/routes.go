@@ -31,6 +31,9 @@ func (s *Server) read(name string) endpoint {
 		c.PassiveRead = true
 		c.HTTPRead = true
 		t := s.config.Registry.entries[name]
+		if name == "run_list" {
+			c.WebRunTodayStart = r.Header.Get("Oberth-Web-Today-Start")
+		}
 		raw, err := queryObject(r, t.meta.InputSchema, t.meta.Name)
 		if err != nil {
 			s.writeError(w, r, err, 400)

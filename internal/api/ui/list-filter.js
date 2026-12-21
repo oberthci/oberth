@@ -146,12 +146,13 @@ async function readList(path, fields, signal, headers) {
 async function readRunsList(query, cursor, upstreams, signal, catalog) {
  const values = query.values, branch = values("branch").at(-1), exact = branch?.startsWith("refs/");
  const {names: repo, unknown} = upstreams === "" ? {names: []} : await repositorySelection(values("repo"), catalog, upstreams);
+ const midnight = localMidnight(), today = query.view === "failed-today" || query.view === "passed-today";
  const page = await readList("/api/runs", {
   upstreams: unknown === undefined ? upstreams : "", repo, view: query.view,
   ref: exact ? branch : null, branch: exact ? null : branch, agent: values("agent").at(-1),
-  query: query.text.join(" ") || null, since: localMidnight(), limit: 50,
+  query: query.text.join(" ") || null, since: today ? midnight : null, limit: 50,
   before: cursor.before, after: cursor.after
- }, signal);
+ }, signal, today ? undefined : {"Oberth-Web-Today-Start": midnight});
  return {...page, next_before: page.next_cursor, emptyText: unknown === undefined ? undefined : emptyMatch("runs", "repo", unknown)};
 }
 function listReader(kind, catalog) {

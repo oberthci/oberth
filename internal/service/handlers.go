@@ -35,7 +35,7 @@ func (s *Service) PrepareRunList(ctx context.Context, c apicontract.Caller, q ap
 		}
 		q.View = "held"
 	}
-	call, err := s.prepareRunList(ctx, c.Actor, runQuery{Since: q.Since, ListView: q.View, Repos: q.Repo, Before: q.Before, After: q.After, Ref: q.Ref, RefGlob: q.RefGlob, Branch: q.Branch, Agent: q.Agent, Query: q.Query, Status: stepmodel.RunStatus(q.Status), Latest: q.Latest, Own: q.Own, Limit: q.Limit, Upstreams: q.Upstreams})
+	call, err := s.prepareRunList(ctx, c.Actor, runQuery{Since: q.Since, WebTodayStart: c.WebRunTodayStart, ListView: q.View, Repos: q.Repo, Before: q.Before, After: q.After, Ref: q.Ref, RefGlob: q.RefGlob, Branch: q.Branch, Agent: q.Agent, Query: q.Query, Status: stepmodel.RunStatus(q.Status), Latest: q.Latest, Own: q.Own, Limit: q.Limit, Upstreams: q.Upstreams})
 	return call, err
 }
 func (s *Service) PrepareStatus(ctx context.Context, c apicontract.Caller, q apicontract.StatusArgs) (apicontract.Call[stepmodel.RunSummary], error) {

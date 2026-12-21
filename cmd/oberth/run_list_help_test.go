@@ -20,6 +20,7 @@ func TestRunListHelpNamesViewsAndLiveHolds(t *testing.T) {
 		"--held (boolean): Runs with live assistance holds.",
 		"--repo (string, repeatable):",
 		"--after (string): Page newer runs by cursor.",
+		"--since (string): Created since this RFC3339 instant. For failed-today and passed-today, finished since this instant.",
 		"--query (string): All words in repo, branch, message, run ID or commit.",
 	} {
 		if !strings.Contains(text, want) {

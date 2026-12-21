@@ -22,6 +22,10 @@ func TestRunListSchemaNamesViewsAndLiveHolds(t *testing.T) {
 		if properties["query"].(apicontract.Schema)["description"] != "All words in repo, branch, message, run ID or commit." {
 			t.Fatal("query guidance differs across callers")
 		}
+		since := properties["since"].(apicontract.Schema)["description"]
+		if since != "Created since this RFC3339 instant. For failed-today and passed-today, finished since this instant." {
+			t.Fatalf("run_list since schema: %v", since)
+		}
 		view := properties["view"].(apicontract.Schema)
 		description := view["description"].(string)
 		for _, want := range []string{"all, running, held, failed-today or passed-today", "open cycles"} {

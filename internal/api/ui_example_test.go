@@ -240,12 +240,12 @@ func exampleHoldList(at time.Time) apicontract.HandlerFunc[apicontract.RunHoldLi
 
 // exampleRunList uses the same facet selector as the durable store.
 func exampleRunList(runs []apicontract.RunRecord) apicontract.HandlerFunc[apicontract.RunListArgs, apicontract.RunPage] {
-	return func(_ context.Context, _ apicontract.Caller, q apicontract.RunListArgs) (apicontract.Call[apicontract.RunPage], error) {
-		return func(context.Context) (apicontract.RunPage, error) { return exampleRunPage(runs, q), nil }, nil
+	return func(_ context.Context, c apicontract.Caller, q apicontract.RunListArgs) (apicontract.Call[apicontract.RunPage], error) {
+		return func(context.Context) (apicontract.RunPage, error) { return exampleRunPage(runs, c, q), nil }, nil
 	}
 }
 
-func exampleRunPage(runs []apicontract.RunRecord, q apicontract.RunListArgs) apicontract.RunPage {
+func exampleRunPage(runs []apicontract.RunRecord, c apicontract.Caller, q apicontract.RunListArgs) apicontract.RunPage {
 	if q.Latest {
 		runs = exampleLatestRuns(runs)
 	}
@@ -253,7 +253,11 @@ func exampleRunPage(runs []apicontract.RunRecord, q apicontract.RunListArgs) api
 	if limit == 0 {
 		limit = 50
 	}
-	since, _ := time.Parse(time.RFC3339Nano, q.Since)
+	todayStart := c.WebRunTodayStart
+	if q.View == "failed-today" || q.View == "passed-today" {
+		todayStart = q.Since
+	}
+	since, _ := time.Parse(time.RFC3339Nano, todayStart)
 	view := q.View
 	if q.Held {
 		view = "held"

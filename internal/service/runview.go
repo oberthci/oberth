@@ -20,7 +20,7 @@ type runQuery struct {
 	ListView, Branch, Agent       string
 	AfterHolds                    []string
 	Repos                         []string
-	Since                         string
+	Since, WebTodayStart          string
 	StepView                      string
 	Active                        bool
 	Repo, ID, SHA, Ref, Action    string

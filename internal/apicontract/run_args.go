@@ -19,7 +19,7 @@ type RunGetArgs struct {
 type RunListArgs struct {
 	Query     string   `json:"query,omitempty" desc:"All words in repo, branch, message, run ID or commit." sensitive:"false" position:"0"`
 	After     string   `json:"after,omitempty" desc:"Page newer runs by cursor." sensitive:"false" position:"0"`
-	Since     string   `json:"since,omitempty" desc:"Start of today (RFC3339); tested against finish time." sensitive:"false" position:"0"`
+	Since     string   `json:"since,omitempty" desc:"Created since this RFC3339 instant. For failed-today and passed-today, finished since this instant." sensitive:"false" position:"0"`
 	Before    string   `json:"before,omitempty" desc:"Older runs before this cursor." sensitive:"false" position:"0"`
 	Held      bool     `json:"held,omitempty" desc:"Runs with live assistance holds." sensitive:"false" position:"0"`
 	Latest    bool     `json:"latest,omitempty" desc:"Latest run for each ref." sensitive:"false" position:"0"`
