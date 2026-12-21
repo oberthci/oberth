@@ -80,7 +80,7 @@ type HoldEndQuery struct {
 // Action intent does not prove a command started or a release finished.
 type HoldAction struct {
 	Delivery                          string
-	Flake, Planted                    bool
+	Flake, Planted, PatchOnly         bool
 	Participant                       *model.HoldParticipant
 	HeldSince                         time.Time
 	OpenBy                            time.Time
@@ -206,7 +206,7 @@ type HoldAudit struct {
 
 func (q HoldAction) Audit(reason string) HoldAudit {
 	raw, _ := json.Marshal(q.Argv)
-	return HoldAudit{Flake: q.Flake, Delivery: q.Delivery, Planted: q.Planted, Participant: q.Participant, FromStep: q.FromStep, HeldSince: q.HeldSince, OpenBy: q.OpenBy, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
+	return HoldAudit{PatchOnly: q.PatchOnly, Flake: q.Flake, Delivery: q.Delivery, Planted: q.Planted, Participant: q.Participant, FromStep: q.FromStep, HeldSince: q.HeldSince, OpenBy: q.OpenBy, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
 }
 
 func (q HoldAction) Refusal() HoldRefusal {

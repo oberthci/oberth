@@ -40,8 +40,8 @@ func (f AssistStatsRun) statsHoldRecords(holds []model.AssistCycle, outcomes sta
 		record := records[key]
 		release := outcomes.releases[key]
 		applyStatsRelease(record, release, includeActions)
-		category, _ := release.reason()
-		record.Cause = record.outcomeCause(category, outcomes.passCauses[key], outcomes.receipts.matchingEnd(c).Reason)
+		category, releaseReason := release.reason()
+		record.Cause = record.outcomeCause(category, releaseReason, outcomes.passCauses[key], outcomes.receipts.matchingEnd(c).Reason)
 		slices.SortStableFunc(record.Actions, func(a, b model.AssistStatsHoldAction) int { return a.At.Compare(b.At) })
 		out = append(out, record.AssistStatsHold)
 	}
@@ -95,14 +95,14 @@ func isStatsHoldAction(a AssistStatsAudit) bool {
 	return false
 }
 
-func (r statsHoldRecord) outcomeCause(category, passCause, reason string) string {
+func (r statsHoldRecord) outcomeCause(category, releaseReason, passCause, reason string) string {
 	switch r.Outcome {
 	case stepmodel.HoldResumedPassed:
 		return cmp.Or(passCause, "unknown")
 	case stepmodel.HoldResumedFailed:
 		return stepmodel.ReasonResumedFailed
 	case stepmodel.HoldReleased:
-		return releaseCause(category)
+		return releaseCause(category, releaseReason)
 	case stepmodel.HoldExpired:
 		if r.claimed {
 			return "expired claimed"
@@ -121,7 +121,7 @@ func (r statsHoldRecord) outcomeCause(category, passCause, reason string) string
 	return "unknown"
 }
 
-func releaseCause(category string) string {
+func releaseCause(category, reason string) string {
 	switch category {
 	case "needs-design":
 		return "released: needs design"
@@ -129,6 +129,11 @@ func releaseCause(category string) string {
 		return "released: cannot be fixed in a hold"
 	case "refused":
 		return "refused"
+	case "other":
+		return "released: " + cmp.Or(reason, category)
+	}
+	if category != "" {
+		return "released: " + category
 	}
 	return "unknown"
 }
