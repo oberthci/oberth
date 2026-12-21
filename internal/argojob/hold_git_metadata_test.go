@@ -61,7 +61,7 @@ func TestAssistGitMetadataRefusalPreservesRunPatch(t *testing.T) {
 			}
 			err := f.fold(t, h)
 			p := publicerr.Classify(err)
-			if err == nil || p.Reason() != reason || p.Detail != reason || len(p.Reason()) > 40 {
+			if err == nil || p.Reason() != reason || p.Detail != reason || p.Remedy() != remedyResume || len(p.Reason()) > 40 {
 				t.Fatal("resume lost its complete metadata refusal", err, p.Detail)
 			}
 			r, err := f.runs.Run(t.Context(), h.RunID)

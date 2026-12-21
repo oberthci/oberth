@@ -83,7 +83,8 @@ func patchRPCFailure(f holdFrame, ok bool) error {
 		}
 		switch f.Reason {
 		case assistpatch.GitMetadataReason, "git metadata unsupported":
-			return retryHoldRefusal(f.Reason, f.Reason)
+			// Changed Git metadata stays changed: the answer is a pushed fix, not a retry.
+			return &holdRecoveryError{resumeRefusal(f.Reason, f.Reason), holdRetry}
 		case assistpatch.CaptureReason:
 			return assistpatch.CaptureUnavailable()
 		case "hold processes remain", "hold scan unavailable; retry resume":
