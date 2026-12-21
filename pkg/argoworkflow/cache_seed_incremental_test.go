@@ -18,29 +18,20 @@ import (
 func assertSeedOrdering(t *testing.T, w *wf.Workflow, file string) {
 	t.Helper()
 	dag := w.GetTemplateByName(w.Spec.Entrypoint).DAG
-	tasks := make(map[string]wf.DAGTask, len(dag.Tasks))
-	for _, task := range dag.Tasks {
-		tasks[task.Name] = task
-	}
-	if tasks["prepare-base"].Depends != "cache-warm.Succeeded" {
-		t.Fatal("Go writers must wait for module and build seeds")
-	}
 	want := "release-bytes-build.Succeeded"
 	if file == "build" {
-		if dag.FailFast == nil || *dag.FailFast {
-			t.Error("the root DAG must wait for cache-save on failure")
+		if dag.FailFast != nil && !*dag.FailFast {
+			t.Error("the build must stop on failure")
 		}
-		targets := strings.Fields(dag.Target)
-		for _, name := range []string{"go-tests-pass-with-race", "store-check", "lint-and-guards-pass", "policy-names-pass"} {
-			task := tasks[name]
-			if !slices.Contains(targets, name) || task.ContinuesOn(wf.NodeFailed) || task.ContinuesOn(wf.NodeError) {
-				t.Error("the check must contribute its phase to the workflow", name)
-			}
-			want += " && (" + name + ".Succeeded || " + name + ".Failed || " + name + ".Errored)"
-		}
+		want += " && go-tests-pass-with-race.Succeeded && store-check.Succeeded && lint-and-guards-pass.Succeeded && policy-names-pass.Succeeded"
 	}
-	if actual := tasks["cache-save"].Depends; strings.Join(strings.Fields(actual), " ") != want {
-		t.Fatalf("cache-save depends on %q, want %q", actual, want)
+	for _, task := range dag.Tasks {
+		if task.Name == "prepare-base" && task.Depends != "cache-warm.Succeeded" {
+			t.Fatal("Go writers must wait for module and build seeds", task)
+		}
+		if task.Name == "cache-save" && task.Depends != want {
+			t.Fatalf("cache-save depends on %q, want %q", task.Depends, want)
+		}
 	}
 }
 
@@ -71,6 +62,10 @@ func TestOwnBuildSeedRevision(t *testing.T) {
 	assertBuildSeedLine(t, runCacheSeedCommand(t, w, "cache-warm", dir), "Go seed from "+sha+" (test-run), 0 commits behind")
 	git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "--allow-empty", "-m", "next")
 	assertBuildSeedLine(t, runCacheSeedCommand(t, w, "cache-warm", dir), "Go seed from "+sha+" (test-run), 1 commits behind")
+	newer := git("rev-parse", "HEAD")
+	runCacheSeedCommand(t, w, "cache-save", dir)
+	git("checkout", "--quiet", "--detach", sha)
+	assertBuildSeedLine(t, runCacheSeedCommand(t, w, "cache-warm", dir), "Go seed from "+newer+" (test-run), newer than this commit")
 	if err := os.WriteFile(revision, []byte(strings.Repeat("0", len(sha))+" test-run\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
