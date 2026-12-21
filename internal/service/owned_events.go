@@ -76,7 +76,7 @@ func (s *Service) watchHeldEvent(ctx context.Context, a actor.Actor, event model
 			summary += ": " + reason
 		}
 	}
-	data, _ := json.Marshal(model.HeldNotice{PatchOnly: h.PatchOnly, RepairRoute: model.HoldRepairRoute(h.PatchOnly), Step: s.watchStep(ctx, a, event, h.Step), NodeID: watchIdentifier(h.NodeID), PodUID: watchIdentifier(h.PodUID), Generation: h.Generation, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, HoldDeadline: h.HoldDeadline, Actionable: h.Actionable, Reason: h.FixedBlockReason()})
+	data, _ := json.Marshal(model.HeldNotice{PatchOnly: h.PatchOnly, RepairRoute: h.HoldRepairRoute(), Step: s.watchStep(ctx, a, event, h.Step), NodeID: watchIdentifier(h.NodeID), PodUID: watchIdentifier(h.PodUID), Generation: h.Generation, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, HoldDeadline: h.HoldDeadline, Actionable: h.Actionable, Reason: h.FixedBlockReason()})
 	return summary, data
 }
 

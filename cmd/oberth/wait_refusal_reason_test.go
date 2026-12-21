@@ -92,7 +92,7 @@ func requireMixedRefusalJSON(t *testing.T, data []byte, refusal model.LiveHold) 
 	r := result.HoldRefusals[0]
 	// The hold list adds the pickup command and route; the native row has neither.
 	want := refusal.HeldNotice
-	want.RepairRoute = model.HoldRepairRoute(want.PatchOnly)
+	want.RepairRoute = want.HoldRepairRoute()
 	want.FirstCommand = nextFixture("oberth log " + refusal.RunID + " " + refusal.Step)
 	want.Reason = "" // The refusal's own reason field carries it on the wire.
 	if !reflect.DeepEqual(r.HeldNotice, want) || r.Reason != refusal.Reason || r.Detail != refusal.Detail {

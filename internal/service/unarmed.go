@@ -25,7 +25,7 @@ func authorCommitFailure(r stateport.Run) bool {
 		if e.HoldRefusal != admissioncontract.HoldAuthorCommit {
 			continue
 		}
-		if r.Failure != nil && r.Failure.Step == e.Path {
+		if r.Failure != nil && r.Failure.Step != "" && r.Failure.Step == e.Path {
 			return true
 		}
 		for _, step := range r.Steps {

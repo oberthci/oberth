@@ -171,9 +171,12 @@ type UnarmedStep struct {
 	Reason string `json:"reason"`
 }
 
-// HoldRepairRoute describes the supported input, independent of availability.
-func HoldRepairRoute(patchOnly bool) string {
-	if patchOnly {
+// HoldRepairRoute describes the supported input after a verified helper reply.
+func (h HeldNotice) HoldRepairRoute() string {
+	if h.Generation < 1 {
+		return ""
+	}
+	if h.PatchOnly {
 		return "patch-only: resume with a patch; edits under .oberth/ cannot be resumed"
 	}
 	return "exec, then resume; edits under .oberth/ cannot be resumed"

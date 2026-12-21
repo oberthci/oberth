@@ -38,7 +38,9 @@ func noticeFixtureFromBaseline(t *testing.T, baseline *storetest.Baseline) (*fix
 	path := baseline.Path(t)
 	state := openLandedStore(t, f, path)
 	useNoticeStore(t, f, state)
-	return f, state, path, model.HeldNotice{RepairRoute: model.HoldRepairRoute(false), Generation: 1, RunID: runID, Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", HeldSince: at().Add(-5 * time.Minute), SecondsAfterOpen: 1200, OpenBy: at(), FirstCommand: stepmodel.NextCall("run_logs", map[string]any{"id": runID, "step": "build"})}
+	h := model.HeldNotice{Generation: 1, RunID: runID, Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", HeldSince: at().Add(-5 * time.Minute), SecondsAfterOpen: 1200, OpenBy: at(), FirstCommand: stepmodel.NextCall("run_logs", map[string]any{"id": runID, "step": "build"})}
+	h.RepairRoute = h.HoldRepairRoute()
+	return f, state, path, h
 }
 func useNoticeStore(t *testing.T, f *fixture, state *store.Store) {
 	t.Helper()
