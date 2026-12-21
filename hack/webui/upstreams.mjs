@@ -2,8 +2,10 @@ import {check,deadline} from './cdp.mjs';
 import {issueUpstreams} from './issue-upstreams.mjs';
 import {hiddenUpstreamDetails} from './upstream-protection.mjs';
 import {upstreamMenuProtection} from './upstream-menu-protection.mjs';
+import {upstreamRow} from './upstream-row.mjs';
 
 export async function upstreams(client) {
+ const row = await upstreamRow(client);
  const value=(expression)=>client.evaluate(expression);
  const ready=()=>deadline('upstream discovery',()=>value(`new Promise(resolve=>{
   const tick=()=>document.querySelector('#upstream-options input[data-key="mirror"]')?resolve():requestAnimationFrame(tick);
@@ -27,5 +29,5 @@ export async function upstreams(client) {
  const binary=process.env.OBERTH_UI_SERVICE_BINARY;
  check(binary,'the upstreams lane needs the service example server');
  const scopedIssue=await issueUpstreams({binary,artifacts:client.artifacts+'/scoped-issue'});
- return {scope:'mirror',scopedIssue,details:await hiddenUpstreamDetails(client),menu:await upstreamMenuProtection(client)};
+ return {scope:'mirror',row,scopedIssue,details:await hiddenUpstreamDetails(client),menu:await upstreamMenuProtection(client)};
 }
