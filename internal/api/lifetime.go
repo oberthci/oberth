@@ -117,7 +117,11 @@ func deadlineError(m apicontract.Metadata) error {
 	if !m.Mutation {
 		return messages()["deadline"].caused(context.DeadlineExceeded)
 	}
-	e := messages()["actionTimeout"].caused(context.DeadlineExceeded)
+	key := "actionTimeout"
+	if m.Name == "run_hold_exec" {
+		key = "execTimeout"
+	}
+	e := messages()[key].caused(context.DeadlineExceeded)
 	e.Detail = "Read tool: " + m.Check
 	return e
 }

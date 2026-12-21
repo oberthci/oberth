@@ -235,7 +235,7 @@ func (e *Executor) currentRunHolds(ctx context.Context, in ResumeInput, held mod
 		// A completed but unreadable reply has the same meaning in an observer
 		// snapshot and a fresh action check. Transport failures remain isolated.
 		if err == nil && h.AvailabilityUnknown {
-			return nil, resumeFinishing("sibling hold status unavailable")
+			return nil, resumeFinishing(fmt.Sprintf("Sibling step %s hold status unavailable", h.Step))
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -278,7 +278,7 @@ func inPodReceipts(pods []*core.Pod, nodes []stateport.Node, holds []model.LiveH
 		}
 		if p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed {
 			if p.Status.Phase != core.PodRunning && p.Status.Phase != core.PodPending {
-				return resumeFinishing("another Pod is not running or finished")
+				return resumeFinishing(fmt.Sprintf("Pod %s is not running or finished", p.Name))
 			}
 			waiting = true
 			continue
@@ -309,7 +309,7 @@ func inPodNativeReceipts(w *wf.Workflow, nodes []stateport.Node, holds []model.L
 		}
 		if !n.Phase.Fulfilled(nil) {
 			if n.Phase != wf.NodeRunning && n.Phase != wf.NodePending {
-				return resumeFinishing("native attempt state is unresolved")
+				return resumeFinishing(fmt.Sprintf("Sibling step %s native attempt state is unresolved", nodePath(w, n)))
 			}
 			waiting = true
 			continue

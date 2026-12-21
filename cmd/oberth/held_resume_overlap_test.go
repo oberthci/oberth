@@ -136,8 +136,8 @@ func (p *reviewOverlapPods) overlap(t *testing.T, f *heldStatusFixture, afterRep
 }
 func (p *reviewOverlapPods) checkRefused(t *testing.T) {
 	t.Helper()
-	if p.overlapCode != 1 || !strings.Contains(p.overlapOutput, "retry") {
-		t.Fatalf("overlapping explicit CLI resume did not refuse with retry guidance: code=%d reruns=%d output=%s", p.overlapCode, p.reruns, p.overlapOutput)
+	if p.overlapCode != 1 || !strings.Contains(p.overlapOutput, "run_wait") || !strings.Contains(p.overlapOutput, "until=held") {
+		t.Fatalf("overlapping explicit CLI resume did not refuse with wait guidance: code=%d reruns=%d output=%s", p.overlapCode, p.reruns, p.overlapOutput)
 	}
 }
 

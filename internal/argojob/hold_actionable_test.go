@@ -131,7 +131,7 @@ func TestHoldActionsRefuseChangedAttempt(t *testing.T) {
 			case "stale generation", "replaced Pod":
 				remedy = model.HoldGoneRemedy
 			case "missing receipt":
-				remedy = model.HoldRetryRemedy
+				remedy = finishingWaitRemedy
 			}
 			if change == "missing receipt" {
 				execActionableHold(t, f, e)
@@ -349,7 +349,7 @@ func TestHoldBesideRunningPodAllowsExecThenResume(t *testing.T) {
 	if blocked.Detail != "Sibling step other has no durable final receipt" {
 		t.Errorf("missing sibling receipt was not attributed to its step: %q", blocked.Detail)
 	}
-	checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), model.HoldRetryRemedy)
+	checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), finishingWaitRemedy)
 	owner := f.config.Runs.(*statefake.Runs)
 	owner.SeedNodes(f.request.Binding.RunID, []stateport.Node{{NodeID: n.ID, PodUID: string(sibling.UID), Status: stepmodel.StepPassed}})
 	rows, err = e.Holds(t.Context(), f.request.Binding)

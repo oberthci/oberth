@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/argojob"
-	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -77,7 +76,7 @@ func checkSingleNativeDispatch(t *testing.T, f *liveResumeFixture, accepted map[
 func checkBusyHoldResume(t *testing.T, err error) {
 	t.Helper()
 	p := publicerr.Classify(err)
-	if err == nil || p.Detail != "another resume is in progress" || p.Remedy() != model.HoldRetryRemedy {
+	if err == nil || p.Detail != "another resume is in progress" || p.Remedy() != finishingWaitRemedy {
 		t.Fatal("competing resume did not refuse immediately with retry guidance", err)
 	}
 }

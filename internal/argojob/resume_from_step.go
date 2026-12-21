@@ -133,7 +133,7 @@ func fromStepNode(w *wf.Workflow, in fromStepInput) (string, error) {
 			continue
 		}
 		if key != in.hold.NodeID && !n.Phase.Fulfilled(nil) {
-			return "", resumeFinishing("another native attempt has not ended")
+			return "", resumeFinishing("Sibling step " + nodePath(w, n) + " has not ended")
 		}
 		if in.plan.StepSelector(paths[key].name) != in.from {
 			continue

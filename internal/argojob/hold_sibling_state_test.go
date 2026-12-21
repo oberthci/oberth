@@ -110,7 +110,7 @@ func TestSiblingHoldStatusMustBeAvailable(t *testing.T) {
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			h := checkListedHold(t, rows, "run is still finishing")
-			if h.Detail != "sibling hold status unavailable" || h.Remedy != model.HoldRetryRemedy {
+			if h.Detail != "Sibling step "+second.Step+" hold status unavailable" || !strings.Contains(h.Remedy, "run_wait") {
 				t.Fatal("unreadable sibling lost retry guidance", h)
 			}
 			if err := e.HoldResume(t.Context(), f.request); err == nil || f.writes != 0 || f.dispatches != 0 {

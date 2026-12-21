@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -34,7 +35,7 @@ const (
 	reasonResumeFinish   = "run is still finishing"
 	reasonResumeTooLarge = "Workflow too large to resume"
 	remedyResume         = "Push the fix with -o oberth.run=1 for a full unassisted run."
-	remedyResumeWait     = "Wait until the run's logs are archived, then resume again."
+	remedyResumeWait     = "Use run_wait with id and until=held for a live hold; for an ended run, read run_get before resuming."
 )
 
 // ResumeInput is one live read of the failed predecessor's Workflow and its
@@ -140,7 +141,15 @@ func resumableWorkflow(w *wf.Workflow) error {
 	case w.Status.OffloadNodeStatusVersion != "":
 		return resumeRefusal(ReasonResumeStart, "Workflow nodes are offloaded")
 	case slices.Contains(w.Finalizers, nativebinding.RecordFinalizer):
-		return resumeFinishing("run record finalizer is still held")
+		detail := "run record finalizer is still held"
+		paths := indexPaths(w)
+		for _, id := range slices.Sorted(maps.Keys(w.Status.Nodes)) {
+			n := w.Status.Nodes[id]
+			if n.Type == wf.NodeTypePod && !n.Phase.Fulfilled(nil) {
+				detail += "; step " + paths[id].name + " has not ended"
+			}
+		}
+		return resumeFinishing(detail)
 	case workspaceDeleted(w):
 		return resumeRefusal(ReasonResumeChanged, "workspace volumes were deleted at completion")
 	}

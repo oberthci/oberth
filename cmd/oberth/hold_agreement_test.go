@@ -80,7 +80,7 @@ func checkPublicAgreementViews(t *testing.T, f *heldStatusFixture, h model.LiveH
 	want := "held for a fix"
 	if !h.Actionable {
 		want = "run is still finishing"
-		if h.Detail != "sibling hold status unavailable" {
+		if !strings.HasPrefix(h.Detail, "Sibling step ") || !strings.HasSuffix(h.Detail, " hold status unavailable") {
 			t.Fatal("hold detail lost refusal", h)
 		}
 	}

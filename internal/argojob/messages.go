@@ -163,14 +163,12 @@ func holdActionError(err error) error {
 	var recovery *holdRecoveryError
 	if errors.As(err, &recovery) {
 		switch recovery.recovery {
-		case holdRelease:
+		case holdRelease, holdRetry:
 			remedy = p.Remedy()
 		case holdSiblingWait:
 			remedy = holdWaitingRemedy
 		case holdGone:
 			remedy = holdRemedy
-		case holdRetry:
-			remedy = model.HoldRetryRemedy
 		}
 	}
 	e := publicerr.New(p.Code(), strings.TrimSuffix(p.Reason(), "; push for a full run"), remedy, nil)
@@ -214,7 +212,9 @@ type holdRecoveryError struct {
 func (e *holdRecoveryError) Unwrap() error { return e.error }
 
 func retryHoldRefusal(reason, detail string) error {
-	return &holdRecoveryError{resumeRefusal(reason, detail), holdRetry}
+	e := publicerr.New(publicerr.InvalidTransition, reason, model.HoldRetryRemedy, nil)
+	e.Detail = detail
+	return &holdRecoveryError{e, holdRetry}
 }
 
 func siblingWait(waiting bool) error {
