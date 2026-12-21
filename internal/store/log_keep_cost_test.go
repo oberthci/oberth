@@ -2,6 +2,7 @@ package store
 
 import (
 	"testing"
+	"time"
 )
 
 // Two thousand promotions plus two branch deliveries each is a few weeks of a
@@ -77,6 +78,21 @@ func TestProofLogProtectionIgnoresSameBranchHistory(t *testing.T) {
 	t.Logf("same-branch history VM steps: %d -> %d", before, after)
 	if beforeRows != 1 || afterRows != 1 || want != got || after > before+100 {
 		t.Fatalf("same-branch history changed answer/work: %q -> %q, %d -> %d", want, got, before, after)
+	}
+	// Newer replacements must also avoid walking back through the ref to find
+	// the old object's last tenure. The frozen set decides the changed answer.
+	_, err = s.writer.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<6000)
+ INSERT INTO publications(id,repo_id,status,value)
+ SELECT printf('replacement-%d',i),r.repo_id,'delivered',json_object('ref','refs/heads/main','object_sha','replacement','updated_at',?)
+ FROM n CROSS JOIN runs r WHERE r.id=?`, s.options.Clock().UTC().Add(-8*24*time.Hour).Format(time.RFC3339Nano), ids.promotedSource)
+	requireOK(t, err)
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT coalesce((SELECT max(reason) FROM (`+frozenProofProtectionSQL+`) WHERE id=?),?)`, args...).Scan(&want))
+	got, err = s.LogProtection(t.Context(), ids.promotedSource)
+	requireOK(t, err)
+	_, _, after = holdSQLWork(t, s, query, args)
+	t.Logf("newer same-branch replacements: %d VM steps", after)
+	if got != want || after > before+100 {
+		t.Fatalf("replacement history changed answer/work: got %q want %q; %d -> %d", got, want, before, after)
 	}
 }
 
