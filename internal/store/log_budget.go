@@ -7,8 +7,9 @@ import (
 	"github.com/oberthci/oberth/internal/logcontract"
 )
 
-// LogRetentionCandidates returns only finished, handed-off archives in finish
-// order. Store finish times are canonical UTC; stripping Z preserves fractional ordering.
+// LogRetentionCandidates returns finished, handed-off archives, unprotected first
+// then proof-protected, oldest first within each group. Canonical UTC finish
+// times sort fractionally after stripping Z.
 // Eligibility is separate from byte accounting: protected bodies still consume
 // the budget. The writer rechecks protection before authorizing an eviction.
 func (s *Store) LogRetentionCandidates(ctx context.Context) ([]string, error) {
@@ -18,7 +19,8 @@ func (s *Store) LogRetentionCandidates(ctx context.Context) ([]string, error) {
  AND json_extract(r.summary,'$.finished_at') NOT IN ('','0001-01-01T00:00:00Z')
  AND NOT EXISTS(SELECT 1 FROM purge p WHERE p.run_id=r.id)
  AND r.id NOT IN (`+logProtectionSnapshotSQL+`)
- ORDER BY rtrim(json_extract(r.summary,'$.finished_at'),'Z'),r.sequence`)
+ ORDER BY r.id IN (SELECT id FROM (`+proofLogProtectionSQL+`)),
+ rtrim(json_extract(r.summary,'$.finished_at'),'Z'),r.sequence`, s.proofLogCutoffs()...)
 	if err != nil {
 		return nil, databaseError(err)
 	}

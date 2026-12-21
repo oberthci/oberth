@@ -10,8 +10,9 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-// BindRetention budgets all log bodies, evicting eligible archives oldest first.
-// Protected bodies contribute pressure but cannot be evicted; indexes remain.
+// BindRetention budgets all log bodies in the retention owner's priority order.
+// Durable-work fences still refuse trimming; proof priority yields to the budget.
+// Indexes remain.
 func (s *Store) BindRetention(bytes int64, candidates func(context.Context) ([]string, error)) {
 	s.retentionBytes, s.retentionCandidates = bytes, candidates
 }

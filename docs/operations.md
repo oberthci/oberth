@@ -29,7 +29,7 @@ handoff. Unfinished Pods are stopped first, and unscheduled, unstarted Pods get 
 Archive guards give up after 24 hours of failed collection. [TTL](../charts/oberth/values.yaml) is
 300 seconds after success, 24 hours after failure or 0 if cancelled and archived. Eligible finished
 log bodies are evicted above the 2 GiB budget; indexes and trim receipts remain. All bodies count;
-protected ones stay. Timing expires 30 days after finish during daily maintenance. Even on success,
+durable fences stay. Timing expires 30 days after finish during daily maintenance. Even on success,
 check publication if a tag has not reached the forge. [Retention](install.md#review-and-install).
 ## Wait, retry and assist
 [Run advice](dev/LANES.md#failed-run-advice). `oberth run rerun <run>`. Follow push `next:` (≤24h).

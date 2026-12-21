@@ -40,9 +40,9 @@ Install/upgrade: `--parallel N|auto` sets the run cap; `auto` uses CPU sizing or
 Chart: `sourceDelivery.concurrentRuns`; upgrades keep choices; 4 resets. Review shows size changes;
 admission is independent. Older charts accept omitted/default sizes; other sizes need support.
 Install/upgrade: `--logs-budget-bytes N` sets chart `logs.retention_budget_bytes` (default 2GiB).
-All bodies count; readiness/handoff/hourly trim eligible bodies. Protected logs may exceed budget.
-A*544MiB + budget + 2GiB state/evidence + 2GiB spools/mirrors/scratch must fit `storage.size`.
-A=3*ceil(N/16). Add index disk; expand PVCs or lower budget/N. Status warns at 80% retained bytes.
+Budget: runs/day × bytes/run × days; the default holds about 32 runs at an assumed 64MiB/run.
+A*544MiB+budget+2GiB state/evidence+2GiB spools/mirrors/scratch fits `storage.size`; A=3*ceil(N/16).
+Add index disk; expand PVCs or lower budget/N. Trim unprotected first; status warns at 80%.
 ## A second installation in the same cluster
 Choose another namespace and two node ports; `--pipeline-namespace` selects the run namespace:
 ```sh
