@@ -65,18 +65,19 @@ func (s *Service) holdEndRecord(ctx context.Context, r stateport.Run, h model.He
 	return e, true, nil
 }
 
-func (s *Service) holdResumeRecorded(ctx context.Context, r stateport.Run, h model.HeldNotice) (bool, error) {
+func (s *Service) holdResumeRecorded(ctx context.Context, r stateport.Run, h model.HeldNotice, hasLiveReply bool) (bool, error) {
 	if h.Generation < 1 || h.RunID != r.ID || r.Origin.NativeUID() == "" {
 		return false, nil
 	}
 	record, err := s.c.HoldStore.HoldRecord(ctx, holdCycleIntent(r, model.LiveHold{HeldNotice: h}, ""))
-	return record.ResumedAt != nil, err
+	// A live reply can recover an uncertain dispatch. A journal entry alone cannot.
+	return record.ResumedAt != nil && (record.Dispatched || !hasLiveReply), err
 }
 
 // Historical notices keep their identity after a resume intent, without
 // presenting the opening time or actionable flag as a current observation.
 func (s *Service) historicalHold(ctx context.Context, r stateport.Run, h model.HeldNotice) model.HeldNotice {
-	recorded, err := s.holdResumeRecorded(ctx, r, h)
+	recorded, err := s.holdResumeRecorded(ctx, r, h, false)
 	if err != nil {
 		s.c.OnError(err)
 	}
