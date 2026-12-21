@@ -5,7 +5,7 @@ WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<8000)
 INSERT INTO runs(id,repo_id,ref,status,release,origin,summary,admission,step_count,steps_planned_exact,steps_pending,steps_passed,steps_failed)
 SELECT printf('%032x',i),1,CASE WHEN i%10=0 THEN 'refs/heads/main' ELSE printf('refs/heads/topic-%d',i%80) END,
  CASE WHEN i%5=1 THEN 'failed' ELSE 'passed' END,0,
- json_object('actor',printf('worker-%d',i%12),'trigger','branch'),
+ json_object('actor',printf('worker-%d',i%20),'trigger','branch'),
  json_object('id',printf('%032x',i),'repo','origin/team/repo','ref',CASE WHEN i%10=0 THEN 'refs/heads/main' ELSE printf('refs/heads/topic-%d',i%80) END,
  'status',CASE WHEN i%5=1 THEN 'failed' ELSE 'passed' END,'object_sha',printf('%040x',i),'commit_sha',printf('%040x',i),
  'created_at',strftime('%Y-%m-%dT%H:%M:%SZ','2026-11-10',printf('+%d minutes',i)),

@@ -34,7 +34,7 @@ func TestListReadsSingleRepositoryCost(t *testing.T) {
 				if got := encode(readSingleRepositoryList(t, s, name)); got != want {
 					t.Fatal("committed noise changed the list answer")
 				}
-				checkSingleRepositoryListCost(t, name, meter.queries.Load()-queries, meter.returned.Load()-rows, meter.decoded.Load()-projections)
+				checkSingleRepositoryListCost(t, name, [3]int64{meter.queries.Load() - queries, meter.returned.Load() - rows, meter.decoded.Load() - projections})
 			}
 		})
 	}
@@ -63,8 +63,9 @@ func readSingleRepositoryList(t *testing.T, s *Store, name string) any {
 	return value
 }
 
-func checkSingleRepositoryListCost(t *testing.T, name string, queries, rows, projections int64) {
+func checkSingleRepositoryListCost(t *testing.T, name string, work [3]int64) {
 	t.Helper()
+	queries, rows, projections := work[0], work[1], work[2]
 	t.Logf("queries=%d returned=%d history projection rows=%d", queries, rows, projections)
 	switch name {
 	case "repository_after_commit", "run_after_commit":
