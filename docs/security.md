@@ -17,12 +17,17 @@ Oberth admits exact workflows and steps. Argo and Kubernetes execute the granted
 6. **Oberth's endpoints.** Git, HTTP and tool requests have bounds and checks against path and
    argument injection. Large or malformed requests are refused with a reason and remedy.
 ## Agent leases
-CLI repository and CI commands and Git book and end leases. Killed commands stay visible up to
-15 minutes after their last covered request. Browsers book only when using an agent uplink.
+CLI repository and CI commands and Git book and end leases. SIGINT and SIGTERM end command leases
+on exit; SIGKILL leaves CLI leases to expire within 15 minutes after their last covered request.
+Git leases end when the connection closes. Browsers book only when using an agent uplink.
 Help, version, catalogue, local `whoami`, `init`, `validate`, local checks and `join` need no lease.
 Neither do `renew`, invite and uplink admin, status, diagnostics, install, upgrade or rollback.
 Backup and verify, restore, restore-database, unseal and removal of access, repo keys, upstreams or
 workflow capabilities need no lease. Build, publication and backup keep their existing identities.
+Background publication audits (prepare after a landing, attempt, bind and settle) have no
+request lease: the server completes a durable intent after the
+initiating request has ended. Their actor remains the intent's author; request-driven records
+carry the admitted request's lease id.
 ## What this does not protect
 Pipeline code can use every granted permission, disclose its secrets or attack reachable services.
 Branch code can poison a shared cache; use a separate release cache. Source delivery is no sandbox.

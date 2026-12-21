@@ -143,7 +143,7 @@ func (s *Server) handle(ctx context.Context, conn net.Conn, release func()) erro
 	waiting := time.AfterFunc(s.config.Idle, func() { _ = conn.Close() })
 	defer waiting.Stop()
 	done := make(chan struct{})
-	go func() { ssh.DiscardRequests(requests); close(done) }()
+	go func() { ssh.DiscardRequests(requests); cancel(); close(done) }()
 	defer func() { _ = session.Close(); <-done }()
 	for channel := range channels {
 		if channel.ChannelType() != "session" && (channel.ChannelType() != gitport.AgentLeaseChannel || s.config.BookLease == nil) {
@@ -197,7 +197,9 @@ type pendingGitSession struct {
 func (s *Server) session(ctx context.Context, pending pendingGitSession) {
 	defer func() { _ = pending.stream.Close() }()
 	if pending.lease.End != nil {
-		defer pending.lease.End()
+		end := sync.OnceFunc(pending.lease.End)
+		stop := context.AfterFunc(ctx, end)
+		defer func() { stop(); end() }()
 	}
 	waiting := time.AfterFunc(s.config.Idle, pending.caller.abort)
 	defer waiting.Stop()

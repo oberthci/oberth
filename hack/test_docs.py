@@ -16,6 +16,19 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class AgentLeaseDocsTests(unittest.TestCase):
+    def test_background_publication_has_no_request_lease(self):
+        text = " ".join((ROOT / "docs/security.md").read_text().split())
+        for phrase in (
+            "SIGINT and SIGTERM end command leases on exit",
+            "SIGKILL leaves CLI leases to expire within 15 minutes",
+            "Background publication audits (prepare after a landing, attempt, bind and settle) have no request lease",
+            "the server completes a durable intent after the initiating request has ended",
+            "Their actor remains the intent's author; request-driven records carry the admitted request's lease id",
+        ):
+            self.assertIn(phrase, text)
+
+
 def run(args, *, timeout=180, env=None):
     result = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True,
                             timeout=timeout, check=False)

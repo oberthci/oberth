@@ -127,12 +127,26 @@ type leaseGitFixture struct {
 	packs, books            atomic.Int64
 	leaseID                 atomic.Pointer[string]
 	endLease                atomic.Pointer[func()]
+	ended                   chan struct{}
 	address, pins, identity string
 }
 
 func leaseFixtureGit(t *testing.T, state *store.Store, binary string, afterPack ...func(*leaseGitFixture, sshserver.Session)) *leaseGitFixture {
 	t.Helper()
-	f := &leaseGitFixture{Fixture: gittest.New(t)}
+	return leaseFixtureGitRun(t, state, binary, func(ctx context.Context, f *leaseGitFixture, session sshserver.Session) error {
+		if err := runLeaseFixturePack(ctx, f, session); err != nil {
+			return err
+		}
+		for _, observe := range afterPack {
+			observe(f, session)
+		}
+		return nil
+	})
+}
+
+func leaseFixtureGitRun(t *testing.T, state *store.Store, binary string, run func(context.Context, *leaseGitFixture, sshserver.Session) error) *leaseGitFixture {
+	t.Helper()
+	f := &leaseGitFixture{Fixture: gittest.New(t), ended: make(chan struct{}, 1)}
 	dir := t.TempDir()
 	hostKey, host := composeSSHKey(t, dir, "host")
 	identity, key := composeSSHKey(t, dir, "client")
@@ -154,19 +168,21 @@ func leaseFixtureGit(t *testing.T, state *store.Store, binary string, afterPack 
 		f.packs.Add(1)
 		id := stateport.AgentLeaseAttribution(ctx, session.Identity.Actor).ID
 		f.leaseID.Store(&id)
-		if err := runLeaseFixturePack(ctx, f, session); err != nil {
-			return err
-		}
-		for _, observe := range afterPack {
-			observe(f, session)
-		}
-		return nil
+		return run(ctx, f, session)
 	}}
 	config.BookLease = func(ctx context.Context, identity sshserver.Identity, request gitport.AgentLeaseRequest) (sshserver.AgentLease, error) {
 		f.books.Add(1)
 		lease, err := owner.bookGitLease(ctx, identity, request)
 		if err == nil {
 			f.endLease.Store(&lease.End)
+			end := lease.End
+			lease.End = func() {
+				end()
+				select {
+				case f.ended <- struct{}{}:
+				default:
+				}
+			}
 		}
 		return lease, err
 	}
