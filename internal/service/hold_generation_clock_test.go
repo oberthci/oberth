@@ -29,15 +29,19 @@ func TestHoldGenerationClocksPersistIndependently(t *testing.T) {
 	if err != nil || len(live.Holds) != 1 || !live.Holds[0].HeldSince.Equal(h.HeldSince) || !live.Holds[0].OpenBy.Equal(h.OpenBy) {
 		t.Fatal(live, err)
 	}
-	h.State, h.ClockReason = "expired", "notice window"
-	if err := f.s.ObserveHold(t.Context(), h); err != nil {
-		t.Fatal(err)
-	}
+	f.offset.Store(int64(3 * time.Minute))
+	endHoldAction(t, f, h, "resumed, passed")
 	checkGenerationEndClocks(t, db, first, h.HeldNotice)
 	stats, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{RunID: runID, Since: first.HeldSince.Add(-time.Hour), Until: f.c.Now().Add(time.Hour)})
 	if err != nil || len(stats.Holds) != 2 {
 		t.Fatal(stats, err)
 	}
+	equalHoldGaps(t, stats.Totals.HoldToResumeSamples, 2)
+	if stats.Totals.HoldToResumeSeconds == nil {
+		t.Fatal("hold-to-resume median missing")
+	}
+	// Invented fixture gaps: generation one waited 5 min, generation two 1 min.
+	equalHoldGaps(t, *stats.Totals.HoldToResumeSeconds, float64(180))
 	for _, row := range stats.Holds {
 		want := first.HeldSince
 		if row.Generation == h.Generation {
