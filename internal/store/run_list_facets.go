@@ -223,8 +223,8 @@ func runListCandidateBytes(row stateport.RunListCandidate) int {
 	return size
 }
 
-// Status selections reuse candidate snapshots between polls instead of repeating counts.
+// Failed lists reuse candidate snapshots between polls instead of repeating counts.
 func (read runListRead) aggregatable() bool {
 	f := read.filter
-	return f.Status == "" && read.holdSince != nil && f.HoldFinishedSince == nil && (f.Since.IsZero() || onlyRunListSince(f.RunFilter)) && f.Until == nil && f.Branch == "" && f.Agent == "" && f.Words == ""
+	return f.Status != "failed" && read.holdSince != nil && f.HoldFinishedSince == nil && (f.Since.IsZero() || onlyRunListSince(f.RunFilter)) && f.Until == nil && f.Branch == "" && f.Agent == "" && f.Words == ""
 }
