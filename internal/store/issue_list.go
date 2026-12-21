@@ -152,14 +152,14 @@ func (l issueList) readRows(ctx context.Context, ids []int64) ([]model.Issue, er
 		run, live := l.running[v.ID]
 		v.RunID, v.RunAgent, v.RunLive = run.id, run.actor, live
 		v.View = l.views[v.ID]
-		if err := readClosedBy(ctx, l.tx, &v); err != nil {
-			return nil, err
-		}
 		v.ObserveListWork()
 		out = append(out, v)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, databaseError(err)
+	}
+	if err := readPageClosers(ctx, l.tx, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

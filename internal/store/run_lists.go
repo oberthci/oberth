@@ -51,8 +51,11 @@ func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]
 	var result []stateport.Run
 	var size int
 	if !reuseRunFirstPage(filter) {
-		// Repository panels keep their existing projection path.
-		result, size, err = readHistoryRows(ctx, tx, runHistoryQuery(page, false), args)
+		query := runHistoryQuery(page, false)
+		if filter.LatestRepository && filter.CurrentRefs && strings.HasPrefix(filter.Ref, "refs/heads/") {
+			query = runHistoryColumns(page, " ORDER BY runs.sequence DESC", false, runListDefaultBranch)
+		}
+		result, size, err = readHistoryRows(ctx, tx, query, args)
 	} else {
 		result, size, err = s.readRunRows(ctx, tx, page, args)
 	}
@@ -172,15 +175,15 @@ func runHistoryQuery(page string, newer bool) string {
 	if newer {
 		order = " ORDER BY runs.sequence ASC"
 	}
-	return runHistoryColumns(page, order, false)
+	return runHistoryColumns(page, order, false, runDefaultBranch)
 }
 
-func runHistoryColumns(page, order string, retain bool) string {
+func runHistoryColumns(page, order string, retain bool, defaultBranch string) string {
 	binary := strings.NewReplacer("json_extract(runs.advice_body,", "jsonb_extract(runs.advice_body,", "json_each(", "jsonb_each(")
 	project := func(query string) string {
 		return binary.Replace(strings.ReplaceAll(query, runAdviceBody, "runs.advice_body"))
 	}
-	advice, branch := project(runAdviceAdmission), project(runDefaultBranch)
+	advice, branch := project(runAdviceAdmission), project(defaultBranch)
 	var facts, join, extra string
 	if retain {
 		bindings := project(runAdviceBindings)

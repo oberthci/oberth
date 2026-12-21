@@ -129,10 +129,7 @@ func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args [
 // The first main export already proves that its payload exists. Check each
 // other digest once and decline retention for malformed bindings.
 func runHistoryExportFacts(bindings string) string {
-	const ref = `CASE WHEN facts.default_ref IS NULL THEN
- (SELECT ` + runExportDefaultRef + ` FROM payloads WHERE payloads.digest=facts.digest)
- ELSE json_extract(facts.default_ref,'$[0]') END`
-	const main = `SELECT jsonb_array(facts.digest,` + ref + `)
+	const main = `SELECT jsonb_array(facts.digest,` + runListExportDefaultRef + `)
  FROM jsonb_each(body) AS binding JOIN payload_list_refs AS facts ON facts.digest=` + runBindingExportDigest + runMainExportFilter
 	return `, binding_sets AS (
 SELECT DISTINCT ` + bindings + ` AS body FROM admitted AS runs
@@ -148,7 +145,7 @@ SELECT body,main,NOT EXISTS (SELECT 1 FROM (
 }
 
 func runHistoryInputQuery(page string) string {
-	return runHistoryColumns(page, "", true)
+	return runHistoryColumns(page, "", true, runDefaultBranch)
 }
 
 func (s *Store) readCachedHistory(ctx context.Context, tx *sql.Tx, query string, args []any) ([]stateport.Run, int, error) {
