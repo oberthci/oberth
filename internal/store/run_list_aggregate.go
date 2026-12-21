@@ -49,8 +49,7 @@ func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []a
 		args = append(args, scopeArgs...)
 		return `(SELECT ` + columns + ` FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND (` + condition + `))`
 	}
-	plain := f.RunFilter
-	plain.Repositories, plain.Limit, plain.Before, plain.Cursor, plain.Newer = nil, 0, 0, "", false
+	plain := runListContentFilter(f.RunFilter)
 	refOnly := plain
 	refOnly.Ref = ""
 	refSeek := f.Ref != "" && reflect.DeepEqual(refOnly, stateport.RunFilter{})
@@ -100,6 +99,21 @@ func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []a
 	return query, args
 }
 
+// Classification ignores scope and paging; the SQL predicates keep both.
+func runListContentFilter(f stateport.RunFilter) stateport.RunFilter {
+	f.Repositories, f.Limit, f.Before, f.Cursor, f.Newer = nil, 0, 0, "", false
+	return f
+}
+
+func onlyRunListSince(f stateport.RunFilter) bool {
+	if f.Since.IsZero() {
+		return false
+	}
+	content := runListContentFilter(f)
+	content.Since = time.Time{}
+	return reflect.DeepEqual(content, stateport.RunFilter{})
+}
+
 func facetSelectedCount(view string) string {
 	switch view {
 	case "running":
@@ -116,6 +130,17 @@ func facetSelectedCount(view string) string {
 }
 
 func runListFacetNamesQuery(f stateport.RunListFilter, column, index string, refSeek bool) (string, []any) {
+	if onlyRunListSince(f.RunFilter) {
+		predicate, args := runPredicate(f.RunFilter)
+		// The covering index supplies creation time and names in one pass; an
+		// actor-index MIN would revisit raw historical summaries for the date bound.
+		// Materialization also prevents DISTINCT from re-evaluating the indexed
+		// actor expression against raw origin JSON.
+		query := `(WITH names AS MATERIALIZED (SELECT ` + column + ` AS value
+ FROM runs INDEXED BY run_list_facets WHERE runs.repo_id=repositories.id AND (` + predicate + `))
+ SELECT json_group_array(value) FROM (SELECT DISTINCT value FROM names WHERE value IS NOT NULL ORDER BY value))`
+		return query, args
+	}
 	broad, args := runListNamesQuery(f.RunFilter, column, index)
 	if !refSeek {
 		return broad, args
@@ -203,7 +228,7 @@ func (s *Store) aggregateRunList(ctx context.Context, tx *sql.Tx, read runListRe
 
 func runListAggregatePageQuery(f stateport.RunListFilter, cursor int64, held []int64) (string, []any) {
 	predicate, args := runPredicate(f.RunFilter)
-	source, sourceArgs := runReadSource(f.RunFilter)
+	source, sourceArgs := runListReadSource(f.RunFilter)
 	args = append(sourceArgs, args...)
 	scope, scopeArgs := scopePredicate("repositories.canonical", f.SelectedRepos)
 	predicate += " AND " + scope

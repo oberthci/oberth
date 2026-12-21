@@ -193,14 +193,18 @@ func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilte
 
 func runListCandidateQuery(f stateport.RunFilter) (string, []any) {
 	predicate, args := runPredicate(f)
-	// The predicate owns the creation window. Candidate payloads are read in
-	// sequence order, without forcing a repository-history walk and sort.
-	f.Since, f.Until = time.Time{}, nil
-	source, sourceArgs := runReadSource(f)
+	source, sourceArgs := runListReadSource(f)
 	args = append(sourceArgs, args...)
 	query := `SELECT runs.sequence,runs.revision,runs.summary,runs.origin,runs.patch_actors,json_array_length(runs.patch_actors)>0
  FROM ` + source + ` WHERE ` + predicate + ` ORDER BY runs.sequence DESC`
 	return query, args
+}
+
+// Creation bounds belong to the predicate. List reads can walk sequence order
+// without forcing the repository-history index and a temporary sort.
+func runListReadSource(f stateport.RunFilter) (string, []any) {
+	f.Since, f.Until = time.Time{}, nil
+	return runReadSource(f)
 }
 
 func runListCandidateBytes(row stateport.RunListCandidate) int {
@@ -218,5 +222,5 @@ func runListCandidateBytes(row stateport.RunListCandidate) int {
 
 func (read runListRead) aggregatable() bool {
 	f := read.filter
-	return read.holdSince != nil && f.HoldFinishedSince == nil && f.Since.IsZero() && f.Until == nil && f.Branch == "" && f.Agent == "" && f.Words == ""
+	return read.holdSince != nil && f.HoldFinishedSince == nil && (f.Since.IsZero() || onlyRunListSince(f.RunFilter)) && f.Until == nil && f.Branch == "" && f.Agent == "" && f.Words == ""
 }

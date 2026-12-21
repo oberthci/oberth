@@ -37,11 +37,16 @@ func TestRunListWindowCandidatesStayInSequenceOrder(t *testing.T) {
 	seedUncachedRunList(t, s, 861)
 	day := time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)
 	for _, f := range []stateport.RunFilter{{Since: day}, {Until: &day}, {Since: day, Until: new(day.Add(time.Hour))}} {
-		q, args := runListCandidateQuery(f)
-		plan := boundQueryPlan(t, s, q, args)
-		t.Log(plan)
-		if strings.Contains(plan, "USING INDEX run_history") || strings.Contains(plan, "TEMP B-TREE FOR ORDER BY") {
-			t.Error("candidate window reorders historical payload reads", plan)
+		f.Limit = 50
+		for _, build := range []func(stateport.RunFilter) (string, []any){runListCandidateQuery, func(f stateport.RunFilter) (string, []any) {
+			return runListAggregatePageQuery(stateport.RunListFilter{RunFilter: f}, 0, nil)
+		}} {
+			q, args := build(f)
+			plan := boundQueryPlan(t, s, q, args)
+			t.Log(plan)
+			if strings.Contains(plan, "USING INDEX run_history") || strings.Contains(plan, "TEMP B-TREE FOR ORDER BY") {
+				t.Error("candidate window reorders historical payload reads", plan)
+			}
 		}
 	}
 }
