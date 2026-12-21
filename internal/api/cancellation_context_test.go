@@ -54,3 +54,15 @@ func TestOnlyClientOwnedCancellationIsQuiet(t *testing.T) {
 		})
 	}
 }
+
+func TestStoppedRequestLogsCancellationCause(t *testing.T) {
+	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+		var logs bytes.Buffer
+		s := &Server{config: Config{Classify: publicerr.Classify, FailureLog: slog.New(slog.NewJSONHandler(&logs, nil))}}
+		err := publicerr.New(publicerr.InvalidTransition, "assist source unavailable", "Read the server log.", cause)
+		_ = s.publicError(t.Context(), err)
+		if !strings.Contains(logs.String(), `"cause":"`+cause.Error()+`"`) {
+			t.Fatal(logs.String())
+		}
+	}
+}

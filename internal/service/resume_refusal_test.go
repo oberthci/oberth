@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
@@ -117,4 +120,122 @@ func TestDispatchedInspectionRefusalIsKnown(t *testing.T) {
 		}
 	}
 	t.Fatal("matched refusal was not recorded")
+}
+
+func TestInternalResumeCancellationCountsRefusal(t *testing.T) {
+	for _, accepted := range []bool{false, true} {
+		for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+			t.Run(fmt.Sprint(accepted, cause), func(t *testing.T) { checkInternalResumeCancellation(t, accepted, cause) })
+		}
+	}
+}
+
+func checkInternalResumeCancellation(t *testing.T, accepted bool, cause error) {
+	t.Helper()
+	f := heldFixture(t)
+	failure := publicerr.New(publicerr.InvalidTransition, "assist source unavailable", "Read the server log.", cause)
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		if accepted {
+			if _, err := q.BeforeResume(ctx); err != nil {
+				return err
+			}
+		}
+		return failure
+	}
+	if _, err := resumeLive(t, f, fixtureHold(runID)); !errors.Is(err, cause) {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, row := range f.store.native.Audits() {
+		var audit stateport.HoldAudit
+		if json.Unmarshal([]byte(row.Details), &audit) == nil && audit.RefusalReason == "assist source unavailable" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatal("internal cancellation refusals", count)
+	}
+	checkInternalCancellationStats(t, f)
+}
+
+func checkInternalCancellationStats(t *testing.T, f *fixture) {
+	t.Helper()
+	statsCall, err := f.s.PrepareRunHoldStats(t.Context(), workerCaller(), apicontract.RunHoldStatsArgs{ID: runID, Until: at().Add(time.Second).Format(time.RFC3339Nano)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats, err := statsCall(t.Context())
+	if err != nil || len(stats.Totals.Refusals) != 1 || stats.Totals.Refusals[0] != (model.AssistReasonCount{Reason: "assist source unavailable", Count: 1}) {
+		t.Fatal("refusal absent from hold stats", stats.Totals.Refusals, err)
+	}
+}
+
+func TestCallerCancelledResumeDoesNotCountRefusal(t *testing.T) {
+	for _, accepted := range []bool{false, true} {
+		t.Run(fmt.Sprint(accepted), func(t *testing.T) { checkCallerCancelledResume(t, accepted) })
+	}
+}
+
+func checkCallerCancelledResume(t *testing.T, accepted bool) {
+	t.Helper()
+	f := heldFixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		if accepted {
+			if _, err := q.BeforeResume(ctx); err != nil {
+				return err
+			}
+		}
+		cancel()
+		return publicerr.New(publicerr.InvalidTransition, "assist source unavailable", "Read the server log.", context.Canceled)
+	}
+	h := fixtureHold(runID)
+	call, err := f.s.PrepareRunResume(ctx, workerCaller(), apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = call(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	for _, row := range f.store.native.Audits() {
+		var audit stateport.HoldAudit
+		if json.Unmarshal([]byte(row.Details), &audit) == nil && audit.RefusalReason != "" {
+			t.Fatal("client interruption counted as refusal", row)
+		}
+	}
+}
+
+func TestBareInternalResumeCancellationCountsRefusal(t *testing.T) {
+	for _, accepted := range []bool{false, true} {
+		t.Run(fmt.Sprint(accepted), func(t *testing.T) {
+			checkBareInternalCancellation(t, accepted)
+		})
+	}
+}
+
+func checkBareInternalCancellation(t *testing.T, accepted bool) {
+	t.Helper()
+	f := heldFixture(t)
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		if accepted {
+			if _, err := q.BeforeResume(ctx); err != nil {
+				return err
+			}
+		}
+		return context.Canceled
+	}
+	if _, err := resumeLive(t, f, fixtureHold(runID)); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, row := range f.store.native.Audits() {
+		var audit stateport.HoldAudit
+		if json.Unmarshal([]byte(row.Details), &audit) == nil && audit.RefusalReason == "resume unavailable" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatal("missing internal cancellation", count)
+	}
 }

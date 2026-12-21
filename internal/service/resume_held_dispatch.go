@@ -80,10 +80,12 @@ func (a *heldResumeAttempt) checkpointUnconfirmed(ctx context.Context, lease hol
 }
 
 func (s *Service) refuseHeldResume(ctx context.Context, actor string, lease holdLease, cause error) error {
-	reason := holdRefusalReason(cause)
-	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
+	ctx, cancel, record := refusalContext(ctx)
+	defer cancel()
+	if !record {
 		return nil
 	}
+	reason := holdRefusalReason(cause)
 	if reason == "" {
 		// Internal failures still count, without retaining private error text.
 		reason = "resume unavailable"

@@ -40,9 +40,15 @@ func (s *Service) PrepareRunResume(ctx context.Context, c apicontract.Caller, q 
 	if err != nil {
 		return nil, err
 	}
-	return bounded(func(ctx context.Context) (apicontract.ResumeResult, error) {
+	call := func(ctx context.Context) (apicontract.ResumeResult, error) {
 		return s.resume(holdCallerContext(ctx, c), c.Actor, q)
-	}), nil
+	}
+	if q.Commit != "" {
+		// A commit resume admits the fix and streams its checkout to the hold
+		// helper: it keeps the tool's deadline, not the 10-second read budget.
+		return call, nil
+	}
+	return bounded(call), nil
 }
 
 func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunResumeArgs) (apicontract.ResumeResult, error) {

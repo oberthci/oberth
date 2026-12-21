@@ -87,3 +87,15 @@ func TestHoldRecordFirstTimesByAction(t *testing.T) {
 		}
 	}
 }
+
+func TestPatchOnlyRefusalRecordFromAudit(t *testing.T) {
+	var audit HoldAudit
+	if err := json.Unmarshal([]byte(`{"patch_only":true,"RefusalReason":"patch-only hold: exec disabled"}`), &audit); err != nil {
+		t.Fatal(err)
+	}
+	var record model.HoldRecord
+	ObserveHoldRecord(&record, audit, time.Unix(1, 0), "operator")
+	if len(record.Refusals) != 1 || !record.Refusals[0].PatchOnly {
+		t.Fatal("patch-only capability lost", record.Refusals)
+	}
+}

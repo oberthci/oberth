@@ -19,8 +19,6 @@ func TestResumeInfrastructureAndInterruptedErrorsDoNotAuditRefusals(t *testing.T
 		errors.New("private database failure"),
 		publicerr.New(publicerr.Unavailable, "database unavailable", "Try again.", nil),
 		publicerr.New(publicerr.Invariant, "database corrupt", "Restore the backup.", nil),
-		publicerr.New(publicerr.InvalidTransition, "hold gone", "Request a new run.", context.Canceled),
-		publicerr.New(publicerr.InvalidTransition, "hold gone", "Request a new run.", context.DeadlineExceeded),
 	} {
 		t.Run(cause.Error(), func(t *testing.T) {
 			f := heldFixture(t)

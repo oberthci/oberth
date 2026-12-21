@@ -40,7 +40,10 @@ func holdOperation(h model.LiveHold, op, id string) []string {
 }
 
 // Only the shared hold check gets hold remedies; store, patch and dispatch errors keep their own.
-func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) error {
+func (e *Executor) HoldResume(ctx context.Context, q HoldResumeRequest) (resultErr error) {
+	if q.CommitDispatch != nil {
+		defer func() { resultErr = e.commitResumeRefusal(ctx, q, resultErr) }()
+	}
 	if _, busy := e.holdResumes.LoadOrStore(q.Binding.RunID, struct{}{}); busy {
 		return holdActionError(resumeFinishing("another resume is in progress"))
 	}

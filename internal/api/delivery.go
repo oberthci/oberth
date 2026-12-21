@@ -44,7 +44,11 @@ func requestCancelled(ctx context.Context) bool {
 }
 
 func (s *Server) logStopped(e *publicerr.Error, cause error) {
-	s.config.FailureLog.Warn("Request stopped", "reason", e.Reason(), "cause", cause)
+	stop := context.Canceled
+	if errors.Is(cause, context.DeadlineExceeded) {
+		stop = context.DeadlineExceeded
+	}
+	s.config.FailureLog.Warn("Request stopped", "reason", e.Reason(), "cause", stop)
 }
 func httpStatus(e *publicerr.Error) int {
 	switch e.Code() {
