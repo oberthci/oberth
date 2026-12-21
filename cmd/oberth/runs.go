@@ -10,7 +10,7 @@ import (
 )
 
 func publicText(value any) string { text, _ := value.(string); return text }
-func renderRuns(out io.Writer, runs []any, page map[string]any, detail bool) error {
+func renderRuns(out io.Writer, runs []any, page map[string]any, o commonOptions) error {
 	if len(runs) == 0 {
 		return writeWrapped(out, "no runs")
 	}
@@ -21,7 +21,7 @@ func renderRuns(out io.Writer, runs []any, page map[string]any, detail bool) err
 	if err := renderTable(out, rows); err != nil {
 		return err
 	}
-	if detail {
+	if o.detail {
 		for _, row := range runs {
 			if err := renderRun(out, row.(map[string]any), true); err != nil {
 				return err
@@ -30,7 +30,11 @@ func renderRuns(out io.Writer, runs []any, page map[string]any, detail bool) err
 	}
 
 	if cursor := publicText(page["next_cursor"]); cursor != "" {
-		return writeWrapped(out, "Next page: oberth run list --before "+cursor)
+		command, err := runListNextCommand(cursor, o.input)
+		if err != nil {
+			return err
+		}
+		return writeWrapped(out, "Next page: "+command)
 	}
 	return nil
 }

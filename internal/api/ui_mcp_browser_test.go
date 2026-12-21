@@ -36,7 +36,7 @@ func captureWebWire(t *testing.T) webWire {
 	encoded, _ := json.Marshal(string(source))
 	program := fmt.Sprintf(`const vm=require('node:vm');
 const source=%s;
-const box={document:{querySelector(){return {content:'web-build'}}},localStorage:{getItem(){return 'valid'}},reached(){}};
+const box={crypto:require('node:crypto').webcrypto,document:{querySelector(){return {content:'web-build'}}},localStorage:{getItem(){return 'valid'}},reached(){}};
 vm.createContext(box);
 vm.runInContext(source.slice(0,source.indexOf('\nsignin.querySelector')),box);
 const exchange=box.exchange;

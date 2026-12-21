@@ -86,7 +86,11 @@ func promotionCommitRecords(data []byte) (map[string]string, []string) {
 func readCommitRecords(data []byte) commitRange {
 	scan := newCommitRangeScan()
 	_, _ = scan.Write(data)
-	return scan.result()
+	evidence, err := scan.result()
+	if err != nil {
+		return commitRange{}
+	}
+	return evidence
 }
 
 func TestPromotionWideMentionsSurviveStrictOutputLimit(t *testing.T) {
@@ -145,5 +149,24 @@ func TestPromotionDisplayAndReleaseOfExactDiscardingMerge(t *testing.T) {
 	p.RecordIssueCommits()
 	if got := model.PromotionReleaseIssues([]model.Promotion{p}, p.Repo, result); len(got) != 0 {
 		t.Fatalf("release of the exact result attributed the discarded repair: %v", got)
+	}
+}
+
+func TestCommitRangeResultDeclinesOverflow(t *testing.T) {
+	record := strings.Repeat("a", 40) + "\x00\x00fix: repair (#42)\x00\n"
+	scan := newCommitRangeScan()
+	if _, err := scan.Write([]byte(record)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scan.Write(make([]byte, maxCommitRangeBytes)); err == nil {
+		t.Fatal("oversized write accepted")
+	}
+	evidence, err := scan.result()
+	var overflow *boundedio.LimitError
+	if !errors.As(err, &overflow) || overflow.Limit != maxCommitRangeBytes {
+		t.Fatalf("result lost overflow: %v", err)
+	}
+	if len(evidence.strict) != 0 || len(evidence.mentions) != 0 || len(evidence.reverts) != 0 {
+		t.Fatalf("overflow result retained partial evidence: %+v", evidence)
 	}
 }

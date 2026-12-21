@@ -64,6 +64,7 @@ func checkRunListFacets(t *testing.T, f RunFixture) {
 			}
 		})
 	}
+	checkRunListTodayCounts(t, base, read)
 	checkRunListFacetIndependence(t, base, read, [2]string{main, other})
 	checkRunListFacetPages(t, base, read, [4]stateport.Run{held, running, passed, failed})
 }
@@ -135,5 +136,23 @@ func checkRunListPatchingActor(t *testing.T, f RunFixture) {
 	filter.Agent = "first-operator"
 	if page := read(); page.Total != 0 {
 		t.Fatal("first operator was incorrectly credited for the patch", page)
+	}
+}
+
+func checkRunListTodayCounts(t *testing.T, base stateport.RunListFilter, read func(stateport.RunListFilter) stateport.RunListPage) {
+	t.Helper()
+	for _, since := range []time.Time{{}, base.TodaySince.Add(48 * time.Hour)} {
+		q := base
+		q.TodaySince = since
+		page := read(q)
+		if page.Total != 4 || page.Counts.Views["running"] != 1 || page.Counts.Views["held"] != 1 {
+			t.Fatalf("Today count request changed history: %+v", page)
+		}
+		for _, key := range []string{"failed-today", "passed-today"} {
+			count, present := page.Counts.Views[key]
+			if present == since.IsZero() || count != 0 {
+				t.Errorf("%s: presence=%t count=%d, start=%v", key, present, count, since)
+			}
+		}
 	}
 }

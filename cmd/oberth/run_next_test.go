@@ -21,7 +21,7 @@ func TestRunNextDisplayedBeforeAccountingAcrossCLIAndMCP(t *testing.T) {
 		t.Fatal("advice entered list row", text)
 	}
 	var out bytes.Buffer
-	if err := renderRuns(&out, []any{run}, nil, true); err != nil || !strings.Contains(out.String(), "next: git push oberth HEAD -o oberth.resume=1") {
+	if err := renderRuns(&out, []any{run}, nil, commonOptions{detail: true}); err != nil || !strings.Contains(out.String(), "next: git push oberth HEAD -o oberth.resume=1") {
 		t.Fatal(out.String(), err)
 	}
 }
