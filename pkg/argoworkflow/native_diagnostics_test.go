@@ -196,12 +196,27 @@ func TestNativeDiagnosticWorkBoundary(t *testing.T) {
 
 func TestInspectionExhaustionAddsNoMissingTargetFinding(t *testing.T) {
 	w := simpleWorkflow()
-	inline := &wfv1.Template{DAG: &wfv1.DAGTemplate{Tasks: []wfv1.DAGTask{{Name: "leaf", Template: "leaf"}}}}
-	w.Spec.TemplateDefaults = &wfv1.Template{DAG: &wfv1.DAGTemplate{Tasks: []wfv1.DAGTask{{Name: "a", Inline: inline}, {Name: "b", Inline: inline}}}}
-	w.Spec.Templates = []wfv1.Template{{Name: "main", DAG: &wfv1.DAGTemplate{Tasks: []wfv1.DAGTask{{Name: "leaf", Template: "leaf"}}}}, {Name: "leaf", Suspend: &wfv1.SuspendTemplate{}}}
+	const templates = 255
+	dag := &wfv1.DAGTemplate{}
+	w.Spec.Templates = []wfv1.Template{{Name: "main", DAG: dag}}
+	for i := 1; i < templates; i++ {
+		name := fmt.Sprintf("leaf-%d", i)
+		w.Spec.Templates = append(w.Spec.Templates, wfv1.Template{Name: name, Suspend: &wfv1.SuspendTemplate{}})
+		dag.Tasks = append(dag.Tasks, wfv1.DAGTask{Name: name, Template: "{{workflow.parameters.target}}"})
+	}
+	// Each dynamic call considers all named templates. Literal calls fill
+	// the remaining budget so that only construction of the inline node fails.
+	used := templates + 1 + len(dag.Tasks)*(1+templates)
+	for i := range maxInspectionNodes - used - 1 {
+		dag.Tasks = append(dag.Tasks, wfv1.DAGTask{Name: fmt.Sprintf("literal-%d", i), Template: "leaf-1"})
+	}
+	dag.Tasks = append(dag.Tasks, wfv1.DAGTask{Name: "last", Inline: &wfv1.Template{Suspend: &wfv1.SuspendTemplate{}}})
 	_, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks())
 	requireLimit(t, err, "inspection", "65,536")
 	for _, f := range admissionFindings(t, err) {
+		if f.Code == "inspection" && !strings.HasSuffix(f.Path, ".dag.tasks[last].inline") {
+			t.Fatal("inspection stopped before reaching the inline call", err)
+		}
 		if f.Code == "reference" || f.Code == "local_template" {
 			t.Fatal("secondary missing-target error after budget exhaustion", err)
 		}

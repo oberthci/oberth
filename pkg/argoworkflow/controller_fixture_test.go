@@ -17,5 +17,11 @@ func TestMain(m *testing.M) {
 		_, _ = fmt.Fprintln(os.Stderr, "remove controller fixture:", err)
 		code = 1
 	}
+	if pinnedSyncFixture.directory != "" {
+		if err := os.RemoveAll(pinnedSyncFixture.directory); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, "remove pinned sync fixture:", err)
+			code = 1
+		}
+	}
 	os.Exit(code)
 }
