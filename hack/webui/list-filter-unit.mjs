@@ -135,6 +135,20 @@ test('one run read forwards literal branch, agent, repeated repositories and loc
  for (const key of ['runs','counts','suggestions','total','offset','next_after']) assert.equal(page[key],response[key]);
 });
 
+test('run history views send the today start apart from since; the today views send it as since', async () => {
+ const requests = [];
+ box.get = async (path, _signal, headers) => { requests.push({query:params(path), headers}); return {runs:[],total:0}; };
+ const views = ['all','running','held','failed-today','passed-today'];
+ for (const view of views) await box.readRunsList(parsed('runs','is:'+view),{},null,new AbortController().signal,async () => []);
+ const midnight = box.localMidnight();
+ views.forEach((view, i) => {
+  const {query, headers} = requests[i], today = view.endsWith('-today');
+  // since filters history by creation time (#2641); history keeps every day.
+  assert.equal(query.get('since'), today ? midnight : null, view);
+  assert.equal(headers?.['Oberth-Web-Today-Start'], today ? undefined : midnight, view);
+ });
+});
+
 test('a link with the whole ref lists that ref alone, a typed branch stays a substring', async () => {
  const requests = [];
  box.get = async path => { requests.push(params(path)); return {runs:[],total:0}; };
