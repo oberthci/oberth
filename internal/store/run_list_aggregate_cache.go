@@ -41,7 +41,8 @@ func (s *Store) aggregateRunFacts(ctx context.Context, tx *sql.Tx, read runListR
 		facts.selection = &selection
 	}
 	if read.generation != 0 {
-		size := len(encode(page)) + 256
+		// Include map buckets, slice headers and detached string storage.
+		size := 8*len(encode(page)) + 512
 		if facts.selection != nil {
 			size += len(facts.selection.sequences) * 64
 		}

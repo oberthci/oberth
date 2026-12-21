@@ -63,14 +63,20 @@ func TestFailedListCostsAcrossCommit(t *testing.T) {
 		f := uncachedRunListFilters()[0].filter
 		f.Status = "failed"
 		cutoff := time.Date(2026, 11, 16, 23, 0, 0, 0, time.UTC)
-		for range 2 {
+		for round := range 2 {
 			_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET revision=revision+1 WHERE sequence=1`)
 			requireOK(t, err)
 			before := meter.returned.Load()
+			projections := meter.decoded.Load()
 			want, err := s.ReadRunList(t.Context(), f, &cutoff, uncachedListHeld)
 			requireOK(t, err)
-			if n := meter.returned.Load() - before; n > 2*int64(f.Limit)+20 {
+			n := meter.returned.Load() - before
+			t.Logf("history=%d round=%d after commit rows=%d projections=%d", count, round, n, meter.decoded.Load()-projections)
+			if n > 2*int64(f.Limit)+20 {
 				t.Errorf("after commit: %d rows at history %d", n, count)
+			}
+			if round > 0 && meter.decoded.Load() != projections {
+				t.Errorf("unchanged failed page repeated %d projections", meter.decoded.Load()-projections)
 			}
 			before = meter.returned.Load()
 			got, err := s.ReadRunList(t.Context(), f, &cutoff, uncachedListHeld)
@@ -78,6 +84,7 @@ func TestFailedListCostsAcrossCommit(t *testing.T) {
 			if encode(got) != encode(want) {
 				t.Fatal("cached aggregate changed answer")
 			}
+			t.Logf("history=%d cached rows=%d", count, meter.returned.Load()-before)
 			if n := meter.returned.Load() - before; n > 3 {
 				t.Errorf("cached failed list: %d rows at history %d", n, count)
 			}
