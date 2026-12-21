@@ -1,7 +1,6 @@
 package store
 
 import (
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 )
@@ -10,9 +9,7 @@ func TestReadStatementObserverCountsQueriesAndTransactions(t *testing.T) {
 	var calls atomic.Int64
 	options := testOptions()
 	options.ReadStatement = func() { calls.Add(1) }
-	s, e := Create(t.Context(), filepath.Join(t.TempDir(), "observed.sqlite"), options)
-	requireOK(t, e)
-	defer func() { requireOK(t, s.Close()) }()
+	s := testStoreWithOptions(t, options)
 	calls.Store(0)
 	var value int
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT 1`).Scan(&value))

@@ -1,11 +1,14 @@
 package gittest
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"testing/fstest"
 )
 
 // Fixture contains a bare store and an independent author worktree.
@@ -17,8 +20,8 @@ type Fixture struct {
 
 func New(t *testing.T) *Fixture { return NewFormat(t, "sha1") }
 
-// NewFormat uses the Git named by OBERTH_TEST_GIT, otherwise the first Git
-// on PATH.
+// NewFormat copies a pristine fixture for the selected Git and object format.
+// OBERTH_TEST_GIT selects the executable, otherwise the first Git on PATH is used.
 func NewFormat(t *testing.T, format string) *Fixture {
 	t.Helper()
 	binary := os.Getenv("OBERTH_TEST_GIT")
@@ -29,17 +32,91 @@ func NewFormat(t *testing.T, format string) *Fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := t.TempDir()
-	f := &Fixture{
+	initial := initialRepository(t, repositoryKind{binary: binary, format: format})
+	f := repositoryPaths(t.TempDir(), binary)
+	f.Commit = initial.commit
+	if err := os.CopyFS(f.Root, initial.files); err != nil {
+		t.Fatal(err)
+	}
+	f.Git(t, f.Bare, "remote", "set-url", "origin", f.Work)
+	return f
+}
+
+type repositoryKind struct {
+	binary string
+	format string
+}
+
+type repositoryImage struct {
+	commit string
+	files  fstest.MapFS
+}
+
+//nolint:gochecknoglobals // Files are published once and are read only thereafter.
+var initialRepositories = struct {
+	sync.Mutex
+	images map[repositoryKind]repositoryImage
+}{images: make(map[repositoryKind]repositoryImage)}
+
+func initialRepository(t *testing.T, kind repositoryKind) repositoryImage {
+	t.Helper()
+	initialRepositories.Lock()
+	defer initialRepositories.Unlock()
+	if initial, ok := initialRepositories.images[kind]; ok {
+		return initial
+	}
+	f := buildRepository(t, kind)
+	initial := repositoryImage{commit: f.Commit, files: make(fstest.MapFS)}
+	source := os.DirFS(f.Root)
+	err := fs.WalkDir(source, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		file := &fstest.MapFile{Mode: info.Mode(), ModTime: info.ModTime()}
+		switch {
+		case info.IsDir():
+		case info.Mode()&fs.ModeSymlink != 0:
+			target, err := fs.ReadLink(source, path)
+			if err != nil {
+				return err
+			}
+			file.Data = []byte(target)
+		default:
+			file.Data, err = fs.ReadFile(source, path)
+			if err != nil {
+				return err
+			}
+		}
+		initial.files[path] = file
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	initialRepositories.images[kind] = initial
+	return initial
+}
+
+func repositoryPaths(root, binary string) *Fixture {
+	return &Fixture{
 		Root:   root,
 		Work:   filepath.Join(root, "author"),
 		Bare:   filepath.Join(root, "upstream.git"),
 		Binary: binary,
 	}
-	if err = os.MkdirAll(f.Work, 0700); err != nil {
+}
+
+func buildRepository(t *testing.T, kind repositoryKind) *Fixture {
+	t.Helper()
+	f := repositoryPaths(t.TempDir(), kind.binary)
+	if err := os.MkdirAll(f.Work, 0700); err != nil {
 		t.Fatal(err)
 	}
-	f.Git(t, f.Work, "init", "--initial-branch=main", "--object-format="+format)
+	f.Git(t, f.Work, "init", "--initial-branch=main", "--object-format="+kind.format)
 	f.Git(t, f.Work, "config", "user.name", "Oberth")
 	f.Git(t, f.Work, "config", "user.email", "ci@oberth.ci")
 	f.Write(t, "file.txt", []byte("exact source\n"))

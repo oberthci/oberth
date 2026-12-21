@@ -383,9 +383,11 @@ const rsEvent = `ev() {
 	/usr/bin/flock 9 || exit 3
 	n=
 	while IFS= read -r t; do
-		if [[ ! "$t" =~ ^(0|[1-9][0-9]*)$ ]] || { [ -n "$n" ] && [ "$t" != "$((n + 1))" ]; }; then
-			echo 'event sequence: invalid counter' >&2
-			exit 3
+		case "$t" in
+			''|*[!0-9]*|0[0-9]*) echo 'event sequence: invalid counter' >&2; exit 3 ;;
+		esac
+		if [ -n "$n" ] && [ "$t" != "$((n + 1))" ]; then
+			echo 'event sequence: invalid counter' >&2; exit 3
 		fi
 		n=$t
 	done < "$R/seq"

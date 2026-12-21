@@ -1,7 +1,6 @@
 package store
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -9,8 +8,8 @@ import (
 )
 
 func TestRepositorySSHKeyPersistsWithRegistration(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.db")
-	s, err := Create(t.Context(), path, testOptions())
+	path := baselineDatabase.Path(t)
+	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	r := atomicRepository(t, s)
 	requireOK(t, s.SetRepositorySSHKey(t.Context(), r.ID, "SHA256:repository"))

@@ -194,7 +194,7 @@ func TestReceiveRandomStopSetupReusesPacks(t *testing.T) {
 				t.Fatalf("push %d for %+v changed its packet: %v", i, sc, err)
 			}
 		}
-		if problems := run.followUp(t, rsOpen(t, run.cfg), run.observe(t)); len(problems) != 0 {
+		if problems, _ := run.followUp(t, rsOpen(t, run.cfg), run.observe(t)); len(problems) != 0 {
 			t.Fatal(problems)
 		}
 	}

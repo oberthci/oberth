@@ -44,7 +44,10 @@ func (r *rsRun) final(t *testing.T) (string, int, int, []string) {
 			t.Fatal(err)
 		}
 	}
-	c := rsOpen(t, r.cfg)
+	cfg := r.cfg
+	// With the stop disarmed the Git wrapper only execs the native binary.
+	cfg.Binary = r.f.Binary
+	c := rsOpen(t, cfg)
 	consumer := rsConsumer(r.control, "final", func(string) {})
 	var problems []string
 	if err := c.ReplayPending(t.Context(), consumer); err != nil {
@@ -56,32 +59,18 @@ func (r *rsRun) final(t *testing.T) (string, int, int, []string) {
 	obs := r.observe(t)
 	verdict, duplicates, found := r.judge(obs)
 	problems = append(problems, found...)
-	problems = append(problems, r.followUp(t, c, obs)...)
-	leaked := r.leakedKeeps(t)
+	followProblems, leaked := r.followUp(t, c, obs)
+	problems = append(problems, followProblems...)
 	if leaked == 0 {
 		return verdict, duplicates, 0, problems
 	}
 	if err := c.GC(t.Context()); err != nil {
 		problems = append(problems, "repository collection failed: "+err.Error())
 	}
-	if n := r.leakedKeeps(t); n > 0 {
+	if _, n := r.followRefs(t, ""); n > 0 {
 		problems = append(problems, fmt.Sprintf("%d receive keep refs survive repository collection", n))
 	}
 	return verdict, duplicates, leaked, problems
-}
-
-// leakedKeeps counts retention refs of receives. Left by a stop after the
-// record removal, they hold objects only and block no push; repository
-// collection must delete them, as their owner is not live.
-func (r *rsRun) leakedKeeps(t *testing.T) int {
-	t.Helper()
-	n := 0
-	for _, ref := range strings.Fields(r.f.Git(t, r.f.Store(), "for-each-ref", "--format=%(refname)", "refs/oberth/keep/")) {
-		if strings.HasPrefix(ref, "refs/oberth/keep/receive-") {
-			n++
-		}
-	}
-	return n
 }
 
 // readEvents reads where a phase stopped from the shared event log.
@@ -353,7 +342,7 @@ func (r *rsRun) verdict(accepted [][]gitcache.RefUpdate) string {
 
 // followUp is the next ordinary push to the same reference: it must be
 // accepted and delivered once, under its own event ID.
-func (r *rsRun) followUp(t *testing.T, c *gitcache.Cache, obs rsObservation) []string {
+func (r *rsRun) followUp(t *testing.T, c *gitcache.Cache, obs rsObservation) ([]string, int) {
 	t.Helper()
 	ref, old := r.followRef(obs.refs)
 	update := gitcache.RefUpdate{Ref: ref, OldSHA: old, NewSHA: r.follow}
@@ -368,7 +357,8 @@ func (r *rsRun) followUp(t *testing.T, c *gitcache.Cache, obs rsObservation) []s
 	if err != nil {
 		problems = append(problems, fmt.Sprintf("next push to %s refused: %v (%s)", ref, err, diagnostics.String()))
 	}
-	if got := rsRefs(t, r.f)[ref]; got != r.follow {
+	got, keeps := r.followRefs(t, ref)
+	if got != r.follow {
 		problems = append(problems, fmt.Sprintf("next push left %s at %q", ref, got))
 	}
 	var follow []rsDelivery
@@ -383,7 +373,29 @@ func (r *rsRun) followUp(t *testing.T, c *gitcache.Cache, obs rsObservation) []s
 	if _, err = os.Stat(filepath.Join(r.f.Store(), "oberth-receive.json")); !os.IsNotExist(err) {
 		problems = append(problems, "next push left a receive record")
 	}
-	return problems
+	return problems, keeps
+}
+
+// followRefs checks the updated ref and counts leftover receive keeps with one
+// Git snapshot. GC must delete keeps left by a stop after record removal.
+func (r *rsRun) followRefs(t *testing.T, ref string) (string, int) {
+	t.Helper()
+	args := []string{"for-each-ref", "--format=%(refname) %(objectname)", "refs/oberth/keep/"}
+	if ref != "" {
+		args = append(args, ref)
+	}
+	var oid string
+	var keeps int
+	for line := range strings.SplitSeq(r.f.Git(t, r.f.Store(), args...), "\n") {
+		name, value, _ := strings.Cut(line, " ")
+		switch {
+		case name == ref:
+			oid = value
+		case strings.HasPrefix(name, "refs/oberth/keep/receive-"):
+			keeps++
+		}
+	}
+	return oid, keeps
 }
 
 // followRef prefers a pushed branch that exists, then a pushed name that can

@@ -27,7 +27,12 @@ var baselineDatabase = storetest.New(func(t *testing.T, path string) {
 
 func testStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(t.Context(), baselineDatabase.Path(t), testOptions())
+	return testStoreWithOptions(t, testOptions())
+}
+
+func testStoreWithOptions(t *testing.T, options Options) *Store {
+	t.Helper()
+	s, err := Open(t.Context(), baselineDatabase.Path(t), options)
 	if err != nil {
 		t.Fatal(err)
 	}
