@@ -22,7 +22,7 @@ def measure(binaries):
             # The binary's source tree is supplied with BINARY@WORKTREE.
             executable, tree = binary.split("@", 1)
             result = subprocess.run([str(Path(executable).resolve()),
-                                     "-test.run=^TestReleaseLogReadTiming$", "-test.v"],
+                                     "-test.run=^TestReleaseLogReadTiming$", "-test.timeout=5m", "-test.v"],
                                     cwd=Path(tree) / "cmd/oberth", env=env,
                                     capture_output=True, text=True, check=True)
             samples = {}
