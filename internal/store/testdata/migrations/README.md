@@ -1,6 +1,6 @@
 # Supported database recovery
 
-The supported schemas are 22 through 33. Server startup applies all retained
+The supported schemas are 22 through 34. Server startup applies all retained
 steps in one transaction.
 Schema 23 is also the schema of v0.30.58, the pinned public base.
 Backup inspection and restore preserve the archived bytes; they never migrate a
@@ -77,3 +77,11 @@ priority and authored waiting fields were set through the old update action.
 Schema 34 adds the backlog priority and removes the authored work and waiting
 fields and their retired activity entries. Issue IDs, native state, memberships, priorities, claims and delivery evidence
 are preserved. Restore a verified schema 33 backup to return to its writer.
+
+`schema34` pins the v0.30.76 writer: its builder ran in the v0.30.76 tree over
+the schema 33 fixture's migrated data. The 34-to-35 step adds four indexes for
+one-run proof log reads (`promotion_source_run`, `publication_promotion_delivery`,
+`publication_object_delivery` and `run_trimmed`) and changes no record; the
+migrated layout equals a fresh one. The schema 34 writer refuses the upgraded
+database and leaves its bytes unchanged. Restore a verified schema 34 backup to
+return to v0.30.76.
