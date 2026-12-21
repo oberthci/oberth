@@ -50,3 +50,35 @@ func TestAuthorRepairDeclarationPassesAdmission(t *testing.T) {
 		t.Fatal(prepared.View().Plan)
 	}
 }
+
+func TestAuthorRepairDeclarationStaysOnItsTemplate(t *testing.T) {
+	w := simpleWorkflow()
+	blocked := w.Spec.Templates[0]
+	blocked.Name = "blocked"
+	blocked.Metadata = wf.Metadata{Annotations: map[string]string{"oberth.ci/repair": "commit"}}
+	ordinary := w.Spec.Templates[0]
+	ordinary.Name = "ordinary"
+	w.Spec.Templates = []wf.Template{{Name: "main", DAG: &wf.DAGTemplate{Tasks: []wf.DAGTask{{Name: "blocked", Template: "blocked"}, {Name: "ordinary", Template: "ordinary"}}}}, blocked, ordinary}
+	prepared, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, entry := range prepared.View().Plan.Entries {
+		switch entry.Template {
+		case "blocked":
+			if entry.HoldEligible || entry.HoldRefusal != "author: needs a commit" {
+				t.Fatal(entry)
+			}
+			seen++
+		case "ordinary":
+			if !entry.HoldEligible || entry.HoldRefusal != "" {
+				t.Fatal(entry)
+			}
+			seen++
+		}
+	}
+	if seen != 2 {
+		t.Fatal(prepared.View().Plan)
+	}
+}
