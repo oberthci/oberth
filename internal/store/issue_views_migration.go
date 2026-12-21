@@ -30,6 +30,10 @@ func migrateIssueViews(ctx context.Context, tx *sql.Tx) error {
 		return databaseError(err)
 	}
 	// Step 34: repository branch delivery lookup, independent of issue views.
-	_, err := tx.ExecContext(ctx, publicationBranchSchema)
+	if _, err := tx.ExecContext(ctx, publicationBranchSchema); err != nil {
+		return databaseError(err)
+	}
+	// Step 34: persisted run-list facts, independent of repository delivery.
+	_, err := tx.ExecContext(ctx, runPatchFactsSchema)
 	return databaseError(err)
 }

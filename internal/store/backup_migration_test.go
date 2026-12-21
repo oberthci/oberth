@@ -61,6 +61,10 @@ func TestEssentialPreviousSchemaRestoresThenMigratesAtStartup(t *testing.T) {
 // The frozen schema22 writer stored these two retired facts. Every other row byte stays exact.
 func expectedEssentialRows(t *testing.T, source *sql.DB, name string) []string {
 	t.Helper()
+	// Essential archives omit runs, so step 34 fills their derived total with zero.
+	if name == "repositories" {
+		return backupSelectedRows(t, source, name, "id,upstream,name,canonical,archived,ssh_key_fingerprint,0")
+	}
 	rows := backupRows(t, source, name)
 	if name == "issues" {
 		for i, row := range rows {

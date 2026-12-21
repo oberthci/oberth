@@ -103,6 +103,13 @@ func migrationTableRows(t *testing.T, db *sql.DB, name string) []string {
 		return backupSelectedRows(t, db, name,
 			"id,revision,upstream,repo,state,CASE WHEN json_valid(value) THEN json_remove(value,'$.work_status','$.waiting_reason','$.waiting_detail') ELSE value END")
 	}
+	// Step 34 adds derived facts; compare every original repository and run column.
+	if name == "repositories" {
+		return backupSelectedRows(t, db, name, "id,upstream,name,canonical,archived,ssh_key_fingerprint")
+	}
+	if name == "runs" {
+		return backupSelectedRows(t, db, name, "sequence,id,repo_id,ref,status,release,origin,summary,admission,findings,revision,evidence_complete,evidence_sequence,evidence_expected,evidence_received,step_count,steps_planned_exact,steps_pending,steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown,archive_generation,archive_handoff,archive_unknown,archive_trimmed")
+	}
 	if name == "assist_cycles" {
 		return backupSelectedRows(t, db, name, strings.TrimSuffix(assistCycleColumns, ",fix_sha"))
 	}

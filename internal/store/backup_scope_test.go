@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -117,25 +116,6 @@ func scopeRoundTrip(t *testing.T, s *Store, history bool) (*Store, []byte) {
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, restored.Close()) })
 	return restored, archive.Bytes()
-}
-
-func assertEssentialTables(t *testing.T, source, restored *Store) {
-	t.Helper()
-	essentials := strings.Fields("protocol upstreams repositories issues issue_milestones issue_leases keys credentials pins install_admin invitations secret_grants capabilities authority_revision authority_grants schedule_pauses schedule_admissions pvc_owners")
-	for _, name := range essentials {
-		before := backupRows(t, source.readers, name)
-		if len(before) == 0 {
-			t.Fatalf("empty essential fixture table %s", name)
-		}
-		if got := backupRows(t, restored.readers, name); !reflect.DeepEqual(got, before) {
-			t.Errorf("essential table %s changed", name)
-		}
-	}
-	var seq int
-	requireOK(t, restored.readers.QueryRowContext(t.Context(), `SELECT seq FROM sqlite_sequence WHERE name='issues'`).Scan(&seq))
-	if seq != 200 {
-		t.Fatal("issue identity counter changed", seq)
-	}
 }
 
 func assertEmptyHistory(t *testing.T, s *Store) {
@@ -417,7 +397,7 @@ func TestBackupCopiesCountersLast(t *testing.T) {
 	copier := tableBackup{source: source, target: tx}
 	for _, name := range names {
 		if name == "sqlite_sequence" || name == "z_identity" {
-			requireOK(t, copier.copy(t.Context(), name))
+			requireOK(t, copier.copy(t.Context(), name, Schema))
 		}
 	}
 	var seq int64

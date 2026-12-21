@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -51,9 +52,9 @@ type countedScheduledPages struct {
 	calls *int
 }
 
-func (r countedScheduledPages) ReadRunList(ctx context.Context, f stateport.RunListFilter, held func(stateport.Run) bool) (stateport.RunListPage, error) {
+func (r countedScheduledPages) ReadRunList(ctx context.Context, f stateport.RunListFilter, holdSince *time.Time, held func(stateport.Run) bool) (stateport.RunListPage, error) {
 	*r.calls++
-	return r.RunStore.ReadRunList(ctx, f, held)
+	return r.RunStore.ReadRunList(ctx, f, holdSince, held)
 }
 
 func TestScheduledRunCursorRefusesMalformedBeforeRunLookup(t *testing.T) {

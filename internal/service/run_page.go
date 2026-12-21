@@ -16,7 +16,8 @@ func (s *Service) runListPage(ctx context.Context, a actor.Actor, f stateport.Ru
 		return v.DisplayReason, v.Detail
 	}
 	snapshots := map[string]holdSnapshot{}
-	result, err := s.c.Runs.ReadRunList(ctx, f, func(r stateport.Run) bool {
+	cutoff := s.liveRunCutoff()
+	result, err := s.c.Runs.ReadRunList(ctx, f, &cutoff, func(r stateport.Run) bool {
 		if !r.HoldCandidate() {
 			delete(snapshots, r.ID)
 			return false
@@ -33,6 +34,9 @@ func (s *Service) runListPage(ctx context.Context, a actor.Actor, f stateport.Ru
 		r.Steps = nil
 		r.NextStepOffset = nil
 		live := snapshots[r.ID]
+		if !r.WithinRunListHoldScope(&cutoff) {
+			live = holdSnapshot{}
+		}
 		record, err := s.record(ctx, a, r, runRecordOptions{holds: &live})
 		if err != nil {
 			return page, err

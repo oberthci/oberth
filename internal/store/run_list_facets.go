@@ -10,7 +10,15 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func (s *Store) ReadRunList(ctx context.Context, f stateport.RunListFilter, held func(stateport.Run) bool) (stateport.RunListPage, error) {
+type runListRead struct {
+	filter     stateport.RunListFilter
+	holdSince  *time.Time
+	observe    func(stateport.Run) bool
+	generation uint64
+	cursor     int64
+}
+
+func (s *Store) ReadRunList(ctx context.Context, f stateport.RunListFilter, holdSince *time.Time, held func(stateport.Run) bool) (stateport.RunListPage, error) {
 	if err := validateRunFilter(f.RunFilter); err != nil {
 		return stateport.RunListPage{}, err
 	}
@@ -21,7 +29,8 @@ func (s *Store) ReadRunList(ctx context.Context, f stateport.RunListFilter, held
 		return stateport.RunListPage{}, err
 	}
 	generation := s.eventGeneration.Load()
-	page, err := s.readRunList(ctx, f, held, generation)
+	read := runListRead{filter: f, holdSince: holdSince, observe: held, generation: generation}
+	page, err := s.readRunList(ctx, read)
 	if err != nil {
 		return page, err
 	}
@@ -31,12 +40,14 @@ func (s *Store) ReadRunList(ctx context.Context, f stateport.RunListFilter, held
 	if s.eventGeneration.Load() != generation {
 		// A commit can land between observing the generation and opening
 		// the read transaction. Under churn, use one pinned SQLite snapshot.
-		return s.readRunList(ctx, f, held, 0)
+		read.generation = 0
+		return s.readRunList(ctx, read)
 	}
 	return page, nil
 }
 
-func (s *Store) readRunList(ctx context.Context, f stateport.RunListFilter, held func(stateport.Run) bool, generation uint64) (stateport.RunListPage, error) {
+func (s *Store) readRunList(ctx context.Context, read runListRead) (stateport.RunListPage, error) {
+	f, holdSince, held, generation := read.filter, read.holdSince, read.observe, read.generation
 	// Hold observers use the ordinary read pool.
 	tx, err := s.auditReaders.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -47,6 +58,10 @@ func (s *Store) readRunList(ctx context.Context, f stateport.RunListFilter, held
 	if err != nil {
 		return stateport.RunListPage{}, err
 	}
+	if read.aggregatable() {
+		read.cursor = cursor
+		return s.aggregateRunList(ctx, tx, read)
+	}
 	candidates, err := s.runListCandidates(ctx, tx, f.RunFilter, generation)
 	if err != nil {
 		return stateport.RunListPage{}, err
@@ -55,7 +70,7 @@ func (s *Store) readRunList(ctx context.Context, f stateport.RunListFilter, held
 	if err != nil {
 		return stateport.RunListPage{}, err
 	}
-	seqs, page := f.SelectRunList(candidates, cursor, matches, held)
+	seqs, page := f.SelectRunList(candidates, cursor, matches, stateport.RunListHoldObserver(holdSince, held))
 	if len(seqs) == 0 {
 		return page, nil
 	}
@@ -147,22 +162,12 @@ func (s *Store) runListCandidates(ctx context.Context, tx *sql.Tx, f stateport.R
 
 func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilter) ([]stateport.RunListCandidate, int, error) {
 	predicate, args := runPredicate(f)
-	const patchApplied = `(patch_state='sealed' OR fix_sha != '')`
-	const patchActors = `(SELECT json_group_array(DISTINCT coalesce((
- SELECT a.actor FROM audit a INDEXED BY assist_audit_cycle
- WHERE a.resource_type='run' AND a.action='run.assist' AND a.resource_id=c.run_id
-   AND json_extract(a.details,'$.NodeID')=c.node_id AND json_extract(a.details,'$.PodUID')=c.pod_uid
-   AND json_extract(a.details,'$.Cycle.Generation')=c.hold_generation
-   AND json_extract(a.details,'$.Cycle.NativeUID')=c.native_uid
-   AND ((c.patch_state='sealed' AND json_extract(a.details,'$.Cycle.Patch.Digest')=c.patch_digest)
-     OR (c.fix_sha != '' AND json_extract(a.details,'$.Cycle.FixSHA')=c.fix_sha))
- ORDER BY a.id DESC LIMIT 1),c.actor))
- FROM assist_cycles c WHERE c.run_id=runs.id AND ` + patchApplied + `)`
-	const patched = `EXISTS(SELECT 1 FROM assist_cycles WHERE run_id=runs.id AND ` + patchApplied + `)`
+	source, sourceArgs := runReadSource(f)
+	args = append(sourceArgs, args...)
 	// Walking runs in sequence order keeps the compact columns contiguous
 	// even when repositories are interleaved in the on-disk history.
-	rows, err := tx.QueryContext(ctx, `SELECT sequence,revision,summary,origin,`+patchActors+`,`+patched+`
- FROM runs CROSS JOIN repositories ON repositories.id=runs.repo_id WHERE `+predicate+` ORDER BY sequence DESC`, args...)
+	rows, err := tx.QueryContext(ctx, `SELECT runs.sequence,runs.revision,runs.summary,runs.origin,runs.patch_actors,json_array_length(runs.patch_actors)>0
+ FROM `+source+` WHERE `+predicate+` ORDER BY runs.sequence DESC`, args...)
 	if err != nil {
 		return nil, 0, databaseError(err)
 	}
@@ -202,4 +207,9 @@ func runListCandidateBytes(row stateport.RunListCandidate) int {
 		size += int(reflect.TypeFor[time.Time]().Size())
 	}
 	return size
+}
+
+func (read runListRead) aggregatable() bool {
+	f := read.filter
+	return read.holdSince != nil && f.HoldFinishedSince == nil && f.Since.IsZero() && f.Until == nil && f.Branch == "" && f.Agent == "" && f.Words == ""
 }

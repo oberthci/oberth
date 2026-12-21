@@ -28,7 +28,7 @@ type RunPort interface {
 	ResolveRun(context.Context, []string, string) (stateport.Run, error)
 	RunByCommit(context.Context, []string, string) (stateport.Run, error)
 	RunByRef(context.Context, []string, string) (stateport.Run, error)
-	ReadRunList(context.Context, stateport.RunListFilter, func(stateport.Run) bool) (stateport.RunListPage, error)
+	ReadRunList(context.Context, stateport.RunListFilter, *time.Time, func(stateport.Run) bool) (stateport.RunListPage, error)
 	RunCountGroups(context.Context, stateport.RunFilter) ([]stateport.RunCountGroup, error)
 	Runs(context.Context, stateport.RunFilter) ([]stateport.Run, error)
 	RecentRuns(context.Context, []string, int) (map[string][]stateport.RunMark, error)
@@ -87,6 +87,7 @@ func RunSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"acceptance":            checkRunAcceptance,
 		"queries":               checkRunQueries,
 		"list_facets":           checkRunListFacets,
+		"list_hold_scope":       checkRunListHoldScope,
 		"list_patching_actor":   checkRunListPatchingActor,
 		"latest_newer":          checkLatestNewer,
 		"latest_cursor":         checkLatestCursor,

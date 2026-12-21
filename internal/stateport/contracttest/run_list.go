@@ -1,6 +1,8 @@
 package contracttest
 
 import (
+	"bytes"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -50,7 +52,7 @@ func checkRunListFacets(t *testing.T, f RunFixture) {
 	}
 	base := stateport.RunListFilter{RunFilter: stateport.RunFilter{Repositories: []string{main, other}, Limit: 50}, TodaySince: failed.CreatedAt.Add(-time.Hour)}
 	read := func(q stateport.RunListFilter) stateport.RunListPage {
-		p, err := f.Port.ReadRunList(t.Context(), q, func(v stateport.Run) bool { return v.ID == held.ID })
+		p, err := f.Port.ReadRunList(t.Context(), q, nil, func(v stateport.Run) bool { return v.ID == held.ID })
 		mustRun(t, err)
 		return p
 	}
@@ -116,7 +118,7 @@ func checkRunListPatchingActor(t *testing.T, f RunFixture) {
 	r = writeCycle(t, f, "first-operator", q)
 	filter := stateport.RunListFilter{RunFilter: stateport.RunFilter{Limit: 50}, Agent: "patcher"}
 	read := func() stateport.RunListPage {
-		page, err := f.Port.ReadRunList(t.Context(), filter, func(stateport.Run) bool { return false })
+		page, err := f.Port.ReadRunList(t.Context(), filter, nil, func(stateport.Run) bool { return false })
 		mustRun(t, err)
 		return page
 	}
@@ -137,6 +139,30 @@ func checkRunListPatchingActor(t *testing.T, f RunFixture) {
 	if page := read(); page.Total != 0 {
 		t.Fatal("first operator was incorrectly credited for the patch", page)
 	}
+}
+
+func checkRunListHoldScope(t *testing.T, f RunFixture) {
+	r := assistCycleRun(t, f)
+	acceptOneRun(t, f, RunCase{ID: "unbound-list-run"})
+	cutoff := r.CreatedAt.Add(-time.Hour)
+	filter := stateport.RunListFilter{RunFilter: stateport.RunFilter{Limit: 50}}
+	observer := func(stateport.Run) bool { return true }
+	check := func() {
+		want, err := f.Port.ReadRunList(t.Context(), filter, nil, stateport.RunListHoldObserver(&cutoff, observer))
+		mustRun(t, err)
+		got, err := f.Port.ReadRunList(t.Context(), filter, &cutoff, observer)
+		mustRun(t, err)
+		a, _ := json.Marshal(got)
+		b, _ := json.Marshal(want)
+		if !bytes.Equal(a, b) {
+			t.Fatalf("hold scope changed answer: got %s want %s", a, b)
+		}
+	}
+	check()
+	mustRun(t, f.Port.Finish(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
+	check() // Recent terminal runs can still own native holds.
+	cutoff = r.CreatedAt.Add(time.Hour)
+	check() // An expired terminal run is outside the observation window.
 }
 
 func checkRunListTodayCounts(t *testing.T, base stateport.RunListFilter, read func(stateport.RunListFilter) stateport.RunListPage) {
