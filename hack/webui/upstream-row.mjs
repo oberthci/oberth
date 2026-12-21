@@ -55,7 +55,6 @@ export async function upstreamRow(client) {
   await click(`${menu}.querySelector('[data-key="All"]')`);
 
   if (width === 390) {
-   await client.cdp('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 1});
    let expected = false;
    for (const at of [await point(`${row}.querySelector('.ell')`), await point(`${row}.querySelector('.num')`),
     await point(input), gap, padding]) {
@@ -64,7 +63,6 @@ export async function upstreamRow(client) {
     await checked(expected);
     expected = !expected;
    }
-   await client.cdp('Emulation.setTouchEmulationEnabled', {enabled: false});
    await click(`${menu}.querySelector('[data-key="All"]')`);
   }
 
