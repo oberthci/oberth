@@ -82,6 +82,7 @@ const proofReviewMatchSQL = `r.status='passed' AND r.ref LIKE 'refs/heads/%'
 
 // me is the single outer run. Each landing seeks its run or promotion identity;
 // tenure and replacement seek the latest delivery for the object and ref.
+// The source arm excludes deliveries already covered by the run-result arm.
 const oneRunProofLogProtectionSQL = `WITH landed AS (
  SELECT d.repo_id, json_extract(d.value,'$.ref') AS ref, json_extract(d.value,'$.object_sha') AS object
  FROM publications d JOIN promotions p ON p.repo_id=d.repo_id AND p.id=json_extract(d.value,'$.promotion_id')
@@ -92,6 +93,7 @@ const oneRunProofLogProtectionSQL = `WITH landed AS (
  ON d.status='delivered' AND d.repo_id=p.repo_id
  AND json_extract(d.value,'$.ref')=json_extract(p.value,'$.target_ref')
  AND CAST(json_extract(d.value,'$.promotion_id') AS TEXT)=p.id
+ AND d.run_id IS NOT me.id
  WHERE p.repo_id=me.repo_id AND CAST(json_extract(p.value,'$.source_run_id') AS TEXT)=me.id
  AND ` + proofLandingMatchSQL + `
 ), judged AS (
