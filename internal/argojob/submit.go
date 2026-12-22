@@ -43,15 +43,9 @@ func (e *Executor) Create(ctx context.Context, p *admissioncontract.PreparedAdmi
 	stampSubmission(w, v, r.RepositoryID)
 	w.Finalizers = append(w.Finalizers, nativebinding.RecordFinalizer)
 	instanceid.NewService(e.config.InstanceID).Label(w)
-	created, err := e.config.Workflows.Create(ctx, w, meta.CreateOptions{})
+	created, err := e.createWorkflow(ctx, w)
 	if err != nil {
-		if !apierrors.IsAlreadyExists(err) && !uncertain(err) {
-			return nativebinding.RunBinding{}, createRefusal(err)
-		}
-		created, err = e.config.Workflows.Get(ctx, name, meta.GetOptions{})
-		if err != nil {
-			return nativebinding.RunBinding{}, unavailable(err)
-		}
+		return nativebinding.RunBinding{}, err
 	}
 	b := runBinding(v, r.RepositoryID, nativebinding.Object{Namespace: w.Namespace, Name: name, UID: string(created.UID)})
 	if err = verifyWorkflow(b, created); err != nil {
@@ -62,6 +56,27 @@ func (e *Executor) Create(ctx context.Context, p *admissioncontract.PreparedAdmi
 	}
 	e.track(b, v.Plan, trackingSeed{})
 	return b, nil
+}
+
+func (e *Executor) createWorkflow(ctx context.Context, w *wf.Workflow) (*wf.Workflow, error) {
+	created, err := e.config.Workflows.Create(ctx, w, meta.CreateOptions{})
+	if err != nil {
+		if !apierrors.IsAlreadyExists(err) && !uncertain(err) {
+			return nil, createRefusal(err)
+		}
+		createErr := err
+		created, err = e.config.Workflows.Get(ctx, w.Name, meta.GetOptions{})
+		if err != nil {
+			// An API refusal and an absent object settle this admission. A lost
+			// reply may still commit after this read, so it remains recoverable.
+			var status apierrors.APIStatus
+			if apierrors.IsNotFound(err) && errors.As(createErr, &status) && !apierrors.IsAlreadyExists(createErr) && !apierrors.IsTimeout(createErr) && !apierrors.IsServerTimeout(createErr) {
+				return nil, createRefusal(createErr)
+			}
+			return nil, unavailable(err)
+		}
+	}
+	return created, nil
 }
 
 // Find settles unbound recovery by its fixed native name without another POST.
@@ -114,7 +129,11 @@ func createRefusal(cause error) error {
 	if authorizationRefusal(cause) {
 		code = publicerr.Forbidden
 	}
-	err := publicerr.New(code, "Workflow creation was refused", "Correct the Workflow or restore cluster access, then submit again.", cause)
+	reason, remedy := "Workflow creation was refused", "Correct the Workflow or restore cluster access, then submit again."
+	if uncertain(cause) {
+		reason, remedy = "Workflow creation failed", "Push a new commit with -o oberth.run=1."
+	}
+	err := publicerr.New(code, reason, remedy, cause)
 	err.Detail = cause.Error()
 	return err
 }

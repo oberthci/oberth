@@ -86,9 +86,13 @@ func (e *Refusal) publicCause() *publicerr.Error {
 	return public
 }
 func (e *Refusal) Error() string {
+	summary := strings.TrimPrefix(join(e.Ref, e.File)+": "+join(sentence(e.Reason()), e.Remedy()), ": ")
+	if e.Code == "create" {
+		return summary
+	}
 	lines := e.findings()
 	if len(lines) == 0 {
-		lines = append(lines, strings.TrimPrefix(join(e.Ref, e.File)+": "+join(sentence(e.Reason()), e.Remedy()), ": "))
+		lines = append(lines, summary)
 	}
 	if e.Detail != "" {
 		lines = append(lines, "  detail: "+e.Detail)

@@ -71,6 +71,7 @@ func TestCreateTransientErrorsRemainUnavailable(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			p, e, f := fixture(t)
 			f.CreateError = row.cause
+			f.GetError = apierrors.NewServiceUnavailable("read unavailable")
 			b, err := e.Create(t.Context(), p)
 			if err == nil || publicerr.Permanent(err) || publicerr.Classify(err).Code() != publicerr.Unavailable || b.Workflow.UID != "" || f.Posts != 1 || f.Gets != 1 {
 				t.Fatal("transient refusal made permanent or reposted", b, err, f.Posts, f.Gets)
@@ -144,6 +145,7 @@ func TestCreateQuotaAndTerminatingNamespaceRemainUnavailable(t *testing.T) {
 		t.Run(detail, func(t *testing.T) {
 			p, e, f := fixture(t)
 			f.CreateError = apierrors.NewForbidden(resource, "run", errors.New(detail))
+			f.GetError = apierrors.NewServiceUnavailable("read unavailable")
 			_, err := e.Create(t.Context(), p)
 			if err == nil || publicerr.Permanent(err) || publicerr.Classify(err).Code() != publicerr.Unavailable || f.Gets != 1 {
 				t.Fatal("temporary Forbidden made permanent", err, f.Gets)
