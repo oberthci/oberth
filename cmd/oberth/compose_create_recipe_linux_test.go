@@ -69,7 +69,7 @@ func TestComposedRefusedManualPushRecipeSelectsSameWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(output, err)
 	}
-	next := f.waitRun(t, func(r stateport.Run) bool { return r.ID != row.ID && r.Origin.WorkflowUID != "" })
+	next := f.waitMatchingRun(t, func(r stateport.Run) bool { return r.ID != row.ID && r.Origin.WorkflowUID != "" })
 	if next.Admission.SelectedFile != row.Admission.SelectedFile {
 		t.Fatal("recipe selected a different workflow", next.Admission.SelectedFile)
 	}
