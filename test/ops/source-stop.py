@@ -57,7 +57,8 @@ def prepare(path, image):
         hashes[name] = hashlib.sha256(data).hexdigest()
     (path / "manifest.json").write_text(json.dumps(hashes))
     (path / "check.py").write_text(
-        'import hashlib, json\nfrom pathlib import Path\n'
+        'import hashlib, json, os\nfrom pathlib import Path\n'
+        'assert Path(".git/HEAD").read_text().strip() == os.environ["EXPECTED_COMMIT"]\n'
         'for name, digest in json.loads(Path("manifest.json").read_text()).items():\n'
         '    assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == digest\n'
         'print("source-stop: exact tree")\n')
@@ -66,7 +67,8 @@ def prepare(path, image):
         "templates": [{"name": "check", "inputs": {"artifacts": [{"name": "source", "path": "/work/src",
             "plugin": {"name": "oberth", "key": "{{workflow.parameters.oberth-source}}",
                        "configuration": '{"version":1,"kind":"main"}'}}]},
-            "container": {"image": image, "workingDir": "/work/src", "command": ["python3", "check.py"]}}]}}
+            "container": {"image": image, "workingDir": "/work/src", "command": ["python3", "check.py"],
+                          "env": [{"name": "EXPECTED_COMMIT", "value": "{{workflow.parameters.oberth-sha}}"}]}}]}}
     (path / ".oberth").mkdir()
     (path / ".oberth/build.yaml").write_text(json.dumps(workflow, indent=2) + "\n")
 
