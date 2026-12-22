@@ -57,20 +57,24 @@ def prepare(path, image):
         hashes[name] = hashlib.sha256(data).hexdigest()
     (path / "manifest.json").write_text(json.dumps(hashes))
     (path / "check.py").write_text(
-        'import hashlib, json, os\nfrom pathlib import Path\n'
-        'assert Path(".git/HEAD").read_text().strip() == os.environ["EXPECTED_COMMIT"]\n'
+        'import hashlib, json\nfrom pathlib import Path\n'
+        'commit = Path(".git/HEAD").read_text().strip()\n'
         'for name, digest in json.loads(Path("manifest.json").read_text()).items():\n'
         '    assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == digest\n'
-        'print("source-stop: exact tree")\n')
+        'print("source-stop: exact tree", commit)\n')
     workflow = {"apiVersion": "argoproj.io/v1alpha1", "kind": "Workflow", "spec": {
         "entrypoint": "check", "suspend": True, "activeDeadlineSeconds": 1800,
-        "templates": [{"name": "check", "inputs": {"artifacts": [{"name": "source", "path": "/work/src",
+        "templates": [{"name": "check", "inputs": {"artifacts": [{"name": "source", "path": "/work/src", "mode": 0o755,
             "plugin": {"name": "oberth", "key": "{{workflow.parameters.oberth-source}}",
                        "configuration": '{"version":1,"kind":"main"}'}}]},
-            "container": {"image": image, "workingDir": "/work/src", "command": ["python3", "check.py"],
-                          "env": [{"name": "EXPECTED_COMMIT", "value": "{{workflow.parameters.oberth-sha}}"}]}}]}}
+            "container": {"image": image, "workingDir": "/work/src", "command": ["python3", "-I", "check.py"]}}]}}
     (path / ".oberth").mkdir()
     (path / ".oberth/build.yaml").write_text(json.dumps(workflow, indent=2) + "\n")
+
+
+def check_tree(output, commit):
+    if not commit or "source-stop: exact tree " + commit not in output.splitlines():
+        raise Failure("Source tree did not match the admitted commit")
 
 
 def running_download(pod):
@@ -129,6 +133,8 @@ def inspect(args, evidence):
     check_no_retry(workflow)
     require(workflow["spec"].get("suspend") is True, "Fixture must be admitted suspended")
     uid = workflow["metadata"]["uid"]
+    commit = workflow["metadata"].get("labels", {}).get("oberth.ci/sha")
+    require(commit, "Expected the admitted commit on the fixture Workflow")
     workflows = json.loads(k("-n", args.run_namespace, "get", "workflows", "-o", "json"))["items"]
     live = [w for w in workflows if w.get("status", {}).get("phase") not in ("Succeeded", "Failed", "Error")]
     require(len(live) == 1 and live[0]["metadata"]["uid"] == uid, "Use an otherwise idle disposable cluster")
@@ -195,7 +201,7 @@ def inspect(args, evidence):
     statuses = final_pod["status"].get("initContainerStatuses", []) + final_pod["status"].get("containerStatuses", [])
     require(all(s.get("restartCount", 0) == 0 for s in statuses), "Container restarted")
     output = k("-n", args.run_namespace, "logs", final_pod["metadata"]["name"], "-c", "main")
-    require("source-stop: exact tree" in output, "Exact source verification marker missing")
+    check_tree(output, commit)
     server_log = k("-n", args.server_namespace, "logs", "deployment/" + args.deployment)
     require(any("Source observation" in line and "load ok " in line for line in server_log.splitlines()),
             "No successful source request observed on the replacement server")
