@@ -42,5 +42,8 @@ func TestHoldAvailabilityLogsReasonChangesWithoutCountdownSpam(t *testing.T) {
 		if got := strings.Count(logs.String(), `"msg":"hold availability"`); got != want.lines {
 			t.Fatalf("tick %d: want %d availability logs, got %d: %s", tick, want.lines, got, logs.String())
 		}
+		if strings.Contains(logs.String(), "offer_error") {
+			t.Fatal("availability without an offer failure logged an offer error", logs.String())
+		}
 	}
 }
