@@ -221,8 +221,8 @@ func pinPushNotices(t *testing.T, server *api.Server, f *heldStatusFixture, hold
 	}
 	// Notices offer a hold before a secret step: each repair checks its caller.
 	want := []model.HeldNotice{
-		{RepairRoute: model.HoldRepairRoute(false), Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: nextFixture("oberth log " + f.run.ID + " build"), Actionable: true},
-		{RepairRoute: model.HoldRepairRoute(false), Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: nextFixture("oberth log " + f.run.ID + " other"), Actionable: true},
+		{RepairRoute: "exec, then resume; edits under .oberth/ cannot be resumed", Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: nextFixture("oberth log " + f.run.ID + " build"), Actionable: true},
+		{RepairRoute: "exec, then resume; edits under .oberth/ cannot be resumed", Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: nextFixture("oberth log " + f.run.ID + " other"), Actionable: true},
 	}
 	if !reflect.DeepEqual(wait.HeldNotices, want) {
 		t.Fatalf("notices differ: %+v; want %+v", wait.HeldNotices, want)

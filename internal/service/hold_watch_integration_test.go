@@ -322,7 +322,7 @@ func assertStandingHoldData(t *testing.T, body []byte) {
 	if err := json.Unmarshal(tool.StructuredContent.Events[0].Data, &h); err != nil {
 		t.Fatal(err)
 	}
-	want, err := json.Marshal(model.HeldNotice{PatchOnly: h.PatchOnly, RepairRoute: model.HoldRepairRoute(h.PatchOnly), Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", Generation: 1, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, Actionable: h.Actionable, Reason: h.Reason})
+	want, err := json.Marshal(model.HeldNotice{PatchOnly: h.PatchOnly, RepairRoute: h.HoldRepairRoute(), Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", Generation: 1, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, Actionable: h.Actionable, Reason: h.Reason})
 	if err != nil {
 		t.Fatal(err)
 	}
