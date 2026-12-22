@@ -53,7 +53,7 @@ func (e *Executor) workspaceVolumeNodes(in *Projection) {
 }
 
 func volumeAffinityWait(p *core.Pod) bool {
-	if p == nil || p.Status.Phase != core.PodPending || podStarted(p) {
+	if p == nil || p.Status.Phase != core.PodPending || p.Spec.NodeName != "" || podStarted(p) {
 		return false
 	}
 	c := unschedulableCondition(p)

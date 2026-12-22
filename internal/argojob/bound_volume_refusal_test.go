@@ -93,6 +93,7 @@ func TestBoundVolumeRefusalKeepsTemporaryShortage(t *testing.T) {
 
 func TestBoundVolumeRefusalNeedsCurrentOwnedEvidence(t *testing.T) {
 	for _, change := range []func(*argojob.Projection){
+		func(in *argojob.Projection) { in.Pods[0].Spec.NodeName = "small" },
 		func(in *argojob.Projection) { in.WorkspaceVolumes = nil },
 		func(in *argojob.Projection) { in.Nodes = nil },
 		func(in *argojob.Projection) { in.Pods[0].OwnerReferences[0].UID = "foreign" },
