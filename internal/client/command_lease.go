@@ -60,15 +60,24 @@ func (c *Client) EndCommandLease(ctx context.Context) {
 	if l == nil {
 		return
 	}
-	if !l.attempted.Swap(false) || ctx.Err() == context.DeadlineExceeded {
+	if !l.attempted.Swap(false) {
 		return
 	}
 	// An interrupted command still owns its bounded, best-effort cleanup.
 	if ctx.Err() == context.Canceled {
+		deadline, hasDeadline := ctx.Deadline()
 		ctx = context.WithoutCancel(ctx)
+		if hasDeadline {
+			var stop context.CancelFunc
+			ctx, stop = context.WithDeadline(ctx, deadline)
+			defer stop()
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+	if ctx.Err() != nil {
+		return
+	}
 	address, _ := apicontract.ParseServerAddress(c.endpoint)
 	address.Path = apicontract.CommandLeaseEndPath
 	req, err := http.NewRequestWithContext(WithoutReconnect(ctx), http.MethodPost, address.String(), http.NoBody)

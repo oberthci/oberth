@@ -39,27 +39,34 @@ func TestCommandLeaseCleanupSurvivesCancellationAndStaysBounded(t *testing.T) {
 }
 
 func TestCommandLeaseCleanupKeepsLiveDeadline(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		calls := 0
-		c := testClient(t, roundTrip(func(req *http.Request) (*http.Response, error) {
-			calls++
-			<-req.Context().Done()
-			return nil, req.Context().Err()
-		}), nil)
-		c.commandLease = &CommandLease{}
-		c.commandLease.attempted.Store(true)
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-		defer cancel()
-		now := clock.RealClock{}.Now
-		start := now()
-		c.EndCommandLease(ctx)
-		if calls != 1 || now().Sub(start) != time.Second {
-			t.Fatal("cleanup extended the live caller deadline")
-		}
-		c.commandLease.attempted.Store(true)
-		c.EndCommandLease(ctx)
-		if calls != 1 || now().Sub(start) != time.Second {
-			t.Fatal("cleanup restarted after its caller deadline")
-		}
-	})
+	for name, canceled := range map[string]bool{"live": false, "canceled": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				calls := 0
+				c := testClient(t, roundTrip(func(req *http.Request) (*http.Response, error) {
+					calls++
+					<-req.Context().Done()
+					return nil, req.Context().Err()
+				}), nil)
+				c.commandLease = &CommandLease{}
+				c.commandLease.attempted.Store(true)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				defer cancel()
+				if canceled {
+					cancel()
+				}
+				now := clock.RealClock{}.Now
+				start := now()
+				c.EndCommandLease(ctx)
+				if calls != 1 || now().Sub(start) != time.Second {
+					t.Fatal("cleanup extended the live caller deadline")
+				}
+				c.commandLease.attempted.Store(true)
+				c.EndCommandLease(ctx)
+				if calls != 1 || now().Sub(start) != time.Second {
+					t.Fatal("cleanup restarted after its caller deadline")
+				}
+			})
+		})
+	}
 }
