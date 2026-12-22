@@ -6,6 +6,14 @@ Coordinator on a Linux host (never a production cluster):
   2. --prepare DIR --image <pinned Python image> creates an invented 128 MiB
      source fixture and suspended Workflow. Register its repository and push
      with oberth.run=1. Use that single admitted Workflow below; do not rerun it.
+     Before resuming it, throttle ONLY the old server Pod's egress. The cluster
+     proof measured an unthrottled 136 MB archive arriving in about one second,
+     too fast to overlap a stop. Its 8 Mbit/s host-side veth ingress police
+     allowed the stop to overlap the transfer. On the disposable node, use:
+       tc qdisc add dev VETH clsact
+       tc filter add dev VETH ingress matchall action police rate 8mbit burst 1m conform-exceed drop
+     VETH must be the old server Pod's host-side veth; leave the replacement
+     unthrottled. Remove that qdisc after the test: tc qdisc del dev VETH clsact.
   3. OPS_TEST_CLUSTER=1 python3 -I test/ops/source-stop.py --kubeconfig FILE \
        --context k3d-walk-1 --docker-context NAME --workflow NAME --out NEW.json
 
@@ -92,10 +100,16 @@ def paused_source(docker, node, pod, evidence):
     identity = plugin.get("containerID", "")
     require(identity.startswith("containerd://"), "Disposable node must use containerd")
     identity = identity.removeprefix("containerd://")
-    task = [*docker, "exec", node, "k3s", "ctr", "-n", "k8s.io", "tasks"]
+    runtime = [*docker, "exec", node, "k3s", "ctr"]
     try:
-        command([*task, "pause", identity])
-        evidence["source_task_paused_at"] = time.time()
+        command([*runtime, "-n", "k8s.io", "tasks", "list"])
+    except subprocess.CalledProcessError:
+        runtime = [*docker, "exec", node, "ctr"]
+        command([*runtime, "-n", "k8s.io", "tasks", "list"])
+    task = [*runtime, "-n", "k8s.io", "tasks"]
+    command([*task, "pause", identity])
+    evidence["source_task_paused_at"] = time.time()
+    try:
         yield
     finally:
         command([*task, "resume", identity])
@@ -219,7 +233,7 @@ def main():
     parser.add_argument("--docker-context")
     parser.add_argument("--workflow")
     parser.add_argument("--server-namespace", default="oberth")
-    parser.add_argument("--run-namespace", default="oberth-argo")
+    parser.add_argument("--run-namespace", default="oberth-runs")
     parser.add_argument("--deployment", default="oberth")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()

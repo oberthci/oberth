@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"syscall"
 	"time"
 )
@@ -30,10 +31,10 @@ type interruptedTransfer struct{}
 
 func (*interruptedTransfer) Error() string { return reasonTransfer }
 
-// Only a broken transport restarts a body. A clean EOF without a valid receipt,
-// a storage error, and a bad digest are terminal, even after earlier restarts.
+// Only a broken or silent transport restarts a body. A clean EOF without a valid
+// receipt, a storage error, and a bad digest are terminal, even after restarts.
 func retryBody(err error) bool {
-	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
+	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ETIMEDOUT) || errors.Is(err, os.ErrDeadlineExceeded)
 }
 
 func (c *Client) retryWait(ctx context.Context, delay time.Duration, next *time.Time) error {

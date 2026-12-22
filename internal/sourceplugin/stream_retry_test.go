@@ -22,7 +22,7 @@ func (b brokenSourceBody) Read([]byte) (int, error) { return 0, b.err }
 func (brokenSourceBody) Close() error               { return nil }
 
 func TestInterruptedSourceBodyRestartsWithinLoad(t *testing.T) {
-	for _, cause := range []error{io.ErrUnexpectedEOF, syscall.ECONNRESET} {
+	for _, cause := range []error{io.ErrUnexpectedEOF, syscall.ECONNRESET, syscall.ETIMEDOUT, os.ErrDeadlineExceeded} {
 		t.Run(cause.Error(), func(t *testing.T) {
 			calls, waits := 0, 0
 			path := filepath.Join(t.TempDir(), "source.tgz")

@@ -281,9 +281,11 @@ The same validated concurrent-run count sizes C1/C7 budgets for separate agent i
   capacity replies use Retry-After 1; `other` uses 10. Longer header floors remain
   exact, up to five minutes. Capacity waits use Load's deadline; no template retry. No
   receipt means discard; fixed diagnostics disclose no bearer or raw dependency body.
-  A transport reset or unexpected EOF during the body discards private
+  A transport reset, timeout or unexpected EOF during the body discards private
   staging and restarts delivery from the run's durable admitted binding in the
   same Load, using the same backoff, waiting log and step context.
+  A body read with no bytes for 30 seconds counts as interrupted, independently
+  of TCP keepalive; progress starts the next read's idle allowance.
   If Load has no deadline, the first interrupted body starts one 20-minute
   deadline for all remaining requests and waits. Server request
   cancellation aborts the HTTP stream; it never completes a receiptless body.

@@ -22,6 +22,7 @@ func TestRestartRetriesOnlyConnectionLossBeforeHeaders(t *testing.T) {
 	}{
 		{"refused", syscall.ECONNREFUSED, true}, {"reset", syscall.ECONNRESET, true},
 		{"closed", io.EOF, true}, {"truncated headers", io.ErrUnexpectedEOF, true},
+		{"read timeout", &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ETIMEDOUT)}, true},
 		{"trust", x509.UnknownAuthorityError{}, false}, {"cancelled", context.Canceled, false},
 		{"departed host", dialError(os.NewSyscallError("connect", syscall.EHOSTUNREACH)), true},
 		{"dial timeout", dialError(os.ErrDeadlineExceeded), true},

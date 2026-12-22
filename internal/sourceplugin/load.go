@@ -122,7 +122,7 @@ func receive(ctx context.Context, response *http.Response, r sourcedelivery.Load
 	if r.Descriptor.Kind == "pin" {
 		limit = sourcedelivery.MaxPinArchiveBytes
 	}
-	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(response.Body, limit+1))
+	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(idleSourceReader{response.Body}, limit+1))
 	if n <= limit && err != nil && ctx.Err() == nil && retryBody(err) {
 		return &interruptedTransfer{}
 	}
