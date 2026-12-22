@@ -33,7 +33,7 @@ func TestComposedRestartRecoversRunsPublicationsReplayAndRetention(t *testing.T)
 	unavailable.Store(true)
 	f.argo.PrependReactor("create", "workflows", func(ktest.Action) (bool, runtime.Object, error) {
 		if unavailable.Load() {
-			return true, nil, apierrors.NewServiceUnavailable("simulated interrupted native submission")
+			return true, nil, apierrors.NewTimeoutError("simulated interrupted native submission", 1)
 		}
 		return false, nil, nil
 	})
@@ -43,6 +43,9 @@ func TestComposedRestartRecoversRunsPublicationsReplayAndRetention(t *testing.T)
 	f.bindClient(t)
 	f.git.Git(t, f.git.Work, "push", "-o", "oberth.run=1", "oberth", "HEAD:refs/heads/pending")
 	lost := f.waitRun(t, func(r stateport.Run) bool { return r.HasAdmission && r.Origin.WorkflowUID == "" })
+	if lost.Status != stepmodel.RunQueued {
+		t.Fatal("interrupted create did not remain available for recovery", lost.RunSummary)
+	}
 
 	unavailable.Store(false)
 	pending := f.leavePendingReceive(t)
