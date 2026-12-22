@@ -38,12 +38,9 @@ func TestRestartRetriesOnlyConnectionLossBeforeHeaders(t *testing.T) {
 				}
 				return &http.Response{StatusCode: 403, Body: io.NopCloser(http.NoBody)}, nil
 			})}
-			r, err := c.response(t.Context(), "{}")
+			err := c.response(t.Context(), "{}", func(*http.Response) error { return nil })
 			if (err == nil) != tc.retry {
 				t.Fatalf("retry=%v error=%v", tc.retry, err)
-			}
-			if r != nil {
-				_ = r.Body.Close()
 			}
 			want := 1
 			if tc.retry {
@@ -97,11 +94,11 @@ func TestForbiddenResponseNeverWaitsForRetry(t *testing.T) {
 	client.http = &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 403, Body: io.NopCloser(strings.NewReader(""))}, nil
 	})}
-	response, err := client.response(t.Context(), "{}")
-	if err != nil || response.StatusCode != 403 || waits != 0 {
+	status := 0
+	err := client.response(t.Context(), "{}", func(response *http.Response) error { status = response.StatusCode; return nil })
+	if err != nil || status != 403 || waits != 0 {
 		t.Fatal("forbidden response retried", err, waits)
 	}
-	_ = response.Body.Close()
 }
 
 func dialError(err error) error { return &net.OpError{Op: "dial", Net: "tcp", Err: err} }

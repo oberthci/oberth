@@ -18,19 +18,16 @@ import (
 func (c *Client) RegisterPod(ctx context.Context) error {
 	client := *c
 	client.endpoint = strings.TrimSuffix(c.endpoint, sourcedelivery.LoadPath) + sourcedelivery.PodEvidencePath
-	response, err := client.response(ctx, "")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusNoContent {
-		return failure(reasonTransfer)
-	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, 1))
-	if err != nil || len(body) != 0 {
-		return failure(reasonReceipt)
-	}
-	return saveHoldTiming(sourcecontract.HoldTimingDirectory, response)
+	return client.response(ctx, "", func(response *http.Response) error {
+		if response.StatusCode != http.StatusNoContent {
+			return failure(reasonTransfer)
+		}
+		body, err := io.ReadAll(io.LimitReader(response.Body, 1))
+		if err != nil || len(body) != 0 {
+			return failure(reasonReceipt)
+		}
+		return saveHoldTiming(sourcecontract.HoldTimingDirectory, response)
+	})
 }
 
 func saveHoldTiming(root string, response *http.Response) error {

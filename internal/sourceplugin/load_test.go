@@ -91,11 +91,10 @@ func TestRetryOnly503AndHonorsFloor(t *testing.T) {
 		}
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("private dependency body")), Header: http.Header{"Retry-After": []string{"1"}}}, nil
 	})}
-	r, err := c.response(t.Context(), "{}")
+	err := c.response(t.Context(), "{}", func(*http.Response) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = r.Body.Close()
 	if calls != 4 || len(delays) != 3 || delays[0] != 2*time.Second || delays[1] != 3*time.Second || delays[2] != 3*time.Second {
 		t.Fatalf("%d %v", calls, delays)
 	}

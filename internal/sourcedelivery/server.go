@@ -326,6 +326,12 @@ type transfer struct {
 }
 
 func (s *Server) send(ctx context.Context, w http.ResponseWriter, t transfer) {
+	defer func() {
+		// Cancellation must break the transport, not complete a receiptless body.
+		if errors.Is(ctx.Err(), context.Canceled) {
+			panic(http.ErrAbortHandler)
+		}
+	}()
 	r, admission, index, stage := t.request, t.admission, t.index, t.stage
 	defer Measure(ctx, Transfer, false)()
 	closed := false

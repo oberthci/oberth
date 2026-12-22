@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -34,40 +35,44 @@ func (c *Client) Load(ctx context.Context, a *artifact.Artifact, path string) er
 	if err != nil {
 		return failure(reasonInput)
 	}
-	response, err := c.response(ctx, string(b))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = response.Body.Close() }()
-	if err = responseFailure(response); err != nil {
-		return err
-	}
-	if response.Header.Get("Content-Type") != sourcedelivery.LoadContentType || response.Header.Get("Content-Encoding") != "" {
-		return failure(reasonReceipt)
-	}
-	return receive(ctx, response, r, path)
+	err = c.response(ctx, string(b), func(response *http.Response) error {
+		if err := responseFailure(response); err != nil {
+			return err
+		}
+		if response.Header.Get("Content-Type") != sourcedelivery.LoadContentType || response.Header.Get("Content-Encoding") != "" {
+			return failure(reasonReceipt)
+		}
+		return receive(ctx, response, r, path)
+	})
+	return err
 }
-func (c *Client) response(ctx context.Context, body string) (*http.Response, error) {
+func (c *Client) response(ctx context.Context, body string, consume func(*http.Response) error) error {
 	ceiling := time.Second
 	nextLog := c.now().Add(30 * time.Second)
 	for {
 		token, err := c.bearer()
 		if err != nil {
-			return nil, err
+			return err
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, strings.NewReader(body))
 		if err != nil {
-			return nil, failure(reasonTransfer)
+			return failure(reasonTransfer)
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept-Encoding", "identity")
 		response, err := c.http.Do(req)
 		if err != nil && (response != nil || !retryConnection(err)) {
-			return nil, failure(reasonTransfer)
+			return failure(reasonTransfer)
 		}
 		if err == nil && response.StatusCode != 503 {
-			return response, nil
+			err = consume(response)
+			_ = response.Body.Close()
+			var interrupted *interruptedTransfer
+			if !errors.As(err, &interrupted) {
+				return err
+			}
+			response = nil
 		}
 		delay := c.jitter(ceiling)
 		if response != nil {
@@ -76,7 +81,7 @@ func (c *Client) response(ctx context.Context, body string) (*http.Response, err
 		}
 		ceiling = min(ceiling*2, 2*time.Second)
 		if err = c.retryWait(ctx, delay, &nextLog); err != nil {
-			return nil, failure(reasonTransfer)
+			return failure(reasonTransfer)
 		}
 	}
 }
@@ -102,6 +107,9 @@ func receive(ctx context.Context, response *http.Response, r sourcedelivery.Load
 		limit = sourcedelivery.MaxPinArchiveBytes
 	}
 	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(response.Body, limit+1))
+	if n <= limit && err != nil && ctx.Err() == nil && retryBody(err) {
+		return &interruptedTransfer{}
+	}
 	if err != nil || n > limit {
 		return failure(reasonTransfer)
 	}

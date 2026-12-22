@@ -10,10 +10,10 @@ import (
 )
 
 // A connection that never opened, or was lost before headers, resumes this
-// request: no server read it. While the server is replaced the Service may still
+// idempotent request. While the server is replaced the Service may still
 // route to the departing Pod, so a dial can time out or find no host, not only
 // be refused. An unknown host name, trust failures and a failed or incomplete
-// body remain terminal for this Load.
+// receipt remain terminal for this Load.
 func retryConnection(err error) bool {
 	var name *net.DNSError
 	if errors.As(err, &name) && name.IsNotFound {
@@ -24,6 +24,16 @@ func retryConnection(err error) bool {
 		return true
 	}
 	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+type interruptedTransfer struct{}
+
+func (*interruptedTransfer) Error() string { return reasonTransfer }
+
+// Only a broken transport restarts a body. A clean EOF without a valid receipt,
+// a storage error, and a bad digest are terminal, even after earlier restarts.
+func retryBody(err error) bool {
+	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
 }
 
 func (c *Client) retryWait(ctx context.Context, delay time.Duration, next *time.Time) error {
