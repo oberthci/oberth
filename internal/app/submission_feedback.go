@@ -62,35 +62,39 @@ func (s *Submitter) startRuns(ctx context.Context, a acceptance, saved []statepo
 		} else {
 			failure, err = s.start(ctx, saved[slices.IndexFunc(saved, func(r stateport.Run) bool { return r.ID == id })], run.Prepared)
 		}
-		var writeErr error
-		switch {
-		case err != nil:
-			// A refusal is terminal only after its write committed. Keep identity
-			// and the storage error even if the native refusal is also present.
-			var e *Refusal
-			if failure == nil && errors.As(err, &e) {
-				out.Problem = e
-			} else {
-				out.Problem = refusal("submission", err)
-			}
-			if failure != nil {
-				writeErr = fmt.Errorf("run %s: %w", id, err)
-			}
-		case failure != nil:
-			var e *Refusal
-			if !errors.As(failure, &e) {
-				e = refusal("submission", failure)
-			}
-			if e.Code != "submission" {
-				out.State = "failed"
-			}
-			out.Problem = e
-		default:
-			out.State = "started"
-		}
-		if out.Problem != nil {
-			out.Problem.Ref = out.Ref
-		}
-		updates <- submissionOutcome{out: out, err: writeErr}
+		updates <- outcomeForSubmission(out, failure, err)
 	}
+}
+
+func outcomeForSubmission(out Outcome, failure, err error) submissionOutcome {
+	var writeErr error
+	switch {
+	case err != nil:
+		// A refusal is terminal only after its write committed. Keep identity
+		// and the storage error even if the native refusal is also present.
+		var e *Refusal
+		if failure == nil && errors.As(err, &e) {
+			out.Problem = e
+		} else {
+			out.Problem = refusal("submission", err)
+		}
+		if failure != nil {
+			writeErr = fmt.Errorf("run %s: %w", out.RunID, err)
+		}
+	case failure != nil:
+		var e *Refusal
+		if !errors.As(failure, &e) {
+			e = refusal("submission", failure)
+		}
+		if e.Code != "submission" {
+			out.State = "failed"
+		}
+		out.Problem = e
+	default:
+		out.State = "started"
+	}
+	if out.Problem != nil {
+		out.Problem.Ref = out.Ref
+	}
+	return submissionOutcome{out: out, err: writeErr}
 }

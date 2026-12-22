@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/oberthci/oberth/internal/gitcache"
-	"github.com/oberthci/oberth/internal/sourcecontract"
 	"io"
 	"net"
 	"net/http"
@@ -18,8 +16,10 @@ import (
 	"github.com/oberthci/oberth/internal/app"
 	"github.com/oberthci/oberth/internal/argojob"
 	nativefake "github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/identityname"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -36,19 +36,8 @@ type rvTransport struct {
 
 func (r *rvTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	h := http.Header{"Content-Type": []string{"application/json"}}
-	reply := func(code int, reason, message string) (*http.Response, error) {
-		body := fmt.Sprintf(`{"kind":"Status","apiVersion":"v1","status":"Failure","message":%q,"reason":%q,"code":%d}`, message, reason, code)
-		return &http.Response{StatusCode: code, Header: h, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
-	}
 	if req.Method == "GET" {
-		r.gets++
-		if r.mode == "late" && r.visible {
-			return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(strings.NewReader(r.saved)), Request: req}, nil
-		}
-		if r.mode == "quota-read-outage" || r.mode == "webhook-read-outage" {
-			return reply(503, "ServiceUnavailable", "read unavailable")
-		}
-		return reply(404, "NotFound", "workflows.argoproj.io not found")
+		return r.read(req)
 	}
 	if req.Method != "POST" || !strings.HasSuffix(req.URL.Path, "/workflows") {
 		return nil, fmt.Errorf("unexpected request %s", req.Method)
@@ -66,119 +55,90 @@ func (r *rvTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	case "dial":
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
 	case "backpressure", "busy":
-		if r.posts == 1 {
-			h.Set("Retry-After", "1")
-			if r.mode == "busy" {
-				return reply(503, "ServiceUnavailable", "busy")
-			}
-			return reply(429, "TooManyRequests", "request throttled")
-		}
-		body, err := io.ReadAll(req.Body)
-		if err != nil {
-			return nil, err
-		}
-		saved := strings.Replace(string(body), `"metadata":{`, `"metadata":{"uid":"unexpected-repost",`, 1)
-		return &http.Response{StatusCode: 201, Header: h, Body: io.NopCloser(strings.NewReader(saved)), Request: req}, nil
+		return r.backpressure(req)
 	case "quota-read-outage":
-		return reply(403, "Forbidden", "exceeded quota: builds")
+		return rvStatus(req, 403, "Forbidden", "exceeded quota: builds")
 	case "webhook-read-outage":
-		return reply(500, "InternalError", "failed calling webhook fixture-webhook: no endpoints available")
+		return rvStatus(req, 500, "InternalError", "failed calling webhook fixture-webhook: no endpoints available")
 	}
 	return nil, errors.New("unexpected mode")
 }
 func TestRVWire(t *testing.T) {
 	for _, mode := range []string{"late", "dial", "backpressure", "busy", "quota-read-outage", "webhook-read-outage"} {
 		t.Run(mode, func(t *testing.T) {
-			f, _, _ := failedCreateFixture(t)
-			rt := &rvTransport{mode: mode}
-			client, err := wfclient.NewForConfig(&rest.Config{Host: "https://fixture.invalid", Transport: rt})
-			landedOK(t, err)
-			pipeline, err := identityname.Name(identityname.Key{Repository: request().Repository}, identityname.PipelineCI)
-			landedOK(t, err)
-			workflows := argojob.WorkflowClient{Client: client.ArgoprojV1alpha1(), Namespace: "runs"}
-			f.d.Native = newTestExecutor(t, argojob.Config{Workflows: workflows, Runs: f.runs.Store, Progress: f.runs.Store, Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}, Now: landedClock})
-			s, err := app.New(f.d)
-			landedOK(t, err)
-			defer s.Close(context.Background())
-			out, err := s.Deliver(t.Context(), f.gate(t, s))
-			landedOK(t, err)
-			row, err := f.runs.Run(t.Context(), "r1")
-			landedOK(t, err)
-			t.Logf("POST attempts=%d GET=%d state=%s stored=%s finished=%t uid=%q answer=%q", rt.posts, rt.gets, out.Outcomes[0].State, row.Status, row.FinishedAt != nil, row.Origin.WorkflowUID, out.Lines())
-			if mode == "late" {
-				landedOK(t, s.Close(t.Context()))
-				// Missing reads after an attempted POST never authorize a second POST.
-				for range 2 {
-					absentStart, err := app.New(f.d)
-					landedOK(t, err)
-					landedOK(t, absentStart.Recover(t.Context()))
-					row, err := f.runs.Run(t.Context(), "r1")
-					landedOK(t, err)
-					if row.Status != stepmodel.RunQueued || row.Origin.WorkflowName == "" || row.Origin.NativeUID() != "" || rt.posts != 1 {
-						t.Fatal("restart retried or abandoned an uncertain create", row, rt.posts)
-					}
-					landedOK(t, absentStart.Close(t.Context()))
-				}
-				rt.visible = true
-				restarted, err := app.New(f.d)
-				landedOK(t, err)
-				defer restarted.Close(context.Background())
-				landedOK(t, restarted.Recover(t.Context()))
-				after, err := f.runs.Run(t.Context(), "r1")
-				landedOK(t, err)
-				t.Logf("after restart=%s uid=%q posts=%d gets=%d detail=%q", after.Status, after.Origin.WorkflowUID, rt.posts, rt.gets, row.Detail)
-				w, err := client.ArgoprojV1alpha1().Workflows("runs").Get(t.Context(), nativebinding.WorkflowName("r1"), metav1.GetOptions{})
-				landedOK(t, err)
-				t.Logf("direct GET now finds %s with uid=%s", w.Name, w.UID)
-				if after.Origin.WorkflowUID != "late-uid" || rt.posts != 1 {
-					t.Error("lost recovery of a possibly committed create")
-				}
-				return
-			}
-			if rt.posts != 1 || row.Status != stepmodel.RunFailed || out.Outcomes[0].State != "failed" {
-				t.Error("expected a single terminal failed submission")
-			}
+			checkRVWire(t, mode)
 		})
 	}
 }
+func checkRVWire(t *testing.T, mode string) {
+	t.Helper()
+	f, _, _ := failedCreateFixture(t)
+	rt := &rvTransport{mode: mode}
+	client, err := wfclient.NewForConfig(&rest.Config{Host: "https://fixture.invalid", Transport: rt})
+	landedOK(t, err)
+	pipeline, err := identityname.Name(identityname.Key{Repository: request().Repository}, identityname.PipelineCI)
+	landedOK(t, err)
+	workflows := argojob.WorkflowClient{Client: client.ArgoprojV1alpha1(), Namespace: "runs"}
+	f.d.Native = newTestExecutor(t, argojob.Config{Workflows: workflows, Runs: f.runs.Store, Progress: f.runs.Store, Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}, Now: landedClock})
+	s, err := app.New(f.d)
+	landedOK(t, err)
+	defer s.Close(context.Background())
+	out, err := s.Deliver(t.Context(), f.gate(t, s))
+	landedOK(t, err)
+	row, err := f.runs.Run(t.Context(), "r1")
+	landedOK(t, err)
+	t.Logf("POST attempts=%d GET=%d state=%s stored=%s finished=%t uid=%q answer=%q", rt.posts, rt.gets, out.Outcomes[0].State, row.Status, row.FinishedAt != nil, row.Origin.WorkflowUID, out.Lines())
+	if mode == "late" {
+		checkRVLateWorkflow(t, f, s, rt)
+		return
+	}
+	if rt.posts != 1 || row.Status != stepmodel.RunFailed || out.Outcomes[0].State != "failed" {
+		t.Error("expected a single terminal failed submission")
+	}
+}
+
 func TestRVAnswer(t *testing.T) {
-	resource := schema.GroupResource{Group: "argoproj.io", Resource: "workflows"}
 	for _, name := range []string{"webhook", "quota", "throttled", "forbidden", "timeout"} {
 		t.Run(name, func(t *testing.T) {
-			f, s, n := failedCreateFixture(t)
-			switch name {
-			case "quota":
-				n.CreateError = apierrors.NewForbidden(resource, "run", errors.New("exceeded quota: builds"))
-			case "throttled":
-				n.CreateError = apierrors.NewTooManyRequests("retry later", 1)
-			case "forbidden":
-				n.CreateError = apierrors.NewForbidden(resource, "run", errors.New("user cannot create resource workflows"))
-			case "timeout":
-				n.CreateError = apierrors.NewTimeoutError("reply lost", 1)
-			}
-			r := f.gate(t, s)
-			out, err := s.Deliver(t.Context(), r)
-			landedOK(t, err)
-			row, err := f.runs.Run(t.Context(), "r1")
-			landedOK(t, err)
-			first, _, _ := strings.Cut(out.Lines()[0], "\n")
-			t.Logf("first=%q stored=%s detail=%q", first, row.Status, row.Detail)
-			replay, err := s.Deliver(t.Context(), app.Receive{ID: r.ID})
-			landedOK(t, err)
-			t.Logf("replay=%q", replay.Lines())
-			if name == "timeout" {
-				if row.Status != stepmodel.RunQueued || !strings.Contains(strings.Join(out.Lines(), " "), "Inspect this run's fixed Workflow") {
-					t.Fatal("ambiguous create has no safe lookup", out)
-				}
-				return
-			}
-			if name == "webhook" && (!strings.Contains(replay.Lines()[0], "Push a new commit") || strings.Contains(replay.Lines()[0], "fixture-webhook")) {
-				t.Error("failed receive replay loses the remedy and exposes cluster detail")
-			}
-			if !strings.Contains(strings.ToLower(first), name) {
-				t.Error("no cause distinguishing this create failure on the answer line")
-			}
+			checkRVAnswer(t, name)
 		})
+	}
+}
+func checkRVAnswer(t *testing.T, name string) {
+	t.Helper()
+	resource := schema.GroupResource{Group: "argoproj.io", Resource: "workflows"}
+	f, s, n := failedCreateFixture(t)
+	switch name {
+	case "quota":
+		n.CreateError = apierrors.NewForbidden(resource, "run", errors.New("exceeded quota: builds"))
+	case "throttled":
+		n.CreateError = apierrors.NewTooManyRequests("retry later", 1)
+	case "forbidden":
+		n.CreateError = apierrors.NewForbidden(resource, "run", errors.New("user cannot create resource workflows"))
+	case "timeout":
+		n.CreateError = apierrors.NewTimeoutError("reply lost", 1)
+	}
+	r := f.gate(t, s)
+	out, err := s.Deliver(t.Context(), r)
+	landedOK(t, err)
+	row, err := f.runs.Run(t.Context(), "r1")
+	landedOK(t, err)
+	first, _, _ := strings.Cut(out.Lines()[0], "\n")
+	t.Logf("first=%q stored=%s detail=%q", first, row.Status, row.Detail)
+	replay, err := s.Deliver(t.Context(), app.Receive{ID: r.ID})
+	landedOK(t, err)
+	t.Logf("replay=%q", replay.Lines())
+	if name == "timeout" {
+		if row.Status != stepmodel.RunQueued || !strings.Contains(strings.Join(out.Lines(), " "), "Inspect this run's fixed Workflow") {
+			t.Fatal("ambiguous create has no safe lookup", out)
+		}
+		return
+	}
+	if name == "webhook" && (!strings.Contains(replay.Lines()[0], "Push a new commit") || strings.Contains(replay.Lines()[0], "fixture-webhook")) {
+		t.Error("failed receive replay loses the remedy and exposes cluster detail")
+	}
+	if !strings.Contains(strings.ToLower(first), name) {
+		t.Error("no cause distinguishing this create failure on the answer line")
 	}
 }
 
@@ -345,4 +305,80 @@ func TestStartFailedCreateWriteErrorRetainsAcceptedRunID(t *testing.T) {
 	if row.Status != stepmodel.RunQueued || row.FinishedAt != nil {
 		t.Fatal(row)
 	}
+}
+
+func checkRVLateWorkflow(t *testing.T, f *fixture, s *app.Submitter, rt *rvTransport) {
+	t.Helper()
+
+	landedOK(t, s.Close(t.Context()))
+	// Missing reads after an attempted POST never authorize a second POST.
+	for range 2 {
+		absentStart, err := app.New(f.d)
+		landedOK(t, err)
+		landedOK(t, absentStart.Recover(t.Context()))
+		row, err := f.runs.Run(t.Context(), "r1")
+		landedOK(t, err)
+		if row.Status != stepmodel.RunQueued || row.Origin.WorkflowName == "" || row.Origin.NativeUID() != "" || rt.posts != 1 {
+			t.Fatal("restart retried or abandoned an uncertain create", row, rt.posts)
+		}
+		landedOK(t, absentStart.Close(t.Context()))
+	}
+	rt.visible = true
+	restarted, err := app.New(f.d)
+	landedOK(t, err)
+	defer restarted.Close(context.Background())
+	landedOK(t, restarted.Recover(t.Context()))
+	after, err := f.runs.Run(t.Context(), "r1")
+	landedOK(t, err)
+	t.Logf("after restart=%s uid=%q posts=%d gets=%d detail=%q", after.Status, after.Origin.WorkflowUID, rt.posts, rt.gets, after.Detail)
+	w, err := argojob.WorkflowClient{Client: newRVClient(t, rt).ArgoprojV1alpha1(), Namespace: "runs"}.Get(t.Context(), nativebinding.WorkflowName("r1"), metav1.GetOptions{})
+	landedOK(t, err)
+	t.Logf("direct GET now finds %s with uid=%s", w.Name, w.UID)
+	if after.Origin.WorkflowUID != "late-uid" || rt.posts != 1 {
+		t.Error("lost recovery of a possibly committed create")
+	}
+}
+
+func newRVClient(t *testing.T, rt *rvTransport) *wfclient.Clientset {
+	t.Helper()
+	client, err := wfclient.NewForConfig(&rest.Config{Host: "https://fixture.invalid", Transport: rt})
+	landedOK(t, err)
+	return client
+}
+
+func (r *rvTransport) read(req *http.Request) (*http.Response, error) {
+	h := http.Header{"Content-Type": []string{"application/json"}}
+
+	r.gets++
+	if r.mode == "late" && r.visible {
+		return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(strings.NewReader(r.saved)), Request: req}, nil
+	}
+	if r.mode == "quota-read-outage" || r.mode == "webhook-read-outage" {
+		return rvStatus(req, 503, "ServiceUnavailable", "read unavailable")
+	}
+	return rvStatus(req, 404, "NotFound", "workflows.argoproj.io not found")
+
+}
+
+func rvStatus(req *http.Request, code int, reason, message string) (*http.Response, error) {
+	body := fmt.Sprintf(`{"kind":"Status","apiVersion":"v1","status":"Failure","message":%q,"reason":%q,"code":%d}`, message, reason, code)
+	return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+}
+
+func (r *rvTransport) backpressure(req *http.Request) (*http.Response, error) {
+	if r.posts == 1 {
+		code, reason, message := 429, "TooManyRequests", "request throttled"
+		if r.mode == "busy" {
+			code, reason, message = 503, "ServiceUnavailable", "busy"
+		}
+		response, _ := rvStatus(req, code, reason, message)
+		response.Header.Set("Retry-After", "1")
+		return response, nil
+	}
+	body, err := io.ReadAll(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	saved := strings.Replace(string(body), `"metadata":{`, `"metadata":{"uid":"unexpected-repost",`, 1)
+	return &http.Response{StatusCode: 201, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(saved)), Request: req}, nil
 }

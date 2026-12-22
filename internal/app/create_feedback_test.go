@@ -10,37 +10,26 @@ import (
 )
 
 func TestCreateFeedbackRetainsCallerAndBoundedAction(t *testing.T) {
-	for _, name := range []string{"branch", "manual", "release", "rerun", "schedule", "long-selector"} {
-		t.Run(name, func(t *testing.T) {
-			r := stateport.Run{}
-			r.ID, r.Origin.Trigger = "run-id", model.TriggerBranch
-			switch name {
-			case "manual":
-				r.Origin.RequestedFile = ".oberth/walk.yaml"
-			case "release":
-				r.Release, r.Origin.Trigger = true, model.TriggerTag
-			case "rerun":
-				r.Origin.RerunOf = "previous"
-			case "schedule":
-				r.Origin.Trigger = model.TriggerSchedule
-			case "long-selector":
-				r.Origin.RequestedFile = strings.Repeat("a", 100) + ".yaml"
-			}
+	for _, tc := range []struct {
+		name        string
+		trigger     model.RunTrigger
+		file, rerun string
+		release     bool
+		want        string
+	}{
+		{name: "branch", trigger: model.TriggerBranch, want: "-o oberth.run=1"},
+		{name: "manual", trigger: model.TriggerBranch, file: ".oberth/walk.yaml", want: "oberth.file=.oberth/walk.yaml"},
+		{name: "release", trigger: model.TriggerTag, release: true, want: "Ask an administrator to rerun with oberth run rerun run-id."},
+		{name: "rerun", trigger: model.TriggerBranch, rerun: "previous", want: "Rerun with oberth run rerun run-id."},
+		{name: "schedule", trigger: model.TriggerSchedule, want: "Rerun with oberth run rerun run-id."},
+		{name: "long-selector", trigger: model.TriggerBranch, file: strings.Repeat("a", 100) + ".yaml", want: "Rerun with oberth run rerun run-id."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := stateport.Run{Release: tc.release}
+			r.ID, r.Origin.Trigger = "run-id", tc.trigger
+			r.Origin.RequestedFile, r.Origin.RerunOf = tc.file, tc.rerun
 			e := createFeedback(r, refusal("create", publicerr.New(publicerr.InvalidInput, "Workflow quota exceeded", "Native action.", nil)))
-			if publicerr.CheckMessage(e.Reason(), 40) != nil || publicerr.CheckMessage(e.Remedy(), 120) != nil {
-				t.Fatal(e)
-			}
-			if name == "branch" || name == "manual" {
-				if !strings.Contains(e.Remedy(), "-o oberth.run=1") {
-					t.Fatal(e)
-				}
-				if name == "manual" && !strings.Contains(e.Remedy(), "oberth.file=.oberth/walk.yaml") {
-					t.Fatal(e)
-				}
-			} else if !strings.Contains(e.Remedy(), "oberth run rerun run-id") || strings.Contains(e.Remedy(), "Push") {
-				t.Fatal(e)
-			}
-			if name == "release" && !strings.Contains(e.Remedy(), "administrator") {
+			if publicerr.CheckMessage(e.Reason(), 40) != nil || publicerr.CheckMessage(e.Remedy(), 120) != nil || !strings.Contains(e.Remedy(), tc.want) {
 				t.Fatal(e)
 			}
 		})

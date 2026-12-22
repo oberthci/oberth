@@ -37,7 +37,7 @@ func messages() map[string]message {
 		"read":            {"pipeline could not be read", "Check the selected file and repository access, then retry."},
 		"missing":         {"pipeline file is missing", "Add the selected pipeline file at the exact commit, then retry."},
 		"create":          {"workflow creation refused", "Correct the reported cluster problem before submitting again."},
-		"submission":      {"run submission is unavailable", "The run stays accepted; inspect it by ID before starting another run."},
+		"submission":      {"run submission is unavailable", "The run stays accepted and is picked up at the next server start."},
 		"unavailable":     {"admission is unavailable", "Try the push again when the dependency is available."},
 		"decision":        {"ref was refused", "Follow the reported remedy before pushing again."},
 		"prepare":         {"pipeline admission failed", "Fix every reported finding, then push again."},
