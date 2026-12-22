@@ -19,8 +19,8 @@ func (s *Submitter) start(ctx context.Context, run stateport.Run, p *admissionco
 	return s.create(ctx, run, p)
 }
 
-// create separates feedback for the submitter from errors that prevent
-// recovery. Once a refusal is recorded, startup can continue.
+// create separates accepted unknown-outcome feedback and recorded refusals
+// from read or persistence failures that prevent recovery.
 func (s *Submitter) create(ctx context.Context, run stateport.Run, p *admissioncontract.PreparedAdmission) (runFailure, err error) {
 	wf, err := s.d.Native.Create(ctx, p)
 	if err != nil {
@@ -47,6 +47,9 @@ func (s *Submitter) stop(ctx context.Context, id string, wf nativebinding.RunBin
 	return nil
 }
 func (s *Submitter) failSubmission(ctx context.Context, run stateport.Run, code string, err error) (runFailure, recoveryErr error) {
+	if ctx.Err() == nil && code == "create" && publicerr.Classify(err).ID == nativebinding.CreateOutcomeUnknown {
+		return refusal("submission", err), nil
+	}
 	if stopped := ctx.Err(); stopped != nil || !publicerr.Permanent(err) {
 		return nil, errors.Join(stopped, refusal("submission", err))
 	}
@@ -104,6 +107,15 @@ func (s *Submitter) recoverOne(ctx context.Context, run stateport.Run) error {
 		return err
 	}
 	if !found {
+		if run.Origin.WorkflowName != "" {
+			cause := publicerr.New(publicerr.InvalidInput, messages()["create"].reason, messages()["create"].remedy, nil)
+			cause.Detail = run.Origin.WorkflowCreateResult.Detail
+			if cause.Detail == "" {
+				cause.Detail = "Workflow " + v.Identity.Namespace + "/" + run.Origin.WorkflowName + " was absent at server startup."
+			}
+			_, err := s.recordSubmissionFailure(ctx, run, "create", cause)
+			return err
+		}
 		p, err := argoworkflow.RestoreAdmission(v)
 		if err != nil {
 			return err

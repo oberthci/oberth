@@ -1038,3 +1038,4 @@ go:internal/installer:TestUpgradeRefusesLiveHoldsBeforeReviewOrApply # #2679 upg
 go:cmd/oberth:TestMaintenanceHoldRefusalNamesRunsForUpgradeAndRollback # #2679 upgrade carries holds; TestMaintenanceHoldRefusalNamesRunsForRollback keeps rollback detail checks; upgrade carry has separate tests.
 
 go:internal/argojob:TestCreateQuotaAndTerminatingNamespaceRemainUnavailable # #2689 F1 replaces the old pending-on-read-outage expectation with TestCreateQuotaAndTerminatingNamespaceSettleWithoutReadback; every refusal case is retained.
+go:internal/app:TestAcceptedPushKillAfterCreateClaimIsExplicitlyUnresolved # #2689 F12 replaces permanent startup errors with TestAcceptedPushKillAfterCreateClaimSettlesAtLaterStartup; the process kill and zero-POST assertion remain.

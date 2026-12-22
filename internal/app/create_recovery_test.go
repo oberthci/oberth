@@ -42,7 +42,7 @@ func checkFirstStartupCreateDisposition(t *testing.T, name string) {
 	landedOK(t, s.Close(t.Context()))
 	switch name {
 	case "batch-internal":
-		n.CreateError = apierrors.NewInternalError(errors.New("webhook has no endpoints"))
+		n.CreateError = apierrors.NewInternalError(errors.New("failed calling webhook fixture-webhook: no endpoints available"))
 	case "batch-503":
 		n.CreateError = apierrors.NewServiceUnavailable("API cannot accept creation")
 	}
@@ -69,22 +69,16 @@ func TestFirstStartupLostReplyRemainsAdoptable(t *testing.T) {
 	f.d.Native = newTestExecutor(t, argojob.Config{Workflows: client, Runs: f.runs.Store, Progress: f.runs.Store, Now: landedClock})
 	row, err := rv2Restart(t, f)
 	t.Logf("after 502 err=%v posts=%d gets=%d status=%s reason=%q detail=%q", err, rt.posts, rt.gets, row.Status, row.DisplayReason, row.Detail)
-	if err == nil {
-		t.Error("startup hid an unresolved create")
+	if err != nil {
+		t.Fatal("unresolved create blocked startup", err)
 	}
 	if row.Status == stepmodel.RunFailed {
 		t.Error("missing read was treated as refusal")
 	}
-	for range 2 {
-		unresolved, recoveryErr := rv2Restart(t, f)
-		if recoveryErr == nil || unresolved.Status == stepmodel.RunFailed || rt.posts != 1 {
-			t.Fatal("late workflow lost eligibility", unresolved, recoveryErr, rt.posts)
-		}
-	}
 	rt.visible = true
 	after, err := rv2Restart(t, f)
 	t.Logf("after visibility err=%v posts=%d gets=%d status=%s uid=%q", err, rt.posts, rt.gets, after.Status, after.Origin.WorkflowUID)
-	if rt.posts != 1 || rt.gets != 5 || after.Origin.WorkflowUID != "late-uid" || after.Status == stepmodel.RunFailed {
+	if rt.posts != 1 || rt.gets != 3 || after.Origin.WorkflowUID != "late-uid" || after.Status == stepmodel.RunFailed {
 		t.Error("first dispatch at startup orphaned the matching Workflow")
 	}
 }
@@ -141,13 +135,7 @@ func checkNativeCreateDisposition(t *testing.T, mode string, startup bool) {
 	} else {
 		_, err = s.Deliver(t.Context(), f.gate(t, s))
 	}
-	if startup && mode == "unknown" {
-		if err == nil {
-			t.Fatal("unknown dispatch hidden")
-		}
-	} else {
-		landedOK(t, err)
-	}
+	landedOK(t, err)
 	landedOK(t, s.Close(t.Context()))
 	row, err := f.runs.Run(t.Context(), "r1")
 	landedOK(t, err)
@@ -158,8 +146,8 @@ func checkNativeCreateDisposition(t *testing.T, mode string, startup bool) {
 		wantReads++
 	}
 	if mode == "unknown" {
-		wantReads += 3
-	} // One post-error read, then one per restart.
+		wantReads += 2
+	} // One post-error read, then one settling read at the next start.
 	if counted.creates != 1 || rt.posts != 1 || rt.gets != wantReads {
 		t.Fatal("create or disposition reads changed", counted.creates, rt.posts, rt.gets, wantReads)
 	}
@@ -181,13 +169,13 @@ func checkCreateDispositionRow(t *testing.T, row stateport.Run, mode string) {
 func checkCreateDispositionRestarts(t *testing.T, f *fixture, mode string) {
 	t.Helper()
 	for range 2 {
-		_, err := rv2Restart(t, f)
-		if mode != "unknown" {
-			landedOK(t, err)
-			continue
+		row, err := rv2Restart(t, f)
+		landedOK(t, err)
+		if row.Status != stepmodel.RunFailed || row.DisplayReason != stateport.ReasonCreateRefused || row.Detail != row.Origin.WorkflowCreateResult.Detail {
+			t.Fatal("later absence did not settle with the original diagnostic", row)
 		}
-		if err == nil || !strings.Contains(err.Error(), "cluster unavailable") || strings.Contains(err.Error(), "Push a new commit") {
-			t.Fatal("unsafe or lost diagnostic", err)
+		if mode == "unknown" && (len(row.Findings) != 1 || !strings.Contains(row.Findings[0].Remedy, "Push a new commit with -o oberth.run=1")) {
+			t.Fatal("settlement lost the caller's next move", row.Findings)
 		}
 	}
 }
@@ -215,5 +203,10 @@ func TestUnknownCreateRetainsOriginalDiagnosticAcrossReadOutage(t *testing.T) {
 	_, err = rv2Restart(t, f)
 	if !errors.Is(err, readErr) || !strings.Contains(err.Error(), original) || n.Posts != 1 || n.Gets != 2 {
 		t.Fatal("lookup replaced original POST evidence", err, n.Posts, n.Gets)
+	}
+	n.GetError = nil
+	row, err := rv2Restart(t, f)
+	if err != nil || row.Status != stepmodel.RunFailed || row.Detail != original || n.Posts != 1 || n.Gets != 3 {
+		t.Fatal("confirmed absence lost the saved POST diagnostic", row, err, n.Posts, n.Gets)
 	}
 }

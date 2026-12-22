@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
@@ -64,7 +65,7 @@ func createRejection(cause error) (string, publicerr.Code) {
 }
 
 func createWebhookRejected(message string) bool {
-	return strings.Contains(message, "failed calling webhook ") || strings.TrimPrefix(message, "Internal error occurred: ") == "webhook has no endpoints"
+	return strings.Contains(message, "failed calling webhook ")
 }
 
 func createNonDispatch(cause error) string {
@@ -93,7 +94,8 @@ func createDenied(cause error) (string, publicerr.Code) {
 
 // The original POST diagnostic stays distinct from a subsequent lookup error.
 func createUnknown(cause error) *publicerr.Error {
-	e := publicerr.New(publicerr.Unavailable, "Workflow create outcome unknown", "Inspect this run's fixed Workflow; restart to recover its identity before starting another run.", cause)
+	e := publicerr.New(publicerr.Unavailable, "Workflow create outcome unknown", "After this run settles, push a new commit with -o oberth.run=1.", cause)
+	e.ID = nativebinding.CreateOutcomeUnknown
 	if cause != nil {
 		e.Detail = cause.Error()
 	}

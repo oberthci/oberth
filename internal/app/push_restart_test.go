@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -193,7 +192,7 @@ func (r *claimCrashBarrier) ClaimWorkflowCreate(ctx context.Context, id string) 
 	return won, err
 }
 
-func TestAcceptedPushKillAfterCreateClaimIsExplicitlyUnresolved(t *testing.T) {
+func TestAcceptedPushKillAfterCreateClaimSettlesAtLaterStartup(t *testing.T) {
 	path := baselineDatabase.Path(t)
 	killAcceptedPush(t, path, true)
 	f := newFixture(t)
@@ -209,15 +208,12 @@ func TestAcceptedPushKillAfterCreateClaimIsExplicitlyUnresolved(t *testing.T) {
 	for range 2 {
 		srv, err := app.New(f.d)
 		landedOK(t, err)
-		err = srv.Recover(t.Context())
-		if err == nil || !strings.Contains(err.Error(), "Inspect this run's fixed Workflow") || !strings.Contains(err.Error(), row.Origin.WorkflowName) || !strings.Contains(err.Error(), row.ID) {
-			t.Fatal("interrupted dispatch disappeared", err)
-		}
+		landedOK(t, srv.Recover(t.Context()))
 		landedOK(t, srv.Close(t.Context()))
 	}
 	row, err = f.runs.Run(t.Context(), "r1")
 	landedOK(t, err)
-	if native.Posts != 0 || native.Gets != 2 || row.Status != "queued" || row.Origin.WorkflowUID != "" || row.FinishedAt != nil {
-		t.Fatal("recovery reposted or abandoned unknown dispatch", native.Posts, native.Gets, row)
+	if native.Posts != 0 || native.Gets != 1 || row.Status != "failed" || row.DisplayReason != stateport.ReasonCreateRefused || row.Origin.WorkflowUID != "" || row.FinishedAt == nil {
+		t.Fatal("later startup did not settle the missing reserved Workflow without a POST", native.Posts, native.Gets, row)
 	}
 }

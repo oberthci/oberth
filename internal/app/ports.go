@@ -68,6 +68,7 @@ type Authority interface {
 }
 
 // Native binds Create/Find; only publicerr.Permanent proves a Create refusal final.
+// CreateOutcomeUnknown is accepted feedback; a successful absent Find is read-only.
 type Native interface {
 	Hooks(nativebinding.Preparation) admissioncontract.PrepareHooks
 	Create(context.Context, *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error)

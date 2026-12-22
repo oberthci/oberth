@@ -3,7 +3,6 @@ package app_test
 import (
 	"context"
 	"errors"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -30,8 +29,9 @@ func checkRecoveryCreationFault(t *testing.T, fault string) {
 		return nativebinding.RunBinding{}, false, nil
 	}
 	if fault == "outage" {
-		native := &nativefake.Workflows{CreateError: apierrors.NewServiceUnavailable("cluster unavailable")}
+		native := &nativefake.Workflows{CreateError: errors.New("cluster unavailable")}
 		executor := newTestExecutor(t, argojob.Config{Runs: f.runs.Store, Workflows: native})
+		f.native.FindFunc = executor.Find
 		f.native.CreateFunc = func(ctx context.Context, p *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
 			f.creates.Add(1)
 			return executor.Create(ctx, p)
@@ -47,13 +47,19 @@ func checkRecoveryCreationFault(t *testing.T, fault string) {
 		f.runs.BeforeFail = func(context.Context, string) error { return writeErr }
 	}
 	err := f.new(t).Recover(t.Context())
-	settled := fault != "write_failure"
-	if (err == nil) != settled || (fault == "write_failure" && !errors.Is(err, writeErr)) {
-		t.Fatal("only unresolved failures should block startup", err)
+	settled := fault == "refusal"
+	if (err == nil) != (fault != "write_failure") || (fault == "write_failure" && !errors.Is(err, writeErr)) {
+		t.Fatal("only read and refusal-write failures should block startup", err)
 	}
 	row, err := f.runs.Run(t.Context(), "r1")
 	if err != nil || (row.Status == "failed") != settled || f.creates.Load() != 1 {
 		t.Fatal("recovery retried or misclassified a fault", row.RunSummary, err)
+	}
+	if fault == "outage" {
+		landedOK(t, f.new(t).Recover(t.Context()))
+		row, err = f.runs.Run(t.Context(), "r1")
+		landedOK(t, err)
+		settled = true
 	}
 	if settled {
 		checkSettledRecovery(t, f, fault, row)

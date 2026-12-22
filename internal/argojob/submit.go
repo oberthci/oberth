@@ -49,12 +49,7 @@ func (e *Executor) Create(ctx context.Context, p *admissioncontract.PreparedAdmi
 		return nativebinding.RunBinding{}, unavailable(err)
 	}
 	if !fresh {
-		r, err = e.config.Runs.Run(ctx, v.RunID)
-		if err != nil {
-			return nativebinding.RunBinding{}, unavailable(err)
-		}
-		b, _, err := e.Find(ctx, r)
-		return b, err
+		return e.findClaimedCreate(ctx, v.RunID)
 	}
 	created, err := e.createWorkflow(ctx, v.RunID, w)
 	if err != nil {
@@ -69,6 +64,19 @@ func (e *Executor) Create(ctx context.Context, p *admissioncontract.PreparedAdmi
 	}
 	e.track(b, v.Plan, trackingSeed{})
 	return b, nil
+}
+
+// A reservation never authorizes another POST, even when its object is absent.
+func (e *Executor) findClaimedCreate(ctx context.Context, id string) (nativebinding.RunBinding, error) {
+	r, err := e.config.Runs.Run(ctx, id)
+	if err != nil {
+		return nativebinding.RunBinding{}, unavailable(err)
+	}
+	b, found, err := e.Find(ctx, r)
+	if err == nil && !found && r.Origin.NativeUID() == "" {
+		err = savedCreateResult(r.Origin.WorkflowCreateResult)
+	}
+	return b, err
 }
 
 func (e *Executor) createWorkflow(ctx context.Context, id string, w *wf.Workflow) (*wf.Workflow, error) {
@@ -93,13 +101,16 @@ func (e *Executor) createWorkflow(ctx context.Context, id string, w *wf.Workflow
 	if readErr == nil {
 		return created, nil
 	}
-	answer = createUnknown(errors.Join(err, readErr))
-	answer.Detail = err.Error()
-	return nil, answer
+	if apierrors.IsNotFound(readErr) {
+		answer = createUnknown(errors.Join(err, readErr))
+		answer.Detail = err.Error()
+		return nil, answer
+	}
+	return nil, errors.Join(answer, unavailable(readErr))
 }
 
-// Find reads the native object without another POST. Create uncertainty applies
-// only until a UID is bound; bound absence permits retained-log readers to fall back.
+// Find reads the native object without another POST. Absence is an observation;
+// startup can settle a prior reservation, while Create keeps its outcome unknown.
 func (e *Executor) Find(ctx context.Context, r stateport.Run) (nativebinding.RunBinding, bool, error) {
 	unbound := r.Origin.NativeUID() == ""
 	if unbound && r.Origin.WorkflowCreateResult.Refused {
@@ -108,11 +119,6 @@ func (e *Executor) Find(ctx context.Context, r stateport.Run) (nativebinding.Run
 	name := nativebinding.WorkflowName(r.ID)
 	w, err := e.config.Workflows.Get(ctx, name, meta.GetOptions{})
 	if apierrors.IsNotFound(err) {
-		if unbound && r.Origin.WorkflowName != "" {
-			answer := savedCreateResult(r.Origin.WorkflowCreateResult)
-			answer.Context = []string{"Run " + r.ID + ": inspect Workflow " + r.Admission.Identity.Namespace + "/" + name + "."}
-			return nativebinding.RunBinding{}, false, answer
-		}
 		return nativebinding.RunBinding{}, false, nil
 	}
 	if err != nil {

@@ -19,7 +19,7 @@ import (
 )
 
 func TestRecoveryNativeCreateRefusalAllowsNewSubmissions(t *testing.T) {
-	for _, cause := range []error{apierrors.NewInternalError(errors.New("webhook has no endpoints")), apierrors.NewServiceUnavailable("API cannot accept creation")} {
+	for _, cause := range []error{apierrors.NewInternalError(errors.New("failed calling webhook fixture-webhook: no endpoints available")), apierrors.NewServiceUnavailable("API cannot accept creation")} {
 		t.Run(cause.Error(), func(t *testing.T) {
 			f := newFixture(t)
 			p := mustAdmit(t, f.new(t), f)

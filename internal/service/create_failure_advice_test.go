@@ -20,7 +20,7 @@ func TestReleaseRerunRetainsAdmissionFailureAction(t *testing.T) {
 			f.store.native.SeedRun(r)
 			warning := "Ask an administrator to rerun with oberth run rerun next."
 			if state == "accepted" {
-				warning = "Inspect this run's fixed Workflow before starting another run."
+				warning = "After this run settles, push a new commit with -o oberth.run=1."
 			}
 			if state == "started" {
 				warning = ""

@@ -66,7 +66,7 @@ func (r *rvTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 func (r *rvTransport) batchReply(req *http.Request) (*http.Response, error) {
 	switch r.mode {
 	case "batch-webhook":
-		return rvStatus(req, 500, "InternalError", "webhook has no endpoints")
+		return rvStatus(req, 500, "InternalError", "failed calling webhook fixture-webhook: no endpoints available")
 	case "batch-unavailable":
 		return rvStatus(req, 503, "ServiceUnavailable", "API cannot accept creation")
 	case "unknown":
@@ -141,8 +141,8 @@ func checkRVAnswer(t *testing.T, name string) {
 	landedOK(t, err)
 	t.Logf("replay=%q", replay.Lines())
 	if name == "timeout" {
-		if row.Status != stepmodel.RunQueued || !strings.Contains(strings.Join(out.Lines(), " "), "Inspect this run's fixed Workflow") {
-			t.Fatal("ambiguous create has no safe lookup", out)
+		if row.Status != stepmodel.RunQueued || !strings.Contains(strings.Join(out.Lines(), " "), "After this run settles, push a new commit with -o oberth.run=1.") {
+			t.Fatal("ambiguous create lost its next move", out)
 		}
 		return
 	}
@@ -181,13 +181,13 @@ func TestRVStartup(t *testing.T) {
 			landedOK(t, err)
 			defer restarted.Close(context.Background())
 			recoveryErr := restarted.Recover(t.Context())
-			if (recoveryErr != nil) != (name == "timeout") {
+			if recoveryErr != nil {
 				t.Fatal(recoveryErr)
 			}
 			after, err := f.runs.Run(t.Context(), "r1")
 			landedOK(t, err)
 			t.Logf("push=%s before=%s after=%s uid=%q posts=%d gets=%d", out.Outcomes[0].State, before.Status, after.Status, after.Origin.WorkflowUID, n.Posts, n.Gets)
-			if n.Posts != 1 || (name != "timeout" && (before.Status != stepmodel.RunFailed || after.Status != stepmodel.RunFailed)) {
+			if n.Posts != 1 || after.Status != stepmodel.RunFailed || (name != "timeout" && before.Status != stepmodel.RunFailed) || after.Detail != after.Origin.WorkflowCreateResult.Detail {
 				t.Error("confirmed failure pending or restart attempted another create")
 			}
 		})
@@ -321,20 +321,7 @@ func checkRVLateWorkflow(t *testing.T, f *fixture, s *app.Submitter, rt *rvTrans
 	t.Helper()
 
 	landedOK(t, s.Close(t.Context()))
-	// Missing reads after an attempted POST never authorize a second POST.
-	for range 2 {
-		absentStart, err := app.New(f.d)
-		landedOK(t, err)
-		if err := absentStart.Recover(t.Context()); err == nil || !strings.Contains(err.Error(), "Inspect this run's fixed Workflow") {
-			t.Fatal("missing read hid uncertainty", err)
-		}
-		row, err := f.runs.Run(t.Context(), "r1")
-		landedOK(t, err)
-		if row.Status != stepmodel.RunQueued || row.Origin.WorkflowName == "" || row.Origin.NativeUID() != "" || rt.posts != 1 {
-			t.Fatal("restart retried or abandoned an uncertain create", row, rt.posts)
-		}
-		landedOK(t, absentStart.Close(t.Context()))
-	}
+	// A Workflow visible at the next start is adopted without another POST.
 	rt.visible = true
 	restarted, err := app.New(f.d)
 	landedOK(t, err)
