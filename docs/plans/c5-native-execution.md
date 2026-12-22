@@ -266,6 +266,14 @@ source runtime, concrete Store, service, transport or installer imports.
 | Skipped / Omitted | `skipped by condition` / `omitted` | — |
 | terminal generic start; authored containers never ran | `failed before starting` | infrastructure |
 | failed source or secret request with an exact server receipt | `source delivery failed` / `secret delivery failed` | infrastructure |
+Run-wide workspace placement intersects the resources of every reachable step,
+its effective authored constraints and the existing bindings of every mounted
+named PVC. Unbound claims impose no pin; unreadable or mismatched bindings remain
+dependency failures. No fitting common node is an admission refusal naming the
+claims, PVs and their nodes. The first workspace consumer inherits the same pin,
+even when only a later step mounts the pre-bound volume.
+`TestWorkspacePlacementUsesPreboundCache`, `TestWorkspaceBoundVolumeRefusalAtPushBoundary`
+and `TestComposedWorkspacePlacementUsesBoundVolumes` guard this admission path.
 A verified bound-volume conflict or above-allocatable request fails the step and run
 on its first unschedulable observation, with volume names, nodes and capacity facts.
 Persist step and node evidence before native termination and terminal reporting.
