@@ -51,6 +51,62 @@ func TestAuthorRepairDeclarationPassesAdmission(t *testing.T) {
 	}
 }
 
+func TestAuthorRepairDeclarationRejectsParents(t *testing.T) {
+	for _, kind := range []string{"dag", "steps"} {
+		t.Run(kind, func(t *testing.T) {
+			w := simpleWorkflow()
+			child := w.Spec.Templates[0]
+			child.Name = "build"
+			parent := wf.Template{Name: "main"}
+			if kind == "dag" {
+				parent.DAG = &wf.DAGTemplate{Tasks: []wf.DAGTask{{Name: "build", Template: "build"}}}
+			} else {
+				parent.Steps = []wf.ParallelSteps{{Steps: []wf.WorkflowStep{{Name: "build", Template: "build"}}}}
+			}
+			w.Spec.Templates = []wf.Template{parent, child}
+			if _, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks()); err != nil {
+				t.Fatal("ordinary parent refused", err)
+			}
+			w.Spec.Templates[0].Metadata.Annotations = map[string]string{RepairAnnotation: "commit"}
+			_, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks())
+			findings := admissionFindings(t, err)
+			want := finding(`spec.templates["main"].metadata.annotations["`+RepairAnnotation+`"]`, "feature")
+			if len(findings) != 1 || findings[0] != want {
+				t.Fatal("parent needs the same placement refusal", findings)
+			}
+		})
+	}
+}
+
+func TestAuthorRepairDeclarationOtherPlacementsKeepCause(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		set  func(*wf.Workflow)
+	}{
+		{"workflow", func(w *wf.Workflow) { w.Annotations = map[string]string{RepairAnnotation: "commit"} }},
+		{"pod", func(w *wf.Workflow) {
+			w.Spec.PodMetadata = &wf.Metadata{Annotations: map[string]string{RepairAnnotation: "commit"}}
+		}},
+		{"defaults", func(w *wf.Workflow) {
+			w.Spec.TemplateDefaults = &wf.Template{Metadata: wf.Metadata{Annotations: map[string]string{RepairAnnotation: "commit"}}}
+		}},
+		{"label", func(w *wf.Workflow) {
+			w.Spec.Templates[0].Metadata.Labels = map[string]string{RepairAnnotation: "commit"}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := simpleWorkflow()
+			tc.set(w)
+			_, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks())
+			findings := admissionFindings(t, err)
+			want := finding("", "feature")
+			if len(findings) != 1 || findings[0].Code != want.Code || findings[0].Reason != want.Reason || findings[0].Remedy != want.Remedy {
+				t.Fatal("repair placement refusal changed", findings)
+			}
+		})
+	}
+}
+
 func TestAuthorRepairDeclarationStaysOnItsTemplate(t *testing.T) {
 	w := simpleWorkflow()
 	blocked := w.Spec.Templates[0]

@@ -7,7 +7,7 @@ func (g *graph) templateMetadata(n *node) {
 	metadata := n.template.Metadata
 	if !n.isDefault {
 		metadata.Annotations = withoutSecretPaths(metadata.Annotations)
-		if value, ok := metadata.Annotations[RepairAnnotation]; ok {
+		if value, ok := metadata.Annotations[RepairAnnotation]; ok && leaf(n.template) {
 			if value != "commit" {
 				g.refuse(n.path+".metadata.annotations["+RepairAnnotation+"]", "repair")
 			}
