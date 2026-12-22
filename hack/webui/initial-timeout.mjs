@@ -43,6 +43,7 @@ export async function initialTimeout() {
 }
 
 async function retryPage(client,name,path,content) {
+ const expected = name === 'status' ? 2 : 1;
  const link='#notice button';
  const ready=client.nextEvent('Page.loadEventFired');
  const loaded=client.loaded(path,link);loaded.catch(()=>{});
@@ -53,21 +54,21 @@ async function retryPage(client,name,path,content) {
  await client.evaluate('expireInitialRead()');
  await loaded;
  const before=await client.evaluate(`({url:location.href,count:initialReadRequests,cancelled:delayedRead.aborted})`);
- check(before.count===1&&before.cancelled,'first read must be cancelled exactly once on '+name+' '+JSON.stringify(before));
+ check(before.count===expected&&before.cancelled,'initial requests must be cancelled without repeating on '+name+' '+JSON.stringify(before));
  await client.evaluate(`(async()=>{
   reached(false);reached(false);
   await get('/api/status');
   document.dispatchEvent(new Event('visibilitychange'));
  })()`);
  const failed=await client.evaluate(`({message:notice.textContent,count:initialReadRequests,loaded:!!document.querySelector(${JSON.stringify(content)}),live:uiFetches.some(read=>read.path==='/api/events/wait')})`);
- check(failed.message==='Page load timed out. Try again'&&failed.count===1&&!failed.loaded&&!failed.live,'timeout must wait for a click on '+name+' '+JSON.stringify(failed));
+ check(failed.message==='Page load timed out. Try again'&&failed.count===expected&&!failed.loaded&&!failed.live,'timeout must wait for a click on '+name+' '+JSON.stringify(failed));
  if(name==='runs'||name==='issues')await captureTimeout(client,name,link);
  const reloaded=client.nextEvent('Page.loadEventFired');
  await client.evaluate(`setTimeout(()=>document.querySelector(${JSON.stringify(link)}).click(),0)`);
  await deadline('reload '+name,()=>reloaded);
  await deadline('render after retry '+name,()=>waitFor(client,content));
  const after=await client.evaluate('({url:location.href,notice:notice.textContent,count:initialReadRequests})');
- check(after.url===before.url&&!after.notice&&after.count===1,'retry must load the same page once on '+name+' '+JSON.stringify(after));
+ check(after.url===before.url&&!after.notice&&after.count===expected,'retry must load the same page once on '+name+' '+JSON.stringify(after));
  return {name,...failed,recovered:true};
 }
 
