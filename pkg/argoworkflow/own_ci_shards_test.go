@@ -148,7 +148,11 @@ func assertCIShardCall(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertCIShardBudgets(t, leaf, "950m")
+	cpu := "950m"
+	if task.Template == "store-shard" {
+		cpu = "500m"
+	}
+	assertCIShardBudgets(t, leaf, cpu)
 	assertCIShardSharedMemory(t, leaf)
 	assertCIShardEnvironment(t, leaf)
 	assertCICompiledInputs(t, leaf, "go", true)
@@ -250,7 +254,7 @@ func assertCIShardsArmed(t *testing.T, w *wf.Workflow, raw []byte) {
 		if !entry.HoldEligible || entry.HoldRefusal != "" || string(entry.HoldPatchOnly) != mode {
 			t.Fatal("CI leaf lost its hold mode", entry.Name, entry.HoldEligible, entry.HoldRefusal, entry.HoldPatchOnly)
 		}
-		if entry.SecretRoute != (mode == "reads a secret") || (shards[entry.Name] && !slices.Contains([]string{"go-shard", "browser", "go-prepare", "browser-prepare"}, entry.Template)) {
+		if entry.SecretRoute != (mode == "reads a secret") || (shards[entry.Name] && !slices.Contains([]string{"go-shard", "store-shard", "browser", "go-prepare", "browser-prepare"}, entry.Template)) {
 			t.Fatal("CI leaf changed secret route or shard template", entry.Name)
 		}
 		delete(want, entry.Name)
