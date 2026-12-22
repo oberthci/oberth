@@ -5,12 +5,15 @@ Run with OPS_TEST_CLUSTER=1; this script never provisions or targets production.
 Required env: OPS_TEST_PROFILE (administrator), OPS_TEST_CONTEXT, OPS_TEST_NAMESPACE,
 OPS_TEST_CHECKOUT (registered fixture checkout with its 'oberth' remote configured),
 OPS_TEST_REPO (visible fixture repository), OPS_TEST_VERSION, OPS_TEST_RELEASE_DIR
-(signed target files). OBERTH_BIN selects the target CLI; default: oberth.
+(signed target files), OBERTH_AGENT=<label> (the fixture claimant label).
+The script sets OBERTH_PROFILE and OBERTH_AGENT for each CLI call; the profile
+selects the installation for upgrade. OBERTH_BIN selects the target CLI; default: oberth.
 OPS_TEST_OUTPUT selects a new evidence directory; default: an OS temporary directory.
 The current cluster must run the source release, with assist and source exec enabled.
 Keep the worktrees/evidence until reviewed, then remove them with the disposable kit.
 The script creates only fixture branches/runs, and never releases anyone else's holds.
 """
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -19,11 +22,19 @@ import tempfile
 import uuid
 
 
-def run(*args, cwd=None, expected=0):
-    result = subprocess.run(args, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+def run(*args, cwd=None, expected=0, env=None):
+    result = subprocess.run(args, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
     if result.returncode != expected:
         raise RuntimeError(f"Command {args[0]} failed with exit {result.returncode}: {result.stderr}")
     return result.stdout
+
+
+def timestamp_ns(value):
+    # CLI hold timestamps are UTC RFC3339 with up to nanosecond precision.
+    assert value.endswith("Z"), "Expected a UTC hold deadline"
+    whole, _, fraction = value[:-1].partition(".")
+    seconds = datetime.fromisoformat(whole).replace(tzinfo=timezone.utc)
+    return int(seconds.timestamp()) * 1_000_000_000 + int(fraction.ljust(9, "0"))
 
 
 def main():
@@ -31,6 +42,8 @@ def main():
         raise SystemExit("Refusing: set OPS_TEST_CLUSTER=1 for a disposable cluster.")
     names = ("PROFILE", "CONTEXT", "NAMESPACE", "CHECKOUT", "REPO", "VERSION", "RELEASE_DIR")
     settings = {name: os.environ["OPS_TEST_" + name] for name in names}
+    agent = os.environ["OBERTH_AGENT"]
+    cli_env = {**os.environ, "OBERTH_PROFILE": settings["PROFILE"], "OBERTH_AGENT": agent}
     output = Path(os.environ.get("OPS_TEST_OUTPUT") or tempfile.mkdtemp(prefix="upgrade-holds-"))
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -39,7 +52,7 @@ def main():
     native = ("kubectl", "--context", settings["CONTEXT"], "-n", settings["NAMESPACE"])
 
     def call(*args, expected=0):
-        return run(cli, "--profile", settings["PROFILE"], *args, expected=expected)
+        return run(cli, *args, expected=expected, env=cli_env)
 
     def save(name, value):
         (output / name).write_text(value)
@@ -99,15 +112,14 @@ spec:
         hold = answer(scenario + "-offered", "run", "hold", "list", rid)["holds"][0]
         if scenario != "unclaimed":
             answer(scenario + "-claim", "run", "hold", "claim", rid, "--step", hold["step"],
-                   "--hold-generation", str(hold["hold_generation"]), "--agent", "proof-lane", "--planted", "--note", "scenario: hold across upgrade")
+                   "--hold-generation", str(hold["hold_generation"]), "--agent", agent, "--planted", "--note", "scenario: hold across upgrade")
         hold = answer(scenario + "-before", "run", "hold", "list", rid)["holds"][0]
         cases.append((scenario, rid, hold))
 
     before = server_pods()
     assert before, "Source server Pod is missing"
     save("server-pods-before.json", json.dumps(before))
-    save("upgrade.txt", call("upgrade", "--context", settings["CONTEXT"], "--namespace", settings["NAMESPACE"],
-                             "--version", settings["VERSION"], "--release-dir", settings["RELEASE_DIR"], "--yes"))
+    save("upgrade.txt", call("upgrade", "--version", settings["VERSION"], "--release-dir", settings["RELEASE_DIR"], "--yes"))
     assert "Carried live holds: 3." in (output / "upgrade.txt").read_text()
     assert "Hold clocks continue during server downtime" in (output / "upgrade.txt").read_text()
     after = server_pods()
@@ -118,8 +130,11 @@ spec:
     carried = []
     for scenario, rid, old in cases:
         new = answer(scenario + "-after", "run", "hold", "list", rid)["holds"][0]
-        for field in ("hold_generation", "pod_uid", "node_id", "step", "held_since", "open_by"):
+        for field in ("hold_generation", "pod_uid", "node_id", "step", "held_since"):
             assert new[field] == old[field], "Upgrade changed " + field
+        # Real cluster reads drifted by 1-10 ns across restart; allow exactly 1 ms.
+        assert abs(timestamp_ns(new["open_by"]) - timestamp_ns(old["open_by"])) <= 1_000_000, "Upgrade changed open_by"
+        assert new["actionable"], "Carried hold is no longer actionable"
         assert 0 < new["remaining_ms"] <= old["remaining_ms"], "Hold window lost"
         claims = lambda h: [(p["actor"], p["label"], p.get("actions", {}).get("claimed"))
                             for p in h.get("participants", []) if "claimed" in p.get("actions", {})]
@@ -127,6 +142,8 @@ spec:
         assert bool(claims(new)) == (scenario != "unclaimed")
         carried.append((scenario, rid, new))
 
+    # The unclaimed notice window is only five minutes; act before any 600-s wait.
+    carried.sort(key=lambda case: case[0] != "unclaimed")
     for scenario, rid, hold in carried:
         answer(scenario + "-exec", "run", "hold", "exec", "--id", rid, "--step", hold["step"],
                "--argv", '["sh","-c","printf fixed > repair.flag"]')
