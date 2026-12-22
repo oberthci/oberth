@@ -25,7 +25,8 @@ func authorCommitFailure(r stateport.Run) bool {
 		if e.HoldRefusal != admissioncontract.HoldAuthorCommit {
 			continue
 		}
-		if r.Failure != nil && r.Failure.Step != "" && r.Failure.Step == e.Path {
+		// The root step of a one-template workflow has the empty path; only a failed step counts.
+		if r.Failure != nil && r.Failure.Step == e.Path && (e.Path != "" || r.Failed > 0) {
 			return true
 		}
 		for _, step := range r.Steps {

@@ -13,18 +13,20 @@ func TestAuthorCommitRequiresFailedAnnotatedStep(t *testing.T) {
 		name, declared, failed string
 		status                 stepmodel.StepStatus
 		failure                *stepmodel.FailureRecord
+		failedCount            int
 		want                   bool
 	}{
 		{name: "root infrastructure", failure: &stepmodel.FailureRecord{Class: stepmodel.FailureInfrastructure}},
 		{name: "root failed", status: stepmodel.StepFailed, want: true},
 		{name: "root passed", status: stepmodel.StepPassed},
+		{name: "root failure record", failure: &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}, failedCount: 1, want: true},
 		{name: "named failure record", declared: "test", failure: &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Step: "test"}, want: true},
 		{name: "named failed step", declared: "test", failed: "test", status: stepmodel.StepFailed, want: true},
 		{name: "other failed step", declared: "build", failed: "test", status: stepmodel.StepFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := stateport.Run{Admission: admissioncontract.PreparedView{Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: tc.declared, HoldRefusal: admissioncontract.HoldAuthorCommit}}}}}
-			r.Failure = tc.failure
+			r.Failure, r.Failed = tc.failure, tc.failedCount
 			if tc.status != "" {
 				r.Steps = []stepmodel.RunStep{{Path: tc.failed, Status: tc.status}}
 			}

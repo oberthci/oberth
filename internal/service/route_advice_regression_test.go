@@ -68,6 +68,23 @@ func TestAuthorCommitRootInfrastructureAdvice(t *testing.T) {
 	requireFinishedRouteAdvice(t, f, r, "oberth run rerun "+r.ID)
 }
 
+func TestAuthorCommitRootFailureAcrossReads(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	nextSnapshot(&r)
+	r.Total, r.Failed = 1, 1
+	r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Name: "build", NodeID: "node"}
+	r.Admission.Plan.Entries = []admissioncontract.PlanEntry{{Path: "", Name: "build", HoldRefusal: admissioncontract.HoldAuthorCommit}}
+	f.store.native.SeedRun(r)
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "", Name: "build", Status: stepmodel.StepFailed}})
+	want := "git push oberth HEAD -o oberth.run=1 # fix and commit first"
+	for _, v := range readNextViews(t, f, r) {
+		requireNextAdvice(t, v, want)
+	}
+	f.requireResumeAdvice(t, caller(), r, "No hold recorded. Commit the fix and push with -o oberth.run=1.")
+	requireFinishedRouteAdvice(t, f, r, want)
+}
+
 func TestUnreadableHelperHasNoRepairRoute(t *testing.T) {
 	for _, data := range []string{`{}`, `{"step":"build","node_id":"node","pod_uid":"pod"}`} {
 		t.Run(data, func(t *testing.T) {
