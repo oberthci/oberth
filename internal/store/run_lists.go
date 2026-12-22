@@ -228,18 +228,14 @@ func projectRunHistory(page, order string, retain bool, view runHistoryView) str
 		extra = `,runs.input_type,runs.summary,runs.input_hash,runs.status,export_facts.complete`
 		fingerprint = `,typeof(runs.admission) AS input_type,oberth_run_input_hash(runs.admission) AS input_hash`
 	}
-	// Branch winners need not share plans. Visit each entry path only once
-	// when projecting their advice. The existing byte
+	// Branch winners need not share plans. Avoid grouping and comparing their
+	// full arrays, and visit each entry path only once. The existing byte
 	// precheck rejects only bodies that cannot contain a credential reason.
 	if view.repository {
 		advice = strings.Replace(advice, runAdvicePathMatch, "json_extract(value,'$.plan_path') IN (json_extract(runs.summary,'$.failure.failed_step'),'')", 1)
 		advice = strings.ReplaceAll(advice, "json_extract(runs.summary,'$.failure.failed_step')", "runs.failed_step")
 		fingerprint += ",json_extract(runs.summary,'$.failure.failed_step') AS failed_step"
 		reason = strings.Replace(runDisplayReasonQuery, "runs.status='passed'", "runs.status='passed' AND oberth_may_name_reason(CAST(runs.admission AS BLOB))", 1)
-	}
-	if retain && view.repository {
-		planFacts, planJoin := runRepositoryPlanFacts(project(runAdviceEntries), strings.ReplaceAll(advice, "runs.failed_step", "plans.failed_step"))
-		facts, join, advice = facts+planFacts, join+planJoin, "plans.advice"
 	}
 	if (retain || view.list) && !view.repository {
 		planFacts, planJoin, displayReason := runHistoryPlanFacts(project(runAdviceEntries), advice)
@@ -260,14 +256,10 @@ FROM runs AS raw WHERE raw.sequence=runs.sequence)`
 		summary = `json_remove(` + summary + `,'$.steps','$.next_step_offset')`
 	}
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
-	raw, source := "", "page CROSS JOIN runs ON runs.sequence=page.page_sequence"
 	if retain && view.repository {
-		// Stream each raw payload once into the admitted materialization. The
-		// offset fences flattening without copying wide admissions to a second
-		// temporary table before fingerprinting and projecting their bytes.
-		raw = `, selected AS NOT MATERIALIZED (SELECT ` + historyPayloadColumns + `,status,admission FROM ` + source + ` LIMIT -1 OFFSET 0)`
-		source = "selected AS runs"
+		return projectRetainedRepository(page, columns, advice, fingerprint, project(runAdviceBindings))
 	}
+	raw, source := "", "page CROSS JOIN runs ON runs.sequence=page.page_sequence"
 	return `WITH page AS MATERIALIZED (` + page + `)` + raw + `, admitted AS MATERIALIZED (
 SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission` + fingerprint + `,
 jsonb(` + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + `) AS advice_body

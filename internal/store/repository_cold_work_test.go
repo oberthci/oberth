@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 )
@@ -53,5 +54,41 @@ func TestRepositoryRetentionInspectsEachPlanArrayOnce(t *testing.T) {
 		if visits := holdSQLVisits.Load(); rows != len(repos) || visits != int64(rows) {
 			t.Fatalf("distinct=%t rows=%d admission conversions=%d; want one per row", distinct, rows, visits)
 		}
+	}
+}
+
+func TestRepositoryRetentionKeepsWideBodiesOutOfMaterialization(t *testing.T) {
+	s, repos := groupListCostStore(t)
+	page, args := runListSelection(repositoryListCostFilter(repos), 0)
+	query := runRepositoryHistoryQuery(page, true)
+	// The builder places its final SELECT on its own line. Inspect the same
+	// admitted table directly, before export joining and result decoding.
+	last := strings.LastIndex(query, "\nSELECT ")
+	if last < 0 {
+		t.Fatal("missing result selection")
+	}
+	rows, err := s.readers.QueryContext(t.Context(), query[:last]+"\nSELECT * FROM admitted", args...)
+	requireOK(t, err)
+	defer func() { requireOK(t, rows.Close()) }()
+	columns, err := rows.Columns()
+	requireOK(t, err)
+	values := make([]sql.RawBytes, len(columns))
+	dest := make([]any, len(values))
+	for i := range dest {
+		dest[i] = &values[i]
+	}
+	count := 0
+	for rows.Next() {
+		requireOK(t, rows.Scan(dest...))
+		count++
+		for i, v := range values {
+			if len(v) > 8192 {
+				t.Errorf("materialized %s has %d bytes; wide admission must stream", columns[i], len(v))
+			}
+		}
+	}
+	requireOK(t, rows.Err())
+	if count != len(repos) {
+		t.Fatalf("materialized rows=%d want %d", count, len(repos))
 	}
 }

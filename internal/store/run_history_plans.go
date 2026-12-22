@@ -18,17 +18,3 @@ coalesce(CASE WHEN runs.status='passed' THEN plans.reason END,json_extract(runs.
 ELSE ` + runDisplayReasonQuery + ` END`
 	return facts, join, reason
 }
-
-// Repository advice shares exact entries and failed-step facts only. Extract
-// each array once before the equality join; qualification stays on each run.
-func runRepositoryPlanFacts(entries, advice string) (facts, join string) {
-	shared := strings.ReplaceAll(advice, entries, "plans.entries")
-	facts = `, advice_inputs AS MATERIALIZED (
-SELECT runs.sequence AS input_sequence,` + entries + ` AS entries,runs.failed_step FROM admitted AS runs
-), advice_keys AS MATERIALIZED (
-SELECT DISTINCT entries,failed_step FROM advice_inputs
-), advice_facts AS MATERIALIZED (
-SELECT entries,failed_step,` + shared + ` AS advice FROM advice_keys AS plans)`
-	join = " CROSS JOIN advice_inputs AS inputs ON inputs.input_sequence=runs.sequence CROSS JOIN advice_facts AS plans ON plans.entries IS inputs.entries AND plans.failed_step IS runs.failed_step"
-	return facts, join
-}
