@@ -44,3 +44,29 @@ func TestSharedHistoryPlansKeepRowFacts(t *testing.T) {
 		requireOK(t, err)
 	}
 }
+
+func TestRepositoryPlanProjectionMatchesSharedFacts(t *testing.T) {
+	s, repos := groupListCostStore(t)
+	page, args := runListSelection(repositoryListCostFilter(repos), 0)
+	for _, body := range []string{
+		`{"plan":{"entries":[{"plan_path":"","name":"root"},{"plan_path":"build","name":"first","hold_refusal":"commit required","credential_reason":"qualified"},{"plan_path":"build","name":"second"}]}}`,
+		`{"plan":{"entries":[{"plan_path":null,"name":"missing"},{"plan_path":0,"name":"zero"},{"plan_path":"","name":"root","credential_reason":""}]}}`,
+		`{"plan":{"entries":[{"plan_path":"build","credential_\u0072eason":"escaped"}]}}`,
+		`{"plan":{"entries":[{"credential_reason":null},{"credential_reason":false},{"credential_reason":"later"}]}}`,
+		`{"plan":{"entries":[{"credential_reason":"first","credential_reason":"second"}]}}`,
+		`{"plan":{"entries":[]}}`, `{"plan":{"entries":{}}}`, `{}`, ``,
+	} {
+		for _, conversion := range []string{"?", "CAST(? AS BLOB)", "jsonb(?)"} {
+			if body == "" && conversion == "jsonb(?)" {
+				continue
+			}
+			_, err := s.writer.ExecContext(t.Context(), "UPDATE runs SET admission="+conversion+",summary=json_set(summary,'$.display_reason','saved')", body)
+			requireOK(t, err)
+			want := runListSQLBytes(t, s, runHistoryInputQuery(page), args)
+			got := runListSQLBytes(t, s, runRepositoryHistoryInputQuery(page), args)
+			if encode(got) != encode(want) {
+				t.Fatalf("projection differs for %s / %s", conversion, body)
+			}
+		}
+	}
+}

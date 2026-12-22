@@ -25,3 +25,23 @@ func TestRunListSharesPagePlanWork(t *testing.T) {
 		t.Fatalf("repeated page plan: rows=%d steps=%d", rows, steps)
 	}
 }
+
+func TestRepositoryDistinctPlansProjectionWork(t *testing.T) {
+	var sharedSteps int
+	for _, distinct := range []bool{false, true} {
+		s, repos := groupListCostStore(t)
+		if distinct {
+			_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET admission=json_set(admission,'$.plan.entries[110].name',printf('test %03d',500+repo_id))`)
+			requireOK(t, err)
+		}
+		page, args := runListSelection(repositoryListCostFilter(repos), 0)
+		rows, _, steps := holdSQLWork(t, s, runRepositoryHistoryInputQuery(page), args)
+		t.Logf("distinct=%t rows=%d steps=%d", distinct, rows, steps)
+		if !distinct {
+			sharedSteps = steps
+		}
+		if rows != 19 || steps > 28000 || steps != sharedSteps {
+			t.Errorf("repository projection distinct=%t: rows=%d steps=%d", distinct, rows, steps)
+		}
+	}
+}

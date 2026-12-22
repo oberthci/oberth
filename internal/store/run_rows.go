@@ -100,8 +100,8 @@ func (c *runRowCache) empty() bool {
 
 // A cold first page projects and seeds in one statement. Warm pages validate
 // raw inputs; only changed rows need a projection, with no second parsing pass.
-func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args []any) ([]stateport.Run, int, error) {
-	return s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args})
+func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args []any, repository bool) ([]stateport.Run, int, error) {
+	return s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args, repository: repository})
 }
 
 func (s *Store) readRunListRows(ctx context.Context, tx *sql.Tx, page string, args []any) ([]stateport.Run, int, error) {
@@ -109,13 +109,17 @@ func (s *Store) readRunListRows(ctx context.Context, tx *sql.Tx, page string, ar
 }
 
 type runRowRead struct {
-	query string
-	args  []any
-	list  bool
+	query      string
+	args       []any
+	list       bool
+	repository bool
 }
 
 func (s *Store) readRunPageRows(ctx context.Context, tx *sql.Tx, read runRowRead) ([]stateport.Run, int, error) {
 	projection := runHistoryInputQuery
+	if read.repository {
+		projection = runRepositoryHistoryInputQuery
+	}
 	if read.list {
 		projection = func(page string) string { return runListHistoryQuery(page, true) }
 	}
@@ -166,6 +170,10 @@ SELECT body,main,NOT EXISTS (SELECT 1 FROM (
  FROM jsonb_each(body) AS binding
  ) AS refs WHERE malformed OR (digest IS NOT NULL AND digest IS NOT json_extract(main,'$[0]')
  AND NOT EXISTS (SELECT 1 FROM payload_list_refs WHERE payload_list_refs.digest=refs.digest))) AS complete FROM main_exports)`
+}
+
+func runRepositoryHistoryInputQuery(page string) string {
+	return projectRunHistory(page, "", true, runHistoryView{defaultBranch: runDefaultBranch, repository: true})
 }
 
 func runHistoryInputQuery(page string) string {

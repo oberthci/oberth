@@ -317,7 +317,7 @@ func TestColdRunRowsOrderByDescendingSequence(t *testing.T) {
 	requireOK(t, err)
 	defer func() { _ = tx.Rollback() }()
 	page := `SELECT sequence AS page_sequence FROM runs ORDER BY sequence ASC LIMIT 2`
-	rows, _, err := s.readRunRows(t.Context(), tx, page, nil)
+	rows, _, err := s.readRunRows(t.Context(), tx, page, nil, false)
 	requireOK(t, err)
 	if len(rows) != 2 || rows[0].Sequence <= rows[1].Sequence {
 		t.Fatal("cold first-page output must be newest first", rows)

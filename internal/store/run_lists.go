@@ -53,7 +53,7 @@ func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]
 	branch := repositoryBranchFilter(filter)
 	switch {
 	case reuseRunFirstPage(filter) || branch:
-		result, size, err = s.readRunRows(ctx, tx, page, args)
+		result, size, err = s.readRunRows(ctx, tx, page, args, branch)
 	default:
 		result, size, err = readHistoryRows(ctx, tx, runHistoryQuery(page, false), args)
 	}
@@ -200,6 +200,7 @@ func runListHistoryQuery(page string, retain bool) string {
 type runHistoryView struct {
 	defaultBranch string
 	list          bool
+	repository    bool
 }
 
 func projectRunHistory(page, order string, retain bool, view runHistoryView) string {
@@ -217,7 +218,16 @@ func projectRunHistory(page, order string, retain bool, view runHistoryView) str
 		extra = `,runs.input_type,runs.summary,runs.input_hash,runs.status,export_facts.complete`
 		fingerprint = `,typeof(runs.admission) AS input_type,oberth_run_input_hash(runs.admission) AS input_hash`
 	}
-	if retain || view.list {
+	// Branch winners need not share plans. Avoid grouping and comparing their
+	// full arrays, and visit each entry path only once. The existing byte
+	// precheck rejects only bodies that cannot contain a credential reason.
+	if view.repository {
+		advice = strings.Replace(advice, runAdvicePathMatch, "json_extract(value,'$.plan_path') IN (json_extract(runs.summary,'$.failure.failed_step'),'')", 1)
+		advice = strings.ReplaceAll(advice, "json_extract(runs.summary,'$.failure.failed_step')", "runs.failed_step")
+		fingerprint += ",json_extract(runs.summary,'$.failure.failed_step') AS failed_step"
+		reason = strings.Replace(runDisplayReasonQuery, "runs.status='passed'", "runs.status='passed' AND oberth_may_name_reason(CAST(runs.admission AS BLOB))", 1)
+	}
+	if (retain || view.list) && !view.repository {
 		planFacts, planJoin, displayReason := runHistoryPlanFacts(project(runAdviceEntries), advice)
 		facts, join, reason = facts+planFacts, join+planJoin, displayReason
 		advice = "plans.advice"
