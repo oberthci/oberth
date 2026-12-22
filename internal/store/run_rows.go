@@ -179,10 +179,10 @@ func (s *Store) readCachedHistory(ctx context.Context, tx *sql.Tx, read runRowRe
 	result := make([]stateport.Run, 0)
 	size := 128
 	for rows.Next() {
-		var summary, admission []byte
+		var summary, admissionHash []byte
 		var status string
 		var cacheable bool
-		r, n, data, err := scanHistoryFields(rows, &summary, &admission, &status, &cacheable)
+		r, n, data, err := scanHistoryFields(rows, &summary, &admissionHash, &status, &cacheable)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -190,7 +190,7 @@ func (s *Store) readCachedHistory(ctx context.Context, tx *sql.Tx, read runRowRe
 		size += n
 		if cacheable {
 			key := runRowKey{sequence: r.Sequence, revision: r.Revision, repository: r.RepositoryID, counts: r.LogicalStepCounts, status: status, release: r.Release, present: r.HasAdmission,
-				summary: sha256.Sum256(summary), origin: sha256.Sum256([]byte(data.origin)), admission: sha256.Sum256(admission), list: read.list}
+				summary: sha256.Sum256(summary), origin: sha256.Sum256([]byte(data.origin)), admission: [sha256.Size]byte(admissionHash), list: read.list}
 			s.runRows.retain(key, r, n)
 		}
 	}
