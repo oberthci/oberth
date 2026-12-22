@@ -10,6 +10,7 @@ export function designWebFixture(data, issuePage, paginate) {
  const reply = value => new Response(JSON.stringify(value), {headers:{'Content-Type':'application/json'}});
  window.designReads = [];
  window.designEvents = [];
+ window.designAddLabel = label => { data.lists.issues.issues[0].labels.push(label); };
  window.designChangeTitle = title => { data.lists.issues.issues[0].short_title = title; };
  window.fetch = (path, options = {}) => {
   const {pathname, searchParams:q} = new URL(path, location.href);
@@ -411,6 +412,12 @@ export async function designWeb(client) {
   await expect('document.activeElement.matches(".combo")',true);
   await read('document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"/",bubbles:true}))');
   await expect('document.activeElement.id === "q" && !document.querySelector(".sugg").hidden',true);
+  await read('document.querySelector(".sugg .sv").focus(); designAddLabel("new-label")');
+  await live();
+  assert.equal(await read('!document.querySelector(".sugg").hidden && document.activeElement.dataset.key === "is:in-progress"'),
+   true, 'a new label preserves the focused suggestion and menu');
+  await expect(`!!document.querySelector('.sv[data-key="label:new-label"]')`,true);
+  await read('document.querySelector("#q").focus()');
   await action('document.querySelector(".sv[data-key^=label]").click()');
   await expect('new URL(location.href).searchParams.get("q").includes(\'label:"ready & safe"\')',true);
   await read('const q=document.querySelector("#q"); q.value="is:open pri:high,medium body keyword"; q.setSelectionRange(25,27); q.dispatchEvent(new Event("input",{bubbles:true}));');

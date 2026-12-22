@@ -138,7 +138,7 @@ function listScreen(view, kind) {
    values.map(value => h("button", {type: "button", class: "sv", "data-key": qualifier(name, String(value)), onpointerdown: event => event.preventDefault(),
     title: name === "repo" ? value : null, onclick: () => filter(name, [String(value)], name === "label")},
     name === "repo" ? repositoryLabels(values).get(value) : value)))),
-   h("p", {class: "pophint"}, "Status, priority and the side panel all write into this query. Edit it like GitHub.")]);
+   h("p", {class: "pophint"}, "Status, priority and the side panel all write into this query. Edit it like GitHub.")], input);
  }
  function filter(key, values, append = false) { setQuery(changeQualifier(input.value, key, values, append)); }
  function setQuery(value, typing = false) {
@@ -179,7 +179,12 @@ function listScreen(view, kind) {
  if (location.pathname + location.search !== canonical) history.replaceState(history.state, "", canonical);
  input.addEventListener("input", () => setQuery(input.value, true));
  input.addEventListener("focus", () => { priority?.close(); paintSuggestions(); suggestions.hidden = false; });
- search.addEventListener("focusout", event => { if (!search.contains(event.relatedTarget)) suggestions.hidden = true; });
+ search.addEventListener("focusout", event => {
+  // A refresh replaces the buttons and restores focus by key in the same turn.
+  if (!search.contains(event.relatedTarget)) queueMicrotask(() => {
+   if (!search.contains(document.activeElement)) suggestions.hidden = true;
+  });
+ });
  signal.addEventListener("abort", () => { clearTimeout(timer); feedback.hidden = true; }, {once: true});
  view.changeUpstreams = () => { history.replaceState(null, ""); return updateRead(); };
  view.listInput = input;
