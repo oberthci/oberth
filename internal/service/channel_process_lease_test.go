@@ -38,35 +38,21 @@ func TestChannelProcessLeaseKeepsHostVendorAndSharesBridgeRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-reads // Initial discovery has committed the channel's own lease.
-	rows, err := p.state.LiveAgentLeases(t.Context(), p.f.c.Now())
-	if err != nil || len(rows) != 2 {
-		t.Fatalf("tools and channel leases: %d, %v", len(rows), err)
-	}
-	var original stateport.AgentLeaseObservation
-	for _, row := range rows {
-		if row.Source == "channel" {
-			original = row
-		}
-	}
-	if original.ID == "" || original.Vendor != "claude" {
-		t.Fatalf("channel lost host identity: source %q, vendor %q", original.Source, original.Vendor)
-	}
+	original := channelProcessLease(t, p, 2)
 	assertChannelRosterCount(t, handler, 1)
 	// Repeated initialization cannot change the identity of this process.
 	channel.requireInitialized(t, "openai")
 	p.f.offset.Add(int64(14 * time.Minute))
 	leaseOK(t, channel.call(t, "tools/call", map[string]any{"name": "channel_catch_up", "arguments": map[string]any{"event_id": 0}}))
 	p.f.offset.Add(int64(2 * time.Minute))
-	rows, err = p.state.LiveAgentLeases(t.Context(), p.f.c.Now())
-	if err != nil || len(rows) != 1 || rows[0].ID != original.ID || rows[0].Vendor != "claude" {
-		t.Fatalf("channel did not renew its own lease: %d rows, %v", len(rows), err)
+	if renewed := channelProcessLease(t, p, 1); renewed.ID != original.ID {
+		t.Fatal("channel replaced a live lease instead of renewing it")
 	}
 	assertChannelRosterCount(t, handler, 1)
 	p.f.offset.Add(int64(16 * time.Minute))
 	leaseOK(t, channel.call(t, "tools/call", map[string]any{"name": "channel_catch_up", "arguments": map[string]any{"event_id": 0}}))
-	rows, err = p.state.LiveAgentLeases(t.Context(), p.f.c.Now())
-	if err != nil || len(rows) != 1 || rows[0].ID == original.ID || rows[0].Vendor != "claude" {
-		t.Fatalf("channel did not rebook with its original host: %d rows, %v", len(rows), err)
+	if rebooked := channelProcessLease(t, p, 1); rebooked.ID == original.ID {
+		t.Fatal("channel reused an expired lease")
 	}
 	channel.close(t)
 	assertChannelRosterCount(t, handler, 0)
@@ -81,4 +67,22 @@ func assertChannelRosterCount(t *testing.T, handler http.Handler, want int) {
 	if page := issueBookingWire(t, handler, "/api/issues?workspace=true"); page.Agents.Count != want {
 		t.Fatalf("agent count = %d, want %d", page.Agents.Count, want)
 	}
+}
+
+func channelProcessLease(t *testing.T, p *peopleFixture, count int) stateport.AgentLeaseObservation {
+	t.Helper()
+	rows, err := p.state.LiveAgentLeases(t.Context(), p.f.c.Now())
+	if err != nil || len(rows) != count {
+		t.Fatalf("tools and channel leases: %d, want %d, %v", len(rows), count, err)
+	}
+	var channel stateport.AgentLeaseObservation
+	for _, row := range rows {
+		if row.Source == "channel" {
+			channel = row
+		}
+	}
+	if channel.ID == "" || channel.Vendor != "claude" {
+		t.Fatalf("channel lost host identity: source %q, vendor %q", channel.Source, channel.Vendor)
+	}
+	return channel
 }
