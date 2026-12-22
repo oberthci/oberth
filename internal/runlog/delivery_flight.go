@@ -42,7 +42,7 @@ func (s *Store) beginDelivery(ctx context.Context, id string, source *pendingSou
 	if err != nil {
 		return nil, err
 	}
-	if source != nil && (len(saved.PendingSources) >= maxVolatileDeliveryReceipts || s.deliveries[id] != nil && len(s.deliveries[id].sources) >= maxVolatileDeliveryReceipts) {
+	if !s.sourceCapacity(id, saved, source) {
 		return nil, archiveSealed()
 	}
 	if saved.PendingDeliveries == math.MaxInt64 {
@@ -60,13 +60,7 @@ func (s *Store) beginDelivery(ctx context.Context, id string, source *pendingSou
 		return s.beginUncertainDelivery(ctx, id, err)
 	}
 	done := s.deliveryJoined(ctx, id, reconciled)
-	if source != nil {
-		f := s.deliveries[id]
-		if f.sources == nil {
-			f.sources = map[string]bool{}
-		}
-		f.sources[source.Token] = true
-	}
+	s.joinSource(id, source)
 	return done, nil
 }
 

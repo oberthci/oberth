@@ -63,16 +63,37 @@ func checkRecoveryUncertainty(t *testing.T, fault string) {
 	accepted(t, f, p)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	finds, creates := 0, 0
+	calls := configureRecoveryUncertainty(f, p, cancel, fault)
+	err := f.new(t).Recover(ctx)
+	if (err == nil) != (fault == "created") {
+		t.Fatal("unresolved recovery failure disappeared", err)
+	}
+	r, err := f.runs.Run(t.Context(), "r1")
+	if err != nil || r.Status == stepmodel.RunFailed || (r.Origin.WorkflowUID != "") != (fault == "created") || calls.creates != 1 {
+		t.Fatal("uncertain create was failed or retried", r.RunSummary, err, calls.creates)
+	}
+	wantFinds := 2
+	if fault == "cancelled" || fault == "known_uid" {
+		wantFinds = 1
+	}
+	if calls.finds != wantFinds {
+		t.Fatal("unexpected recovery read count", calls.finds, wantFinds)
+	}
+}
+
+type recoveryCalls struct{ finds, creates int }
+
+func configureRecoveryUncertainty(f *fixture, p *admissioncontract.PreparedAdmission, cancel context.CancelFunc, fault string) *recoveryCalls {
+	calls := &recoveryCalls{}
 	f.native.FindFunc = func(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error) {
-		finds++
-		if finds == 2 && fault == "read_failure" {
+		calls.finds++
+		if calls.finds == 2 && fault == "read_failure" {
 			return nativebinding.RunBinding{}, false, errors.New("cannot inspect Workflow")
 		}
-		return binding(p.View()), finds == 2 && fault == "created", nil
+		return binding(p.View()), calls.finds == 2 && fault == "created", nil
 	}
 	f.native.CreateFunc = func(context.Context, *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
-		creates++
+		calls.creates++
 		if fault == "cancelled" {
 			cancel()
 		}
@@ -85,19 +106,5 @@ func checkRecoveryUncertainty(t *testing.T, fault string) {
 	if fault == "write_failure" {
 		f.runs.BeforeFail = func(context.Context, string) error { return errors.New("cannot save refusal") }
 	}
-	err := f.new(t).Recover(ctx)
-	if (err == nil) != (fault == "created") {
-		t.Fatal("unresolved recovery failure disappeared", err)
-	}
-	r, err := f.runs.Run(t.Context(), "r1")
-	if err != nil || r.Status == stepmodel.RunFailed || (r.Origin.WorkflowUID != "") != (fault == "created") || creates != 1 {
-		t.Fatal("uncertain create was failed or retried", r.RunSummary, err, creates)
-	}
-	wantFinds := 2
-	if fault == "cancelled" || fault == "known_uid" {
-		wantFinds = 1
-	}
-	if finds != wantFinds {
-		t.Fatal("unexpected recovery read count", finds, wantFinds)
-	}
+	return calls
 }
