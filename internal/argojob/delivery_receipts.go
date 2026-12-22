@@ -98,6 +98,7 @@ func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pod
 	}); ok {
 		in.Nodes = nodes.NodesForPods(pods)
 	}
+	e.workspaceVolumeEvidence(ctx, &in)
 	if e.config.Infrastructure != nil {
 		var err error
 		if armedPlan(t.plan) {

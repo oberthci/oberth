@@ -17,6 +17,9 @@ rules:
     resources: [pods]
     verbs: [get, list, watch, delete]
   - apiGroups: ['']
+    resources: [persistentvolumeclaims]
+    verbs: [get]
+  - apiGroups: ['']
     resources: [events]
     verbs: [list]
   - apiGroups: ['']
@@ -119,6 +122,9 @@ rules:
   - apiGroups: ['']
     resources: [nodes]
     verbs: [get, list, watch]
+  - apiGroups: ['']
+    resources: [persistentvolumes]
+    verbs: [get]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

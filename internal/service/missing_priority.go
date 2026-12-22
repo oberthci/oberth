@@ -3,6 +3,9 @@ package service
 import "github.com/oberthci/oberth/internal/stepmodel"
 
 func diagnosticReason(reason string, diagnostic *stepmodel.NativeDiagnostic) string {
+	if pinned, _ := stepmodel.VolumeWait(diagnostic); pinned != "" && pinned == reason {
+		return pinned
+	}
 	if missing, _, ok := stepmodel.MissingPriority(diagnostic); ok && missing == reason {
 		return missing
 	}
