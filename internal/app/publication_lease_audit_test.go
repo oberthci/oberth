@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -27,25 +28,29 @@ func TestPublicationAuditDistinguishesRequestFromServerWork(t *testing.T) {
 			}
 			id := "publication:" + out.ID
 			landedOK(t, f.svc.Deliver(t.Context(), id))
-			want := map[string]string{"publication.prepare": "", "publication.attempt": "", "publication.settle": ""}
+			prepared := lease.ID
 			if merge {
-				want["publication.bind"] = ""
-			} else {
-				want["publication.prepare"] = lease.ID
+				prepared = ""
 			}
-			assertPublicationLeaseAudits(t, f, id, want)
+			assertPublicationLeaseAudits(t, f, id, prepared)
 		})
 	}
 }
 
-func assertPublicationLeaseAudits(t *testing.T, f *movingFixture, id string, want map[string]string) {
+// Every publication record has no request lease except a prepare made by the
+// request. Bind appears only when prepare left the predecessor unknown.
+func assertPublicationLeaseAudits(t *testing.T, f *movingFixture, id, prepared string) {
 	t.Helper()
+	want := map[string]bool{"publication.prepare": true, "publication.attempt": true, "publication.settle": true}
 	rows, _, err := f.db.Audit(t.Context(), 0, 200)
 	landedOK(t, err)
 	for _, row := range rows {
-		expected, ok := want[row.Action]
-		if !ok || row.ResourceID != id {
+		if row.ResourceID != id || !strings.HasPrefix(row.Action, "publication.") {
 			continue
+		}
+		expected := ""
+		if row.Action == "publication.prepare" {
+			expected = prepared
 		}
 		var details struct{ Lease model.AgentLeaseAttribution }
 		landedOK(t, json.Unmarshal([]byte(row.Details), &details))
