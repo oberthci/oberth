@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // Native curl/TLS I/O needs a live clock. The server is ready before pacing
@@ -99,7 +101,7 @@ func TestCleanVerificationDownloadBudgets(t *testing.T) {
 	script = bytes.Replace(script, []byte("arguments = [address(value)"), []byte(`with open(os.environ["CURL_BUDGETS"], "a") as log:
     log.write(" ".join(sys.argv[1:]) + "\n")
 arguments = [address(value)`), 1)
-	if err := os.WriteFile(wrapper, script, 0700); err != nil {
+	if err := testwait.WriteExecutable(wrapper, script, 0700); err != nil {
 		t.Fatal(err)
 	}
 	env["CURL_BUDGETS"] = filepath.Join(env["RELEASE_SHARED"], "budgets")
