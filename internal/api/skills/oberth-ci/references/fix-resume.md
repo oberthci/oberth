@@ -8,7 +8,7 @@ No observer, form, retry advice or inspection reruns.
 Argo retryStrategy handles flakes without assistance.
 An eligible step can hold if its final configured attempt fails.
 
-open_by: unopened end; seconds_after_open: open TTL. Read first_command.
+open_by: unopened end; seconds_after_open: TTL. Read first_command.
 Holds carry current availability: actionable/detail/remedy, even blocked.
 Page hold_ends by hold_end_cursor; hold_ends_unavailable/lookup failure: unknown.
 Use names exactly as listed.
