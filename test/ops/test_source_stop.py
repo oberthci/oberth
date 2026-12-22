@@ -83,3 +83,75 @@ class SourceStopTest(unittest.TestCase):
         for wrong in ("c" * 40, sha[:-1], ""):
             with self.assertRaises(stop["Failure"]):
                 stop["check_tree"](marker, wrong)
+
+    def test_pod_identity_during_step_survives_cleanup(self):
+        from types import SimpleNamespace
+        from copy import deepcopy
+        for identities in (("source-a",), ("source-a", "source-b"), ("source-a", "source-b", "source-a")):
+            for removed in (False, True):
+                with self.subTest(identities=identities, removed=removed):
+                    stop = runpy.run_path(str(Path(__file__).with_name("source-stop.py")))
+                    args = SimpleNamespace(context="k3d-walk-1", kubeconfig="fixture-config", docker_context="fixture",
+                                           workflow="fixture", run_namespace="runs", server_namespace="server", deployment="server")
+                    sha = "b" * 40
+                    workflow = {"metadata": {"uid": "workflow-a", "labels": {"oberth.ci/sha": sha}},
+                                "spec": {"suspend": True}, "status": {"phase": "Running"}}
+                    source = {"metadata": {"uid": "source-a", "name": "fixture-source"},
+                              "spec": {"nodeName": "fixture-node"},
+                              "status": {"initContainerStatuses": [{"name": "init-artifact-oberth", "restartCount": 0,
+                                         "containerID": "containerd://fixture", "state": {"running": {}}}]}}
+                    reads = 0
+                    terminal = False
+                    post_terminal_pods = []
+                    def command(argv):
+                        nonlocal reads, terminal
+                        if argv[0] == "docker":
+                            if "inspect" in argv:
+                                return "walk-1\n"
+                            if "stat" in argv:
+                                return "65536\n"
+                            if "find" in argv:
+                                return "/fixture/.oberth-source-partial\n"
+                            return ""
+                        tail = argv[7:]  # kubectl connection and namespace arguments
+                        if tail[:2] == ["get", "workflow"]:
+                            result = deepcopy(workflow)
+                            if reads:
+                                terminal = reads > len(identities)
+                                result["status"]["phase"] = "Succeeded" if terminal else "Running"
+                            reads += 1
+                            return json.dumps(result)
+                        if tail[:2] == ["get", "workflows"]:
+                            return json.dumps({"items": [workflow]})
+                        if tail[:2] == ["get", "deployment"]:
+                            return json.dumps({"spec": {"replicas": 1, "selector": {"matchLabels": {"app": "fixture"}},
+                                                       "template": {"spec": {"containers": [{"image": "fixture"}]}}}})
+                        if tail[:2] == ["get", "pods"]:
+                            if argv[6] == "server":
+                                return json.dumps({"items": [{"metadata": {"uid": "server-a", "name": "fixture-server"}}]})
+                            if terminal:
+                                post_terminal_pods.append(True)
+                                return json.dumps({"items": [] if removed else [source]})
+                            result = deepcopy(source)
+                            if reads > 1:
+                                result["metadata"]["uid"] = identities[min(reads - 2, len(identities) - 1)]
+                                result["status"]["containerStatuses"] = [{"name": "main", "state": {"terminated": {"exitCode": 0}}}]
+                            return json.dumps({"items": [result]})
+                        if tail[:1] == ["logs"]:
+                            if argv[6] == "server":
+                                return "Source observation load ok fixture\n"
+                            if terminal and removed:
+                                raise subprocess.CalledProcessError(1, argv, stderr="Pod not found")
+                            return "source-stop: exact tree " + sha + "\n"
+                        if tail[0] in ("patch", "scale", "wait", "rollout"):
+                            return ""
+                        self.fail(f"unexpected command: {argv}")
+                    evidence = {}
+                    with patch.dict(stop["inspect"].__globals__, command=command), patch("time.sleep"), patch("time.monotonic", return_value=0):
+                        if "source-b" in identities:
+                            with self.assertRaisesRegex(stop["Failure"], "Source Pod was replaced"):
+                                stop["inspect"](args, evidence)
+                        else:
+                            stop["inspect"](args, evidence)
+                            self.assertEqual(evidence["verdict"], "PASS")
+                            self.assertFalse(post_terminal_pods)
