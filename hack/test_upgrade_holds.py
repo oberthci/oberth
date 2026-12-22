@@ -137,8 +137,10 @@ class UpgradeHoldsRecipeTest(unittest.TestCase):
                     patch("time.monotonic", side_effect=lambda: clock[0]), patch("time.sleep", side_effect=sleep):
                 PROOF.main()
             self.assertEqual(state["acted"], ["unclaimed", "claimed", "release"])
+            self.assertEqual((root / "out" / "unclaimed-before-reads.txt").read_text(), "1\n")
             for scenario in ("claimed", "release"):
                 self.assertEqual(state["reads"][scenario], stale_reads + 1)
+                self.assertEqual((root / "out" / (scenario + "-before-reads.txt")).read_text(), f"{stale_reads + 1}\n")
                 hold = json.loads((root / "out" / (scenario + "-before.json")).read_text())["holds"][0]
                 self.assertEqual(PROOF.timestamp_ns(hold["open_by"]),
                                  PROOF.timestamp_ns("2026-01-01T00:30:00Z") + before_drift)

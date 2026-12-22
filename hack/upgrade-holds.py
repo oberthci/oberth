@@ -118,13 +118,17 @@ spec:
             claim = answer(scenario + "-claim", "run", "hold", "claim", rid, "--step", hold["step"],
                            "--hold-generation", str(hold["hold_generation"]), "--agent", agent, "--planted", "--note", "scenario: hold across upgrade")
         deadline = time.monotonic() + 30
+        reads = 0
         while True:
+            reads += 1
             hold = answer(scenario + "-before", "run", "hold", "list", rid)["holds"][0]
             # Claim attribution can appear before the helper publishes its assist window.
             if claim is None or abs(timestamp_ns(hold["open_by"]) - timestamp_ns(claim["end"])) <= DEADLINE_TOLERANCE_NS:
                 break
             assert time.monotonic() < deadline, "Claim window did not become visible"
             time.sleep(0.1)
+        # Keep the lag visible: more than one read means a list after the claim answer still showed the old window.
+        save(scenario + "-before-reads.txt", f"{reads}\n")
         cases.append((scenario, rid, hold))
 
     before = server_pods()
