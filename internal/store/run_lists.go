@@ -199,7 +199,7 @@ func runListHistoryQuery(page string, retain bool) string {
 }
 
 func runRepositoryHistoryQuery(page string) string {
-	return projectRunHistory(page, " ORDER BY runs.sequence DESC", false, runHistoryView{defaultBranch: runDefaultBranch, repository: true})
+	return projectRunHistory(page, " ORDER BY runs.sequence DESC", false, runHistoryView{defaultBranch: runRepositoryDefaultBranch, repository: true})
 }
 
 // runHistoryView names the display branch source; list omits step detail.

@@ -39,3 +39,9 @@ const runDefaultBranch = `coalesce((SELECT ` + runExportDefaultRef + runMainExpo
 const runListExportDefaultRef = `CASE WHEN facts.default_ref IS NULL THEN
  (SELECT ` + runExportDefaultRef + ` FROM payloads WHERE payloads.digest=facts.digest)
  ELSE json_extract(facts.default_ref,'$[0]') END`
+
+// Branch panels need only the compact immutable default ref, with the same
+// historical fallback used by retained export facts.
+const runRepositoryDefaultBranch = `coalesce((SELECT ` + runListExportDefaultRef + `
+ FROM json_each(` + runAdviceBindings + `) AS binding JOIN payload_list_refs AS facts
+ ON facts.digest=` + runBindingExportDigest + runMainExportFilter + `),'')`
