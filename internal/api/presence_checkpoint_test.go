@@ -113,3 +113,42 @@ func TestIssueSessionCheckpointPreservesConcurrentObservation(t *testing.T) {
 		t.Fatal("successful checkpoint preserved a stale idle end")
 	}
 }
+
+type refusedSessionBooking struct{ stateport.AgentLeases }
+
+func (refusedSessionBooking) BookAgentLease(context.Context, string, stateport.AgentLease, string) (bool, error) {
+	return false, nil
+}
+
+func TestIssueSessionRejectedActivityKeepsIdleEnd(t *testing.T) {
+	for _, path := range []string{"checkpoint", "booking"} {
+		t.Run(path, func(t *testing.T) {
+			now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			records := activitySessionRecords{}
+			s := Server{config: Config{AgentLeases: refusedSessionBooking{}}}
+			p := &s.presence
+			p.started, p.now, p.storage = now, func() time.Time { return now }, records
+			c := presenceCaller("holder", "origin")
+			req := rpcRequest{Method: "ping", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"ordinary-bridge-0001","io.oberth/agent":"child"}}`)}
+			ref := p.testSession(t, req, c, now)
+			id, label := leaseSessionLabel(req, c.Actor.Identity)
+			key := issueSessionKey(c.CredentialID, label, id)
+			now = now.Add(59 * time.Minute)
+			if path == "booking" {
+				booking := stateport.AgentLease{ID: "child", Bridge: "bridge", Session: id, Label: label, Started: now}
+				if accepted, err := s.saveAgentBooking(t.Context(), req, c, booking); accepted || err != nil {
+					t.Fatal("expected booking refusal", accepted, err)
+				}
+			} else {
+				p.storage = observationLockStore{check: func() error { return errors.New("storage unavailable") }}
+				if _, err := p.session(t.Context(), req, c, now); err == nil {
+					t.Fatal("expected checkpoint failure")
+				}
+			}
+			now = records[key].IdleEnd()
+			if end := p.Ended(ref); end == nil || !end.Equal(now) {
+				t.Fatalf("rejected activity changed idle end: live process=%v, durable=%v", end, now)
+			}
+		})
+	}
+}

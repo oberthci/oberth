@@ -24,10 +24,11 @@ type leaseConnection struct {
 }
 
 type sessionWrite struct {
-	key       string
-	value     leaseConnection
-	forgotten []string
-	persist   bool
+	key          string
+	value        leaseConnection
+	forgotten    []string
+	persist      bool
+	previousLast time.Time
 }
 
 // The optional lifecycle extension is credential bound; its labels confer no authority.
@@ -48,6 +49,7 @@ func (p *agentPresence) saveSession(ctx context.Context, write sessionWrite) err
 	// Store transactions observe leases through Ended; never hold p.mu over I/O.
 	if p.storage != nil && write.persist {
 		if err := p.storage.SaveIssueSession(ctx, write.key, write.value.IssueSessionRecord, write.forgotten); err != nil {
+			p.undoRefresh(write)
 			return err
 		}
 	}
@@ -124,6 +126,7 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 		v = leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}}
 	} else {
 		// Readers can observe idle expiry while storage holds its writer slot.
+		write.previousLast = v.Last
 		v.Last = now
 		p.sessions[key] = v
 	}
@@ -131,6 +134,19 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 	v.Actor, v.Last = c.Actor.Clone(), now
 	write.value = v
 	return write
+}
+
+// Registration still excludes other writers. Undo only a provisional refresh,
+// including any idle end a reader derived from it during I/O.
+func (p *agentPresence) undoRefresh(write sessionWrite) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	v, ok := p.sessions[write.key]
+	if !ok || v.Ref != write.value.Ref || write.value.Ended != nil {
+		return
+	}
+	v.Last, v.Ended = write.previousLast, nil
+	p.sessions[write.key] = v
 }
 
 // checkpoint covers coalesced calls until the next activity write is due.
