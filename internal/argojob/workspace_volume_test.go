@@ -12,7 +12,7 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-func TestVolumePinnedToSmallNodeExplainsRequestAndAllocatable(t *testing.T) {
+func pinnedWorkspace() argojob.Projection {
 	w := nativeWorkflow()
 	n := nativeNode("one", ".build", wf.NodePending, 1)
 	w.Status.Nodes[n.ID] = n
@@ -23,7 +23,13 @@ func TestVolumePinnedToSmallNodeExplainsRequestAndAllocatable(t *testing.T) {
 	p.Spec.Volumes = []core.Volume{{Name: "work", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "workspace"}}}}
 	pv := &core.PersistentVolume{ObjectMeta: meta.ObjectMeta{Name: "work-volume"}, Spec: core.PersistentVolumeSpec{NodeAffinity: &core.VolumeNodeAffinity{Required: &core.NodeSelector{NodeSelectorTerms: []core.NodeSelectorTerm{{MatchFields: []core.NodeSelectorRequirement{{Key: "metadata.name", Operator: core.NodeSelectorOpIn, Values: []string{"small"}}}}}}}}}
 	nodes := []*core.Node{{ObjectMeta: meta.ObjectMeta{Name: "small"}, Status: core.NodeStatus{Allocatable: core.ResourceList{core.ResourceCPU: resource.MustParse("2")}}}, {ObjectMeta: meta.ObjectMeta{Name: "large"}, Status: core.NodeStatus{Allocatable: core.ResourceList{core.ResourceCPU: resource.MustParse("10")}}}}
-	in := argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Nodes: nodes, WorkspaceVolumes: map[string]*core.PersistentVolume{"workspace": pv}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}}
+	return argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Nodes: nodes, WorkspaceVolumes: map[string]*core.PersistentVolume{"workspace": pv}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}}
+}
+func TestVolumePinnedToSmallNodeExplainsRequestAndAllocatable(t *testing.T) {
+	in := pinnedWorkspace()
+	w, n := in.Workflow, in.Workflow.Status.Nodes["one"]
+	nodes, pv := in.Nodes, in.WorkspaceVolumes["workspace"]
+	message := in.Pods[0].Status.Conditions[0].Message
 	out := project(t, in)
 	s := out.Steps[0]
 	if out.Reason != s.DisplayReason || s.DisplayReason != "small: CPU 4>2 allocatable" || !strings.Contains(s.Detail, "Volume work-volume is pinned to node small: cpu request 4 exceeds allocatable 2.") || !strings.Contains(s.Detail, message) {
@@ -46,5 +52,18 @@ func TestVolumePinnedToSmallNodeExplainsRequestAndAllocatable(t *testing.T) {
 	pv.Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values = append(pv.Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values, "large")
 	if got := project(t, in).Steps[0].DisplayReason; got != "not enough CPU on any node" {
 		t.Fatal("claimed permanent undersizing for movable volume", got)
+	}
+}
+
+func TestVolumePinnedStorageRequest(t *testing.T) {
+	in := pinnedWorkspace()
+	p := in.Pods[0]
+	p.Spec.Containers[0].Resources.Requests = core.ResourceList{core.ResourceEphemeralStorage: resource.MustParse("4Gi")}
+	p.Status.Conditions[0].Message = strings.ReplaceAll(p.Status.Conditions[0].Message, "Insufficient cpu", "Insufficient ephemeral-storage")
+	in.Nodes[0].Status.Allocatable[core.ResourceEphemeralStorage] = resource.MustParse("2Gi")
+	in.Nodes[1].Status.Allocatable[core.ResourceEphemeralStorage] = resource.MustParse("10Gi")
+	got := project(t, in).Steps[0]
+	if got.DisplayReason != "small: storage 4Gi>2Gi allocatable" || !strings.Contains(got.Detail, "ephemeral-storage request 4Gi exceeds allocatable 2Gi.") {
+		t.Fatal(got)
 	}
 }

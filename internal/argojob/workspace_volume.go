@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -57,7 +58,11 @@ func volumeAffinityWait(p *core.Pod) bool {
 		return false
 	}
 	c := unschedulableCondition(p)
-	return c != nil && (schedulingResource(c.Message) != "node" || strings.Contains(strings.ToLower(c.Message), "volume") && strings.Contains(strings.ToLower(c.Message), "node affinity"))
+	if c == nil {
+		return false
+	}
+	message := strings.ToLower(c.Message)
+	return strings.Contains(message, "insufficient ") || strings.Contains(message, "volume") && strings.Contains(message, "node affinity")
 }
 
 func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diagnosis {
@@ -138,7 +143,7 @@ func pinnedAtCapacity(n *core.Node, requests core.ResourceList, shortage string)
 
 func nodeShortfalls(n *core.Node, requests core.ResourceList) []stepmodel.VolumeCapacity {
 	var result []stepmodel.VolumeCapacity
-	for _, name := range []core.ResourceName{core.ResourceCPU, core.ResourceMemory} {
+	for _, name := range slices.Sorted(maps.Keys(requests)) {
 		request := requests[name]
 		alloc, known := n.Status.Allocatable[name]
 		if known && request.Sign() > 0 && request.Cmp(alloc) > 0 {

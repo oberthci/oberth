@@ -18,18 +18,24 @@ type VolumeCapacity struct {
 const volumeFullReason = "volume pinned at node capacity"
 const volumeNodeReason = "volume node too small"
 
+const volumeResource = `[a-zA-Z0-9][a-zA-Z0-9_.-]*(?:/[a-zA-Z0-9][a-zA-Z0-9_.-]*)?`
+
+var volumeResourceForm = regexp.MustCompile("^" + volumeResource + "$")
 var volumeQuantity = regexp.MustCompile("^" + EvictionLimitPattern + "$")
 
 func (v VolumeCapacity) valid() bool {
 	return len(v.Node) <= 253 && dnsSubdomainForm.MatchString(v.Node) &&
-		(v.Resource == "cpu" || v.Resource == "memory") &&
+		len(v.Resource) <= 317 && volumeResourceForm.MatchString(v.Resource) &&
 		volumeQuantity.MatchString(v.Request) && volumeQuantity.MatchString(v.Allocatable)
 }
 
 func (v VolumeCapacity) reason() string {
 	label := v.Resource
-	if label == "cpu" {
+	switch label {
+	case "cpu":
 		label = "CPU"
+	case "ephemeral-storage":
+		label = "storage"
 	}
 	op, fallback := ">", volumeNodeReason
 	if v.Request == v.Allocatable {
@@ -51,7 +57,7 @@ func (v VolumeCapacity) PinDetail() string {
 	return fmt.Sprintf("pinned to node %s: %s request %s %s allocatable %s.", v.Node, v.Resource, v.Request, comparison, v.Allocatable)
 }
 
-var volumeReasonForm = regexp.MustCompile(`^[a-z0-9.-]+: (CPU|memory) ` + EvictionLimitPattern + "[>=]" + EvictionLimitPattern + " allocatable$")
+var volumeReasonForm = regexp.MustCompile(`^[a-z0-9.-]+: ` + volumeResource + " " + EvictionLimitPattern + "[>=]" + EvictionLimitPattern + " allocatable$")
 
 // VolumeWait rebuilds the summary and scoped detail from the same observation.
 func VolumeWait(d *NativeDiagnostic) (reason, detail string) {
@@ -66,7 +72,7 @@ func VolumeWait(d *NativeDiagnostic) (reason, detail string) {
 		lines = append(lines, "Volume "+v.PinDetail())
 	}
 	reason = d.VolumeCapacity[0].reason()
-	if len(lines) > 1 {
+	if d.VolumeCapacity[0].Node != d.VolumeCapacity[len(lines)-1].Node {
 		reason = volumeNodeReason
 	}
 	return reason, strings.Join(lines, "\n")
