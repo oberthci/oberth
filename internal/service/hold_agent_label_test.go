@@ -32,7 +32,7 @@ func checkHoldAgentLabel(t *testing.T, tool, mode string) {
 	case "authority":
 		c.Actor.AuthMethod = ""
 	}
-	err := prepareHoldAgentLabel(t, f, c, tool, agent)
+	err := f.prepareHoldAgentLabel(t, c, tool, agent)
 	if mode != "mismatch" && mode != "authority" {
 		if err != nil {
 			t.Fatal(err)
@@ -54,7 +54,7 @@ func assertHoldAgentLabelError(t *testing.T, err error, mode string) {
 	}
 }
 
-func prepareHoldAgentLabel(t *testing.T, f *fixture, c apicontract.Caller, tool, agent string) error {
+func (f *fixture) prepareHoldAgentLabel(t *testing.T, c apicontract.Caller, tool, agent string) error {
 	t.Helper()
 	var err error
 	switch tool {
