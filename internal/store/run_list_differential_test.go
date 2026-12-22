@@ -172,6 +172,12 @@ func TestRunListHistoricalProjectionDifferential(t *testing.T) {
 		`{"plan":{"entries":[{"plan_path":"build","name":"a"},{"plan_path":"build","name":"b"}]}}`,
 		`{"plan":{"entries":[{"plan_path":"build","credential_reason":"credentials withheld"}]}}`,
 		`{"source_bindings":[{"descriptor":{"kind":"main"},"export":{"$payload":"absent"}}]}`,
+		`{"plan":{"entries":[{"plan_path":"unrelated","credential_reason":"credentials withheld"},{"plan_path":"build","name":"build"}]}}`,
+		`{"plan":{"entries":[{"plan_path":"","name":"root"},{"plan_path":"other","credential_reason":0}]}}`,
+		`{"plan":{"entries":{"one":{"credential_reason":"credentials withheld"},"two":{"plan_path":"build"}}}}`,
+		`{"plan":{"entries":"{\"credential_reason\":\"credentials withheld\"}"}}`,
+		`{"plan":{"entries":[{"plan_path":"other","plan_path":"build","name":"first"}]} ,"plan":{"entries":[{"plan_path":"build","name":"second"}]}}`,
+		`{"plan":{"entries":[{"plan_path":"other","credential_reason":{"detail":"withheld"}}]}}`,
 		[]byte(`{"plan":{"entries":[]}}`), `{unquoted:1}`}
 	var binaryBody []byte
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT jsonb('{"plan":{"entries":[{"credential_reason":"credentials withheld"}]}}')`).Scan(&binaryBody))

@@ -50,9 +50,11 @@ func init() {
 // jsonb_each hands out each entry in SQLite's binary form, so a row parses its
 // admission once and no entry again.
 const runDisplayReasonQuery = `coalesce(CASE WHEN runs.status='passed' THEN
-(SELECT json_extract(value,'$.credential_reason') FROM jsonb_each(runs.admission,'$.plan.entries')
-WHERE coalesce(json_extract(value,'$.credential_reason'),'')<>'' LIMIT 1) END,
+` + runPlanReasonQuery + ` END,
 json_extract(runs.summary,'$.display_reason'),'')`
+
+const runPlanReasonQuery = `(SELECT json_extract(value,'$.credential_reason') FROM jsonb_each(runs.admission,'$.plan.entries')
+WHERE coalesce(json_extract(value,'$.credential_reason'),'')<>'' LIMIT 1)`
 
 const qualifiedRunSummary = `json_set(runs.summary,'$.display_reason',` + runDisplayReasonQuery + `)`
 

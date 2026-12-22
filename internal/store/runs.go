@@ -114,17 +114,21 @@ const runReadSuffix = runReadCounts + `'' FROM runs WHERE id=?`
 
 // Materialize just the selected run and share the validated binary admission
 // across the summary qualification, plan projection and frozen default ref.
-var runViewQuery = makeRunViewQuery() //nolint:gochecknoglobals // Immutable SQL.
+var runViewQuery = makeRunViewQuery("") //nolint:gochecknoglobals // Immutable SQL.
 
-func makeRunViewQuery() string {
+const runViewFullPlan = `json_extract(origin,'$.assist_requested')=1 AND length(admission)>0`
+
+var stepsRunViewQuery = makeRunViewQuery(",CASE WHEN " + runViewFullPlan + " THEN 1 ELSE 0 END") //nolint:gochecknoglobals // Immutable SQL with a projection completeness flag.
+
+func makeRunViewQuery(extra string) string {
 	binary := strings.NewReplacer(runAdviceBody, "runs.advice_body",
 		"json_extract(runs.advice_body,", "jsonb_extract(runs.advice_body,", "json_each(", "jsonb_each(")
 	body := strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1)
 	prefix := strings.Replace(runReadPrefix, "jsonb_each(runs.admission,", "jsonb_each(coalesce(runs.advice_body,runs.admission),", 1)
-	column := `CASE WHEN json_extract(origin,'$.assist_requested')=1 AND length(admission)>0
+	column := `CASE WHEN ` + runViewFullPlan + `
 THEN json_set('{}','$.plan',json_extract(coalesce(advice_body,admission),'$.plan')) ELSE ` + runAdviceAdmission + ` END`
 	return `WITH selected AS MATERIALIZED (SELECT runs.*, jsonb(` + body + `) AS advice_body FROM runs WHERE id=?)
-` + prefix + binary.Replace(column+runReadCounts+runDefaultBranch) + ` FROM selected AS runs`
+` + prefix + binary.Replace(column+runReadCounts+runDefaultBranch) + extra + ` FROM selected AS runs`
 }
 
 func readRun(ctx context.Context, tx *sql.Tx, id string, admissionBody bool) (stateport.Run, error) {
@@ -136,19 +140,25 @@ func readRun(ctx context.Context, tx *sql.Tx, id string, admissionBody bool) (st
 }
 
 func scanRun(ctx context.Context, tx *sql.Tx, row *sql.Row) (stateport.Run, error) {
-	return scanRunWith(ctx, tx, row, resolvePayloadJSON)
+	return scanRunWith(ctx, tx, row, runScan{resolve: resolvePayloadJSON})
 }
 
-func scanRunWith(ctx context.Context, tx *sql.Tx, row *sql.Row, resolve payloadResolver) (stateport.Run, error) {
+type runScan struct {
+	resolve payloadResolver
+	extra   []any
+}
+
+func scanRunWith(ctx context.Context, tx *sql.Tx, row *sql.Row, projection runScan) (stateport.Run, error) {
 	var r stateport.Run
 	var summary, origin, findings string
 	var admission []byte
-	err := row.Scan(&r.RepositoryID, &r.Sequence, &r.Revision, &summary, &origin, &admission, &r.HasAdmission, &r.EvidenceComplete,
-		&r.Release, &r.Total, &r.Exact, &r.Pending, &r.Queued, &r.Running, &r.Passed, &r.Failed, &r.Skipped, &r.Unknown, &findings, &r.DefaultBranchRef)
+	destinations := []any{&r.RepositoryID, &r.Sequence, &r.Revision, &summary, &origin, &admission, &r.HasAdmission, &r.EvidenceComplete,
+		&r.Release, &r.Total, &r.Exact, &r.Pending, &r.Queued, &r.Running, &r.Passed, &r.Failed, &r.Skipped, &r.Unknown, &findings, &r.DefaultBranchRef}
+	err := row.Scan(append(destinations, projection.extra...)...)
 	if err != nil {
 		return r, databaseError(err)
 	}
-	admission, err = resolve(ctx, tx, admission, "admission")
+	admission, err = projection.resolve(ctx, tx, admission, "admission")
 	if err != nil {
 		return r, err
 	}

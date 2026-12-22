@@ -1,8 +1,9 @@
 """Measure #2672 reads on invented stores with the review copy's cardinalities.
 
-Usage: python3 -I hack/measure_list_reads.py <old-tree> <control-tree> <new-tree> [rounds]
+Usage: python3 -I hack/measure_list_reads.py <old-tree> <control-tree> <new-tree> [rounds] [--distinct-plans]
 Copy cmd/oberth/list_cost_timing_test.go and internal/store/testdata/list-cost-group.sql
 from new-tree into the comparison worktrees first. Judge stdout with limit97c.py.
+--distinct-plans also needs testdata/list-cost-distinct-plans.sql in each tree.
 """
 import json
 import os
@@ -37,7 +38,8 @@ def build_readers(trees, scratch, env):
 
 def measure(trees, rounds, scratch):
     rng = random.Random(2672)
-    env = dict(os.environ, GOMAXPROCS="3", LIST_COST_TIMING="1", GOFLAGS="-p=2")
+    env = dict(os.environ, GOMAXPROCS="3", LIST_COST_TIMING="1", GOFLAGS="-p=2",
+               LIST_COST_DISTINCT_PLANS="1" if "--distinct-plans" in sys.argv else "")
     required = {f"{kind}_{mode}" for kind in ("repo_list", "run_list", "run_list_failed", "issue_closed")
                 for mode in ("first", "warm", "after_commit")}
     binaries = build_readers(trees, scratch, env)
@@ -64,4 +66,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="list-cost-", dir=os.environ["GOTMPDIR"]) as folder:
         measure(dict(zip(("old", "control", "new"),
                          (Path(p).resolve() for p in sys.argv[1:4]), strict=True)),
-                int(sys.argv[4]) if len(sys.argv) > 4 else 6, Path(folder))
+                int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] != "--distinct-plans" else 20, Path(folder))
