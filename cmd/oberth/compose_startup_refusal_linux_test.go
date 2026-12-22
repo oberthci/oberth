@@ -49,7 +49,7 @@ func checkComposedStartupCreationRefusal(t *testing.T, submitOnPush bool) {
 	f.checkStarting(t, done)
 	f.waitStarted(t, done)
 	f.bindClient(t)
-	pending := leaveStartupRefusalAdmission(t, f, submitOnPush)
+	pending := leaveStartupRefusalAdmission(t, f, submitOnPush, &creates)
 	cancel()
 	wait, stop := testwait.Context(t)
 	defer stop()
@@ -71,7 +71,7 @@ func checkComposedStartupCreationRefusal(t *testing.T, submitOnPush bool) {
 	}
 }
 
-func leaveStartupRefusalAdmission(t *testing.T, f *composedFixture, submitOnPush bool) stateport.Run {
+func leaveStartupRefusalAdmission(t *testing.T, f *composedFixture, submitOnPush bool, creates *atomic.Int32) stateport.Run {
 	t.Helper()
 	if !submitOnPush {
 		deps := f.owners.wiringDeps(t.Context())
