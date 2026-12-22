@@ -25,7 +25,7 @@ Git rollback also stops processes started by that exec and returns a refusal.
 0 inspection exit_code never resumes original command or proves a fix.
 Never replay an exec if unsure. Resolve uncertain resume by exact generation/operation receipt.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
-agent on all calls, even step-only. Use fresh hold list for pod_uid/hold_generation.
+Omit agent or match the lease label. Use fresh hold list for pod_uid/hold_generation.
 Commit, push without a run with a park-on-push key, then resume with
 `"commit":"<full-sha>"`. Use a descendant on the original branch. Step HEAD: that commit.
 Omit patch and from_step.
