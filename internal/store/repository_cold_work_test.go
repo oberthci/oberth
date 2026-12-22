@@ -123,3 +123,15 @@ func TestRepositoryRetentionIteratesPlanArraysInPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestRepositoryProjectionBuildAllocationBudget(t *testing.T) {
+	var query string
+	allocations := testing.AllocsPerRun(20, func() { query = runRepositoryHistoryQuery("SELECT sequence AS page_sequence FROM runs LIMIT 19", true) })
+	if len(query) == 0 {
+		t.Fatal("empty projection")
+	}
+	t.Logf("repository SQL construction allocations=%v", allocations)
+	if allocations > 32 {
+		t.Fatalf("repository SQL construction allocations=%v", allocations)
+	}
+}
