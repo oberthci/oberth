@@ -29,6 +29,14 @@ func TestVolumePinnedToSmallNodeExplainsRequestAndAllocatable(t *testing.T) {
 	if out.Reason != s.DisplayReason || s.DisplayReason != "small: CPU 4>2 allocatable" || !strings.Contains(s.Detail, "Volume work-volume is pinned to node small: cpu request 4 exceeds allocatable 2.") || !strings.Contains(s.Detail, message) {
 		t.Fatalf("misleading volume wait: %+v", s)
 	}
+	// A Pod informer update can lag the terminal workflow observation.
+	n.Phase = wf.NodeSucceeded
+	w.Status.Nodes[n.ID] = n
+	if got := project(t, in).Steps[0].DisplayReason; got != "passed" {
+		t.Fatal("stale Pod wait replaced completed step", got)
+	}
+	n.Phase = wf.NodePending
+	w.Status.Nodes[n.ID] = n
 	// A topology with a fitting node is an ordinary temporary resource wait.
 	pv.Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values = append(pv.Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values, "large")
 	if got := project(t, in).Steps[0].DisplayReason; got != "not enough CPU on any node" {

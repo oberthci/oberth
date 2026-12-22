@@ -61,7 +61,7 @@ func volumeAffinityWait(p *core.Pod) bool {
 }
 
 func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diagnosis {
-	if !volumeAffinityWait(p) {
+	if d.reason != reasonNode && !stepmodel.ResourceWait(d.reason) || !volumeAffinityWait(p) {
 		return d
 	}
 	requests := resources.PodRequests(p, resources.PodResourcesOptions{})
