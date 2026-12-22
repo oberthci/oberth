@@ -25,7 +25,7 @@ func ExecutionDifference(a, b admissioncontract.PreparedView) string {
 		{resumePlan(a.Plan), resumePlan(b.Plan), "plan"},
 		{a.Grants, b.Grants, "grants"}, {a.Identity, b.Identity, "identity"},
 		{a.Defaults, b.Defaults, "defaults"}, {a.Templates, b.Templates, "templates"},
-		{resumePins(a), resumePins(b), "sourceBindings"},
+		{resumePins(a), resumePins(b), "source_bindings"},
 	} {
 		if path := resumeDifference(field.a, field.b, field.path); path != "" {
 			return path

@@ -39,6 +39,9 @@ func TestResumeSecretStepFreshRunEquality(t *testing.T) {
 			if ExecutionDifference(old.View(), v) == "" {
 				t.Fatal("resume widened fresh admission", tc)
 			}
+			if tc == "pin" && !strings.HasPrefix(ExecutionDifference(old.View(), v), "source_bindings") {
+				t.Fatal("pin refusal did not name its serialized field")
+			}
 		})
 	}
 	copy := old.View()

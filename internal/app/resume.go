@@ -51,7 +51,7 @@ func (s *Submitter) PrepareHeldCommit(ctx context.Context, q service.ResumeReque
 	}
 	view := accepted.Prepared.View()
 	if view.SelectedFile != q.Run.Admission.SelectedFile {
-		return nil, resumeChanged(nil, "selectedFile")
+		return nil, resumeChanged(nil, "selected_file")
 	}
 	if field := argoworkflow.ExecutionDifference(q.Run.Admission, view); field != "" {
 		return nil, resumeChanged(nil, field)
