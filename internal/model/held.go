@@ -28,6 +28,7 @@ type HeldNotice struct {
 	Step             string              `json:"step"`
 	NodeID           string              `json:"node_id"`
 	PodUID           string              `json:"pod_uid"`
+	OfferedAt        time.Time           `json:"offered_at,omitzero"`
 	HeldSince        time.Time           `json:"held_since,omitzero"`
 	OpenBy           time.Time           `json:"open_by,omitzero"`
 	SecondsAfterOpen int64               `json:"seconds_after_open"`

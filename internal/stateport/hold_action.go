@@ -82,6 +82,7 @@ type HoldAction struct {
 	Delivery                          string
 	Flake, Planted, PatchOnly         bool
 	Participant                       *model.HoldParticipant
+	OfferedAt                         time.Time
 	HeldSince                         time.Time
 	OpenBy                            time.Time
 	TTLSeconds                        int64
@@ -189,6 +190,7 @@ type HoldAudit struct {
 	SupersededBy                       string                 `json:",omitempty"`
 	OpenBy                             time.Time              `json:",omitzero"`
 	Reported                           bool                   `json:",omitempty"`
+	OfferedAt                          time.Time              `json:",omitzero"`
 	HeldSince                          time.Time              `json:",omitzero"`
 	TTLSeconds                         int64                  `json:",omitempty"`
 	ID                                 int64                  `json:"-"`
@@ -206,7 +208,7 @@ type HoldAudit struct {
 
 func (q HoldAction) Audit(reason string) HoldAudit {
 	raw, _ := json.Marshal(q.Argv)
-	return HoldAudit{PatchOnly: q.PatchOnly, Flake: q.Flake, Delivery: q.Delivery, Planted: q.Planted, Participant: q.Participant, FromStep: q.FromStep, HeldSince: q.HeldSince, OpenBy: q.OpenBy, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
+	return HoldAudit{PatchOnly: q.PatchOnly, Flake: q.Flake, Delivery: q.Delivery, Planted: q.Planted, Participant: q.Participant, FromStep: q.FromStep, HeldSince: q.HeldSince, OfferedAt: q.OfferedAt, OpenBy: q.OpenBy, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
 }
 
 func (q HoldAction) Refusal() HoldRefusal {

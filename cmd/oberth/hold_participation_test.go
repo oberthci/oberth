@@ -24,7 +24,7 @@ func TestHoldCLIPrintsStructuredTimesWithZone(t *testing.T) {
 	start := time.Date(2026, 1, 1, 13, 0, 0, 0, zone)
 	end, sessionEnd := start.Add(20*time.Minute), start.Add(time.Minute)
 	hold := model.LiveHold{
-		HeldNotice: model.HeldNotice{Step: "build", Generation: 2, HeldSince: start},
+		HeldNotice: model.HeldNotice{Step: "build", Generation: 2, HeldSince: start, OfferedAt: start.Add(10 * time.Minute)},
 		HoldReason: "lane session ended", End: end,
 		Participants: []model.HoldParticipant{{Label: "lane", EndedAt: &sessionEnd}},
 	}
@@ -39,7 +39,7 @@ func TestHoldCLIPrintsStructuredTimesWithZone(t *testing.T) {
 		if code := app.run(t.Context(), args); code != 0 {
 			t.Fatal(args, code, diagnostic.String())
 		}
-		for _, at := range []time.Time{start, end, sessionEnd} {
+		for _, at := range []time.Time{start, hold.OfferedAt, end, sessionEnd} {
 			if !strings.Contains(out.String(), at.Format(time.RFC3339)) {
 				t.Fatal(args, "missing zone-bearing time", at, out.String())
 			}

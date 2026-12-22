@@ -272,6 +272,7 @@ func checkTimeoutHoldHardDeadline(t *testing.T, kind string) {
 		defer cancel()
 	}
 	o := newHoldOwner(ctx, r, holdConfig{ttl: time.Minute, notice: time.Minute, uid: "uid"}, 124)
+	o.admit(ctx, holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "readiness", Op: "offer"})
 	o.mu.Lock()
 	o.waitLocked(true)
 	o.unlock()

@@ -77,6 +77,7 @@ func startTestHoldOwner(t *testing.T, r holdRuntime) (*holdOwner, string) {
 		t.Fatal(err)
 	}
 	o := newHoldOwner(t.Context(), r, config, 7)
+	o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: config.uid, Generation: 1, OperationID: "readiness", Op: "offer"})
 	path := filepath.Join(r.root, "hold.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {

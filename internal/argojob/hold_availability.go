@@ -48,6 +48,10 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 		e.config.Logger.Info("hold availability", "run", h.RunID, "workflow", t.binding.Workflow.Name, "node", h.NodeID, "pod", h.PodName, "generation", h.Generation, "step", h.Step, "reason", h.Reason, "detail", h.Detail, "remedy", h.Remedy)
 		t.holdReasons[key] = h.Reason
 	}
+	if !h.AvailabilityUnknown && h.OfferedAt.IsZero() && !e.setHoldClock(ctx, h, "offer") {
+		h.AvailabilityUnknown = true
+		holdAvailability(h, unavailable(nil))
+	}
 	var recovery *holdRecoveryError
 	paused := errors.As(err, &recovery) && recovery.recovery == holdRetry
 	// Listing is read-only. An unavailable read leaves the helper clock alone.
@@ -59,26 +63,32 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 }
 
 func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bool) {
-	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
-	defer cancel()
 	op := "unpause"
 	if paused {
 		op = "pause"
 	}
+	e.setHoldClock(ctx, h, op)
+}
+
+func (e *Executor) setHoldClock(ctx context.Context, h *model.LiveHold, op string) bool {
+	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
+	defer cancel()
 	command := holdOperation(*h, op, "readiness")
 	output := &boundedOutput{limit: 4096}
 	waitErr := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: &boundedOutput{limit: 4096}, Err: output})
 	frame, _, ok := holdReply(output.body.Bytes())
 	if waitErr != nil || !ok || frame.Type != "held" || frame.Generation != h.Generation || frame.OperationID != "readiness" {
 		e.config.Logger.Warn("hold clock update failed", "run", h.RunID, "node", h.NodeID, "pod", h.PodName, "error", waitErr, "valid_reply", ok)
-		return
+		return false
 	}
 	applyHoldClock(h, frame)
+	return true
 }
 
 // Only a known native deadline may shorten the helper's current budget.
 // A pickup can legitimately replace an older notice window with the full TTL.
 func applyHoldClock(h *model.LiveHold, frame holdFrame) {
+	h.OfferedAt = frame.OfferedAt
 	if h.ClockReason == "native deadline" && h.RemainingMS < frame.RemainingMS {
 		h.TTLPaused = frame.TTLPaused
 		return

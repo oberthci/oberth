@@ -231,7 +231,7 @@ func (e *Executor) queryHoldStatus(ctx context.Context, h *model.LiveHold) error
 		return nil
 	}
 	h.HeldSince, h.SecondsAfterOpen, h.RemainingMS, h.OpenedMS = status.HeldSince, status.TTL, status.RemainingMS, status.OpenedMS
-	h.OpenBy = status.OpenBy
+	h.OpenBy, h.OfferedAt = status.OpenBy, status.OfferedAt
 	h.Generation, h.State, h.Results, h.OriginalExit = status.Generation, status.Type, status.Results, status.OriginalExit
 	h.TTLPaused, h.ClockReason, h.PatchOnly = status.TTLPaused, status.ClockReason, status.Reason == patchOnlyHoldReason
 	h.CommandDurationMS = min(max(0, status.CommandDurationMS), admissioncontract.MaxHoldTTL.Milliseconds())

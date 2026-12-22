@@ -116,3 +116,12 @@ test('run hold history follows full end pages and keeps the live snapshot',async
  assert.equal(page.hold_ends.at(-1),latest);
  assert.equal(page.holds[0],first);
 });
+
+test('hold timeline distinguishes failure from the first offer after an outage',()=>{
+ const box = context(), root = render(box,step,[{...first,offered_at:iso('19:01:13')}]);
+ assert.ok(labels(root).includes('failed, kept open for repair'));
+ assert.ok(labels(root).includes('first offered for repair'));
+ const events = nodes(root).filter(n=>n.attrs.class?.startsWith('hold-event '));
+ assert.ok(events.some(n=>n.children[0].textContent===box.holdClockTime(Date.parse(iso('18:52:13')))&&n.textContent.includes('failed')));
+ assert.ok(events.some(n=>n.children[0].textContent===box.holdClockTime(Date.parse(iso('19:01:13')))&&n.textContent.includes('first offered')));
+});

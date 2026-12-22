@@ -11,7 +11,8 @@ func TestHoldGapsDurableGenerationFacts(t *testing.T) {
 	q := cycleIntent(r, "build", 1)
 	q.Argv, q.TimeoutS, q.Cycle.Operation = nil, 0, "claim"
 	q.HeldSince = s.options.Clock().UTC().Add(-time.Minute)
-	q.OpenBy = q.HeldSince.Add(5 * time.Minute)
+	q.OfferedAt = q.HeldSince.Add(2 * time.Minute)
+	q.OpenBy = q.OfferedAt.Add(5 * time.Minute)
 	cycleWriteForTest(t, s, "opener", q)
 	q.Argv, q.TimeoutS, q.Cycle.Operation = []string{"diagnose"}, 60, "exec"
 	for range 3 {
@@ -28,7 +29,7 @@ func TestHoldGapsDurableGenerationFacts(t *testing.T) {
 	defer reopened.Close()
 	record, err := reopened.HoldRecord(t.Context(), q)
 	requireOK(t, err)
-	if record.ExecCount != 3 || record.ResumedBy != "resumer" || record.ResumedAt == nil || !record.HeldSince.Equal(q.HeldSince) || !record.OpenBy.Equal(q.OpenBy) || len(record.Refusals) != 1 || record.Refusals[0].Actor != "repairer" {
+	if record.ExecCount != 3 || record.ResumedBy != "resumer" || record.ResumedAt == nil || !record.HeldSince.Equal(q.HeldSince) || !record.OpenBy.Equal(q.OpenBy) || !record.OfferedAt.Equal(q.OfferedAt) || len(record.Refusals) != 1 || record.Refusals[0].Actor != "repairer" {
 		t.Fatal(record)
 	}
 	q.Cycle.Generation = 2
