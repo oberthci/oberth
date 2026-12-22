@@ -256,10 +256,17 @@ FROM runs AS raw WHERE raw.sequence=runs.sequence)`
 		summary = `json_remove(` + summary + `,'$.steps','$.next_step_offset')`
 	}
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
-	return `WITH page AS MATERIALIZED (` + page + `), admitted AS MATERIALIZED (
+	raw, source := "", "page CROSS JOIN runs ON runs.sequence=page.page_sequence"
+	if retain && view.repository {
+		// Retention fingerprints the original admission as well as projecting it.
+		// Load each selected payload once before either consumer reads its bytes.
+		raw = `, selected AS MATERIALIZED (SELECT ` + historyPayloadColumns + `,status,admission FROM ` + source + `)`
+		source = "selected AS runs"
+	}
+	return `WITH page AS MATERIALIZED (` + page + `)` + raw + `, admitted AS MATERIALIZED (
 SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission` + fingerprint + `,
 jsonb(` + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + `) AS advice_body
-FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence)` + facts + `
+FROM ` + source + `)` + facts + `
 SELECT ` + columns + `,has_admission,` + advice + `,` + branch + extra + `
 FROM admitted AS runs` + join + order
 }
