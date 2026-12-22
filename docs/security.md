@@ -1,8 +1,6 @@
 # Security boundary
 Oberth admits exact workflows and steps. Argo and Kubernetes execute the granted code.
-
 ## The six things Oberth protects
-
 1. **Who calls.** Administrators and uplinks authenticate. Each uplink can touch only its
    approved repositories. A public page shell does not make its data public.
 2. **What moves the default branch and releases.** An agent promotes an exact tested commit;
@@ -24,10 +22,8 @@ Help, version, catalogue, local `whoami`, `init`, `validate`, local checks and `
 Neither do `renew`, invite and uplink admin, status, diagnostics, install, upgrade or rollback.
 Backup and verify, restore, restore-database, unseal and removal of access, repo keys, upstreams or
 workflow capabilities need no lease. Build, publication and backup keep their existing identities.
-Background publication audits (prepare after a landing, attempt, bind and settle) have no
-request lease: the server completes a durable intent independently of the initiating request.
-Their actor remains the intent's author; request-driven records
-carry the admitted request's lease id.
+Background publication audits (prepare after landing, attempt, bind, settle) have no request lease.
+Delivery is independent of requests; actor is the intent's author. Request audits carry lease ids.
 ## What this does not protect
 Pipeline code can use every granted permission, disclose its secrets or attack reachable services.
 Branch code can poison a shared cache; use a separate release cache. Source delivery is no sandbox.
@@ -67,6 +63,5 @@ pinned key. Follow [key custody](install.md#keep-the-recovery-files),
 [secret recovery](install.md#back-up) and [manual unseal](install.md#unseal-after-restart). Never
 paste secrets, tokens, invitations, private keys or recovery values into reports/chat.
 ## Report a boundary failure
-
 Report boundary failures through the repository's private vulnerability reporting. Include the
 version and a minimal reproduction; never disclose credentials or exploits publicly.
