@@ -24,13 +24,18 @@ export async function upstreamRow(client) {
   await settled();
   assert.equal(await read(`${input}.checked`), expected, 'row must toggle exactly once');
   assert.equal(await read(`${menu}.hidden`), false, 'row activation must keep the picker open');
+  assert.equal(await read('localStorage.getItem("oberth.upstreams")'), expected ? null : '["empty","origin"]',
+   'row activation must store the same scope as the checkbox');
+  assert.equal(await read(`${row}.querySelector('.num').textContent`), '1', 'row count must stay unchanged');
+  assert.equal(await read('document.querySelector("#upstream-count").textContent'), expected ? '3' : '2');
  };
 
- for (const width of [1280, 390]) {
-  step('upstream row pointer and keyboard at ' + width);
+ for (const width of [1480, 1280, 390]) for (const mode of ['light', 'dark']) {
+  step('upstream row pointer and keyboard at ' + width + ' in ' + mode);
   await client.cdp('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: false});
   await client.loaded('/repos?q=is:all', '.repos-table .row');
   await waitForWebPage(client, 'upstream row loaded', `${input} && !screen.reading`);
+  await read(`theme(${JSON.stringify(mode)});document.fonts.ready`);
   await click(toggle);
   await click(`${menu}.querySelector('[data-key="All"]')`);
   await click(`${row}.querySelector('.ell')`);
@@ -68,15 +73,19 @@ export async function upstreamRow(client) {
 
   await client.cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', x: 0, y: 0});
   const bounds = await read(`(() => {
-   const label = ${row}, box = label.getBoundingClientRect(), style = getComputedStyle(label);
+   const label = ${row}, box = label.getBoundingClientRect();
    return {tag: label.tagName, inputs: label.querySelectorAll('input').length,
-    height: box.height, cursor: style.cursor, background: style.backgroundColor,
-    lines: [...label.querySelectorAll('span')].every(node => node.getBoundingClientRect().height <= box.height)};
+    height: box.height, background: getComputedStyle(label).backgroundColor,
+    pointer: [label, ...label.children].every(node => getComputedStyle(node).cursor === 'pointer'),
+    lines: [...label.querySelectorAll('span')].every(node => {
+     const bounds = node.getBoundingClientRect();
+     return bounds.top >= box.top && bounds.bottom <= box.bottom && node.scrollHeight <= bounds.height;
+    })};
   })()`);
   assert.equal(bounds.tag, 'LABEL');
   assert.equal(bounds.inputs, 1);
   assert.ok(bounds.height >= 32 && bounds.lines, 'one-line row must have a 32px hit area');
-  assert.equal(bounds.cursor, 'pointer');
+  assert.ok(bounds.pointer, 'the entire row, including the checkbox, must show a pointer');
   await client.cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', ...await point(row)});
   assert.notEqual(await read(`getComputedStyle(${row}).backgroundColor`), bounds.background, 'row must show hover feedback');
   const {nodes} = await client.cdp('Accessibility.getFullAXTree');
@@ -84,10 +93,10 @@ export async function upstreamRow(client) {
   assert.ok(picker, 'upstream picker must be an accessible group');
   const within = node => node && (node === picker || within(nodes.find(parent => parent.nodeId === node.parentId)));
   assert.deepEqual(nodes.filter(node => node.role?.value === 'checkbox' && within(node)).map(node => node.name.value).sort(),
-   await read(`[...${menu}.querySelectorAll('input')].map(node => node.getAttribute('aria-label')).sort()`),
+   ['empty 0', 'mirror 1', 'origin 2'],
    'each row must expose one checkbox labelled by its upstream name');
   const capture = await client.cdp('Page.captureScreenshot', {format: 'png'});
-  await writeFile(client.artifacts + '/upstream-row-' + width + '.png', Buffer.from(capture.data, 'base64'));
+  await writeFile(client.artifacts + '/upstream-row-' + width + '-' + mode + '.png', Buffer.from(capture.data, 'base64'));
 
   await read(`${menu}.querySelector('[data-key="None"]').focus()`);
   for (const name of ['empty', 'mirror', 'origin']) {
@@ -105,6 +114,7 @@ export async function upstreamRow(client) {
   await click(toggle);
   await click(`${menu}.querySelector('[data-key="All"]')`);
  }
+ await read('theme("dark")');
  await client.cdp('Emulation.clearDeviceMetricsOverride');
  return 'mouse and touch on name, count, checkbox, gap and padding; hover, accessibility and keyboard';
 }

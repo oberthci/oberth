@@ -15,7 +15,7 @@ type refreshedCollectionCache struct {
 func (c *refreshedCollectionCache) Pods(string) []*core.Pod { return []*core.Pod{c.pod} }
 
 func TestCollectionUsesRefreshedFailedPod(t *testing.T) {
-	s, _, _ := pendingCollectionScan(t, "pending")
+	s, _, kube := pendingCollectionScan(t, "pending")
 	e, w, p := s.executor, s.workflow, s.pods[0]
 	p.Status.Phase = core.PodFailed
 	p.Spec.Containers = []core.Container{{Name: "main"}, {Name: "wait"}}
@@ -23,6 +23,7 @@ func TestCollectionUsesRefreshedFailedPod(t *testing.T) {
 		{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{}}},
 		{Name: "wait", State: core.ContainerState{Waiting: &core.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}},
 	}
+	updateCollectionPod(t, kube, p)
 	cache := &refreshedCollectionCache{pod: p}
 	e.config.Cache = cache
 	e.config.Logs = &pacingLogs{entries: map[string][]runlog.ContainerLog{}}
@@ -33,6 +34,7 @@ func TestCollectionUsesRefreshedFailedPod(t *testing.T) {
 	cache.pod = p.DeepCopy()
 	cache.pod.ResourceVersion = "new-cache-version"
 	cache.pod.Status.ContainerStatuses[1].LastTerminationState = core.ContainerState{Terminated: &core.ContainerStateTerminated{ContainerID: "containerd://last", ExitCode: 1}}
+	updateCollectionPod(t, kube, cache.pod)
 	entries, _, err := e.collectionSources(t.Context(), tr, w)
 	if err != nil {
 		t.Fatal(err)

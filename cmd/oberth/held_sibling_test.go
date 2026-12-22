@@ -61,7 +61,7 @@ func (p *siblingStatusPods) Exec(_ context.Context, q argojob.ExecRequest) error
 			id = q.Command[i+1]
 		}
 	}
-	reply := map[string]any{"t": "held", "generation": p.generation, "operation_id": id, "original_exit": 7, "heldSince": p.since, "ttl": 180, "remaining_ms": 180000}
+	reply := map[string]any{"t": "held", "generation": p.generation, "operation_id": id, "original_exit": 7, "heldSince": p.since, "offered_at": p.since, "ttl": 180, "remaining_ms": 180000}
 	switch q.Command[1] {
 	case "exec":
 		p.execs++

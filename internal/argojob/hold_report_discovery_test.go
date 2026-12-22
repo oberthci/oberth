@@ -22,7 +22,7 @@ func TestHoldReportBackoffKeepsNewHoldActionable(t *testing.T) {
 			f.config.Now = func() time.Time { return now }
 			generation, state := 1, "held"
 			f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
-				_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":%q,\"generation\":%d,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}\n", state, generation, f.request.Hold.HeldSince.Format(time.RFC3339))
+				_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":%q,\"generation\":%d,\"heldSince\":%[3]q,\"offered_at\":%[3]q,\"ttl\":1200,\"remaining_ms\":60000}\n", state, generation, f.request.Hold.HeldSince.Format(time.RFC3339))
 				return err
 			}
 			reports := 0

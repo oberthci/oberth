@@ -43,7 +43,9 @@ func TestLeaseTransportCost(t *testing.T) {
 		cmd.Env = childEnv
 		return cmd
 	}
-	sampleLeaseCost(t, "oberth run get", cli, requests)
+	if got := sampleLeaseCost(t, "oberth run get", cli, requests); got != 40 {
+		t.Fatalf("20 CLI operations made %d requests, want 20 work requests and 20 cleanup requests", got)
+	}
 	git := leaseFixtureGit(t, state, binary)
 	git.Git(t, git.Work, "fetch", "oberth") // Warm the already-unchanged ref and object store.
 	git.packs.Store(0)
@@ -54,12 +56,18 @@ func TestLeaseTransportCost(t *testing.T) {
 		cmd.Env = leaseGitEnv()
 		return cmd
 	}
-	sampleLeaseCost(t, "git fetch", fetch, &git.packs)
+	if got := sampleLeaseCost(t, "git fetch", fetch, &git.packs); got != 20 {
+		t.Fatalf("20 Git operations made %d pack requests, want 20", got)
+	}
+	if got := git.books.Load(); got != 20 {
+		t.Fatalf("20 Git operations made %d lease bookings, want 20 piggybacked on channel-open", got)
+	}
 	t.Logf("git lease bookings on channel-open = %d", git.books.Load())
 }
 
-func sampleLeaseCost(t *testing.T, label string, command func() *exec.Cmd, requests *atomic.Int64) {
+func sampleLeaseCost(t *testing.T, label string, command func() *exec.Cmd, requests *atomic.Int64) int64 {
 	t.Helper()
+	before := requests.Load()
 	var times [20]time.Duration
 	for i := range times {
 		start := time.Now() //nolint:forbidigo // Measure a real process invocation end to end.
@@ -69,7 +77,8 @@ func sampleLeaseCost(t *testing.T, label string, command func() *exec.Cmd, reque
 		times[i] = time.Since(start) //nolint:forbidigo // Measure the real process completion time.
 	}
 	slices.Sort(times[:])
-	t.Logf("%s: n=20 median=%s worst=%s requests=%d", label, (times[9]+times[10])/2, times[19], requests.Load())
+	t.Logf("%s: n=20 median=%s worst=%s requests=%d", label, (times[9]+times[10])/2, times[19], requests.Load()-before)
+	return requests.Load() - before
 }
 
 func leaseFixtureStore(t *testing.T) *store.Store {

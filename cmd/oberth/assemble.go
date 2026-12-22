@@ -55,6 +55,9 @@ func assembleOwners(ctx context.Context, c *composition, life *lifecycle, builde
 	if err = life.construct(c, builders.CacheNew); err != nil {
 		return err
 	}
+	if err = c.store.RecoverGitLeases(ctx); err != nil {
+		return err
+	}
 	life.parts[len(life.parts)-1].Run = c.maintainCache
 	if err = life.construct(c, builders.NativeNew); err != nil {
 		return err

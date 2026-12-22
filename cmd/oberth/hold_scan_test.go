@@ -52,7 +52,7 @@ func configureFrozenScanFailure(f *heldStatusFixture) *int {
 	original := pods.ExecFunc
 	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
 		_, id := publicReleaseIdentity(q.Command)
-		frame := map[string]any{"t": "held", "generation": 1, "operation_id": id, "original_exit": 7, "heldSince": f.owner.c.clock.Now(), "ttl": 1200, "remaining_ms": 60000}
+		frame := map[string]any{"t": "held", "generation": 1, "operation_id": id, "original_exit": 7, "heldSince": f.owner.c.clock.Now(), "offered_at": f.owner.c.clock.Now(), "ttl": 1200, "remaining_ms": 60000}
 		switch q.Command[1] {
 		case "status":
 			if failed {

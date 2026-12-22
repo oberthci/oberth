@@ -29,6 +29,10 @@ func (s *Store) aggregateRunFacts(ctx context.Context, tx *sql.Tx, read runListR
 		}
 	}
 	page, err := readRunListAggregates(ctx, tx, read.filter, read.cursor)
+	if err == nil && page.Counts.Today != nil {
+		query, args := runDayCountQuery(read.filter)
+		err = databaseError(tx.QueryRowContext(ctx, query, args...).Scan(page.Counts.Today))
+	}
 	facts := aggregateRunFacts{page: page}
 	if err != nil {
 		return facts, err
@@ -52,6 +56,9 @@ func (s *Store) aggregateRunFacts(ctx context.Context, tx *sql.Tx, read runListR
 }
 
 func (f aggregateRunFacts) clone() aggregateRunFacts {
+	if f.page.Counts.Today != nil {
+		f.page.Counts.Today = new(*f.page.Counts.Today)
+	}
 	f.page.Counts.Views = maps.Clone(f.page.Counts.Views)
 	f.page.Counts.Repositories = maps.Clone(f.page.Counts.Repositories)
 	f.page.Suggestions.Repos = slices.Clone(f.page.Suggestions.Repos)

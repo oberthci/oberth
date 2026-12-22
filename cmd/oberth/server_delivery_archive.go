@@ -16,7 +16,7 @@ func (o *serverOwners) beginSourceDelivery(ctx context.Context, caller sourcedel
 	if err != nil {
 		return ctx, nil, err
 	}
-	done, err := o.c.logs.BeginDelivery(phase, identity.RunID)
+	identity, done, err := o.c.logs.BeginSourceDelivery(phase, identity)
 
 	return context.WithValue(ctx, sourceDeliveryIdentity{}, identity), done, err
 }

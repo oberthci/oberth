@@ -15,7 +15,8 @@ import (
 func TestHoldGapsReportedRefusalPersistsOnceAndEndsWithTimes(t *testing.T) {
 	f, db, h := observationHoldFixture(t)
 	h.Actionable, h.Reason = false, "secret step follows"
-	h.HeldSince, h.OpenBy = f.c.Now().Add(-time.Minute), f.c.Now().Add(4*time.Minute)
+	h.HeldSince, h.OpenBy = f.c.Now().Add(-10*time.Minute), f.c.Now().Add(5*time.Minute)
+	h.OfferedAt = f.c.Now()
 	f.holds.setLive(runID, []model.LiveHold{h})
 	c := holdWorker()
 	assertReportedBlockBeforeList(t, f, db, h)
@@ -48,7 +49,7 @@ func TestHoldGapsReportedRefusalPersistsOnceAndEndsWithTimes(t *testing.T) {
 	if err = json.Unmarshal(raw, &end); err != nil {
 		t.Fatal(err)
 	}
-	equalHoldGaps(t, []any{end.HeldSince, end.OpenBy, len(end.Refusals), strings.Contains(string(raw), "0001-01-01")}, []any{h.HeldSince, h.OpenBy, 1, false})
+	equalHoldGaps(t, []any{end.HeldSince, end.OfferedAt, end.OpenBy, len(end.Refusals), strings.Contains(string(raw), "0001-01-01")}, []any{h.HeldSince, h.OfferedAt, h.OpenBy, 1, false})
 }
 
 func TestHoldGapsObserverDeliveryAndInspectionLeaveParticipants(t *testing.T) {

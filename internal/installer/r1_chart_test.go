@@ -163,7 +163,7 @@ func allowedClusterRoleName(name any) bool {
 func assertNodeObserverScope(t *testing.T, objects []map[string]any) {
 	t.Helper()
 	role := object(t, objects, "ClusterRole", "oberth-node-observer")
-	if jsonOf(t, role["rules"]) != `[{"apiGroups":[""],"resources":["nodes"],"verbs":["get","list","watch"]}]` {
+	if jsonOf(t, role["rules"]) != `[{"apiGroups":[""],"resources":["nodes"],"verbs":["get","list","watch"]},{"apiGroups":[""],"resources":["persistentvolumes"],"verbs":["get"]}]` {
 		t.Fatal("Node observer gained authority", role)
 	}
 	binding := object(t, objects, "ClusterRoleBinding", "oberth-node-observer")

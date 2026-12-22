@@ -35,7 +35,7 @@ func TestHoldSecondFixBudgetExcludesIdle(t *testing.T) {
 					kind = "rerunning"
 				}
 				_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-				return json.NewEncoder(q.Err).Encode(map[string]any{"t": kind, "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "command_duration_ms": duration})
+				return json.NewEncoder(q.Err).Encode(map[string]any{"t": kind, "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "offered_at": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "command_duration_ms": duration})
 			}
 			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
@@ -129,7 +129,7 @@ func TestHoldCommandDurationClamped(t *testing.T) {
 			f.request.Hold.Generation = 2
 			f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
 				_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-				return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 2, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "command_duration_ms": duration})
+				return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 2, "heldSince": f.request.Hold.HeldSince, "offered_at": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "command_duration_ms": duration})
 			}
 			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)

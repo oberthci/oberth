@@ -56,4 +56,5 @@ Surface refusals for operator action. Keep the host identity and lane label dist
 For a local fix, advice defaults to a full push. It names a resume push for an eligible branch
 with passed work only when all failed steps started after the midpoint of the recorded run.
 Missing timing calls for a full run. The retry estimate counts steps that never started.
+While a late failure is still finishing, read the run again and follow its next line.
 When a resume push takes the full-run route, its receipt gives the reason on one line.

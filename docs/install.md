@@ -71,7 +71,7 @@ Removing the Argo release keeps them by resource policy; every run object depend
 definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
 release notes name as compatible. Install and upgrade refuse workflow definitions that would drop
 fields this version submits; after their owner upgrades them, run `oberth upgrade --dry-run`.
-See [v0.30.79 release notes](releases/v0.30.79.md) for server and client upgrade order.
+See [v0.30.80 release notes](releases/v0.30.80.md) for server and client upgrade order.
 ## Keep the recovery files
 Copy `~/.config/oberth/<profile>/`, archives, `backup.agekey` and `recovery` off-machine privately.
 Full backups encrypt five installation Secrets and bundled store data; log bodies/index are omitted.
@@ -136,11 +136,11 @@ GET to verify, run Check, then POST `/v1/auth/token/revoke-self` to revoke the s
 `oberth secretstore check --config <config> --ca-file <ca> --token-file <operator-session>`.
 ## Roll back
 Live holds refuse; server away about a minute. Unreadable holds are reported; rollback continues.
-Rollback to v0.30.51+ keeps archive finalizers: evidence/logs are saved before Pods are collected.
-Artifact locations stay until native Workflow TTL. Review `oberth rollback --dry-run`; apply with
-`oberth rollback --yes` and original profile. Schema/cluster UID/revision mismatches refuse writes.
-Reruns resume rollback; without its record, inspect the deployed revision. Offline, use signed
-source-version files with `--release-dir <directory>`; other versions refuse.
+Rollback to v0.30.51+ keeps archive finalizers, saving evidence/logs before Pod GC; artifact
+locations stay until native Workflow TTL. Without offer support, this release's unopened holds
+have only the 4h or earlier native cap. Review `oberth rollback --dry-run`; apply with `--yes` and
+original profile. Schema/cluster UID/revision mismatches refuse writes. Reruns resume; no record:
+inspect revision. Offline, `--release-dir` needs signed source-version files; other versions refuse.
 An edit by an older binary drops labels, milestone and lock display from that issue.
 For database-only archives, verify the digest, decrypt privately and pipe to the source-version
 `oberth restore-database --destination /restore/oberth.db --schema-identity oberth-schema-v1

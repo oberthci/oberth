@@ -21,6 +21,11 @@ func (e *Executor) Hooks(p nativebinding.Preparation) admissioncontract.PrepareH
 	hooks := admissioncontract.PrepareHooks{CheckReference: e.config.CheckReference, TypicalCPU: e.typicalCPU(p.RepositoryID), NodeAllocatable: e.nodeAllocatable, LoginAudience: e.config.SecretStore.Access.Audience, VerifyIdentities: a.verifyIdentities, TransformNative: func(ctx context.Context, w *wf.Workflow, in admissioncontract.TransformInput) error {
 		return a.transform(ctx, w, in, p)
 	}}
+	if capacity, ok := e.config.Cache.(interface {
+		ResourceSnapshot() argowatch.ResourceCapacity
+	}); ok {
+		hooks.PlacementNodes = func() []*core.Node { return capacity.ResourceSnapshot().Nodes }
+	}
 	if p.Assist && !p.Release {
 		windows := holdDefaults(p)
 		hooks.HoldTTL, hooks.HoldNoticeTTL = windows.HoldTTL, windows.HoldNoticeTTL

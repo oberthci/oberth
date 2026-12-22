@@ -152,7 +152,7 @@ func holdAgreementHelperReply(q argojob.ExecRequest, h model.LiveHold, state str
 	case "closed":
 		return kexec.CodeExitError{Code: 122}
 	}
-	_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":%q,\"generation\":%d,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}", state, h.Generation, h.HeldSince.Format("2006-01-02T15:04:05Z07:00"))
+	_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":%q,\"generation\":%d,\"heldSince\":%[3]q,\"offered_at\":%[3]q,\"ttl\":1200,\"remaining_ms\":60000}", state, h.Generation, h.HeldSince.Format("2006-01-02T15:04:05Z07:00"))
 	return err
 }
 

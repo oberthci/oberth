@@ -179,16 +179,17 @@ func TestSameRunTwoHeldSteps(t *testing.T) {
 }
 func TestAssistHoldDeadlineUnchanged(t *testing.T) {
 	f := fixLoopFixture(t)
-	first := loopGeneration(t, f, 1)
+	<-f.clock.timers // Initial, unoffered cap.
+	first := loopFrame(t, f, holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "readiness", Op: "offer"})
+	checkHeldCountdown(t, first, 1200000, false)
+	<-f.clock.timers // Consume the notice timer before pickup replaces it.
 	loopFrame(t, f, holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "pickup", Op: "pickup"})
-	// The first pickup replaces the start timer; fire the one that governs the hold.
+	// Fire the replacement timer that governs the picked-up hold.
 	var timer chan time.Time
-	for range 2 {
-		select {
-		case timer = <-f.clock.timers:
-		case <-time.After(30 * time.Second):
-			t.Fatal("pickup did not restart the expiry timer")
-		}
+	select {
+	case timer = <-f.clock.timers:
+	case <-time.After(30 * time.Second):
+		t.Fatal("pickup did not restart the expiry timer")
 	}
 	f.clock.advance(5 * time.Minute)
 	writeFix(t, f, 1)

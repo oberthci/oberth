@@ -18,7 +18,7 @@ func TestLegacyHelperStatusRemainsActionableAfterUpgrade(t *testing.T) {
 	const stamp = "2026-01-02T10:17:22Z"
 	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
 		_, id := frameIdentity(q.Command)
-		_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":2,\"operation_id\":%q,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000,\"opened_ms\":1200000,\"original_exit\":7}\n", id, stamp)
+		_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":2,\"operation_id\":%q,\"heldSince\":%[2]q,\"offered_at\":%[2]q,\"ttl\":1200,\"remaining_ms\":60000,\"opened_ms\":1200000,\"original_exit\":7}\n", id, stamp)
 		return err
 	}
 	e := newTestExecutor(t, f.config)
@@ -63,7 +63,7 @@ func (c *holdExecUpgrade) transport(t *testing.T, f *liveResumeFixture) func(con
 	return func(ctx context.Context, q argojob.ExecRequest) error {
 		if q.Command[1] == "status" && c.support {
 			_, id := frameIdentity(q.Command)
-			_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":1,\"operation_id\":%q,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000,\"stdin_limit\":65536}\n", id, f.request.Hold.HeldSince.Format("2006-01-02T15:04:05Z07:00"))
+			_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":1,\"operation_id\":%q,\"heldSince\":%[2]q,\"offered_at\":%[2]q,\"ttl\":1200,\"remaining_ms\":60000,\"stdin_limit\":65536}\n", id, f.request.Hold.HeldSince.Format("2006-01-02T15:04:05Z07:00"))
 			return err
 		}
 		if q.Command[1] == "exec" {

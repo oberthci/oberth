@@ -72,7 +72,7 @@ func TestHoldRealClientBeforeHold(t *testing.T) {
 		{"exec", "--pod-uid", uid, "--generation", "1", "--operation-id", "inspect", "--", "false"},
 		{"release", "--pod-uid", uid, "--generation", "1"},
 	}
-	for _, op := range []string{"pause", "unpause", "rerun", "capture", "capture-result", "unseal", "rehydrate", "preview"} {
+	for _, op := range []string{"offer", "pause", "unpause", "rerun", "capture", "capture-result", "unseal", "rehydrate", "preview"} {
 		requests = append(requests, []string{op, "--pod-uid", uid, "--generation", "1", "--operation-id", "fix"})
 	}
 	for _, args := range requests {

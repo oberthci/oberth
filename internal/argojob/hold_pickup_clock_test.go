@@ -77,7 +77,7 @@ func setPickupClockTransport(t *testing.T, f *liveResumeFixture, want int64, est
 		if reason == "assist window" {
 			opened = remaining
 		}
-		reply := map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1800, "remaining_ms": remaining, "opened_ms": opened, "open_by": now.Add(time.Duration(remaining) * time.Millisecond), "clock_reason": reason, "original_exit": 7}
+		reply := map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "offered_at": f.request.Hold.HeldSince, "ttl": 1800, "remaining_ms": remaining, "opened_ms": opened, "open_by": now.Add(time.Duration(remaining) * time.Millisecond), "clock_reason": reason, "original_exit": 7}
 		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
 		return json.NewEncoder(q.Err).Encode(reply)
 	}
@@ -111,11 +111,16 @@ func TestHoldExecPublishesTheOpenedClock(t *testing.T) {
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
-	if before := onlyLiveHold(t, e, r); before.ClockReason != "notice window" {
+	before := onlyLiveHold(t, e, r)
+	if before.ClockReason != "notice window" || before.OfferedAt.IsZero() {
 		t.Fatal("fixture had already opened the assist window", before)
 	}
 	execActionableHold(t, f, e)
-	if after := onlyLiveHold(t, e, r); phase != "exec replied" || after.ClockReason != "assist window" || !after.OpenBy.Equal(now.Add(1790*time.Second)) {
+	after := onlyLiveHold(t, e, r)
+	if phase != "exec replied" || after.ClockReason != "assist window" || !after.OpenBy.Equal(now.Add(1790*time.Second)) {
 		t.Fatal("immediate list after inspection kept the old end", after)
+	}
+	if !after.OfferedAt.Equal(before.OfferedAt) {
+		t.Fatal("inspection clock reply lost the first offer", before.OfferedAt, after.OfferedAt)
 	}
 }

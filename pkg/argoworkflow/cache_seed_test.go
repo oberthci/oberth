@@ -129,7 +129,7 @@ func assertSeedReaders(t *testing.T, w *wf.Workflow) {
 		wantReadonly := template.Name != "cache-warm" && template.Name != "cache-save"
 		mount := cacheSeedMount(t, effective.Container, "seed")
 		path, subpath := "/cache-seed", ""
-		if slices.Contains([]string{"go", "go-shard", "browser", "go-prepare", "browser-prepare", "store-check", "lint-and-guards-pass", "policy-names-pass", "prepare-base", "release-bytes-build"}, template.Name) {
+		if slices.Contains([]string{"go", "go-shard", "store-shard", "browser", "go-prepare", "browser-prepare", "store-check", "lint-and-guards-pass", "policy-names-pass", "prepare-base", "release-bytes-build"}, template.Name) {
 			path, subpath = "/cache/modules", "modules"
 		}
 		if mount.MountPath != path || mount.SubPath != subpath || mount.ReadOnly != wantReadonly {

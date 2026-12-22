@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -19,6 +20,10 @@ func schedulingNodeDetail(d *stepmodel.NativeDiagnostic, finishedAt *time.Time) 
 	}
 	detail, copy = nativeConstraintDetail(detail, copy, d.Constraints)
 	copy.ResourceWait = publicResourceWait(d, copy.Constraints)
+	if _, pin := stepmodel.VolumeWait(d); pin != "" {
+		copy.VolumeCapacity = slices.Clone(d.VolumeCapacity)
+		detail += "\n" + pin
+	}
 	if d.Cause == "node_deadline" {
 		if copy.TransitionAt != nil {
 			finishedAt = copy.TransitionAt

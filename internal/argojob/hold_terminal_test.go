@@ -48,9 +48,7 @@ func TestHoldReceiptOccupiedPathCannotDelayExpiry(t *testing.T) {
 			t.Error("receipt writer did not stop")
 		}
 	})
-	timer := <-f.clock.timers
-	f.clock.advance(20 * time.Minute)
-	timer <- f.clock.Now()
+	expireUnofferedHold(t, f)
 	select {
 	case <-f.done:
 	case <-time.After(30 * time.Second):
@@ -72,9 +70,7 @@ func TestHoldTerminalReceiptSurvivesHelperExit(t *testing.T) {
 					t.Fatal(reply)
 				}
 			} else {
-				timer := <-f.clock.timers
-				f.clock.advance(20 * time.Minute)
-				timer <- f.clock.Now()
+				expireUnofferedHold(t, f)
 			}
 			select {
 			case <-f.done:
@@ -97,6 +93,16 @@ func TestHoldTerminalReceiptSurvivesHelperExit(t *testing.T) {
 			}
 		})
 	}
+}
+
+func expireUnofferedHold(t *testing.T, f *fixLoop) {
+	t.Helper()
+	timer := <-f.clock.timers
+	if f.clock.duration(timer) != 4*time.Hour {
+		t.Fatal("unoffered hold lost its hard cap", f.clock.duration(timer))
+	}
+	f.clock.advance(4 * time.Hour)
+	timer <- f.clock.Now()
 }
 
 func checkHoldReceiptCollectorAccess(t *testing.T, path string) {

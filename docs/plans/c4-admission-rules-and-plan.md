@@ -247,7 +247,7 @@ injection → authored input artifacts; phase groups → logical steps.
 
 ### Fix and resume
 
-`SameExecution` compares the full prepared native spec, plans by path excluding display order and parallel borders, current grants, accounts, defaults, templates and pinned sources. Only the main source binding and source locator may differ; F retains fresh checkout inventory. Changed definitions, grant inputs or revoked grants refuse with `pipeline changed; push for a full run`. Each entry freezes `SecretRoute` and `OutputParameters` before native injections for retry safety. Each resolved leaf also seals `source_scope`: `main` for any whole-tree main-checkout input, otherwise `none`. Missing historical or dynamic scopes are conservative during patch invalidation; names and commands prove no narrower scope or replay safety. Only enabled assist scans and freezes `ResultConsumed`; a graph consuming outputs.result conservatively marks every producer, including effective inline and external templates. Secret routes include declared secrets, identities and resource accounts; an uninspected retry may reach them exactly when a fresh admission of F would.
+`SameExecution` compares the full prepared native spec, plans by path excluding display order and parallel borders, current grants, accounts, defaults, templates and pinned sources. Only the main source binding, source locator and server-owned `spec.podSpecPatch.affinity` may differ; F retains fresh checkout inventory and resume keeps the original Workflow. Every other delivery patch key and authored affinity stays sealed. Changed definitions, grant inputs or revoked grants refuse with `pipeline changed; push for a full run`. Each entry freezes `SecretRoute` and `OutputParameters` before native injections for retry safety. Each resolved leaf also seals `source_scope`: `main` for any whole-tree main-checkout input, otherwise `none`. Missing historical or dynamic scopes are conservative during patch invalidation; names and commands prove no narrower scope or replay safety. Only enabled assist scans and freezes `ResultConsumed`; a graph consuming outputs.result conservatively marks every producer, including effective inline and external templates. Secret routes include declared secrets, identities and resource accounts; an uninspected retry may reach them exactly when a fresh admission of F would.
 
 Live held-step fixes retain admitted C and frozen eligibility; C6's memory overlay changes
 only eligible later main-source consumers, never pins. A repair may reach a secret step,
@@ -303,3 +303,17 @@ if the outage persists. Presence grants no authority: grant selection, withheld 
 and delivery checks are unchanged. A missing reader refuses without a write command;
 production always supplies the writer metadata reader. Inspection retains known absence
 as a finding. Pushes, reruns, resumes and releases retain the presence check.
+
+### Workspace placement evidence
+
+A workflow using a claim restricts all Pods to the admission-time node names whose allocatable
+meets every reachable step request and effective required node selectors/affinity. Known nodes
+with no candidate produce catalogue finding "workspace_capacity": "no node fits workspace steps";
+lower requests or ask an administrator for a fitting node. Empty/unhealthy inventory omits the
+placement patch, as does offline validation. Allocatable is not free capacity: equality fits,
+so occupied equal-capacity nodes can still strand a later step. The node-name snapshot excludes
+later nodes; schedule snapshots can become stale until the next start/repository sync. Kubernetes
+owns scheduling and volume binding; no capacity reservation, queue or retry is added.
+TestWorkspacePlacementAllocatableIsNotFreeCapacity, TestWorkspacePlacementRefusalAtPushBoundary,
+TestWorkspacePlacementMissingInventoryAtPushBoundary, TestResumeIgnoresOnlyServerPlacement and
+TestUpgradeOlderAdmissionResumesOrNamesCurrentRule pin the boundary and resume exceptions.

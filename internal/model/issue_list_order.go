@@ -109,7 +109,7 @@ func (f IssueFilter) MatchesLabels(labels []string) bool {
 	return true
 }
 
-func (f IssueFilter) MatchesAgent(lock *IssueLock, runAgent string) bool {
+func (f IssueFilter) MatchesAgent(lock *IssueLock, runAgent string, liveAgents ...string) bool {
 	if f.Agent == "" {
 		return true
 	}
@@ -119,7 +119,7 @@ func (f IssueFilter) MatchesAgent(lock *IssueLock, runAgent string) bool {
 			return true
 		}
 	}
-	return runAgent != "" && strings.Contains(strings.ToLower(runAgent), part)
+	return runAgent != "" && strings.Contains(strings.ToLower(runAgent), part) || slices.ContainsFunc(liveAgents, func(name string) bool { return strings.Contains(strings.ToLower(name), part) })
 }
 
 // ObserveListWork derives row display fields from the same worker as the view.

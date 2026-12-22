@@ -359,7 +359,11 @@ func (tc conditionalEvidenceCase) nativeFixture(t *testing.T, s *store.Store, c 
 	if tc.inspect {
 		run, err := s.Run(t.Context(), id)
 		compositionOK(t, err)
-		compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "fixture", Reason: "inspect"}, stateport.HoldAction{RunID: run.ID, Step: "build", NodeID: "inspection-node", PodUID: "inspection-pod", Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "exec", Generation: 1, NativeUID: run.Origin.NativeUID()}, Revision: run.Revision, Argv: []string{"true"}, TimeoutS: 60}))
+		step := "build"
+		if strings.HasPrefix(tc.capture, "restart-") {
+			step = ""
+		}
+		compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "fixture", Reason: "inspect"}, stateport.HoldAction{RunID: run.ID, Step: step, NodeID: "inspection-node", PodUID: "inspection-pod", Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "exec", Generation: 1, NativeUID: run.Origin.NativeUID()}, Revision: run.Revision, Argv: []string{"true"}, TimeoutS: 60}))
 	}
 	return pods
 }

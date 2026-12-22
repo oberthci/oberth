@@ -150,6 +150,7 @@ func TestHoldPauseUsesActualFinalRerunOutcome(t *testing.T) {
 		}
 		config.uid = "pod-held"
 		o := newHoldOwner(t.Context(), runtime, config, 7)
+		o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: config.uid, Generation: 1, OperationID: "readiness", Op: "offer"})
 		if !rehold {
 			clock.advance(time.Hour)
 		}

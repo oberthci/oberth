@@ -12,11 +12,37 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+func (s *Service) issueAgentFilter(ctx context.Context, q *apicontract.AgentRosterQuery, f *model.IssueFilter) error {
+	roster := apicontract.ReadAgentRoster(ctx)
+	if f.Agent == "" || roster == nil {
+		return nil
+	}
+	q.Now = s.c.Now()
+	q.Filter = &apicontract.IssueBookingSnapshot{Rows: map[int64]map[string]model.OnlineAgent{}}
+	_, err := roster(ctx, *q)
+	if err != nil {
+		return err
+	}
+	f.LiveAgents = make(map[int64][]string, len(q.Filter.Rows))
+	for id, rows := range q.Filter.Rows {
+		for _, row := range rows {
+			f.LiveAgents[id] = append(f.LiveAgents[id], model.IssueWorkerLabel(&model.IssueLock{Agent: row.Agent, Host: row.Host}))
+		}
+	}
+	return nil
+}
+
 func observeIssueListAgents(ctx context.Context, q apicontract.AgentRosterQuery, c apicontract.Caller, page stateport.IssuePage) (model.AgentsOnline, map[int64]map[string]model.OnlineAgent, error) {
 	workspace := page.Workspace != nil
 	if roster := apicontract.ReadAgentRoster(ctx); roster != nil {
 		var bookings map[int64]map[string]model.OnlineAgent
 		includeRows := workspace && c.HTTPRead
+		if q.Filter != nil && q.Filter.WithClaims != nil {
+			if includeRows {
+				bookings = q.Filter.Rows
+			}
+			return model.OnlineAgents(q.Filter.WithClaims(q.Claims), includeRows), bookings, nil
+		}
 		if includeRows {
 			bookings = make(map[int64]map[string]model.OnlineAgent, len(page.Issues))
 			for _, v := range page.Issues {

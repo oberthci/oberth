@@ -5,9 +5,10 @@ const issueBadges = {
 };
 const issueStateBadge = view => Object.hasOwn(issueBadges, view) ? issueBadges[view] : ["muted", view];
 const priorityNames = ["high", "medium", "low"];
+const priorityValues = [...priorityNames, "backlog"];
 function issuePriorities(query) {
  const values = query.values("pri").flatMap(value => value.split(","));
- return priorityNames.filter(name => values.includes(name));
+ return priorityValues.filter(name => values.includes(name));
 }
 function priorityMark(priority, decorative = false) {
  if (!priorityNames.includes(priority)) return h("span", {class: "pri"});

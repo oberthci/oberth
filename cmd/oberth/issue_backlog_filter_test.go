@@ -30,6 +30,9 @@ func TestIssueBacklogPriorityFilterSurfaces(t *testing.T) {
 		serverReadOK(t, err)
 		ids[string(priority)] = row.ID
 	}
+	active, err := s.CreateIssue(t.Context(), stateport.Action{Actor: who.Identity}, model.Issue{Kind: model.IssueManual, Title: "Requested work", Upstream: "origin", Priority: model.IssueBacklog})
+	serverReadOK(t, err)
+	serverReadOK(t, s.ChangeIssueLock(t.Context(), stateport.Action{Actor: who.Identity}, stateport.IssueLockRequest{ID: active.ID, Owner: who.Identity, Agent: "active-worker"}))
 	svc := newServerBenchService(t, s, db)
 	caller := apicontract.Caller{Actor: who, CredentialID: "bench"}
 	registry, err := api.Builtin(svc.Bindings())
@@ -43,11 +46,17 @@ func TestIssueBacklogPriorityFilterSurfaces(t *testing.T) {
 				priority, state, view string
 				want                  []int64
 			}{
-				{want: []int64{ids["high"], ids["medium"], ids["low"]}},
-				{priority: "backlog"},
+				{want: []int64{ids["high"], ids["medium"], ids["low"], active.ID}},
+				{priority: "backlog", want: []int64{ids["backlog"], active.ID}},
+				{priority: "high,backlog", want: []int64{ids["high"], ids["backlog"], active.ID}},
+				{priority: "high", want: []int64{ids["high"]}},
+				{priority: "backlog", view: "open", want: []int64{active.ID}},
+				{priority: "backlog", view: "in-progress", want: []int64{active.ID}},
+				{priority: "backlog", view: "idle"},
+				{priority: "backlog", state: "closed"},
 				{priority: "backlog", view: "backlog", want: []int64{ids["backlog"]}},
-				{priority: "backlog", state: "all", want: []int64{ids["backlog"]}},
-				{priority: "high,backlog", state: "all", want: []int64{ids["high"], ids["backlog"]}},
+				{priority: "backlog", state: "all", want: []int64{ids["backlog"], active.ID}},
+				{priority: "high,backlog", state: "all", want: []int64{ids["high"], ids["backlog"], active.ID}},
 				{priority: "none", state: "all", want: []int64{ids["backlog"]}},
 			} {
 				t.Run(tc.priority+"/"+tc.state+"/"+tc.view, func(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"slices"
 	"strings"
+	"testing"
 	"time"
 )
 
@@ -73,4 +74,20 @@ func exampleLatestRuns(runs []apicontract.RunRecord) []apicontract.RunRecord {
 		}
 	}
 	return latest
+}
+
+func TestUIExampleRunSincePreservesTodayViews(t *testing.T) {
+	now := testNow()
+	rows := []apicontract.RunRecord{
+		{RunSummary: stepmodel.RunSummary{ID: "new", Status: stepmodel.RunFailed, CreatedAt: now, FinishedAt: &now}},
+		{RunSummary: stepmodel.RunSummary{ID: "old", Status: stepmodel.RunPassed, CreatedAt: now.Add(-24 * time.Hour), FinishedAt: &now}},
+	}
+	for _, tc := range []struct{ view, want string }{{"all", "new"}, {"failed-today", "new"}, {"passed-today", "old"}} {
+		t.Run(tc.view, func(t *testing.T) {
+			page := exampleRunPage(rows, apicontract.Caller{}, apicontract.RunListArgs{View: tc.view, Since: now.Add(-time.Hour).Format(time.RFC3339Nano), Limit: 1})
+			if page.Total != 1 || len(page.Runs) != 1 || page.Runs[0].ID != tc.want {
+				t.Fatal(tc.view, page)
+			}
+		})
+	}
 }

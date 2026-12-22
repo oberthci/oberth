@@ -158,6 +158,9 @@ func (c *Client) sendFooterRPC(ctx context.Context, req rpcRequest, headers http
 }
 
 func (c *Client) sendChannelRPC(ctx context.Context, req rpcRequest, headers http.Header) (*http.Response, error) {
+	if info := c.channelInfo.Load(); info != nil {
+		req = bridgeRequest(req, *info)
+	}
 	if req.Method == apicontract.SessionEndMethod {
 		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: c.bridgeLeases.get("")})
 	}
@@ -303,6 +306,10 @@ func (c *Client) replaceBridgeLease(ctx context.Context, req rpcRequest, label, 
 }
 
 func (c *Client) bookBridgeLease(ctx context.Context, source rpcRequest, label, parent string) (bridgeLease, int, error) {
+	if c.channelAgent {
+		// Booking is active even when the channel is recovering a passive catch-up read.
+		ctx = context.WithValue(ctx, channelPassiveReadKey{}, false)
+	}
 	meta := apicontract.ClientMetadata()
 	if info := source.Metadata().Meta[apicontract.ClientInfoMeta]; info != nil {
 		meta[apicontract.ClientInfoMeta] = info

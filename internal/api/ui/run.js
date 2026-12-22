@@ -101,6 +101,7 @@ function holdCycleEvents(hold, until, closer) {
   if (at != null && (since == null || at >= since) && at <= until) events.push({at, text, kind});
  };
  add(since, "failed, kept open for repair", "held");
+ add(holdTime(hold.offered_at), "first offered for repair", "offered");
  for (const person of hold.participants || []) {
   const name = person.label || person.actor || "agent";
   const identity = JSON.stringify([person.actor, person.label, person.host]);

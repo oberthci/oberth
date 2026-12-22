@@ -48,6 +48,7 @@ type holdFrame struct {
 	Refusal           string             `json:"refusal,omitempty"`
 	Checking          bool               `json:"checking,omitempty"`
 	Remedy            string             `json:"remedy,omitempty"`
+	OfferedAt         time.Time          `json:"offered_at,omitzero"`
 	HeldSince         time.Time          `json:"heldSince,omitzero"`
 	OpenBy            time.Time          `json:"open_by,omitzero"`
 	TTL               int64              `json:"ttl,omitempty"`

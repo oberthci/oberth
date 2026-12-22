@@ -29,7 +29,10 @@ func ValidRunListView(view string) bool {
 	return false
 }
 
+// Today counts active (queued/running, including overnight) runs and runs
+// finished since TodaySince, independently of the selected view and paging.
 type RunListCounts struct {
+	Today        *int           `json:"today,omitempty"`
 	Views        map[string]int `json:"views"`
 	Repositories map[string]int `json:"repositories"`
 }
@@ -136,6 +139,7 @@ func (f RunListFilter) SelectRunList(candidates []RunListCandidate, cursor int64
 	}}
 	if !f.TodaySince.IsZero() {
 		page.Counts.Views["failed-today"], page.Counts.Views["passed-today"] = 0, 0
+		page.Counts.Today = new(int)
 	}
 	selected := []int64{}
 	repos, agents := map[string]bool{}, map[string]bool{}
@@ -150,6 +154,9 @@ func (f RunListFilter) SelectRunList(candidates []RunListCandidate, cursor int64
 		inRepo := f.SelectedRepos == nil || slices.Contains(f.SelectedRepos, row.Repo)
 		if inRepo {
 			countRunListViews(page.Counts.Views, view, hold)
+			if page.Counts.Today != nil && row.inDay(f.TodaySince) {
+				*page.Counts.Today++
+			}
 		}
 		if f.matchesView(view, hold) {
 			page.Counts.Repositories[row.Repo]++
@@ -163,6 +170,10 @@ func (f RunListFilter) SelectRunList(candidates []RunListCandidate, cursor int64
 	start, end := runListWindow(selected, cursor, f.Limit, f.Newer)
 	page.Offset = start
 	return selected[start:end], page
+}
+
+func (r RunListMetadata) inDay(since time.Time) bool {
+	return r.Status == "queued" || r.Status == "running" || r.FinishedAt != nil && !r.FinishedAt.Before(since)
 }
 
 func countRunListViews(counts map[string]int, view string, held bool) {

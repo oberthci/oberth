@@ -75,7 +75,7 @@ func newHeldDeathFixture(t *testing.T) *heldDeathFixture {
 	f.pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
 	f.c.Cache = &fake.Cache{WorkflowObject: f.w, PodObjects: []*core.Pod{f.pod}}
 	f.c.Pods = &fake.Pods{Object: f.pod, ExecFunc: func(_ context.Context, q argojob.ExecRequest) error {
-		_, err := fmt.Fprintln(q.Err, `oberth-hold: {"t":"held","generation":1,"original_exit":2,"heldSince":"2026-01-01T00:00:00Z","ttl":1200,"remaining_ms":60000}`)
+		_, err := fmt.Fprintln(q.Err, `oberth-hold: {"t":"held","generation":1,"original_exit":2,"heldSince":"2026-01-01T00:00:00Z","offered_at":"2026-01-01T00:00:00Z","ttl":1200,"remaining_ms":60000}`)
 		return err
 	}}
 	f.svc = conditionalService(t, f.s, f.s)

@@ -203,7 +203,8 @@ func TestAssistSnapshotDoesNotExtendExpiry(t *testing.T) {
 			r.server = &holdServer{}
 			go r.serve(t.Context())
 			code := r.hold(t.Context(), holdConfig{ttl: time.Minute, notice: time.Minute, uid: "uid"}, 7, io.Discard)
-			if want := max(0, time.Minute-elapsed); code != 7 || delay != want {
+			// No server offers during the snapshot; it spends the shared hard cap.
+			if want := max(0, 4*time.Hour-elapsed); code != 7 || delay != want {
 				t.Fatalf("snapshot extended hold expiry: timer=%s, want %s, code=%d", delay, want, code)
 			}
 		})
