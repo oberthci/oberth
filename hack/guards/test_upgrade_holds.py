@@ -50,8 +50,9 @@ class UpgradeHoldsRecipeTest(unittest.TestCase):
                 self.assertEqual(env["OBERTH_AGENT"], "fixture-lane")
                 command = args[1:]
                 if command[0] == "upgrade":
-                    self.assertEqual(command, ("upgrade", "--version", "v1.2.3", "--release-dir",
-                                               str(root / "release"), "--yes"))
+                    # Upgrade selects its installation by --profile or the current profile, never OBERTH_PROFILE.
+                    self.assertEqual(command, ("upgrade", "--profile", "fixture-admin", "--version", "v1.2.3",
+                                               "--release-dir", str(root / "release"), "--yes"))
                     state["upgraded"] = True
                     return "Carried live holds: 3.\nHold clocks continue during server downtime\n"
                 if command[:2] == ("run", "list"):

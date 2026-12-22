@@ -6,8 +6,8 @@ Required env: OPS_TEST_PROFILE (administrator), OPS_TEST_CONTEXT, OPS_TEST_NAMES
 OPS_TEST_CHECKOUT (registered fixture checkout with its 'oberth' remote configured),
 OPS_TEST_REPO (visible fixture repository), OPS_TEST_VERSION, OPS_TEST_RELEASE_DIR
 (signed target files), OBERTH_AGENT=<label> (the fixture claimant label).
-The script sets OBERTH_PROFILE and OBERTH_AGENT for each CLI call; the profile
-selects the installation for upgrade. OBERTH_BIN selects the target CLI; default: oberth.
+The script sets OBERTH_PROFILE and OBERTH_AGENT for each CLI call. Upgrade ignores
+OBERTH_PROFILE, so it gets --profile. OBERTH_BIN selects the target CLI; default: oberth.
 OPS_TEST_OUTPUT selects a new evidence directory; default: an OS temporary directory.
 The current cluster must run the source release, with assist and source exec enabled.
 Keep the worktrees/evidence until reviewed, then remove them with the disposable kit.
@@ -119,7 +119,8 @@ spec:
     before = server_pods()
     assert before, "Source server Pod is missing"
     save("server-pods-before.json", json.dumps(before))
-    save("upgrade.txt", call("upgrade", "--version", settings["VERSION"], "--release-dir", settings["RELEASE_DIR"], "--yes"))
+    save("upgrade.txt", call("upgrade", "--profile", settings["PROFILE"], "--version", settings["VERSION"],
+                             "--release-dir", settings["RELEASE_DIR"], "--yes"))
     assert "Carried live holds: 3." in (output / "upgrade.txt").read_text()
     assert "Hold clocks continue during server downtime" in (output / "upgrade.txt").read_text()
     after = server_pods()
