@@ -45,9 +45,7 @@ func TestStdioAgentLeaseRegistrationAndRoster(t *testing.T) {
 }
 
 func TestStdioAgentLeaseBookingLabel(t *testing.T) {
-	for _, tc := range []struct {
-		name, label, want string
-	}{
+	for _, tc := range []struct{ name, label, want string }{
 		{"explicit", "A._-" + strings.Repeat("9", 20), "A._-" + strings.Repeat("9", 20)},
 		{"default", "", "worker"},
 		{"leading underscore", "_lane", ""},
