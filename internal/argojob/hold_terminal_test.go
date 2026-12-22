@@ -49,7 +49,10 @@ func TestHoldReceiptOccupiedPathCannotDelayExpiry(t *testing.T) {
 		}
 	})
 	timer := <-f.clock.timers
-	f.clock.advance(20 * time.Minute)
+	if f.clock.duration(timer) != 4*time.Hour {
+		t.Fatal("unoffered hold lost its hard cap", f.clock.duration(timer))
+	}
+	f.clock.advance(4 * time.Hour)
 	timer <- f.clock.Now()
 	select {
 	case <-f.done:
@@ -73,7 +76,10 @@ func TestHoldTerminalReceiptSurvivesHelperExit(t *testing.T) {
 				}
 			} else {
 				timer := <-f.clock.timers
-				f.clock.advance(20 * time.Minute)
+				if f.clock.duration(timer) != 4*time.Hour {
+					t.Fatal("unoffered hold lost its hard cap", f.clock.duration(timer))
+				}
+				f.clock.advance(4 * time.Hour)
 				timer <- f.clock.Now()
 			}
 			select {
