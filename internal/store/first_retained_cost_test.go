@@ -19,7 +19,9 @@ func TestRetainedHistoryTransfersOnlyAdmissionHash(t *testing.T) {
 		var got []stateport.Run
 		var err error
 		if list {
-			probeAuditQueries(t, s, probe)
+			// ReadRunList starts its snapshot on the audit pool. Move the
+			// probed connection pool there, keeping both pools for Close.
+			s.readers, s.auditReaders = s.auditReaders, s.readers
 			f = stateport.RunFilter{Repositories: repos, Limit: 50, Status: "failed"}
 			cutoff := s.options.Clock()
 			page, e := s.ReadRunList(t.Context(), stateport.RunListFilter{RunFilter: f}, &cutoff, func(stateport.Run) bool { return false })
@@ -50,12 +52,11 @@ func TestRetainedHistoryTransfersOnlyAdmissionHash(t *testing.T) {
 
 func assertRetainedInputWidth(t *testing.T, s *Store, queries []probedQuery) {
 	t.Helper()
-	seen := false
+	checked := 0
 	for _, q := range queries {
 		if !strings.Contains(q.text, "export_facts.complete") {
 			continue
 		}
-		seen = true
 		rows, err := s.readers.QueryContext(t.Context(), q.text, q.args...)
 		requireOK(t, err)
 		columns, err := rows.Columns()
@@ -66,6 +67,7 @@ func assertRetainedInputWidth(t *testing.T, s *Store, queries []probedQuery) {
 			dest[i] = &values[i]
 		}
 		for rows.Next() {
+			checked++
 			requireOK(t, rows.Scan(dest...))
 			// The final cache inputs are raw summary, admission fingerprint, status
 			// and completeness. The entire admission must stay inside SQLite.
@@ -76,19 +78,45 @@ func assertRetainedInputWidth(t *testing.T, s *Store, queries []probedQuery) {
 		requireOK(t, rows.Err())
 		requireOK(t, rows.Close())
 	}
-	if !seen {
-		t.Fatal("retained query was not observed")
+	if want := len(s.runRows.values); checked != want {
+		t.Fatalf("checked admission width for %d rows, retained %d", checked, want)
 	}
 }
 
 func TestRunInputHashMatchesScannedBytes(t *testing.T) {
 	s := testStore(t)
-	for _, input := range []any{nil, "", []byte{}, "{}", []byte("{}"), "λ", []byte{0, 255, 1}, int64(-9), float64(1), float64(1e-14), math.Copysign(0, -1), math.Inf(1)} {
+	for _, input := range []any{nil, "", []byte{}, "{}", []byte("{}"), "λ", "a\x00b", "\xff\x00a", []byte{0, 255, 1}, int64(-9), float64(1), float64(1e-14), math.Copysign(0, -1), math.Inf(1)} {
 		var digest, raw []byte
 		requireOK(t, s.readers.QueryRowContext(t.Context(), "SELECT oberth_run_input_hash(?),?", input, input).Scan(&digest, &raw))
 		want := sha256.Sum256(raw)
 		if !bytes.Equal(digest, want[:]) {
 			t.Fatalf("fingerprint changed scanned bytes for %T", input)
+		}
+	}
+}
+
+func TestRunRowsAdmissionStorageClass(t *testing.T) {
+	// The same bytes can be a readable JSONB plan or unreadable historical TEXT.
+	// Change only the storage class, leaving the control revision untouched.
+	s, _ := sizedListCostFixture(t, 1)
+	f := stateport.RunFilter{Limit: 1}
+	cutoff := s.options.Clock()
+	for _, tc := range []struct{ storage, reason string }{
+		{"BLOB", "credentials withheld"},
+		{"TEXT", ""},
+		{"BLOB", "credentials withheld"},
+	} {
+		_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET admission=CAST(jsonb(
+ '{"plan":{"entries":[{"credential_reason":"credentials withheld"}]}}') AS `+tc.storage+`) WHERE id='list-cost-1'`)
+		requireOK(t, err)
+		got, err := s.Runs(t.Context(), f)
+		requireOK(t, err)
+		page, err := s.ReadRunList(t.Context(), stateport.RunListFilter{RunFilter: f}, &cutoff, func(stateport.Run) bool { return false })
+		requireOK(t, err)
+		for _, rows := range [][]stateport.Run{got, page.Runs} {
+			if len(rows) != 1 || rows[0].ID != "list-cost-1" || rows[0].DisplayReason != tc.reason {
+				t.Fatalf("%s admission: want one run with display reason %q", tc.storage, tc.reason)
+			}
 		}
 	}
 }
