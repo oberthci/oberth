@@ -116,66 +116,74 @@ func TestRefusedCreateSurvivesFailedTerminalWrite(t *testing.T) {
 func TestNativeCreateDispositionAgreesOnPushAndStartup(t *testing.T) {
 	for _, mode := range []string{"batch-webhook", "batch-unavailable", "unknown"} {
 		for _, startup := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/startup=%t", mode, startup), func(t *testing.T) {
-				f, setup, _ := failedCreateFixture(t)
-				rt := &rvTransport{mode: mode}
-				client := argojob.WorkflowClient{Client: newRVClient(t, rt).ArgoprojV1alpha1(), Namespace: "runs"}
-				pipeline, err := identityname.Name(identityname.Key{Repository: request().Repository}, identityname.PipelineCI)
-				landedOK(t, err)
-				executor := newTestExecutor(t, argojob.Config{Workflows: client, Runs: f.runs.Store, Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
-				counted := &countedCreateNative{Native: executor}
-				f.d.Native = counted
-				if startup {
-					accepted(t, f, mustAdmit(t, setup, f))
-				}
-				landedOK(t, setup.Close(t.Context()))
-				s, err := app.New(f.d)
-				landedOK(t, err)
-				if startup {
-					err = s.Recover(t.Context())
-				} else {
-					_, err = s.Deliver(t.Context(), f.gate(t, s))
-				}
-				if startup && mode == "unknown" {
-					if err == nil {
-						t.Fatal("unknown dispatch hidden")
-					}
-				} else {
-					landedOK(t, err)
-				}
-				landedOK(t, s.Close(t.Context()))
-				row, err := f.runs.Run(t.Context(), "r1")
-				landedOK(t, err)
-				if (row.Status == stepmodel.RunFailed) != (mode != "unknown") || row.Origin.WorkflowCreateResult.Detail == "" {
-					t.Fatal("native disposition lost", row)
-				}
-				if mode != "unknown" && row.Detail != row.Origin.WorkflowCreateResult.Detail {
-					t.Fatal("POST detail was replaced", row.Detail)
-				}
-				if mode == "unknown" && !strings.Contains(row.Origin.WorkflowCreateResult.Detail, "cluster unavailable") {
-					t.Fatal(row.Origin.WorkflowCreateResult)
-				}
-				for range 2 {
-					_, err = rv2Restart(t, f)
-					if mode == "unknown" {
-						if err == nil || !strings.Contains(err.Error(), "cluster unavailable") || strings.Contains(err.Error(), "Push a new commit") {
-							t.Fatal("unsafe or lost diagnostic", err)
-						}
-					} else {
-						landedOK(t, err)
-					}
-				}
-				wantReads := 0
-				if startup {
-					wantReads++
-				}
-				if mode == "unknown" {
-					wantReads += 3
-				} // One post-error read, then one per restart.
-				if counted.creates != 1 || rt.posts != 1 || rt.gets != wantReads {
-					t.Fatal("create or disposition reads changed", counted.creates, rt.posts, rt.gets, wantReads)
-				}
-			})
+			t.Run(fmt.Sprintf("%s/startup=%t", mode, startup), func(t *testing.T) { checkNativeCreateDisposition(t, mode, startup) })
+		}
+	}
+}
+
+func checkNativeCreateDisposition(t *testing.T, mode string, startup bool) {
+	t.Helper()
+	f, setup, _ := failedCreateFixture(t)
+	rt := &rvTransport{mode: mode}
+	client := argojob.WorkflowClient{Client: newRVClient(t, rt).ArgoprojV1alpha1(), Namespace: "runs"}
+	pipeline, err := identityname.Name(identityname.Key{Repository: request().Repository}, identityname.PipelineCI)
+	landedOK(t, err)
+	executor := newTestExecutor(t, argojob.Config{Workflows: client, Runs: f.runs.Store, Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
+	counted := &countedCreateNative{Native: executor}
+	f.d.Native = counted
+	if startup {
+		accepted(t, f, mustAdmit(t, setup, f))
+	}
+	landedOK(t, setup.Close(t.Context()))
+	s, err := app.New(f.d)
+	landedOK(t, err)
+	if startup {
+		err = s.Recover(t.Context())
+	} else {
+		_, err = s.Deliver(t.Context(), f.gate(t, s))
+	}
+	if startup && mode == "unknown" {
+		if err == nil {
+			t.Fatal("unknown dispatch hidden")
+		}
+	} else {
+		landedOK(t, err)
+	}
+	landedOK(t, s.Close(t.Context()))
+	row, err := f.runs.Run(t.Context(), "r1")
+	landedOK(t, err)
+	if (row.Status == stepmodel.RunFailed) != (mode != "unknown") || row.Origin.WorkflowCreateResult.Detail == "" {
+		t.Fatal("native disposition lost", row)
+	}
+	if mode != "unknown" && row.Detail != row.Origin.WorkflowCreateResult.Detail {
+		t.Fatal("POST detail was replaced", row.Detail)
+	}
+	if mode == "unknown" && !strings.Contains(row.Origin.WorkflowCreateResult.Detail, "cluster unavailable") {
+		t.Fatal(row.Origin.WorkflowCreateResult)
+	}
+	checkCreateDispositionRestarts(t, f, mode)
+	wantReads := 0
+	if startup {
+		wantReads++
+	}
+	if mode == "unknown" {
+		wantReads += 3
+	} // One post-error read, then one per restart.
+	if counted.creates != 1 || rt.posts != 1 || rt.gets != wantReads {
+		t.Fatal("create or disposition reads changed", counted.creates, rt.posts, rt.gets, wantReads)
+	}
+}
+
+func checkCreateDispositionRestarts(t *testing.T, f *fixture, mode string) {
+	t.Helper()
+	for range 2 {
+		_, err := rv2Restart(t, f)
+		if mode != "unknown" {
+			landedOK(t, err)
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), "cluster unavailable") || strings.Contains(err.Error(), "Push a new commit") {
+			t.Fatal("unsafe or lost diagnostic", err)
 		}
 	}
 }

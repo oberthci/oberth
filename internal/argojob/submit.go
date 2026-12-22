@@ -53,10 +53,7 @@ func (e *Executor) Create(ctx context.Context, p *admissioncontract.PreparedAdmi
 		if err != nil {
 			return nativebinding.RunBinding{}, unavailable(err)
 		}
-		b, found, err := e.Find(ctx, r)
-		if err == nil && !found {
-			err = createUnknown(nil)
-		}
+		b, _, err := e.Find(ctx, r)
 		return b, err
 	}
 	created, err := e.createWorkflow(ctx, v.RunID, w)

@@ -25,13 +25,8 @@ func createRefusal(cause error) *publicerr.Error {
 
 func createRejection(cause error) (string, publicerr.Code) {
 	code := publicerr.InvalidInput
-	var certificate *tls.CertificateVerificationError
-	if errors.As(cause, &certificate) {
-		return "Workflow API TLS verification failed", code
-	}
-	var op *net.OpError
-	if errors.As(cause, &op) && op.Op == "dial" {
-		return "Workflow API connection failed", code
+	if reason := createNonDispatch(cause); reason != "" {
+		return reason, code
 	}
 	if apierrors.IsUnexpectedServerError(cause) {
 		return "", code
@@ -66,6 +61,18 @@ func createRejection(cause error) (string, publicerr.Code) {
 		}
 	}
 	return "", code
+}
+
+func createNonDispatch(cause error) string {
+	var certificate *tls.CertificateVerificationError
+	if errors.As(cause, &certificate) {
+		return "Workflow API TLS verification failed"
+	}
+	var op *net.OpError
+	if errors.As(cause, &op) && op.Op == "dial" {
+		return "Workflow API connection failed"
+	}
+	return ""
 }
 
 func createDenied(cause error) (string, publicerr.Code) {
