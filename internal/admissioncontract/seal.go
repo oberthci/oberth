@@ -68,6 +68,11 @@ func Seal(input PreparedView) (*PreparedAdmission, error) {
 // A zero PreparedAdmission has an empty view and cannot be marshaled as sealed.
 func (p PreparedAdmission) View() PreparedView { return p.view.Clone() }
 
+// MatchesDigests compares both stored digests with the recomputed seal.
+func (p PreparedAdmission) MatchesDigests(stored PreparedView) bool {
+	return p.view.Digest != "" && p.view.Digest == stored.Digest && p.view.SpecDigest == stored.SpecDigest
+}
+
 // MarshalJSON emits canonical prepared view JSON. The zero value refuses to
 // masquerade as a sealed result; decoded JSON cannot construct a seal.
 func (p PreparedAdmission) MarshalJSON() ([]byte, error) {

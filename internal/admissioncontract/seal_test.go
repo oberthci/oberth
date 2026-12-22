@@ -156,6 +156,17 @@ func TestSealRefusesInvalidPreparedRepresentation(t *testing.T) {
 	}
 }
 
+func TestMatchesDigestsRequiresBothStoredDigests(t *testing.T) {
+	p := mustSeal(t, preparedFixture())
+	v := p.View()
+	if !p.MatchesDigests(v) || (PreparedAdmission{}).MatchesDigests(PreparedView{}) {
+		t.Fatal("only a matching seal should restore")
+	}
+	if p.MatchesDigests(PreparedView{Digest: v.Digest}) || p.MatchesDigests(PreparedView{SpecDigest: v.SpecDigest}) {
+		t.Fatal("accepted a partial seal")
+	}
+}
+
 func TestZeroPreparedCannotProduceSealedJSON(t *testing.T) {
 	var prepared PreparedAdmission
 	_, err := json.Marshal(prepared)

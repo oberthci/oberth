@@ -9,8 +9,7 @@ func RestoreAdmission(v admissioncontract.PreparedView) (*admissioncontract.Prep
 	if err != nil {
 		return nil, err
 	}
-	sealed := p.View()
-	if v.Digest != sealed.Digest || v.SpecDigest != sealed.SpecDigest {
+	if !p.MatchesDigests(v) {
 		return nil, &admissioncontract.SealError{Path: "seal"}
 	}
 	return p, nil
