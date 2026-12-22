@@ -440,7 +440,10 @@ func (r *rsRun) spawn(t *testing.T, spec rsSpec) (string, error) {
 				r.kill()
 			}
 		case <-deadline.C:
+			// The reaper waits for every orphan: kill it too, so a stopped
+			// orphan fails this scenario instead of the package timeout.
 			r.kill()
+			_ = cmd.Process.Kill()
 			<-done
 			t.Fatalf("server process hung\n%s", output.String())
 		}
