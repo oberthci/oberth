@@ -162,3 +162,33 @@ func TestWorkspacePlacementIgnoresUnreachableTemplates(t *testing.T) {
 		t.Fatal("unreachable template restricted placement", err)
 	}
 }
+
+func TestWorkspacePlacementRespectsArgoSchedulingPrecedence(t *testing.T) {
+	small := map[string]string{"kubernetes.io/hostname": "small"}
+	large := map[string]string{"kubernetes.io/hostname": "large"}
+	hooks := identityHooks()
+	hooks.PlacementNodes = func() []*core.Node {
+		return []*core.Node{placementNode("small", "2", "8Gi"), placementNode("large", "10", "16Gi")}
+	}
+	w := placementWorkflow()
+	w.Spec.NodeSelector = small
+	w.Spec.Templates[0].NodeSelector = large
+	w.Spec.Templates[1].NodeSelector = large
+	w.Spec.Affinity = &core.Affinity{NodeAffinity: &core.NodeAffinity{RequiredDuringSchedulingIgnoredDuringExecution: &core.NodeSelector{NodeSelectorTerms: []core.NodeSelectorTerm{{MatchFields: []core.NodeSelectorRequirement{{Key: "metadata.name", Operator: core.NodeSelectorOpIn, Values: []string{"small"}}}}}}}}
+	w.Spec.Templates[2].Affinity = &core.Affinity{PodAntiAffinity: &core.PodAntiAffinity{}}
+	if _, err := prepareFixture(t.Context(), requestFor(t, w), submitPolicy(), hooks); err != nil {
+		t.Fatal("overridden workflow constraint rejected", err)
+	}
+	w.Spec.Templates[1].NodeSelector = nil
+	if _, err := prepareFixture(t.Context(), requestFor(t, w), submitPolicy(), hooks); err == nil {
+		t.Fatal("inherited workflow constraint lost")
+	}
+	w.Spec.Templates[2].NodeSelector = large
+	if _, err := prepareFixture(t.Context(), requestFor(t, w), submitPolicy(), hooks); err != nil {
+		t.Fatal("boundary selector lost", err)
+	}
+	w.Spec.Templates[2].Affinity = nil
+	if _, err := prepareFixture(t.Context(), requestFor(t, w), submitPolicy(), hooks); err == nil {
+		t.Fatal("inherited workflow affinity lost")
+	}
+}

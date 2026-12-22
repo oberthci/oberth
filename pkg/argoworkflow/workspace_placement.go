@@ -51,6 +51,7 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 
 func (g *graph) workspaceCandidates(w *wf.Workflow, nodes []*core.Node) []core.NodeSelectorTerm {
 	largest := g.workspaceRequests()
+	specs := g.workspaceConstraints(w)
 	terms := []core.NodeSelectorTerm{}
 	for _, n := range nodes {
 		fits := true
@@ -59,7 +60,7 @@ func (g *graph) workspaceCandidates(w *wf.Workflow, nodes []*core.Node) []core.N
 				fits = false
 			}
 		}
-		if term, ok := g.workspaceNodeTerm(w, n); fits && ok {
+		if term, ok := workspaceNodeTerm(specs, n); fits && ok {
 			terms = append(terms, term)
 		}
 	}
@@ -83,14 +84,57 @@ func (g *graph) workspaceRequests() core.ResourceList {
 	return largest
 }
 
-func (g *graph) workspaceNodeTerm(w *wf.Workflow, n *core.Node) (core.NodeSelectorTerm, bool) {
-	term := core.NodeSelectorTerm{MatchFields: []core.NodeSelectorRequirement{{Key: "metadata.name", Operator: core.NodeSelectorOpIn, Values: []string{n.Name}}}}
-	specs := []core.PodSpec{{NodeSelector: w.Spec.NodeSelector, Affinity: w.Spec.Affinity}}
-	for _, t := range g.nodes {
-		if g.inventory.reachable[t] {
-			specs = append(specs, core.PodSpec{NodeSelector: t.template.NodeSelector, Affinity: t.template.Affinity})
+// Argo chooses nodeSelector and affinity independently, first on the Pod
+// template, then its boundary, then the Workflow. Only effective settings
+// restrict placement. Repeated calls need each predicate just once.
+func (g *graph) workspaceConstraints(w *wf.Workflow) []core.PodSpec {
+	defaults := &wf.Template{NodeSelector: w.Spec.NodeSelector, Affinity: w.Spec.Affinity}
+	var specs []core.PodSpec
+	selectors, affinities := map[*wf.Template]bool{}, map[*wf.Template]bool{}
+	add := func(calls []*call, boundary *wf.Template) {
+		for _, c := range calls {
+			if !workspacePodCall(c) {
+				continue
+			}
+			selector, affinity := workspacePredicates(c.target.template, boundary, defaults)
+			if len(selector.NodeSelector) > 0 && !selectors[selector] {
+				specs = append(specs, core.PodSpec{NodeSelector: selector.NodeSelector})
+				selectors[selector] = true
+			}
+			if affinity.Affinity != nil && !affinities[affinity] {
+				specs = append(specs, core.PodSpec{Affinity: affinity.Affinity})
+				affinities[affinity] = true
+			}
 		}
 	}
+	add(g.roots, defaults)
+	for _, n := range g.nodes {
+		if g.inventory.reachable[n] {
+			add(edges(n), n.template)
+		}
+	}
+	return specs
+}
+
+func workspacePodCall(c *call) bool {
+	return !c.inspectionOnly && c.target != nil && leaf(c.target.template) && c.target.template.Suspend == nil
+}
+
+func workspacePredicates(t, boundary, defaults *wf.Template) (selector, affinity *wf.Template) {
+	selector, affinity = defaults, defaults
+	for _, candidate := range []*wf.Template{boundary, t} {
+		if len(candidate.NodeSelector) > 0 {
+			selector = candidate
+		}
+		if candidate.Affinity != nil {
+			affinity = candidate
+		}
+	}
+	return selector, affinity
+}
+
+func workspaceNodeTerm(specs []core.PodSpec, n *core.Node) (core.NodeSelectorTerm, bool) {
+	term := core.NodeSelectorTerm{MatchFields: []core.NodeSelectorRequirement{{Key: "metadata.name", Operator: core.NodeSelectorOpIn, Values: []string{n.Name}}}}
 	for _, spec := range specs {
 		ok, err := nodeaffinity.GetRequiredNodeAffinity(&core.Pod{Spec: spec}).Match(n)
 		if err != nil || !ok {
