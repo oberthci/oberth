@@ -57,17 +57,24 @@ func (r *rvTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return r.backpressure(req)
 	case "quota-read-outage":
 		return rvStatus(req, 403, "Forbidden", "exceeded quota: builds")
+	case "webhook-read-outage":
+		return rvStatus(req, 500, "InternalError", "failed calling webhook fixture-webhook: no endpoints available")
+	}
+	return r.batchReply(req)
+}
+
+func (r *rvTransport) batchReply(req *http.Request) (*http.Response, error) {
+	switch r.mode {
 	case "batch-webhook":
 		return rvStatus(req, 500, "InternalError", "webhook has no endpoints")
 	case "batch-unavailable":
 		return rvStatus(req, 503, "ServiceUnavailable", "API cannot accept creation")
 	case "unknown":
 		return rvStatus(req, 500, "InternalError", "cluster unavailable")
-	case "webhook-read-outage":
-		return rvStatus(req, 500, "InternalError", "failed calling webhook fixture-webhook: no endpoints available")
 	}
 	return nil, errors.New("unexpected mode")
 }
+
 func TestRVWire(t *testing.T) {
 	for _, mode := range []string{"late", "dial", "backpressure", "busy", "quota-read-outage", "webhook-read-outage"} {
 		t.Run(mode, func(t *testing.T) {

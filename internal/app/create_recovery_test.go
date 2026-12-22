@@ -31,29 +31,32 @@ func rv2Restart(t *testing.T, f *fixture) (stateport.Run, error) {
 
 func TestFirstAttemptAtStartupPreservesCreateDisposition(t *testing.T) {
 	for _, name := range []string{"known-webhook", "batch-internal", "batch-503"} {
-		t.Run(name, func(t *testing.T) {
-			f, s, n := failedCreateFixture(t)
-			accepted(t, f, mustAdmit(t, s, f))
-			landedOK(t, s.Close(t.Context()))
-			switch name {
-			case "batch-internal":
-				n.CreateError = apierrors.NewInternalError(errors.New("webhook has no endpoints"))
-			case "batch-503":
-				n.CreateError = apierrors.NewServiceUnavailable("API cannot accept creation")
-			}
-			cause := n.CreateError.Error()
-			row, err := rv2Restart(t, f)
-			t.Logf("first startup err=%v posts=%d gets=%d status=%s reason=%q detail=%q want-cause=%q findings=%+v", err, n.Posts, n.Gets, row.Status, row.DisplayReason, row.Detail, cause, row.Findings)
-			if err != nil || row.Status != stepmodel.RunFailed || row.DisplayReason != stateport.ReasonCreateRefused || row.FinishedAt == nil || !strings.Contains(row.Detail, cause) || n.Posts != 1 {
-				t.Error("startup did not finish with original refusal")
-			}
-			n.CreateError = nil
-			after, err := rv2Restart(t, f)
-			t.Logf("second startup err=%v posts=%d gets=%d status=%s uid=%q", err, n.Posts, n.Gets, after.Status, after.Origin.WorkflowUID)
-			if err != nil || n.Posts != 1 || after.Status != stepmodel.RunFailed {
-				t.Error("confirmed refusal did not remain terminal")
-			}
-		})
+		t.Run(name, func(t *testing.T) { checkFirstStartupCreateDisposition(t, name) })
+	}
+}
+
+func checkFirstStartupCreateDisposition(t *testing.T, name string) {
+	t.Helper()
+	f, s, n := failedCreateFixture(t)
+	accepted(t, f, mustAdmit(t, s, f))
+	landedOK(t, s.Close(t.Context()))
+	switch name {
+	case "batch-internal":
+		n.CreateError = apierrors.NewInternalError(errors.New("webhook has no endpoints"))
+	case "batch-503":
+		n.CreateError = apierrors.NewServiceUnavailable("API cannot accept creation")
+	}
+	cause := n.CreateError.Error()
+	row, err := rv2Restart(t, f)
+	t.Logf("first startup err=%v posts=%d gets=%d status=%s reason=%q detail=%q want-cause=%q findings=%+v", err, n.Posts, n.Gets, row.Status, row.DisplayReason, row.Detail, cause, row.Findings)
+	if err != nil || row.Status != stepmodel.RunFailed || row.DisplayReason != stateport.ReasonCreateRefused || row.FinishedAt == nil || !strings.Contains(row.Detail, cause) || n.Posts != 1 {
+		t.Error("startup did not finish with original refusal")
+	}
+	n.CreateError = nil
+	after, err := rv2Restart(t, f)
+	t.Logf("second startup err=%v posts=%d gets=%d status=%s uid=%q", err, n.Posts, n.Gets, after.Status, after.Origin.WorkflowUID)
+	if err != nil || n.Posts != 1 || after.Status != stepmodel.RunFailed {
+		t.Error("confirmed refusal did not remain terminal")
 	}
 }
 
