@@ -35,7 +35,7 @@ func TestRepositoryDistinctPlansProjectionWork(t *testing.T) {
 			requireOK(t, err)
 		}
 		page, args := runListSelection(repositoryListCostFilter(repos), 0)
-		rows, _, steps := holdSQLWork(t, s, runRepositoryHistoryInputQuery(page), args)
+		rows, _, steps := holdSQLWork(t, s, runRepositoryHistoryQuery(page), args)
 		t.Logf("distinct=%t rows=%d steps=%d", distinct, rows, steps)
 		if !distinct {
 			sharedSteps = steps

@@ -49,8 +49,16 @@ func TestGroupedRepositoryListCostAfterCommit(t *testing.T) {
 		if encode(got) != encode(want) {
 			t.Fatal("committed noise changed grouped answer")
 		}
+		// Branch panels project only their winners after a commit; no retained
+		// row setup is needed on their first read. The generation cache keeps warm reads.
+		if n := meter.decoded.Load() - before; n != int64(len(want)) {
+			t.Fatalf("grouped read projected %d rows, want %d winners", n, len(want))
+		}
+		before = meter.decoded.Load()
+		_, err = s.Runs(t.Context(), filter)
+		requireOK(t, err)
 		if n := meter.decoded.Load() - before; n != 0 {
-			t.Fatalf("grouped read repeated %d unchanged projections", n)
+			t.Fatalf("warm grouped read repeated %d projections", n)
 		}
 	}
 }

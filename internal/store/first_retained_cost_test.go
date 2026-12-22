@@ -15,7 +15,8 @@ func TestRetainedHistoryTransfersOnlyAdmissionHash(t *testing.T) {
 	for _, list := range []bool{false, true} {
 		s, repos := groupListCostStore(t)
 		probe := probeQueries(t, s)
-		f := repositoryListCostFilter(repos)
+		// Branch panels use one uncached projection. Generic first pages retain rows.
+		f := stateport.RunFilter{Repositories: repos, Limit: 50}
 		var got []stateport.Run
 		var err error
 		if list {

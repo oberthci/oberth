@@ -62,8 +62,8 @@ func TestRepositoryPlanProjectionMatchesSharedFacts(t *testing.T) {
 			}
 			_, err := s.writer.ExecContext(t.Context(), "UPDATE runs SET admission="+conversion+",summary=json_set(summary,'$.display_reason','saved')", body)
 			requireOK(t, err)
-			want := runListSQLBytes(t, s, runHistoryInputQuery(page), args)
-			got := runListSQLBytes(t, s, runRepositoryHistoryInputQuery(page), args)
+			want := runListSQLBytes(t, s, runHistoryQuery(page, false), args)
+			got := runListSQLBytes(t, s, runRepositoryHistoryQuery(page), args)
 			if encode(got) != encode(want) {
 				t.Fatalf("projection differs for %s / %s", conversion, body)
 			}
