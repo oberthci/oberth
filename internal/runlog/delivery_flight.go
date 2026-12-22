@@ -9,7 +9,7 @@ import (
 
 type deliveryFlight struct {
 	active, closed int64
-	sources        map[string]bool
+	sources        map[string]bool // Present in this process; true while active.
 }
 
 func (s *Store) deliveryKnown(id string, saved index) bool {
@@ -59,9 +59,7 @@ func (s *Store) beginDelivery(ctx context.Context, id string, source *pendingSou
 	if err := s.save(id, saved); err != nil {
 		return s.beginUncertainDelivery(ctx, id, err)
 	}
-	done := s.deliveryJoined(ctx, id, reconciled)
-	s.joinSource(id, source)
-	return done, nil
+	return s.deliveryJoined(ctx, id, reconciled, source), nil
 }
 
 // A visible zero can be the previous reconciliation rename whose sync reply
@@ -74,7 +72,7 @@ func (s *Store) deliveryReconciled(id string, saved *index) (bool, error) {
 	return true, s.reconcileDelivery(id, saved)
 }
 
-func (s *Store) deliveryJoined(ctx context.Context, id string, reconciled bool) func() {
+func (s *Store) deliveryJoined(ctx context.Context, id string, reconciled bool, source *pendingSource) func() {
 	f := s.deliveries[id]
 	if f == nil {
 		f = &deliveryFlight{}
@@ -85,6 +83,12 @@ func (s *Store) deliveryJoined(ctx context.Context, id string, reconciled bool) 
 		f.sources = nil
 		s.infrastructureHealth.purge(id)
 	}
+	if source != nil {
+		if f.sources == nil {
+			f.sources = map[string]bool{}
+		}
+		f.sources[source.Token] = true
+	}
 	f.active++
 	var once sync.Once
 	return func() {
@@ -93,6 +97,9 @@ func (s *Store) deliveryJoined(ctx context.Context, id string, reconciled bool) 
 			defer s.unlock()
 			f.active--
 			f.closed++
+			if source != nil {
+				f.sources[source.Token] = false
+			}
 			s.finishDelivery(id, f)
 		})
 	}
@@ -102,7 +109,7 @@ func (s *Store) deliveryJoined(ctx context.Context, id string, reconciled bool) 
 // retain uncertainty in SQL before work; standalone stores retain local drain.
 // The active callback prevents a seal while SQL is acquired outside the gate.
 func (s *Store) beginUncertainDelivery(ctx context.Context, id string, writeErr error) (func(), error) {
-	done := s.deliveryJoined(ctx, id, false)
+	done := s.deliveryJoined(ctx, id, false, nil)
 	if s.owner == nil {
 		return done, nil
 	}

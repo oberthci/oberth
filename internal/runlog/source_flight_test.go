@@ -106,6 +106,35 @@ func TestSourceRecoveryPreservesAnotherLiveCallbackAcrossCrash(t *testing.T) {
 	}
 }
 
+func TestSourceRecoveryDoesNotStrandAlreadyJoinedPredecessor(t *testing.T) {
+	r := sourceReceipt()
+	s, owner := archiveStore(t)
+	_, firstDone, err := s.BeginSourceDelivery(t.Context(), r)
+	requireArchiveOK(t, err)
+	other := r
+	other.PodUID = "other-pod"
+	_, _, err = s.BeginSourceDelivery(t.Context(), other)
+	requireArchiveOK(t, err)
+	firstDone()
+	registered, done, err := s.BeginSourceDelivery(t.Context(), r)
+	requireArchiveOK(t, err)
+	requireArchiveOK(t, s.RecordInfrastructure(t.Context(), registered))
+	done()
+	requireArchiveOK(t, s.Close())
+	restarted, err := Open(t.Context(), s.directory, 4096)
+	requireArchiveOK(t, err)
+	defer func() { _ = restarted.Close() }()
+	restarted.BindArchiveOwner(owner)
+	registered, done, err = restarted.BeginSourceDelivery(t.Context(), other)
+	requireArchiveOK(t, err)
+	requireArchiveOK(t, restarted.RecordInfrastructure(t.Context(), registered))
+	done()
+	if _, err := restarted.Deliveries(t.Context(), "run"); err != nil {
+		t.Fatal("an already-joined source predecessor stranded later recovery", err)
+	}
+	requireArchiveOK(t, restarted.CompleteArchive(t.Context(), "run", "workflow", false))
+}
+
 func TestSourceRecoveryCannotEraseUnidentifiedReleasedCallback(t *testing.T) {
 	s := newStore(t, 4096)
 	// Released indexes record an anonymous pending count. No identity may be

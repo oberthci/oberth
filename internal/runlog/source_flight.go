@@ -19,17 +19,6 @@ func (s *Store) sourceCapacity(id string, saved index, source *pendingSource) bo
 	return len(saved.PendingSources) < maxVolatileDeliveryReceipts && (f == nil || len(f.sources) < maxVolatileDeliveryReceipts)
 }
 
-func (s *Store) joinSource(id string, source *pendingSource) {
-	if source == nil {
-		return
-	}
-	f := s.deliveries[id]
-	if f.sources == nil {
-		f.sources = map[string]bool{}
-	}
-	f.sources[source.Token] = true
-}
-
 func validPendingSources(saved index) bool {
 	if int64(len(saved.PendingSources)) > saved.PendingDeliveries || len(saved.PendingSources) > maxVolatileDeliveryReceipts {
 		return false
@@ -66,7 +55,7 @@ func pendingCallbacks(f *deliveryFlight, saved index) int64 {
 	}
 	count := f.active + f.closed - int64(len(f.sources))
 	for _, pending := range saved.PendingSources {
-		if f.sources[pending.Token] {
+		if _, present := f.sources[pending.Token]; present {
 			count++
 		}
 	}
