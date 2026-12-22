@@ -1,11 +1,13 @@
 package argojob
 
 import (
-	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/oberthci/oberth/internal/nativebinding"
+	"strings"
 	"testing"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argowatch"
+	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -74,7 +76,9 @@ func TestWorkspacePlacementHookUsesNativeResourceSnapshot(t *testing.T) {
 }
 
 func TestVolumeCapacityReasonKeepsLongNodeInDetail(t *testing.T) {
-	if got := volumeCapacityReason("node-with-a-long-descriptive-host-name", core.ResourceMemory, "8Gi", "4Gi"); got != reasonVolumeNode {
-		t.Fatal("reason exceeded row budget", got)
+	const node = "node-with-a-long-descriptive-host-name"
+	got, detail := stepmodel.VolumeWait(&stepmodel.NativeDiagnostic{Cause: "node", Source: "pod", VolumeCapacity: []stepmodel.VolumeCapacity{{Node: node, Resource: "memory", Request: "8Gi", Allocatable: "4Gi"}}})
+	if got != "volume node too small" || !strings.Contains(detail, node) {
+		t.Fatal(got, detail)
 	}
 }
