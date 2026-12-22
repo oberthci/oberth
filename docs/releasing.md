@@ -208,5 +208,4 @@ plus 30 seconds for setup: 1 MiB for metadata, 64 MiB for the chart, 512 MiB for
 The checksum list has no sizes, so these caps bound time as well as bytes. A download below
 1 byte/s for 30 seconds (including a stall) fails with a value-free cause naming the file;
 timeouts are terminal. Existing transport/HTTP retries remain bounded to four attempts per hop.
-HTTPS redirects and byte caps still apply.
 The workflow's 3,600-second deadline is a budget, not a measured time.
