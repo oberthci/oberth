@@ -75,15 +75,17 @@ def prepare(path, image):
 
 def running_download(pod):
     statuses = pod.get("status", {}).get("initContainerStatuses", [])
-    return any(s["name"] == "init" and "running" in s.get("state", {}) for s in statuses)
+    plugins = [s for s in statuses if s["name"] == "init-artifact-oberth"]
+    if len(plugins) == 1 and "running" in plugins[0].get("state", {}):
+        return plugins[0]
+    return None
 
 
 @contextmanager
 def paused_source(docker, node, pod, evidence):
-    statuses = pod.get("status", {}).get("initContainerStatuses", [])
-    plugins = [s for s in statuses if s["name"] == "init-artifact-oberth"]
-    require(len(plugins) == 1, "Expected the native source-plugin initializer")
-    identity = plugins[0].get("containerID", "")
+    plugin = running_download(pod)
+    require(plugin, "Expected the running source-plugin initializer")
+    identity = plugin.get("containerID", "")
     require(identity.startswith("containerd://"), "Disposable node must use containerd")
     identity = identity.removeprefix("containerd://")
     task = [*docker, "exec", node, "k3s", "ctr", "-n", "k8s.io", "tasks"]
