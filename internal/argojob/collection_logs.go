@@ -99,7 +99,7 @@ func (s *collectionScan) sourceLookup(n wf.NodeStatus) (*collectionPodLookup, bo
 	}
 	// An unchanged informer snapshot cannot undo a live refresh or absence check.
 	if cached := boundPod(s.workflow, n, s.pods); cached != nil && (!known || cached.ResourceVersion != lookup.cacheVersion) {
-		lookup.pod, lookup.cacheVersion = cached, cached.ResourceVersion
+		lookup = &collectionPodLookup{pod: cached, cacheVersion: cached.ResourceVersion}
 		known = false
 	}
 	return lookup, known

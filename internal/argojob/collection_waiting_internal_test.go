@@ -23,8 +23,10 @@ func TestCollectionRechecksWaitingPodAfterCacheRefresh(t *testing.T) {
 	stale.ResourceVersion = "new-cache-version"
 	stale.Status.ContainerStatuses[0].State = core.ContainerState{Waiting: &core.ContainerStateWaiting{}}
 	s.pods = []*core.Pod{stale}
-	if err := s.node(t.Context(), n); !errors.Is(err, errCollectionPending) {
-		t.Fatal("refreshed Waiting snapshot bypassed the running live Pod", err)
+	for range 2 {
+		if err := s.node(t.Context(), n); !errors.Is(err, errCollectionPending) {
+			t.Fatal("refreshed Waiting snapshot bypassed the running live Pod", err)
+		}
 	}
 	if len(logs.entries) != 0 || collectionPodDeleteCount(kube) != 0 {
 		t.Fatal("stale snapshot closed or deleted a live source", logs.entries)
