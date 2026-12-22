@@ -228,14 +228,27 @@ func projectRunHistory(page, order string, retain bool, view runHistoryView) str
 		extra = `,runs.input_type,runs.summary,runs.input_hash,runs.status,export_facts.complete`
 		fingerprint = `,typeof(runs.admission) AS input_type,oberth_run_input_hash(runs.admission) AS input_hash`
 	}
-	// Branch winners need not share plans. Avoid grouping and comparing their
-	// full arrays, and visit each entry path only once. The existing byte
+	// Branch winners need not share plans. Visit each entry path only once
+	// when projecting their advice. The existing byte
 	// precheck rejects only bodies that cannot contain a credential reason.
 	if view.repository {
 		advice = strings.Replace(advice, runAdvicePathMatch, "json_extract(value,'$.plan_path') IN (json_extract(runs.summary,'$.failure.failed_step'),'')", 1)
 		advice = strings.ReplaceAll(advice, "json_extract(runs.summary,'$.failure.failed_step')", "runs.failed_step")
 		fingerprint += ",json_extract(runs.summary,'$.failure.failed_step') AS failed_step"
 		reason = strings.Replace(runDisplayReasonQuery, "runs.status='passed'", "runs.status='passed' AND oberth_may_name_reason(CAST(runs.admission AS BLOB))", 1)
+	}
+	if retain && view.repository {
+		entries := project(runAdviceEntries)
+		// Share only the narrow display advice. Pass qualification and export
+		// completeness retain their own per-row/snapshot rules.
+		shared := strings.Replace(project(runAdviceAdmission), runAdvicePathMatch, "json_extract(value,'$.plan_path') IN (plans.failed_step,'')", 1)
+		shared = strings.ReplaceAll(shared, entries, "plans.entries")
+		facts += `, advice_inputs AS MATERIALIZED (
+SELECT DISTINCT ` + entries + ` AS entries,runs.failed_step FROM admitted AS runs
+), advice_facts AS MATERIALIZED (
+SELECT entries,failed_step,` + shared + ` AS advice FROM advice_inputs AS plans)`
+		join += " CROSS JOIN advice_facts AS plans ON plans.entries IS " + entries + " AND plans.failed_step IS runs.failed_step"
+		advice = "plans.advice"
 	}
 	if (retain || view.list) && !view.repository {
 		planFacts, planJoin, displayReason := runHistoryPlanFacts(project(runAdviceEntries), advice)

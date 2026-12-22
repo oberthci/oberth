@@ -27,7 +27,6 @@ func TestRunListSharesPagePlanWork(t *testing.T) {
 }
 
 func TestRepositoryDistinctPlansProjectionWork(t *testing.T) {
-	var sharedSteps int
 	for _, distinct := range []bool{false, true} {
 		s, repos := groupListCostStore(t)
 		if distinct {
@@ -37,10 +36,11 @@ func TestRepositoryDistinctPlansProjectionWork(t *testing.T) {
 		page, args := runListSelection(repositoryListCostFilter(repos), 0)
 		rows, _, steps := holdSQLWork(t, s, runRepositoryHistoryQuery(page, true), args)
 		t.Logf("distinct=%t rows=%d steps=%d", distinct, rows, steps)
+		budget := 28000
 		if !distinct {
-			sharedSteps = steps
+			budget = 12000
 		}
-		if rows != 19 || steps > 28000 || steps != sharedSteps {
+		if rows != 19 || steps > budget {
 			t.Errorf("repository projection distinct=%t: rows=%d steps=%d", distinct, rows, steps)
 		}
 	}
