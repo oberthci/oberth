@@ -77,8 +77,8 @@ installer, log store, watch or health adapter. C11 injects every dependency.
   recorded revisions and checkout inventory, including tested commit, pushed
   object, own ref and default head; C3 does not pass a separate revision list.
 - Acceptance failure permits neither Keep nor Create. Keep failure prevents
-  Create. C5 settles uncertain Create by ownership/read-back; confirmed absence
-  fails promptly, while an I/O error never proves absence. No recovery refires.
+  Create. C5 checks ownership after an uncertain Create. Only a live lookup can
+  prove absence. A recorded refusal settles that run and lets startup continue.
 - Accepted work runs on server lifetime despite caller cancellation. Push
   feedback waits at most 10 seconds and includes the run/watch link; this does
   not bound accepted submission lifetime. Stop intent survives Create and
