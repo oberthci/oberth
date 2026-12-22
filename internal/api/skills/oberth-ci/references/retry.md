@@ -5,7 +5,9 @@ If next names run_resume, push parked, then call run_resume with id and pushed S
 
 Follow the server's resume advice. Use `git push oberth HEAD -o oberth.resume=1`
 only for the latest non-default branch failure with resume available and push allowed.
-Resume needs passed work and failures after the midpoint. The count includes unstarted steps.
+Resume needs passed work and all failed steps to have started after the run's midpoint.
+Missing timing means a full run. The count includes unstarted steps.
+If the run is still finishing, read run_get again and follow its next line.
 Otherwise push with `-o oberth.run=1` after consent. Receipts explain full-run fallback.
 A retry carries passed work/state in Assisted R2, mode:"retry".
 An assisted run is never promotion evidence.

@@ -24,7 +24,7 @@ import (
 )
 
 func TestEarlyResumeAdviceWhileEvidenceIsPending(t *testing.T) {
-	f := newTerminalCollection(t)
+	f := newTerminalCollection(t, false)
 	f.executor.ProcessForTest(t.Context(), f.workflow.Name)
 	f.now = f.now.Add(3 * time.Second)
 	r, err := f.db.Run(t.Context(), f.runID)
@@ -55,7 +55,19 @@ func TestEarlyResumeAdviceWhileEvidenceIsPending(t *testing.T) {
 }
 
 func TestFailedWorkflowResumesAfterEarlyCollection(t *testing.T) {
-	f := newTerminalCollection(t)
+	for _, waiting := range []bool{false, true} {
+		name := "missing status"
+		if waiting {
+			name = "waiting container"
+		}
+		t.Run(name, func(t *testing.T) {
+			checkFailedWorkflowEarlyCollection(t, newTerminalCollection(t, waiting))
+		})
+	}
+}
+
+func checkFailedWorkflowEarlyCollection(t *testing.T, f *terminalCollection) {
+	t.Helper()
 	f.executor.ProcessForTest(t.Context(), f.workflow.Name)
 	failed, err := f.db.Run(t.Context(), f.runID)
 	compositionOK(t, err)
@@ -81,6 +93,12 @@ func TestFailedWorkflowResumesAfterEarlyCollection(t *testing.T) {
 	_, err = f.executor.PrepareResume(t.Context(), r, "28552855285528552855285528552855", f.fix)
 	compositionOK(t, err)
 	f.advice.check(t, true)
+	get, err := f.advice.service.PrepareRunGet(t.Context(), apicontract.Caller{Actor: f.advice.actor}, apicontract.RunGetArgs{ID: f.runID})
+	detail := readAvailabilityAdvice(t, get, err)
+	const want = "No hold recorded. Fix and push with -o oberth.resume=1 to retry about 2 of 3 steps."
+	if detail.Advisory != want {
+		t.Fatalf("collected late failure advice = %q, want %q", detail.Advisory, want)
+	}
 }
 
 type terminalCollection struct {
@@ -94,7 +112,7 @@ type terminalCollection struct {
 	now      time.Time
 }
 
-func newTerminalCollection(t *testing.T) *terminalCollection {
+func newTerminalCollection(t *testing.T, waiting bool) *terminalCollection {
 	t.Helper()
 	f := &terminalCollection{db: compositionStore(t), native: &fake.Workflows{}, now: compositionClock(), fix: strings.Repeat("f", 40)}
 	request := requestForProgress()
@@ -103,7 +121,7 @@ func newTerminalCollection(t *testing.T) *terminalCollection {
 	p := compositionDocument(t, admissionInput{id: f.runID, request: request, document: []byte(resumeDAG)})
 	_, err := f.db.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
-	f.configureTerminalCollection(t, p)
+	f.configureTerminalCollection(t, p, waiting)
 	svc := conditionalService(t, f.db, f.db, func(c *service.Config) {
 		c.Authority = stopFinishAuthority{}
 		c.Logs = availabilityNoLogs{}
@@ -117,7 +135,7 @@ func newTerminalCollection(t *testing.T) *terminalCollection {
 	return f
 }
 
-func (f *terminalCollection) configureTerminalCollection(t *testing.T, p *admissioncontract.PreparedAdmission) {
+func (f *terminalCollection) configureTerminalCollection(t *testing.T, p *admissioncontract.PreparedAdmission, waiting bool) {
 	t.Helper()
 	logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
 	compositionOK(t, err)
@@ -134,6 +152,11 @@ func (f *terminalCollection) configureTerminalCollection(t *testing.T, p *admiss
 	successPod, failedPod := collectionStepPod(f.workflow, a, core.PodSucceeded, 0), collectionStepPod(f.workflow, b, core.PodFailed, 1)
 	// A terminal failed Pod can have an unstarted container with no log source.
 	failedPod.Spec.Containers = append(failedPod.Spec.Containers, core.Container{Name: "unstarted"})
+	if waiting {
+		failedPod.Status.ContainerStatuses = append(failedPod.Status.ContainerStatuses, core.ContainerStatus{
+			Name: "unstarted", State: core.ContainerState{Waiting: &core.ContainerStateWaiting{Reason: "PodInitializing"}},
+		})
+	}
 	for _, pod := range []*core.Pod{successPod, failedPod} {
 		_, err := pods.native.Create(t.Context(), pod, meta.CreateOptions{})
 		compositionOK(t, err)

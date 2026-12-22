@@ -22,6 +22,9 @@ func TestFailedPodCollectionRequiresLastTerminationArchive(t *testing.T) {
 			p.Spec.InitContainers = []core.Container{{Name: "init", RestartPolicy: new(core.ContainerRestartPolicyAlways)}}
 			p.Status.InitContainerStatuses = []core.ContainerStatus{restartingLogStatus(sourceID)}
 			p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{}}}}
+			if _, err := kube.CoreV1().Pods(p.Namespace).Update(t.Context(), p.DeepCopy(), meta.UpdateOptions{}); err != nil {
+				t.Fatal(err)
+			}
 			logs.entries = []runlog.ContainerLog{{NodeID: n.ID, PodUID: string(p.UID), Container: "main", State: runlog.Captured}}
 			s.old[n.ID] = logs.entries
 			if err := s.node(t.Context(), n); err != nil {
@@ -44,16 +47,24 @@ func TestFailedPodCollectionRequiresLastTerminationArchive(t *testing.T) {
 }
 
 func TestEarlyCollectionDefersWhenLivePodStillRuns(t *testing.T) {
-	s, _, kube := pendingCollectionScan(t, "running")
-	p := s.pods[0]
-	p.Status.Phase = core.PodFailed
-	p.Spec.Containers = append(p.Spec.Containers, core.Container{Name: "unstarted"})
-	p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 1}}}}
-	if err := s.node(t.Context(), s.workflow.Status.Nodes["n"]); !errors.Is(err, errCollectionPending) {
-		t.Fatal("terminal cache bypassed the unfinished live Pod", err)
-	}
-	if collectionPodDeleteCount(kube) != 0 {
-		t.Fatal("unfinished live Pod deleted during early handoff")
+	for _, waiting := range []bool{false, true} {
+		s, logs, kube := pendingCollectionScan(t, "running")
+		p := s.pods[0]
+		p.Status.Phase = core.PodFailed
+		p.Spec.Containers = append(p.Spec.Containers, core.Container{Name: "unstarted"})
+		p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 1}}}}
+		if waiting {
+			p.Status.ContainerStatuses = append(p.Status.ContainerStatuses, core.ContainerStatus{Name: "unstarted", State: core.ContainerState{Waiting: &core.ContainerStateWaiting{}}})
+		}
+		if err := s.node(t.Context(), s.workflow.Status.Nodes["n"]); !errors.Is(err, errCollectionPending) {
+			t.Fatal("terminal cache bypassed the unfinished live Pod", err)
+		}
+		if collectionPodDeleteCount(kube) != 0 {
+			t.Fatal("unfinished live Pod deleted during early handoff")
+		}
+		if len(logs.entries) != 0 {
+			t.Fatal("stale failed snapshot closed a live log source", logs.entries)
+		}
 	}
 }
 

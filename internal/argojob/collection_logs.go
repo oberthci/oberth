@@ -100,6 +100,7 @@ func (s *collectionScan) sourceLookup(n wf.NodeStatus) (*collectionPodLookup, bo
 	// An unchanged informer snapshot cannot undo a live refresh or absence check.
 	if cached := boundPod(s.workflow, n, s.pods); cached != nil && (!known || cached.ResourceVersion != lookup.cacheVersion) {
 		lookup.pod, lookup.cacheVersion = cached, cached.ResourceVersion
+		known = false
 	}
 	return lookup, known
 }
@@ -112,8 +113,8 @@ func (s *collectionScan) node(ctx context.Context, n wf.NodeStatus) error {
 		s.entries = append(s.entries, s.old[n.ID]...)
 		return nil
 	}
-	// A terminal failed Pod can omit unstarted containers. Confirm that
-	// shape live before deciding which sources have no logs to archive.
+	// A terminal failed Pod can omit unstarted containers or leave them waiting.
+	// Confirm it live before deciding which sources have no logs to archive.
 	if !known && collectionNeedsPod(p) {
 		if s.reads >= collectionBatch {
 			return errCollectionPending
@@ -138,7 +139,7 @@ func (s *collectionScan) node(ctx context.Context, n wf.NodeStatus) error {
 		return s.unfinishedPod(ctx, n, p)
 	}
 	s.entries = append(s.entries, s.readablePodEntries(n, p)...)
-	return nil
+	return s.recordUnreadableContainers(ctx, n, p)
 }
 
 func withCollectionPod(pods []*core.Pod, p *core.Pod) []*core.Pod {
@@ -190,7 +191,9 @@ func collectionNeedsPod(p *core.Pod) bool {
 	}
 	statuses := slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses)
 	return len(statuses) > 0 && slices.ContainsFunc(slices.Concat(p.Spec.InitContainers, p.Spec.Containers), func(c core.Container) bool {
-		return !slices.ContainsFunc(statuses, func(s core.ContainerStatus) bool { return s.Name == c.Name })
+		return !slices.ContainsFunc(statuses, func(s core.ContainerStatus) bool {
+			return s.Name == c.Name && (s.State.Running != nil || s.State.Terminated != nil)
+		})
 	})
 }
 
