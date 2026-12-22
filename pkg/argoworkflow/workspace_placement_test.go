@@ -126,6 +126,10 @@ func TestWorkspacePlacementIncludesInitSidecarsLimitsAndConstraints(t *testing.T
 			t.Fatal(n.Name, ok, err)
 		}
 	}
+	delete(nodes[3].Labels, "disk")
+	if ok, _ := nodeaffinity.GetRequiredNodeAffinity(&core.Pod{Spec: *pod}).Match(nodes[3]); ok {
+		t.Fatal("authored affinity was widened after admission")
+	}
 }
 
 func TestWorkspacePlacementAlsoConstrainsNamedClaims(t *testing.T) {

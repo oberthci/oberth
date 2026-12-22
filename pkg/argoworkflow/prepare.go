@@ -122,18 +122,19 @@ func (g *graph) finish(wf *wfv1.Workflow, r admissioncontract.PrepareRequest, id
 	if err := final.err(); err != nil {
 		return nil, err
 	}
-	if g.inventory.usesSource {
-		size, err := specsize.Submitted(wf)
-		if err != nil || size > admissioncontract.MaxSourceSpecBytes {
-			return nil, refusal("spec", "source_size")
-		}
-	}
+
 	final.inventory = final.sources()
 	if err := final.validateBindings(r); err != nil {
 		return nil, err
 	}
 	if err := final.workspacePlacement(wf, hooks); err != nil {
 		return nil, err
+	}
+	if g.inventory.usesSource {
+		size, err := specsize.Submitted(wf)
+		if err != nil || size > admissioncontract.MaxSourceSpecBytes {
+			return nil, refusal("spec", "source_size")
+		}
 	}
 	if err := final.nativeSchema(wf, identity); err != nil {
 		if !g.collect(err) {
