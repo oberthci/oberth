@@ -23,7 +23,7 @@ async function context() {
   get:async path=>{
    reads.push(new URL(path,'http://example.test'));
    if(path==='/api/status') return {version:'v0.1.0',detail:'Store diagnostic',parts:[{name:'Store',ready:false,display_reason:'Error',remedy:'Open the store log.'}],settings:[{name:'second',value:'default',source:'default'},{name:'third',value:'3',source:'cluster'},{name:'first',value:'chosen',source:'chosen'}]};
-   if(path.startsWith('/api/runs?')) return {total:23,counts:{views:{'failed-today':3,'passed-today':12}}};
+   if(path.startsWith('/api/runs?')) return {total:23,counts:{today:23,views:{'failed-today':3,'passed-today':12}}};
    if(path.startsWith('/api/repos')) return {repositories:[{}],upstreams:[{},{}]};
    if(path.startsWith('/api/issues')) return {agents:{count:3,rows:[{issues:[1,2]},{issues:[]},{issues:null}]}};
    throw Error(path);
@@ -47,12 +47,12 @@ test('Runs today counts and links to the same local-midnight failed view', async
  assert.equal(run.textContent,'3 failed');
  assert.equal(new URL(run.attrs.href,'http://example.test').searchParams.get('q'),'is:failed-today upstream:*');
  const runReads=reads.filter(url=>url.pathname==='/api/runs');
- assert.deepEqual(runReads.map(url=>url.searchParams.get('view')),['all','failed-today']);
+ assert.deepEqual(runReads.map(url=>url.searchParams.get('view')),['failed-today']);
  assert.ok(runReads.every(url=>url.searchParams.get('since')===box.localMidnight()&&url.searchParams.get('limit')==='1'));
- const request=runReads[1];
+ const request=runReads[0];
  assert.equal(request.searchParams.get('view'),'failed-today');
  assert.equal(request.searchParams.get('since'),box.localMidnight());
- assert.deepEqual(reads.filter(url=>url.pathname.startsWith('/api/runs')).map(url=>url.pathname),['/api/runs','/api/runs']);
+ assert.deepEqual(reads.filter(url=>url.pathname.startsWith('/api/runs')).map(url=>url.pathname),['/api/runs']);
  assert.equal(request.searchParams.has('upstreams'),false);
  assert.equal(walk(box.main).find(n=>n.children[0]?.textContent==='Runs today').children[1].textContent,'23, 3 failed');
 });
@@ -100,7 +100,7 @@ test('Status rereads the agent count on the page expiry clock without an event',
  now=90_000;
  await box.refreshExpired(view);
  assert.deepEqual(reads.filter(url=>url.pathname==='/api/issues').map(url=>url.searchParams.get('limit')),['1','1']);
- assert.deepEqual(reads.filter(url=>url.pathname!=='/api/issues').map(url=>url.pathname),['/api/status','/api/repos','/api/runs','/api/runs']);
+ assert.deepEqual(reads.filter(url=>url.pathname!=='/api/issues').map(url=>url.pathname),['/api/status','/api/repos','/api/runs']);
 });
 
 test('Status hides upstream facts when the hidden picker is set to None', async () => {

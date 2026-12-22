@@ -1,3 +1,4 @@
+import {web2641Regressions} from "./web2641-regressions.mjs";
 import assert from 'node:assert/strict';
 import {deadline} from './cdp.mjs';
 
@@ -59,7 +60,7 @@ export function designWebFixture(data, issuePage, paginate) {
   const filtered=scope.filter(run=>(!agent||[run.actor,run.patcher].includes(agent))&&(!q.has('ref')||run.ref===q.get('ref'))&&run.ref.toLowerCase().includes(branch)&&
    words.every(word=>[run.id,run.repo,run.ref,run.display_reason].join(' ').toLowerCase().includes(word)));
   const selected=filtered.filter(run=>!repos.length||repos.includes(run.repo));
-  const counts={views:Object.fromEntries(Object.entries(views).map(([name, match])=>[name,selected.filter(match).length])),repositories:{}};
+  const counts={today:selected.filter(run=>["queued","running"].includes(run.status)||recent(run)).length,views:Object.fromEntries(Object.entries(views).map(([name, match])=>[name,selected.filter(match).length])),repositories:{}};
   for (const run of filtered.filter(views[view])) counts.repositories[run.repo]=(counts.repositories[run.repo]||0)+1;
   const page=paginate(selected.filter(views[view]),q,Number(q.get('limit'))||50);
   const suggestions={repos:[...new Set(scope.map(run=>run.repo))],agents:[...new Set(scope.flatMap(run=>[run.actor,run.patcher]).filter(Boolean))]};
@@ -310,6 +311,7 @@ async function emptyUpstream(client) {
  await read('localStorage.removeItem("oberth.upstreams")');
 }
 export async function designWeb(client) {
+ await web2641Regressions(client, designWebData, designWebInjection);
  await backlogPriority(client);
  const filters = designWebData();
  const mirror = {repo:'mirror/team/api'};

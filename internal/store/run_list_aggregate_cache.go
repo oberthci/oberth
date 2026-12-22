@@ -52,6 +52,9 @@ func (s *Store) aggregateRunFacts(ctx context.Context, tx *sql.Tx, read runListR
 }
 
 func (f aggregateRunFacts) clone() aggregateRunFacts {
+	if f.page.Counts.Today != nil {
+		f.page.Counts.Today = new(*f.page.Counts.Today)
+	}
 	f.page.Counts.Views = maps.Clone(f.page.Counts.Views)
 	f.page.Counts.Repositories = maps.Clone(f.page.Counts.Repositories)
 	f.page.Suggestions.Repos = slices.Clone(f.page.Suggestions.Repos)

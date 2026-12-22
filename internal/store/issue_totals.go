@@ -251,7 +251,7 @@ func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 	if worker, ok := l.locks[v.id]; ok {
 		lock = &worker
 	}
-	if !f.MatchesAgent(lock, l.running[v.id].actor) {
+	if !f.MatchesAgent(lock, l.running[v.id].actor, f.LiveAgents[v.id]...) {
 		return false, true
 	}
 	return l.matchesMembership(v)

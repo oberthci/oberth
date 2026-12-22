@@ -43,7 +43,7 @@ export async function initialTimeout() {
 }
 
 async function retryPage(client,name,path,content) {
- const expected = name === 'status' ? 2 : 1;
+ const expected = 1;
  const link='#notice button';
  const ready=client.nextEvent('Page.loadEventFired');
  const loaded=client.loaded(path,link);loaded.catch(()=>{});

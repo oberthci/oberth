@@ -68,14 +68,12 @@ function statusScreen(view) {
  const readToday = async () => {
   const midnight = performance.now() + nextLocalMidnight();
   const since = localMidnight();
-  const [today, page] = await Promise.all([
-   readList("/api/runs", {view: "all", since, limit: 1}, signal),
-   readList("/api/runs", {view: "failed-today", since, limit: 1}, signal)]);
+  const page = await readList("/api/runs", {view: "failed-today", since, limit: 1}, signal);
   if (signal.aborted) return;
   const failed = page.counts.views["failed-today"];
-  todayCount.data = fmt(today.total) + ", ";
+  todayCount.data = fmt(page.counts.today) + ", ";
   todayLink.textContent = fmt(failed) + " failed";
-  setPageExpiry(view, "today", today.total || failed ? midnight : undefined, readToday);
+  setPageExpiry(view, "today", page.counts.today || failed ? midnight : undefined, readToday);
  };
  const readPresence = async () => {
   const presence = await readList("/api/issues", {view: "open", limit: 1}, signal);

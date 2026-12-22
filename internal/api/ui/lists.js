@@ -120,7 +120,7 @@ function listScreen(view, kind) {
    if (tone) counter.classList.toggle("hot-" + tone, count > 0);
   }
   if (archive) archive.checked = query.values("archived").includes("yes");
-  priority?.paint(page?.priority_selection, page?.counts?.priorities);
+  priority?.paint(page?.priority_selection, page?.counts?.priorities, query);
  }
  function paintSuggestions() {
   const groups = [["is", spec.views.slice(1).map(([name]) => name)]];
@@ -260,11 +260,11 @@ function priorityBox(filter, signal) {
   h("span", {class: "muted"}, "Priority"), summary, hidden, shape("chev"));
  const options = h("div", {id: "priority-options", class: "pop priority-options", role: "group", "aria-label": "Priority", hidden: ""});
  const node = h("div", {class: "menuroot"}, trigger, options);
- let selected = [];
+ let selected = [], query;
  const selectors = priorityNames.map(name => {
   const input = h("input", {type: "checkbox", "aria-label": capitalize(name) + " priority", onchange: () => {
-   const next = priorityNames.filter(priority => priority === name ? input.checked : selected.includes(priority));
-   filter("pri", [next.join(",") || "none"]);
+   const next = priorityValues.filter(priority => priority === name ? input.checked : selected.includes(priority));
+   filter("pri", query.view === "in-progress" && priorityNames.every(priority => next.includes(priority)) ? [] : [next.join(",") || "none"]);
   }});
   const count = h("span", {class: "muted num"});
   options.append(h("label", {class: "opt popt"}, input, priorityMark(name, true), h("span", {}, capitalize(name)), count));
@@ -288,10 +288,11 @@ function priorityBox(filter, signal) {
  window.addEventListener("resize", () => { if (!options.hidden) placePopover(options, trigger, true); }, {signal});
  window.addEventListener("scroll", () => { if (!options.hidden) placePopover(options, trigger, true); }, {signal});
  node.addEventListener("focusout", event => { if (!node.contains(event.relatedTarget)) close(); });
- return {node, close, paint(selection, counts) {
+ return {node, close, paint(selection, counts, currentQuery) {
+  query = currentQuery;
   trigger.disabled = !selection;
-  selected = selection?.selected ? priorityNames.filter(name => selection.selected.split(",").includes(name)) : priorityNames;
-  summary.textContent = !selection ? "" : selected.length === 3 ? "Any" : selected.map(capitalize).join(", ") || "None";
+  selected = selection?.selected ? selection.selected.split(",").filter(name => priorityValues.includes(name)) : priorityNames;
+  summary.textContent = !selection ? "" : priorityNames.every(name => selected.includes(name)) ? "Any" : selected.map(capitalize).join(", ") || "None";
   hidden.textContent = selection?.low_hidden ? "· " + fmt(selection.low_hidden) + " low hidden" : "";
   hidden.hidden = !hidden.textContent;
   for (const {name, input, count} of selectors) {

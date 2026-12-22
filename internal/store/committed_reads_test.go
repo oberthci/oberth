@@ -216,7 +216,7 @@ func checkRunListFacetsGeneration(t *testing.T, aggregates bool) {
 		}
 		return false
 	})
-	if page.Total != 1 || page.Counts.Views["passed-today"] != 1 || page.Runs[0].Status != stepmodel.RunPassed {
+	if page.Total != 1 || page.Counts.Today == nil || *page.Counts.Today != 1 || page.Counts.Views["passed-today"] != 1 || page.Runs[0].Status != stepmodel.RunPassed {
 		t.Fatal("rows and facets did not rejoin the committed generation", page)
 	}
 	held := read(func(stateport.Run) bool { return true })

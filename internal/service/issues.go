@@ -166,6 +166,9 @@ func selectedIssueScope(a actor.Actor, selected []string) stateport.IssueScope {
 // issuePage returns metadata rows with their totals; each cursor is offered
 // only when issues lie beyond the page in its direction.
 func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f model.IssueFilter, c apicontract.Caller) (apicontract.IssuePage, error) {
+	if err := s.issueAgentFilter(ctx, scope, &f); err != nil {
+		return apicontract.IssuePage{}, err
+	}
 	page, err := s.c.People.Issues.ScopedIssues(ctx, scope, f)
 	out := apicontract.IssuePage{Issues: []model.Issue{}, Counts: page.Counts, Suggestions: page.Suggestions,
 		Total: page.Total, Offset: page.Offset, Workspace: page.Workspace, PrioritySelection: f.PrioritySelection(page.Counts)}

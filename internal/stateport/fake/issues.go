@@ -280,7 +280,7 @@ func (m *runMemory) issueInSet(v model.Issue, q model.IssueFilter) bool {
 	if lock == nil {
 		lock = v.LastWorker
 	}
-	return m.inWorkspace(v, q) && q.MatchesLabels(v.Labels) && q.MatchesAgent(lock, v.RunAgent) &&
+	return m.inWorkspace(v, q) && q.MatchesLabels(v.Labels) && q.MatchesAgent(lock, v.RunAgent, q.LiveAgents[v.ID]...) &&
 		(q.Repo == "" || q.Repo == v.Repo) && q.IncludesKind(v.Kind) &&
 		model.ListWordsMatch(q.Query, fmt.Sprintf("#%d", v.ID), v.Title, v.ShortTitle, v.Body, v.Repo, strings.Join(v.Labels, " "))
 }

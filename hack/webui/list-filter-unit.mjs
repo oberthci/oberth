@@ -71,6 +71,10 @@ test('issue tabs leave the priority default to the server and preserve every exp
   assert.equal(requests[i].headers['Oberth-Web-Priority-Defaults'],'true');
   assert.equal(requests[i+1].headers['Oberth-Web-Priority-Defaults'],'true');
  }
+ for (const priority of ['none','backlog','medium,backlog','high,medium,low']) {
+  await read('is:in-progress pri:'+priority);
+  assert.equal(requests.at(-1).query.get('priority'),priority);
+ }
  assert.equal(box.addressQuery('issues',new URL('http://example.test/issues')).trim(),'is:open');
  assert.equal(box.resetQuery('issues','is:in-progress pri:low').trim(),'is:in-progress');
 });
