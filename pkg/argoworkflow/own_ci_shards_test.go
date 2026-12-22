@@ -149,7 +149,7 @@ func assertCIShardCall(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 		t.Fatal(err)
 	}
 	cpu := "950m"
-	if task.Name == "store-1" || task.Name == "store-3" {
+	if task.Template == "store-shard" {
 		cpu = "500m"
 	}
 	assertCIShardBudgets(t, leaf, cpu)
