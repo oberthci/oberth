@@ -107,7 +107,7 @@ type recoveryCase struct {
 func TestKeepBeforeCreateAndCrashRetry(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []recoveryCase{
-		{name: "accept_before_keep", failed: true}, {name: "keep_before_create", failed: true},
+		{name: "accept_before_keep", bound: true}, {name: "keep_before_create", bound: true},
 		{name: "create_before_bind", found: true, bound: true}, {name: "read_error", readError: true}, {name: "foreign", foreign: true, failed: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) { runRecoveryCase(t, tc) })
@@ -230,10 +230,6 @@ func runRecoveryCase(t *testing.T, tc recoveryCase) {
 	if tc.bound && (keeps != 1 || !reflect.DeepEqual(f.keeper.Bindings("r1"), p.View().SourceBindings)) {
 		t.Fatal("adoption did not keep the exact sealed source bindings")
 	}
-	failure, _ := f.runs.Failure(t.Context(), "r1")
-	if tc.failed && !tc.foreign && failure.Reason != "workflow absent after restart" {
-		t.Fatal(failure)
-	}
 }
 
 func (tc recoveryCase) lookup(v admissioncontract.PreparedView) (nativebinding.RunBinding, bool, error) {
@@ -249,7 +245,11 @@ func assertRecovery(t *testing.T, f *fixture, tc recoveryCase, finds int) {
 	t.Helper()
 	_, bound := f.runs.Workflow(t.Context(), "r1")
 	_, failed := f.runs.Failure(t.Context(), "r1")
-	if finds != 1 || bound != tc.bound || failed != tc.failed || f.creates.Load() != 0 || f.prepares.Load() != 1 {
+	creates := int32(0)
+	if tc.bound && !tc.found {
+		creates = 1
+	}
+	if finds != 1 || bound != tc.bound || failed != tc.failed || f.creates.Load() != creates || f.prepares.Load() != 1 {
 		t.Fatal("wrong recovery handoff", bound, failed, finds)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
 
 // start consumes a sealed admission and its durable run; Create settles uncertainty.
@@ -15,6 +16,10 @@ func (s *Submitter) start(ctx context.Context, run stateport.Run, p *admissionco
 	if err := s.keep(ctx, p.View()); err != nil {
 		return s.failSubmission(ctx, run, "keep", err)
 	}
+	return s.create(ctx, run, p)
+}
+
+func (s *Submitter) create(ctx context.Context, run stateport.Run, p *admissioncontract.PreparedAdmission) error {
 	wf, err := s.d.Native.Create(ctx, p)
 	if err != nil {
 		if wf.Workflow.UID != "" {
@@ -50,7 +55,7 @@ func (s *Submitter) failSubmission(ctx context.Context, run stateport.Run, code 
 	return errors.Join(e, s.d.Runs.FailUnbound(ctx, stateport.Action{Actor: run.Origin.Actor}, stateport.UnboundFailure{RunID: run.ID, Reason: messages()[code].reason, Detail: e.Detail}))
 }
 
-// Recover runs before submissions begin; it never posts Create.
+// Recover reconciles durable admissions once at startup, before new submissions.
 func (s *Submitter) Recover(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -83,7 +88,11 @@ func (s *Submitter) recoverOne(ctx context.Context, run stateport.Run) error {
 		return err
 	}
 	if !found {
-		return s.d.Runs.FailUnbound(ctx, stateport.Action{Actor: run.Origin.Actor}, stateport.UnboundFailure{RunID: v.RunID, Reason: messages()["lost"].reason, Detail: v.Identity.Namespace + "/" + nativebinding.WorkflowName(v.RunID)})
+		p, err := argoworkflow.RestoreAdmission(v)
+		if err != nil {
+			return err
+		}
+		return s.create(ctx, run, p)
 	}
 	return s.stop(ctx, run.ID, wf)
 }
