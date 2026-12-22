@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -24,7 +25,7 @@ func compactNode(node *core.Node) *core.Node {
 			conditions[i].Status = core.ConditionUnknown
 		}
 	}
-	return &core.Node{ObjectMeta: meta.ObjectMeta{Name: node.Name, UID: node.UID},
+	return &core.Node{ObjectMeta: meta.ObjectMeta{Name: node.Name, UID: node.UID, Labels: maps.Clone(node.Labels)},
 		Spec: core.NodeSpec{Taints: boundedTaints(node.Spec.Taints)}, Status: core.NodeStatus{Conditions: conditions, Allocatable: resourceAllocatable(node.Status.Allocatable)}}
 }
 

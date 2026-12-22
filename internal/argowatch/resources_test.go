@@ -35,6 +35,10 @@ func TestResourceSnapshotUsesInformerWithoutRequestReads(t *testing.T) {
 				t.Fatal("incorrect or incomplete capacity published", snapshot)
 			}
 			snapshot.Largest[core.ResourceCPU] = resource.MustParse("1")
+			if len(snapshot.Nodes) != 1 || snapshot.Nodes[0].Name != "assigned" {
+				t.Fatal("per-node resources missing", snapshot)
+			}
+			snapshot.Nodes[0].Status.Allocatable[core.ResourceCPU] = resource.MustParse("1")
 		}
 		if len(kube.Actions()) != before {
 			t.Fatal("request issued native reads")

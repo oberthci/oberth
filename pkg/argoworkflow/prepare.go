@@ -58,7 +58,7 @@ func Prepare(ctx context.Context, request admissioncontract.PrepareRequest, poli
 	if err := g.transform(wf, r, identity, hooks); err != nil {
 		return nil, err
 	}
-	return g.finish(wf, r, identity)
+	return g.finish(wf, r, identity, hooks)
 }
 func prepareDocument(r admissioncontract.PrepareRequest) (*wfv1.Workflow, error) {
 	if err := validateRequest(r); err != nil {
@@ -117,7 +117,7 @@ func (g *graph) transform(wf *wfv1.Workflow, r admissioncontract.PrepareRequest,
 	}
 	return nil
 }
-func (g *graph) finish(wf *wfv1.Workflow, r admissioncontract.PrepareRequest, identity admissioncontract.IdentityEvidence) (*admissioncontract.PreparedAdmission, error) {
+func (g *graph) finish(wf *wfv1.Workflow, r admissioncontract.PrepareRequest, identity admissioncontract.IdentityEvidence, hooks admissioncontract.PrepareHooks) (*admissioncontract.PreparedAdmission, error) {
 	final := g.finalGraph(wf)
 	if err := final.err(); err != nil {
 		return nil, err
@@ -130,6 +130,9 @@ func (g *graph) finish(wf *wfv1.Workflow, r admissioncontract.PrepareRequest, id
 	}
 	final.inventory = final.sources()
 	if err := final.validateBindings(r); err != nil {
+		return nil, err
+	}
+	if err := final.workspacePlacement(wf, hooks); err != nil {
 		return nil, err
 	}
 	if err := final.nativeSchema(wf, identity); err != nil {

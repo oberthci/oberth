@@ -83,7 +83,19 @@ type NativeClients struct {
 	Pods      Pods
 }
 
+// VolumeClaims reads the pending Pod's namespace-scoped claim binding.
+type VolumeClaims interface {
+	Get(context.Context, string, meta.GetOptions) (*core.PersistentVolumeClaim, error)
+}
+
+// Volumes reads only the volume named by a bound claim.
+type Volumes interface {
+	Get(context.Context, string, meta.GetOptions) (*core.PersistentVolume, error)
+}
+
 type Config struct {
+	VolumeClaims       VolumeClaims
+	Volumes            Volumes
 	CheckReference     func(context.Context, admissioncontract.ClusterReference) error
 	TaskResults        TaskResults
 	Events             Events

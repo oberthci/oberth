@@ -55,6 +55,8 @@ type PrepareHooks struct {
 	TypicalCPU func(context.Context, []string) map[string]float64
 	// NodeAllocatable reads cached maxima, without native I/O. Missing evidence omits resource advisories.
 	NodeAllocatable func() core.ResourceList
+	// PlacementNodes supplies live per-node evidence for workspace placement.
+	PlacementNodes func() []*core.Node
 	// OfflineValidation defers installation-dependent checks for the local CLI.
 	OfflineValidation bool
 	// LoginAudience is supplied by native delivery when configured.

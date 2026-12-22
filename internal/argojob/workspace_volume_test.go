@@ -1,0 +1,37 @@
+package argojob_test
+
+import (
+	"strings"
+	"testing"
+
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/argojob"
+	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+func TestVolumePinnedToSmallNodeExplainsRequestAndAllocatable(t *testing.T) {
+	w := nativeWorkflow()
+	n := nativeNode("one", ".build", wf.NodePending, 1)
+	w.Status.Nodes[n.ID] = n
+	p := nativePod(w, n, 0)
+	const message = "0/2 nodes are available: 1 Insufficient cpu, 1 node(s) didn't match PersistentVolume's node affinity."
+	p.Status = core.PodStatus{Phase: core.PodPending, Conditions: []core.PodCondition{{Type: core.PodScheduled, Status: core.ConditionFalse, Reason: "Unschedulable", Message: message}}}
+	p.Spec.Containers[0].Resources.Requests = core.ResourceList{core.ResourceCPU: resource.MustParse("4")}
+	p.Spec.Volumes = []core.Volume{{Name: "work", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "workspace"}}}}
+	pv := &core.PersistentVolume{ObjectMeta: meta.ObjectMeta{Name: "work-volume"}, Spec: core.PersistentVolumeSpec{NodeAffinity: &core.VolumeNodeAffinity{Required: &core.NodeSelector{NodeSelectorTerms: []core.NodeSelectorTerm{{MatchFields: []core.NodeSelectorRequirement{{Key: "metadata.name", Operator: core.NodeSelectorOpIn, Values: []string{"small"}}}}}}}}}
+	nodes := []*core.Node{{ObjectMeta: meta.ObjectMeta{Name: "small"}, Status: core.NodeStatus{Allocatable: core.ResourceList{core.ResourceCPU: resource.MustParse("2")}}}, {ObjectMeta: meta.ObjectMeta{Name: "large"}, Status: core.NodeStatus{Allocatable: core.ResourceList{core.ResourceCPU: resource.MustParse("10")}}}}
+	in := argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Nodes: nodes, WorkspaceVolumes: map[string]*core.PersistentVolume{"workspace": pv}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}}
+	out := project(t, in)
+	s := out.Steps[0]
+	if s.DisplayReason != "volume node too small" || !strings.Contains(s.Detail, "Volume work-volume is pinned to node small: cpu request 4 exceeds allocatable 2.") || !strings.Contains(s.Detail, message) {
+		t.Fatalf("misleading volume wait: %+v", s)
+	}
+	// A topology with a fitting node is an ordinary temporary resource wait.
+	pv.Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values = append(pv.Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values, "large")
+	if got := project(t, in).Steps[0].DisplayReason; got != "not enough CPU on any node" {
+		t.Fatal("claimed permanent undersizing for movable volume", got)
+	}
+}
