@@ -45,5 +45,13 @@ func TestRepositoryRetentionInspectsEachPlanArrayOnce(t *testing.T) {
 		if visits := holdSQLVisits.Load(); rows != len(repos) || visits != 2*int64(rows) {
 			t.Fatalf("distinct=%t rows=%d plan array inspections=%d; want one type check and extraction per row", distinct, rows, visits)
 		}
+		// Conversion belongs before extraction and comparison, exactly once too.
+		body := "jsonb(" + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + ")"
+		query = strings.ReplaceAll(runRepositoryHistoryQuery(page, true), body, "CASE WHEN oberth_test_holdsql_visit(1) THEN "+body+" END")
+		holdSQLVisits.Store(0)
+		rows, _, _ = holdSQLWork(t, s, query, args)
+		if visits := holdSQLVisits.Load(); rows != len(repos) || visits != int64(rows) {
+			t.Fatalf("distinct=%t rows=%d admission conversions=%d; want one per row", distinct, rows, visits)
+		}
 	}
 }
