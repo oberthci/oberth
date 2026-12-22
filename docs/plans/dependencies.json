@@ -397,6 +397,7 @@
           "Prepare",
           "SameExecution",
           "ResumeAdmission",
+          "RestoreAdmission",
           "Policy",
           "AdmissionError",
           "ValidateNativeSchema"

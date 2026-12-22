@@ -14,7 +14,7 @@ func TestReviewEndedGenerationRetainsEndTime(t *testing.T) {
 	req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"ordinary-bridge-0001","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)}
 	c := presenceCaller("holder", "origin")
 	original := p.testSession(t, req, c, now)
-	want := now.Add(model.IssueLeaseDuration)
+	want := now.Add(model.IssueLeaseDuration + sessionActivityInterval)
 	now = want.Add(time.Minute)
 	before := p.Ended(original)
 	if before == nil || !before.Equal(want) {
@@ -36,7 +36,7 @@ func TestIssueLeaseRetiredObservationCacheIsBounded(t *testing.T) {
 	var end time.Time
 	for range presenceLimit + 2 {
 		latest = p.testSession(t, req, c, now)
-		end = now.Add(model.IssueLeaseDuration)
+		end = now.Add(model.IssueLeaseDuration + sessionActivityInterval)
 		now = end.Add(time.Minute)
 	}
 	p.testSession(t, req, c, now)

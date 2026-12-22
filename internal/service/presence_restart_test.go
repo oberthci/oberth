@@ -131,9 +131,23 @@ func TestPresenceRestartReadOnlyRunUsesDurableIdleBound(t *testing.T) {
 	// Read-only traffic keeps the live server's generation and run-backed claim live.
 	m.call("issue_get", apicontract.IssueGetArgs{ID: issue.ID})
 	assertPresenceWorking(t, m, 1)
-	// On crash, unknown reads are lost. The fixed recovery bound is the latest
-	// durable renewal + one hour, even with live-run evidence and recent reads.
-	wantEnd := m.p.f.c.Now().Add(-20 * time.Minute)
+	// A checkpoint keeps accepted read activity across restart, including its
+	// at-most-one-minute coalescing window. A live run alone never extends it.
+	wantEnd := m.p.f.c.Now().Add(time.Hour + time.Minute)
+	m = restartPresenceBridge(m)
+	assertPresenceWorking(t, m, 1)
+	var got model.Issue
+	if err := json.Unmarshal(m.call("issue_get", apicontract.IssueGetArgs{ID: issue.ID}), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Lock == nil || !got.Lock.Live(m.p.f.c.Now()) || !got.Lock.RunLive {
+		t.Fatal("restart ended active run-backed claim", got)
+	}
+	// With no further calls, even repeated restarts cannot move the deadline.
+	m.p.f.offset.Add(int64(time.Hour + time.Minute - time.Nanosecond))
+	m = restartPresenceBridge(m)
+	assertPresenceWorking(t, m, 1)
+	m.p.f.offset.Add(int64(time.Nanosecond))
 	m = restartPresenceBridge(m)
 	assertPresenceWorking(t, m, 0)
 	m.call(apicontract.SessionEndMethod, nil)
@@ -163,8 +177,8 @@ func seedPresenceRun(t *testing.T, p *peopleFixture, issue int64) {
 func TestPresenceRecoveredRetirementKeepsStaleWindow(t *testing.T) {
 	m, issue := renewedPresenceBridge(t)
 	m = restartPresenceBridge(m)
-	wantEnd := m.p.f.c.Now().Add(59 * time.Minute)
-	m.p.f.offset.Add(int64(59 * time.Minute))
+	wantEnd := m.p.f.c.Now().Add(time.Hour)
+	m.p.f.offset.Add(int64(time.Hour))
 	fresh := createTask(t, m.p, "origin", "new generation")
 	m.claim(fresh.ID)
 	assertDurablePresenceEnd(t, m, issue.ID, wantEnd)

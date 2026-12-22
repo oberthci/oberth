@@ -80,7 +80,7 @@ func TestComposedRestartRecoversRunsPublicationsReplayAndRetention(t *testing.T)
 func (f *composedFixture) checkRecoveredRun(t *testing.T, id string) {
 	t.Helper()
 	recovered, err := f.owners.c.store.Run(t.Context(), id)
-	if err != nil || recovered.Status != stepmodel.RunFailed {
+	if err != nil || recovered.Status != stepmodel.RunQueued || recovered.Origin.WorkflowUID == "" {
 		t.Fatal("startup did not settle unbound run", recovered.RunSummary, err)
 	}
 }

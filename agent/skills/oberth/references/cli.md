@@ -1,4 +1,5 @@
 # CI without MCP Tasks
+JSON refusals: stdout.
 
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 

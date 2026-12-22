@@ -11,7 +11,7 @@ import (
 )
 
 func TestMaintenanceHoldCommandKeepsInstallationProfile(t *testing.T) {
-	for _, command := range []string{"upgrade", "rollback"} {
+	for _, command := range []string{"rollback"} {
 		t.Run(command, func(t *testing.T) {
 			body := maintenanceHoldTextCase(t, command, 1)
 			base := maintenanceCommandProfiles(t)

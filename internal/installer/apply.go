@@ -15,6 +15,7 @@ import (
 
 // Result exposes public installation facts and paths, never credential bytes.
 type Result struct {
+	CarriedHolds       int               `json:"carried_holds,omitempty"`
 	Upgrade            UpgradeCompletion `json:"upgrade,omitzero"`
 	Profile            Profile           `json:"profile"`
 	SSHHostFingerprint string            `json:"ssh_host_fingerprint"`

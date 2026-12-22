@@ -43,7 +43,7 @@ func checkRetentionFailure(t *testing.T, kind string) {
 			t.Fatal(err)
 		}
 		row, err = f.runs.Run(t.Context(), "r1")
-		if err != nil || row.DisplayReason != stateport.ReasonRestartAbsent || f.creates.Load() != 0 {
+		if err != nil || row.Status != "queued" || row.Origin.WorkflowUID == "" || f.creates.Load() != 1 {
 			t.Fatal("restart did not pick up the accepted run", row.DisplayReason, err)
 		}
 	}

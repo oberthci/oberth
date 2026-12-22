@@ -106,7 +106,7 @@ func TestCompletedRollbackReviewDoesNotAnnounceAnotherOutage(t *testing.T) {
 }
 
 func TestMaintenanceHoldRefusalReportsUnknownAndPausedTime(t *testing.T) {
-	f, m := maintenanceFixture(t)
+	_, m := upgradedRollbackFixture(t)
 	for _, clock := range []struct {
 		unknown, paused bool
 		want            string
@@ -115,7 +115,7 @@ func TestMaintenanceHoldRefusalReportsUnknownAndPausedTime(t *testing.T) {
 			var holds installer.HoldSummary
 			holds.Add(model.LiveHold{HeldNotice: model.HeldNotice{RunID: "11111111222222223333333344444444", Step: "compile", PodUID: "held"}, RemainingSeconds: 125, AvailabilityUnknown: clock.unknown, TTLPaused: clock.paused})
 			m.LiveHolds = func(context.Context) (installer.HoldSummary, error) { return holds, nil }
-			_, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
+			err := m.Rollback(t.Context())
 			var refusal *installer.Problem
 			if !errors.As(err, &refusal) || !strings.Contains(refusal.Detail, fmt.Sprintf("time left %s.", clock.want)) {
 				t.Fatal("hold clock invented an expiry", err)

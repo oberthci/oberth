@@ -1,0 +1,73 @@
+package app_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/app/fake"
+	"github.com/oberthci/oberth/internal/argojob"
+	nativefake "github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestRecoveryCreationFaultsDoNotLoop(t *testing.T) {
+	t.Parallel()
+	for _, fault := range []string{"outage", "refusal", "write_failure"} {
+		t.Run(fault, func(t *testing.T) { checkRecoveryCreationFault(t, fault) })
+	}
+}
+
+func checkRecoveryCreationFault(t *testing.T, fault string) {
+	t.Helper()
+	f := newFixture(t)
+	p := mustAdmit(t, f.new(t), f)
+	accepted(t, f, p)
+	f.native.FindFunc = func(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error) {
+		return nativebinding.RunBinding{}, false, nil
+	}
+	f.native.CreateFunc = func(context.Context, *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
+		f.creates.Add(1)
+		if fault == "outage" {
+			return nativebinding.RunBinding{}, errors.New("cluster unavailable")
+		}
+		return nativebinding.RunBinding{}, permanentCreate("cluster policy refused")
+	}
+	writeErr := errors.New("cannot record refusal")
+	if fault == "write_failure" {
+		f.runs.BeforeFail = func(context.Context, string) error { return writeErr }
+	}
+	err := f.new(t).Recover(t.Context())
+	settled := fault == "refusal"
+	if (err == nil) != settled || (fault == "write_failure" && !errors.Is(err, writeErr)) {
+		t.Fatal("only unresolved failures should block startup", err)
+	}
+	row, err := f.runs.Run(t.Context(), "r1")
+	if err != nil || (row.Status == "failed") != settled || f.creates.Load() != 1 {
+		t.Fatal("recovery retried or misclassified a fault", row.RunSummary, err)
+	}
+	if settled && (row.DisplayReason != stateport.ReasonCreateRefused || row.Detail != "cluster policy refused") {
+		t.Fatal("refusal lost its cause", row.DisplayReason, row.Detail)
+	}
+}
+
+func TestRecoverySubmitsCancelledAdmissionWithShutdown(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := mustAdmit(t, f.new(t), f)
+	accepted(t, f, p)
+	f.runs.SetStop(t.Context(), "r1", "Terminate")
+	native := &nativefake.Workflows{}
+	e := argojob.New(argojob.Config{Runs: f.runs.Store, Workflows: native})
+	t.Cleanup(e.Shutdown)
+	f.native = fake.Native{CreateFunc: e.Create, FindFunc: e.Find, StopFunc: e.Stop, TerminateFunc: e.Terminate,
+		BindFunc: func(context.Context, nativebinding.RunBinding) error { return nil }}
+	if err := f.new(t).Recover(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if native.Posts != 1 || native.Object == nil || native.Object.Spec.Shutdown != "Terminate" {
+		t.Fatal("recovery lost the saved cancellation", native.Object)
+	}
+}

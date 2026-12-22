@@ -71,7 +71,7 @@ Removing the Argo release keeps them by resource policy; every run object depend
 definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
 release notes name as compatible. Install and upgrade refuse workflow definitions that would drop
 fields this version submits; after their owner upgrades them, run `oberth upgrade --dry-run`.
-See [v0.30.78 release notes](releases/v0.30.78.md) for server and client upgrade order.
+See [v0.30.79 release notes](releases/v0.30.79.md) for server and client upgrade order.
 ## Keep the recovery files
 Copy `~/.config/oberth/<profile>/`, archives, `backup.agekey` and `recovery` off-machine privately.
 Full backups encrypt five installation Secrets and bundled store data; log bodies/index are omitted.
@@ -97,8 +97,8 @@ The installed setup skill includes CLI fallback when MCP Tasks are unavailable. 
 `codex mcp add oberth -- <line>` ([setup](agents.md#connect-the-tools)). For the footer, enable
 Custom status line in `/experimental`, restart and select Oberth runs in `/statusline`.
 ## Upgrade
-Upgrade (including dry run) and rollback refuse live holds. Refusals list up to five run IDs, steps,
-time left and exact release commands, then the remaining count; release or wait for expiry.
+Upgrade carries live holds and reports their count; claims, generations and deadlines stay.
+Hold clocks continue during server downtime; deadlines are not extended. Rollback refuses holds.
 Server away: about a minute; running and queued work continues. The workflow controller may restart.
 New pushes, log follow and commands may wait or fail during that time.
 When the review shows a schema change, take a storage-level copy of the data volume before applying.

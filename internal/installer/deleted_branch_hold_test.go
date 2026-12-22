@@ -10,13 +10,13 @@ import (
 )
 
 func TestRVUnknownWantedHoldKeepsOberthAdvice(t *testing.T) {
-	f, m := maintenanceFixture(t)
+	_, m := upgradedRollbackFixture(t)
 	m.LiveHolds = func(context.Context) (installer.HoldSummary, error) {
 		s := installer.HoldSummary{Profile: "wanted-installation"}
 		s.Add(model.LiveHold{HeldNotice: model.HeldNotice{RunID: "wanted-running-run", Step: "build", PodUID: "held-uid"}, PodName: "held-pod", AvailabilityUnknown: true})
 		return s, nil
 	}
-	_, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
+	err := m.Rollback(t.Context())
 	var p *installer.Problem
 	if !errors.As(err, &p) {
 		t.Fatal(err)

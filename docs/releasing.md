@@ -83,7 +83,6 @@ the same digest passes; a different digest refuses. The other release secrets ar
   `$RELEASE_WORK/release.key`.
 - `oberth/data/release/github-token` (steps `release-published-immutable` and
   `latest-advanced-monotonic`): a token with read/write contents on this repository only.
-
 ```sh
 oberth secret put --repo '<repo>' --file .oberth/release.yaml --step release-files-signed \
   oberth/data/release/signing < <private-key-file>
@@ -146,7 +145,6 @@ grep -E '"commit"|sha256:' "$RELEASE_DIR/release.json"
 ```
 Base preparation exits 0 after checking its pin; the build prints “Release bytes built.” Compare
 the printed record's commit with HEAD. Deliver the key and sign offline with closed input:
-
 ```sh
 export OBERTH_SECRETS_DIR="$RELEASE_WORK/secrets"
 mkdir -p "$OBERTH_SECRETS_DIR/oberth/data/release"
@@ -158,7 +156,6 @@ bash hack/release.sh sign
 ```
 Signing prints “Release signature verified.”; local verification prints “Release verified.”
 Use the repository-limited JSON key above. Mount `/run/private` as tmpfs before registry login:
-
 ```sh
 test "$(stat -f -c %T /run/private)" = tmpfs
 export DOCKER_CONFIG=/run/private/registry
@@ -185,7 +182,6 @@ for identical retries; other bytes for a published asset refuse. Retain the rece
 evidence. By hand the token reaches the tool only as `--token-file <path>`: a file only you can read
 (mode 600) outside `$RELEASE_DIR`, else it refuses. Publish uploads only the ten signed file names.
 After confirming encrypted offline key custody, delete both plaintext copies:
-
 ```sh
 python3 -c 'import pathlib,sys; [pathlib.Path(p).unlink() for p in sys.argv[1:]]' \
   "$RELEASE_WORK/release.key" "$OBERTH_SECRETS_DIR/oberth/data/release/signing"
@@ -200,7 +196,6 @@ grants. See [grant operations](operations.md#grants-and-secrets) and the
 Release files are the assets of `https://github.com/oberthci/oberth/releases/tag/<version>`.
 `oberth-release <operation> --help` lists flags. Build from the trusted committed pin. Put the
 checksum list, bundle, record and release files in a clean directory, then run:
-
 ```sh
 oberth-release verify --dir <download-directory> --version <version>
 ```
@@ -208,4 +203,9 @@ oberth-release verify --dir <download-directory> --version <version>
 Only the pinned key and signed digests decide trust. Versioned objects are create-only; the
 [fetcher](../agent/skills/oberth/fetch-oberth) and installer verify before changing local state.
 Clean verification checks public images and CLI version before issuing the `latest` receipt.
+Clean-Pod verification allows 30 seconds plus the staged file size at 128 KiB/s, rounded up
+to whole seconds. A missing file uses its byte cap. Only fresh downloads are verified.
+Redirects and existing retries (up to four attempts per hop) share the file's deadline.
+Connection setup has a 30-second limit. Transfers below 1 byte/s for 30 seconds time out.
+Timeouts stop verification and name the file without printing the address or response.
 The workflow's 3,600-second deadline is a budget, not a measured time.
