@@ -28,3 +28,22 @@ func TestRepositoryRetentionStreamsSelectedPayloads(t *testing.T) {
 		t.Error("selected payloads must stream into the retained projection")
 	}
 }
+
+func TestRepositoryRetentionInspectsEachPlanArrayOnce(t *testing.T) {
+	for _, distinct := range []bool{false, true} {
+		s, repos := groupListCostStore(t)
+		if distinct {
+			_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET admission=json_set(admission,'$.plan.entries[110].name',printf('test %03d',500+repo_id))`)
+			requireOK(t, err)
+		}
+		page, args := runListSelection(repositoryListCostFilter(repos), 0)
+		// Count actual array path evaluations, including the type check. Replacing
+		// just the path argument leaves SQLite's extraction and join work intact.
+		query := strings.ReplaceAll(runRepositoryHistoryQuery(page, true), "'$.plan.entries'", "CASE WHEN oberth_test_holdsql_visit(1) THEN '$.plan.entries' END")
+		holdSQLVisits.Store(0)
+		rows, _, _ := holdSQLWork(t, s, query, args)
+		if visits := holdSQLVisits.Load(); rows != len(repos) || visits != 2*int64(rows) {
+			t.Fatalf("distinct=%t rows=%d plan array inspections=%d; want one type check and extraction per row", distinct, rows, visits)
+		}
+	}
+}

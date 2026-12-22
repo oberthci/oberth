@@ -238,11 +238,14 @@ func projectRunHistory(page, order string, retain bool, view runHistoryView) str
 		reason = strings.Replace(runDisplayReasonQuery, "runs.status='passed'", "runs.status='passed' AND oberth_may_name_reason(CAST(runs.admission AS BLOB))", 1)
 	}
 	if retain && view.repository {
-		entries := project(runAdviceEntries)
+		// Extract the wide array once, before the equality join visits pairs.
+		body := "jsonb(" + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + ")"
+		fingerprint += "," + strings.ReplaceAll(project(runAdviceEntries), "runs.advice_body", body) + " AS plan_entries"
+		entries := "runs.plan_entries"
 		// Share only the narrow display advice. Pass qualification and export
 		// completeness retain their own per-row/snapshot rules.
 		shared := strings.Replace(project(runAdviceAdmission), runAdvicePathMatch, "json_extract(value,'$.plan_path') IN (plans.failed_step,'')", 1)
-		shared = strings.ReplaceAll(shared, entries, "plans.entries")
+		shared = strings.ReplaceAll(shared, project(runAdviceEntries), "plans.entries")
 		facts += `, advice_inputs AS MATERIALIZED (
 SELECT DISTINCT ` + entries + ` AS entries,runs.failed_step FROM admitted AS runs
 ), advice_facts AS MATERIALIZED (
