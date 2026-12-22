@@ -73,7 +73,8 @@ download() {
         # HTTP failures repeat. Server retry delays cannot extend this budget.
         for attempt in 1 2 3 4; do
             status=0
-            reply=$(curl --proto '=https' --fail --silent --max-time "$deadline" --speed-limit 1 --speed-time 30 --max-filesize "$2" --max-redirs 0 \
+            reply=$(curl --proto '=https' --fail --silent --connect-timeout 30 --max-time "$deadline" \
+                --speed-limit 1 --speed-time 30 --max-filesize "$2" --max-redirs 0 \
                 --write-out '%{http_code} %{redirect_url}' --output "$clean/$1" "$address" 2>/dev/null) || status=$?
             (( status == 0 )) && break
             case $status in

@@ -123,6 +123,9 @@ arguments = [address(value)`), 1)
 			t.Fatal(err)
 		}
 		want := strconv.Itoa(30 + (maximum+131071)/131072)
+		if args["--connect-timeout"] != "30" {
+			t.Fatalf("missing 30-second connection budget: %s", line)
+		}
 		if args["--max-time"] != want || args["--speed-limit"] != "1" || args["--speed-time"] != "30" {
 			t.Fatalf("wrong deadline/stall budget: %s; want max-time %s", line, want)
 		}
