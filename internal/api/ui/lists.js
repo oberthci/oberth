@@ -223,6 +223,8 @@ function listScreen(view, kind) {
    const observed = performance.now(), now = Date.now();
    state.leaseEnds = new Map(items.map(item => [item.id, issueLeaseCountdown(item, now, observed)]));
    const claims = items.filter(item => !item.lock?.run_live).map(item => state.leaseEnds.get(item.id));
+   // A matching agent's booking can expire before the claim, even off this page.
+   if (state.query.fields.has("agent") && page.agents?.next_expiry_s > 0) claims.push(observed + page.agents.next_expiry_s * 1000);
    setPageExpiry(view, "list", Math.min(...claims.filter(Number.isFinite)));
   }
   if (kind === "runs") {

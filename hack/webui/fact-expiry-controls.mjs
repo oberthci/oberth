@@ -5,6 +5,8 @@ export const controls = inLane('relative-times', [
   failure:'one claim expiry read preserves the current controls {"path":"/issues?q=is:open"'},
  {name:'claim-deadline',file:'lists.js',from:'setPageExpiry(view, "list", Math.min(...claims.filter(Number.isFinite)));',to:'',
   failure:'one claim expiry read preserves the current controls'},
+ {name:'agent-filter-deadline',file:'lists.js',from:'if (state.query.fields.has("agent") && page.agents?.next_expiry_s > 0) claims.push(observed + page.agents.next_expiry_s * 1000);',to:'',
+  failure:'agent filter follows the booking expiry before the claim ends'},
  {name:'hidden-deadline',file:'app.js',from:'else { const view = screen; await refresh(view); if (view.filter) live(view); }',to:'else { const view = screen; if (view.filter) live(view); }',
   failure:'one claim expiry read preserves the current controls'},
  {name:'countdown',file:'app.js',from:'refreshCountdowns(performance.now());',to:'',

@@ -63,6 +63,13 @@ const fixture = `
   if (url.pathname === "/api/issues/77") return reply(issue());
   if (url.pathname === "/api/issues") {
    const row = issue(), active = row.view === "in-progress";
+   if (url.searchParams.get("agent") === "review") {
+    const remaining = 10_000 - elapsed;
+    const agents = remaining > 0 ? {count:2,next_expiry_s:remaining/1000} : {count:Number(active),next_expiry_s:row.lock?.seconds_left};
+    row.agents = {rows:[{agent:"reviewer"}]};
+    const issues = remaining > 0 ? [row] : [];
+    return reply({issues, counts:{views:{"in-progress":issues.length}}, agents, total:issues.length});
+   }
    const issues = location.pathname === "/status" ? [{id:78}] : !active && url.searchParams.get("view") === "in-progress" ? [] : [row];
    const agents = active ? {count:1,next_expiry_s:(claimEnd - start - elapsed)/1000} : {count:0};
    return reply({issues, counts:{views:{open:1,"in-progress":Number(active),idle:Number(!active)}}, agents, total:1});
@@ -86,6 +93,23 @@ const fixture = `
   return baseFetch(input, options);
  };
 `;
+
+async function agentFilterExpiry(client) {
+ await client.loaded('/issues?q=is:in-progress+agent:review', '.issue-agents');
+ const result = await client.evaluate(`(async () => {
+  await screen.reading;
+  const fixture = expiryFixture, before = fixture.reads.length;
+  const input = document.querySelector(".qbox input");
+  input.focus();
+  await fixture.tick(9_999);
+  const early = fixture.reads.length - before;
+  await fixture.tick(1);
+  return {early, reads:fixture.reads.length-before, rows:document.querySelectorAll(".issues-table .row").length,
+   count:document.querySelector(".tab[aria-current=page] .cnt").textContent, focus:document.activeElement===input};
+ })()`);
+ check(!result.early && result.reads === 1 && !result.rows && result.count === "0" && result.focus,
+  'agent filter follows the booking expiry before the claim ends ' + JSON.stringify(result));
+}
 
 export async function factExpiry(client) {
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:fixture});
@@ -127,6 +151,7 @@ export async function factExpiry(client) {
     results.push({path,width,...result});
    }
   }
+  await agentFilterExpiry(client);
   await client.loaded('/issues?q=is:in-progress', '.lease');
   const countdown = await client.evaluate(`(async () => {
    await screen.reading;
