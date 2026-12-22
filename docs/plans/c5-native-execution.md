@@ -268,8 +268,8 @@ source runtime, concrete Store, service, transport or installer imports.
 | failed source or secret request with an exact server receipt | `source delivery failed` / `secret delivery failed` | infrastructure |
 Run-wide workspace placement intersects the resources of every reachable step,
 its effective authored constraints and the existing bindings of every mounted
-named PVC. Unbound claims impose no pin; unreadable or mismatched bindings remain
-dependency failures. No fitting common node is an admission refusal naming the
+named PVC. Unbound claims impose no pin. Unreadable or mismatched bindings, and
+missing node observations for a known bound volume, remain dependency failures. No fitting common node is an admission refusal naming the
 claims, PVs and their nodes. The first workspace consumer inherits the same pin,
 even when only a later step mounts the pre-bound volume.
 `TestWorkspacePlacementUsesPreboundCache`, `TestWorkspaceBoundVolumeRefusalAtPushBoundary`
