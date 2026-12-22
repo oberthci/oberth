@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/argojob"
+	kexec "k8s.io/client-go/util/exec"
 )
 
 func TestRecoveredObserverOffersNoticeOnceAcrossRestart(t *testing.T) {
@@ -52,7 +53,8 @@ func TestRecoveredObserverOffersNoticeOnceAcrossRestart(t *testing.T) {
 	}
 }
 
-func TestHoldOfferTransportFailureStaysUnavailable(t *testing.T) {
+// A failed offer leaves the observed hold; the next observation offers it.
+func TestHoldOfferFailureKeepsObservedHold(t *testing.T) {
 	f := liveResume(t)
 	broken := true
 	var offered time.Time
@@ -71,17 +73,48 @@ func TestHoldOfferTransportFailureStaysUnavailable(t *testing.T) {
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
-	if h := onlyLiveHold(t, e, r); !h.AvailabilityUnknown || h.Actionable {
-		t.Fatal("failed offer became actionable", h)
+	if h := onlyLiveHold(t, e, r); h.AvailabilityUnknown || !h.Actionable || !h.OfferedAt.IsZero() {
+		t.Fatal("failed offer hid the hold or invented an offer time", h)
 	}
 	broken = false
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-	if h := onlyLiveHold(t, e, r); h.AvailabilityUnknown || !h.Actionable {
-		t.Fatal("recovered offer stayed unavailable", h)
+	if h := onlyLiveHold(t, e, r); h.AvailabilityUnknown || !h.Actionable || !h.OfferedAt.Equal(compositionClock()) {
+		t.Fatal("recovered offer was not recorded", h)
 	}
 }
 
-func TestHoldOfferWithoutTimestampStaysUnavailable(t *testing.T) {
+// #2679 carries live holds through an upgrade. The helper of a Pod made by
+// the previous release has no offer operation: its client exits 120. The hold
+// keeps its own notice clock and stays actionable, as before this release.
+func TestCarriedPreviousReleaseHoldStaysActionable(t *testing.T) {
+	f := liveResume(t)
+	now := compositionClock()
+	end := now.Add(5 * time.Minute)
+	f.config.Now = func() time.Time { return now }
+	offers := 0
+	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+		if q.Command[1] == "offer" {
+			offers++
+			_, _ = fmt.Fprintln(q.Err, "oberth-hold: invalid request")
+			return kexec.CodeExitError{Code: 120, Err: fmt.Errorf("helper exit 120")}
+		}
+		_, id := frameIdentity(q.Command)
+		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
+		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": compositionClock(), "ttl": 1200, "remaining_ms": end.Sub(now).Milliseconds(), "open_by": end, "clock_reason": "notice window"})
+	}
+	e := newTestExecutor(t, f.config)
+	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	for range 2 {
+		compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+		now = now.Add(30 * time.Second)
+	}
+	if h := onlyLiveHold(t, e, r); offers != 2 || h.AvailabilityUnknown || !h.Actionable || !h.OpenBy.Equal(end) {
+		t.Fatal("previous-release hold lost its actionability or notice", offers, h)
+	}
+}
+
+func TestHoldOfferWithoutTimestampRecordsNoOffer(t *testing.T) {
 	f := liveResume(t)
 	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
 		_, id := frameIdentity(q.Command)
@@ -92,7 +125,7 @@ func TestHoldOfferWithoutTimestampStaysUnavailable(t *testing.T) {
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
-	if h := onlyLiveHold(t, e, r); !h.AvailabilityUnknown || h.Actionable {
-		t.Fatal("unconfirmed first-offer time became actionable", h)
+	if h := onlyLiveHold(t, e, r); h.AvailabilityUnknown || !h.Actionable || !h.OfferedAt.IsZero() {
+		t.Fatal("unconfirmed first-offer time was recorded or hid the hold", h)
 	}
 }
