@@ -3,6 +3,7 @@ package argojob
 import (
 	"cmp"
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/argowatch"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	resources "k8s.io/component-helpers/resource"
 	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
@@ -36,7 +38,7 @@ func (e *Executor) workspaceVolumeEvidence(ctx context.Context, in *Projection) 
 			if in.WorkspaceVolumes == nil {
 				in.WorkspaceVolumes = map[string]*core.PersistentVolume{}
 			}
-			in.WorkspaceVolumes[name] = e.boundWorkspaceVolume(ctx, name)
+			in.WorkspaceVolumes[name], _ = e.readBoundWorkspaceVolume(ctx, name)
 		}
 	}
 	e.workspaceVolumeNodes(in)
@@ -175,18 +177,32 @@ func nodeShortfalls(n *core.Node, requests core.ResourceList) []stepmodel.Volume
 	return result
 }
 
-func (e *Executor) boundWorkspaceVolume(ctx context.Context, name string) *core.PersistentVolume {
+// Admission needs an unreadable or stale binding to remain a dependency failure;
+// the observer withholds a refusal until this same reader confirms the binding.
+func (e *Executor) readBoundWorkspaceVolume(ctx context.Context, name string) (*core.PersistentVolume, error) {
 	claim, err := e.config.VolumeClaims.Get(ctx, name, meta.GetOptions{})
-	if err != nil || claim == nil || claim.Spec.VolumeName == "" {
-		return nil
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if claim == nil {
+		return nil, errors.New("claim binding is not verified")
+	}
+	if claim.Spec.VolumeName == "" {
+		return nil, nil
 	}
 	volume, err := e.config.Volumes.Get(ctx, claim.Spec.VolumeName, meta.GetOptions{})
-	if err != nil || volume == nil {
-		return nil
+	if err != nil {
+		return nil, err
+	}
+	if volume == nil {
+		return nil, errors.New("volume binding is not verified")
 	}
 	ref := volume.Spec.ClaimRef
 	if ref == nil || ref.Name != claim.Name || ref.Namespace != claim.Namespace || ref.UID != claim.UID {
-		return nil
+		return nil, errors.New("volume binding is not verified")
 	}
-	return volume
+	return volume, nil
 }

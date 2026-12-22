@@ -26,6 +26,17 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 	if len(terms) == 0 {
 		return refusal("spec", "workspace_capacity")
 	}
+	constraints, bindings, err := g.workspaceBoundVolumes(hooks, nodes)
+	if err != nil {
+		return err
+	}
+	if len(constraints) > 0 {
+		terms = g.workspaceCandidates(w, nodes, constraints...)
+		if len(terms) == 0 {
+			return &AdmissionError{Findings: bindings}
+		}
+	}
+
 	slices.SortFunc(terms, func(a, b core.NodeSelectorTerm) int {
 		return strings.Compare(a.MatchFields[0].Values[0], b.MatchFields[0].Values[0])
 	})
@@ -52,9 +63,9 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 	return err
 }
 
-func (g *graph) workspaceCandidates(w *wf.Workflow, nodes []*core.Node) []core.NodeSelectorTerm {
+func (g *graph) workspaceCandidates(w *wf.Workflow, nodes []*core.Node, volumes ...core.PodSpec) []core.NodeSelectorTerm {
 	largest := g.workspaceRequests()
-	specs := g.workspaceConstraints(w)
+	specs := append(g.workspaceConstraints(w), volumes...)
 	terms := []core.NodeSelectorTerm{}
 	for _, n := range nodes {
 		fits := true
