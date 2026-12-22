@@ -130,10 +130,13 @@ func facetSelectedCount(view string) string {
 }
 
 func runListFacetNamesQuery(f stateport.RunListFilter, column, index string, refSeek bool) (string, []any) {
-	if onlyRunListSince(f.RunFilter) {
+	content := runListContentFilter(f.RunFilter)
+	content.Status = ""
+	statusOnly := f.Status != "" && reflect.DeepEqual(content, stateport.RunFilter{})
+	if onlyRunListSince(f.RunFilter) || statusOnly {
 		predicate, args := runPredicate(f.RunFilter)
-		// The covering index supplies creation time and names in one pass; an
-		// actor-index MIN would revisit raw historical summaries for the date bound.
+		// The covering index supplies date/status filters and names in one pass;
+		// an actor-index MIN would revisit raw historical rows for these filters.
 		// Materialization also prevents DISTINCT from re-evaluating the indexed
 		// actor expression against raw origin JSON.
 		query := `(WITH names AS MATERIALIZED (SELECT ` + column + ` AS value
