@@ -62,6 +62,7 @@ func TestCreateTransientErrorsRemainUnavailable(t *testing.T) {
 		{"timeout", apierrors.NewTimeoutError("reply lost", 1)},
 		{"server timeout", apierrors.NewServerTimeout(resource, "create", 1)},
 		{"server error", apierrors.NewInternalError(errors.New("storage unavailable"))},
+		{"webhook response lost", apierrors.NewInternalError(errors.New("webhook response lost after dispatch"))},
 		{"EOF", io.EOF}, {"unexpected EOF", io.ErrUnexpectedEOF},
 		{"canceled", context.Canceled}, {"deadline", context.DeadlineExceeded},
 	}

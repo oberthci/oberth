@@ -36,7 +36,7 @@ func createRejection(cause error) (string, publicerr.Code) {
 	}
 	if apierrors.IsInternalError(cause) {
 		var status apierrors.APIStatus
-		if errors.As(cause, &status) && strings.Contains(status.Status().Message, "webhook ") {
+		if errors.As(cause, &status) && createWebhookRejected(status.Status().Message) {
 			return "Workflow webhook unavailable", code
 		}
 		return "", code
@@ -61,6 +61,10 @@ func createRejection(cause error) (string, publicerr.Code) {
 		}
 	}
 	return "", code
+}
+
+func createWebhookRejected(message string) bool {
+	return strings.Contains(message, "failed calling webhook ") || strings.TrimPrefix(message, "Internal error occurred: ") == "webhook has no endpoints"
 }
 
 func createNonDispatch(cause error) string {
