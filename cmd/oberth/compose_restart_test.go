@@ -75,27 +75,13 @@ func TestComposedRestartRecoversRunsPublicationsReplayAndRetention(t *testing.T)
 	}
 	// The original POST finishes after its response was lost. Recovery must
 	// adopt it, while the separate pending receipt still gets its first POST.
-	late := <-delayed
-	if late.Name != nativebinding.WorkflowName(lost.ID) {
-		t.Fatal(late.Name, lost.ID)
-	}
-	if err := f.argo.Tracker().Add(late); err != nil {
-		t.Fatal(err)
-	}
+	late := f.addLateWorkflow(t, delayed, lost.ID)
 	f.restartChannels(t)
 	_, restarted := f.run(t)
 	f.checkStarting(t, restarted)
 	f.waitStarted(t, restarted)
 	f.checkRecoveredRun(t, lost.ID)
-	attempts := 0
-	for _, action := range f.argo.Actions() {
-		if action.GetVerb() == "create" && action.GetResource().Resource == "workflows" && action.(ktest.CreateAction).GetObject().(*wf.Workflow).Name == late.Name {
-			attempts++
-		}
-	}
-	if attempts != 1 {
-		t.Fatal("restart reposted the interrupted Workflow", attempts)
-	}
+	f.checkOneWorkflowCreate(t, late.Name)
 	f.checkReplayedPush(t, pending.Event.ID)
 	f.checkRecoveredPublication(t)
 	retained, err := f.owners.c.store.Run(t.Context(), live.ID)
@@ -104,6 +90,33 @@ func TestComposedRestartRecoversRunsPublicationsReplayAndRetention(t *testing.T)
 	}
 	f.checkRetention(t, retained)
 }
+
+// addLateWorkflow makes the interrupted POST's Workflow visible to the next start.
+func (f *composedFixture) addLateWorkflow(t *testing.T, delayed <-chan *wf.Workflow, id string) *wf.Workflow {
+	t.Helper()
+	late := <-delayed
+	if late.Name != nativebinding.WorkflowName(id) {
+		t.Fatal(late.Name, id)
+	}
+	if err := f.argo.Tracker().Add(late); err != nil {
+		t.Fatal(err)
+	}
+	return late
+}
+
+func (f *composedFixture) checkOneWorkflowCreate(t *testing.T, name string) {
+	t.Helper()
+	attempts := 0
+	for _, action := range f.argo.Actions() {
+		if action.GetVerb() == "create" && action.GetResource().Resource == "workflows" && action.(ktest.CreateAction).GetObject().(*wf.Workflow).Name == name {
+			attempts++
+		}
+	}
+	if attempts != 1 {
+		t.Fatal("restart reposted the interrupted Workflow", attempts)
+	}
+}
+
 func (f *composedFixture) checkRecoveredRun(t *testing.T, id string) {
 	t.Helper()
 	recovered, err := f.owners.c.store.Run(t.Context(), id)

@@ -42,19 +42,8 @@ func TestComposedRefusedManualPushRecipeSelectsSameWorkflow(t *testing.T) {
 	if row.Admission.SelectedFile != ".oberth/walk.yaml" {
 		t.Fatal(row.Admission.SelectedFile)
 	}
-	_, recipe, ok := strings.Cut(output, "Push a new commit with ")
-	if !ok {
-		t.Fatal("missing push recipe", output)
-	}
-	recipe, _, _ = strings.Cut(recipe, "\n")
-	recipe = strings.TrimSuffix(strings.TrimSpace(recipe), ".")
-	// The recipe consists of -o values; the only quoted value is a path without spaces.
-	var options, args []string
-	for _, word := range strings.Fields(recipe) {
-		if word != "-o" {
-			options = append(options, strings.Trim(word, "'"))
-		}
-	}
+	recipe, options := printedPushOptions(t, output)
+	var args []string
 	parsed, err := gitcache.ParsePushOptions(options)
 	if err != nil || !parsed.Run || parsed.File != row.Admission.SelectedFile {
 		t.Fatal("printed recipe changed selection", recipe, parsed, err)
@@ -73,4 +62,23 @@ func TestComposedRefusedManualPushRecipeSelectsSameWorkflow(t *testing.T) {
 	if next.Admission.SelectedFile != row.Admission.SelectedFile {
 		t.Fatal("recipe selected a different workflow", next.Admission.SelectedFile)
 	}
+}
+
+// printedPushOptions returns the -o values of the printed push recipe; the
+// only quoted value is a path without spaces.
+func printedPushOptions(t *testing.T, output string) (string, []string) {
+	t.Helper()
+	_, recipe, ok := strings.Cut(output, "Push a new commit with ")
+	if !ok {
+		t.Fatal("missing push recipe", output)
+	}
+	recipe, _, _ = strings.Cut(recipe, "\n")
+	recipe = strings.TrimSuffix(strings.TrimSpace(recipe), ".")
+	var options []string
+	for _, word := range strings.Fields(recipe) {
+		if word != "-o" {
+			options = append(options, strings.Trim(word, "'"))
+		}
+	}
+	return recipe, options
 }
