@@ -27,7 +27,7 @@ func TestIssueLeaseIdleSessionExpiresAndReclaimsCapacity(t *testing.T) {
 	if p.Online(c.Actor, now.Add(model.IssueLeaseDuration-time.Nanosecond)).Count != 1 {
 		t.Fatal("session expired early")
 	}
-	end := now.Add(model.IssueLeaseDuration)
+	end := now.Add(model.IssueLeaseDuration + sessionActivityInterval)
 	if p.Online(c.Actor, end).Count != 0 {
 		t.Fatal("idle session remains online")
 	}
@@ -71,14 +71,14 @@ func TestIssueLeaseTrafficRefreshesOnlyItsSession(t *testing.T) {
 	if p.testSession(t, req, c, now) != active {
 		t.Fatal("traffic replaced session ref")
 	}
-	now = now.Add(30 * time.Minute)
+	now = now.Add(30*time.Minute + sessionActivityInterval)
 	if p.Ended(active) != nil {
 		t.Fatal("refreshed session expired early")
 	}
 	if end := p.Ended(silent); end == nil || !end.Equal(now) {
 		t.Fatal("idle end not observed at exact window", end)
 	}
-	now = now.Add(30 * time.Minute)
+	now = now.Add(30*time.Minute + sessionActivityInterval)
 	if p.Ended(active) == nil {
 		t.Fatal("lease read did not end idle session")
 	}

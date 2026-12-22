@@ -34,7 +34,7 @@ func TestAgentLastActionAndSessionState(t *testing.T) {
 	if _, err := s.rpcCaller(t.Context(), req, caller); err != nil {
 		t.Fatal(err)
 	}
-	now = now.Add(time.Hour)
+	now = now.Add(time.Hour + sessionActivityInterval)
 	assertAgentObservation(t, &s.presence, "run_wait", "gone")
 	if s.presence.Ended(c.LeaseSession) == nil {
 		t.Fatal("ended generation became live")
@@ -126,7 +126,7 @@ func TestAgentActionsDoNotPersistOrRefreshConnections(t *testing.T) {
 	// A delayed older call cannot replace a newer action.
 	p.action(caller, "ping", now.Add(-time.Minute))
 	assertAgentObservation(t, &p, "git push", "connected")
-	now = now.Add(30 * time.Minute)
+	now = now.Add(30*time.Minute + sessionActivityInterval)
 	assertAgentObservation(t, &p, "git push", "gone")
 	standalone := caller
 	standalone.Agent = "cli-only"

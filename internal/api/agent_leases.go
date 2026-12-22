@@ -146,6 +146,7 @@ func (s *Server) saveAgentBooking(ctx context.Context, req rpcRequest, c apicont
 	booking.SessionRef = write.value.Ref
 	accepted, err := s.config.AgentLeases.BookAgentLease(ctx, booking.Key, booking, parentDigest)
 	if err != nil || !accepted {
+		presence.undoRefresh(write)
 		return accepted, err
 	}
 	return true, presence.saveSession(ctx, write)
