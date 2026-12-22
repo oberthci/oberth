@@ -16,7 +16,7 @@ import (
 
 func TestPodContinuityThroughNativeFinish(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{"proven", "replaced", "missing", "unreadable", "source-free", "foreign"} {
+	for _, mode := range []string{"proven", "recovered", "replaced", "missing", "unreadable", "source-free", "foreign"} {
 		for _, unarmed := range []bool{false, true} {
 			name := mode + "/armed"
 			if unarmed {
@@ -24,10 +24,15 @@ func TestPodContinuityThroughNativeFinish(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
-				conditionalFinish(t, conditionalEvidenceCase{name: name, capture: "restart-container", continuity: mode, unarmed: unarmed, excluded: !unarmed && mode != "proven"})
+				conditionalFinish(t, conditionalEvidenceCase{name: name, capture: "restart-container", continuity: mode, unarmed: unarmed, excluded: !unarmed && mode != "proven" && mode != "recovered"})
 			})
 		}
 	}
+}
+
+func TestRecoveredSourceDownloadKeepsRecordedAssistance(t *testing.T) {
+	t.Parallel()
+	conditionalFinish(t, conditionalEvidenceCase{name: "recovered-assisted", capture: "restart-container", continuity: "recovered", inspect: true, excluded: true})
 }
 
 // The existing delivery index retains first physical identities even when no
@@ -48,6 +53,17 @@ func conditionalContinuity(t *testing.T, c *argojob.Config, w *wf.Workflow, tc c
 	directory := t.TempDir()
 	logs, err := runlog.Open(t.Context(), directory, 4096)
 	compositionOK(t, err)
+	if tc.continuity == "recovered" {
+		_, _, err := logs.BeginSourceDelivery(t.Context(), identity)
+		compositionOK(t, err)
+		compositionOK(t, logs.Close())
+		logs, err = runlog.Open(t.Context(), directory, 4096)
+		compositionOK(t, err)
+		registered, done, err := logs.BeginSourceDelivery(t.Context(), identity)
+		compositionOK(t, err)
+		compositionOK(t, logs.RecordInfrastructure(t.Context(), registered))
+		done()
+	}
 	if tc.continuity != "missing" {
 		if tc.continuity == "foreign" {
 			identity.WorkflowUID = "foreign-workflow"

@@ -111,7 +111,7 @@ func (s *Store) syncDirectory() error {
 }
 
 func validIndexHeader(saved index, id string) bool {
-	return saved.RunID == id && saved.Size >= 0 && saved.Generation >= 0 && saved.PendingDeliveries >= 0
+	return saved.RunID == id && saved.Size >= 0 && saved.Generation >= 0 && saved.PendingDeliveries >= 0 && validPendingSources(saved)
 }
 
 func validSourceSpans(saved index) bool {

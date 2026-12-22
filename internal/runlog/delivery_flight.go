@@ -7,20 +7,27 @@ import (
 	"sync"
 )
 
-type deliveryFlight struct{ active, closed int64 }
+type deliveryFlight struct {
+	active, closed int64
+	sources        map[string]bool // Present in this process; true while active.
+}
 
 func (s *Store) deliveryKnown(id string, saved index) bool {
 	f := s.deliveries[id]
-	if saved.PendingDeliveries == 0 {
-		return f == nil || f.active == 0
+	if saved.PendingDeliveries == 0 && (f == nil || f.active == 0) {
+		return true
 	}
-	return f != nil && saved.PendingDeliveries == f.active+f.closed
+	return saved.PendingDeliveries == pendingCallbacks(f, saved)
 }
 
-// BeginDelivery durably records acceptance before source/secret work starts.
+// BeginDelivery durably records anonymous secret/Pod callback acceptance.
 // Closing joins the callback; only synced reconciliation clears the durable
 // count. A restart loses the matching process count and must refuse handoff.
 func (s *Store) BeginDelivery(ctx context.Context, id string) (func(), error) {
+	return s.beginDelivery(ctx, id, nil)
+}
+
+func (s *Store) beginDelivery(ctx context.Context, id string, source *pendingSource) (func(), error) {
 	if err := checkID(id); err != nil {
 		return nil, err
 	}
@@ -35,6 +42,9 @@ func (s *Store) BeginDelivery(ctx context.Context, id string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
+	if !s.sourceCapacity(id, saved, source) {
+		return nil, archiveSealed()
+	}
 	if saved.PendingDeliveries == math.MaxInt64 {
 		return nil, storage(deliveryEvidenceUnavailableReason, nil)
 	}
@@ -43,10 +53,13 @@ func (s *Store) BeginDelivery(ctx context.Context, id string) (func(), error) {
 		return nil, err
 	}
 	saved.PendingDeliveries++
+	if source != nil {
+		saved.PendingSources = append(saved.PendingSources, *source)
+	}
 	if err := s.save(id, saved); err != nil {
 		return s.beginUncertainDelivery(ctx, id, err)
 	}
-	return s.deliveryJoined(ctx, id, reconciled), nil
+	return s.deliveryJoined(ctx, id, reconciled, source), nil
 }
 
 // A visible zero can be the previous reconciliation rename whose sync reply
@@ -59,7 +72,7 @@ func (s *Store) deliveryReconciled(id string, saved *index) (bool, error) {
 	return true, s.reconcileDelivery(id, saved)
 }
 
-func (s *Store) deliveryJoined(ctx context.Context, id string, reconciled bool) func() {
+func (s *Store) deliveryJoined(ctx context.Context, id string, reconciled bool, source *pendingSource) func() {
 	f := s.deliveries[id]
 	if f == nil {
 		f = &deliveryFlight{}
@@ -67,7 +80,14 @@ func (s *Store) deliveryJoined(ctx context.Context, id string, reconciled bool) 
 	}
 	if reconciled {
 		f.closed = 0
+		f.sources = nil
 		s.infrastructureHealth.purge(id)
+	}
+	if source != nil {
+		if f.sources == nil {
+			f.sources = map[string]bool{}
+		}
+		f.sources[source.Token] = true
 	}
 	f.active++
 	var once sync.Once
@@ -77,6 +97,9 @@ func (s *Store) deliveryJoined(ctx context.Context, id string, reconciled bool) 
 			defer s.unlock()
 			f.active--
 			f.closed++
+			if source != nil {
+				f.sources[source.Token] = false
+			}
 			s.finishDelivery(id, f)
 		})
 	}
@@ -86,7 +109,7 @@ func (s *Store) deliveryJoined(ctx context.Context, id string, reconciled bool) 
 // retain uncertainty in SQL before work; standalone stores retain local drain.
 // The active callback prevents a seal while SQL is acquired outside the gate.
 func (s *Store) beginUncertainDelivery(ctx context.Context, id string, writeErr error) (func(), error) {
-	done := s.deliveryJoined(ctx, id, false)
+	done := s.deliveryJoined(ctx, id, false, nil)
 	if s.owner == nil {
 		return done, nil
 	}
@@ -122,7 +145,7 @@ func (s *Store) reconcileDelivery(id string, saved *index) error {
 		if f.active != 0 {
 			return archiveSealed()
 		}
-		closed = f.closed
+		closed = pendingCallbacks(f, *saved)
 	}
 	if saved.PendingDeliveries != closed && saved.PendingDeliveries != 0 {
 		return storage(deliveryEvidenceUnavailableReason, nil)
@@ -132,5 +155,6 @@ func (s *Store) reconcileDelivery(id string, saved *index) error {
 		return err
 	}
 	saved.Infrastructure, saved.PendingDeliveries = merged, 0
+	saved.PendingSources = nil
 	return nil
 }
