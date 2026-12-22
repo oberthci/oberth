@@ -121,7 +121,10 @@ func (s *Service) prepareRerun(ctx context.Context, a actor.Actor, q runAction) 
 		}
 		out, err := s.c.Starter.StartRun(ctx, request)
 		if releaseLike(r) {
-			out.Warning = reasonRelease
+			if out.Warning != "" {
+				out.Warning += "\n"
+			}
+			out.Warning += reasonRelease
 		}
 		return out, err
 	}), nil
