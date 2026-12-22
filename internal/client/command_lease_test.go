@@ -56,5 +56,10 @@ func TestCommandLeaseCleanupKeepsLiveDeadline(t *testing.T) {
 		if calls != 1 || now().Sub(start) != time.Second {
 			t.Fatal("cleanup extended the live caller deadline")
 		}
+		c.commandLease.attempted.Store(true)
+		c.EndCommandLease(ctx)
+		if calls != 1 || now().Sub(start) != time.Second {
+			t.Fatal("cleanup restarted after its caller deadline")
+		}
 	})
 }

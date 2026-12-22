@@ -60,11 +60,11 @@ func (c *Client) EndCommandLease(ctx context.Context) {
 	if l == nil {
 		return
 	}
-	if !l.attempted.Swap(false) {
+	if !l.attempted.Swap(false) || ctx.Err() == context.DeadlineExceeded {
 		return
 	}
 	// An interrupted command still owns its bounded, best-effort cleanup.
-	if ctx.Err() != nil {
+	if ctx.Err() == context.Canceled {
 		ctx = context.WithoutCancel(ctx)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
