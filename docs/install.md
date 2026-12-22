@@ -136,13 +136,11 @@ GET to verify, run Check, then POST `/v1/auth/token/revoke-self` to revoke the s
 `oberth secretstore check --config <config> --ca-file <ca> --token-file <operator-session>`.
 ## Roll back
 Live holds refuse; server away about a minute. Unreadable holds are reported; rollback continues.
-Rollback to v0.30.51+ keeps archive finalizers: evidence/logs are saved before Pods are collected.
-After rollback to a server without the offer operation, an unopened hold made by this helper
-has only the 4h cap or an earlier native deadline; that server cannot start its notice window.
-Artifact locations stay until native Workflow TTL. Review `oberth rollback --dry-run`; apply with
-`oberth rollback --yes` and original profile. Schema/cluster UID/revision mismatches refuse writes.
-Reruns resume rollback; without its record, inspect the deployed revision. Offline, use signed
-source-version files with `--release-dir <directory>`; other versions refuse.
+Rollback to v0.30.51+ keeps archive finalizers, saving evidence/logs before Pod GC; artifact
+locations stay until native Workflow TTL. Without offer support, this helper's unopened holds have
+only the 4h or earlier native cap. Review `oberth rollback --dry-run`; apply `oberth rollback --yes`
+with original profile. Schema/cluster UID/revision mismatches refuse. Reruns resume; no record:
+inspect deployed revision. Offline, `--release-dir <directory>` needs signed source-version files.
 An edit by an older binary drops labels, milestone and lock display from that issue.
 For database-only archives, verify the digest, decrypt privately and pipe to the source-version
 `oberth restore-database --destination /restore/oberth.db --schema-identity oberth-schema-v1
