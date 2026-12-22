@@ -23,7 +23,7 @@ func retryConnection(err error) bool {
 	if errors.As(err, &dial) && dial.Op == "dial" {
 		return true
 	}
-	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, io.EOF) || retryBody(err)
 }
 
 type interruptedTransfer struct{}
