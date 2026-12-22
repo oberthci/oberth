@@ -258,9 +258,10 @@ FROM runs AS raw WHERE raw.sequence=runs.sequence)`
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
 	raw, source := "", "page CROSS JOIN runs ON runs.sequence=page.page_sequence"
 	if retain && view.repository {
-		// Retention fingerprints the original admission as well as projecting it.
-		// Load each selected payload once before either consumer reads its bytes.
-		raw = `, selected AS MATERIALIZED (SELECT ` + historyPayloadColumns + `,status,admission FROM ` + source + `)`
+		// Stream each raw payload once into the admitted materialization. The
+		// offset fences flattening without copying wide admissions to a second
+		// temporary table before fingerprinting and projecting their bytes.
+		raw = `, selected AS NOT MATERIALIZED (SELECT ` + historyPayloadColumns + `,status,admission FROM ` + source + ` LIMIT -1 OFFSET 0)`
 		source = "selected AS runs"
 	}
 	return `WITH page AS MATERIALIZED (` + page + `)` + raw + `, admitted AS MATERIALIZED (
