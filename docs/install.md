@@ -9,9 +9,8 @@ sh fetch-oberth
 export PATH="$HOME/.local/bin:$PATH"
 oberth version
 ```
-The script from `main` verifies [release](https://github.com/oberthci/oberth/releases/download)
-checksums with its pinned key, then binary and release record digests. It is fetched over HTTPS.
-The export applies to this shell; for future macOS zsh login shells, add it to `~/.zprofile`.
+The HTTPS script verifies [release](https://github.com/oberthci/oberth/releases/download) checksums
+with its pinned key, then binary/record digests. Persist PATH in `~/.zprofile` for macOS zsh logins.
 ## Review and install
 `oberth install --context <context>` asks for missing answers/approval; Enter pages a tall review.
 Clients must reach `https://<API host>:30443` and SSH 30022. Kubeconfig stays. For unattended use:
@@ -43,6 +42,12 @@ Install/upgrade: `--logs-budget-bytes N` sets chart `logs.retention_budget_bytes
 Budget: runs/day × bytes/run × days; 2GiB holds 32 runs at the 64MiB cap; 50 runs/day need 3.1GiB.
 A*544MiB+budget+2GiB state/evidence+2GiB spools/mirrors/scratch fits `storage.size`; A=3*ceil(N/16).
 Add index disk; expand PVCs or lower budget/N. Proofs go last (24h review, 7d promoted); 80% warns.
+## Hosts with one disk
+Each store commit waits for a disk sync. With build caches, work volumes and container layers on
+the same disk (separate PVCs or not), one build of Oberth gave 1,834 writes, average 20.19 ms,
+5.83 % over 100 ms, none over 1 s; most slow writes came as build containers ended and the disk
+flushed. A lower `--parallel` does not avoid that. Put the server's data volume on another disk:
+then two builds (v0.30.76) gave 21,710 writes, average 2.34 ms, 0.07 % over 100 ms, none over 1 s.
 ## A second installation in the same cluster
 Choose another namespace and two node ports; `--pipeline-namespace` selects the run namespace:
 ```sh
@@ -281,11 +286,6 @@ link `~/.config/oberth/current` if it names a removed profile. Each checkout kee
 `oberth` and local `[oberth]` section: run `git remote remove oberth` and
 `git config --local --remove-section oberth` there. The forge keeps deploy keys: delete them there.
 ## Command counts
-| First green path | Commands | Flags |
-| --- | --- | --- |
-| Terminal, default ports: install with `--context` | 8 | 3 |
-| Unattended, mapped ports: apply only, with `--yes --url --ssh-port` | 8 | 6 |
-| Agent, mapped ports: address and SSH port on both commands | 9 | 10 |
-
-After CLI setup; includes registration refusal/retry. Agents add dry-run; required env adds a flag.
-Three release commands assume no refusals; grants add approval/retries. `secret put`: three flags.
+After CLI setup, registration refusal/retry included (commands/flags): terminal `--context` 8/3;
+unattended mapped `--yes --url --ssh-port` 8/6; agent mapped (address and SSH port twice) 9/10.
+Agents add dry-run; env adds a flag. Release: 3 + grants/approval/retries. `secret put`: 3 flags.
