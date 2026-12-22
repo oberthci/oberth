@@ -122,6 +122,16 @@ func (s *Store) readRunPageRows(ctx context.Context, tx *sql.Tx, read runRowRead
 		projection = func(page string) string { return runListHistoryQuery(page, true) }
 	}
 	if s.runRows.empty() {
+		if read.repository {
+			sequences, err := readRunPageSequences(ctx, tx, read)
+			if err != nil {
+				return nil, 0, err
+			}
+			if len(sequences) == 0 {
+				return []stateport.Run{}, 128, nil
+			}
+			read.query, read.args = runRowSequencePage, []any{encode(sequences)}
+		}
 		rows, size, err := s.readCachedHistory(ctx, tx, runRowRead{query: projection(read.query), args: read.args, list: read.list})
 		// Sort the compact projection instead of sorting raw admissions in SQLite.
 		slices.SortFunc(rows, func(a, b stateport.Run) int { return cmp.Compare(b.Sequence, a.Sequence) })
@@ -140,7 +150,7 @@ func (s *Store) readRunPageRows(ctx context.Context, tx *sql.Tx, read runRowRead
 		return result.rows, result.size, nil
 	}
 	changed, n, err := s.readCachedHistory(ctx, tx, runRowRead{
-		query: projection(`SELECT value AS page_sequence FROM json_each(?)`), args: []any{encode(result.missing)}, list: read.list,
+		query: projection(runRowSequencePage), args: []any{encode(result.missing)}, list: read.list,
 	})
 	if err != nil {
 		return nil, 0, err
@@ -237,4 +247,25 @@ func (s *Store) readRunRowInputs(rows *sql.Rows, list bool) (runRowPage, error) 
 		err = closeErr
 	}
 	return result, databaseError(err)
+}
+
+// Selecting IDs separately keeps the retained projection independent of the
+// branch-selection SQL tree. Both statements use the same read snapshot.
+const runRowSequencePage = `SELECT value AS page_sequence FROM json_each(?)`
+
+func readRunPageSequences(ctx context.Context, tx *sql.Tx, read runRowRead) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, read.query, read.args...)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer func() { _ = rows.Close() }()
+	sequences := make([]int64, 0)
+	var sequence int64
+	for rows.Next() {
+		if err := rows.Scan(&sequence); err != nil {
+			return nil, databaseError(err)
+		}
+		sequences = append(sequences, sequence)
+	}
+	return sequences, databaseError(rows.Err())
 }

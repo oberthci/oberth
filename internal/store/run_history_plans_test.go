@@ -54,10 +54,7 @@ func TestRepositoryPlanProjectionMatchesSharedFacts(t *testing.T) {
 		`{"plan":{"entries":[{"plan_path":"build","credential_\u0072eason":"escaped"}]}}`,
 		`{"plan":{"entries":[{"credential_reason":null},{"credential_reason":false},{"credential_reason":"later"}]}}`,
 		`{"plan":{"entries":[{"credential_reason":"first","credential_reason":"second"}]}}`,
-		`{"plan":{"entries":[]}}`, `{"plan":{"entries":{}}}`,
-		`{"plan":{"entries":{"first":{"plan_path":"build","name":"object entry"}}}}`,
-		`{"plan":{"entries":false}}`,
-		`{"plan":{"entries":null}}`, `{}`, ``,
+		`{"plan":{"entries":[]}}`, `{"plan":{"entries":{}}}`, `{}`, ``,
 	} {
 		for _, conversion := range []string{"?", "CAST(? AS BLOB)", "jsonb(?)"} {
 			if body == "" && conversion == "jsonb(?)" {

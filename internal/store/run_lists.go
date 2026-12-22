@@ -213,27 +213,20 @@ type runHistoryView struct {
 	repository    bool
 }
 
-// The replacements have disjoint inputs and outputs. Avoid building a new
-// multi-pattern replacement trie each time a cold projection is constructed.
-func binaryHistoryFunctions(query string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(query, "json_extract(runs.advice_body,", "jsonb_extract(runs.advice_body,"), "json_each(", "jsonb_each(")
-}
-
 func projectRunHistory(page, order string, retain bool, view runHistoryView) string {
+	binary := strings.NewReplacer("json_extract(runs.advice_body,", "jsonb_extract(runs.advice_body,", "json_each(", "jsonb_each(")
 	project := func(query string) string {
-		return binaryHistoryFunctions(strings.ReplaceAll(query, runAdviceBody, "runs.advice_body"))
+		return binary.Replace(strings.ReplaceAll(query, runAdviceBody, "runs.advice_body"))
 	}
 	advice, branch := project(runAdviceAdmission), project(view.defaultBranch)
 	var facts, join, extra, fingerprint, reason string
 	if retain {
+		bindings := project(runAdviceBindings)
+		facts = runHistoryExportFacts(bindings)
+		join = " CROSS JOIN export_facts ON export_facts.body IS " + bindings
+		branch = "coalesce(json_extract(export_facts.main,'$[1]'),'')"
+		extra = `,runs.input_type,runs.summary,runs.input_hash,runs.status,export_facts.complete`
 		fingerprint = `,typeof(runs.admission) AS input_type,oberth_run_input_hash(runs.admission) AS input_hash`
-		if !view.repository {
-			bindings := project(runAdviceBindings)
-			facts = runHistoryExportFacts(bindings)
-			join = " CROSS JOIN export_facts ON export_facts.body IS " + bindings
-			branch = "coalesce(json_extract(export_facts.main,'$[1]'),'')"
-			extra = `,runs.input_type,runs.summary,runs.input_hash,runs.status,export_facts.complete`
-		}
 	}
 	// Branch winners need not share plans. Avoid grouping and comparing their
 	// full arrays, and visit each entry path only once. The existing byte
@@ -258,17 +251,18 @@ FROM runs AS raw WHERE raw.sequence=runs.sequence)`
 	if reason != "" {
 		summarySource = strings.Replace(summarySource, runDisplayReasonQuery, reason, 1)
 	}
-	summary := binaryHistoryFunctions(strings.ReplaceAll(summarySource, "runs.admission", "coalesce(runs.advice_body,"+fallback+")"))
+	summary := binary.Replace(strings.ReplaceAll(summarySource, "runs.admission", "coalesce(runs.advice_body,"+fallback+")"))
 	if view.list {
 		summary = `json_remove(` + summary + `,'$.steps','$.next_step_offset')`
 	}
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
-	if retain && view.repository {
-		entries := project(runAdviceEntries)
-		advice = strings.Replace(advice, "jsonb_each("+entries+")", repositoryPlanIterator, 1)
-		return projectRetainedRepository(page, repositoryHistoryProjection{columns: columns, advice: advice, entries: entries}, fingerprint, project(runAdviceBindings))
-	}
 	raw, source := "", "page CROSS JOIN runs ON runs.sequence=page.page_sequence"
+	if retain && view.repository {
+		// Retention fingerprints the original admission as well as projecting it.
+		// Load each selected payload once before either consumer reads its bytes.
+		raw = `, selected AS MATERIALIZED (SELECT ` + historyPayloadColumns + `,status,admission FROM ` + source + `)`
+		source = "selected AS runs"
+	}
 	return `WITH page AS MATERIALIZED (` + page + `)` + raw + `, admitted AS MATERIALIZED (
 SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission` + fingerprint + `,
 jsonb(` + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + `) AS advice_body
