@@ -117,7 +117,7 @@ func configureRecoveryUncertainty(t *testing.T, f *fixture, cancel context.Cance
 			wantReads = 0
 		}
 		if native.Posts != 1 || native.Gets != wantReads {
-			f.runs.t.Error("wrong native disposition reads", native.Posts, native.Gets, wantReads)
+			t.Error("wrong native disposition reads", native.Posts, native.Gets, wantReads)
 		}
 		return b, err
 	}

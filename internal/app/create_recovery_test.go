@@ -16,7 +16,6 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func rv2Restart(t *testing.T, f *fixture) (stateport.Run, error) {
@@ -82,10 +81,7 @@ func TestFirstStartupLostReplyRemainsAdoptable(t *testing.T) {
 	rt.visible = true
 	after, err := rv2Restart(t, f)
 	t.Logf("after visibility err=%v posts=%d gets=%d status=%s uid=%q", err, rt.posts, rt.gets, after.Status, after.Origin.WorkflowUID)
-	w, err := client.Get(t.Context(), nativebinding.WorkflowName("r1"), metav1.GetOptions{})
-	landedOK(t, err)
-	t.Logf("direct GET name=%s uid=%s", w.Name, w.UID)
-	if rt.posts != 1 || after.Origin.WorkflowUID != "late-uid" || after.Status == stepmodel.RunFailed {
+	if rt.posts != 1 || rt.gets != 5 || after.Origin.WorkflowUID != "late-uid" || after.Status == stepmodel.RunFailed {
 		t.Error("first dispatch at startup orphaned the matching Workflow")
 	}
 }
