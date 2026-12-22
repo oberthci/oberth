@@ -9,29 +9,37 @@ import (
 )
 
 func TestRepositoryRowsReuseKeepsFreshInputs(t *testing.T) {
-	s, repos := groupListCostStore(t)
+	// The newest run is a default-branch winner on both first pages.
+	s, repos := repositoryListCostFixture(t, 861)
 	filter := repositoryListCostFilter(repos)
-	for _, mutation := range []string{
+	for i, mutation := range []string{
 		`UPDATE runs SET revision=revision+1 WHERE sequence=1`,
 		`UPDATE runs SET summary=json_set(summary,'$.detail','changed'),steps_running=7 WHERE sequence=861`,
 		`UPDATE runs SET origin=json_set(origin,'$.actor','changed') WHERE sequence=861`,
 		`UPDATE runs SET admission=json_set(admission,'$.plan.entries[0].name','changed') WHERE sequence=861`,
-		`UPDATE runs SET admission=CAST(admission AS BLOB) WHERE sequence=861`,
+		`UPDATE runs SET admission=jsonb(admission) WHERE sequence=861`,
 		`UPDATE runs SET admission=CAST(admission AS TEXT) WHERE sequence=861`,
+		`UPDATE runs SET admission=CAST(admission AS BLOB) WHERE sequence=861`,
 		`UPDATE runs SET admission=json_set(admission,'$.source_bindings',json('[{"descriptor":{"kind":"main"},"export":{"$payload":"late-export"}}]')) WHERE sequence=861`,
 		`INSERT INTO payloads(digest,value) VALUES('late-export','{"default_branch":{"ref":"refs/heads/late"}}')`,
 	} {
 		// Mix the two full-row producers: either may seed the existing row cache.
-		_, err := s.Runs(t.Context(), stateport.RunFilter{Limit: 50})
+		broad, err := s.Runs(t.Context(), stateport.RunFilter{Limit: 50})
 		requireOK(t, err)
-		_, err = s.Runs(t.Context(), filter)
+		before, err := s.Runs(t.Context(), filter)
 		requireOK(t, err)
+		if len(broad) == 0 || len(before) == 0 || broad[0].Sequence != 861 || before[0].Sequence != 861 {
+			t.Fatal("mutation target missing from a first page")
+		}
 		_, err = s.writer.ExecContext(t.Context(), mutation)
 		requireOK(t, err)
 		got, err := s.Runs(t.Context(), filter)
 		requireOK(t, err)
 		page, args := runListSelection(filter, 0)
 		want := differentialHistory(t, s, runHistoryQuery(page, false), args)
+		if i > 0 && reflect.DeepEqual(before, want) {
+			t.Fatalf("mutation did not change the expected repository row: %s", mutation)
+		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("repository reuse stale after %s", mutation)
 		}
