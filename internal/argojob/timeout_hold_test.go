@@ -116,6 +116,10 @@ func (f *timeoutHoldFixture) timeout(t *testing.T) {
 	first <- f.clock.Now()
 	f.idle = <-f.clock.timers
 	f.log.await(t, "held for a fix")
+	if reply := f.request(t, holdRequest{Op: "offer"}); reply.Type != "held" {
+		t.Fatal("hold could not be offered", reply)
+	}
+	f.idle = <-f.clock.timers
 	status := f.request(t, holdRequest{Op: "status"})
 	raw, _ := json.Marshal(status)
 	if status.Type != "held" || !strings.Contains(string(raw), `"reason":"patch-only hold"`) {
@@ -272,6 +276,7 @@ func checkTimeoutHoldHardDeadline(t *testing.T, kind string) {
 		defer cancel()
 	}
 	o := newHoldOwner(ctx, r, holdConfig{ttl: time.Minute, notice: time.Minute, uid: "uid"}, 124)
+	o.admit(ctx, holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "readiness", Op: "offer"})
 	o.mu.Lock()
 	o.waitLocked(true)
 	o.unlock()

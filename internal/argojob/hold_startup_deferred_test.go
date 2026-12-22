@@ -45,6 +45,6 @@ func slowReadyHoldReply(ctx context.Context, q ExecRequest) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":1,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}\n", (clock.RealClock{}).Now().Format(time.RFC3339))
+	_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":1,\"heldSince\":%[1]q,\"offered_at\":%[1]q,\"ttl\":1200,\"remaining_ms\":60000}\n", (clock.RealClock{}).Now().Format(time.RFC3339))
 	return err
 }

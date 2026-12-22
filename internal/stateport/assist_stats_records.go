@@ -24,7 +24,7 @@ func (f AssistStatsRun) statsHoldRecords(holds []model.AssistCycle, outcomes sta
 	for _, c := range holds {
 		records[statsKey(c)] = &statsHoldRecord{AssistStatsHold: model.AssistStatsHold{
 			Step: c.Step, NodeID: c.NodeID, Generation: c.Generation, Outcome: statsHoldOutcome(c, outcomes.receipts),
-			OfferedAt: f.holdStartedAt(c), Actions: []model.AssistStatsHoldAction{},
+			HeldSince: f.holdStartedAt(c), Actions: []model.AssistStatsHoldAction{},
 		}}
 	}
 	for _, audit := range f.Audits {
@@ -46,7 +46,7 @@ func (f AssistStatsRun) statsHoldRecords(holds []model.AssistCycle, outcomes sta
 		out = append(out, record.AssistStatsHold)
 	}
 	slices.SortFunc(out, func(a, b model.AssistStatsHold) int {
-		return cmp.Or(a.OfferedAt.Compare(b.OfferedAt), cmp.Compare(a.NodeID, b.NodeID), cmp.Compare(a.Generation, b.Generation))
+		return cmp.Or(a.HeldSince.Compare(b.HeldSince), cmp.Compare(a.NodeID, b.NodeID), cmp.Compare(a.Generation, b.Generation))
 	})
 	return out
 }

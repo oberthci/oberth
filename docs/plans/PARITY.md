@@ -4,7 +4,7 @@ Source evidence pin: 5e1200a2. Release oracle: the released v0.23.4 tag once pub
 
 Regenerate: python3 hack/plans/parity.py --reference /path/to/old-checkout --rewrite /path/to/REWRITE.md. Portable self-check: python3 hack/plans/parity.py --check.
 Only extracted REWRITE.md §4 issue-table cells are hashed; unrelated prose/line numbers are not inputs. SHA256 a894a915ff94061a92cc88abdf96f9a76b292cf1e899d3cf96f62a1fa31d64e0.
-Spec input: docs/plans/dispositions.json (override --dispositions); SHA256 a595c5b18b3db19a25b2fc924a79222e15e66da16c156e05d468b15c07cf93fc; 113 marked Delta locations.
+Spec input: docs/plans/dispositions.json (override --dispositions); SHA256 5f5c36b8604d9acddfa49b1ab72052b3dd38b96a74a34a32dff0aadddc3a5ccf; 113 marked Delta locations.
 Sweep input: docs/plans/sweeps.json (override --sweeps, --sweep-dir); SHA256 9491f4c23060f639f680275de382e69e7a25f79de60c40fd611d9bc58b03941e; 32 findings.
 Dependency input: docs/plans/dependencies.json; SHA256 0724b9040ead43b6e5bca7e805314dc1475dfc9a0b125ccb275224857c5bd8c9. JSON consumer permissions, recorded reference ownership and intended package acyclicity are checked on every run.
 

@@ -20,6 +20,9 @@ func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport
 	if h.HeldSince.IsZero() {
 		h.HeldSince = q.HeldSince
 	}
+	if h.OfferedAt.IsZero() {
+		h.OfferedAt = q.OfferedAt
+	}
 	if h.OpenBy.IsZero() {
 		h.OpenBy = q.OpenBy
 	}

@@ -77,6 +77,7 @@ func startTestHoldOwner(t *testing.T, r holdRuntime) (*holdOwner, string) {
 		t.Fatal(err)
 	}
 	o := newHoldOwner(t.Context(), r, config, 7)
+	o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: config.uid, Generation: 1, OperationID: "readiness", Op: "offer"})
 	path := filepath.Join(r.root, "hold.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
@@ -273,7 +274,10 @@ func TestBUnexpectedWrapperRestart(t *testing.T) {
 	go func() { result <- r.dispatch(t.Context(), args, streams) }()
 	timer := <-clock.timers
 	<-diagnostic.ready
-	clock.advance(20 * time.Minute)
+	if clock.duration(timer) != 4*time.Hour {
+		t.Fatal("unoffered hold lost its hard cap", clock.duration(timer))
+	}
+	clock.advance(4 * time.Hour)
 	timer <- clock.Now()
 	if code := <-result; code != 7 {
 		t.Fatal(code)
@@ -381,12 +385,13 @@ func TestBSerialHoldsAccumulate(t *testing.T) {
 		go func() {
 			done <- r.dispatch(t.Context(), []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: diagnostic})
 		}()
-		timer := <-clock.timers
+		<-clock.timers // Initial, unoffered cap.
 		<-diagnostic.ready
-		_, next := sendHold(t, filepath.Join(r.root, "hold.sock"), holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "status"})
-		if f := finalHold(t, next); f.Type != "held" || f.TTL != 1200 || !f.HeldSince.Equal(clock.Now()) {
+		_, next := sendHold(t, filepath.Join(r.root, "hold.sock"), holdRequest{Version: holdProtocol, Generation: 1, OperationID: "test", UID: "uid", Op: "offer"})
+		if f := finalHold(t, next); f.Type != "held" || f.TTL != 1200 || f.RemainingMS != 1200000 || !f.HeldSince.Equal(clock.Now()) || !f.OfferedAt.Equal(clock.Now()) {
 			t.Fatal(f)
 		}
+		timer := <-clock.timers
 		clock.advance(20 * time.Minute)
 		timer <- clock.Now()
 		if code := <-done; code != 7 {

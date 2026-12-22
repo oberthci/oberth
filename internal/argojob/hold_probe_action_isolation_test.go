@@ -93,7 +93,7 @@ func TestHoldProbePreviousResumeDoesNotQuietNextGeneration(t *testing.T) {
 			recordProbeRaceAction(t, f, e, "resume")
 			compositionOK(t, finishInstantDispatch(t, f, t.Context(), 7))
 			f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
-				_, err := fmt.Fprintln(q.Err, `oberth-hold: {"t":"held","generation":2,"heldSince":"2000-01-01T00:00:00Z","ttl":1200,"remaining_ms":60000}`)
+				_, err := fmt.Fprintln(q.Err, `oberth-hold: {"t":"held","generation":2,"heldSince":"2000-01-01T00:00:00Z","offered_at":"2000-01-01T00:00:00Z","ttl":1200,"remaining_ms":60000}`)
 				return err
 			}
 			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))

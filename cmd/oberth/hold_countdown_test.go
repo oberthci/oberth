@@ -89,7 +89,7 @@ func configureHoldCountdown(f *heldStatusFixture, seconds int64, reason string) 
 		if _, err := fmt.Fprint(q.Err, "oberth-hold: "); err != nil {
 			return err
 		}
-		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": start, "ttl": 1800, "remaining_ms": remaining, "clock_reason": reason})
+		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": start, "offered_at": start, "ttl": 1800, "remaining_ms": remaining, "clock_reason": reason})
 	}
 	return remaining
 }

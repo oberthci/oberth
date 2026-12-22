@@ -41,8 +41,10 @@ func TestDefaultHoldWaitFreezesCountdown(t *testing.T) {
 	go func() {
 		ended <- r.dispatch(ctx, []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: diagnostic})
 	}()
-	timer := <-clock.timers
+	<-clock.timers // Before the server offers, only the hard cap runs.
 	<-diagnostic.ready
+	checkHeldCountdown(t, r.clientHoldWait(t, ctx, "offer"), 180000, false)
+	timer := <-clock.timers
 	clock.advance(20 * time.Second)
 	checkHeldCountdown(t, r.clientHoldWait(t, ctx, "pause"), 160000, true)
 	bounded := <-clock.timers
@@ -98,7 +100,7 @@ func TestHoldPauseCannotReviveExpiredOwner(t *testing.T) {
 }
 
 func TestHoldWaitRequiresServerAndCurrentAttempt(t *testing.T) {
-	for _, op := range []string{"pause", "unpause", "pickup"} {
+	for _, op := range []string{"offer", "pause", "unpause", "pickup"} {
 		t.Run(op, func(t *testing.T) {
 			for _, change := range []string{"peer", "UID", "generation", "closed"} {
 				t.Run(change, func(t *testing.T) { checkHoldClockFence(t, op, change) })
@@ -242,6 +244,8 @@ func TestHoldPauseExpiresWithoutObserver(t *testing.T) {
 	}()
 	<-clock.timers
 	<-diagnostic.ready
+	checkHeldCountdown(t, r.clientHoldWait(t, ctx, "offer"), 1200000, false)
+	<-clock.timers // Consume the notice timer before pausing it.
 	checkHeldCountdown(t, r.clientHoldWait(t, ctx, "pause"), 1200000, true)
 	var timer chan time.Time
 	select {

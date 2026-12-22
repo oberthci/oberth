@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -21,6 +22,8 @@ const holdSignalReason = "signal: "
 // A native output preserves the final receipt after the helper socket closes,
 // without replacing the authored command's termination message or outputs.
 type holdTerminalResult struct {
+	HeldSince    time.Time           `json:"held_since,omitzero"`
+	OfferedAt    time.Time           `json:"offered_at,omitzero"`
 	GoOn         bool                `json:"go_on,omitempty"`
 	OriginalExit int                 `json:"original_exit,omitempty"`
 	CPU          *stepmodel.CPUUsage `json:"cpu,omitempty"`
@@ -47,7 +50,7 @@ func (o *holdOwner) saveResult() {
 }
 
 func (o *holdOwner) terminalResultLocked() holdTerminalResult {
-	result := holdTerminalResult{GoOn: o.goOn, OriginalExit: o.originalExit, PodUID: o.config.uid, Generation: o.generation, Outcome: o.outcome, Reason: o.endReason, CPU: o.runtime.cpu}
+	result := holdTerminalResult{HeldSince: o.heldSince, OfferedAt: o.offeredAt, GoOn: o.goOn, OriginalExit: o.originalExit, PodUID: o.config.uid, Generation: o.generation, Outcome: o.outcome, Reason: o.endReason, CPU: o.runtime.cpu}
 	if receipt, ok := o.results[o.generation]; ok {
 		result.Result = &receipt
 		if receipt.Outcome == "passed" {
@@ -100,6 +103,7 @@ func readHoldResult(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveH
 		return nil
 	}
 	h.Generation = result.Generation
+	h.HeldSince, h.OfferedAt = result.HeldSince, result.OfferedAt
 	h.ClockReason = holdEnding(projectionInput{w: w}, n, p, result.Reason)
 	if stepmodel.HoldExpiryReason(h.ClockReason) {
 		h.State = "expired"

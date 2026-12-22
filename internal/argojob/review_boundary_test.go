@@ -23,7 +23,10 @@ func TestReviewSocketLifetime(t *testing.T) {
 	if err != nil || info.Mode()&os.ModeSocket == 0 {
 		t.Errorf("socket unavailable during hold: %v %v", info, err)
 	}
-	c.advance(20 * time.Minute)
+	if c.duration(timer) != 4*time.Hour {
+		t.Fatal("unoffered hold lost its hard cap", c.duration(timer))
+	}
+	c.advance(4 * time.Hour)
 	timer <- c.Now()
 	if code := <-done; code != 7 {
 		t.Fatal(code)

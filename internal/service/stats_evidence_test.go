@@ -299,7 +299,7 @@ func TestHoldStatsReleaseBeforeOffer(t *testing.T) {
 		run, err := f.s.PrepareRunGet(t.Context(), c, apicontract.RunGetArgs{ID: runID, View: "full"})
 		result, err := execute(t.Context(), run, err)
 		if err != nil || result.HoldCounts == nil || !reflect.DeepEqual(*result.HoldCounts, model.HoldCounts{Offered: 1, StepEnds: map[string]string{h.Step: stepmodel.HoldReleased}}) ||
-			got.Totals.HoldsOffered != 1 || got.Totals.HoldsOpened != 0 || !got.Holds[0].OfferedAt.Equal(wantOffered) {
+			got.Totals.HoldsOffered != 1 || got.Totals.HoldsOpened != 0 || !got.Holds[0].HeldSince.Equal(wantOffered) {
 			t.Fatalf("observed=%t counts=%+v totals=%+v hold=%+v err=%v", observed, result.HoldCounts, got.Totals, got.Holds[0], err)
 		}
 	}

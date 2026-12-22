@@ -143,6 +143,7 @@ func (o *holdOwner) pickupLocked(r holdRequest, f holdFrame) holdFrame {
 	if o.pickedUp && !o.estimated && r.ExpectS == nil {
 		return f
 	}
+	o.offerLocked()
 	now := o.runtime.now()
 	if !o.pausedAt.IsZero() {
 		now = o.pausedAt
@@ -167,4 +168,24 @@ func (o *holdOwner) pickupLocked(r holdRequest, f holdFrame) holdFrame {
 // An inspection, or a resume between its requests, keeps the window it opened.
 func (o *holdOwner) workingLocked() bool {
 	return len(o.children) > 0 || o.captured || o.stagingCommit || o.stagedCommit != nil
+}
+
+// The server offers once after discovery. Until then the existing hard caps
+// bound the hold; passive probes never spend or renew the notice window.
+func (o *holdOwner) offerLocked() {
+	if !o.offeredAt.IsZero() {
+		return
+	}
+	o.offeredAt = o.runtime.now()
+	if !o.pickedUp {
+		o.deadline = o.offeredAt.Add(min(o.config.ttl, o.config.notice))
+		if !o.pausedAt.IsZero() {
+			o.pausedAt = o.offeredAt
+		}
+		select {
+		case o.deadlineChanged <- struct{}{}:
+		default:
+		}
+	}
+	saveTerminalResult(o.runtime.root, o.terminalResultLocked())
 }

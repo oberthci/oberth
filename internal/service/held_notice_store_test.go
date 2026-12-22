@@ -150,7 +150,7 @@ func assertHoldStatsStartTimes(t *testing.T, f *fixture, first, second time.Time
 	f.offset.Store(int64(3 * time.Minute))
 	call, err := f.s.PrepareRunHoldStats(t.Context(), holdWorker(), apicontract.RunHoldStatsArgs{ID: runID})
 	stats, err := execute(t.Context(), call, err)
-	if err != nil || len(stats.Holds) != 2 || stats.Holds[0].Generation != 1 || !stats.Holds[0].OfferedAt.Equal(first) || stats.Holds[1].Generation != 2 || !stats.Holds[1].OfferedAt.Equal(second) {
+	if err != nil || len(stats.Holds) != 2 || stats.Holds[0].Generation != 1 || !stats.Holds[0].HeldSince.Equal(first) || stats.Holds[1].Generation != 2 || !stats.Holds[1].HeldSince.Equal(second) {
 		t.Fatal("hold statistics use the wrong generation's start", stats.Holds, err)
 	}
 }

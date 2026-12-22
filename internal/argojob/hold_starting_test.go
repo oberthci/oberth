@@ -48,7 +48,7 @@ func changeQueuedNativeHold(t *testing.T, f *liveResumeFixture, change string) {
 				generation, remaining = 1, 0
 			}
 			_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-			return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": generation, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": remaining, "original_exit": 7})
+			return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": generation, "heldSince": f.request.Hold.HeldSince, "offered_at": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": remaining, "original_exit": 7})
 		}
 	case "missing Pod":
 		f.pods.Object = nil

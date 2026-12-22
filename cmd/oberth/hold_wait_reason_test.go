@@ -20,7 +20,7 @@ func TestPublicHoldWaitReasonStates(t *testing.T) {
 	remaining := heldSince.Add(5 * time.Minute).Sub(f.owner.c.clock.Now()).Milliseconds()
 	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
 		if len(q.Command) > 1 && q.Command[1] == "status" {
-			_, err := fmt.Fprintf(q.Err, `oberth-hold: {"t":"held","generation":1,"ttl":1800,"heldSince":%q,"remaining_ms":%d}`, heldSince.Format(time.RFC3339), remaining)
+			_, err := fmt.Fprintf(q.Err, `oberth-hold: {"t":"held","generation":1,"ttl":1800,"heldSince":%[1]q,"offered_at":%[1]q,"remaining_ms":%d}`, heldSince.Format(time.RFC3339), remaining)
 			return err
 		}
 		return previous(ctx, q)

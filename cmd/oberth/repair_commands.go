@@ -39,6 +39,9 @@ func renderRunHoldTimes(out io.Writer, value any) error {
 		if err := renderFact(out, step+" held since", hold["held_since"]); err != nil {
 			return err
 		}
+		if err := renderFact(out, step+" first offered", hold["offered_at"]); err != nil {
+			return err
+		}
 		if err := renderFact(out, step+" hold ends", hold["end"]); err != nil {
 			return err
 		}

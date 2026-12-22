@@ -47,8 +47,8 @@ func TestHoldGenerationClocksPersistIndependently(t *testing.T) {
 		if row.Generation == h.Generation {
 			want = h.HeldSince
 		}
-		if !row.OfferedAt.Equal(want) {
-			t.Fatalf("generation %d offered=%v want=%v", row.Generation, row.OfferedAt, want)
+		if !row.HeldSince.Equal(want) {
+			t.Fatalf("generation %d held_since=%v want=%v", row.Generation, row.HeldSince, want)
 		}
 	}
 }

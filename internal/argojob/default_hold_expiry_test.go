@@ -5,7 +5,6 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -43,10 +42,11 @@ func TestDefaultAssistHoldExpiresAndFreesRunSlot(t *testing.T) {
 	go func() {
 		ended <- r.dispatch(ctx, []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: diagnostic})
 	}()
-	timer := <-clock.timers
+	<-clock.timers // The unoffered hold is bounded by the hard cap.
 	<-diagnostic.ready
-	_, next := sendHold(t, filepath.Join(r.root, "hold.sock"), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
-	if frame := finalHold(t, next); frame.Type != "held" || frame.TTL != ttl || clock.duration(timer) != time.Duration(notice)*time.Second {
+	frame := r.clientHoldWait(t, ctx, "offer")
+	timer := <-clock.timers
+	if frame.Type != "held" || frame.TTL != ttl || clock.duration(timer) != time.Duration(notice)*time.Second {
 		t.Fatal("default hold lost its bounded lifetime", frame, clock.duration(timer))
 	}
 	clock.advance(time.Duration(notice-1) * time.Second)

@@ -106,7 +106,7 @@ func openNativeLossFixture(t *testing.T, pickup bool) *nativeLossFixture {
 	f.pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
 	f.config.Cache = &nativefake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{f.pod}}
 	f.config.Pods = &nativefake.Pods{Object: f.pod, ExecFunc: func(_ context.Context, q argojob.ExecRequest) error {
-		_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":1,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":1200000}\n", f.now.Format(time.RFC3339))
+		_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":1,\"heldSince\":%[1]q,\"offered_at\":%[1]q,\"ttl\":1200,\"remaining_ms\":1200000}\n", f.now.Format(time.RFC3339))
 		return err
 	}}
 	f.observer = f.recover(t, f.service(t))

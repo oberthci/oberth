@@ -148,7 +148,10 @@ func TestBDiagnosticIOCannotExtendTTL(t *testing.T) {
 		result <- r.dispatch(t.Context(), []string{"run", "--", "sh", "-c", "exit 7"}, HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: writer})
 	}()
 	timer := <-clock.timers
-	clock.advance(20 * time.Minute)
+	if clock.duration(timer) != 4*time.Hour {
+		t.Fatal("unoffered hold lost its hard cap", clock.duration(timer))
+	}
+	clock.advance(4 * time.Hour)
 	timer <- clock.Now()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()

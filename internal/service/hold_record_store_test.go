@@ -137,7 +137,7 @@ func assertMarkedHoldStats(t *testing.T, f *fixture, c apicontract.Caller, offer
 
 func assertMarkedHoldActions(t *testing.T, h model.AssistStatsHold, offered time.Time) {
 	t.Helper()
-	if !h.Planted || !h.OfferedAt.Equal(offered) || h.FirstClaimAt.IsZero() || !h.FirstClaimAt.Equal(h.OpenedAt) || len(h.Actions) != 4 {
+	if !h.Planted || !h.HeldSince.Equal(offered) || h.FirstClaimAt.IsZero() || !h.FirstClaimAt.Equal(h.OpenedAt) || len(h.Actions) != 4 {
 		t.Fatal(h)
 	}
 	deliveries := map[string]bool{}

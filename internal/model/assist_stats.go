@@ -54,7 +54,7 @@ type AssistStatsHold struct {
 	Step         string                  `json:"step"`
 	NodeID       string                  `json:"node_id"`
 	Generation   int64                   `json:"hold_generation"`
-	OfferedAt    time.Time               `json:"offered_at,omitzero"`
+	HeldSince    time.Time               `json:"held_since,omitzero"`
 	OpenedAt     time.Time               `json:"opened_at,omitzero"`
 	FirstClaimAt time.Time               `json:"first_claim_at,omitzero"`
 	Planted      bool                    `json:"planted"`

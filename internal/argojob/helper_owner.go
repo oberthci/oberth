@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/model"
@@ -54,6 +55,7 @@ type holdOwner struct {
 	config          holdConfig
 	since           time.Time // First hold, the anchor for the shared cap.
 	heldSince       time.Time
+	offeredAt       time.Time
 	deadline        time.Time
 	nativeDeadline  time.Time
 	pickedUp        bool
@@ -82,7 +84,7 @@ type holdCommandResult struct {
 
 func newHoldOwner(ctx context.Context, r holdRuntime, c holdConfig, code int) *holdOwner {
 	since := r.now()
-	o := &holdOwner{deadlineChanged: make(chan struct{}, 1), runtime: r, config: c, commandDuration: r.commandDuration, originalExit: code, generation: 1, since: since, heldSince: since, nativeDeadline: r.nativeDeadline(ctx), deadline: since.Add(min(c.ttl, c.notice)), children: map[int]*inspection{}, stopped: make(chan struct{}), done: make(chan struct{}), dispatch: make(chan holdRequest, 1), completed: make(chan holdCommandResult, 1), results: map[int64]model.HoldResult{}}
+	o := &holdOwner{deadlineChanged: make(chan struct{}, 1), runtime: r, config: c, commandDuration: r.commandDuration, originalExit: code, generation: 1, since: since, heldSince: since, nativeDeadline: r.nativeDeadline(ctx), deadline: since.Add(admissioncontract.MaxHoldTTL), children: map[int]*inspection{}, stopped: make(chan struct{}), done: make(chan struct{}), dispatch: make(chan holdRequest, 1), completed: make(chan holdCommandResult, 1), results: map[int64]model.HoldResult{}}
 	o.saveResult()
 	o.captureEntry(ctx)
 	o.publishStatusLocked(false)
@@ -248,7 +250,7 @@ func validHoldOperation(r holdRequest) bool {
 		return r.Generation > 0
 	case "exec":
 		return r.Generation > 0 && r.OperationID != "" && len(r.Argv) > 0 && r.Argv[0] != ""
-	case "pickup", "pause", "unpause", "rerun", "apply", "capture", "capture-result", "unseal", "revert", "rehydrate", "preview":
+	case "offer", "pickup", "pause", "unpause", "rerun", "apply", "capture", "capture-result", "unseal", "revert", "rehydrate", "preview":
 		return r.Generation > 0 && r.OperationID != ""
 	}
 	return false
@@ -293,7 +295,7 @@ func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, hold
 
 func privilegedHoldOp(op string) bool {
 	switch op {
-	case "stage-commit", "pickup", "pause", "unpause", "rerun", "apply", "capture", "capture-result", "unseal", "revert", "rehydrate", "preview":
+	case "offer", "stage-commit", "pickup", "pause", "unpause", "rerun", "apply", "capture", "capture-result", "unseal", "revert", "rehydrate", "preview":
 		return true
 	}
 	return false

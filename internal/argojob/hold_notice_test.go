@@ -22,6 +22,7 @@ func noticeOwner(t *testing.T, ttl, notice int) (*holdOwner, *holdTestClock) {
 	}
 	o := newHoldOwner(t.Context(), r, c, 7)
 	t.Cleanup(o.close)
+	o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "readiness", Op: "offer"})
 	return o, clock
 }
 

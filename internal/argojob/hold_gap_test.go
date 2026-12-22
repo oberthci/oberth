@@ -50,7 +50,7 @@ func checkHoldGapWithoutPickup(t *testing.T, mode string) {
 		n.Phase, n.FinishedAt, w.Status.Phase = wf.NodeRunning, meta.Time{}, wf.WorkflowRunning
 		pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
 		c.Pods.(*nativefake.Pods).ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
-			_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":1,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}\n", h.HeldSince.Format(time.RFC3339))
+			_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":1,\"heldSince\":%[1]q,\"offered_at\":%[1]q,\"ttl\":1200,\"remaining_ms\":60000}\n", h.HeldSince.Format(time.RFC3339))
 			return err
 		}
 	} else {
