@@ -237,7 +237,7 @@ func (s *Store) admittedRun(input stateport.Acceptance, repoID int64) stateport.
 			AssistRequested: r.Assist != nil && *r.Assist,
 			AssistDefault:   r.AssistDefault,
 			RerunOf:         input.RerunOf,
-		}, RequestedFile: r.RequestedFile, ResumeFallback: r.ResumeFallback},
+		}, RequestedFile: r.RequestedFile, ResumeFallback: r.ResumeFallback, ResumeFallbackDetail: r.ResumeFallbackDetail},
 		Revision: 1,
 	}
 	applyAdmission(&result, input)

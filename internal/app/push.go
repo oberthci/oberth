@@ -18,7 +18,7 @@ import (
 
 type Outcome struct {
 	Repo, Ref, RunID, State, File, WatchURL string
-	Reason                                  string
+	Reason, Detail                          string
 	Problem                                 *Refusal
 }
 type PushResult struct {
@@ -144,18 +144,18 @@ func (p pushPreparation) update(ctx context.Context, a *acceptance, u RefUpdate,
 		}
 		return nil
 	}
-	run, out.Reason = p.preparePushResume(ctx, d, request, run)
+	run, out.Reason, out.Detail = p.preparePushResume(ctx, d, request, run)
 	if run.Resume == nil {
-		run.Request.ResumeFallback = out.Reason
+		run.Request.ResumeFallback, run.Request.ResumeFallbackDetail = out.Reason, out.Detail
 	}
 	run.Request.ReceiveID, run.Request.PreviousSHA = p.ID, u.PreviousSHA
 	a.acceptRun(run, out, p.d.PublicURL)
 	return nil
 }
 
-func (p pushPreparation) preparePushResume(ctx context.Context, d service.Decision, request Request, run stateport.Acceptance) (stateport.Acceptance, string) {
+func (p pushPreparation) preparePushResume(ctx context.Context, d service.Decision, request Request, run stateport.Acceptance) (stateport.Acceptance, string, string) {
 	if d.Resume == nil {
-		return run, d.ResumeReason
+		return run, d.ResumeReason, ""
 	}
 	candidate := run
 	var resumeErr error
@@ -169,9 +169,9 @@ func (p pushPreparation) preparePushResume(ctx context.Context, d service.Decisi
 		resumed, _, resumeErr = p.prepareResume(ctx, *d.Resume, candidate)
 	}
 	if resumeErr == nil {
-		return resumed, "resumed; not evidence"
+		return resumed, "resumed; not evidence", ""
 	}
-	return run, resumeFallback(resumeErr)
+	return run, resumeFallback(resumeErr), publicerr.Classify(resumeErr).Detail
 }
 
 func (r Receive) admissionOptions(replay bool) admitOptions {
@@ -443,6 +443,9 @@ func (o Outcome) line() string {
 	if o.Reason != "" {
 		line += "\n  " + o.Reason
 	}
+	if o.Detail != "" {
+		line += "\n  " + o.Detail
+	}
 	if o.RunID != "" && o.acceptedRun() {
 		line += "\n  next: oberth run wait " + publicerr.ShellWord(o.RunID)
 	}
@@ -459,7 +462,7 @@ func (s *Submitter) feedback(runs []stateport.Run) PushResult {
 	var result PushResult
 	for _, r := range runs {
 		out := Outcome{Repo: r.Repo, Ref: r.Ref, RunID: r.ID, State: "accepted", File: r.Admission.SelectedFile, WatchURL: strings.TrimRight(s.d.PublicURL, "/") + "/runs/" + r.ID}
-		out.Reason = r.Origin.ResumeFallback
+		out.Reason, out.Detail = r.Origin.ResumeFallback, r.Origin.ResumeFallbackDetail
 		if r.Origin.Resumed() {
 			out.Reason = "resumed; not evidence"
 		}

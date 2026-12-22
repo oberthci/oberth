@@ -50,8 +50,11 @@ func (s *Submitter) PrepareHeldCommit(ctx context.Context, q service.ResumeReque
 		return nil, err
 	}
 	view := accepted.Prepared.View()
-	if view.SelectedFile != q.Run.Admission.SelectedFile || !argoworkflow.SameExecution(q.Run.Admission, view) {
-		return nil, resumeChanged(nil)
+	if view.SelectedFile != q.Run.Admission.SelectedFile {
+		return nil, resumeChanged(nil, "selectedFile")
+	}
+	if field := argoworkflow.ExecutionDifference(q.Run.Admission, view); field != "" {
+		return nil, resumeChanged(nil, field)
 	}
 	return view.SourceBindings, nil
 }
@@ -66,7 +69,7 @@ func (s *Submitter) resumeAdmission(ctx context.Context, q service.ResumeRequest
 	r.Original, r.Assist = &old, new(old.Origin.AssistRequested)
 	accepted, err := s.admit(ctx, r, s.d.Source, admitOptions{mode: "submit"})
 	if err != nil {
-		return stateport.Acceptance{}, resumeChanged(err)
+		return stateport.Acceptance{}, resumeChanged(err, "")
 	}
 	accepted.Request = request
 	return accepted, nil
@@ -76,8 +79,8 @@ func (s *Submitter) resumeAdmission(ctx context.Context, q service.ResumeRequest
 // Admission and the live native plan are checked before any durable effect.
 func (s *Submitter) prepareResume(ctx context.Context, old stateport.Run, accepted stateport.Acceptance) (stateport.Acceptance, nativebinding.ResumePlan, error) {
 	var plan nativebinding.ResumePlan
-	if !argoworkflow.SameExecution(old.Admission, accepted.Prepared.View()) {
-		return accepted, plan, resumeChanged(nil)
+	if field := argoworkflow.ExecutionDifference(old.Admission, accepted.Prepared.View()); field != "" {
+		return accepted, plan, resumeChanged(nil, field)
 	}
 	native, ok := s.d.Native.(resumeNative)
 	if !ok {
@@ -123,8 +126,11 @@ func (s *Submitter) dispatchResume(ctx context.Context, prepared *admissioncontr
 	return native.ApplyResume(ctx, id)
 }
 
-func resumeChanged(cause error) error {
+func resumeChanged(cause error, field string) error {
 	problem := publicerr.New(publicerr.InvalidTransition, "pipeline changed; push for a full run", "Push the fix with -o oberth.run=1 for a full unassisted run.", cause)
+	if field != "" {
+		problem.Detail = "execution differs: " + field
+	}
 	if cause != nil {
 		problem.Context = publicerr.Classify(cause).Context
 	}

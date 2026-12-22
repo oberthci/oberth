@@ -28,7 +28,7 @@ func (s *Submitter) acceptPush(ctx context.Context, r Receive, a acceptance) (ac
 	if err == nil || (code != publicerr.InvalidTransition && code != publicerr.Conflict) || !slices.ContainsFunc(a.Runs, func(run stateport.Acceptance) bool { return run.Resume != nil }) {
 		return a, saved, err
 	}
-	reason := resumeFallback(err)
+	reason, detail := resumeFallback(err), publicerr.Classify(err).Detail
 	r.Source = s.d.Source
 	r.Updates = slices.Clone(r.Updates)
 	for i := range r.Updates {
@@ -42,11 +42,11 @@ func (s *Submitter) acceptPush(ctx context.Context, r Receive, a acceptance) (ac
 	for i := range full.Result.Outcomes {
 		out := &full.Result.Outcomes[i]
 		if out.RunID != "" {
-			out.Reason = reason
+			out.Reason, out.Detail = reason, detail
 		}
 	}
 	for i := range full.Runs {
-		full.Runs[i].Request.ResumeFallback = reason
+		full.Runs[i].Request.ResumeFallback, full.Runs[i].Request.ResumeFallbackDetail = reason, detail
 	}
 	saved, err = s.d.Service.Accept(ctx, full.BatchAcceptance)
 	return full, saved, err
