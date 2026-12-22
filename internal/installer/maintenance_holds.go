@@ -12,6 +12,14 @@ import (
 const maintenanceNotice = "Server away: about a minute; running and queued work continues. The workflow controller may restart.\nNew pushes, log follow and commands may wait or fail during that time."
 const maintenanceHoldLimit = 5
 
+// UpgradeHoldClockNotice describes the Pod clock without promising an outage duration.
+const UpgradeHoldClockNotice = "Hold clocks continue during server downtime; deadlines are not extended."
+
+type maintenanceActivity struct {
+	runs  int
+	holds HoldSummary
+}
+
 // HoldSummary counts every armed hold while retaining bounded refusal detail.
 // This is an installer review value, not a persisted or public API payload.
 type HoldSummary struct {

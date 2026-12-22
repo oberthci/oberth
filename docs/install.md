@@ -97,8 +97,8 @@ The installed setup skill includes CLI fallback when MCP Tasks are unavailable. 
 `codex mcp add oberth -- <line>` ([setup](agents.md#connect-the-tools)). For the footer, enable
 Custom status line in `/experimental`, restart and select Oberth runs in `/statusline`.
 ## Upgrade
-Upgrade (including dry run) and rollback refuse live holds. Refusals list up to five run IDs, steps,
-time left and exact release commands, then the remaining count; release or wait for expiry.
+Upgrade carries live holds and reports their count; claims, generations and deadlines stay.
+Hold clocks continue during server downtime; deadlines are not extended. Rollback refuses holds.
 Server away: about a minute; running and queued work continues. The workflow controller may restart.
 New pushes, log follow and commands may wait or fail during that time.
 When the review shows a schema change, take a storage-level copy of the data volume before applying.
