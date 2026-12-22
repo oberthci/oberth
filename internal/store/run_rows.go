@@ -98,12 +98,6 @@ func (c *runRowCache) empty() bool {
 	return len(c.values) == 0
 }
 
-// A cold first page projects and seeds in one statement. Warm pages validate
-// raw inputs; only changed rows need a projection, with no second parsing pass.
-func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args []any, repository bool) ([]stateport.Run, int, error) {
-	return s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args, repository: repository})
-}
-
 func (s *Store) readRunListRows(ctx context.Context, tx *sql.Tx, page string, args []any) ([]stateport.Run, int, error) {
 	return s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args, list: true})
 }
@@ -115,6 +109,8 @@ type runRowRead struct {
 	repository bool
 }
 
+// A cold first page projects and seeds in one statement. Warm pages validate
+// raw inputs; only changed rows need a projection, with no second parsing pass.
 func (s *Store) readRunPageRows(ctx context.Context, tx *sql.Tx, read runRowRead) ([]stateport.Run, int, error) {
 	projection := runHistoryInputQuery
 	if read.repository {

@@ -53,7 +53,7 @@ func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]
 	branch := repositoryBranchFilter(filter)
 	switch {
 	case reuseRunFirstPage(filter) || branch:
-		result, size, err = s.readRunRows(ctx, tx, page, args, branch)
+		result, size, err = s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args, repository: branch})
 	default:
 		result, size, err = readHistoryRows(ctx, tx, runHistoryQuery(page, false), args)
 	}
