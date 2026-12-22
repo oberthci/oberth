@@ -61,23 +61,29 @@ func (s *Store) RecordInfrastructure(ctx context.Context, r InfrastructureReceip
 		return err
 	}
 	settled := s.settleSource(&saved, r, token)
+	var changed bool
+	r, changed = r.mergeInto(&saved)
+	if changed || settled {
+		return s.save(r.RunID, saved)
+	}
+	return nil
+}
+
+func (r InfrastructureReceipt) mergeInto(saved *index) (InfrastructureReceipt, bool) {
 	for i, old := range saved.Infrastructure {
 		if old.sameDelivery(r) {
 			r = r.retainAssistManifest(old)
 			// Persist completion order, including success tombstones. A delayed
 			// failure writer cannot resurrect a superseded delivery failure.
 			if old == r || old.FinishedAt.After(r.FinishedAt) || old.FinishedAt.Equal(r.FinishedAt) && old.Delivered {
-				if settled {
-					return s.save(r.RunID, saved)
-				}
-				return nil
+				return r, false
 			}
 			saved.Infrastructure[i] = r
-			return s.save(r.RunID, saved)
+			return r, true
 		}
 	}
 	saved.Infrastructure = append(saved.Infrastructure, r)
-	return s.save(r.RunID, saved)
+	return r, true
 }
 
 func (r InfrastructureReceipt) retainAssistManifest(old InfrastructureReceipt) InfrastructureReceipt {
