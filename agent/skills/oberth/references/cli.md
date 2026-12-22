@@ -1,5 +1,5 @@
 # CI without MCP Tasks
-`--json` refusals: stdout.
+JSON refusals: stdout.
 
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
@@ -31,7 +31,7 @@ Mv a sibling temporary file over source. Keep mounts/identity; outputs can chang
 Never print secrets, credential files or the environment during assistance.
 Resume:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
-Use fresh hold list for pod_uid/hold_generation.
+Repeat: fresh hold list for pod_uid/hold_generation.
 Failure reholds run and Pod.
 Holds deny or undo Git writes. Status, diff, log and show are allowed.
 Source holds: one exec at a time; patch reads refuse during exec. Exec stops its group;
