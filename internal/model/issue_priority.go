@@ -31,8 +31,8 @@ func (f IssueFilter) ValidatePriority() error {
 		return nil
 	}
 	for p := range strings.SplitSeq(f.Priority, ",") {
-		if p == string(IssueBacklog) || IssuePriority(p).Validate() != nil {
-			return workspaceInvalid("invalid issue priority filter", "Use high, medium, low or none.")
+		if IssuePriority(p).Validate() != nil {
+			return workspaceInvalid("invalid issue priority filter", "Use high, medium, low, backlog or none.")
 		}
 	}
 	return nil

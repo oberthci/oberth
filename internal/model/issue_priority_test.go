@@ -70,6 +70,23 @@ func TestIssuePriorityCounts(t *testing.T) {
 	}
 }
 
+func TestIssueBacklogPriorityFilter(t *testing.T) {
+	for _, value := range []string{"backlog", "high,backlog", "backlog,low"} {
+		f := IssueFilter{Priority: value}
+		if err := f.ValidatePriority(); err != nil {
+			t.Fatal(value, err)
+		}
+		if !f.IncludesPriority(IssueBacklog) || f.IncludesPriority(IssueMedium) {
+			t.Fatal("priority selection changed", value)
+		}
+	}
+	for _, value := range []string{"backlog,", "backlog,urgent", "none,backlog", "BACKLOG"} {
+		if (IssueFilter{Priority: value}).ValidatePriority() == nil {
+			t.Fatal("accepted invalid filter", value)
+		}
+	}
+}
+
 func TestIssuePriorityCIPreservesChoice(t *testing.T) {
 	for _, p := range []IssuePriority{IssueHigh, IssueMedium, IssueLow} {
 		issue := Issue{Priority: p}

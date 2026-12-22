@@ -55,7 +55,7 @@ type IssueListArgs struct {
 	MilestoneLimit     int      `json:"milestone_limit,omitempty" desc:"Panel size; use 20 normally." min:"1" max:"50" sensitive:"false" position:"0"`
 	MilestoneBefore    int64    `json:"milestone_before,omitempty" desc:"Older panel cursor; keep filters." min:"0" sensitive:"false" position:"0"`
 	MilestoneAfter     int64    `json:"milestone_after,omitempty" desc:"Newer panel cursor; keep filters." min:"0" sensitive:"false" position:"0"`
-	Priority           string   `json:"priority,omitempty" desc:"High, medium, low; comma separates. Use none for no selection." sensitive:"false" position:"0"`
+	Priority           string   `json:"priority,omitempty" desc:"High, medium, low, backlog; comma separates. Use none for no selection." sensitive:"false" position:"0"`
 	Milestones         []int64  `json:"milestones,omitempty" desc:"Milestone IDs and their children together." maxItems:"4096" sensitive:"false" position:"0"`
 	View               string   `json:"view,omitempty" desc:"open (default), in-progress, idle, backlog or closed." sensitive:"false" position:"0"`
 	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"Read progress for this milestone." min:"0" sensitive:"false" position:"0"`

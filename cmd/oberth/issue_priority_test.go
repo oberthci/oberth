@@ -52,3 +52,13 @@ func TestIssuePriorityCLICounts(t *testing.T) {
 		}
 	}
 }
+
+func TestIssueListPriorityHelpIncludesBacklog(t *testing.T) {
+	app, out, diagnostic := fixture(t, fake.Bindings())
+	if code := app.run(t.Context(), []string{"issue", "list", "--help"}); code != 0 {
+		t.Fatal(code, diagnostic.String())
+	}
+	if !strings.Contains(out.String(), "High, medium, low, backlog") {
+		t.Fatal("priority help omits backlog", out.String())
+	}
+}
