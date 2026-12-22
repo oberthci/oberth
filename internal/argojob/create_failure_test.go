@@ -9,7 +9,9 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/publicerr"
+	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
@@ -23,6 +25,8 @@ func TestCreateRejectedReplyWithAbsentWorkflowIsFinal(t *testing.T) {
 		apierrors.NewConflict(resource, "run", errors.New("concurrent write")),
 		apierrors.NewForbidden(resource, "run", errors.New("exceeded quota: builds")),
 		apierrors.NewForbidden(resource, "run", errors.New("namespace is being terminated")),
+		&apierrors.StatusError{ErrStatus: meta.Status{Reason: meta.StatusReasonForbidden, Code: 403, Message: "cannot create resource while closing", Details: &meta.StatusDetails{Causes: []meta.StatusCause{{Type: core.NamespaceTerminatingCause}}}}},
+		&apierrors.StatusError{ErrStatus: meta.Status{Reason: meta.StatusReasonTooManyRequests, Code: 429, Message: `admission webhook "policy" denied the request`, Details: &meta.StatusDetails{Causes: []meta.StatusCause{{Type: meta.CauseTypeForbidden}}}}},
 	} {
 		for _, wrapped := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/wrapped=%v", apierrors.ReasonForError(cause), wrapped), func(t *testing.T) {

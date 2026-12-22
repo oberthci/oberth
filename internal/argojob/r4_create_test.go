@@ -39,6 +39,7 @@ func TestCreatePolicyAndQuotaUseTypedStatusBeforeMessage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p, e, f := fixture(t)
 			f.CreateError = tc.err
+			f.GetError = apierrors.NewServiceUnavailable("read unavailable")
 			b, err := e.Create(t.Context(), p)
 			if err == nil || publicerr.Permanent(err) != tc.permanent || publicerr.Classify(err).Code() != tc.code || b.Workflow.UID != "" {
 				t.Fatal("wrong Create disposition", b, err, tc.permanent, tc.code)
