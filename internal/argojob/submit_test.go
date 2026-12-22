@@ -161,3 +161,18 @@ func TestObservedWorkflowMustRetainAdmittedRef(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeWorkflowClientCreateWithGeneratedFake(t *testing.T) {
+	t.Parallel()
+	native := argofake.NewSimpleClientset()
+	client := argojob.WorkflowClient{Client: native.ArgoprojV1alpha1(), Namespace: "ci"}
+	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "fixture", Namespace: "ci"}}
+	created, err := client.Create(t.Context(), w, meta.CreateOptions{})
+	if err != nil || created.Name != w.Name {
+		t.Fatal(created, err)
+	}
+	read, err := client.Get(t.Context(), w.Name, meta.GetOptions{})
+	if err != nil || read.Name != created.Name {
+		t.Fatal(read, err)
+	}
+}

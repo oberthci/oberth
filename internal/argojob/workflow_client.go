@@ -7,6 +7,7 @@ import (
 	typed "github.com/argoproj/argo-workflows/v4/pkg/client/clientset/versioned/typed/workflow/v1alpha1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/rest"
 )
 
 // WorkflowClient adapts a namespace-scoped native client to the execution port.
@@ -19,7 +20,8 @@ type WorkflowClient struct {
 // operations retain the generated client's behavior.
 func (c WorkflowClient) Create(ctx context.Context, w *wf.Workflow, opts meta.CreateOptions) (*wf.Workflow, error) {
 	client := c.Client.RESTClient()
-	if client == nil { // Generated in-memory clientsets have no HTTP transport.
+	if native, ok := client.(*rest.RESTClient); client == nil || ok && native == nil {
+		// Generated in-memory clientsets return a typed nil RESTClient.
 		return c.Client.Workflows(c.Namespace).Create(ctx, w, opts)
 	}
 	result := &wf.Workflow{}
