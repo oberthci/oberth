@@ -44,7 +44,7 @@ func assertPipelineRequests(t *testing.T, raw []byte) {
 			resources = w.Spec.TemplateDefaults.Container.Resources
 		}
 		memoryBound := resources.Requests.Memory().Cmp(*resources.Limits.Memory()) == 0
-		if slices.Contains([]string{"go-shard", "browser", "go-prepare", "browser-prepare"}, template.Name) {
+		if slices.Contains([]string{"go-shard", "store-shard", "browser", "go-prepare", "browser-prepare"}, template.Name) {
 			memoryBound = resources.Requests.Memory().String() == "6Gi" && resources.Limits.Memory().String() == "8Gi"
 		}
 		if template.Name == "cache-save" {

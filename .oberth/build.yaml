@@ -92,9 +92,9 @@ spec:
           - {name: cli-6, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: cli-6}]}}
           - {name: cli-7, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: cli-7}]}}
           - {name: store-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-0}]}}
-          - {name: store-1, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-1}]}}
+          - {name: store-1, template: store-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-1}]}}
           - {name: store-2, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-2}]}}
-          - {name: store-3, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-3}]}}
+          - {name: store-3, template: store-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-3}]}}
           - {name: store-4, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-4}]}}
           - {name: store-5, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-5}]}}
           - {name: service-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: service-0}]}}
@@ -103,7 +103,7 @@ spec:
           - {name: release-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: release-0}]}}
     - name: go-shard
       activeDeadlineSeconds: 2700
-      inputs:
+      inputs: &go-shard-inputs
         parameters: [{name: shard}]
         artifacts: &source-artifacts
           - name: source
@@ -122,8 +122,8 @@ spec:
           - {name: work, mountPath: /work/shared, readOnly: true}
           - {name: test-tmp, mountPath: /tmp}
           - {name: test-shm, mountPath: /dev/shm}
-        resources: &test-resources {requests: {cpu: 950m, memory: 6Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
-        env:
+        resources: &test-resources {requests: {cpu: 950m, memory: 6Gi, ephemeral-storage: 8Gi}, limits: &test-limits {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
+        env: &go-shard-env
           - {name: GOMAXPROCS, value: '4'}
           - {name: CHECK_P, value: '1'}
           - {name: CHECK_PARALLEL, value: '8'}
@@ -132,13 +132,24 @@ spec:
           - {name: CI_SHARD, value: '{{inputs.parameters.shard}}'}
           - {name: CI_PREPARED, value: /work/shared/ci/go}
           - {name: CI_EXECUTOR, value: go}
-        command: [bash, -ec]
-        args:
+        command: &go-shard-command [bash, -ec]
+        args: &go-shard-args
           - |
             source hack/gate-tools.sh
             gate_tools go
             mkdir -p "$GOTMPDIR"
             bash hack/check.sh ci-shard "$CI_SHARD"
+    # The measured store shards use about half a core; keep their full burst limit.
+    - name: store-shard
+      activeDeadlineSeconds: 2700
+      inputs: *go-shard-inputs
+      volumes: *test-volumes
+      container:
+        volumeMounts: *test-mounts
+        resources: {requests: {cpu: 500m, memory: 6Gi, ephemeral-storage: 8Gi}, limits: *test-limits}
+        env: *go-shard-env
+        command: *go-shard-command
+        args: *go-shard-args
     # Tool-dependent race tests execute only with the pinned Node and Chromium.
     - name: browser
       activeDeadlineSeconds: 2700
