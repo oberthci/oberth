@@ -25,14 +25,23 @@ func TestRunTodayPopulationSnapshot(t *testing.T) {
 			}
 			page, err := s.readRunList(t.Context(), read)
 			requireOK(t, err)
-			raw, _ := json.Marshal(page.Counts)
-			var count struct {
-				Today *int `json:"today"`
-			}
-			requireOK(t, json.Unmarshal(raw, &count))
-			if count.Today == nil || *count.Today != 5 || page.Total != 1 || page.Counts.Views["failed-today"] != 1 {
-				t.Fatalf("aggregate=%t words=%q daily counts=%s total=%d", aggregate, words, raw, page.Total)
+			if runTodayPopulation(t, page.Counts) != 5 || page.Total != 1 || page.Counts.Views["failed-today"] != 1 {
+				t.Fatalf("aggregate=%t words=%q daily counts=%s total=%d", aggregate, words, encode(page.Counts), page.Total)
 			}
 		}
 	}
+}
+
+func runTodayPopulation(t *testing.T, counts stateport.RunListCounts) int {
+	t.Helper()
+	raw, err := json.Marshal(counts)
+	requireOK(t, err)
+	var count struct {
+		Today *int `json:"today"`
+	}
+	requireOK(t, json.Unmarshal(raw, &count))
+	if count.Today == nil {
+		return -1
+	}
+	return *count.Today
 }

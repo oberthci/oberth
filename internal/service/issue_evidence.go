@@ -25,7 +25,7 @@ func (s *Service) issueAgentFilter(ctx context.Context, scope stateport.IssueSco
 	f.LiveAgents = make(map[int64][]string, len(bookings))
 	for id, rows := range bookings {
 		for _, row := range rows {
-			f.LiveAgents[id] = append(f.LiveAgents[id], row.Agent+"@"+row.Host)
+			f.LiveAgents[id] = append(f.LiveAgents[id], model.IssueWorkerLabel(&model.IssueLock{Agent: row.Agent, Host: row.Host}))
 		}
 	}
 	return nil
