@@ -57,6 +57,13 @@ func TestHoldAgentLabelCLI(t *testing.T) {
 	if helper.execs != 0 || helper.reruns != 0 {
 		t.Fatal("refusal dispatched work")
 	}
+	checkHoldLabelEnvironmentRemedy(t, f, app)
+}
+
+func checkHoldLabelEnvironmentRemedy(t *testing.T, f *productionChain, app application) {
+	t.Helper()
+	var out, diagnostic bytes.Buffer
+	app.out, app.diagnostic = &out, &diagnostic
 	// Follow the environment remedy without changing the requested label.
 	fallback := app.env
 	app.env = func(key string) string {
