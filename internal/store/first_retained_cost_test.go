@@ -19,6 +19,7 @@ func TestRetainedHistoryTransfersOnlyAdmissionHash(t *testing.T) {
 		var got []stateport.Run
 		var err error
 		if list {
+			probeAuditQueries(t, s, probe)
 			f = stateport.RunFilter{Repositories: repos, Limit: 50, Status: "failed"}
 			cutoff := s.options.Clock()
 			page, e := s.ReadRunList(t.Context(), stateport.RunListFilter{RunFilter: f}, &cutoff, func(stateport.Run) bool { return false })
@@ -49,10 +50,12 @@ func TestRetainedHistoryTransfersOnlyAdmissionHash(t *testing.T) {
 
 func assertRetainedInputWidth(t *testing.T, s *Store, queries []probedQuery) {
 	t.Helper()
+	seen := false
 	for _, q := range queries {
 		if !strings.Contains(q.text, "export_facts.complete") {
 			continue
 		}
+		seen = true
 		rows, err := s.readers.QueryContext(t.Context(), q.text, q.args...)
 		requireOK(t, err)
 		columns, err := rows.Columns()
@@ -72,6 +75,9 @@ func assertRetainedInputWidth(t *testing.T, s *Store, queries []probedQuery) {
 		}
 		requireOK(t, rows.Err())
 		requireOK(t, rows.Close())
+	}
+	if !seen {
+		t.Fatal("retained query was not observed")
 	}
 }
 

@@ -262,3 +262,10 @@ func boundQueryPlan(t *testing.T, s *Store, q string, args []any) string {
 	requireOK(t, rows.Err())
 	return result.String()
 }
+
+func probeAuditQueries(t *testing.T, s *Store, p *queryProbe) {
+	t.Helper()
+	db := sql.OpenDB(probeConnector{driver: s.auditReaders.Driver(), dsn: "file:" + s.path + "?mode=ro", probe: p})
+	requireOK(t, s.auditReaders.Close())
+	s.auditReaders = db
+}

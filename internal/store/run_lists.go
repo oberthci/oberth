@@ -208,7 +208,7 @@ func projectRunHistory(page, order string, retain bool, view runHistoryView) str
 		return binary.Replace(strings.ReplaceAll(query, runAdviceBody, "runs.advice_body"))
 	}
 	advice, branch := project(runAdviceAdmission), project(view.defaultBranch)
-	var facts, join, extra, fingerprint string
+	var facts, join, extra, fingerprint, reason string
 	if retain {
 		bindings := project(runAdviceBindings)
 		facts = runHistoryExportFacts(bindings)
@@ -217,12 +217,21 @@ func projectRunHistory(page, order string, retain bool, view runHistoryView) str
 		extra = `,runs.summary,runs.input_hash,runs.status,export_facts.complete`
 		fingerprint = `,oberth_run_input_hash(runs.admission) AS input_hash`
 	}
+	if retain || view.list {
+		planFacts, planJoin, displayReason := runHistoryPlanFacts(project(runAdviceEntries), advice)
+		facts, join, reason = facts+planFacts, join+planJoin, displayReason
+		advice = "plans.advice"
+	}
 	// Only readable bodies reach the display reader; retain historical JSON5/JSONB
 	// and otherwise let the saved summary reason or empty fallback apply. Read the
 	// original by primary key only when the converted body cannot serve it.
 	fallback := `(SELECT CASE WHEN json_valid(raw.admission,10) THEN raw.admission END
 FROM runs AS raw WHERE raw.sequence=runs.sequence)`
-	summary := binary.Replace(strings.ReplaceAll(qualifiedRunSummary, "runs.admission", "coalesce(runs.advice_body,"+fallback+")"))
+	summarySource := qualifiedRunSummary
+	if reason != "" {
+		summarySource = strings.Replace(summarySource, runDisplayReasonQuery, reason, 1)
+	}
+	summary := binary.Replace(strings.ReplaceAll(summarySource, "runs.admission", "coalesce(runs.advice_body,"+fallback+")"))
 	if view.list {
 		summary = `json_remove(` + summary + `,'$.steps','$.next_step_offset')`
 	}

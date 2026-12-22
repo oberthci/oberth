@@ -43,7 +43,11 @@ func facetView(f stateport.RunListFilter) string {
 // Covering aggregates return one row per repository. Only the live observation
 // window and the selected page leave SQLite as individual run records.
 func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []any) {
-	predicate, scopeArgs := runPredicate(f.RunFilter)
+	// The outer repository selection already enforces scope. Rebuilding the
+	// same IN set in every correlated count/name seek repeats native work.
+	content := f.RunFilter
+	content.Repositories = nil
+	predicate, scopeArgs := runPredicate(content)
 	args := []any{}
 	subquery := func(columns, condition, index string) string {
 		args = append(args, scopeArgs...)
@@ -81,8 +85,10 @@ func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []a
 	if refSeek {
 		args = append(args, repoArgs...)
 	}
-	actors, actorArgs := runListFacetNamesQuery(f, facetActor, "run_list_agents", refSeek)
-	patches, patchArgs := runListFacetNamesQuery(f, "runs.patch_actors", "run_patch_actors", refSeek)
+	names := f
+	names.Repositories = nil
+	actors, actorArgs := runListFacetNamesQuery(names, facetActor, "run_list_agents", refSeek)
+	patches, patchArgs := runListFacetNamesQuery(names, "runs.patch_actors", "run_patch_actors", refSeek)
 	args = append(args, actorArgs...)
 	args = append(args, patchArgs...)
 	counts := all + ` AS all_runs,` + running + ` AS running,` + failed + ` AS failed,` + passed + ` AS passed,` + offset + ` AS offset`

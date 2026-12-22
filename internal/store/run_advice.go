@@ -7,10 +7,12 @@ const runAdviceBody = `CASE WHEN length(runs.admission)>0 AND json_valid(runs.ad
 // Assisted detail reads additionally need the complete plan, never the Workflow body.
 const runAdviceAdmission = `json_object('plan',json_object('entries',json(coalesce(
  (SELECT json_group_array(json_object('plan_path',json_extract(value,'$.plan_path'),
- 'name',json_extract(value,'$.name'),'hold_refusal',json_extract(value,'$.hold_refusal'))) FROM json_each(CASE WHEN json_type(` + runAdviceBody + `,'$.plan.entries')='array'
- THEN json_extract(` + runAdviceBody + `,'$.plan.entries') END)
+ 'name',json_extract(value,'$.name'),'hold_refusal',json_extract(value,'$.hold_refusal'))) FROM json_each(` + runAdviceEntries + `)
  WHERE json_extract(value,'$.plan_path')=json_extract(runs.summary,'$.failure.failed_step')
  OR json_extract(value,'$.plan_path')=''),'[]'))))`
+
+const runAdviceEntries = `CASE WHEN json_type(` + runAdviceBody + `,'$.plan.entries')='array'
+ THEN json_extract(` + runAdviceBody + `,'$.plan.entries') END`
 
 // All admission export readers use SQLite's same array and duplicate-key rules.
 const runAdviceBindings = `CASE WHEN json_type(` + runAdviceBody + `,'$.source_bindings')='array'
