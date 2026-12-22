@@ -251,7 +251,9 @@ source runtime, concrete Store, service, transport or installer imports.
 | no node / Pending | `waiting to start` | — |
 | Pending for the run cap | `waiting for a run slot` | — |
 | Unschedulable / synchronization wait | `waiting for a node` / `waiting for sync limit K`, `waiting for mutex N` (N is the lock part after the repository segments; `waiting for a lock` when the name is not plain or does not fit) | — |
-| Unschedulable workspace volume pinned to nodes below or equal to request | `<node>: <resource> a>b allocatable` / `<node>: <resource> a=b allocatable`; bounded fallbacks `volume node too small` / `volume pinned at node capacity` | — |
+| Unschedulable bound volumes have no common node | `volumes bound to different nodes` | infrastructure |
+| Unschedulable bound volumes pin the Pod above every common node's allocatable | `<node>: <resource> a>b allocatable`; bounded fallback `volume node too small` | infrastructure |
+| Unschedulable workspace volume pinned at exact allocatable request | `<node>: <resource> a=b allocatable`; bounded fallback `volume pinned at node capacity` | — |
 | image pull errors / native quota refusal | `image pull failed` / `waiting for quota`, `quota exceeded` | unknown / infrastructure |
 | ContainerCreating / PodInitializing | `starting containers` | — |
 | main exit N / OOMKilled | `exited with code N` / `out of memory` | author |
@@ -264,6 +266,14 @@ source runtime, concrete Store, service, transport or installer imports.
 | Skipped / Omitted | `skipped by condition` / `omitted` | — |
 | terminal generic start; authored containers never ran | `failed before starting` | infrastructure |
 | failed source or secret request with an exact server receipt | `source delivery failed` / `secret delivery failed` | infrastructure |
+A verified bound-volume conflict or above-allocatable request fails the step and run
+on its first unschedulable observation, with volume names, nodes and capacity facts.
+Persist step and node evidence before native termination and terminal reporting.
+With a common volume node, requests at or below allocatable keep waiting
+regardless of current occupancy.
+`TestBoundVolumeRefusalRejectsSplitNodes`, `TestBoundVolumeRefusalRejectsAboveAllocatable`,
+`TestBoundVolumeRefusalKeepsTemporaryShortage` and
+`TestBoundVolumeObserverStopsAndFinishesBeforeNativeDeadline` guard the distinction.
 A run is queued until one of its steps has started (a node of it ran or
 failed, in any attempt; a skipped step has not) and running from then on,
 never queued again; its start is the earliest start of a started step. A
