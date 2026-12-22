@@ -12,7 +12,7 @@ func TestRepositoryRetentionStreamsSelectedPayloads(t *testing.T) {
 	rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+runRepositoryHistoryQuery(page, true), args...)
 	requireOK(t, err)
 	defer func() { requireOK(t, rows.Close()) }()
-	streamed := false
+	streamed, parsed := false, false
 	for rows.Next() {
 		var id, parent, unused int
 		var detail string
@@ -20,13 +20,16 @@ func TestRepositoryRetentionStreamsSelectedPayloads(t *testing.T) {
 		if detail == "CO-ROUTINE selected" {
 			streamed = true
 		}
-		if strings.Contains(detail, "MATERIALIZE selected") {
+		if detail == "CO-ROUTINE parsed" {
+			parsed = true
+		}
+		if strings.Contains(detail, "MATERIALIZE selected") || strings.Contains(detail, "MATERIALIZE parsed") {
 			t.Error("retention copies wide raw admissions into a second temporary table")
 		}
 	}
 	requireOK(t, rows.Err())
-	if !streamed {
-		t.Error("selected payloads must stream into the retained projection")
+	if !streamed || !parsed {
+		t.Error("raw and converted payloads must stream into the retained projection")
 	}
 }
 

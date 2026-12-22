@@ -257,7 +257,7 @@ FROM runs AS raw WHERE raw.sequence=runs.sequence)`
 	}
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
 	if retain && view.repository {
-		return projectRetainedRepository(page, columns, advice, fingerprint, project(runAdviceBindings))
+		return projectRetainedRepository(page, columns+",has_admission,"+advice+" AS display_advice", fingerprint, project(runAdviceBindings))
 	}
 	raw, source := "", "page CROSS JOIN runs ON runs.sequence=page.page_sequence"
 	return `WITH page AS MATERIALIZED (` + page + `)` + raw + `, admitted AS MATERIALIZED (
