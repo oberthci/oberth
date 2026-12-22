@@ -273,6 +273,13 @@ func checkPrintedHoldDispatch(t *testing.T, f *productionChain, helper *producti
 
 func skillHoldResume(t *testing.T) map[string]any {
 	t.Helper()
+	instructions, err := os.ReadFile("../../internal/api/skills/oberth-ci/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(instructions), "Claim/exec/resume: omit agent to use the lease label, or match it.") {
+		t.Fatal("skill entry point requires a potentially mismatched label")
+	}
 	raw, err := os.ReadFile("../../internal/api/skills/oberth-ci/references/fix-resume.md")
 	if err != nil {
 		t.Fatal(err)
