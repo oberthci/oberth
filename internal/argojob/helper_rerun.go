@@ -128,11 +128,7 @@ func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
 	f = o.pickupLocked(r, f)
 	switch r.Op {
 	case "offer", "pause", "unpause":
-		if r.Op == "offer" {
-			o.offerLocked()
-		} else {
-			o.waitLocked(r.Op == "pause")
-		}
+		o.updateClockLocked(r.Op)
 		f = o.statusFrame(r.OperationID)
 		fallthrough
 	case "status", "pickup":

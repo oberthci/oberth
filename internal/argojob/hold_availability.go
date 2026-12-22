@@ -48,10 +48,7 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 		e.config.Logger.Info("hold availability", "run", h.RunID, "workflow", t.binding.Workflow.Name, "node", h.NodeID, "pod", h.PodName, "generation", h.Generation, "step", h.Step, "reason", h.Reason, "detail", h.Detail, "remedy", h.Remedy)
 		t.holdReasons[key] = h.Reason
 	}
-	if !h.AvailabilityUnknown && h.OfferedAt.IsZero() && !e.setHoldClock(ctx, h, "offer") {
-		h.AvailabilityUnknown = true
-		holdAvailability(h, unavailable(nil))
-	}
+	e.offerObservedHold(ctx, h)
 	var recovery *holdRecoveryError
 	paused := errors.As(err, &recovery) && recovery.recovery == holdRetry
 	// Listing is read-only. An unavailable read leaves the helper clock alone.
@@ -60,6 +57,13 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 	}
 	// A Workflow is returned only after attempt, policy and deadline checks.
 	return w != nil && paused
+}
+
+func (e *Executor) offerObservedHold(ctx context.Context, h *model.LiveHold) {
+	if !h.AvailabilityUnknown && h.OfferedAt.IsZero() && !e.setHoldClock(ctx, h, "offer") {
+		h.AvailabilityUnknown = true
+		holdAvailability(h, unavailable(nil))
+	}
 }
 
 func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bool) {
