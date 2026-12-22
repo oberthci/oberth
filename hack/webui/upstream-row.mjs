@@ -73,9 +73,10 @@ export async function upstreamRow(client) {
 
   await client.cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', x: 0, y: 0});
   const bounds = await read(`(() => {
-   const label = ${row}, box = label.getBoundingClientRect(), style = getComputedStyle(label);
+   const label = ${row}, box = label.getBoundingClientRect();
    return {tag: label.tagName, inputs: label.querySelectorAll('input').length,
-    height: box.height, cursor: style.cursor, background: style.backgroundColor,
+    height: box.height, background: getComputedStyle(label).backgroundColor,
+    pointer: [label, ...label.children].every(node => getComputedStyle(node).cursor === 'pointer'),
     lines: [...label.querySelectorAll('span')].every(node => {
      const bounds = node.getBoundingClientRect();
      return bounds.top >= box.top && bounds.bottom <= box.bottom && node.scrollHeight <= bounds.height;
@@ -84,7 +85,7 @@ export async function upstreamRow(client) {
   assert.equal(bounds.tag, 'LABEL');
   assert.equal(bounds.inputs, 1);
   assert.ok(bounds.height >= 32 && bounds.lines, 'one-line row must have a 32px hit area');
-  assert.equal(bounds.cursor, 'pointer');
+  assert.ok(bounds.pointer, 'the entire row, including the checkbox, must show a pointer');
   await client.cdp('Input.dispatchMouseEvent', {type: 'mouseMoved', ...await point(row)});
   assert.notEqual(await read(`getComputedStyle(${row}).backgroundColor`), bounds.background, 'row must show hover feedback');
   const {nodes} = await client.cdp('Accessibility.getFullAXTree');

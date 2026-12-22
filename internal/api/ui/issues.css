@@ -156,7 +156,7 @@
 .popt { grid-template-columns: 16px 10px 1fr auto; height: 36px; padding: 0 8px; font-size: 12px; }
 .hopt { grid-template-columns: 16px 1fr auto; height: 34px; padding: 0 8px; }
 .opt input { margin: 0; width: 14px; height: 14px; }
-.hopt input { accent-color: var(--header-accent); } .hmuted { color: var(--header-muted); }
+.hopt input { cursor: inherit; accent-color: var(--header-accent); } .hmuted { color: var(--header-muted); }
 .pophint { margin: 6px 0 0; padding: 8px 8px 4px; border-top: 1px solid var(--inner-line); font-size: 11px; line-height: 1.5; color: var(--muted); }
 .qwrap { position: relative; min-width: 0; }
 .qbox { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 6px 0 10px; border: 1px solid var(--field-border); border-radius: 8px; background: var(--field-bg); color: var(--field-fg); }
