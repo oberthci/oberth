@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestReviewSecondInterruptedTLS(t *testing.T) {
@@ -18,6 +19,9 @@ func TestReviewSecondInterruptedTLS(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			cfg := pluginConfig(t, interruptedTransfer(mode, cancel))
+			if mode == "disconnect" {
+				cfg.Wait = func(context.Context, time.Duration) error { cancel(); return context.Canceled }
+			}
 			client, e := sourceplugin.New(cfg)
 			if e != nil {
 				t.Fatal(e)
