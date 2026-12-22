@@ -74,7 +74,7 @@ func TestIssueSessionPersistsGenerationBoundaries(t *testing.T) {
 		t.Fatalf("generation start writes = %d, want 1", f.writes)
 	}
 	f.fail = true
-	f.now = f.now.Add(30 * time.Minute)
+	f.now = f.now.Add(30 * time.Second)
 	next, err := f.p.session(t.Context(), f.req, f.caller, f.now)
 	if err != nil || next != ref || f.writes != 1 {
 		t.Fatalf("live call persisted session: ref=%q same=%v writes=%d err=%v", next, next == ref, f.writes, err)
@@ -109,7 +109,7 @@ func (f *sessionBoundaryFixture) checkGenerationEnds(t *testing.T, ref string) {
 	if fresh == ref || f.writes != 5 || f.p.Ended(fresh) != nil {
 		t.Fatal("new generation boundaries changed", f.writes)
 	}
-	f.now = f.now.Add(time.Hour)
+	f.now = f.now.Add(time.Hour + sessionActivityInterval)
 	if f.p.Ended(fresh) == nil {
 		t.Fatal("idle generation did not end")
 	}

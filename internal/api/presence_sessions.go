@@ -15,6 +15,9 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+// Activity writes are coalesced per credential-bound agent session.
+const sessionActivityInterval = time.Minute
+
 type leaseConnection struct {
 	stateport.IssueSessionRecord
 	action *model.AgentAction
@@ -119,15 +122,24 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 			return sessionWrite{value: leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Ref: key}}}
 		}
 		v = leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}}
-		write.persist = true
 	} else {
-		// Traffic refreshes only memory; durable writes mark generation boundaries.
+		// Readers can observe idle expiry while storage holds its writer slot.
 		v.Last = now
 		p.sessions[key] = v
 	}
+	write.persist = v.checkpoint(now)
 	v.Actor, v.Last = c.Actor.Clone(), now
 	write.value = v
 	return write
+}
+
+// checkpoint covers coalesced calls until the next activity write is due.
+func (v *leaseConnection) checkpoint(now time.Time) bool {
+	if now.Before(v.ActiveThrough) {
+		return false
+	}
+	v.ActiveThrough = now.Add(sessionActivityInterval)
+	return true
 }
 
 func (p *agentPresence) sessionRemovals(credential string, now time.Time, activityOnly bool) ([]string, bool) {
@@ -223,7 +235,7 @@ func (p *agentPresence) LiveAgents(a actor.Actor, now time.Time) map[string]stri
 
 func (p *agentPresence) expireSessions(now time.Time) {
 	for key, v := range p.sessions {
-		end := v.Last.Add(model.IssueLeaseDuration)
+		end := v.IdleEnd()
 		if v.Ended == nil && !now.Before(end) {
 			v.Ended = &end
 			p.sessions[key] = v

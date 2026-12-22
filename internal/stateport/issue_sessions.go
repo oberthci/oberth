@@ -20,6 +20,17 @@ type IssueSessionRecord struct {
 	Vendor     string
 	Ended      *time.Time
 	Last       time.Time
+	// ActiveThrough bounds activity coalesced after Last without another write.
+	ActiveThrough time.Time
+}
+
+// IdleEnd conservatively covers accepted activity within a saved window.
+func (v IssueSessionRecord) IdleEnd() time.Time {
+	last := v.Last
+	if v.ActiveThrough.After(last) {
+		last = v.ActiveThrough
+	}
+	return last.Add(model.IssueLeaseDuration)
 }
 
 // IssueSessions persists bounded transport state without issue edits or events.

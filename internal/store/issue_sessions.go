@@ -43,10 +43,8 @@ func (s *Store) LoadIssueSessions(ctx context.Context) (map[string]stateport.Iss
 	return out, nil
 }
 
-// Boundary-only persistence loses read-only traffic at a crash. Recover only
-// durable renewal evidence, never a startup grace period or live-run heartbeat.
-// After recovery, the idle bound is max(saved Last, latest renewal) + one hour;
-// unknown later reads cannot keep a run-backed claim alive beyond that bound.
+// Recover durable claim renewal evidence in addition to saved activity.
+// Startup and live runs never extend the saved idle bound themselves.
 func (s *Store) recoverIssueSessionActivity(ctx context.Context, sessions map[string]stateport.IssueSessionRecord) error {
 	refs := map[string][]string{}
 	for key, v := range sessions {
@@ -136,7 +134,7 @@ func retainSessionEnds(ctx context.Context, tx *sql.Tx, keys []string, current s
 		}
 		lock := model.IssueLock{SessionRef: old.Ref, EndedAt: old.Ended}
 		stateport.ObserveIssueSession(ctx, &lock)
-		end := old.Last.Add(model.IssueLeaseDuration)
+		end := old.IdleEnd()
 		if lock.EndedAt != nil {
 			end = *lock.EndedAt
 		}
