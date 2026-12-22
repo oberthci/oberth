@@ -1,12 +1,16 @@
 package service_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -93,5 +97,39 @@ func checkLiveAgentPage(t *testing.T, page apicontract.IssuePage, id int64, offs
 	}
 	if len(page.Issues) != 1 || page.Issues[0].ID != id {
 		t.Fatalf("live agent lost row %d: %+v", id, page)
+	}
+}
+
+// Advance the fixture clock while the store reads the matching issues.
+type bookingDeadlineStore struct {
+	service.IssueStore
+	advance func()
+}
+
+func (s bookingDeadlineStore) ScopedIssues(ctx context.Context, scope stateport.IssueScope, f model.IssueFilter) (stateport.IssuePage, error) {
+	s.advance()
+	return s.IssueStore.ScopedIssues(ctx, scope, f)
+}
+
+func TestIssueAgentFilterCrossesBookingDeadline(t *testing.T) {
+	p := issueUpstreamPeople(t, true)
+	issue := createTask(t, p, "origin", "Inventory review")
+	leaseClaim(t, p, bookingCaller(), apicontract.IssueLockArgs{ID: issue.ID, Agent: "original-holder"})
+	p.f.c.People.Issues = bookingDeadlineStore{p.state, func() { p.f.offset.Add(int64(time.Millisecond)) }}
+	p.f.restart(t)
+	_, server, _ := agentBookingPeopleServer(t, p)
+	handler := webIssueList(server.Handler())
+	t.Setenv("OBERTH_ISSUE", strconv.FormatInt(issue.ID, 10))
+	t.Setenv("OBERTH_AGENT", "first-reviewer")
+	peer := startBookingBridge(t, handler, "anthropic", false)
+	defer peer.close(t)
+	p.f.offset.Add(int64(stateport.AgentLeaseTTL - time.Millisecond))
+	path := "/api/issues?workspace=true&view=in-progress&agent=review"
+	page := issueBookingWire(t, handler, path)
+	if page.Total != 1 || len(page.Issues) != 1 || page.Issues[0].Agents == nil || page.Agents.NextExpirySeconds != 0.001 {
+		t.Fatal("filter and row must use the same live booking and deadline", page.Total, page.Agents.NextExpirySeconds)
+	}
+	if next := issueBookingWire(t, handler, path); next.Total != 0 {
+		t.Fatal("next request retained an expired booking")
 	}
 }

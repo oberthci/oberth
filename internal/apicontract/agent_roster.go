@@ -16,8 +16,15 @@ type AgentRosterQuery struct {
 	Claims []stateport.AgentClaim
 	// IssueBookings collects each named lease for the requested list rows.
 	IssueBookings map[int64]map[string]model.OnlineAgent
-	// AllIssueBookings collects the scoped bookings before list selection.
-	AllIssueBookings bool
+	// Filter requests all scoped bookings before list selection.
+	Filter *IssueBookingSnapshot
+}
+
+// IssueBookingSnapshot keeps one list's matching labels and roster together.
+// The issue store supplies claims only after filtering by the live bookings.
+type IssueBookingSnapshot struct {
+	Rows       map[int64]map[string]model.OnlineAgent
+	WithClaims func([]stateport.AgentClaim) map[string]model.OnlineAgent
 }
 
 type AgentRoster func(context.Context, AgentRosterQuery) (map[string]model.OnlineAgent, error)
