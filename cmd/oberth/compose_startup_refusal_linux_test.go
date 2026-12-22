@@ -49,23 +49,7 @@ func checkComposedStartupCreationRefusal(t *testing.T, submitOnPush bool) {
 	f.checkStarting(t, done)
 	f.waitStarted(t, done)
 	f.bindClient(t)
-	if !submitOnPush {
-		deps := f.owners.wiringDeps(t.Context())
-		deps.Native = unsubmittedNative{deps.Native}
-		wiring, err := app.New(deps)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = wiring.Close(context.Background()) })
-		f.owners.wiring = wiring
-	}
-	f.git.Git(t, f.git.Work, "push", "-o", "oberth.run=1", "oberth", "HEAD:refs/heads/refused-at-startup")
-	pending := f.waitRun(t, func(r stateport.Run) bool {
-		return r.HasAdmission && r.Origin.WorkflowUID == "" && (!submitOnPush || r.Status == stepmodel.RunFailed)
-	})
-	if !submitOnPush && (pending.Origin.WorkflowName != "" || creates.Load() != 0) {
-		t.Fatal("startup fixture already submitted", pending.Origin, creates.Load())
-	}
+	pending := leaveStartupRefusalAdmission(t, f, submitOnPush)
 	cancel()
 	wait, stop := testwait.Context(t)
 	defer stop()
@@ -85,4 +69,26 @@ func checkComposedStartupCreationRefusal(t *testing.T, submitOnPush bool) {
 	if err != nil || r.Status != stepmodel.RunFailed || r.DisplayReason != stateport.ReasonCreateRefused || !strings.Contains(r.Detail, "fixture webhook unavailable") || creates.Load() != 1 {
 		t.Fatal("startup did not settle refusal once", r.RunSummary, err, creates.Load())
 	}
+}
+
+func leaveStartupRefusalAdmission(t *testing.T, f *composedFixture, submitOnPush bool) stateport.Run {
+	t.Helper()
+	if !submitOnPush {
+		deps := f.owners.wiringDeps(t.Context())
+		deps.Native = unsubmittedNative{deps.Native}
+		wiring, err := app.New(deps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = wiring.Close(context.Background()) })
+		f.owners.wiring = wiring
+	}
+	f.git.Git(t, f.git.Work, "push", "-o", "oberth.run=1", "oberth", "HEAD:refs/heads/refused-at-startup")
+	pending := f.waitRun(t, func(r stateport.Run) bool {
+		return r.HasAdmission && r.Origin.WorkflowUID == "" && (!submitOnPush || r.Status == stepmodel.RunFailed)
+	})
+	if !submitOnPush && (pending.Origin.WorkflowName != "" || creates.Load() != 0) {
+		t.Fatal("startup fixture already submitted", pending.Origin, creates.Load())
+	}
+	return pending
 }

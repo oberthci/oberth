@@ -51,9 +51,7 @@ func TestTLSVerificationFailureNeverDispatchesOrRecovers(t *testing.T) {
 	row, err := f.runs.Run(t.Context(), "r1")
 	landedOK(t, err)
 	t.Logf("attempts=%d TLS failures=%d connections=0 GET=%d result=%s stored=%s finished=%t answer=%q", rt.attempts, rt.dials, rt.gets, out.Outcomes[0].State, row.Status, row.FinishedAt != nil, out.Lines())
-	if rt.attempts != 1 || rt.dials != 1 || rt.gets != 0 || !strings.Contains(out.Lines()[0], "Workflow API TLS verification failed. Push a new commit") || row.Status != stepmodel.RunFailed || row.DisplayReason != stateport.ReasonCreateRefused || row.FinishedAt == nil || out.Outcomes[0].State != "failed" {
-		t.Error("TLS verification prevented dispatch but the run was left pending")
-	}
+	checkTLSFailedCreate(t, rt, out, row)
 	landedOK(t, s.Close(t.Context()))
 	for i := 1; i <= 2; i++ {
 		srv, err := app.New(f.d)
@@ -66,5 +64,12 @@ func TestTLSVerificationFailureNeverDispatchesOrRecovers(t *testing.T) {
 			t.Fatal("restart retried a TLS refusal", after, rt.attempts, rt.gets)
 		}
 		landedOK(t, srv.Close(t.Context()))
+	}
+}
+
+func checkTLSFailedCreate(t *testing.T, rt *rvTLS, out app.PushResult, row stateport.Run) {
+	t.Helper()
+	if rt.attempts != 1 || rt.dials != 1 || rt.gets != 0 || !strings.Contains(out.Lines()[0], "Workflow API TLS verification failed. Push a new commit") || row.Status != stepmodel.RunFailed || row.DisplayReason != stateport.ReasonCreateRefused || row.FinishedAt == nil || out.Outcomes[0].State != "failed" {
+		t.Error("TLS verification prevented dispatch but the run was left pending")
 	}
 }

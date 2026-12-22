@@ -148,15 +148,7 @@ func checkNativeCreateDisposition(t *testing.T, mode string, startup bool) {
 	landedOK(t, s.Close(t.Context()))
 	row, err := f.runs.Run(t.Context(), "r1")
 	landedOK(t, err)
-	if (row.Status == stepmodel.RunFailed) != (mode != "unknown") || row.Origin.WorkflowCreateResult.Detail == "" {
-		t.Fatal("native disposition lost", row)
-	}
-	if mode != "unknown" && row.Detail != row.Origin.WorkflowCreateResult.Detail {
-		t.Fatal("POST detail was replaced", row.Detail)
-	}
-	if mode == "unknown" && !strings.Contains(row.Origin.WorkflowCreateResult.Detail, "cluster unavailable") {
-		t.Fatal(row.Origin.WorkflowCreateResult)
-	}
+	checkCreateDispositionRow(t, row, mode)
 	checkCreateDispositionRestarts(t, f, mode)
 	wantReads := 0
 	if startup {
@@ -167,6 +159,19 @@ func checkNativeCreateDisposition(t *testing.T, mode string, startup bool) {
 	} // One post-error read, then one per restart.
 	if counted.creates != 1 || rt.posts != 1 || rt.gets != wantReads {
 		t.Fatal("create or disposition reads changed", counted.creates, rt.posts, rt.gets, wantReads)
+	}
+}
+
+func checkCreateDispositionRow(t *testing.T, row stateport.Run, mode string) {
+	t.Helper()
+	if (row.Status == stepmodel.RunFailed) != (mode != "unknown") || row.Origin.WorkflowCreateResult.Detail == "" {
+		t.Fatal("native disposition lost", row)
+	}
+	if mode != "unknown" && row.Detail != row.Origin.WorkflowCreateResult.Detail {
+		t.Fatal("POST detail was replaced", row.Detail)
+	}
+	if mode == "unknown" && !strings.Contains(row.Origin.WorkflowCreateResult.Detail, "cluster unavailable") {
+		t.Fatal(row.Origin.WorkflowCreateResult)
 	}
 }
 
