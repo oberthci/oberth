@@ -6,6 +6,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -23,7 +24,7 @@ func holdAgentCaller(c apicontract.Caller, agent string) (apicontract.Caller, er
 		return c, nil
 	}
 	if c.AgentLease.ID != "" {
-		return c, refuse(forbidden)
+		return c, publicerr.New(publicerr.InvalidInput, "--agent label must equal the lease label.", "Set OBERTH_AGENT to the --agent label, or drop --agent.", nil)
 	}
 	if !(model.IssueSession{Agent: agent}).Valid() {
 		return c, bad("agent")

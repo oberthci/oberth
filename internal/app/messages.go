@@ -47,7 +47,6 @@ func messages() map[string]message {
 		"timeout":         {"admission timed out", "Try the push again."},
 		"closed":          {"server is shutting down", "Try again after the server restarts."},
 		"keep":            {"source retention refused", "Check source storage, then rerun."},
-		"lost":            {"workflow absent after restart", "Rerun this accepted run."},
 		"foreign":         {"Workflow owner differs", "Inspect the named Workflow and resolve its ownership before rerunning."},
 		"trust":           {"host fingerprint needs confirmation", "Pass the fingerprints verified or confirmed from the offered list."},
 		"pins":            {"host pins cannot be replaced safely", "Use separate exact host lines before re-pinning this address."},

@@ -84,7 +84,15 @@ func TestCancelledStreamHasNoReceiptAndForbiddenCountsMetric(t *testing.T) {
 		}
 	}})
 	w := httptest.NewRecorder()
-	server.send(ctx, w, transfer{stage: Staged{Body: &cancelBody{cancel: cancel}}})
+	func() {
+		defer func() {
+			got, _ := recover().(error)
+			if !errors.Is(got, http.ErrAbortHandler) {
+				t.Errorf("cancelled stream did not abort HTTP: %v", got)
+			}
+		}()
+		server.send(ctx, w, transfer{stage: Staged{Body: &cancelBody{cancel: cancel}}})
+	}()
 	if w.Header().Get(ReceiptTrailer) != "" {
 		t.Fatal("cancelled stream got a receipt")
 	}

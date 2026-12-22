@@ -63,18 +63,31 @@ redirect_allowed() {
     return 1
 }
 download() {
-    local address=$RELEASE_ORIGIN/$version/$1 hops=0 reply limit attempt status
+    local address=$RELEASE_ORIGIN/$version/$1 hops=0 reply limit attempt status deadline
+    local size=$2 staged remaining timeout="Release download timed out: $1"
     limit=$(sed -n 's/^const MaxRedirects = \([0-9]*\)$/\1/p' internal/releaseverify/origin.go)
+    # Use the staged length only for timing. Trust comes from the fresh download.
+    if [[ -f $dir/$1 && ! -L $dir/$1 ]] && staged=$(wc -c 2>/dev/null < "$dir/$1") &&
+       (( staged > 0 && staged < size )); then
+        size=$staged
+    fi
+    # Round up at 128 KiB/s and share one budget across attempts and redirects.
+    remaining=$((30 + (size + 131071) / 131072))
+    deadline=$((SECONDS + remaining))
     while :; do
         # Four bounded attempts per hop; only transport faults and transient
         # HTTP failures repeat. Server retry delays cannot extend this budget.
         for attempt in 1 2 3 4; do
+            (( remaining > 0 )) || fail "$timeout"
             status=0
-            reply=$(curl --proto '=https' --fail --silent --show-error --max-time 60 --max-filesize "$2" --max-redirs 0 \
-                --write-out '%{http_code} %{redirect_url}' --output "$clean/$1" "$address") || status=$?
+            reply=$(curl --proto '=https' --fail --silent --connect-timeout 30 --max-time "$remaining" \
+                --speed-limit 1 --speed-time 30 --max-filesize "$2" --max-redirs 0 \
+                --write-out '%{http_code} %{redirect_url}' --output "$clean/$1" "$address" 2>/dev/null) || status=$?
+            remaining=$((deadline - SECONDS))
             (( status == 0 )) && break
             case $status in
-                5|6|7|18|28|35|52|55|56|92) ;;
+                28) fail "$timeout" ;;
+                5|6|7|18|35|52|55|56|92) ;;
                 22) [[ ${reply%% *} =~ ^(408|429|500|502|503|504)$ ]] || break ;;
                 *) break ;;
             esac

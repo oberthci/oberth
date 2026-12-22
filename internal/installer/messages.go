@@ -28,8 +28,9 @@ func upgradeRunsReview(count int) string {
 	return fmt.Sprintf("Runs: %d; running and queued workflows continue.", count)
 }
 
-func upgradeRunsReviewLines(count int) []string {
-	return []string{upgradeRunsReview(count), "Unlabelled workflows stay outside Oberth."}
+func upgradeRunsReviewLines(activity maintenanceActivity) []string {
+	return []string{upgradeRunsReview(activity.runs), "Unlabelled workflows stay outside Oberth.",
+		fmt.Sprintf("Live holds: %d; kept in their Pods.", activity.holds.Count), UpgradeHoldClockNotice}
 }
 
 // Problem separates a stable refusal from its complete diagnostic.
@@ -305,6 +306,6 @@ func grantProblems(catalogue map[string]Problem) map[string]Problem {
 	return catalogue
 }
 
-func upgradeOutageReview(count int) []string {
-	return append(upgradeRunsReviewLines(count), "A secret step starting during the short server gap can fail.")
+func upgradeOutageReview(activity maintenanceActivity) []string {
+	return append(upgradeRunsReviewLines(activity), "A secret step starting during the short server gap can fail.")
 }

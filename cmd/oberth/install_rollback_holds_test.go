@@ -192,7 +192,7 @@ func activeWorkflowTransport() testTransport {
 // the node; the printed command must leave the step out to select that hold.
 func TestMaintenanceReleaseCommandSelectsUnnamedStep(t *testing.T) {
 	id := fmt.Sprintf("%08x%024x", 1, 0)
-	for _, command := range []string{"upgrade", "rollback"} {
+	for _, command := range []string{"rollback"} {
 		t.Run(command, func(t *testing.T) {
 			bindings := maintenanceTextBindings(1)
 			bindings.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{

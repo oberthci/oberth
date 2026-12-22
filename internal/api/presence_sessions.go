@@ -15,16 +15,20 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+// Activity writes are coalesced per credential-bound agent session.
+const sessionActivityInterval = time.Minute
+
 type leaseConnection struct {
 	stateport.IssueSessionRecord
 	action *model.AgentAction
 }
 
 type sessionWrite struct {
-	key       string
-	value     leaseConnection
-	forgotten []string
-	persist   bool
+	key          string
+	value        leaseConnection
+	forgotten    []string
+	persist      bool
+	previousLast time.Time
 }
 
 // The optional lifecycle extension is credential bound; its labels confer no authority.
@@ -45,6 +49,7 @@ func (p *agentPresence) saveSession(ctx context.Context, write sessionWrite) err
 	// Store transactions observe leases through Ended; never hold p.mu over I/O.
 	if p.storage != nil && write.persist {
 		if err := p.storage.SaveIssueSession(ctx, write.key, write.value.IssueSessionRecord, write.forgotten); err != nil {
+			p.undoRefresh(write)
 			return err
 		}
 	}
@@ -119,15 +124,38 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 			return sessionWrite{value: leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Ref: key}}}
 		}
 		v = leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}}
-		write.persist = true
 	} else {
-		// Traffic refreshes only memory; durable writes mark generation boundaries.
+		// Readers can observe idle expiry while storage holds its writer slot.
+		write.previousLast = v.Last
 		v.Last = now
 		p.sessions[key] = v
 	}
+	write.persist = v.checkpoint(now)
 	v.Actor, v.Last = c.Actor.Clone(), now
 	write.value = v
 	return write
+}
+
+// Registration still excludes other writers. Undo only a provisional refresh,
+// including any idle end a reader derived from it during I/O.
+func (p *agentPresence) undoRefresh(write sessionWrite) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	v, ok := p.sessions[write.key]
+	if !ok || v.Ref != write.value.Ref || write.value.Ended != nil {
+		return
+	}
+	v.Last, v.Ended = write.previousLast, nil
+	p.sessions[write.key] = v
+}
+
+// checkpoint covers coalesced calls until the next activity write is due.
+func (v *leaseConnection) checkpoint(now time.Time) bool {
+	if now.Before(v.ActiveThrough) {
+		return false
+	}
+	v.ActiveThrough = now.Add(sessionActivityInterval)
+	return true
 }
 
 func (p *agentPresence) sessionRemovals(credential string, now time.Time, activityOnly bool) ([]string, bool) {
@@ -223,7 +251,7 @@ func (p *agentPresence) LiveAgents(a actor.Actor, now time.Time) map[string]stri
 
 func (p *agentPresence) expireSessions(now time.Time) {
 	for key, v := range p.sessions {
-		end := v.Last.Add(model.IssueLeaseDuration)
+		end := v.IdleEnd()
 		if v.Ended == nil && !now.Before(end) {
 			v.Ended = &end
 			p.sessions[key] = v

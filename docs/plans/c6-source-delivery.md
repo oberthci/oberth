@@ -183,9 +183,9 @@ discover the entrypoint of an Oberth image through a registry at execution.
 ### Source operation
 
 - **Order:** store the run and complete sealed admission first, Keep all roots in every
-  repository next, and Create only after Keep succeeds; crash recovery repeats Keep
-  idempotently before adopting a found owned Workflow. It never creates a
-  replacement; a confirmed absent Workflow fails with a rerun message.
+  repository next, and Create only after Keep succeeds. Recovery repeats Keep
+  before adopting an owned Workflow or, on confirmed absence, submitting the
+  unbound run once from its sealed admission.
 - **Identity:** C5 records Workflow name and UID exactly once at Create acknowledgement
   or adoption; a replacement cannot rebind the run.
 - **Lifetime:** release after the run is terminal and native exit handlers finish; holds
@@ -281,6 +281,16 @@ The same validated concurrent-run count sizes C1/C7 budgets for separate agent i
   capacity replies use Retry-After 1; `other` uses 10. Longer header floors remain
   exact, up to five minutes. Capacity waits use Load's deadline; no template retry. No
   receipt means discard; fixed diagnostics disclose no bearer or raw dependency body.
+  A transport reset, timeout or unexpected EOF during the body discards private
+  staging and restarts delivery from the run's durable admitted binding in the
+  same Load, using the same backoff, waiting log and step context.
+  A body read with no bytes for 30 seconds counts as interrupted, independently
+  of TCP keepalive; progress starts the next read's idle allowance.
+  If Load has no deadline, the first interrupted body starts one 20-minute
+  deadline for all remaining requests and waits. Server request
+  cancellation aborts the HTTP stream; it never completes a receiptless body.
+  A clean EOF with a missing or invalid receipt, a digest mismatch, a source
+  refusal and a storage error remain terminal. No server retry or queue is added.
   A step starting during server restart waits within its own deadline, without
   consuming native retries. Log `waiting for the Oberth server` every 30 seconds.
   Request scratch is removed when that call ends; no cross-call scratch owner is kept.
@@ -343,6 +353,13 @@ both the started-run link and parked-push next action. The server-restart walk r
 steps start, expects waiting rather than connection failure, and requires the run
 to finish green within its own deadlines. Real source delivery includes
 writable plugin scratch, main history and pinned-source contents.
+
+`TestServerStopDuringLargeSourceDownload` interrupts an observed partial archive,
+reopens the real store and serves the same run through HTTPS with fake Argo.
+`TestSourceCorruptionAndRefusalStayTerminal` pins terminal, value-free failures.
+The opt-in `test/ops/source-stop.py` observes a real private partial archive in a
+disposable walk cluster before stopping the server; a download that finishes
+before the measured outage is inconclusive, never proof of recovery.
 
 ## Retired terms
 

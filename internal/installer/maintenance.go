@@ -58,7 +58,7 @@ type Record struct {
 }
 
 func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o UpgradeOptions) (*UpgradePlan, error) {
-	p, repair, count, err := m.prepareUpgrade(ctx, r, c, o)
+	p, repair, activity, err := m.prepareUpgrade(ctx, r, c, o)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		return fail(err)
 	}
 	if complete != nil {
-		complete.Plan.review = append(complete.Plan.review, upgradeRunsReviewLines(count)...)
+		complete.Plan.review = append(complete.Plan.review, upgradeRunsReviewLines(activity)...)
 		complete.Plan.review = append(complete.Plan.review, m.Engine.reviewBackup(ctx, complete.Plan)...)
 		complete.Plan.rehash()
 		return complete, nil
@@ -100,7 +100,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		return fail(err)
 	}
 	p.review = append(p.review, strings.Split(maintenanceNotice, "\n")...)
-	p.review = append(p.review, upgradeOutageReview(count)...)
+	p.review = append(p.review, upgradeOutageReview(activity)...)
 	p.review = append(p.review,
 		"Log backfill: one-time storage up to 64 MiB per finished run.",
 		"Uninstall releases archive finalizers first; preserve needed logs before uninstall.",
@@ -133,7 +133,8 @@ func (m Maintenance) Upgrade(ctx context.Context, p *UpgradePlan, approved strin
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.Engine.chartLimit()+m.Engine.waitLimit()+2*time.Minute)
 	defer cancel()
-	if _, err = m.upgradeRuns(ctx, p.Plan.choices.PipelineNamespace); err != nil {
+	activity, err := m.liveActivity(ctx, p.Plan.choices.PipelineNamespace)
+	if err != nil {
 		return result, err
 	}
 	unlock, e := m.Engine.Credentials.lock()
@@ -142,7 +143,9 @@ func (m Maintenance) Upgrade(ctx context.Context, p *UpgradePlan, approved strin
 	}
 	defer unlock()
 	if p.complete != nil && p.complete.TargetVersion == p.record.TargetVersion {
-		return m.completeUpgrade(ctx, p)
+		result, err = m.completeUpgrade(ctx, p)
+		result.CarriedHolds = activity.holds.Count
+		return result, err
 	}
 	record, err := m.beginUpgrade(ctx, p)
 	if err != nil {
@@ -159,6 +162,7 @@ func (m Maintenance) Upgrade(ctx context.Context, p *UpgradePlan, approved strin
 	if err = m.saveRecord(record); err != nil {
 		return result, err
 	}
+	result.CarriedHolds = activity.holds.Count
 	result.Upgrade = UpgradeCompletion{From: record.Source.Version, To: record.TargetVersion, Revision: record.TargetRevision}
 	m.finishUpgradeBackups(&result, record)
 	return result, nil
@@ -256,6 +260,9 @@ func (r Record) finishedFor(target string) bool {
 	return r.State == "done" || r.State == "completed" && r.TargetVersion != target
 }
 func (m Maintenance) repairUpgrade(ctx context.Context, p *UpgradePlan) (Record, error) {
+	// Upgrade already counted the holds; its repair carries them through the
+	// earlier chart too. An explicit Rollback retains its live-hold refusal.
+	m.LiveHolds = nil
 	if err := m.rollback(ctx); err != nil {
 		return Record{}, err
 	}
@@ -282,19 +289,22 @@ func (m Maintenance) repairUpgrade(ctx context.Context, p *UpgradePlan) (Record,
 	return r, nil
 }
 
-func (m *Maintenance) prepareUpgrade(ctx context.Context, r Release, c Choices, o UpgradeOptions) (*Plan, *Record, int, error) {
+func (m *Maintenance) prepareUpgrade(ctx context.Context, r Release, c Choices, o UpgradeOptions) (*Plan, *Record, maintenanceActivity, error) {
 	repair, err := m.selectUpgradeState(ctx, r, c)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, maintenanceActivity{}, err
 	}
 	if err = m.validateUpgrade(r, o); err != nil {
-		return nil, nil, 0, err
+		return nil, nil, maintenanceActivity{}, err
 	}
 	p, err := m.Engine.prepare(ctx, r, c, m.Options.Schema)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, maintenanceActivity{}, err
 	}
-	fail := func(err error) (*Plan, *Record, int, error) { p.Close(); return nil, nil, 0, err }
+	fail := func(err error) (*Plan, *Record, maintenanceActivity, error) {
+		p.Close()
+		return nil, nil, maintenanceActivity{}, err
+	}
 	if p.history.Deployed.Number == 0 && p.history.Latest.Status != "superseded" {
 		return fail(problem("upgrade-source", nil))
 	}
@@ -304,12 +314,12 @@ func (m *Maintenance) prepareUpgrade(ctx context.Context, r Release, c Choices, 
 	if err = m.checkGrantDowngrade(ctx, r.Version(), p.history.baseline().Version); err != nil {
 		return fail(err)
 	}
-	count, err := m.upgradeRuns(ctx, p.choices.PipelineNamespace)
+	activity, err := m.liveActivity(ctx, p.choices.PipelineNamespace)
 	if err != nil {
 		return fail(err)
 	}
 
-	return p, repair, count, nil
+	return p, repair, activity, nil
 }
 
 func (m Maintenance) beginUpgrade(ctx context.Context, p *UpgradePlan) (record Record, err error) {
@@ -372,21 +382,27 @@ func (m Maintenance) validateUpgrade(r Release, o UpgradeOptions) error {
 }
 
 // Reuse the native run count; a terminal installation cannot have live holds.
-func (m Maintenance) upgradeRuns(ctx context.Context, namespace string) (int, error) {
+func (m Maintenance) liveActivity(ctx context.Context, namespace string) (maintenanceActivity, error) {
 	active := m.ActiveRuns
 	if active == nil {
 		active = m.Engine.activeRuns
 	}
 	count, err := active(ctx, namespace)
+	activity := maintenanceActivity{runs: count}
 	if err != nil || count == 0 || m.LiveHolds == nil {
-		return count, err
+		return activity, err
 	}
-	holds, err := m.LiveHolds(ctx)
+	activity.holds, err = m.LiveHolds(ctx)
+	return activity, err
+}
+
+func (m Maintenance) checkRollbackHolds(ctx context.Context, namespace string) error {
+	activity, err := m.liveActivity(ctx, namespace)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	if holds.Count > 0 {
-		return 0, holds.refusal()
+	if activity.holds.Count > 0 {
+		return activity.holds.refusal()
 	}
-	return count, nil
+	return nil
 }

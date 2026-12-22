@@ -5,15 +5,16 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"syscall"
 	"time"
 )
 
 // A connection that never opened, or was lost before headers, resumes this
-// request: no server read it. While the server is replaced the Service may still
+// idempotent request. While the server is replaced the Service may still
 // route to the departing Pod, so a dial can time out or find no host, not only
 // be refused. An unknown host name, trust failures and a failed or incomplete
-// body remain terminal for this Load.
+// receipt remain terminal for this Load.
 func retryConnection(err error) bool {
 	var name *net.DNSError
 	if errors.As(err, &name) && name.IsNotFound {
@@ -23,7 +24,17 @@ func retryConnection(err error) bool {
 	if errors.As(err, &dial) && dial.Op == "dial" {
 		return true
 	}
-	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, io.EOF) || retryBody(err)
+}
+
+type interruptedTransfer struct{}
+
+func (*interruptedTransfer) Error() string { return reasonTransfer }
+
+// Only a broken or silent transport restarts a body. A clean EOF without a valid
+// receipt, a storage error, and a bad digest are terminal, even after restarts.
+func retryBody(err error) bool {
+	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ETIMEDOUT) || errors.Is(err, os.ErrDeadlineExceeded)
 }
 
 func (c *Client) retryWait(ctx context.Context, delay time.Duration, next *time.Time) error {

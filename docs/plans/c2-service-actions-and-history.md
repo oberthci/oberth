@@ -191,7 +191,7 @@ installer or transport imports. C1 owns schemas and decoding; C11 owns compositi
   actions require an unscoped admin. Failures never fall back to bare/unscoped lookup.
 - Store accepted facts, audit and events before effects; failure rolls all back.
   Client cancellation does not cancel accepted work. C3 prepares, creates and
-  recovers through C5; confirmed absence fails with a rerun reason. API failure is not absence.
+  recovers through C5. Only confirmed absence permits Create for an unbound run.
   C11 drains accepted submissions before dependencies close.
 - Publication attempt CAS precedes external mutation; preserve predecessor,
   accepted object and branch-head fencing. Five attempts use 2/4/8/16-minute
@@ -242,8 +242,8 @@ the stored-secret delete.
 
 The administrative contract includes `TestExactAdministrativeScopeContract` over
 every action and scoped-admin refusal, audit failure rollback and concurrent backup.
-History tests restart a waiter, adopt the same UID and fail absent work without
-resubmission. Event tests commit between registration/read/wait, crash between
+Tests restart a waiter, adopt the same UID and submit missing work once from the
+stored admission. Event tests commit between registration/read/wait, crash between
 fact and event and check captured cursors/gaps. Publication tests fence a newer
 head, moved promotion targets, retries and abandonment. Grant tests suspend all
 parents before publishing authority and report incomplete revocation. The release

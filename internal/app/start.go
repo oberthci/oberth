@@ -8,21 +8,28 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
 
 // start consumes a sealed admission and its durable run; Create settles uncertainty.
 func (s *Submitter) start(ctx context.Context, run stateport.Run, p *admissioncontract.PreparedAdmission) error {
 	if err := s.keep(ctx, p.View()); err != nil {
-		return s.failSubmission(ctx, run, "keep", err)
+		return errors.Join(s.failSubmission(ctx, run, "keep", err))
 	}
+	return errors.Join(s.create(ctx, run, p))
+}
+
+// create separates feedback for the submitter from errors that prevent
+// recovery. Once a refusal is recorded, startup can continue.
+func (s *Submitter) create(ctx context.Context, run stateport.Run, p *admissioncontract.PreparedAdmission) (runFailure, err error) {
 	wf, err := s.d.Native.Create(ctx, p)
 	if err != nil {
 		if wf.Workflow.UID != "" {
-			return refusal("submission", err)
+			return nil, refusal("submission", err)
 		}
 		return s.failSubmission(ctx, run, "create", err)
 	}
-	return s.stop(ctx, run.ID, wf)
+	return nil, s.stop(ctx, run.ID, wf)
 }
 func (s *Submitter) stop(ctx context.Context, id string, wf nativebinding.RunBinding) error {
 	obligations, err := s.d.Runs.Obligations(ctx, id)
@@ -39,18 +46,18 @@ func (s *Submitter) stop(ctx context.Context, id string, wf nativebinding.RunBin
 	}
 	return nil
 }
-func (s *Submitter) failSubmission(ctx context.Context, run stateport.Run, code string, err error) error {
+func (s *Submitter) failSubmission(ctx context.Context, run stateport.Run, code string, err error) (runFailure, recoveryErr error) {
 	if stopped := ctx.Err(); stopped != nil || !publicerr.Permanent(err) {
-		return errors.Join(stopped, refusal("submission", err))
+		return nil, errors.Join(stopped, refusal("submission", err))
 	}
 	e := refusal(code, err)
 	if e.Detail == "" {
 		e.Detail = publicerr.Classify(err).Error()
 	}
-	return errors.Join(e, s.d.Runs.FailUnbound(ctx, stateport.Action{Actor: run.Origin.Actor}, stateport.UnboundFailure{RunID: run.ID, Reason: messages()[code].reason, Detail: e.Detail}))
+	return e, s.d.Runs.FailUnbound(ctx, stateport.Action{Actor: run.Origin.Actor}, stateport.UnboundFailure{RunID: run.ID, Reason: messages()[code].reason, Detail: e.Detail})
 }
 
-// Recover runs before submissions begin; it never posts Create.
+// Recover reconciles durable admissions once at startup, before new submissions.
 func (s *Submitter) Recover(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -83,7 +90,12 @@ func (s *Submitter) recoverOne(ctx context.Context, run stateport.Run) error {
 		return err
 	}
 	if !found {
-		return s.d.Runs.FailUnbound(ctx, stateport.Action{Actor: run.Origin.Actor}, stateport.UnboundFailure{RunID: v.RunID, Reason: messages()["lost"].reason, Detail: v.Identity.Namespace + "/" + nativebinding.WorkflowName(v.RunID)})
+		p, err := argoworkflow.RestoreAdmission(v)
+		if err != nil {
+			return err
+		}
+		_, err = s.create(ctx, run, p)
+		return err
 	}
 	return s.stop(ctx, run.ID, wf)
 }

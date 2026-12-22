@@ -100,7 +100,7 @@ With upstream access, manual issues there get pushed repo if unset. Holder write
 1h; queued/running/held/lock-waiting runs keep claims live. 8 scoped `--repos`/`--branches`
 mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat. Close, release,
 deletion or proven `fix/` merge by leading ID (slug optional) ends the claim. New work gets a new
-claim. Issue bridge generations survive restart and idle out in 1h. EOF/INT/TERM/HUP asks to close.
+claim. Issue sessions survive restarts and expire after 60–61m idle. EOF/INT/TERM/HUP asks to close.
 Only holders close or delete claimed issues. Admins need reasons. [Appends label
 authors](dev/LANES.md#notes). Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`.
 Omit `--release` to claim. Receipts name claim/refusal. Issue answers warn at ≤15m or ended.

@@ -144,7 +144,7 @@ func checkBridgeGenerationRestart(t *testing.T, end string) {
 		m.call(apicontract.SessionEndMethod, nil)
 	}
 	if end == "idle" {
-		p.f.offset.Add(int64(model.IssueLeaseDuration))
+		p.f.offset.Add(int64(model.IssueLeaseDuration + time.Minute))
 	} else {
 		p.f.offset.Add(int64(time.Minute))
 	}

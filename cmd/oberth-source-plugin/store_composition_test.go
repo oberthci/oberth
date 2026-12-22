@@ -36,7 +36,17 @@ type durableSource struct {
 
 func newDurableSource(t *testing.T) *durableSource {
 	t.Helper()
-	d := &durableSource{git: gittest.New(t), path: filepath.Join(t.TempDir(), "state.sqlite")}
+	f := gittest.New(t)
+	d := newStoredSource(t, f.Binding())
+	d.git = f
+	d.cache = d.git.Cache(t, d.liveOwners)
+	storeOK(t, d.cache.Keep(t.Context(), "run-1", []sourcecontract.Binding{d.binding}))
+	return d
+}
+
+func newStoredSource(t *testing.T, binding sourcecontract.Binding) *durableSource {
+	t.Helper()
+	d := &durableSource{binding: binding, path: filepath.Join(t.TempDir(), "state.sqlite")}
 	var err error
 	d.state, err = store.Create(t.Context(), d.path, store.DefaultOptions(instant))
 	storeOK(t, err)
@@ -47,11 +57,10 @@ func newDurableSource(t *testing.T) *durableSource {
 	}))
 	repo, err := d.state.RegisterRepository(t.Context(), action, gittest.Repository)
 	storeOK(t, err)
-	d.binding = d.git.Binding()
 	d.binding.RepositoryID = repo.ID
 	p := admissioncontract.PreparedView{
 		Workflow: &wfv1.Workflow{}, RunID: "run-1", Repository: repo.Canonical,
-		Ref: "refs/heads/main", ObjectSHA: d.git.Commit, CommitSHA: d.git.Commit,
+		Ref: "refs/heads/main", ObjectSHA: binding.Revision.Commit, CommitSHA: binding.Revision.Commit,
 		Trigger: model.TriggerBranch, SourceBindings: []sourcecontract.Binding{d.binding},
 	}
 	p.Identity.Namespace = "runs"
@@ -68,8 +77,6 @@ func newDurableSource(t *testing.T) *durableSource {
 	if !accepted.Fresh || len(accepted.Runs) != 1 {
 		t.Fatal("store did not record one sealed run", accepted)
 	}
-	d.cache = d.git.Cache(t, d.liveOwners)
-	storeOK(t, d.cache.Keep(t.Context(), p.RunID, accepted.Runs[0].Admission.SourceBindings))
 	return d
 }
 
