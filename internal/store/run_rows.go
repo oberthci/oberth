@@ -121,7 +121,7 @@ func (s *Store) readRunPageRows(ctx context.Context, tx *sql.Tx, read runRowRead
 		slices.SortFunc(rows, func(a, b stateport.Run) int { return cmp.Compare(b.Sequence, a.Sequence) })
 		return rows, size, err
 	}
-	query := `WITH page AS MATERIALIZED (` + read.query + `) SELECT ` + historyPayloadColumns + `,admission,status,typeof(runs.admission) FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence ORDER BY runs.sequence DESC`
+	query := `WITH page AS MATERIALIZED (` + read.query + `) SELECT ` + historyPayloadColumns + `,oberth_run_input_hash(runs.admission),status,typeof(runs.admission) FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence ORDER BY runs.sequence DESC`
 	rows, err := tx.QueryContext(ctx, query, read.args...)
 	if err != nil {
 		return nil, 0, databaseError(err)
@@ -214,7 +214,7 @@ func (s *Store) readRunRowInputs(rows *sql.Rows, list bool) (runRowPage, error) 
 		}
 		key.summary = sha256.Sum256(summary)
 		key.origin = sha256.Sum256(origin)
-		key.admission = sha256.Sum256(admission)
+		key.admission = [sha256.Size]byte(admission)
 		r, n, ok := s.runRows.load(key)
 		if ok {
 			result.size += n
