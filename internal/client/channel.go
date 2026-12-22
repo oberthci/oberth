@@ -46,7 +46,7 @@ func (b *bridge) initializeChannel(req rpcRequest) {
 	if !b.channelReady && b.client != nil {
 		var init struct{ ClientInfo json.RawMessage }
 		_ = json.Unmarshal(req.Params, &init)
-		b.client.channelInfo = init.ClientInfo
+		b.client.channelInfo.Store(&init.ClientInfo)
 	}
 	b.channelReady = true
 	b.rpcResult(req, map[string]any{

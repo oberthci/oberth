@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -31,7 +32,7 @@ type Client struct {
 	leaseSession        string
 	bookAgent           bool
 	channelAgent        bool
-	channelInfo         json.RawMessage
+	channelInfo         atomic.Pointer[json.RawMessage] // Catch-up can overlap the first initialize.
 	agentGroup          string
 	bridgeAgent         string
 	bridgeLeases        bridgeLeases

@@ -158,7 +158,9 @@ func (c *Client) sendFooterRPC(ctx context.Context, req rpcRequest, headers http
 }
 
 func (c *Client) sendChannelRPC(ctx context.Context, req rpcRequest, headers http.Header) (*http.Response, error) {
-	req = bridgeRequest(req, c.channelInfo)
+	if info := c.channelInfo.Load(); info != nil {
+		req = bridgeRequest(req, *info)
+	}
 	if req.Method == apicontract.SessionEndMethod {
 		return c.sendWire(ctx, bridgeWire{rpcRequest: req, headers: headers, lease: c.bridgeLeases.get("")})
 	}
