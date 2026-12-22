@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -220,17 +219,11 @@ func printedRunGetHoldCommand(t *testing.T, f *productionChain, run func(...stri
 		t.Fatal(rawPage, err)
 	}
 	h := page.Holds[0]
-	// The log fixture has no native receipt for the running unit yet.
-	// Publish that observed node so run_get can bind its current attempt.
-	db := f.status.owner.c.store
-	sequence, err := db.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: f.status.run.ID, Nodes: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	node := stateport.Node{NodeID: h.NodeID, Path: h.Step, PodName: h.PodName, PodUID: h.PodUID, Attempt: 1, Status: stepmodel.StepRunning}
-	if err := db.PutNodes(t.Context(), stateport.Action{}, stateport.NodeBatch{RunID: f.status.run.ID, Sequence: sequence, Nodes: []stateport.Node{node}}); err != nil {
-		t.Fatal(err)
-	}
+	// The log fixture seeds progress without native observation provenance.
+	// Bind the running attempt as heldStatusFor does before reading run_get.
+	saveReaderStep(t, serverLogs{f.status.owner}, f.status.run, stepmodel.RunStep{Path: h.Step, Name: "unit", Status: stepmodel.StepRunning, AttemptCount: 1,
+		Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: f.status.run.Origin.NativeUID()},
+		Attempts:   []stepmodel.StepAttempt{{NodeID: h.NodeID, PodName: h.PodName, Status: stepmodel.StepRunning}}})
 	var result apicontract.RunRecord
 	raw := run("run", "get", f.status.run.ID, "--view", "full", "--json")
 	if err := json.Unmarshal([]byte(raw), &result); err != nil || len(result.Holds) != 1 {
