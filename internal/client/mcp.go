@@ -31,6 +31,7 @@ type Client struct {
 	leaseSession        string
 	bookAgent           bool
 	channelAgent        bool
+	channelInfo         json.RawMessage
 	agentGroup          string
 	bridgeAgent         string
 	bridgeLeases        bridgeLeases

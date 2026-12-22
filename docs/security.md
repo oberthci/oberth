@@ -15,8 +15,9 @@ Oberth admits exact workflows and steps. Argo and Kubernetes execute the granted
 6. **Oberth's endpoints.** Git, HTTP and tool requests have bounds and checks against path and
    argument injection. Large or malformed requests are refused with a reason and remedy.
 ## Agent leases
-CLI repository and CI commands and Git book and end leases. SIGINT and SIGTERM end command leases
-on exit; SIGKILL leaves CLI leases to expire within 15 minutes after their last covered request.
+CLI repository and CI commands share a lease row; each removes only its membership on exit.
+Git books and ends a lease per operation. SIGINT and SIGTERM end command leases on exit;
+SIGKILL leaves CLI leases to expire within 15 minutes after their last covered request.
 Git leases end when the connection closes. Browsers book only when using an agent uplink.
 Help, version, catalogue, local `whoami`, `init`, `validate`, local checks and `join` need no lease.
 Neither do `renew`, invite and uplink admin, status, diagnostics, install, upgrade or rollback.

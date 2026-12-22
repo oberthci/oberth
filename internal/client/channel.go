@@ -43,6 +43,11 @@ func (b *bridge) initializeChannel(req rpcRequest) {
 	if len(req.ID) == 0 {
 		return
 	}
+	if !b.channelReady && b.client != nil {
+		var init struct{ ClientInfo json.RawMessage }
+		_ = json.Unmarshal(req.Params, &init)
+		b.client.channelInfo = init.ClientInfo
+	}
 	b.channelReady = true
 	b.rpcResult(req, map[string]any{
 		"protocolVersion": "2025-11-25",
