@@ -63,11 +63,18 @@ const fixture = `
   if (url.pathname === "/api/issues/77") return reply(issue());
   if (url.pathname === "/api/issues") {
    const row = issue(), active = row.view === "in-progress";
+   if (url.searchParams.get("agent") === "review") {
+    const remaining = 10_000 - elapsed;
+    const agents = remaining > 0 ? {count:2,next_expiry_s:remaining/1000} : {count:Number(active),next_expiry_s:row.lock?.seconds_left};
+    row.agents = {rows:[{agent:"reviewer"}]};
+    const issues = remaining > 0 ? [row] : [];
+    return reply({issues, counts:{views:{"in-progress":issues.length}}, agents, total:issues.length});
+   }
    const issues = location.pathname === "/status" ? [{id:78}] : !active && url.searchParams.get("view") === "in-progress" ? [] : [row];
    const agents = active ? {count:1,next_expiry_s:(claimEnd - start - elapsed)/1000} : {count:0};
    return reply({issues, counts:{views:{open:1,"in-progress":Number(active),idle:Number(!active)}}, agents, total:1});
   }
-  if (url.pathname === "/api/runs") return reply({runs:[], counts:{views:{"passed-today":0, "failed-today":Number(day && elapsed < 40_000)}}});
+  if (url.pathname === "/api/runs") return reply({runs:[], total:Number(day && elapsed < 40_000), counts:{today:Number(day && elapsed < 40_000),views:{"passed-today":0, "failed-today":Number(day && elapsed < 40_000)}}});
   if (url.pathname === "/api/runs/22222222" && query.has("hold")) return Promise.resolve(baseFetch(input, options)).then(async response => {
    const run = await response.json();
    holdStep = run.steps[0].plan_path || run.steps[0].name;
@@ -87,6 +94,23 @@ const fixture = `
  };
 `;
 
+async function agentFilterExpiry(client) {
+ await client.loaded('/issues?q=is:in-progress+agent:review', '.issue-agents');
+ const result = await client.evaluate(`(async () => {
+  await screen.reading;
+  const fixture = expiryFixture, before = fixture.reads.length;
+  const input = document.querySelector(".qbox input");
+  input.focus();
+  await fixture.tick(9_999);
+  const early = fixture.reads.length - before;
+  await fixture.tick(1);
+  return {early, reads:fixture.reads.length-before, rows:document.querySelectorAll(".issues-table .row").length,
+   count:document.querySelector(".tab[aria-current=page] .cnt").textContent, focus:document.activeElement===input};
+ })()`);
+ check(!result.early && result.reads === 1 && !result.rows && result.count === "0" && result.focus,
+  'agent filter follows the booking expiry before the claim ends ' + JSON.stringify(result));
+}
+
 export async function factExpiry(client) {
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:fixture});
  const results = [];
@@ -96,7 +120,7 @@ export async function factExpiry(client) {
    for (const [path, ready, control, expected] of [
     ['/issues?q=is:open', '.issues-table .row', '.qbox input', 'Idle'],
     ['/issues/77', '.issue-head', '.ltab', 'Idle'],
-    ['/status', '.server-facts .page-fact', '[data-key="issues"]', '0 agents']
+    ['/status', '.server-facts .page-fact', '[data-key="issues"]', '0 agents online']
    ]) {
     const join = path.includes('?') ? '&' : '?';
     await client.loaded(path + join + 'skew=' + skew, ready);
@@ -120,13 +144,14 @@ export async function factExpiry(client) {
      return {early, hidden, found, focus, reads, quiet:fixture.reads.length-before-reads, countdown, open:!details.isConnected || details.open};
     })()`);
     check(result.early === 0 && result.hidden === (width === 390 ? 0 : 1) && result.found &&
-     // A page that becomes visible is read once whole; on Status that reads both agents and runs.
+     // A page that becomes visible is read once whole; on Status that reads agents and the daily run facts.
      result.focus && result.reads === (width === 390 && path === '/status' ? 2 : 1) && result.quiet === 0 && result.open,
      'one claim expiry read preserves the current controls ' + JSON.stringify({path,width,result}));
     if (result.countdown) check(result.countdown[0] !== result.countdown[1] || result.countdown[1].includes('1m left'), 'holder countdown disappeared');
     results.push({path,width,...result});
    }
   }
+  await agentFilterExpiry(client);
   await client.loaded('/issues?q=is:in-progress', '.lease');
   const countdown = await client.evaluate(`(async () => {
    await screen.reading;
@@ -160,7 +185,7 @@ export async function factExpiry(client) {
    return {old, next:link.textContent, early, reads:fixture.reads.slice(before), focus:document.activeElement===link};
   })()`);
   check(midnight.old === '1 failed' && midnight.next === '0 failed' && midnight.early === 0 && midnight.focus &&
-   midnight.reads.length === 1 && midnight.reads[0] === '/api/runs',
+   midnight.reads.length === 1 && midnight.reads.every(path => path === '/api/runs'),
    'midnight reads only the runs of today and preserves focus ' + JSON.stringify(midnight));
 
   await client.loaded('/runs?q=is:failed-today&midnight=1', '.runs-table .foot');

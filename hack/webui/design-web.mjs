@@ -1,3 +1,4 @@
+import {web2641Regressions} from "./web2641-regressions.mjs";
 import assert from 'node:assert/strict';
 import {deadline} from './cdp.mjs';
 
@@ -10,6 +11,7 @@ export function designWebFixture(data, issuePage, paginate) {
  const reply = value => new Response(JSON.stringify(value), {headers:{'Content-Type':'application/json'}});
  window.designReads = [];
  window.designEvents = [];
+ window.designAddLabel = label => { data.lists.issues.issues[0].labels.push(label); };
  window.designChangeTitle = title => { data.lists.issues.issues[0].short_title = title; };
  window.fetch = (path, options = {}) => {
   const {pathname, searchParams:q} = new URL(path, location.href);
@@ -48,14 +50,17 @@ export function designWebFixture(data, issuePage, paginate) {
   if ([...q.keys()].some(key=>!['view','since','repo','agent','ref','branch','query','upstreams','before','after','limit'].includes(key))) throw Error('Invalid run selector');
   const view=q.get('view'), repos=q.getAll('repo'), branch=(q.get('branch')||'').toLowerCase(), agent=q.get('agent'),
    words=(q.get('query')||'').toLowerCase().split(/\s+/).filter(Boolean);
-  const scope=data.lists.runs.runs.filter(run=>!q.has('upstreams') || q.get('upstreams').split(',').includes(run.repo.split('/')[0]));
-  const recent = run => run.finished_at && Date.parse(run.finished_at)>=Date.parse(q.get('since'));
+  const today = view === 'failed-today' || view === 'passed-today';
+  const scope=data.lists.runs.runs.filter(run=>(!q.has('upstreams') || q.get('upstreams').split(',').includes(run.repo.split('/')[0])) &&
+   (today || !q.has('since') || Date.parse(run.created_at)>=Date.parse(q.get('since'))));
+  const todayStart = q.get('since') || options.headers?.['Oberth-Web-Today-Start'];
+  const recent = run => run.finished_at && Date.parse(run.finished_at)>=Date.parse(todayStart);
   const views={all:()=>true,running:run=>!run.held&&['queued','running'].includes(run.status),held:run=>run.held,
    'failed-today':run=>run.status==='failed'&&recent(run),'passed-today':run=>run.status==='passed'&&recent(run)};
   const filtered=scope.filter(run=>(!agent||[run.actor,run.patcher].includes(agent))&&(!q.has('ref')||run.ref===q.get('ref'))&&run.ref.toLowerCase().includes(branch)&&
    words.every(word=>[run.id,run.repo,run.ref,run.display_reason].join(' ').toLowerCase().includes(word)));
   const selected=filtered.filter(run=>!repos.length||repos.includes(run.repo));
-  const counts={views:Object.fromEntries(Object.entries(views).map(([name, match])=>[name,selected.filter(match).length])),repositories:{}};
+  const counts={today:selected.filter(run=>["queued","running"].includes(run.status)||recent(run)).length,views:Object.fromEntries(Object.entries(views).map(([name, match])=>[name,selected.filter(match).length])),repositories:{}};
   for (const run of filtered.filter(views[view])) counts.repositories[run.repo]=(counts.repositories[run.repo]||0)+1;
   const page=paginate(selected.filter(views[view]),q,Number(q.get('limit'))||50);
   const suggestions={repos:[...new Set(scope.map(run=>run.repo))],agents:[...new Set(scope.flatMap(run=>[run.actor,run.patcher]).filter(Boolean))]};
@@ -229,6 +234,21 @@ async function tabCountsMatchLists(client) {
  }
 }
 
+async function runTabCountsMatchLists(client) {
+ const read = expression => client.evaluate(expression);
+ for (const filter of ['', ' repo:api', ' agent:builder branch:invoice']) {
+  await client.loaded('/runs?q='+encodeURIComponent('is:all'+filter),'.list-table .thead');
+  await read('screen.reading');
+  const counts = await read('[...document.querySelectorAll(".tab .cnt")].map(node=>Number(node.textContent))');
+  assert.deepEqual(counts,[60,58,0,0,1],'run history includes today counts without narrowing history');
+  for (let i=0; i<counts.length; i++) {
+   await read(`document.querySelectorAll(".tab")[${i}].click(); screen.reading`);
+   const total = await read('Number(document.querySelector(".list-table .foot .num").textContent.split(" of ").at(-1))');
+   assert.equal(total,counts[i],'run tab '+i+' count agrees with its list'+filter);
+  }
+ }
+}
+
 async function backlogPriority(client) {
  const read = expression => client.evaluate(expression);
  const path = '/issues?q=is:backlog+pri:none';
@@ -291,6 +311,7 @@ async function emptyUpstream(client) {
  await read('localStorage.removeItem("oberth.upstreams")');
 }
 export async function designWeb(client) {
+ await web2641Regressions(client, designWebData, designWebInjection);
  await backlogPriority(client);
  const filters = designWebData();
  const mirror = {repo:'mirror/team/api'};
@@ -310,9 +331,11 @@ export async function designWeb(client) {
  try {
   await closedRepositoryAndPriority(client);
   await tabCountsMatchLists(client);
+  await runTabCountsMatchLists(client);
  }
  finally { await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier:focused.identifier}); }
  const fixture = designWebData();
+ fixture.status.detail = 'Store diagnostic';
  fixture.lists.issues.issues[0].repo = 'origin/team/warehouse-export';
  fixture.lists.runs.runs[1].display_reason = 'Package the warehouse export and verify that the generated manifest matches the inventory.';
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:designWebInjection(fixture)});
@@ -391,6 +414,12 @@ export async function designWeb(client) {
   await expect('document.activeElement.matches(".combo")',true);
   await read('document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"/",bubbles:true}))');
   await expect('document.activeElement.id === "q" && !document.querySelector(".sugg").hidden',true);
+  await read('document.querySelector(".sugg .sv").focus(); designAddLabel("new-label")');
+  await live();
+  assert.equal(await read('!document.querySelector(".sugg").hidden && document.activeElement.dataset.key === "is:in-progress"'),
+   true, 'a new label preserves the focused suggestion and menu');
+  await expect(`!!document.querySelector('.sv[data-key="label:new-label"]')`,true);
+  await read('document.querySelector("#q").focus()');
   await action('document.querySelector(".sv[data-key^=label]").click()');
   await expect('new URL(location.href).searchParams.get("q").includes(\'label:"ready & safe"\')',true);
   await read('const q=document.querySelector("#q"); q.value="is:open pri:high,medium body keyword"; q.setSelectionRange(25,27); q.dispatchEvent(new Event("input",{bubbles:true}));');
@@ -518,6 +547,12 @@ export async function designWeb(client) {
     if (width === 390 && ['/issues','/runs'].includes(path)) await expect('document.querySelector(".list-rail").getBoundingClientRect().top > document.querySelector(".list-card").getBoundingClientRect().bottom',true);
    }
   }
+  await client.loaded('/status','.server-facts summary');
+  await settled();
+  await read('const summary=document.querySelector(".server-facts summary");summary.parentElement.open=true;summary.focus()');
+  await live();
+  assert.equal(await read('document.activeElement.matches(".server-facts details[open] summary")'),true,
+   'Status keeps focus on the open Detail summary during a live refresh');
   await emptyUpstream(client);
   return {views:4, viewports:3, themes:2};
  } finally {

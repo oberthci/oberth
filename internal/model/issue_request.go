@@ -96,6 +96,8 @@ type IssueFilter struct {
 	Limit  int       `json:"limit,omitempty"`
 
 	WebPriorityDefaults bool `json:"-"`
+	// LiveAgents contains authorized live lease labels for this read only.
+	LiveAgents map[int64][]string `json:"-"`
 }
 
 // MilestoneIDs selects existing scopes; an empty selection means every scope.

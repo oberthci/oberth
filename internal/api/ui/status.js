@@ -62,23 +62,24 @@ function statusScreen(view) {
    }
   };
  }
- const todayPassed = document.createTextNode("");
+ const todayCount = document.createTextNode("");
  const todayLink = h("a", {class: "acc", href: listURL("runs", "is:failed-today", "upstream:*"), "data-key": "runs"});
  const agentLink = h("a", {class: "acc", href: listURL("issues", "is:open", "upstream:*"), "data-key": "issues"});
  const readToday = async () => {
   const midnight = performance.now() + nextLocalMidnight();
-  const page = await readList("/api/runs", {view: "failed-today", since: localMidnight(), limit: 1}, signal);
+  const since = localMidnight();
+  const page = await readList("/api/runs", {view: "failed-today", since, limit: 1}, signal);
   if (signal.aborted) return;
-  const passed = page.counts.views["passed-today"], failed = page.counts.views["failed-today"];
-  todayPassed.data = fmt(passed) + " passed, ";
+  const failed = page.counts.views["failed-today"];
+  todayCount.data = fmt(page.counts.today) + ", ";
   todayLink.textContent = fmt(failed) + " failed";
-  setPageExpiry(view, "today", passed || failed ? midnight : undefined, readToday);
+  setPageExpiry(view, "today", page.counts.today || failed ? midnight : undefined, readToday);
  };
  const readPresence = async () => {
   const presence = await readList("/api/issues", {view: "open", limit: 1}, signal);
   if (signal.aborted) return;
   const agents = presence.agents?.count;
-  agentLink.textContent = agents == null ? "unknown" : countText(agents, "agent");
+  agentLink.textContent = agents == null ? "unknown" : countText(agents, "agent") + " online";
   setPageExpiry(view, "agents", presence.agents?.next_expiry_s > 0 ? performance.now() + presence.agents.next_expiry_s * 1000 : undefined, readPresence);
  };
  view.read = async () => {
@@ -95,12 +96,13 @@ function statusScreen(view) {
   const items = [["Version", status.version]];
   if (!none) items.push(
    ["Repositories", [h("a", {class: "acc", href: listURL("repos", "is:all", "upstream:*"), "data-key": "repos"}, fmt(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],
-   ["Runs today", [todayPassed, todayLink]],
+   ["Runs today", [todayCount, todayLink]],
    ["Agents", agentLink]);
   const active = general.contains(document.activeElement) ? document.activeElement : null;
   replace(general, [...items.map(([name, value]) => h("div", {class: "kv page-fact"}, h("span", {class: "muted"}, name), h("span", {class: "fact-value"}, value))),
    detail(status.detail, general.querySelector("details")?.open)]);
   if (active?.isConnected) active.focus({preventScroll: true});
+  else if (active?.matches("summary")) general.querySelector("summary")?.focus({preventScroll: true});
   paintSettings(settings, status);
   parts.replaceChildren(statusCard("h-parts", "Server parts", services.flatMap(part => [
    h("div", {class: "kv"}, h("span", {}, part.name), h("span", {class: part.ready ? "r passc" : "r failed"}, part.ready ? "ready" : part.display_reason || "not ready")),

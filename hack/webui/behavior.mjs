@@ -123,7 +123,10 @@ async function actions(client,label,path,tool){
 // Connection trouble shows a notice: the header light turns amber after two
 // failed requests in a row, red with a reload link after 30 s, and back when the server answers.
 async function offline(client){
- await client.loaded('/runs','.runs-table a.row');await pause(20);
+ await client.loaded('/runs','.runs-table a.row');
+ await deadline('initial server status before the outage',()=>client.evaluate(`new Promise(resolve=>{
+  const ready=()=>server.querySelector('.mark').classList.contains('passed')?resolve():requestAnimationFrame(ready);ready();
+ })`));
  const result=await client.evaluate(`(async()=>{
   const original=fetch,clock=performance.now,view=screen,theme=document.querySelector('#theme');let shift=0,reads=0,waits=0,notices=0;
   const observer=new MutationObserver(()=>{if(notice.textContent)notices++;});observer.observe(notice,{subtree:true,childList:true,characterData:true});

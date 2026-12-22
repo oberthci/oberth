@@ -41,7 +41,8 @@ func (v Issue) WorkspaceView(now time.Time) string {
 func (f IssueFilter) MatchesView(view string) bool {
 	switch f.View {
 	case "":
-		return f.State == "all" || f.State == "closed" && view == IssueViewClosed || issueViewRank(view) < 3
+		return f.State == "all" || f.State == "closed" && view == IssueViewClosed || issueViewRank(view) < 3 ||
+			view == IssueViewBacklog && f.Priority != "" && f.IncludesPriority(IssueBacklog)
 	case IssueViewOpen:
 		return issueViewRank(view) < 3
 	default:

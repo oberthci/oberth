@@ -321,7 +321,11 @@ func agentBookingAPI(t *testing.T) (*peopleFixture, http.Handler, *apifake.Authe
 
 func agentBookingServer(t *testing.T) (*peopleFixture, *api.Server, *apifake.Authenticator) {
 	t.Helper()
-	p := issueUpstreamPeople(t, true)
+	return agentBookingPeopleServer(t, issueUpstreamPeople(t, true))
+}
+
+func agentBookingPeopleServer(t *testing.T, p *peopleFixture) (*peopleFixture, *api.Server, *apifake.Authenticator) {
+	t.Helper()
 	registerIssueUpstream(t, p, "mirror")
 	registry, err := api.Builtin(p.f.s.Bindings())
 	if err != nil {
