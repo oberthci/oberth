@@ -43,12 +43,11 @@ Budget: runs/day × bytes/run × days; 2GiB holds 32 runs at the 64MiB cap; 50 r
 A*544MiB+budget+2GiB state/evidence+2GiB spools/mirrors/scratch fits `storage.size`; A=3*ceil(N/16).
 Add index disk; expand PVCs or lower budget/N. Proofs go last (24h review, 7d promoted); 80% warns.
 ## Hosts with one disk
-Single-disk hosts share I/O between store and build caches; durable writes can stall.
-Separate PVCs still share I/O. Use `oberth install --parallel 1` or `oberth upgrade --parallel 1`;
-limit workflow `spec.parallelism` too. Keep SQLite WAL/`synchronous=FULL`; do not disable sync.
-Measure build load before raising concurrency; if adding a disk, separate database/build caches.
-The v0.30.76 walk (#2505), with DB on a second disk: two own builds, 21,710 writes, average 2.34 ms,
-0.07 % over 100 ms (16 writes), none over 1 s. This is no single-disk guarantee.
+Each store commit waits for a disk sync. With build caches, work volumes and container layers on
+the same disk (separate PVCs or not), one build of Oberth gave 1,834 writes, average 20.19 ms,
+5.83 % over 100 ms, none over 1 s; most slow writes came as build containers ended and the disk
+flushed. A lower `--parallel` does not avoid that. Put the server's data volume on another disk:
+then two builds (v0.30.76) gave 21,710 writes, average 2.34 ms, 0.07 % over 100 ms, none over 1 s.
 ## A second installation in the same cluster
 Choose another namespace and two node ports; `--pipeline-namespace` selects the run namespace:
 ```sh
@@ -68,9 +67,10 @@ watches its pipeline namespace; names include namespaces. Rollback keeps shared 
 Install/upgrade: `--assist-default on|off`, `--assist-ttl 30m`, `--assist-default-ttl 30m`.
 Review/status show saved choices; omission keeps them. Whole seconds: 1m <= default TTL <= TTL.
 Defaults: on/30m/30m in chart `assist`. Off keeps explicit opt-in; holds occupy run slots.
-Argo removal keeps definitions by resource policy; every run object needs them. Chart defaults
-replace their contents; use versions the release notes name as compatible. Install/upgrade refuse
-definitions dropping submitted fields; after their owner upgrades, run `oberth upgrade --dry-run`.
+Removing the Argo release keeps them by resource policy; every run object depends on those
+definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
+release notes name as compatible. Install and upgrade refuse workflow definitions that would drop
+fields this version submits; after their owner upgrades them, run `oberth upgrade --dry-run`.
 See [v0.30.77 release notes](releases/v0.30.77.md) for server and client upgrade order.
 ## Keep the recovery files
 Copy `~/.config/oberth/<profile>/`, archives, `backup.agekey` and `recovery` off-machine privately.
