@@ -48,7 +48,7 @@ func (s *Submitter) stop(ctx context.Context, id string, wf nativebinding.RunBin
 }
 func (s *Submitter) failSubmission(ctx context.Context, run stateport.Run, code string, err error) (runFailure, recoveryErr error) {
 	if ctx.Err() == nil && code == "create" && publicerr.Classify(err).ID == nativebinding.CreateOutcomeUnknown {
-		return refusal("submission", err), nil
+		return unknownCreateFeedback(run, refusal("submission", err)), nil
 	}
 	if stopped := ctx.Err(); stopped != nil || !publicerr.Permanent(err) {
 		return nil, errors.Join(stopped, refusal("submission", err))

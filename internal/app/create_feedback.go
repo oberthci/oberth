@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -8,6 +10,30 @@ import (
 )
 
 func createFeedback(run stateport.Run, e *Refusal) *Refusal {
+	remedy := createNextMove(run)
+	p := publicerr.New(publicerr.Classify(e).Code(), e.Reason(), remedy, e.cause)
+	p.Detail = e.Detail
+	e.cause = p
+	e.Problems = []admissioncontract.Finding{{Code: "create", Reason: e.Reason(), Remedy: remedy}}
+	return e
+}
+
+// unknownCreateFeedback keeps the run accepted; the caller's own next move
+// waits until startup settles the run.
+func unknownCreateFeedback(run stateport.Run, e *Refusal) *Refusal {
+	move := createNextMove(run)
+	remedy := "After this run settles, " + strings.ToLower(move[:1]) + move[1:]
+	if publicerr.CheckMessage(remedy, 120) != nil {
+		remedy = "After this run settles, rerun with oberth run rerun " + publicerr.ShellWord(run.ID) + "."
+	}
+	for i := range e.Problems {
+		e.Problems[i].Remedy = remedy
+	}
+	return e
+}
+
+// createNextMove is the caller's own way to start the work again.
+func createNextMove(run stateport.Run) string {
 	remedy := "Rerun with oberth run rerun " + publicerr.ShellWord(run.ID) + "."
 	if run.Release {
 		remedy = "Ask an administrator to rerun with oberth run rerun " + publicerr.ShellWord(run.ID) + "."
@@ -23,9 +49,5 @@ func createFeedback(run stateport.Run, e *Refusal) *Refusal {
 	if publicerr.CheckMessage(remedy, 120) != nil {
 		remedy = "Rerun with oberth run rerun " + publicerr.ShellWord(run.ID) + "."
 	}
-	p := publicerr.New(publicerr.Classify(e).Code(), e.Reason(), remedy, e.cause)
-	p.Detail = e.Detail
-	e.cause = p
-	e.Problems = []admissioncontract.Finding{{Code: "create", Reason: e.Reason(), Remedy: remedy}}
-	return e
+	return remedy
 }
