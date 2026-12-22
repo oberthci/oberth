@@ -15,7 +15,7 @@ import (
 // A first consumer must not bind a workspace somewhere a later consumer cannot
 // fit. Kubernetes still chooses the node and accounts for occupied resources.
 func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.PrepareHooks) error {
-	if len(w.Spec.VolumeClaimTemplates) == 0 || hooks.PlacementNodes == nil {
+	if !g.workspaceStorage(w) || hooks.PlacementNodes == nil {
 		return nil
 	}
 	largest := g.workspaceRequests()
@@ -61,6 +61,9 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 func (g *graph) workspaceRequests() core.ResourceList {
 	largest := core.ResourceList{}
 	for _, n := range g.nodes {
+		if !g.inventory.reachable[n] {
+			continue
+		}
 		pod := templateRequestPod(n)
 		defaultPlacementRequests(pod)
 		for name, request := range resources.PodRequests(pod, resources.PodResourcesOptions{}) {
@@ -75,6 +78,9 @@ func (g *graph) workspaceRequests() core.ResourceList {
 func (g *graph) workspaceNodeMatches(w *wf.Workflow, n *core.Node) bool {
 	specs := []core.PodSpec{{NodeSelector: w.Spec.NodeSelector, Affinity: w.Spec.Affinity}}
 	for _, t := range g.nodes {
+		if !g.inventory.reachable[t] {
+			continue
+		}
 		specs = append(specs, core.PodSpec{NodeSelector: t.template.NodeSelector, Affinity: t.template.Affinity})
 	}
 	for _, spec := range specs {
@@ -101,4 +107,18 @@ func defaultPlacementRequests(pod *core.Pod) {
 			}
 		}
 	}
+}
+
+func (g *graph) workspaceStorage(w *wf.Workflow) bool {
+	if len(w.Spec.VolumeClaimTemplates) > 0 {
+		return true
+	}
+	volumes := slices.Clone(w.Spec.Volumes)
+	for _, n := range g.nodes {
+		if !g.inventory.reachable[n] {
+			continue
+		}
+		volumes = append(volumes, n.template.Volumes...)
+	}
+	return slices.ContainsFunc(volumes, func(v core.Volume) bool { return v.PersistentVolumeClaim != nil })
 }

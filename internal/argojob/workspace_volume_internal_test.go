@@ -69,3 +69,9 @@ func TestWorkspacePlacementHookUsesNativeResourceSnapshot(t *testing.T) {
 		t.Fatal("live admission lacks node evidence")
 	}
 }
+
+func TestVolumeCapacityReasonKeepsLongNodeInDetail(t *testing.T) {
+	if got := volumeCapacityReason("node-with-a-long-descriptive-host-name", core.ResourceMemory, "8Gi", "4Gi"); got != reasonVolumeNode {
+		t.Fatal("reason exceeded row budget", got)
+	}
+}

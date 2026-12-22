@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/argowatch"
@@ -73,11 +74,11 @@ func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diag
 		if err != nil {
 			continue
 		}
-		details, fits := volumeNodeCapacity(pv.Name, selector, in.nodes, requests)
-		if fits || len(details) == 0 {
+		details, reason := volumeNodeCapacity(pv.Name, selector, in.nodes, requests)
+		if reason == "" {
 			continue
 		}
-		d.reason = reasonVolumeNode
+		d.reason = reason
 		d.detail = strings.Join(details, "\n") + "\n" + d.detail
 		d.fact = nativeDiagnostic(reasonNode, d.detail, "pod")
 		d.fact.ResourceWait = resourceWaitFact(p, reasonNode)
@@ -86,8 +87,9 @@ func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diag
 	return d
 }
 
-func volumeNodeCapacity(volume string, selector *nodeaffinity.NodeSelector, nodes []*core.Node, requests core.ResourceList) ([]string, bool) {
+func volumeNodeCapacity(volume string, selector *nodeaffinity.NodeSelector, nodes []*core.Node, requests core.ResourceList) ([]string, string) {
 	details := []string{}
+	reason := ""
 	for _, n := range nodes {
 		if !selector.Match(n) {
 			continue
@@ -100,19 +102,24 @@ func volumeNodeCapacity(volume string, selector *nodeaffinity.NodeSelector, node
 			}
 			alloc, known := n.Status.Allocatable[name]
 			if !known {
-				return nil, true
+				return nil, ""
 			}
 			if request.Cmp(alloc) <= 0 {
 				continue
 			}
 			tooSmall = true
+			reason = volumeCapacityReason(n.Name, name, request.String(), alloc.String())
 			details = append(details, fmt.Sprintf("Volume %s is pinned to node %s: %s request %s exceeds allocatable %s.", volume, n.Name, name, request.String(), alloc.String()))
 		}
 		if !tooSmall {
-			return nil, true
+			return nil, ""
 		}
 	}
-	return details, false
+	slices.Sort(details)
+	if len(details) > 1 {
+		reason = reasonVolumeNode
+	}
+	return details, reason
 }
 
 func (e *Executor) boundWorkspaceVolume(ctx context.Context, name string) *core.PersistentVolume {
@@ -129,4 +136,16 @@ func (e *Executor) boundWorkspaceVolume(ctx context.Context, name string) *core.
 		return nil
 	}
 	return volume
+}
+
+func volumeCapacityReason(node string, resource core.ResourceName, request, allocatable string) string {
+	label := string(resource)
+	if resource == core.ResourceCPU {
+		label = "CPU"
+	}
+	reason := fmt.Sprintf("%s: %s %s>%s allocatable", node, label, request, allocatable)
+	if len(reason) > 40 {
+		return reasonVolumeNode
+	}
+	return reason
 }

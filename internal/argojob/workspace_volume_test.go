@@ -26,7 +26,7 @@ func TestVolumePinnedToSmallNodeExplainsRequestAndAllocatable(t *testing.T) {
 	in := argojob.Projection{Workflow: w, Pods: []*core.Pod{p}, Nodes: nodes, WorkspaceVolumes: map[string]*core.PersistentVolume{"workspace": pv}, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}}
 	out := project(t, in)
 	s := out.Steps[0]
-	if s.DisplayReason != "volume node too small" || !strings.Contains(s.Detail, "Volume work-volume is pinned to node small: cpu request 4 exceeds allocatable 2.") || !strings.Contains(s.Detail, message) {
+	if out.Reason != s.DisplayReason || s.DisplayReason != "small: CPU 4>2 allocatable" || !strings.Contains(s.Detail, "Volume work-volume is pinned to node small: cpu request 4 exceeds allocatable 2.") || !strings.Contains(s.Detail, message) {
 		t.Fatalf("misleading volume wait: %+v", s)
 	}
 	// A topology with a fitting node is an ordinary temporary resource wait.

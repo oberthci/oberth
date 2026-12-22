@@ -127,3 +127,34 @@ func TestWorkspacePlacementIncludesInitSidecarsLimitsAndConstraints(t *testing.T
 		}
 	}
 }
+
+func TestWorkspacePlacementAlsoConstrainsNamedClaims(t *testing.T) {
+	w := placementWorkflow()
+	w.Spec.VolumeClaimTemplates = nil
+	w.Spec.Volumes = []core.Volume{{Name: "work", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "workspace"}}}}
+	hooks := identityHooks()
+	hooks.PlacementNodes = func() []*core.Node { return []*core.Node{placementNode("small", "2", "8Gi")} }
+	policy := submitPolicy()
+	policy.PVCClaims = map[string]bool{"workspace": true}
+	if _, err := prepareFixture(t.Context(), requestFor(t, w), policy, hooks); err == nil || !strings.Contains(err.Error(), "no node fits workspace steps") {
+		t.Fatal("named workspace placement was not checked", err)
+	}
+	hooks.PlacementNodes = func() []*core.Node { return []*core.Node{placementNode("large", "10", "16Gi")} }
+	if _, err := prepareFixture(t.Context(), requestFor(t, w), policy, hooks); err != nil {
+		t.Fatal("fitting named claim refused", err)
+	}
+}
+
+func TestWorkspacePlacementIgnoresUnreachableTemplates(t *testing.T) {
+	w := placementWorkflow()
+	unused := *w.Spec.Templates[0].DeepCopy()
+	unused.Name = "unused"
+	unused.Container.Resources.Requests = core.ResourceList{core.ResourceCPU: resource.MustParse("1000")}
+	unused.NodeSelector = map[string]string{"absent": "node"}
+	w.Spec.Templates = append(w.Spec.Templates, unused)
+	hooks := identityHooks()
+	hooks.PlacementNodes = func() []*core.Node { return []*core.Node{placementNode("large", "10", "16Gi")} }
+	if _, err := prepareFixture(t.Context(), requestFor(t, w), submitPolicy(), hooks); err != nil {
+		t.Fatal("unreachable template restricted placement", err)
+	}
+}
