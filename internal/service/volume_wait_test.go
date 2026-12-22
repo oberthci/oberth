@@ -31,16 +31,21 @@ func TestVolumeWaitSurvivesRunningProgressAndPublicReads(t *testing.T) {
 	if got.DisplayReason != reason || got.Steps[0].DisplayReason != reason || meta.Reason != reason {
 		t.Fatal("volume wait lost", got.DisplayReason, got.Steps[0].DisplayReason, meta.Reason)
 	}
-	for _, detail := range []string{got.Detail, got.Steps[0].Detail, meta.Detail} {
-		if !strings.Contains(detail, "Volume pinned to node small: cpu request 4 exceeds allocatable 2.") || strings.Contains(detail, "SENTINEL") {
-			t.Fatal(detail)
-		}
-	}
+	assertVolumeWaitDetail(t, got.Detail, got.Steps[0].Detail, meta.Detail)
 	d.VolumeCapacity[0].Node = "small\nprivate-SENTINEL"
 	if meta := service.NativeLogMeta(step, logcontract.Meta{}); meta.Reason != "" || strings.Contains(meta.Detail, "SENTINEL") {
 		t.Fatal("unverified volume data disclosed", meta)
 	}
 	if r.Diagnostic.VolumeCapacity[0].Node != "small" {
 		t.Fatal("cloned wait aliases node facts")
+	}
+}
+
+func assertVolumeWaitDetail(t *testing.T, details ...string) {
+	t.Helper()
+	for _, detail := range details {
+		if !strings.Contains(detail, "Volume pinned to node small: cpu request 4 exceeds allocatable 2.") || strings.Contains(detail, "SENTINEL") {
+			t.Fatal(detail)
+		}
 	}
 }
