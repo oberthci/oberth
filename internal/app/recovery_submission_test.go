@@ -40,7 +40,7 @@ func checkRecoveryCreationFault(t *testing.T, fault string) {
 		f.runs.BeforeFail = func(context.Context, string) error { return writeErr }
 	}
 	err := f.new(t).Recover(t.Context())
-	settled := fault == "refusal"
+	settled := fault != "write_failure"
 	if (err == nil) != settled || (fault == "write_failure" && !errors.Is(err, writeErr)) {
 		t.Fatal("only unresolved failures should block startup", err)
 	}
@@ -48,8 +48,17 @@ func checkRecoveryCreationFault(t *testing.T, fault string) {
 	if err != nil || (row.Status == "failed") != settled || f.creates.Load() != 1 {
 		t.Fatal("recovery retried or misclassified a fault", row.RunSummary, err)
 	}
-	if settled && (row.DisplayReason != stateport.ReasonCreateRefused || row.Detail != "cluster policy refused") {
+	cause := "cluster policy refused"
+	if fault == "outage" {
+		cause = "cluster unavailable"
+	}
+	if settled && (row.DisplayReason != stateport.ReasonCreateRefused || row.Detail != cause) {
 		t.Fatal("refusal lost its cause", row.DisplayReason, row.Detail)
+	}
+	if settled {
+		if err := f.new(t).Recover(t.Context()); err != nil || f.creates.Load() != 1 {
+			t.Fatal("settled refusal was submitted at the next start", err, f.creates.Load())
+		}
 	}
 }
 

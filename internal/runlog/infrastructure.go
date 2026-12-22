@@ -27,6 +27,7 @@ type InfrastructureReceipt struct {
 	AssistManifestKnown  bool   `json:"assist_manifest_known,omitempty"`
 	AssistManifestDigest string `json:"assist_manifest_digest,omitempty"`
 	Uncertain            bool   `json:"-"` // A failed write retained only in this process.
+	sourceToken          string // Process-only callback identity, never receipt evidence.
 }
 
 func (r InfrastructureReceipt) valid() bool {
@@ -40,6 +41,8 @@ func (r InfrastructureReceipt) sameDelivery(other InfrastructureReceipt) bool {
 // RecordInfrastructure atomically retains the latest completion of each kind in
 // the synced run index. It needs no database connection and shares the log gate.
 func (s *Store) RecordInfrastructure(ctx context.Context, r InfrastructureReceipt) (err error) {
+	token := r.sourceToken
+	r.sourceToken = ""
 	if !r.valid() {
 		return checkID("")
 	}
@@ -57,12 +60,16 @@ func (s *Store) RecordInfrastructure(ctx context.Context, r InfrastructureReceip
 	if err != nil {
 		return err
 	}
+	settled := s.settleSource(&saved, r, token)
 	for i, old := range saved.Infrastructure {
 		if old.sameDelivery(r) {
 			r = r.retainAssistManifest(old)
 			// Persist completion order, including success tombstones. A delayed
 			// failure writer cannot resurrect a superseded delivery failure.
 			if old == r || old.FinishedAt.After(r.FinishedAt) || old.FinishedAt.Equal(r.FinishedAt) && old.Delivered {
+				if settled {
+					return s.save(r.RunID, saved)
+				}
 				return nil
 			}
 			saved.Infrastructure[i] = r
