@@ -25,13 +25,6 @@ func facetToday(f stateport.RunListFilter, status string) string {
 	return `(runs.status='` + status + `' AND ` + facetFinish + `>='` + strings.TrimSuffix(f.TodaySince.UTC().Format(time.RFC3339Nano), "Z") + `')`
 }
 
-func facetDay(f stateport.RunListFilter) string {
-	if f.TodaySince.IsZero() {
-		return "0"
-	}
-	return "(" + facetActive + " OR " + facetFinish + ">='" + strings.TrimSuffix(f.TodaySince.UTC().Format(time.RFC3339Nano), "Z") + "')"
-}
-
 func facetView(f stateport.RunListFilter) string {
 	switch f.View {
 	case "running":
@@ -70,7 +63,6 @@ func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []a
 	running := subquery("count(*)", facetActive, "run_list_facets")
 	failed := subquery("count(*)", facetToday(f, "failed"), "run_list_facets")
 	passed := subquery("count(*)", facetToday(f, "passed"), "run_list_facets")
-	today := subquery("count(*)", facetDay(f), "run_list_facets")
 	selected := facetSelectedCount(f.View)
 	offset := "0"
 	if cursor > 0 || f.Newer {
@@ -93,17 +85,17 @@ func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []a
 	patches, patchArgs := runListFacetNamesQuery(f, "runs.patch_actors", "run_patch_actors", refSeek)
 	args = append(args, actorArgs...)
 	args = append(args, patchArgs...)
-	counts := all + ` AS all_runs,` + running + ` AS running,` + failed + ` AS failed,` + passed + ` AS passed,` + today + ` AS today,` + offset + ` AS offset`
+	counts := all + ` AS all_runs,` + running + ` AS running,` + failed + ` AS failed,` + passed + ` AS passed,` + offset + ` AS offset`
 	if refSeek {
 		// Reuse the matching count to bound ref scans. Broad refs retain distinct
 		// index seeks, and repositories without matches do not read names at all.
 		query := `WITH facts AS MATERIALIZED (SELECT repositories.id,repositories.canonical,` + counts + ` FROM repositories WHERE ` + scope + `)
- SELECT canonical,all_runs,running,failed,passed,today,` + selected + `,offset,` + actors + `,` + patches + ` FROM facts AS repositories WHERE all_runs>0`
+ SELECT canonical,all_runs,running,failed,passed,` + selected + `,offset,` + actors + `,` + patches + ` FROM facts AS repositories WHERE all_runs>0`
 		return query, args
 	}
 	args = append(args, repoArgs...)
 	query := `WITH facts AS MATERIALIZED (SELECT repositories.canonical,` + counts + `,` + actors + ` AS actors,` + patches + ` AS patches FROM repositories WHERE ` + scope + `)
- SELECT canonical,all_runs,running,failed,passed,today,` + selected + `,offset,actors,patches FROM facts WHERE all_runs>0`
+ SELECT canonical,all_runs,running,failed,passed,` + selected + `,offset,actors,patches FROM facts WHERE all_runs>0`
 	return query, args
 }
 
@@ -180,8 +172,8 @@ func readRunListAggregates(ctx context.Context, tx *sql.Tx, f stateport.RunListF
 	repos, agents := map[string]bool{}, map[string]bool{}
 	for rows.Next() {
 		var repo, actorJSON, patchJSON string
-		var all, running, failed, passed, today, selected, offset int
-		if err := rows.Scan(&repo, &all, &running, &failed, &passed, &today, &selected, &offset, &actorJSON, &patchJSON); err != nil {
+		var all, running, failed, passed, selected, offset int
+		if err := rows.Scan(&repo, &all, &running, &failed, &passed, &selected, &offset, &actorJSON, &patchJSON); err != nil {
 			return page, databaseError(err)
 		}
 		repos[repo] = true
@@ -195,7 +187,6 @@ func readRunListAggregates(ctx context.Context, tx *sql.Tx, f stateport.RunListF
 			page.Counts.Views["all"] += all
 			page.Counts.Views["running"] += running
 			if !f.TodaySince.IsZero() {
-				*page.Counts.Today += today
 				page.Counts.Views["failed-today"] += failed
 				page.Counts.Views["passed-today"] += passed
 			}

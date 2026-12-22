@@ -29,6 +29,10 @@ func (s *Store) aggregateRunFacts(ctx context.Context, tx *sql.Tx, read runListR
 		}
 	}
 	page, err := readRunListAggregates(ctx, tx, read.filter, read.cursor)
+	if err == nil && page.Counts.Today != nil {
+		query, args := runDayCountQuery(read.filter)
+		err = databaseError(tx.QueryRowContext(ctx, query, args...).Scan(page.Counts.Today))
+	}
 	facts := aggregateRunFacts{page: page}
 	if err != nil {
 		return facts, err
