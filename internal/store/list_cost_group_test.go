@@ -52,6 +52,12 @@ func TestGroupedRepositoryListCostAfterCommit(t *testing.T) {
 		if n := meter.decoded.Load() - before; n != 0 {
 			t.Fatalf("grouped read repeated %d unchanged projections", n)
 		}
+		before = meter.decoded.Load()
+		_, err = s.Runs(t.Context(), filter)
+		requireOK(t, err)
+		if n := meter.decoded.Load() - before; n != 0 {
+			t.Fatalf("warm grouped read repeated %d projections", n)
+		}
 	}
 }
 

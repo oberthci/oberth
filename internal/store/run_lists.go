@@ -52,8 +52,10 @@ func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]
 	var size int
 	branch := repositoryBranchFilter(filter)
 	switch {
-	case reuseRunFirstPage(filter) || branch:
-		result, size, err = s.readRunRows(ctx, tx, page, args)
+	case branch:
+		result, size, err = s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args, repository: true})
+	case reuseRunFirstPage(filter):
+		result, size, err = s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args})
 	default:
 		result, size, err = readHistoryRows(ctx, tx, runHistoryQuery(page, false), args)
 	}
@@ -196,10 +198,19 @@ func runListHistoryQuery(page string, retain bool) string {
 	return projectRunHistory(page, order, retain, runHistoryView{defaultBranch: runDefaultBranch, list: true})
 }
 
+func runRepositoryHistoryQuery(page string, retain bool) string {
+	order := " ORDER BY runs.sequence DESC"
+	if retain {
+		order = ""
+	}
+	return projectRunHistory(page, order, retain, runHistoryView{defaultBranch: runRepositoryDefaultBranch, repository: true})
+}
+
 // runHistoryView names the display branch source; list omits step detail.
 type runHistoryView struct {
 	defaultBranch string
 	list          bool
+	repository    bool
 }
 
 func projectRunHistory(page, order string, retain bool, view runHistoryView) string {
@@ -208,7 +219,7 @@ func projectRunHistory(page, order string, retain bool, view runHistoryView) str
 		return binary.Replace(strings.ReplaceAll(query, runAdviceBody, "runs.advice_body"))
 	}
 	advice, branch := project(runAdviceAdmission), project(view.defaultBranch)
-	var facts, join, extra, fingerprint string
+	var facts, join, extra, fingerprint, reason string
 	if retain {
 		bindings := project(runAdviceBindings)
 		facts = runHistoryExportFacts(bindings)
@@ -217,20 +228,45 @@ func projectRunHistory(page, order string, retain bool, view runHistoryView) str
 		extra = `,runs.input_type,runs.summary,runs.input_hash,runs.status,export_facts.complete`
 		fingerprint = `,typeof(runs.admission) AS input_type,oberth_run_input_hash(runs.admission) AS input_hash`
 	}
+	// Branch winners need not share plans. Avoid grouping and comparing their
+	// full arrays, and visit each entry path only once. The existing byte
+	// precheck rejects only bodies that cannot contain a credential reason.
+	if view.repository {
+		advice = strings.Replace(advice, runAdvicePathMatch, "json_extract(value,'$.plan_path') IN (json_extract(runs.summary,'$.failure.failed_step'),'')", 1)
+		advice = strings.ReplaceAll(advice, "json_extract(runs.summary,'$.failure.failed_step')", "runs.failed_step")
+		fingerprint += ",json_extract(runs.summary,'$.failure.failed_step') AS failed_step"
+		reason = strings.Replace(runDisplayReasonQuery, "runs.status='passed'", "runs.status='passed' AND oberth_may_name_reason(CAST(runs.admission AS BLOB))", 1)
+	}
+	if (retain || view.list) && !view.repository {
+		planFacts, planJoin, displayReason := runHistoryPlanFacts(project(runAdviceEntries), advice)
+		facts, join, reason = facts+planFacts, join+planJoin, displayReason
+		advice = "plans.advice"
+	}
 	// Only readable bodies reach the display reader; retain historical JSON5/JSONB
 	// and otherwise let the saved summary reason or empty fallback apply. Read the
 	// original by primary key only when the converted body cannot serve it.
 	fallback := `(SELECT CASE WHEN json_valid(raw.admission,10) THEN raw.admission END
 FROM runs AS raw WHERE raw.sequence=runs.sequence)`
-	summary := binary.Replace(strings.ReplaceAll(qualifiedRunSummary, "runs.admission", "coalesce(runs.advice_body,"+fallback+")"))
+	summarySource := qualifiedRunSummary
+	if reason != "" {
+		summarySource = strings.Replace(summarySource, runDisplayReasonQuery, reason, 1)
+	}
+	summary := binary.Replace(strings.ReplaceAll(summarySource, "runs.admission", "coalesce(runs.advice_body,"+fallback+")"))
 	if view.list {
 		summary = `json_remove(` + summary + `,'$.steps','$.next_step_offset')`
 	}
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
-	return `WITH page AS MATERIALIZED (` + page + `), admitted AS MATERIALIZED (
+	raw, source := "", "page CROSS JOIN runs ON runs.sequence=page.page_sequence"
+	if retain && view.repository {
+		// Retention fingerprints the original admission as well as projecting it.
+		// Load each selected payload once before either consumer reads its bytes.
+		raw = `, selected AS MATERIALIZED (SELECT ` + historyPayloadColumns + `,status,admission FROM ` + source + `)`
+		source = "selected AS runs"
+	}
+	return `WITH page AS MATERIALIZED (` + page + `)` + raw + `, admitted AS MATERIALIZED (
 SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission` + fingerprint + `,
 jsonb(` + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + `) AS advice_body
-FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence)` + facts + `
+FROM ` + source + `)` + facts + `
 SELECT ` + columns + `,has_admission,` + advice + `,` + branch + extra + `
 FROM admitted AS runs` + join + order
 }

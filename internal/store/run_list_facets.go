@@ -176,7 +176,7 @@ func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilte
 	for rows.Next() {
 		var row stateport.RunListCandidate
 		var summary, origin, patches sql.RawBytes
-		if err := rows.Scan(&row.Sequence, &row.Revision, &summary, &origin, &patches, &row.Patched); err != nil {
+		if err := rows.Scan(&row.Sequence, &row.Revision, &summary, &origin, &patches); err != nil {
 			return nil, 0, databaseError(err)
 		}
 		if err := json.Unmarshal(summary, &row.RunListMetadata); err != nil {
@@ -188,6 +188,7 @@ func readRunListCandidates(ctx context.Context, tx *sql.Tx, f stateport.RunFilte
 		if err := json.Unmarshal(patches, &row.PatchActors); err != nil {
 			return nil, 0, undecodable(runRecord, err)
 		}
+		row.Patched = len(row.PatchActors) > 0
 		size += runListCandidateBytes(row)
 		candidates = append(candidates, row)
 	}
@@ -199,7 +200,7 @@ func runListCandidateQuery(f stateport.RunFilter) (string, []any) {
 	predicate, args := runPredicate(f)
 	source, sourceArgs := runListReadSource(f)
 	args = append(sourceArgs, args...)
-	query := `SELECT runs.sequence,runs.revision,runs.summary,runs.origin,runs.patch_actors,json_array_length(runs.patch_actors)>0
+	query := `SELECT runs.sequence,runs.revision,runs.summary,runs.origin,runs.patch_actors
  FROM ` + source + ` WHERE ` + predicate + ` ORDER BY runs.sequence DESC`
 	return query, args
 }

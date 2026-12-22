@@ -71,6 +71,19 @@ func newListCostFixture(t *testing.T) *listCostFixture {
 	if _, err = db.ExecContext(t.Context(), string(body)); err != nil {
 		t.Fatal(err)
 	}
+	if os.Getenv("LIST_COST_DISTINCT_PLANS") != "" {
+		body, err = os.ReadFile("../../internal/store/testdata/list-cost-distinct-plans.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(t.Context(), string(body)); err != nil {
+			t.Fatal(err)
+		}
+		var plans int
+		if err = db.QueryRowContext(t.Context(), `SELECT count(DISTINCT json_extract(admission,'$.plan.entries')) FROM runs`).Scan(&plans); err != nil || plans != 19 {
+			t.Fatal("distinct plans", plans, err)
+		}
+	}
 	f.svc = newServerBenchService(t, state, db)
 	return f
 }

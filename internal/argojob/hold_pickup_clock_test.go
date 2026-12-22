@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,8 +15,8 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// A read right after a pickup tells the opened clock, not the notice window the
-// last probe saw (#2578).
+// Without an overlapping observation, pickup updates the cached opened clock
+// without another probe (#2578).
 func TestPickupPublishesTheOpenedClock(t *testing.T) {
 	checkPickupClock(t, false, nil)
 }
@@ -122,5 +124,59 @@ func TestHoldExecPublishesTheOpenedClock(t *testing.T) {
 	}
 	if !after.OfferedAt.Equal(before.OfferedAt) {
 		t.Fatal("inspection clock reply lost the first offer", before.OfferedAt, after.OfferedAt)
+	}
+}
+
+// A pre-pickup probe can finish after the answer and replace its cached clock.
+// The answer is authoritative; passive lists converge on a later observation.
+func TestPickupListCanLagClaimAnswer(t *testing.T) {
+	f := liveResume(t)
+	setPickupClockTransport(t, f, 30000, new(int64(30)))
+	transport := f.pods.ExecFunc
+	captured, resume := make(chan struct{}), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(resume) })
+	defer unblock()
+	var block atomic.Bool
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		err := transport(ctx, q)
+		if q.Command[1] == "status" && block.CompareAndSwap(true, false) {
+			close(captured) // The old reply is complete, but discovery has not consumed it.
+			select {
+			case <-resume:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return err
+	}
+	e := newTestExecutor(t, f.config)
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	before := onlyLiveHold(t, e, r)
+	block.Store(true)
+	done := make(chan error, 1)
+	go func() { done <- e.ObserveHoldsForTest(t.Context(), f.request.Binding) }()
+	finish := sync.OnceFunc(func() {
+		unblock()
+		compositionOK(t, <-done)
+	})
+	defer finish()
+	<-captured
+	end, err := e.PickupHold(t.Context(), f.request.Binding, before, new(int64(30)))
+	compositionOK(t, err)
+	want := compositionClock().Add(30 * time.Second)
+	if !end.Equal(want) || !onlyLiveHold(t, e, r).OpenBy.Equal(end) {
+		t.Fatal("pickup did not return and cache its granted end", end)
+	}
+	finish()
+	stale := onlyLiveHold(t, e, r)
+	if stale.ClockReason != "notice window" || !stale.OpenBy.Equal(before.OpenBy) {
+		t.Fatal("older observer did not reproduce the stale passive list", stale)
+	}
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+	after := onlyLiveHold(t, e, r)
+	if !after.OpenBy.Equal(end) || after.ClockReason != "assist window" {
+		t.Fatal("fresh observation lost the granted claim window", end, after)
 	}
 }

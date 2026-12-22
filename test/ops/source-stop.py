@@ -94,6 +94,17 @@ def running_download(pod):
 
 
 @contextmanager
+def cleanup(evidence):
+    """Keep a confirmed failure even if its cleanup fails, e.g. the old task is gone."""
+    try:
+        yield
+    except subprocess.SubprocessError as error:
+        if not isinstance(error.__context__, Failure):
+            raise
+        evidence.setdefault("cleanup_errors", []).append(str(error))
+
+
+@contextmanager
 def paused_source(docker, node, pod, evidence):
     plugin = running_download(pod)
     require(plugin, "Expected the running source-plugin initializer")
@@ -112,8 +123,9 @@ def paused_source(docker, node, pod, evidence):
     try:
         yield
     finally:
-        command([*task, "resume", identity])
-        evidence["source_task_resumed_at"] = time.time()
+        with cleanup(evidence):
+            command([*task, "resume", identity])
+            evidence["source_task_resumed_at"] = time.time()
 
 
 def check_no_retry(workflow):
@@ -134,14 +146,20 @@ def inspect(args, evidence):
     require(args.context in ("k3d-walk-1", "k3d-walk-2"), "Select a disposable walk slot")
     kube = ["kubectl", "--kubeconfig", str(args.kubeconfig), "--context", args.context]
     docker = ["docker", "--context", args.docker_context]
+    last_pod = None
     def k(*tail):
         return command([*kube, *tail])
     def read(namespace, kind, name):
         return json.loads(k("-n", namespace, "get", kind, name, "-o", "json"))
     def pod():
+        nonlocal last_pod
         items = json.loads(k("-n", args.run_namespace, "get", "pods", "-l",
                              "workflows.argoproj.io/workflow=" + args.workflow, "-o", "json"))["items"]
         require(len(items) <= 1, "Expected one source-consuming Pod; never retries")
+        if items:
+            if last_pod and items[0]["metadata"]["uid"] != last_pod["metadata"]["uid"]:
+                raise Failure("Source Pod was replaced")
+            last_pod = items[0]
         return items[0] if items else None
     workflow = read(args.run_namespace, "workflow", args.workflow)
     check_no_retry(workflow)
@@ -191,12 +209,14 @@ def inspect(args, evidence):
             k("-n", args.server_namespace, "wait", "--for=delete", "pod/" + old[0]["metadata"]["name"], "--timeout=300s")
             evidence["old_server_gone_at"] = time.time()
             during = pod()
-            require(during and during["metadata"]["uid"] == progress["metadata"]["uid"] and running_download(during),
+            require(during and running_download(during),
                     "Initializer did not span the outage; download may have raced the stop")
         finally:
-            k("-n", args.server_namespace, "scale", "deployment", args.deployment, "--replicas=1")
-            k("-n", args.server_namespace, "rollout", "status", "deployment/" + args.deployment, "--timeout=300s")
-            evidence["server_restored_at"] = time.time()
+            with cleanup(evidence):
+                k("-n", args.server_namespace, "scale", "deployment", args.deployment, "--replicas=1")
+                k("-n", args.server_namespace, "rollout", "status", "deployment/" + args.deployment, "--timeout=300s")
+                evidence["server_restored_at"] = time.time()
+    output = None
     while time.monotonic() < deadline:
         final = read(args.run_namespace, "workflow", args.workflow)
         require(final["metadata"]["uid"] == uid, "Workflow was replaced")
@@ -207,14 +227,20 @@ def inspect(args, evidence):
             if phase != "Succeeded":
                 raise Failure("Interrupted source step did not succeed")
             break
+        current = pod()
+        # Keep completed evidence before workflow cleanup can remove the Pod.
+        if output is None and current and any(
+            "terminated" in s.get("state", {})
+            for s in current.get("status", {}).get("containerStatuses", []) if s["name"] == "main"
+        ):
+            output = k("-n", args.run_namespace, "logs", current["metadata"]["name"], "-c", "main")
         time.sleep(1)
     else:
         raise Inconclusive("Fixture exceeded its test budget")
-    final_pod = pod()
-    require(final_pod and final_pod["metadata"]["uid"] == progress["metadata"]["uid"], "Source Pod was replaced")
-    statuses = final_pod["status"].get("initContainerStatuses", []) + final_pod["status"].get("containerStatuses", [])
+    statuses = last_pod["status"].get("initContainerStatuses", []) + last_pod["status"].get("containerStatuses", [])
     require(all(s.get("restartCount", 0) == 0 for s in statuses), "Container restarted")
-    output = k("-n", args.run_namespace, "logs", final_pod["metadata"]["name"], "-c", "main")
+    if output is None:
+        output = k("-n", args.run_namespace, "logs", last_pod["metadata"]["name"], "-c", "main")
     check_tree(output, commit)
     server_log = k("-n", args.server_namespace, "logs", "deployment/" + args.deployment)
     require(any("Source observation" in line and "load ok " in line for line in server_log.splitlines()),

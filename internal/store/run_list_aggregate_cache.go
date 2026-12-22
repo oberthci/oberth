@@ -85,3 +85,18 @@ func readAggregateRunSelection(ctx context.Context, tx *sql.Tx, read runListRead
 	}
 	return selection, databaseError(rows.Err())
 }
+
+// Live membership is observed afresh; never retain this selection with the
+// generation's durable aggregates. Patch facts come from the same read snapshot.
+func heldRunSelection(sequences []int64, candidates []stateport.RunListCandidate) *aggregateRunSelection {
+	selection := &aggregateRunSelection{sequences: sequences, patched: make(map[int64]bool, len(sequences))}
+	for _, sequence := range sequences {
+		selection.patched[sequence] = false
+	}
+	for _, candidate := range candidates {
+		if _, ok := selection.patched[candidate.Sequence]; ok {
+			selection.patched[candidate.Sequence] = candidate.Patched
+		}
+	}
+	return selection
+}

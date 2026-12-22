@@ -82,7 +82,7 @@ func (c *runRowCache) retain(key runRowKey, r stateport.Run, size int) {
 }
 
 // Broad, unfiltered first pages share row facts. Paging and narrowed generic
-// selections use one projection; current-branch panels retain their bounded page.
+// selections use one projection. Current-branch winners use the same row cache.
 func reuseRunFirstPage(f stateport.RunFilter) bool {
 	if len(f.Repositories) == 1 {
 		return false
@@ -98,34 +98,46 @@ func (c *runRowCache) empty() bool {
 	return len(c.values) == 0
 }
 
-// A cold first page projects and seeds in one statement. Warm pages validate
-// raw inputs; only changed rows need a projection, with no second parsing pass.
-func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args []any) ([]stateport.Run, int, error) {
-	return s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args})
-}
-
 func (s *Store) readRunListRows(ctx context.Context, tx *sql.Tx, page string, args []any) ([]stateport.Run, int, error) {
 	return s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args, list: true})
 }
 
 type runRowRead struct {
-	query string
-	args  []any
-	list  bool
+	query      string
+	args       []any
+	list       bool
+	repository bool
 }
 
+// A cold first page projects and seeds in one statement. Warm pages validate
+// raw inputs; only changed rows need a projection, with no second parsing pass.
 func (s *Store) readRunPageRows(ctx context.Context, tx *sql.Tx, read runRowRead) ([]stateport.Run, int, error) {
 	projection := runHistoryInputQuery
+	if read.repository {
+		projection = func(page string) string {
+			return runRepositoryHistoryQuery(page, true)
+		}
+	}
 	if read.list {
 		projection = func(page string) string { return runListHistoryQuery(page, true) }
 	}
 	if s.runRows.empty() {
+		if read.repository {
+			sequences, err := readRunPageSequences(ctx, tx, read)
+			if err != nil {
+				return nil, 0, err
+			}
+			if len(sequences) == 0 {
+				return []stateport.Run{}, 128, nil
+			}
+			read.query, read.args = runRowSequencePage, []any{encode(sequences)}
+		}
 		rows, size, err := s.readCachedHistory(ctx, tx, runRowRead{query: projection(read.query), args: read.args, list: read.list})
 		// Sort the compact projection instead of sorting raw admissions in SQLite.
 		slices.SortFunc(rows, func(a, b stateport.Run) int { return cmp.Compare(b.Sequence, a.Sequence) })
 		return rows, size, err
 	}
-	query := `WITH page AS MATERIALIZED (` + read.query + `) SELECT ` + historyPayloadColumns + `,admission,status,typeof(runs.admission) FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence ORDER BY runs.sequence DESC`
+	query := `WITH page AS MATERIALIZED (` + read.query + `) SELECT ` + historyPayloadColumns + `,oberth_run_input_hash(runs.admission),status,typeof(runs.admission) FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence ORDER BY runs.sequence DESC`
 	rows, err := tx.QueryContext(ctx, query, read.args...)
 	if err != nil {
 		return nil, 0, databaseError(err)
@@ -138,7 +150,7 @@ func (s *Store) readRunPageRows(ctx context.Context, tx *sql.Tx, read runRowRead
 		return result.rows, result.size, nil
 	}
 	changed, n, err := s.readCachedHistory(ctx, tx, runRowRead{
-		query: projection(`SELECT value AS page_sequence FROM json_each(?)`), args: []any{encode(result.missing)}, list: read.list,
+		query: projection(runRowSequencePage), args: []any{encode(result.missing)}, list: read.list,
 	})
 	if err != nil {
 		return nil, 0, err
@@ -218,7 +230,7 @@ func (s *Store) readRunRowInputs(rows *sql.Rows, list bool) (runRowPage, error) 
 		}
 		key.summary = sha256.Sum256(summary)
 		key.origin = sha256.Sum256(origin)
-		key.admission = sha256.Sum256(admission)
+		key.admission = [sha256.Size]byte(admission)
 		r, n, ok := s.runRows.load(key)
 		if ok {
 			result.size += n
@@ -235,4 +247,25 @@ func (s *Store) readRunRowInputs(rows *sql.Rows, list bool) (runRowPage, error) 
 		err = closeErr
 	}
 	return result, databaseError(err)
+}
+
+// Selecting IDs separately keeps the retained projection independent of the
+// branch-selection SQL tree. Both statements use the same read snapshot.
+const runRowSequencePage = `SELECT value AS page_sequence FROM json_each(?)`
+
+func readRunPageSequences(ctx context.Context, tx *sql.Tx, read runRowRead) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, read.query, read.args...)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer func() { _ = rows.Close() }()
+	sequences := make([]int64, 0)
+	var sequence int64
+	for rows.Next() {
+		if err := rows.Scan(&sequence); err != nil {
+			return nil, databaseError(err)
+		}
+		sequences = append(sequences, sequence)
+	}
+	return sequences, databaseError(rows.Err())
 }

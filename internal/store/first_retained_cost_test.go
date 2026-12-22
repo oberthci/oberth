@@ -15,7 +15,8 @@ func TestRetainedHistoryTransfersOnlyAdmissionHash(t *testing.T) {
 	for _, list := range []bool{false, true} {
 		s, repos := groupListCostStore(t)
 		probe := probeQueries(t, s)
-		f := repositoryListCostFilter(repos)
+		// Branch panels use one uncached projection. Generic first pages retain rows.
+		f := stateport.RunFilter{Repositories: repos, Limit: 50}
 		var got []stateport.Run
 		var err error
 		if list {
@@ -119,4 +120,64 @@ func TestRunRowsAdmissionStorageClass(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestRetainedHistoryValidatesOnlyAdmissionHashAfterCommit(t *testing.T) {
+	for _, list := range []bool{false, true} {
+		s, repos := groupListCostStore(t)
+		probe := probeQueries(t, s)
+		f := stateport.RunFilter{Repositories: repos, Limit: 50}
+		if list {
+			s.readers, s.auditReaders = s.auditReaders, s.readers
+		}
+		read := func() {
+			if list {
+				cutoff := s.options.Clock()
+				_, err := s.ReadRunList(t.Context(), stateport.RunListFilter{RunFilter: f}, &cutoff, func(stateport.Run) bool { return false })
+				requireOK(t, err)
+			} else {
+				_, err := s.Runs(t.Context(), f)
+				requireOK(t, err)
+			}
+		}
+		read()
+		probe.takeQueries()
+		_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET revision=revision+1 WHERE sequence=1`)
+		requireOK(t, err)
+		read()
+		checked := 0
+		for _, q := range probe.takeQueries() {
+			if !strings.Contains(q.text, "typeof(runs.admission) FROM page") {
+				continue
+			}
+			checked += assertWarmInputWidth(t, s, q)
+		}
+		if checked != 50 {
+			t.Fatalf("list=%t: checked %d warm inputs, want 50", list, checked)
+		}
+	}
+}
+
+func assertWarmInputWidth(t *testing.T, s *Store, q probedQuery) int {
+	t.Helper()
+	rows, err := s.readers.QueryContext(t.Context(), q.text, q.args...)
+	requireOK(t, err)
+	defer func() { requireOK(t, rows.Close()) }()
+	columns, err := rows.Columns()
+	requireOK(t, err)
+	values := make([]sql.RawBytes, len(columns))
+	dest := make([]any, len(values))
+	for i := range dest {
+		dest[i] = &values[i]
+	}
+	checked := 0
+	for rows.Next() {
+		requireOK(t, rows.Scan(dest...))
+		if n := len(values[len(values)-3]); n != sha256.Size {
+			t.Fatalf("warm read transferred %d admission bytes, want %d", n, sha256.Size)
+		}
+		checked++
+	}
+	requireOK(t, rows.Err())
+	return checked
 }

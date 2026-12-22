@@ -43,7 +43,11 @@ func facetView(f stateport.RunListFilter) string {
 // Covering aggregates return one row per repository. Only the live observation
 // window and the selected page leave SQLite as individual run records.
 func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []any) {
-	predicate, scopeArgs := runPredicate(f.RunFilter)
+	// The outer repository selection already enforces scope. Rebuilding the
+	// same IN set in every correlated count/name seek repeats native work.
+	content := f.RunFilter
+	content.Repositories = nil
+	predicate, scopeArgs := runPredicate(content)
 	args := []any{}
 	subquery := func(columns, condition, index string) string {
 		args = append(args, scopeArgs...)
@@ -81,8 +85,10 @@ func runListAggregateQuery(f stateport.RunListFilter, cursor int64) (string, []a
 	if refSeek {
 		args = append(args, repoArgs...)
 	}
-	actors, actorArgs := runListFacetNamesQuery(f, facetActor, "run_list_agents", refSeek)
-	patches, patchArgs := runListFacetNamesQuery(f, "runs.patch_actors", "run_patch_actors", refSeek)
+	names := f
+	names.Repositories = nil
+	actors, actorArgs := runListFacetNamesQuery(names, facetActor, "run_list_agents", refSeek)
+	patches, patchArgs := runListFacetNamesQuery(names, "runs.patch_actors", "run_patch_actors", refSeek)
 	args = append(args, actorArgs...)
 	args = append(args, patchArgs...)
 	counts := all + ` AS all_runs,` + running + ` AS running,` + failed + ` AS failed,` + passed + ` AS passed,` + offset + ` AS offset`
@@ -130,10 +136,13 @@ func facetSelectedCount(view string) string {
 }
 
 func runListFacetNamesQuery(f stateport.RunListFilter, column, index string, refSeek bool) (string, []any) {
-	if onlyRunListSince(f.RunFilter) {
+	content := runListContentFilter(f.RunFilter)
+	content.Status = ""
+	statusOnly := f.Status != "" && reflect.DeepEqual(content, stateport.RunFilter{})
+	if onlyRunListSince(f.RunFilter) || statusOnly {
 		predicate, args := runPredicate(f.RunFilter)
-		// The covering index supplies creation time and names in one pass; an
-		// actor-index MIN would revisit raw historical summaries for the date bound.
+		// The covering index supplies date/status filters and names in one pass;
+		// an actor-index MIN would revisit raw historical rows for these filters.
 		// Materialization also prevents DISTINCT from re-evaluating the indexed
 		// actor expression against raw origin JSON.
 		query := `(WITH names AS MATERIALIZED (SELECT ` + column + ` AS value
@@ -154,6 +163,16 @@ func runListFacetNamesQuery(f stateport.RunListFilter, column, index string, ref
 func runListNamesQuery(f stateport.RunFilter, column, index string) (string, []any) {
 	predicate, scopeArgs := runPredicate(f)
 	args := append(append([]any{}, scopeArgs...), scopeArgs...)
+	if reflect.DeepEqual(runListContentFilter(f), stateport.RunFilter{}) {
+		// An ordered point seek avoids the MIN aggregate's setup per name.
+		first := `SELECT ` + column + ` FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `)`
+		order := ` ORDER BY ` + column + ` LIMIT 1`
+		query := `(WITH RECURSIVE names(value) AS (
+   SELECT (` + first + ` AND ` + column + ` IS NOT NULL` + order + `)
+   UNION ALL SELECT (` + first + ` AND ` + column + `>names.value` + order + `) FROM names WHERE value IS NOT NULL)
+   SELECT json_group_array(value) FROM names WHERE value IS NOT NULL)`
+		return query, args
+	}
 	query := `(WITH RECURSIVE names(value) AS (
    SELECT min(` + column + `) FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `)
    UNION ALL SELECT (SELECT min(` + column + `) FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND ` + column + `>names.value) FROM names WHERE value IS NOT NULL)
@@ -213,7 +232,11 @@ func (s *Store) aggregateRunList(ctx context.Context, tx *sql.Tx, read runListRe
 	}
 
 	sequences := []int64{}
-	f.SelectRunList(candidates, 0, nil, func(r stateport.Run) bool {
+	cursor := int64(0)
+	if f.View == "held" {
+		cursor = read.cursor
+	}
+	selected, _ := f.SelectRunList(candidates, cursor, nil, func(r stateport.Run) bool {
 		if !read.observe(r) {
 			return false
 		}
@@ -224,7 +247,12 @@ func (s *Store) aggregateRunList(ctx context.Context, tx *sql.Tx, read runListRe
 	if f.Newer {
 		page.Offset = max(0, page.Offset-f.Limit)
 	}
-	return s.readAggregateRunPage(ctx, tx, read, aggregateRunPage{sequences: sequences, page: page, selection: facts.selection})
+	selection := facts.selection
+	if f.View == "held" {
+		// The same snapshot's candidates already supplied the held page.
+		selection = heldRunSelection(selected, candidates)
+	}
+	return s.readAggregateRunPage(ctx, tx, read, aggregateRunPage{sequences: sequences, page: page, selection: selection})
 }
 
 func runListAggregatePageQuery(f stateport.RunListFilter, cursor int64, held []int64) (string, []any) {

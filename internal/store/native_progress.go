@@ -127,11 +127,14 @@ func (s *Store) Steps(ctx context.Context, id string) ([]stepmodel.RunStep, erro
 		}
 		return steps, nil
 	}
-	r, err := readRun(ctx, tx, id, false)
+	var completePlan bool
+	r, err := scanRunWith(ctx, tx, tx.QueryRowContext(ctx, stepsRunViewQuery, id), runScan{resolve: resolvePayloadJSON, extra: []any{&completePlan}})
 	if err != nil {
 		return nil, err
 	}
-	if r.HasAdmission {
+	// Assisted views already decoded the complete plan. Keep the original read
+	// for partial views and empty/missing plans, including its refusal semantics.
+	if r.HasAdmission && (!completePlan || len(r.Admission.Plan.Entries) == 0) {
 		r.Admission.Plan, err = readPlan(ctx, tx, id)
 		if err != nil {
 			return nil, err
