@@ -86,6 +86,9 @@ func (s *Submitter) recoverOne(ctx context.Context, run stateport.Run) error {
 	}
 	wf, found, err := s.d.Native.Find(ctx, run)
 	if err != nil {
+		if wf.Workflow.UID != "" {
+			return err
+		}
 		var foreign *nativebinding.Refusal
 		if errors.As(err, &foreign) {
 			return s.d.Runs.FailUnbound(ctx, stateport.Action{Actor: run.Origin.Actor}, stateport.UnboundFailure{RunID: v.RunID, Reason: messages()["foreign"].reason, Detail: v.Identity.Namespace + "/" + nativebinding.WorkflowName(v.RunID) + ": " + err.Error()})
