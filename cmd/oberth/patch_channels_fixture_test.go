@@ -195,7 +195,7 @@ func configurePatchChannels(t *testing.T, config *argojob.Config, w *wf.Workflow
 			if err != nil {
 				return err
 			}
-			status := map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": now(), "ttl": 1200, "remaining_ms": 60000}
+			status := map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": now(), "offered_at": now(), "ttl": 1200, "remaining_ms": 60000}
 			if q.Command[1] == "pickup" {
 				status["operation_id"] = "logs"
 			}

@@ -178,7 +178,7 @@ func (f *liveResumeFixture) dispatchCycle(ctx context.Context) error {
 }
 func (f *liveResumeFixture) transport(_ context.Context, q argojob.ExecRequest) error {
 	generation, id := frameIdentity(q.Command)
-	reply := map[string]any{"t": "held", "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "original_exit": f.request.Hold.OriginalExit}
+	reply := map[string]any{"t": "held", "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "offered_at": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "original_exit": f.request.Hold.OriginalExit}
 	if f.accepted {
 		reply["t"] = "rerunning"
 	}
@@ -215,7 +215,7 @@ func TestAssistGenerationNoticesNative(t *testing.T) {
 	generation := int64(1)
 	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
 		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": generation, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "original_exit": 7})
+		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": generation, "heldSince": f.request.Hold.HeldSince, "offered_at": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "original_exit": 7})
 	}
 	reporter.HeldFunc = func(_ context.Context, h model.HeldNotice) error {
 		if h.Generation == 3 {

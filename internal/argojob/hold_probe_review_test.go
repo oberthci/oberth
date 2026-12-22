@@ -240,7 +240,7 @@ func checkReviewHoldPriority(t *testing.T, state string) {
 	pods := &reviewProbePods{exec: func(ctx context.Context, q ExecRequest) error {
 		if q.Pod == "pod-8" {
 			seen <- now()
-			_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":1,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}\n", now().Format(time.RFC3339))
+			_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":1,\"heldSince\":%[1]q,\"offered_at\":%[1]q,\"ttl\":1200,\"remaining_ms\":60000}\n", now().Format(time.RFC3339))
 			return err
 		}
 		<-ctx.Done()

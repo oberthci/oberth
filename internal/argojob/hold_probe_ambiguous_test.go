@@ -130,7 +130,7 @@ func newAmbiguousProbe(t *testing.T) *ambiguousProbeFixture {
 		if f.failure != nil {
 			return f.failure
 		}
-		_, err := fmt.Fprintln(q.Err, `oberth-hold: {"t":"held","generation":1,"heldSince":"2026-01-01T00:00:00Z","ttl":1200,"remaining_ms":60000}`)
+		_, err := fmt.Fprintln(q.Err, `oberth-hold: {"t":"held","generation":1,"heldSince":"2026-01-01T00:00:00Z","offered_at":"2026-01-01T00:00:00Z","ttl":1200,"remaining_ms":60000}`)
 		return err
 	}}
 	f.e = reviewProbeExecutor(t, pods, f.clock.Now)

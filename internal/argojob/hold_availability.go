@@ -77,7 +77,7 @@ func (e *Executor) setHoldClock(ctx context.Context, h *model.LiveHold, op strin
 	output := &boundedOutput{limit: 4096}
 	waitErr := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: &boundedOutput{limit: 4096}, Err: output})
 	frame, _, ok := holdReply(output.body.Bytes())
-	if waitErr != nil || !ok || frame.Type != "held" || frame.Generation != h.Generation || frame.OperationID != "readiness" {
+	if waitErr != nil || !ok || frame.Type != "held" || frame.Generation != h.Generation || frame.OperationID != "readiness" || op == "offer" && frame.OfferedAt.IsZero() {
 		e.config.Logger.Warn("hold clock update failed", "run", h.RunID, "node", h.NodeID, "pod", h.PodName, "error", waitErr, "valid_reply", ok)
 		return false
 	}

@@ -80,7 +80,7 @@ func execActionableHold(t *testing.T, f *liveResumeFixture, e *argojob.Executor)
 func actionableTransport(f *liveResumeFixture, generation int64) func(context.Context, argojob.ExecRequest) error {
 	return func(_ context.Context, q argojob.ExecRequest) error {
 		_, id := frameIdentity(q.Command)
-		reply := map[string]any{"t": "held", "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "opened_ms": 1200000, "original_exit": 7}
+		reply := map[string]any{"t": "held", "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "offered_at": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "opened_ms": 1200000, "original_exit": 7}
 		switch q.Command[1] {
 		case "exec":
 			reply["t"], reply["code"] = "exit", 0

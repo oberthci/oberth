@@ -230,7 +230,7 @@ func heldOutcomeReply(_ context.Context, q argojob.ExecRequest) error {
 	if _, err := fmt.Fprint(q.Err, "oberth-hold: "); err != nil {
 		return err
 	}
-	return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "heldSince": compositionClock(), "ttl": 1200, "remaining_ms": 1200000, "original_exit": 7})
+	return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "heldSince": compositionClock(), "offered_at": compositionClock(), "ttl": 1200, "remaining_ms": 1200000, "original_exit": 7})
 }
 
 func requireReplacementAssociation(t *testing.T, h model.LiveHold, uid string) {

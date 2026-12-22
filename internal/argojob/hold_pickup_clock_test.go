@@ -77,7 +77,7 @@ func setPickupClockTransport(t *testing.T, f *liveResumeFixture, want int64, est
 		if reason == "assist window" {
 			opened = remaining
 		}
-		reply := map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1800, "remaining_ms": remaining, "opened_ms": opened, "open_by": now.Add(time.Duration(remaining) * time.Millisecond), "clock_reason": reason, "original_exit": 7}
+		reply := map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "offered_at": f.request.Hold.HeldSince, "ttl": 1800, "remaining_ms": remaining, "opened_ms": opened, "open_by": now.Add(time.Duration(remaining) * time.Millisecond), "clock_reason": reason, "original_exit": 7}
 		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
 		return json.NewEncoder(q.Err).Encode(reply)
 	}

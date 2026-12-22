@@ -77,7 +77,7 @@ func preparedInlineHold(t *testing.T, kind string) (argojob.Config, nativebindin
 		calls = append(calls, q.Command[1])
 		if q.Command[1] == "status" {
 			_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-			return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": time.Unix(100, 0), "ttl": 1200, "remaining_ms": 60000})
+			return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": time.Unix(100, 0), "offered_at": time.Unix(100, 0), "ttl": 1200, "remaining_ms": 60000})
 		}
 		response := "exit"
 		if q.Command[1] == "release" {
@@ -232,7 +232,7 @@ func pairedInlineFixture(t *testing.T, kind string) (argojob.Config, nativebindi
 	client := &fake.Pods{Object: pods[1], ExecFunc: func(_ context.Context, q argojob.ExecRequest) error {
 		calls = append(calls, q.Pod)
 		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": time.Unix(100, 0), "ttl": 1200, "remaining_ms": 60000})
+		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": time.Unix(100, 0), "offered_at": time.Unix(100, 0), "ttl": 1200, "remaining_ms": 60000})
 	}}
 	owner := memoryAdmission(t, p)
 	owner.SeedNodes(b.RunID, []stateport.Node{{NodeID: "first", PodUID: string(pods[0].UID), Status: stepmodel.StepPassed}})

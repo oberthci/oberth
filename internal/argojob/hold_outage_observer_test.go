@@ -55,12 +55,17 @@ func TestRecoveredObserverOffersNoticeOnceAcrossRestart(t *testing.T) {
 func TestHoldOfferTransportFailureStaysUnavailable(t *testing.T) {
 	f := liveResume(t)
 	broken := true
-	transport := actionableTransport(f, 1)
+	var offered time.Time
 	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
 		if broken && q.Command[1] == "offer" {
 			return fmt.Errorf("offer transport unavailable")
 		}
-		return transport(ctx, q)
+		if q.Command[1] == "offer" {
+			offered = compositionClock()
+		}
+		_, id := frameIdentity(q.Command)
+		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
+		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": compositionClock(), "offered_at": offered, "ttl": 1200, "remaining_ms": 60000})
 	}
 	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
@@ -73,5 +78,21 @@ func TestHoldOfferTransportFailureStaysUnavailable(t *testing.T) {
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	if h := onlyLiveHold(t, e, r); h.AvailabilityUnknown || !h.Actionable {
 		t.Fatal("recovered offer stayed unavailable", h)
+	}
+}
+
+func TestHoldOfferWithoutTimestampStaysUnavailable(t *testing.T) {
+	f := liveResume(t)
+	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
+		_, id := frameIdentity(q.Command)
+		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
+		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": compositionClock(), "ttl": 1200, "remaining_ms": 60000})
+	}
+	e := newTestExecutor(t, f.config)
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	if h := onlyLiveHold(t, e, r); !h.AvailabilityUnknown || h.Actionable {
+		t.Fatal("unconfirmed first-offer time became actionable", h)
 	}
 }

@@ -26,6 +26,8 @@ func TestHoldOutageLongerThanNoticeWindow(t *testing.T) {
 		t.Fatal("recovery did not grant the full notice window", frame)
 	}
 	assertOfferedTime(t, frame, offered)
+	_, status, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
+	assertOfferedTime(t, status, offered)
 	body, err := os.ReadFile(filepath.Join(o.runtime.root, "result.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -95,5 +97,20 @@ func TestFirstOfferRequiresCurrentServerAuthority(t *testing.T) {
 		if frame.Type != "refused" || !o.offeredAt.IsZero() {
 			t.Fatal("stale authority changed the first offer", frame)
 		}
+	}
+}
+
+func TestFirstOfferAfterFailedRerunKeepsBudget(t *testing.T) {
+	o, clock := noticeOwner(t, 1800, 300)
+	_, opened, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "claim", Op: "pickup"})
+	clock.advance(10 * time.Second)
+	if o.finishAuthored(t.Context(), holdCommandResult{request: holdRequest{Generation: 1, OperationID: "fix"}, code: 7}) {
+		t.Fatal("failed rerun ended early")
+	}
+	failed := clock.Now()
+	clock.advance(30 * time.Second)
+	_, offered, _, _ := o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 2, OperationID: "readiness", Op: "offer"})
+	if offered.Type != "held" || !offered.HeldSince.Equal(failed) || !offered.OfferedAt.Equal(clock.Now()) || !offered.OpenBy.Equal(opened.OpenBy) {
+		t.Fatal("new generation lost its clocks or renewed the shared budget", offered, opened)
 	}
 }

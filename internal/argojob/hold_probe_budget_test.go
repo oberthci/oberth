@@ -201,7 +201,7 @@ func TestHoldProbeBackoffKeepsHealthyHeldSiblingAtOneSecond(t *testing.T) {
 			}
 			if q.Command[1] == "status" {
 				generation := held.Add(1)
-				_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":%d,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":60000}\n", generation, f.request.Hold.HeldSince.Format(time.RFC3339))
+				_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":%d,\"heldSince\":%[2]q,\"offered_at\":%[2]q,\"ttl\":1200,\"remaining_ms\":60000}\n", generation, f.request.Hold.HeldSince.Format(time.RFC3339))
 				return err
 			}
 			return nil

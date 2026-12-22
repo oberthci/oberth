@@ -68,7 +68,7 @@ func TestHoldNativeDeadlineExpired(t *testing.T) {
 			case "hold TTL":
 				f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
 					_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-					return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 0})
+					return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "heldSince": f.request.Hold.HeldSince, "offered_at": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 0})
 				}
 			}
 			e := newTestExecutor(t, f.config)

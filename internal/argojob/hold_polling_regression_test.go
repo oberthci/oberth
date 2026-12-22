@@ -37,7 +37,7 @@ func TestFailedRerunBecomesVisibleWithinTwoSeconds(t *testing.T) {
 						state = "rerunning"
 					}
 					_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-					return json.NewEncoder(q.Err).Encode(map[string]any{"t": state, "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "original_exit": 7})
+					return json.NewEncoder(q.Err).Encode(map[string]any{"t": state, "generation": generation, "operation_id": id, "heldSince": f.request.Hold.HeldSince, "offered_at": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 60000, "original_exit": 7})
 				}
 				e := newTestExecutor(t, f.config)
 				ctx, cancel := context.WithCancel(t.Context())
