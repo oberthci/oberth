@@ -10,7 +10,10 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"k8s.io/utils/clock"
 )
 
 type brokenSourceBody struct{ err error }
@@ -152,5 +155,55 @@ func checkTerminalSource(t *testing.T, client *Client, want string) {
 	entries, dirErr := os.ReadDir(filepath.Dir(path))
 	if err == nil || err.Error() != failure(want).Error() || readErr != nil || string(body) != "existing" || dirErr != nil || len(entries) != 1 {
 		t.Fatalf("terminal failure: err=%v read=%v dir=%v", err, readErr, dirErr)
+	}
+}
+
+// A second interruption and a stalled request share the first recovery deadline.
+func TestInterruptedLoadRecoveryDeadline(t *testing.T) {
+	for _, budget := range []time.Duration{0, 5 * time.Second} {
+		t.Run(budget.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				checkRecoveryDeadline(t, budget)
+			})
+		})
+	}
+}
+
+func checkRecoveryDeadline(t *testing.T, budget time.Duration) {
+	t.Helper()
+	ctx := t.Context()
+	want := 20 * time.Minute
+	if budget > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, budget)
+		defer cancel()
+		want = budget
+	}
+	start := (clock.RealClock{}).Now()
+	calls := 0
+	client := ruleLoadClient(t, func(req *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 3 {
+			deadline, ok := req.Context().Deadline()
+			if !ok || deadline.After(start.Add(want)) {
+				t.Fatal("recovery deadline missing or moved")
+			}
+			<-req.Context().Done()
+			return nil, req.Context().Err()
+		}
+		r := ruleArchiveResponse(t)
+		r.Body = brokenSourceBody{io.ErrUnexpectedEOF}
+		return r, nil
+	})
+	client.now = (clock.RealClock{}).Now
+	client.wait = wait
+	client.jitter = func(d time.Duration) time.Duration { return d }
+	path := filepath.Join(t.TempDir(), "src")
+	err := client.Load(ctx, ruleArtifact(), path)
+	if err == nil || err.Error() != failure(reasonTransfer).Error() || calls != 3 || client.now().Sub(start) != want {
+		t.Fatalf("Load=%v requests=%d elapsed=%s", err, calls, client.now().Sub(start))
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("expired recovery published an archive")
 	}
 }

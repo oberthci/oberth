@@ -38,7 +38,7 @@ func TestRestartRetriesOnlyConnectionLossBeforeHeaders(t *testing.T) {
 				}
 				return &http.Response{StatusCode: 403, Body: io.NopCloser(http.NoBody)}, nil
 			})}
-			err := c.response(t.Context(), "{}", func(*http.Response) error { return nil })
+			err := c.response(t.Context(), "{}", func(context.Context, *http.Response) error { return nil })
 			if (err == nil) != tc.retry {
 				t.Fatalf("retry=%v error=%v", tc.retry, err)
 			}
@@ -95,7 +95,7 @@ func TestForbiddenResponseNeverWaitsForRetry(t *testing.T) {
 		return &http.Response{StatusCode: 403, Body: io.NopCloser(strings.NewReader(""))}, nil
 	})}
 	status := 0
-	err := client.response(t.Context(), "{}", func(response *http.Response) error { status = response.StatusCode; return nil })
+	err := client.response(t.Context(), "{}", func(_ context.Context, response *http.Response) error { status = response.StatusCode; return nil })
 	if err != nil || status != 403 || waits != 0 {
 		t.Fatal("forbidden response retried", err, waits)
 	}

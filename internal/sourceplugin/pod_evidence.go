@@ -18,7 +18,7 @@ import (
 func (c *Client) RegisterPod(ctx context.Context) error {
 	client := *c
 	client.endpoint = strings.TrimSuffix(c.endpoint, sourcedelivery.LoadPath) + sourcedelivery.PodEvidencePath
-	return client.response(ctx, "", func(response *http.Response) error {
+	return client.response(ctx, "", func(_ context.Context, response *http.Response) error {
 		if response.StatusCode != http.StatusNoContent {
 			return failure(reasonTransfer)
 		}

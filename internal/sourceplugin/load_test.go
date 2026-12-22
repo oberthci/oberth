@@ -91,7 +91,7 @@ func TestRetryOnly503AndHonorsFloor(t *testing.T) {
 		}
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("private dependency body")), Header: http.Header{"Retry-After": []string{"1"}}}, nil
 	})}
-	err := c.response(t.Context(), "{}", func(*http.Response) error { return nil })
+	err := c.response(t.Context(), "{}", func(context.Context, *http.Response) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

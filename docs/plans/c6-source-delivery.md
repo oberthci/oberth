@@ -283,7 +283,9 @@ The same validated concurrent-run count sizes C1/C7 budgets for separate agent i
   receipt means discard; fixed diagnostics disclose no bearer or raw dependency body.
   A transport reset or unexpected EOF during the body discards private
   staging and restarts delivery from the run's durable admitted binding in the
-  same Load, using the same backoff, waiting log and step context. Server request
+  same Load, using the same backoff, waiting log and step context.
+  If Load has no deadline, the first interrupted body starts one 20-minute
+  deadline for all remaining requests and waits. Server request
   cancellation aborts the HTTP stream; it never completes a receiptless body.
   A clean EOF with a missing or invalid receipt, a digest mismatch, a source
   refusal and a storage error remain terminal. No server retry or queue is added.

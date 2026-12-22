@@ -35,7 +35,7 @@ func (c *Client) Load(ctx context.Context, a *artifact.Artifact, path string) er
 	if err != nil {
 		return failure(reasonInput)
 	}
-	err = c.response(ctx, string(b), func(response *http.Response) error {
+	return c.response(ctx, string(b), func(ctx context.Context, response *http.Response) error {
 		if err := responseFailure(response); err != nil {
 			return err
 		}
@@ -44,33 +44,33 @@ func (c *Client) Load(ctx context.Context, a *artifact.Artifact, path string) er
 		}
 		return receive(ctx, response, r, path)
 	})
-	return err
 }
-func (c *Client) response(ctx context.Context, body string, consume func(*http.Response) error) error {
+
+func (c *Client) response(ctx context.Context, body string, consume func(context.Context, *http.Response) error) error {
 	ceiling := time.Second
 	nextLog := c.now().Add(30 * time.Second)
 	for {
-		token, err := c.bearer()
+		req, err := c.request(ctx, body)
 		if err != nil {
 			return err
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, strings.NewReader(body))
-		if err != nil {
-			return failure(reasonTransfer)
-		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept-Encoding", "identity")
 		response, err := c.http.Do(req)
 		if err != nil && (response != nil || !retryConnection(err)) {
 			return failure(reasonTransfer)
 		}
 		if err == nil && response.StatusCode != 503 {
-			err = consume(response)
+			err = consume(ctx, response)
 			_ = response.Body.Close()
 			var interrupted *interruptedTransfer
 			if !errors.As(err, &interrupted) {
 				return err
+			}
+			// Argo can invoke Load without a deadline. Start one budget for
+			// all recovery work, including any subsequent header waits.
+			if _, bounded := ctx.Deadline(); !bounded {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 20*time.Minute)
+				defer cancel()
 			}
 			response = nil
 		}
@@ -85,6 +85,22 @@ func (c *Client) response(ctx context.Context, body string, consume func(*http.R
 		}
 	}
 }
+
+func (c *Client) request(ctx context.Context, body string) (*http.Request, error) {
+	token, err := c.bearer()
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, strings.NewReader(body))
+	if err != nil {
+		return nil, failure(reasonTransfer)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept-Encoding", "identity")
+	return req, nil
+}
+
 func retryFloor(value string, now time.Time) time.Duration {
 	if n, err := strconv.ParseInt(value, 10, 64); err == nil {
 		return time.Duration(min(max(n, 0), 300)) * time.Second
