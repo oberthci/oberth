@@ -229,8 +229,10 @@ def inspect(args, evidence):
             break
         current = pod()
         # Keep completed evidence before workflow cleanup can remove the Pod.
-        if current and any("terminated" in s.get("state", {})
-                           for s in current.get("status", {}).get("containerStatuses", []) if s["name"] == "main"):
+        if output is None and current and any(
+            "terminated" in s.get("state", {})
+            for s in current.get("status", {}).get("containerStatuses", []) if s["name"] == "main"
+        ):
             output = k("-n", args.run_namespace, "logs", current["metadata"]["name"], "-c", "main")
         time.sleep(1)
     else:

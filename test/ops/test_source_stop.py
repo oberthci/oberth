@@ -95,6 +95,7 @@ class SourceStopTest(unittest.TestCase):
         from copy import deepcopy
         cases = (
             ("source-a", ("source-a",)),
+            ("source-a", ("source-a", "source-a")),
             ("source-a", ("source-a", "source-b")),
             ("source-a", ("source-a", "source-b", "source-a")),
             ("source-b", ()),  # Replacement while the original task is paused.
@@ -114,10 +115,11 @@ class SourceStopTest(unittest.TestCase):
                               "status": {"initContainerStatuses": [{"name": "init-artifact-oberth", "restartCount": 0,
                                          "containerID": "containerd://fixture", "state": {"running": {}}}]}}
                     reads = 0
+                    log_reads = 0
                     terminal = False
                     post_terminal_pods = []
                     def command(argv):
-                        nonlocal reads, terminal
+                        nonlocal reads, log_reads, terminal
                         if argv[0] == "docker":
                             if "resume" in argv and cleanup == "task gone":
                                 raise subprocess.CalledProcessError(1, argv, stderr="Task not found")
@@ -155,7 +157,9 @@ class SourceStopTest(unittest.TestCase):
                         if tail[:1] == ["logs"]:
                             if argv[6] == "server":
                                 return "Source observation load ok fixture\n"
-                            if terminal and cleanup == "removed":
+                            log_reads += 1
+                            # Cleanup can race a second log read after the last Pod list.
+                            if cleanup == "removed" and (terminal or log_reads > 1):
                                 raise subprocess.CalledProcessError(1, argv, stderr="Pod not found")
                             return "source-stop: exact tree " + sha + "\n"
                         if tail[0] == "wait":
@@ -183,3 +187,4 @@ class SourceStopTest(unittest.TestCase):
                             stop["inspect"](args, evidence)
                             self.assertEqual(evidence["verdict"], "PASS")
                             self.assertFalse(post_terminal_pods)
+                            self.assertEqual(log_reads, 1)
