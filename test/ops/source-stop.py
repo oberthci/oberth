@@ -15,7 +15,9 @@ zero after observing a private partial archive on the node. It pauses only the
 source-plugin container task so graceful drain cannot finish the transfer, and
 restores both that task and one server replica in finally. It requires the same initializer still running after the
 old server exits; racing a completed download is INCONCLUSIVE, never a pass.
-All waits follow observed state. Timeouts bound the test, not restart premises.
+The replacement server must record a successful source request, so buffered
+completion against the old server cannot count as recovery. Use an otherwise
+idle slot. All waits follow state; timeouts bound the test, not restart premises.
 """
 import argparse
 from contextlib import contextmanager
@@ -123,12 +125,16 @@ def inspect(args, evidence):
     check_no_retry(workflow)
     require(workflow["spec"].get("suspend") is True, "Fixture must be admitted suspended")
     uid = workflow["metadata"]["uid"]
+    workflows = json.loads(k("-n", args.run_namespace, "get", "workflows", "-o", "json"))["items"]
+    live = [w for w in workflows if w.get("status", {}).get("phase") not in ("Succeeded", "Failed", "Error")]
+    require(len(live) == 1 and live[0]["metadata"]["uid"] == uid, "Use an otherwise idle disposable cluster")
     deployment = read(args.server_namespace, "deployment", args.deployment)
     require(deployment["spec"].get("replicas") == 1, "Expected one server replica")
     selector = ",".join(f"{key}={value}" for key, value in deployment["spec"]["selector"]["matchLabels"].items())
     old = json.loads(k("-n", args.server_namespace, "get", "pods", "-l", selector, "-o", "json"))["items"]
     require(len(old) == 1, "Expected exactly one old server Pod")
-    evidence.update(workflow_uid=uid, old_server_uid=old[0]["metadata"]["uid"])
+    evidence.update(workflow_uid=uid, old_server_uid=old[0]["metadata"]["uid"],
+                    server_images=[c["image"] for c in deployment["spec"]["template"]["spec"]["containers"]])
     deadline = time.monotonic() + 1800  # Fixture test budget, not an outage estimate.
     k("-n", args.run_namespace, "patch", "workflow", args.workflow, "--type=merge", "-p", '{"spec":{"suspend":false}}')
     progress = None
@@ -186,7 +192,10 @@ def inspect(args, evidence):
     require(all(s.get("restartCount", 0) == 0 for s in statuses), "Container restarted")
     output = k("-n", args.run_namespace, "logs", final_pod["metadata"]["name"], "-c", "main")
     require("source-stop: exact tree" in output, "Exact source verification marker missing")
-    evidence.update(exact_tree=True, container_restarts=0, verdict="PASS",
+    server_log = k("-n", args.server_namespace, "logs", "deployment/" + args.deployment)
+    require(any("Source observation" in line and "load ok " in line for line in server_log.splitlines()),
+            "No successful source request observed on the replacement server")
+    evidence.update(exact_tree=True, replacement_server_delivered=True, container_restarts=0, verdict="PASS",
                     native_nodes=[{"type": node.get("type"), "phase": node.get("phase")}
                                   for node in final.get("status", {}).get("nodes", {}).values()])
 
