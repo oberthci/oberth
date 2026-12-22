@@ -47,7 +47,11 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 	}
 	offerErr := e.offerObservedHold(ctx, h)
 	if previous, seen := t.holdReasons[key]; !seen || previous != h.Reason {
-		e.config.Logger.Info("hold availability", "run", h.RunID, "workflow", t.binding.Workflow.Name, "node", h.NodeID, "pod", h.PodName, "generation", h.Generation, "step", h.Step, "reason", h.Reason, "detail", h.Detail, "remedy", h.Remedy, "offer_error", offerErr)
+		attrs := []any{"run", h.RunID, "workflow", t.binding.Workflow.Name, "node", h.NodeID, "pod", h.PodName, "generation", h.Generation, "step", h.Step, "reason", h.Reason, "detail", h.Detail, "remedy", h.Remedy}
+		if offerErr != nil {
+			attrs = append(attrs, "offer_error", offerErr)
+		}
+		e.config.Logger.Info("hold availability", attrs...)
 		t.holdReasons[key] = h.Reason
 	}
 	var recovery *holdRecoveryError

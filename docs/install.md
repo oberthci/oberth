@@ -137,10 +137,10 @@ GET to verify, run Check, then POST `/v1/auth/token/revoke-self` to revoke the s
 ## Roll back
 Live holds refuse; server away about a minute. Unreadable holds are reported; rollback continues.
 Rollback to v0.30.51+ keeps archive finalizers, saving evidence/logs before Pod GC; artifact
-locations stay until native Workflow TTL. Without offer support, this helper's unopened holds have
-only the 4h or earlier native cap. Review `oberth rollback --dry-run`; apply `oberth rollback --yes`
-with original profile. Schema/cluster UID/revision mismatches refuse. Reruns resume; no record:
-inspect deployed revision. Offline, `--release-dir <directory>` needs signed source-version files.
+locations stay until native Workflow TTL. Without offer support, this release's helper's unopened
+holds have only the 4h or earlier native cap. Review `oberth rollback --dry-run`; apply `oberth rollback --yes`
+with original profile. Schema/cluster UID/revision mismatches refuse writes. Reruns resume; no record:
+inspect deployed revision. Offline, `--release-dir <directory>` needs signed source-version files; other versions refuse.
 An edit by an older binary drops labels, milestone and lock display from that issue.
 For database-only archives, verify the digest, decrypt privately and pipe to the source-version
 `oberth restore-database --destination /restore/oberth.db --schema-identity oberth-schema-v1

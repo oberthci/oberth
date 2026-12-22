@@ -16,6 +16,8 @@ import (
 
 func TestRecoveredObserverOffersNoticeOnceAcrossRestart(t *testing.T) {
 	f := liveResume(t)
+	var logs bytes.Buffer
+	f.config.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	now := compositionClock().Add(10 * time.Minute)
 	failed := compositionClock()
 	var offered time.Time
@@ -46,6 +48,9 @@ func TestRecoveredObserverOffersNoticeOnceAcrossRestart(t *testing.T) {
 	first := onlyLiveHold(t, e, r)
 	if offers != 1 || !first.HeldSince.Equal(failed) || !first.OfferedAt.Equal(now) || !first.OpenBy.Equal(now.Add(5*time.Minute)) {
 		t.Fatal("first recovery observation lost failure/offer times", offers, first)
+	}
+	if !strings.Contains(logs.String(), `"msg":"hold availability"`) || strings.Contains(logs.String(), "offer_error") {
+		t.Fatal("successful offer must log availability without an offer error", logs.String())
 	}
 	now = now.Add(4 * time.Minute)
 	restarted := newTestExecutor(t, f.config)

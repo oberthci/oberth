@@ -122,10 +122,14 @@ func checkBlockedHoldDiagnostic(t *testing.T, phase string) {
 	go r.serve(ctx)
 	ended := make(chan int, 1)
 	go func() { code := r.hold(ctx, c, 7, w); _ = r.listener.Close(); ended <- code }()
-	timer := <-clock.timers
-	if phase != "command exited" {
+	<-clock.timers // Initial, unoffered cap.
+	if phase == "command exited" {
+		<-w.started
+	} else {
 		<-w.initial
 	}
+	checkHeldCountdown(t, r.clientHoldWait(t, ctx, "offer"), 1200000, false)
+	timer := <-clock.timers
 	if phase == "fix command failed" {
 		_, next := sendHold(t, filepath.Join(r.root, "hold.sock"), fixRequest(1, "blocked-diagnostic"))
 		if f := finalHold(t, next); f.Type != "rerunning" {
