@@ -222,7 +222,11 @@ func (s *Store) aggregateRunList(ctx context.Context, tx *sql.Tx, read runListRe
 	}
 
 	sequences := []int64{}
-	f.SelectRunList(candidates, 0, nil, func(r stateport.Run) bool {
+	cursor := int64(0)
+	if f.View == "held" {
+		cursor = read.cursor
+	}
+	selected, _ := f.SelectRunList(candidates, cursor, nil, func(r stateport.Run) bool {
 		if !read.observe(r) {
 			return false
 		}
@@ -233,7 +237,12 @@ func (s *Store) aggregateRunList(ctx context.Context, tx *sql.Tx, read runListRe
 	if f.Newer {
 		page.Offset = max(0, page.Offset-f.Limit)
 	}
-	return s.readAggregateRunPage(ctx, tx, read, aggregateRunPage{sequences: sequences, page: page, selection: facts.selection})
+	selection := facts.selection
+	if f.View == "held" {
+		// The same snapshot's candidates already supplied the held page.
+		selection = heldRunSelection(selected, candidates)
+	}
+	return s.readAggregateRunPage(ctx, tx, read, aggregateRunPage{sequences: sequences, page: page, selection: selection})
 }
 
 func runListAggregatePageQuery(f stateport.RunListFilter, cursor int64, held []int64) (string, []any) {
