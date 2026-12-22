@@ -79,8 +79,8 @@ func (c *runRowCache) retain(key runRowKey, r stateport.Run, size int) {
 	c.bytes += size
 }
 
-// Only broad, unfiltered first pages share row facts. Paging and narrowed
-// selections use the original single projection; they cannot churn this set.
+// Broad, unfiltered first pages share row facts. Paging and narrowed generic
+// selections use one projection; current-branch panels retain their bounded page.
 func reuseRunFirstPage(f stateport.RunFilter) bool {
 	if len(f.Repositories) == 1 {
 		return false

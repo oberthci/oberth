@@ -199,8 +199,9 @@ func readRunListAggregates(ctx context.Context, tx *sql.Tx, f stateport.RunListF
 }
 
 func (s *Store) aggregateRunList(ctx context.Context, tx *sql.Tx, read runListRead) (stateport.RunListPage, error) {
-	f, cursor := read.filter, read.cursor
-	page, err := readRunListAggregates(ctx, tx, f, cursor)
+	f := read.filter
+	facts, err := s.aggregateRunFacts(ctx, tx, read)
+	page := facts.page
 	if err != nil {
 		return page, err
 	}
@@ -223,7 +224,7 @@ func (s *Store) aggregateRunList(ctx context.Context, tx *sql.Tx, read runListRe
 	if f.Newer {
 		page.Offset = max(0, page.Offset-f.Limit)
 	}
-	return s.readAggregateRunPage(ctx, tx, read, aggregateRunPage{sequences: sequences, page: page})
+	return s.readAggregateRunPage(ctx, tx, read, aggregateRunPage{sequences: sequences, page: page, selection: facts.selection})
 }
 
 func runListAggregatePageQuery(f stateport.RunListFilter, cursor int64, held []int64) (string, []any) {
@@ -252,32 +253,21 @@ func runListAggregatePageQuery(f stateport.RunListFilter, cursor int64, held []i
 type aggregateRunPage struct {
 	sequences []int64
 	page      stateport.RunListPage
+	selection *aggregateRunSelection
 }
 
 func (s *Store) readAggregateRunPage(ctx context.Context, tx *sql.Tx, read runListRead, result aggregateRunPage) (stateport.RunListPage, error) {
 	f, page := read.filter, result.page
-	query, args := runListAggregatePageQuery(f, read.cursor, result.sequences)
-	rows, err := tx.QueryContext(ctx, query, args...)
-	if err != nil {
-		return page, databaseError(err)
-	}
-	sequences := []int64{}
-	patched := map[int64]bool{}
-	for rows.Next() {
-		var seq int64
-		var patch bool
-		if err := rows.Scan(&seq, &patch); err != nil {
-			_ = rows.Close()
-			return page, databaseError(err)
+	selection := result.selection
+	var err error
+	if selection == nil {
+		value, e := readAggregateRunSelection(ctx, tx, read, result.sequences)
+		if e != nil {
+			return page, e
 		}
-		sequences = append(sequences, seq)
-		patched[seq] = patch
+		selection = &value
 	}
-	err = rows.Err()
-	_ = rows.Close()
-	if err != nil {
-		return page, databaseError(err)
-	}
+	sequences, patched := selection.sequences, selection.patched
 	if len(sequences) == 0 {
 		return page, nil
 	}

@@ -42,6 +42,7 @@ type Store struct {
 	writeState                                                  writeState
 	readVersion                                                 readVersion
 	runFacts                                                    generationReads[[]stateport.RunListCandidate]
+	runAggregates                                               generationReads[aggregateRunFacts]
 	eventPages                                                  generationReads[model.EventPage]
 	runPages                                                    generationReads[[]stateport.Run]
 	repositoryScopes                                            generationReads[[]string]

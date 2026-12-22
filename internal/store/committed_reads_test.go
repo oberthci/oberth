@@ -178,12 +178,27 @@ func TestRunListFactsStayCachedWithLongText(t *testing.T) {
 // A commit during live hold observation must not mix a cached durable mark
 // with rows projected from the newer generation.
 func TestRunListFacetsKeepOneDurableGeneration(t *testing.T) {
+	for _, aggregates := range []bool{false, true} {
+		t.Run(fmt.Sprint("aggregate=", aggregates), func(t *testing.T) { checkRunListFacetsGeneration(t, aggregates) })
+	}
+}
+
+func checkRunListFacetsGeneration(t *testing.T, aggregates bool) {
+	t.Helper()
 	s := testStore(t)
 	r, _ := accepted(t, s, "facet-cache")
+	if aggregates {
+		_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET origin=json_set(origin,'$.assist_requested',json('true'),'$.workflow_name','invented','$.workflow_uid','invented') WHERE id=?`, r.ID)
+		requireOK(t, err)
+	}
 	ctx := t.Context()
 	filter := stateport.RunListFilter{RunFilter: stateport.RunFilter{Limit: 50}, TodaySince: s.options.Clock().Add(-time.Hour)}
 	read := func(held func(stateport.Run) bool) stateport.RunListPage {
-		page, err := s.ReadRunList(ctx, filter, nil, held)
+		var cutoff *time.Time
+		if aggregates {
+			cutoff = new(s.options.Clock().Add(-time.Hour))
+		}
+		page, err := s.ReadRunList(ctx, filter, cutoff, held)
 		requireOK(t, err)
 		return page
 	}
