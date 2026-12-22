@@ -38,7 +38,7 @@ those definitions; they do not define rival DTOs.
   namespace, normalizes every identity-bearing field and disables ambient token
   automount. Explicit granted projections remain separate from ambient automount. C3/C5
   select accounts and verify live account existence and UIDs; C4 creates none.
-- **Delta:** C4 alone constructs `PreparedAdmission` through `Prepare`, called by C3.
+- **Delta:** C3 calls C4 `Prepare` for new work and `RestoreAdmission` to verify both stored digests before recovering a `PreparedAdmission`.
   Its fields, digest, C5 hooks and copy-on-read semantics are pinned in [Shared
   contracts](README.md#shared-contracts). Audit, Create, source intent and plan
   explanation consume that same result. Admission checks grants and account identity

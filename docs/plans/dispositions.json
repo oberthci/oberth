@@ -9396,12 +9396,12 @@
     "docs/plans/c12-agent-client.md": "a888c272eddbe724f0fb8f02a29bf3ff88cad0ee447236549c25f8896a1a2631",
     "docs/plans/c13-own-pipelines.md": "83cfd5ed58acf2fd47f0f76b112a0509f54c6bce8a7761fdee85eae1b96d8133",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "9b24f5f2fac06ac3090e81551c8d2587c8ce70f3a705c08184b6aaaa9077b576",
-    "docs/plans/c3-wiring-and-submission.md": "dc9a388b30883fd0cd5df3a767e918536f88ceb897f473b27d7fda3b55243d6f",
-    "docs/plans/c4-admission-rules-and-plan.md": "80ae42266896cf445b5bf5f708e58d84dd67ce8125d07cf69223c1732434f240",
+    "docs/plans/c2-service-actions-and-history.md": "720b227e340274c784289d53abf2f25d11609dc784d0b6d8ec9c97db7d27892f",
+    "docs/plans/c3-wiring-and-submission.md": "7bf33f16f5373557bc810391697265f9ab07a0572f46abdd046d238f072749c0",
+    "docs/plans/c4-admission-rules-and-plan.md": "dfaa9896c726605b37b7dd9e488056ba56f0089291d6e3dedc8354c6b5c407fb",
     "docs/plans/c5-native-execution.md": "2071e3c90a5622e14170d0d65e9af889575c34899b941a8ac9fc1f9c9aef7392",
-    "docs/plans/c6-source-delivery.md": "d35ded1b8c32303333a83dedb0b944a669eca2b1d4b436393d7908ad0c0ae18f",
-    "docs/plans/c7-durable-state.md": "8fcaec4ead8d6fed773d7a7264ad4f088da8608adaf9ffcdc641cd53940fe2d0",
+    "docs/plans/c6-source-delivery.md": "e5436c3eda05d842143dadda71ee9c5fb40aaaaa582717248a9439a6cd76d371",
+    "docs/plans/c7-durable-state.md": "d53cf1c6e56301e34c8b2d85aae9247dbe171c61ce85c4cf5bd92ad972ec47d8",
     "docs/plans/c8-logs.md": "378ef7102c56e9ffde5df09de05e68573c96481a60ba7a8842aca12a24114812",
     "docs/plans/c9-install-and-upgrade.md": "c3a1d25633fbb95f867975ccc4f83900e1f19129a8d9e4edb8d6bd4b715f308c"
   },
@@ -12931,21 +12931,21 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "- **Delta:** C4 alone constructs `PreparedAdmission` through `Prepare`, called by C3. Its fields, digest, C5 hooks and copy-on-read semantics are pinned in [Shared contracts](README.md#shared-contracts). Audit, Create, source intent and plan explanation consume that same result. Admission checks grants and account identity once before sealing. Adoption verifies ownership of the same recorded Workflow.",
+      "basis": "- **Delta:** C3 calls C4 `Prepare` for new work and `RestoreAdmission` to verify both stored digests before recovering a `PreparedAdmission`. Its fields, digest, C5 hooks and copy-on-read semantics are pinned in [Shared contracts](README.md#shared-contracts). Audit, Create, source intent and plan explanation consume that same result. Admission checks grants and account identity once before sealing. Adoption verifies ownership of the same recorded Workflow.",
       "rows": [
         {
           "category": "Folded issues",
           "name": "#1655",
           "disposition": "CHANGE",
           "reason": "Missing trigger no longer falls back to a tier-derived value; incomplete admitted run facts refuse.",
-          "basis": "- **Delta:** C4 alone constructs `PreparedAdmission` through `Prepare`, called by C3. Its fields, digest, C5 hooks and copy-on-read semantics are pinned in [Shared contracts](README.md#shared-contracts). Audit, Create, source intent and plan explanation consume that same result. Admission checks grants and account identity once before sealing. Adoption verifies ownership of the same recorded Workflow."
+          "basis": "- **Delta:** C3 calls C4 `Prepare` for new work and `RestoreAdmission` to verify both stored digests before recovering a `PreparedAdmission`. Its fields, digest, C5 hooks and copy-on-read semantics are pinned in [Shared contracts](README.md#shared-contracts). Audit, Create, source intent and plan explanation consume that same result. Admission checks grants and account identity once before sealing. Adoption verifies ownership of the same recorded Workflow."
         },
         {
           "category": "Folded issues",
           "name": "#1637",
           "disposition": "CHANGE",
           "reason": "Admitted roots/hooks/loops/containerSet/resource/suspend leaves define logical steps; structural nodes and retries do not inflate counts.",
-          "basis": "- **Delta:** C4 alone constructs `PreparedAdmission` through `Prepare`, called by C3. Its fields, digest, C5 hooks and copy-on-read semantics are pinned in [Shared contracts](README.md#shared-contracts). Audit, Create, source intent and plan explanation consume that same result. Admission checks grants and account identity once before sealing. Adoption verifies ownership of the same recorded Workflow."
+          "basis": "- **Delta:** C3 calls C4 `Prepare` for new work and `RestoreAdmission` to verify both stored digests before recovering a `PreparedAdmission`. Its fields, digest, C5 hooks and copy-on-read semantics are pinned in [Shared contracts](README.md#shared-contracts). Audit, Create, source intent and plan explanation consume that same result. Admission checks grants and account identity once before sealing. Adoption verifies ownership of the same recorded Workflow."
         }
       ]
     },
@@ -14225,7 +14225,7 @@
         "**Delta:**"
       ],
       "spec": "docs/plans/c7-durable-state.md:186",
-      "basis": "4. Execution recovery never refires work. Existing named Workflows require C5 binding verification; API errors cannot establish absence. Stranded work fails with the restart reason. Cancellation obligations survive lost replies; a stale completion cannot clear a newer obligation. Pending publication remains its owner's responsibility. C7 applies [C5's evidence rule](c5-native-execution.md#accounts-and-holds) atomically with finish. C7 persists one typed failure/retry record produced by C5 and projected by C2; human wording cannot decide eligibility (**Delta:**)."
+      "basis": "4. C5 verifies ownership of existing Workflows. Only confirmed absence permits C3 to submit an unbound run once from the stored admission. Read errors leave it unbound. Cancellation obligations survive lost replies. A stale completion cannot clear a newer obligation. Pending publication remains its owner's responsibility. C7 applies [C5's evidence rule](c5-native-execution.md#accounts-and-holds) atomically with finish. C7 persists one typed failure/retry record produced by C5 and projected by C2; human wording cannot decide eligibility (**Delta:**)."
     },
     {
       "scope": "behaviour",

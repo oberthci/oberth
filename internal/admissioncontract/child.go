@@ -14,7 +14,7 @@ func (v PreparedView) ScheduledChild(child *wf.Workflow) (*PreparedAdmission, er
 	if err != nil {
 		return nil, err
 	}
-	if sealed.view.Digest != v.Digest || sealed.view.SpecDigest != v.SpecDigest {
+	if !sealed.MatchesDigests(v) {
 		return nil, &SealError{Path: "child", reason: childDigestReason}
 	}
 	digest, err := ChildSpecDigest(child.Spec, v.Workflow.Spec.Shutdown)

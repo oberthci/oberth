@@ -183,9 +183,9 @@ discover the entrypoint of an Oberth image through a registry at execution.
 ### Source operation
 
 - **Order:** store the run and complete sealed admission first, Keep all roots in every
-  repository next, and Create only after Keep succeeds; crash recovery repeats Keep
-  idempotently before adopting a found owned Workflow. It never creates a
-  replacement; a confirmed absent Workflow fails with a rerun message.
+  repository next, and Create only after Keep succeeds. Recovery repeats Keep
+  before adopting an owned Workflow or, on confirmed absence, submitting the
+  unbound run once from its sealed admission.
 - **Identity:** C5 records Workflow name and UID exactly once at Create acknowledgement
   or adoption; a replacement cannot rebind the run.
 - **Lifetime:** release after the run is terminal and native exit handlers finish; holds

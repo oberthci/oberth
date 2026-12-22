@@ -176,9 +176,9 @@ a bounded leaf adapter, not a dependency of Store.
 
    **Delta:** External audit witness support is dropped; no external witness.
 
-4. Execution recovery never refires work. Existing named Workflows require C5 binding
-   verification; API errors cannot establish absence. Stranded work fails with the
-   restart reason. Cancellation obligations survive lost replies; a stale completion
+4. C5 verifies ownership of existing Workflows. Only confirmed absence permits C3
+   to submit an unbound run once from the stored admission. Read errors leave it
+   unbound. Cancellation obligations survive lost replies. A stale completion
    cannot clear a newer obligation. Pending publication remains its owner's
    responsibility. C7 applies [C5's evidence rule](c5-native-execution.md#accounts-and-holds)
    atomically with finish. C7 persists one typed

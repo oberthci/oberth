@@ -243,24 +243,38 @@ func TestRecoveryNamesTheMissingOrForeignWorkflow(t *testing.T) {
 	t.Parallel()
 	for _, foreign := range []bool{false, true} {
 		t.Run(fmt.Sprint(foreign), func(t *testing.T) {
-			f := newFixture(t)
-			f.native.FindFunc = func(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error) {
-				if foreign {
-					return nativebinding.RunBinding{}, false, &nativebinding.Refusal{}
-				}
-				return nativebinding.RunBinding{}, false, nil
-			}
-			s := f.new(t)
-			p := mustAdmit(t, s, f)
-			accepted(t, f, p)
-			if err := s.Recover(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			row, err := f.runs.Run(t.Context(), "r1")
-			if err != nil || !strings.Contains(row.Detail, "runs/"+nativebinding.WorkflowName("r1")) || strings.Contains(row.Detail, "new run ID") || strings.Contains(row.Detail, "Rerun this accepted run.") {
-				t.Fatal(row.DisplayReason, row.Detail, err)
-			}
+			checkRecoveryWorkflow(t, foreign)
 		})
+	}
+}
+
+func checkRecoveryWorkflow(t *testing.T, foreign bool) {
+	t.Helper()
+	f := newFixture(t)
+	f.native.FindFunc = func(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error) {
+		if foreign {
+			return nativebinding.RunBinding{}, false, &nativebinding.Refusal{}
+		}
+		return nativebinding.RunBinding{}, false, nil
+	}
+	s := f.new(t)
+	p := mustAdmit(t, s, f)
+	accepted(t, f, p)
+	if err := s.Recover(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	row, err := f.runs.Run(t.Context(), "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !foreign {
+		if row.Status != "queued" || row.Origin.WorkflowUID == "" || f.creates.Load() != 1 {
+			t.Fatal("missing Workflow was not submitted", row.RunSummary)
+		}
+		return
+	}
+	if !strings.Contains(row.Detail, "runs/"+nativebinding.WorkflowName("r1")) || strings.Contains(row.Detail, "new run ID") || strings.Contains(row.Detail, "Rerun this accepted run.") {
+		t.Fatal(row.DisplayReason, row.Detail, err)
 	}
 }
 
