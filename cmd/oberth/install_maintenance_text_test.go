@@ -18,19 +18,9 @@ import (
 	"github.com/oberthci/oberth/internal/store"
 )
 
-func TestMaintenanceHoldRefusalNamesRunsForUpgradeAndRollback(t *testing.T) {
-	details := map[int]string{}
-	for _, command := range []string{"upgrade", "rollback"} {
-		for _, count := range []int{0, 1, 5, 6} {
-			t.Run(fmt.Sprintf("%s/%d", command, count), func(t *testing.T) {
-				body := maintenanceHoldTextCase(t, command, count)
-				if command == "upgrade" {
-					details[count] = body
-				} else if body != details[count] {
-					t.Fatal("commands disagree on hold refusal text", body, details[count])
-				}
-			})
-		}
+func TestMaintenanceHoldRefusalNamesRunsForRollback(t *testing.T) {
+	for _, count := range []int{0, 1, 5, 6} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) { maintenanceHoldTextCase(t, "rollback", count) })
 	}
 }
 

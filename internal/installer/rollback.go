@@ -64,7 +64,7 @@ func (m Maintenance) rollback(ctx context.Context) (err error) {
 		return nil
 	}
 	rollbackStep(ctx, "check live holds", "Workflow "+rollbackPipeline(r)+"/*", false)
-	if _, err := m.upgradeRuns(ctx, rollbackPipeline(r)); err != nil {
+	if err := m.checkRollbackHolds(ctx, rollbackPipeline(r)); err != nil {
 		return err
 	}
 	return m.rollbackSource(ctx, r, history)
@@ -95,7 +95,7 @@ func (m Maintenance) applyRollback(ctx context.Context, r Record) error {
 		pipeline = pipelineNamespace(r.Namespace)
 	}
 	rollbackStep(ctx, "check live holds", "Workflow "+pipeline+"/*", false)
-	if _, err = m.upgradeRuns(ctx, pipeline); err != nil {
+	if err = m.checkRollbackHolds(ctx, pipeline); err != nil {
 		return err
 	}
 	if plan.previous.BootstrapPending {

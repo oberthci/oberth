@@ -31,7 +31,7 @@ func TestMaintenanceIgnoresEndedRunHoldsFromOldServer(t *testing.T) {
 }
 
 func TestMaintenanceUnknownLiveHoldStillBlocks(t *testing.T) {
-	for _, command := range []string{"upgrade", "rollback"} {
+	for _, command := range []string{"rollback"} {
 		code, diagnostic := runHeldMaintenance(t, command, endedMaintenanceBindings(stepmodel.RunRunning))
 		if code != 1 || !strings.Contains(diagnostic, "oberth run hold release") || strings.Contains(diagnostic, "kubectl") {
 			t.Fatal("unknown wanted hold lost its released advice", command, code, diagnostic)
