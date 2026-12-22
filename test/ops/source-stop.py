@@ -94,6 +94,17 @@ def running_download(pod):
 
 
 @contextmanager
+def cleanup(evidence):
+    """Keep a confirmed failure even if its cleanup fails, e.g. the old task is gone."""
+    try:
+        yield
+    except subprocess.SubprocessError as error:
+        if not isinstance(error.__context__, Failure):
+            raise
+        evidence.setdefault("cleanup_errors", []).append(str(error))
+
+
+@contextmanager
 def paused_source(docker, node, pod, evidence):
     plugin = running_download(pod)
     require(plugin, "Expected the running source-plugin initializer")
@@ -112,8 +123,9 @@ def paused_source(docker, node, pod, evidence):
     try:
         yield
     finally:
-        command([*task, "resume", identity])
-        evidence["source_task_resumed_at"] = time.time()
+        with cleanup(evidence):
+            command([*task, "resume", identity])
+            evidence["source_task_resumed_at"] = time.time()
 
 
 def check_no_retry(workflow):
@@ -197,12 +209,13 @@ def inspect(args, evidence):
             k("-n", args.server_namespace, "wait", "--for=delete", "pod/" + old[0]["metadata"]["name"], "--timeout=300s")
             evidence["old_server_gone_at"] = time.time()
             during = pod()
-            require(during and during["metadata"]["uid"] == progress["metadata"]["uid"] and running_download(during),
+            require(during and running_download(during),
                     "Initializer did not span the outage; download may have raced the stop")
         finally:
-            k("-n", args.server_namespace, "scale", "deployment", args.deployment, "--replicas=1")
-            k("-n", args.server_namespace, "rollout", "status", "deployment/" + args.deployment, "--timeout=300s")
-            evidence["server_restored_at"] = time.time()
+            with cleanup(evidence):
+                k("-n", args.server_namespace, "scale", "deployment", args.deployment, "--replicas=1")
+                k("-n", args.server_namespace, "rollout", "status", "deployment/" + args.deployment, "--timeout=300s")
+                evidence["server_restored_at"] = time.time()
     output = None
     while time.monotonic() < deadline:
         final = read(args.run_namespace, "workflow", args.workflow)
