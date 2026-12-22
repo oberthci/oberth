@@ -58,22 +58,33 @@ func silentClient(t *testing.T, certificate tls.Certificate, reply func(int, net
 	return client, calls
 }
 
-func sourceChunks(t *testing.T, conn net.Conn, chunks []string, delay time.Duration, finish bool) {
+type sourceReply struct {
+	chunks   []string
+	delay    time.Duration
+	complete bool
+}
+
+func (reply sourceReply) write(t *testing.T, conn net.Conn) {
 	t.Helper()
 	_, err := fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nTransfer-Encoding: chunked\r\nTrailer: %s\r\n\r\n", sourcedelivery.LoadContentType, sourcedelivery.ReceiptTrailer)
 	if err != nil {
 		t.Error(err)
 		return
 	}
-	for _, chunk := range chunks {
-		time.Sleep(delay)
+	for _, chunk := range reply.chunks {
+		if err := wait(t.Context(), reply.delay); err != nil {
+			t.Error(err)
+			return
+		}
 		if _, err := fmt.Fprintf(conn, "%x\r\n%s\r\n", len(chunk), chunk); err != nil {
 			t.Error(err)
 			return
 		}
 	}
-	if finish {
-		receipt := ruleArchiveResponse(t).Trailer.Get(sourcedelivery.ReceiptTrailer)
+	if reply.complete {
+		response := ruleArchiveResponse(t)
+		receipt := response.Trailer.Get(sourcedelivery.ReceiptTrailer)
+		_ = response.Body.Close()
 		_, _ = fmt.Fprintf(conn, "0\r\n%s: %s\r\n\r\n", sourcedelivery.ReceiptTrailer, receipt)
 	} else {
 		// Stay connected and silent until the client's idle bound closes its end.
@@ -88,48 +99,58 @@ func TestSilentSourceConnectionRecoversWithinLoad(t *testing.T) {
 	for _, mode := range []string{"complete", "corrupt", "forbidden"} {
 		t.Run(mode, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				start := (clock.RealClock{}).Now()
-				ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-				defer cancel()
-				client, calls := silentClient(t, certificate, func(attempt int, conn net.Conn) {
-					if attempt == 1 {
-						sourceChunks(t, conn, []string{"partial"}, 0, false)
-						return
-					}
-					if mode == "forbidden" {
-						_, _ = io.WriteString(conn, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
-						return
-					}
-					data := "archive"
-					if mode == "corrupt" {
-						data = "private corrupt bytes"
-					}
-					sourceChunks(t, conn, []string{data}, 0, true)
-				})
-				defer client.Close()
-				path := filepath.Join(t.TempDir(), "source.tgz")
-				identityOK(t, os.WriteFile(path, []byte("existing"), 0600))
-				err := client.Load(ctx, ruleArtifact(), path)
-				if *calls != 2 || client.now().Sub(start) != 31*time.Second {
-					t.Fatalf("calls=%d elapsed=%s error=%v", *calls, client.now().Sub(start), err)
-				}
-				if mode == "complete" {
-					data, readErr := os.ReadFile(path)
-					if err != nil || readErr != nil || string(data) != "archive" {
-						t.Fatalf("Load=%v read=%v data=%q", err, readErr, data)
-					}
-				} else {
-					want := reasonReceipt
-					if mode == "forbidden" {
-						want = reasonDenied
-					}
-					if err == nil || err.Error() != failure(want).Error() {
-						t.Fatalf("Load=%v", err)
-					}
-					checkUnpublishedArchive(t, path)
-				}
+				checkSilentRecovery(t, certificate, mode)
 			})
 		})
+	}
+}
+
+func checkSilentRecovery(t *testing.T, certificate tls.Certificate, mode string) {
+	t.Helper()
+	start := (clock.RealClock{}).Now()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	client, calls := silentClient(t, certificate, func(attempt int, conn net.Conn) {
+		if attempt == 1 {
+			sourceReply{chunks: []string{"partial"}}.write(t, conn)
+			return
+		}
+		if mode == "forbidden" {
+			_, _ = io.WriteString(conn, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+			return
+		}
+		data := "archive"
+		if mode == "corrupt" {
+			data = "private corrupt bytes"
+		}
+		sourceReply{chunks: []string{data}, complete: true}.write(t, conn)
+	})
+	defer client.Close()
+	path := filepath.Join(t.TempDir(), "source.tgz")
+	identityOK(t, os.WriteFile(path, []byte("existing"), 0600))
+	err := client.Load(ctx, ruleArtifact(), path)
+	if *calls != 2 || client.now().Sub(start) != 31*time.Second {
+		t.Fatalf("calls=%d elapsed=%s error=%v", *calls, client.now().Sub(start), err)
+	}
+	checkSilentArchive(t, path, err, mode)
+}
+
+func checkSilentArchive(t *testing.T, path string, err error, mode string) {
+	t.Helper()
+	if mode == "complete" {
+		data, readErr := os.ReadFile(path)
+		if err != nil || readErr != nil || string(data) != "archive" {
+			t.Fatalf("Load=%v read=%v data=%q", err, readErr, data)
+		}
+	} else {
+		want := reasonReceipt
+		if mode == "forbidden" {
+			want = reasonDenied
+		}
+		if err == nil || err.Error() != failure(want).Error() {
+			t.Fatalf("Load=%v", err)
+		}
+		checkUnpublishedArchive(t, path)
 	}
 }
 
@@ -148,7 +169,7 @@ func TestSilentSourceRecoveryHasOneDeadline(t *testing.T) {
 					defer cancel()
 					want = budget
 				}
-				client, calls := silentClient(t, certificate, func(_ int, conn net.Conn) { sourceChunks(t, conn, nil, 0, false) })
+				client, calls := silentClient(t, certificate, func(_ int, conn net.Conn) { sourceReply{}.write(t, conn) })
 				defer client.Close()
 				start := client.now()
 				path := filepath.Join(t.TempDir(), "source.tgz")
@@ -171,7 +192,9 @@ func TestSourceIdleLimitAllowsContinuousProgress(t *testing.T) {
 	certificate := server.TLS.Certificates[0]
 	server.Close()
 	synctest.Test(t, func(t *testing.T) {
-		client, calls := silentClient(t, certificate, func(_ int, conn net.Conn) { sourceChunks(t, conn, []string{"arc", "hiv", "e"}, 20*time.Second, true) })
+		client, calls := silentClient(t, certificate, func(_ int, conn net.Conn) {
+			sourceReply{chunks: []string{"arc", "hiv", "e"}, delay: 20 * time.Second, complete: true}.write(t, conn)
+		})
 		defer client.Close()
 		start := client.now()
 		path := filepath.Join(t.TempDir(), "source.tgz")
