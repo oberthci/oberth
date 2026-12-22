@@ -28,7 +28,6 @@ func TestAcceptedPushSurvivesProcessKillBeforeWorkflowCreation(t *testing.T) {
 		servePushUntilKilled(t, path)
 		return
 	}
-	t.Parallel()
 	path := baselineDatabase.Path(t)
 	killAcceptedPush(t, path)
 	f := newFixture(t)
@@ -113,7 +112,9 @@ func killAcceptedPush(t *testing.T, path string) {
 	ctx, cancel := testwait.Context(t)
 	t.Cleanup(cancel)
 	child := exec.CommandContext(ctx, binary, "-test.run=^TestAcceptedPushSurvivesProcessKillBeforeWorkflowCreation$")
-	child.Env = append(os.Environ(), "OBERTH_PUSH_CRASH_DATABASE="+path, "TMPDIR="+t.TempDir())
+	// The killed child cannot run its own fixture cleanup.
+	scratch := t.TempDir()
+	child.Env = append(os.Environ(), "OBERTH_PUSH_CRASH_DATABASE="+path, "TMPDIR="+scratch, "GOTMPDIR="+scratch)
 	output, err := child.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
