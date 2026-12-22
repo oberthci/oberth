@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SPEC = importlib.util.spec_from_file_location("upgrade_holds", Path(__file__).resolve().parents[1] / "upgrade-holds.py")
+SPEC = importlib.util.spec_from_file_location("upgrade_holds", Path(__file__).with_name("upgrade-holds.py"))
 PROOF = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PROOF)
 
