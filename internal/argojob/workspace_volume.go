@@ -22,7 +22,7 @@ func (e *Executor) workspaceVolumeEvidence(ctx context.Context, in *Projection) 
 		return
 	}
 	for _, pod := range in.Pods {
-		if !volumeAffinityWait(pod) {
+		if !volumeAffinityWait(pod) || !controlledBy(in.Workflow, pod) {
 			continue
 		}
 		for _, v := range pod.Spec.Volumes {
@@ -40,6 +40,10 @@ func (e *Executor) workspaceVolumeEvidence(ctx context.Context, in *Projection) 
 			in.WorkspaceVolumes[name] = e.boundWorkspaceVolume(ctx, name)
 		}
 	}
+	e.workspaceVolumeNodes(in)
+}
+
+func (e *Executor) workspaceVolumeNodes(in *Projection) {
 	if len(in.WorkspaceVolumes) > 0 {
 		if capacity, ok := e.config.Cache.(interface {
 			ResourceSnapshot() argowatch.ResourceCapacity
