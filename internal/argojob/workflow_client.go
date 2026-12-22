@@ -3,20 +3,34 @@ package argojob
 import (
 	"context"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	scheme "github.com/argoproj/argo-workflows/v4/pkg/client/clientset/versioned/scheme"
+	typed "github.com/argoproj/argo-workflows/v4/pkg/client/clientset/versioned/typed/workflow/v1alpha1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// NativeWorkflows is the generated client's create/get/patch subset.
-type NativeWorkflows interface {
-	Create(context.Context, *wf.Workflow, meta.CreateOptions) (*wf.Workflow, error)
-	Get(context.Context, string, meta.GetOptions) (*wf.Workflow, error)
-	Patch(context.Context, string, types.PatchType, []byte, meta.PatchOptions, ...string) (*wf.Workflow, error)
+// WorkflowClient adapts a namespace-scoped native client to the execution port.
+type WorkflowClient struct {
+	Client    typed.ArgoprojV1alpha1Interface
+	Namespace string
 }
 
-// WorkflowClient adapts a namespace-scoped native client to the execution port.
-type WorkflowClient struct{ NativeWorkflows }
+// Create disables client-go retries only for the Workflow POST. Other
+// operations retain the generated client's behavior.
+func (c WorkflowClient) Create(ctx context.Context, w *wf.Workflow, opts meta.CreateOptions) (*wf.Workflow, error) {
+	client := c.Client.RESTClient()
+	if client == nil { // Generated in-memory clientsets have no HTTP transport.
+		return c.Client.Workflows(c.Namespace).Create(ctx, w, opts)
+	}
+	result := &wf.Workflow{}
+	err := client.Post().Namespace(c.Namespace).Resource("workflows").VersionedParams(&opts, scheme.ParameterCodec).Body(w).MaxRetries(0).Do(ctx).Into(result)
+	return result, err
+}
+
+func (c WorkflowClient) Get(ctx context.Context, name string, opts meta.GetOptions) (*wf.Workflow, error) {
+	return c.Client.Workflows(c.Namespace).Get(ctx, name, opts)
+}
 
 func (c WorkflowClient) Patch(ctx context.Context, r PatchRequest) (*wf.Workflow, error) {
-	return c.NativeWorkflows.Patch(ctx, r.Name, types.JSONPatchType, r.Body, meta.PatchOptions{})
+	return c.Client.Workflows(c.Namespace).Patch(ctx, r.Name, types.JSONPatchType, r.Body, meta.PatchOptions{})
 }

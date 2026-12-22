@@ -113,6 +113,10 @@ func TestTerminalPublicationDoesNotDiscardLatePodEvidence(t *testing.T) {
 
 type bindingRefusal struct{ owner *statefake.Runs }
 
+func (b bindingRefusal) ClaimWorkflowCreate(ctx context.Context, id string) (bool, error) {
+	return b.owner.ClaimWorkflowCreate(ctx, id)
+}
+
 func (b bindingRefusal) Obligations(ctx context.Context, id string) ([]stateport.Obligation, error) {
 	return b.owner.Obligations(ctx, id)
 }

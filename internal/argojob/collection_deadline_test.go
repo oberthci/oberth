@@ -120,7 +120,7 @@ func newDeadlineTrial(t *testing.T, failure string) deadlineTrial {
 	var output bytes.Buffer
 	collector := e.collector
 	collector.config.Now = clock.Now
-	collector.config.Workflows = WorkflowClient{NativeWorkflows: client.ArgoprojV1alpha1().Workflows(w.Namespace)}
+	collector.config.Workflows = WorkflowClient{Client: client.ArgoprojV1alpha1(), Namespace: w.Namespace}
 	collector.config.Cache = ttlCache{client.ArgoprojV1alpha1().Workflows(w.Namespace), kube}
 	collector.config.Pods = ttlPods{kube: kube}
 	collector.config.Runs, collector.config.Progress, collector.config.Archives, collector.config.Logs = records, records, records, logs

@@ -27,13 +27,13 @@ func TestCreatePolicyAndQuotaUseTypedStatusBeforeMessage(t *testing.T) {
 		{"typed invalid policy", denied(meta.StatusReasonInvalid, 422, "", "opaque denial"), true, publicerr.InvalidInput},
 		{"typed forbidden field", denied(meta.StatusReasonForbidden, 403, meta.CauseTypeForbidden, "opaque denial"), true, publicerr.Forbidden},
 		{"wrapped typed forbidden", fmt.Errorf("native: %w", denied(meta.StatusReasonForbidden, 403, meta.CauseTypeForbidden, "opaque denial")), true, publicerr.Forbidden},
-		{"typed namespace termination", denied(meta.StatusReasonForbidden, 403, core.NamespaceTerminatingCause, "cannot create resource while closing"), false, publicerr.Unavailable},
-		{"typed throttling", denied(meta.StatusReasonTooManyRequests, 429, meta.CauseTypeForbidden, `admission webhook "policy" denied the request`), false, publicerr.Unavailable},
-		{"quota", apierrors.NewForbidden(resource, "run", errors.New("exceeded quota: builds")), false, publicerr.Unavailable},
+		{"typed namespace termination", denied(meta.StatusReasonForbidden, 403, core.NamespaceTerminatingCause, "cannot create resource while closing"), true, publicerr.InvalidInput},
+		{"typed throttling", denied(meta.StatusReasonTooManyRequests, 429, meta.CauseTypeForbidden, `admission webhook "policy" denied the request`), true, publicerr.InvalidInput},
+		{"quota", apierrors.NewForbidden(resource, "run", errors.New("exceeded quota: builds")), true, publicerr.InvalidInput},
 		{"forbidden policy", apierrors.NewForbidden(resource, "run", errors.New("ValidatingAdmissionPolicy 'policy' with binding 'binding' denied request: rejected")), true, publicerr.Forbidden},
 		{"forbidden webhook", denied(meta.StatusReasonForbidden, 403, "", `admission webhook "policy" denied the request: rejected`), true, publicerr.Forbidden},
-		{"unknown forbidden", apierrors.NewForbidden(resource, "run", errors.New("opaque refusal")), false, publicerr.Unavailable},
-		{"wrapper message is not the status", fmt.Errorf("cannot create resource: %w", apierrors.NewForbidden(resource, "run", errors.New("opaque refusal"))), false, publicerr.Unavailable},
+		{"unknown forbidden", apierrors.NewForbidden(resource, "run", errors.New("opaque refusal")), true, publicerr.InvalidInput},
+		{"wrapper message is not the status", fmt.Errorf("cannot create resource: %w", apierrors.NewForbidden(resource, "run", errors.New("opaque refusal"))), true, publicerr.InvalidInput},
 		{"transport text is not status", errors.New(`admission webhook "policy" denied the request`), false, publicerr.Unavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

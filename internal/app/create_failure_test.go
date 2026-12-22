@@ -24,7 +24,7 @@ func TestPushFailedCreateEndsWithoutRestartOrRetry(t *testing.T) {
 	out, err := s.Deliver(t.Context(), r)
 	landedOK(t, err)
 	checkFailedCreateRun(t, f)
-	if len(out.Outcomes) != 1 || out.Outcomes[0].State != "failed" || native.Posts != 1 || native.Gets != 1 {
+	if len(out.Outcomes) != 1 || out.Outcomes[0].State != "failed" || native.Posts != 1 || native.Gets != 0 {
 		t.Fatal("create retried or push still accepted", out, native.Posts, native.Gets)
 	}
 	checkFailedCreateAnswer(t, out)
@@ -43,7 +43,7 @@ func TestPushFailedCreateEndsWithoutRestartOrRetry(t *testing.T) {
 	landedOK(t, restarted.Recover(t.Context()))
 	pending, err := f.runs.UnboundRuns(t.Context(), 0, 200)
 	landedOK(t, err)
-	if len(pending) != 0 || native.Posts != 1 || native.Gets != 1 {
+	if len(pending) != 0 || native.Posts != 1 || native.Gets != 0 {
 		t.Fatal("failed create remained pending or recovery repeated it", pending, native.Posts, native.Gets)
 	}
 	next := receive()
@@ -72,7 +72,7 @@ func checkFailedCreateRun(t *testing.T, f *fixture) {
 func checkFailedCreateAnswer(t *testing.T, out app.PushResult) {
 	t.Helper()
 	first, _, _ := strings.Cut(out.Lines()[0], "\n")
-	if !strings.Contains(first, "Workflow creation failed.") || !strings.Contains(first, "Push a new commit with -o oberth.run=1.") || strings.Contains(strings.Join(out.Lines(), "\n"), "restore the required native object") {
+	if !strings.Contains(first, "Workflow webhook unavailable.") || !strings.Contains(first, "Push a new commit with -o oberth.run=1.") || strings.Contains(strings.Join(out.Lines(), "\n"), "restore the required native object") {
 		t.Fatal("push lacks a one-line cause and user action", out.Lines())
 	}
 	if strings.Contains(strings.Join(out.Lines(), "\n"), "fixture-webhook") {

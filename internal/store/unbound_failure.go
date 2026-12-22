@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"slices"
 
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -27,7 +28,7 @@ func (s *Store) FailUnbound(ctx context.Context, action stateport.Action, input 
 			return err
 		}
 		if terminal(r.Status) {
-			if r.Status == stepmodel.RunFailed && r.DisplayReason == input.Reason && r.Detail == input.Detail {
+			if r.Status == stepmodel.RunFailed && r.DisplayReason == input.Reason && r.Detail == input.Detail && slices.Equal(r.Findings, input.Findings) {
 				return unchanged{}
 			}
 			return refuse(terminalRun, nil)
@@ -35,14 +36,14 @@ func (s *Store) FailUnbound(ctx context.Context, action stateport.Action, input 
 		summary.Status = stepmodel.RunFailed
 		summary.Detail = input.Detail
 		summary.FinishedAt = new(s.options.Clock().UTC())
-		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status=?,summary=?,revision=revision+1 WHERE id=?`, summary.Status,
-			encode(summary), r.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status=?,summary=?,findings=?,revision=revision+1 WHERE id=?`, summary.Status,
+			encode(summary), encode(input.Findings), r.ID); err != nil {
 			return databaseError(err)
 		}
 		if err := resolveRemainders(ctx, tx, r.ID); err != nil {
 			return err
 		}
-		r.RunSummary = summary
+		r.RunSummary, r.Findings = summary, slices.Clone(input.Findings)
 		return s.writeMissingRunFinished(ctx, tx, r, action.Events)
 	}, action.Events...)
 }

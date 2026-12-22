@@ -141,12 +141,13 @@ func TestTerminalEvidenceSurvivesCancelledBurstTTL(t *testing.T) {
 	t.Cleanup(e.collector.queue.ShutDown)
 	e.Untrack(seed.binding.Workflow.Name)
 	clock := clockfake.NewFakeClock(*now)
-	client := argofake.NewSimpleClientset().ArgoprojV1alpha1().Workflows("ci")
+	group := argofake.NewSimpleClientset().ArgoprojV1alpha1()
+	client := group.Workflows("ci")
 	cache := ttlCache{client, kubefake.NewClientset()}
 	progress := &ttlEvidence{nodes: map[string][]stateport.Node{}, complete: map[string]bool{}, archives: map[string]bool{}}
 	for _, owner := range []*Executor{e, e.collector} {
 		owner.config.Now, owner.config.Cache = clock.Now, cache
-		owner.config.Workflows = WorkflowClient{NativeWorkflows: client}
+		owner.config.Workflows = WorkflowClient{Client: group, Namespace: "ci"}
 		owner.config.Pods = ttlPods{kube: cache.pods}
 		owner.config.Runs, owner.config.Progress, owner.config.Archives, owner.config.Logs = progress, progress, progress, &ttlLogs{}
 		owner.collectionReads = rate.NewLimiter(rate.Inf, 1)

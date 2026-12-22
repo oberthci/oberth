@@ -109,6 +109,7 @@ func TestNativeReadTimeoutUntilCollectionGiveUpLogsOneError(t *testing.T) {
 		f.executor.config.Logger = e.config.Logger
 		f.executor.config.ObservationTimeout = time.Second
 		reader := &loggingNative{reviewR2Native: e.config.Workflows.(*loggingNative).reviewR2Native, timeout: true}
+		workflows := f.executor.config.Workflows
 		f.executor.config.Workflows = reader
 		f.executor.config.Cache = reader
 		f.executor.track(tr.binding, tr.plan, trackingSeed{completed: true, archiveOnly: true})
@@ -122,7 +123,7 @@ func TestNativeReadTimeoutUntilCollectionGiveUpLogsOneError(t *testing.T) {
 		}
 		// Native cleanup is available at expiry, but the missing store cannot
 		// manufacture complete evidence after all those read timeouts.
-		f.executor.config.Workflows = WorkflowClient{NativeWorkflows: f.client}
+		f.executor.config.Workflows = workflows
 		f.clock.SetTime(collection.collectionUntil)
 		for range 3 {
 			f.executor.process(t.Context(), f.name)

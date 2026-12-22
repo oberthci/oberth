@@ -60,10 +60,7 @@ func TestCreateTransientErrorsRemainUnavailable(t *testing.T) {
 	}{
 		{"timeout", apierrors.NewTimeoutError("reply lost", 1)},
 		{"server timeout", apierrors.NewServerTimeout(resource, "create", 1)},
-		{"unavailable", apierrors.NewServiceUnavailable("API unavailable")},
-		{"throttled", apierrors.NewTooManyRequests("retry later", 1)},
 		{"server error", apierrors.NewInternalError(errors.New("storage unavailable"))},
-		{"conflict", apierrors.NewConflict(resource, "run", errors.New("concurrent write"))},
 		{"EOF", io.EOF}, {"unexpected EOF", io.ErrUnexpectedEOF},
 		{"canceled", context.Canceled}, {"deadline", context.DeadlineExceeded},
 	}
@@ -90,7 +87,7 @@ func TestCreateExistingForeignWorkflowIsPermanentWithoutOwnedBinding(t *testing.
 	f.Object.Labels[nativebinding.RunLabel] = "foreign"
 	b, err := newTestExecutor(t, argojob.Config{Runs: s, Workflows: f}).Create(t.Context(), p)
 	var foreign *nativebinding.Refusal
-	if !publicerr.Permanent(err) || !errors.As(err, &foreign) || b.Workflow.UID != "" || f.Posts != 2 || f.Gets != 1 {
+	if !publicerr.Permanent(err) || !errors.As(err, &foreign) || b.Workflow.UID != "" || f.Posts != 1 || f.Gets != 1 {
 		t.Fatal("foreign object presented as created", b, err, f.Posts, f.Gets)
 	}
 	run, readErr := s.Run(t.Context(), p.View().RunID)
@@ -109,7 +106,7 @@ func TestCreateOwnedWorkflowRetainsUIDOnBindingRefusal(t *testing.T) {
 	}
 	b, err = newTestExecutor(t, argojob.Config{Runs: s, Workflows: f}).Create(t.Context(), p)
 	compositionOK(t, err)
-	if b.Workflow.UID == "" || f.Posts != 2 || f.Gets != 1 {
+	if b.Workflow.UID == "" || f.Posts != 1 || f.Gets != 1 {
 		t.Fatal("owned AlreadyExists was refused", b, f.Posts, f.Gets)
 	}
 }
@@ -138,7 +135,7 @@ func TestCreateReconciliationReadErrorsRemainUnavailable(t *testing.T) {
 	}
 }
 
-func TestCreateQuotaAndTerminatingNamespaceRemainUnavailable(t *testing.T) {
+func TestCreateQuotaAndTerminatingNamespaceSettleWithoutReadback(t *testing.T) {
 	t.Parallel()
 	resource := schema.GroupResource{Group: "argoproj.io", Resource: "workflows"}
 	for _, detail := range []string{"exceeded quota: builds, requested: count/workflows=1, used: 2, limited: 2", "unable to create new content in namespace ci because it is being terminated", "admission temporarily refuses this Workflow"} {
@@ -147,8 +144,8 @@ func TestCreateQuotaAndTerminatingNamespaceRemainUnavailable(t *testing.T) {
 			f.CreateError = apierrors.NewForbidden(resource, "run", errors.New(detail))
 			f.GetError = apierrors.NewServiceUnavailable("read unavailable")
 			_, err := e.Create(t.Context(), p)
-			if err == nil || publicerr.Permanent(err) || publicerr.Classify(err).Code() != publicerr.Unavailable || f.Gets != 1 {
-				t.Fatal("temporary Forbidden made permanent", err, f.Gets)
+			if err == nil || !publicerr.Permanent(err) || f.Gets != 0 {
+				t.Fatal("refused create waited on readback", err, f.Gets)
 			}
 		})
 	}

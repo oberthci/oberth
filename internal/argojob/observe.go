@@ -26,6 +26,7 @@ type Runs interface {
 	Run(context.Context, string) (stateport.Run, error)
 	Runs(context.Context, stateport.RunFilter) ([]stateport.Run, error)
 	Steps(context.Context, string) ([]stepmodel.RunStep, error)
+	ClaimWorkflowCreate(context.Context, string) (bool, error)
 	BindWorkflow(context.Context, stateport.Action, nativebinding.RunBinding) error
 	Obligations(context.Context, string) ([]stateport.Obligation, error)
 }

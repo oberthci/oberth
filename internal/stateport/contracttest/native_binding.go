@@ -9,6 +9,7 @@ import (
 )
 
 type NativeStore interface {
+	ClaimWorkflowCreate(context.Context, string) (bool, error)
 	Run(context.Context, string) (stateport.Run, error)
 	BindWorkflow(context.Context, stateport.Action, nativebinding.RunBinding) error
 	BeginEvidence(context.Context, stateport.Action, stateport.EvidenceStart) (int64, error)
@@ -30,6 +31,7 @@ func NativeSuite(t *testing.T, factory func(*testing.T) NativeFixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkWorkflowCreateClaim(t, f)
 	checkNativeBinding(t, f)
 	if _, err = f.Store.BeginEvidence(ctx, stateport.Action{}, stateport.EvidenceStart{RunID: b.RunID}); err == nil {
 		t.Fatal("zero evidence accepted")
@@ -76,5 +78,28 @@ func checkNativeBinding(t *testing.T, f NativeFixture) {
 	wrong.Identity = b.SpecSHA256
 	if err = f.Store.BindWorkflow(ctx, stateport.Action{Actor: "operator"}, wrong); err == nil {
 		t.Fatal("spec digest accepted as admission digest")
+	}
+}
+
+func checkWorkflowCreateClaim(t *testing.T, f NativeFixture) {
+	t.Helper()
+	before, err := f.Store.Run(t.Context(), f.Binding.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := before.Origin.WorkflowName == ""
+	for _, want := range []bool{fresh, false} {
+		got, err := f.Store.ClaimWorkflowCreate(t.Context(), f.Binding.RunID)
+		if err != nil || got != want {
+			t.Fatal("create claim was not exclusive", got, err)
+		}
+	}
+	r, err := f.Store.Run(t.Context(), f.Binding.RunID)
+	name := before.Origin.WorkflowName
+	if fresh {
+		name = nativebinding.WorkflowName(r.ID)
+	}
+	if err != nil || r.Origin.WorkflowName != name || r.Origin.NativeUID() != before.Origin.NativeUID() || r.Status != before.Status {
+		t.Fatal("claim changed native identity or verdict", r, err)
 	}
 }

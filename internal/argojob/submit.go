@@ -13,7 +13,6 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -43,6 +42,17 @@ func (e *Executor) Create(ctx context.Context, p *admissioncontract.PreparedAdmi
 	stampSubmission(w, v, r.RepositoryID)
 	w.Finalizers = append(w.Finalizers, nativebinding.RecordFinalizer)
 	instanceid.NewService(e.config.InstanceID).Label(w)
+	fresh, err := e.config.Runs.ClaimWorkflowCreate(ctx, v.RunID)
+	if err != nil {
+		return nativebinding.RunBinding{}, unavailable(err)
+	}
+	if !fresh {
+		b, found, err := e.Find(ctx, r)
+		if err == nil && !found {
+			err = createUnknown(nil)
+		}
+		return b, err
+	}
 	created, err := e.createWorkflow(ctx, w)
 	if err != nil {
 		return nativebinding.RunBinding{}, err
@@ -60,23 +70,17 @@ func (e *Executor) Create(ctx context.Context, p *admissioncontract.PreparedAdmi
 
 func (e *Executor) createWorkflow(ctx context.Context, w *wf.Workflow) (*wf.Workflow, error) {
 	created, err := e.config.Workflows.Create(ctx, w, meta.CreateOptions{})
-	if err != nil {
-		if !apierrors.IsAlreadyExists(err) && !uncertain(err) {
-			return nil, createRefusal(err)
-		}
-		createErr := err
-		created, err = e.config.Workflows.Get(ctx, w.Name, meta.GetOptions{})
-		if err != nil {
-			// An API refusal and an absent object settle this admission. A lost
-			// reply may still commit after this read, so it remains recoverable.
-			var status apierrors.APIStatus
-			if apierrors.IsNotFound(err) && errors.As(createErr, &status) && !apierrors.IsAlreadyExists(createErr) && !apierrors.IsTimeout(createErr) && !apierrors.IsServerTimeout(createErr) {
-				return nil, createRefusal(createErr)
-			}
-			return nil, unavailable(err)
-		}
+	if err == nil {
+		return created, nil
 	}
-	return created, nil
+	if refusal := createRefusal(err); refusal != nil {
+		return nil, refusal
+	}
+	created, readErr := e.config.Workflows.Get(ctx, w.Name, meta.GetOptions{})
+	if readErr == nil {
+		return created, nil
+	}
+	return nil, createUnknown(errors.Join(err, readErr))
 }
 
 // Find settles unbound recovery by its fixed native name without another POST.
@@ -91,7 +95,7 @@ func (e *Executor) Find(ctx context.Context, r stateport.Run) (nativebinding.Run
 	}
 	b := runBinding(r.Admission, r.RepositoryID, nativebinding.Object{Namespace: r.Admission.Identity.Namespace, Name: name, UID: string(w.UID)})
 	if err = verifyWorkflow(b, w); err != nil {
-		return b, false, err
+		return nativebinding.RunBinding{}, false, err
 	}
 	if err = e.config.Runs.BindWorkflow(ctx, stateport.Action{Actor: r.Origin.Actor}, b); err != nil {
 		return b, false, err
@@ -122,20 +126,6 @@ func authorizationRefusal(err error) bool {
 	}
 	message := status.Status().Message
 	return strings.Contains(message, "cannot create resource") || strings.Contains(message, "ValidatingAdmissionPolicy ") || strings.HasPrefix(message, "admission webhook ") && strings.Contains(message, " denied the request")
-}
-
-func createRefusal(cause error) error {
-	code := publicerr.InvalidInput
-	if authorizationRefusal(cause) {
-		code = publicerr.Forbidden
-	}
-	reason, remedy := "Workflow creation was refused", "Correct the Workflow or restore cluster access, then submit again."
-	if uncertain(cause) {
-		reason, remedy = "Workflow creation failed", "Push a new commit with -o oberth.run=1."
-	}
-	err := publicerr.New(code, reason, remedy, cause)
-	err.Detail = cause.Error()
-	return err
 }
 
 // Adopt uses matching cached ownership; only live reads establish a mismatch

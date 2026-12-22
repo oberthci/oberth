@@ -15,8 +15,10 @@ import (
 	"testing"
 	"time"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -31,8 +33,12 @@ func TestComposedRestartRecoversRunsPublicationsReplayAndRetention(t *testing.T)
 	commit := f.prepareCommit(t)
 	var unavailable atomic.Bool
 	unavailable.Store(true)
-	f.argo.PrependReactor("create", "workflows", func(ktest.Action) (bool, runtime.Object, error) {
+	delayed := make(chan *wf.Workflow, 1)
+	f.argo.PrependReactor("create", "workflows", func(action ktest.Action) (bool, runtime.Object, error) {
 		if unavailable.Load() {
+			w := action.(ktest.CreateAction).GetObject().(*wf.Workflow).DeepCopy()
+			w.UID = "late-workflow-uid"
+			delayed <- w
 			return true, nil, apierrors.NewTimeoutError("simulated interrupted native submission", 1)
 		}
 		return false, nil, nil
@@ -67,11 +73,29 @@ func TestComposedRestartRecoversRunsPublicationsReplayAndRetention(t *testing.T)
 	case <-stop.Done():
 		t.Fatalf("first server did not stop after %s: %v; %s", time.Since(started), stop.Err(), f.trace.String()) //nolint:forbidigo // Report elapsed fixture time.
 	}
+	// The original POST finishes after its response was lost. Recovery must
+	// adopt it, while the separate pending receipt still gets its first POST.
+	late := <-delayed
+	if late.Name != nativebinding.WorkflowName(lost.ID) {
+		t.Fatal(late.Name, lost.ID)
+	}
+	if err := f.argo.Tracker().Add(late); err != nil {
+		t.Fatal(err)
+	}
 	f.restartChannels(t)
 	_, restarted := f.run(t)
 	f.checkStarting(t, restarted)
 	f.waitStarted(t, restarted)
 	f.checkRecoveredRun(t, lost.ID)
+	attempts := 0
+	for _, action := range f.argo.Actions() {
+		if action.GetVerb() == "create" && action.GetResource().Resource == "workflows" && action.(ktest.CreateAction).GetObject().(*wf.Workflow).Name == late.Name {
+			attempts++
+		}
+	}
+	if attempts != 1 {
+		t.Fatal("restart reposted the interrupted Workflow", attempts)
+	}
 	f.checkReplayedPush(t, pending.Event.ID)
 	f.checkRecoveredPublication(t)
 	retained, err := f.owners.c.store.Run(t.Context(), live.ID)

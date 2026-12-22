@@ -104,7 +104,10 @@ type BranchDeletion struct {
 // UnboundFailure records a submission or recovery refusal before Workflow binding.
 // Reason is a submission or recovery literal from the status catalogue;
 // Detail holds the full caller diagnostic.
-type UnboundFailure struct{ RunID, Reason, Detail string }
+type UnboundFailure struct {
+	RunID, Reason, Detail string
+	Findings              []admissioncontract.Finding
+}
 
 // Repository is a durable canonical repository identity.
 type Repository struct {

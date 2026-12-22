@@ -80,7 +80,11 @@ func (s *Submitter) StartRun(ctx context.Context, q service.StartRequest) (apico
 	defer unlock()
 	result, err := s.deliver(ctx, Receive{ID: q.Request.ReceiveID}, func(ctx context.Context) (acceptance, error) { return s.prepareStart(ctx, q) })
 	if err != nil {
-		return apicontract.Receipt{}, err
+		receipt := apicontract.Receipt{}
+		if len(result.Outcomes) != 0 {
+			receipt.ID, receipt.State = result.Outcomes[0].RunID, result.Outcomes[0].State
+		}
+		return receipt, err
 	}
 	if len(result.Outcomes) == 0 {
 		return apicontract.Receipt{}, refusal("request", nil)

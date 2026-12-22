@@ -162,7 +162,7 @@ func newNativeCostFixture(t *testing.T, total, matching int) *nativeCostFixture 
 		t.Errorf("active replay published a terminal fact: id=%s reason=%s", id, observation.Reason)
 		return nil
 	}}
-	config := argojob.Config{Runs: s, Progress: f.progress, Cache: f.hub, Workflows: argojob.WorkflowClient{NativeWorkflows: f.argo.ArgoprojV1alpha1().Workflows("ci")}, Now: costNow, Reporter: reporter, Logger: slog.Default()}
+	config := argojob.Config{Runs: s, Progress: f.progress, Cache: f.hub, Workflows: argojob.WorkflowClient{Client: f.argo.ArgoprojV1alpha1(), Namespace: "ci"}, Now: costNow, Reporter: reporter, Logger: slog.Default()}
 	costField(&config, "Timing", s)
 	f.executor = newTestExecutor(t, config)
 	_, err = f.kube.CoreV1().Nodes().Create(t.Context(), &core.Node{ObjectMeta: meta.ObjectMeta{Name: "assigned", UID: "node"}, Status: core.NodeStatus{Conditions: []core.NodeCondition{{Type: core.NodeMemoryPressure, Status: core.ConditionFalse, LastTransitionTime: meta.NewTime(compositionClock().Add(time.Second))}}}}, meta.CreateOptions{})

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/gitport"
@@ -327,22 +326,16 @@ func (s *Submitter) deliver(ctx context.Context, r Receive, prepare func(context
 	if !saved.Fresh {
 		return s.feedback(saved.Runs), nil
 	}
-	done := make(chan PushResult, 1)
+	updates := make(chan submissionOutcome, len(a.Runs))
 	s.tasks.Add(1)
 	go func() {
 		defer s.tasks.Done()
+		defer close(updates)
 		background, cancel := s.submissionContext(context.WithoutCancel(ctx))
 		defer cancel()
-		done <- s.startRuns(background, a, saved.Runs)
+		s.startRuns(background, a, saved.Runs, updates)
 	}()
-	wait, cancel := s.d.Deadline(ctx, 10*time.Second)
-	defer cancel()
-	select {
-	case c := <-done:
-		return c, nil
-	case <-wait.Done():
-		return cloneResult(a.Result), nil
-	}
+	return s.awaitSubmissions(ctx, a.Result, updates)
 }
 
 // The gate runs before refs move. Conditioned authority is decided again only
@@ -356,35 +349,6 @@ func conditionedPush(a acceptance) bool {
 	return false
 }
 
-func (s *Submitter) startRuns(ctx context.Context, a acceptance, saved []stateport.Run) PushResult {
-	result := cloneResult(a.Result)
-	for _, run := range a.Runs {
-		if run.Prepared == nil {
-			continue
-		}
-		var err error
-		if run.Resume != nil {
-			err = s.dispatchResume(ctx, run.Prepared, run.Prepared.View().RunID)
-		} else {
-			err = s.start(ctx, saved[slices.IndexFunc(saved, func(r stateport.Run) bool { return r.ID == run.Prepared.View().RunID })], run.Prepared)
-		}
-		out := &result.Outcomes[slices.IndexFunc(result.Outcomes, func(o Outcome) bool { return o.RunID == run.Prepared.View().RunID })]
-		if err == nil {
-			out.State = "started"
-			continue
-		}
-		var e *Refusal
-		if !errors.As(err, &e) {
-			e = refusal("submission", err)
-		}
-		if e.Code != "submission" {
-			out.State = "failed"
-		}
-		e.Ref = out.Ref
-		out.Problem = e
-	}
-	return result
-}
 func (s *Submitter) Forget(id string) { s.mu.Lock(); defer s.mu.Unlock(); delete(s.receives, id) }
 func cloneResult(r PushResult) PushResult {
 	out := PushResult{Outcomes: append([]Outcome(nil), r.Outcomes...), AssistIgnored: r.AssistIgnored, assistNotUsed: slices.Clone(r.assistNotUsed)}
@@ -469,6 +433,11 @@ func (s *Submitter) feedback(runs []stateport.Run) PushResult {
 		if r.Status == stepmodel.RunFailed {
 			out.State = "failed"
 			out.Problem = &Refusal{Code: "failed", Ref: r.Ref, File: out.File, Detail: r.Detail, Problems: r.Findings}
+			if r.DisplayReason == stateport.ReasonCreateRefused && len(r.Findings) == 1 && r.Findings[0].Code == "create" {
+				finding := r.Findings[0]
+				out.Problem = refusal("create", publicerr.New(publicerr.InvalidInput, finding.Reason, finding.Remedy, nil))
+				out.Problem.Ref, out.Problem.Detail = r.Ref, r.Detail
+			}
 		}
 		result.Outcomes = append(result.Outcomes, out)
 		result.assistNotUsed = append(result.assistNotUsed, assistRefusals(assistEnabled && r.Origin.AssistRequested, r.Admission.Plan)...)

@@ -31,7 +31,7 @@ func TestSubmitOnce(t *testing.T) {
 	if _, err := e.Create(t.Context(), p); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.Create(t.Context(), p); err != nil || f.Posts != 2 || f.Gets != 1 {
+	if _, err := e.Create(t.Context(), p); err != nil || f.Posts != 1 || f.Gets != 1 {
 		t.Fatalf("AlreadyExists %v posts=%d gets=%d", err, f.Posts, f.Gets)
 	}
 	f.Object.Annotations[nativebinding.RunIDAnnotation] = "foreign"
@@ -118,7 +118,7 @@ func TestNativeWorkflowClientCancellation(t *testing.T) {
 	_, f, b := submitted(t)
 	f.Object.Status.Nodes = wf.Nodes{"active": {ID: "active", Type: wf.NodeTypePod, Phase: wf.NodeRunning}}
 	native := argofake.NewSimpleClientset(f.Object.DeepCopy())
-	client := argojob.WorkflowClient{NativeWorkflows: native.ArgoprojV1alpha1().Workflows(b.Workflow.Namespace)}
+	client := argojob.WorkflowClient{Client: native.ArgoprojV1alpha1(), Namespace: b.Workflow.Namespace}
 	e := newTestExecutor(t, argojob.Config{Workflows: client})
 	if err := e.Stop(t.Context(), b); err != nil {
 		t.Fatal(err)

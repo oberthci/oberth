@@ -38,7 +38,7 @@ func (o *serverOwners) nativePart(ctx context.Context) (Part, error) {
 	prepareChild := func(ctx context.Context, v admissioncontract.PreparedView, id int64) (*admissioncontract.PreparedAdmission, error) {
 		return o.wiring.PrepareScheduledChild(ctx, v, id)
 	}
-	o.native = argojob.New(argojob.Config{CheckReference: o.admissionObject, Events: o.cluster.Kube.CoreV1().Events(ns), NodeConditions: o.cluster.Kube.CoreV1().Nodes(), PatchStore: assistpatch.NewCheckpoints(filepath.Join(filepath.Dir(o.c.config.DatabaseFile), "assist-patches")), AssistSource: o.assistPatchSource, AssistChanges: o.cache.SourceChanges, InstanceID: o.c.config.Namespace, TaskResults: o.cluster.Argo.ArgoprojV1alpha1().WorkflowTaskResults(ns), SecretStore: o.c.stepDelivery(), Infrastructure: o.c.logs, Children: scheduleChildren{o.c}, ChildRuns: o.c.store, PrepareChild: prepareChild, Keeper: o.cache, Metrics: metrics, Workflows: argojob.WorkflowClient{NativeWorkflows: workflows}, Accounts: o.cluster.Kube.CoreV1().ServiceAccounts(ns), Pods: nativePods{PodInterface: pods, owner: o}, Collection: o.collectionClients(ns), Runs: o.c.store, Progress: o.c.store, Timing: o.c.store, Reporter: nativeReporter{o}, HoldListeners: nativeReporter{o}, Logs: o.c.logs, Cache: hub, Now: o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil))})
+	o.native = argojob.New(argojob.Config{CheckReference: o.admissionObject, Events: o.cluster.Kube.CoreV1().Events(ns), NodeConditions: o.cluster.Kube.CoreV1().Nodes(), PatchStore: assistpatch.NewCheckpoints(filepath.Join(filepath.Dir(o.c.config.DatabaseFile), "assist-patches")), AssistSource: o.assistPatchSource, AssistChanges: o.cache.SourceChanges, InstanceID: o.c.config.Namespace, TaskResults: o.cluster.Argo.ArgoprojV1alpha1().WorkflowTaskResults(ns), SecretStore: o.c.stepDelivery(), Infrastructure: o.c.logs, Children: scheduleChildren{o.c}, ChildRuns: o.c.store, PrepareChild: prepareChild, Keeper: o.cache, Metrics: metrics, Workflows: argojob.WorkflowClient{Client: o.cluster.Argo.ArgoprojV1alpha1(), Namespace: ns}, Accounts: o.cluster.Kube.CoreV1().ServiceAccounts(ns), Pods: nativePods{PodInterface: pods, owner: o}, Collection: o.collectionClients(ns), Runs: o.c.store, Progress: o.c.store, Timing: o.c.store, Reporter: nativeReporter{o}, HoldListeners: nativeReporter{o}, Logs: o.c.logs, Cache: hub, Now: o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil))})
 	return Part{Name: "native execution", Run: o.native.Run, Close: func(context.Context) error {
 		o.native.Shutdown()
 		o.sources.closeRun("")
@@ -64,7 +64,7 @@ func (o *serverOwners) collectionClients(namespace string) argojob.NativeClients
 	if argo == nil {
 		argo = o.cluster.Argo
 	}
-	return argojob.NativeClients{Workflows: argojob.WorkflowClient{NativeWorkflows: argo.ArgoprojV1alpha1().Workflows(namespace)}, Pods: nativePods{PodInterface: kube.CoreV1().Pods(namespace), owner: o}}
+	return argojob.NativeClients{Workflows: argojob.WorkflowClient{Client: argo.ArgoprojV1alpha1(), Namespace: namespace}, Pods: nativePods{PodInterface: kube.CoreV1().Pods(namespace), owner: o}}
 }
 
 // errPodExecUnavailable reports a cluster client without an exec transport
