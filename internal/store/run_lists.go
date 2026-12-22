@@ -208,13 +208,14 @@ func projectRunHistory(page, order string, retain bool, view runHistoryView) str
 		return binary.Replace(strings.ReplaceAll(query, runAdviceBody, "runs.advice_body"))
 	}
 	advice, branch := project(runAdviceAdmission), project(view.defaultBranch)
-	var facts, join, extra string
+	var facts, join, extra, fingerprint string
 	if retain {
 		bindings := project(runAdviceBindings)
 		facts = runHistoryExportFacts(bindings)
 		join = " CROSS JOIN export_facts ON export_facts.body IS " + bindings
 		branch = "coalesce(json_extract(export_facts.main,'$[1]'),'')"
-		extra = `,runs.summary,(SELECT raw.admission FROM runs AS raw WHERE raw.sequence=runs.sequence),runs.status,export_facts.complete`
+		extra = `,runs.input_type,runs.summary,runs.input_hash,runs.status,export_facts.complete`
+		fingerprint = `,typeof(runs.admission) AS input_type,oberth_run_input_hash(runs.admission) AS input_hash`
 	}
 	// Only readable bodies reach the display reader; retain historical JSON5/JSONB
 	// and otherwise let the saved summary reason or empty fallback apply. Read the
@@ -227,7 +228,7 @@ FROM runs AS raw WHERE raw.sequence=runs.sequence)`
 	}
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
 	return `WITH page AS MATERIALIZED (` + page + `), admitted AS MATERIALIZED (
-SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission,
+SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission` + fingerprint + `,
 jsonb(` + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + `) AS advice_body
 FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence)` + facts + `
 SELECT ` + columns + `,has_admission,` + advice + `,` + branch + extra + `
