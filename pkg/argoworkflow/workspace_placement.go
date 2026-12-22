@@ -19,19 +19,7 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 	if !g.workspaceStorage(w) || hooks.PlacementNodes == nil {
 		return nil
 	}
-	largest := g.workspaceRequests()
-	terms := []core.NodeSelectorTerm{}
-	for _, n := range hooks.PlacementNodes() {
-		fits := true
-		for name, request := range largest {
-			if request.Cmp(n.Status.Allocatable[name]) > 0 {
-				fits = false
-			}
-		}
-		if term, ok := g.workspaceNodeTerm(w, n); fits && ok {
-			terms = append(terms, term)
-		}
-	}
+	terms := g.workspaceCandidates(w, hooks.PlacementNodes())
 	if len(terms) == 0 {
 		return fmt.Errorf("no node fits workspace steps; lower requests or use a larger node")
 	}
@@ -59,6 +47,23 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 		w.Spec.PodSpecPatch = string(raw)
 	}
 	return err
+}
+
+func (g *graph) workspaceCandidates(w *wf.Workflow, nodes []*core.Node) []core.NodeSelectorTerm {
+	largest := g.workspaceRequests()
+	terms := []core.NodeSelectorTerm{}
+	for _, n := range nodes {
+		fits := true
+		for name, request := range largest {
+			if request.Cmp(n.Status.Allocatable[name]) > 0 {
+				fits = false
+			}
+		}
+		if term, ok := g.workspaceNodeTerm(w, n); fits && ok {
+			terms = append(terms, term)
+		}
+	}
+	return terms
 }
 
 func (g *graph) workspaceRequests() core.ResourceList {
