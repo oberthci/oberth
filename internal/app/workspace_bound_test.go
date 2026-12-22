@@ -30,7 +30,8 @@ func TestWorkspaceBoundVolumeRefusalAtPushBoundary(t *testing.T) {
 		p.PVCClaims = map[string]bool{"cache": true, "artifacts": true}
 		return r, p, err
 	}
-	f.native.Hook.PlacementNodes = func() []*core.Node { return workspaceNodes("node-a", "node-b") }
+	nodes := workspaceNodes("node-a", "node-b")
+	f.native.Hook.PlacementNodes = func() []*core.Node { return nodes }
 	var bindingFailure error
 	f.native.Hook.BoundVolume = func(_ context.Context, name string) (*core.PersistentVolume, error) {
 		if bindingFailure != nil {
@@ -69,4 +70,12 @@ func TestWorkspaceBoundVolumeRefusalAtPushBoundary(t *testing.T) {
 	if err == nil || publicerr.Permanent(err) || !errors.Is(err, cause) {
 		t.Fatal("read failure became a capacity refusal", err)
 	}
+	bindingFailure = nil
+	nodes = nil
+	r.ID = "binding-node-inventory"
+	_, err = s.Gate(t.Context(), r)
+	if err == nil || publicerr.Classify(err).Code() != publicerr.Unavailable || !strings.Contains(publicerr.Classify(err).Reason(), "node inventory") {
+		t.Fatal("missing bound-node evidence admitted or misclassified", err)
+	}
+
 }

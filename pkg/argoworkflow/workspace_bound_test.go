@@ -8,6 +8,7 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
+	"github.com/oberthci/oberth/internal/publicerr"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
@@ -209,5 +210,22 @@ func TestWorkspacePlacementRefusesBoundNodeBelowRequest(t *testing.T) {
 	var refused *AdmissionError
 	if !errors.As(err, &refused) || len(refused.Findings) != 1 || refused.Findings[0].Code != "workspace_volumes" || !strings.Contains(err.Error(), "node-a") {
 		t.Fatal("cache node below largest request admitted", err)
+	}
+}
+
+func TestWorkspacePlacementBoundVolumeNeedsNodeInventory(t *testing.T) {
+	w := placementWorkflow()
+	workspaceCache(w, "cache")
+	policy := submitPolicy()
+	policy.PVCClaims = map[string]bool{"cache": true}
+	hooks := identityHooks()
+	hooks.PlacementNodes = func() []*core.Node { return nil }
+	hooks.BoundVolume = func(context.Context, string) (*core.PersistentVolume, error) {
+		return workspacePV("cache-volume", "node-b"), nil
+	}
+	_, err := prepareFixture(t.Context(), requestFor(t, w), policy, hooks)
+	var authored *AdmissionError
+	if err == nil || errors.As(err, &authored) || publicerr.Classify(err).Code() != publicerr.Unavailable || !strings.Contains(publicerr.Classify(err).Reason(), "node inventory") {
+		t.Fatal("bound volume admitted without placement evidence", err)
 	}
 }

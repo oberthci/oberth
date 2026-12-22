@@ -7,6 +7,7 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 	core "k8s.io/api/core/v1"
 	resources "k8s.io/component-helpers/resource"
 	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
@@ -15,20 +16,29 @@ import (
 // Restrict workspace consumers to nodes whose allocatable meets every step's
 // requests. Kubernetes accounts for occupied resources and chooses the node.
 func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.PrepareHooks) error {
-	if !g.workspaceStorage(w) || hooks.PlacementNodes == nil {
+	if !g.workspaceStorage(w) {
 		return nil
 	}
-	nodes := hooks.PlacementNodes()
-	if len(nodes) == 0 {
-		return nil // Missing evidence cannot establish that no node fits.
+	var nodes []*core.Node
+	if hooks.PlacementNodes != nil {
+		nodes = hooks.PlacementNodes()
 	}
-	terms := g.workspaceCandidates(w, nodes)
-	if len(terms) == 0 {
-		return refusal("spec", "workspace_capacity")
+	var terms []core.NodeSelectorTerm
+	if len(nodes) > 0 {
+		terms = g.workspaceCandidates(w, nodes)
+		if len(terms) == 0 {
+			return refusal("spec", "workspace_capacity")
+		}
 	}
 	constraints, bindings, err := g.workspaceBoundVolumes(hooks, nodes)
 	if err != nil {
 		return err
+	}
+	if len(nodes) == 0 {
+		if len(constraints) > 0 {
+			return publicerr.New(publicerr.Unavailable, "workspace node inventory unavailable", "Try again when node observations are available.", nil)
+		}
+		return nil // Missing evidence cannot establish that no node fits.
 	}
 	if len(constraints) > 0 {
 		terms = g.workspaceCandidates(w, nodes, constraints...)
