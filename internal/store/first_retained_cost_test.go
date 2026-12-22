@@ -19,6 +19,9 @@ func TestRetainedHistoryTransfersOnlyAdmissionHash(t *testing.T) {
 		var got []stateport.Run
 		var err error
 		if list {
+			// ReadRunList starts its snapshot on the audit pool. Move the
+			// probed connection pool there, keeping both pools for Close.
+			s.readers, s.auditReaders = s.auditReaders, s.readers
 			f = stateport.RunFilter{Repositories: repos, Limit: 50, Status: "failed"}
 			cutoff := s.options.Clock()
 			page, e := s.ReadRunList(t.Context(), stateport.RunListFilter{RunFilter: f}, &cutoff, func(stateport.Run) bool { return false })
@@ -49,6 +52,7 @@ func TestRetainedHistoryTransfersOnlyAdmissionHash(t *testing.T) {
 
 func assertRetainedInputWidth(t *testing.T, s *Store, queries []probedQuery) {
 	t.Helper()
+	checked := 0
 	for _, q := range queries {
 		if !strings.Contains(q.text, "export_facts.complete") {
 			continue
@@ -63,6 +67,7 @@ func assertRetainedInputWidth(t *testing.T, s *Store, queries []probedQuery) {
 			dest[i] = &values[i]
 		}
 		for rows.Next() {
+			checked++
 			requireOK(t, rows.Scan(dest...))
 			// The final cache inputs are raw summary, admission fingerprint, status
 			// and completeness. The entire admission must stay inside SQLite.
@@ -72,6 +77,9 @@ func assertRetainedInputWidth(t *testing.T, s *Store, queries []probedQuery) {
 		}
 		requireOK(t, rows.Err())
 		requireOK(t, rows.Close())
+	}
+	if want := len(s.runRows.values); checked != want {
+		t.Fatalf("checked admission width for %d rows, retained %d", checked, want)
 	}
 }
 
