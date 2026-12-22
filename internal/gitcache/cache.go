@@ -196,7 +196,7 @@ func (c *Cache) Close() error {
 	c.stopDelivery()
 	c.staged.close()
 	c.transfers.close()
-	return errors.Join(c.staged.prune(nil), c.rootLock.Close())
+	return errors.Join(c.staged.prune(nil), releaseRoot(c.rootLock))
 }
 
 func (c *Cache) path(repository string) (string, error) {
