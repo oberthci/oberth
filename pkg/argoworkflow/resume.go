@@ -11,7 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 )
 
-// SameExecution permits only the source locator and run/commit identity to move.
+// SameExecution permits source/run identity and server placement evidence to move.
 // Grants, accounts, pins and all authored execution inputs remain sealed.
 func SameExecution(a, b admissioncontract.PreparedView) bool {
 	return sameResumeSpec(a.Workflow, b.Workflow) && sameResumePlan(a.Plan, b.Plan) &&
@@ -30,10 +30,33 @@ func sameResumeSpec(a, b *wf.Workflow) bool {
 				w.Spec.Arguments.Parameters[i].Value = nil
 			}
 		}
+		patch, err := resumePodSpecPatch(w.Spec.PodSpecPatch)
+		if err != nil {
+			return false
+		}
+		w.Spec.PodSpecPatch = patch
 	}
 	xb, xe := json.Marshal(x.Spec)
 	yb, ye := json.Marshal(y.Spec)
 	return xe == nil && ye == nil && string(xb) == string(yb) && sameResumeJSON(x.ObjectMeta, y.ObjectMeta)
+}
+
+// Authored podSpecPatch is refused. Only affinity carries live placement
+// evidence; retain every other delivery input when comparing copied specs.
+func resumePodSpecPatch(text string) (string, error) {
+	if text == "" {
+		return "", nil
+	}
+	var patch map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &patch); err != nil {
+		return "", err
+	}
+	delete(patch, "affinity")
+	if len(patch) == 0 {
+		return "", nil
+	}
+	raw, err := json.Marshal(patch)
+	return string(raw), err
 }
 
 func samePins(a, b admissioncontract.PreparedView) bool {

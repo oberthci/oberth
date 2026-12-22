@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
+	core "k8s.io/api/core/v1"
 )
 
 // A fresh submitter models the new server reading a previously admitted run.
@@ -22,6 +23,21 @@ func TestUpgradeOlderAdmissionResumesOrNamesCurrentRule(t *testing.T) {
 		for _, tighten := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/tighten=%t", action, tighten), func(t *testing.T) {
 				checkOlderAdmission(t, action, tighten)
+			})
+		}
+	}
+	for _, row := range []struct {
+		name         string
+		old, current []*core.Node
+	}{
+		{"placement upgrade", nil, workspaceNodes("node-a")},
+		{"fitting nodes changed", workspaceNodes("node-a", "node-b"), workspaceNodes("node-b", "node-c")},
+		{"placement rollback", workspaceNodes("node-a"), nil},
+		{"same fitting nodes", workspaceNodes("node-a"), workspaceNodes("node-a")},
+	} {
+		for _, action := range []string{"resume", "push resume", "held commit"} {
+			t.Run(row.name+"/"+action, func(t *testing.T) {
+				checkPlacementResume(t, action, row.old, row.current)
 			})
 		}
 	}

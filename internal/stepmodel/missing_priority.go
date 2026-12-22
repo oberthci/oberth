@@ -5,11 +5,11 @@ import (
 	"regexp"
 )
 
-var priorityNameForm = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$`)
+var dnsSubdomainForm = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$`)
 
 // MissingPriority rebuilds a public cause from the run's typed reference.
 func MissingPriority(d *NativeDiagnostic) (reason, detail string, ok bool) {
-	if d == nil || d.Source != "node" || d.Cause != "missing_priority_class" || len(d.ResourceName) > 253 || !priorityNameForm.MatchString(d.ResourceName) {
+	if d == nil || d.Source != "node" || d.Cause != "missing_priority_class" || len(d.ResourceName) > 253 || !dnsSubdomainForm.MatchString(d.ResourceName) {
 		return "", "", false
 	}
 	full := fmt.Sprintf("PriorityClass %q not found", d.ResourceName)

@@ -251,6 +251,7 @@ source runtime, concrete Store, service, transport or installer imports.
 | no node / Pending | `waiting to start` | — |
 | Pending for the run cap | `waiting for a run slot` | — |
 | Unschedulable / synchronization wait | `waiting for a node` / `waiting for sync limit K`, `waiting for mutex N` (N is the lock part after the repository segments; `waiting for a lock` when the name is not plain or does not fit) | — |
+| Unschedulable workspace volume pinned to nodes below or equal to request | `<node>: <resource> a>b allocatable` / `<node>: <resource> a=b allocatable`; bounded fallbacks `volume node too small` / `volume pinned at node capacity` | — |
 | image pull errors / native quota refusal | `image pull failed` / `waiting for quota`, `quota exceeded` | unknown / infrastructure |
 | ContainerCreating / PodInitializing | `starting containers` | — |
 | main exit N / OOMKilled | `exited with code N` / `out of memory` | author |

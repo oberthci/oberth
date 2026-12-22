@@ -44,10 +44,11 @@ func parameterMessages() map[string]message {
 
 func nativeMessages() map[string]message {
 	return map[string]message{
-		"defaults_decode": {"template defaults change a list during native decode", "Name every inherited entry of this list in the template, or move templateDefaults into each template."},
-		"native_more":     {"more native faults remain", "The 20 faults listed are a sample; fix them and validate again to see the rest."},
-		"native_work":     {"native validation exceeds its work limit", "Reduce independent validation scopes and references to at most 65,536 inspection operations."},
-		"native":          {"native Workflow schema validation failed", "Correct the native template, input or invocation described in the detail."},
+		"workspace_capacity": {"no node fits workspace steps", "Lower step requests or ask an administrator for a node that fits all steps."},
+		"defaults_decode":    {"template defaults change a list during native decode", "Name every inherited entry of this list in the template, or move templateDefaults into each template."},
+		"native_more":        {"more native faults remain", "The 20 faults listed are a sample; fix them and validate again to see the rest."},
+		"native_work":        {"native validation exceeds its work limit", "Reduce independent validation scopes and references to at most 65,536 inspection operations."},
+		"native":             {"native Workflow schema validation failed", "Correct the native template, input or invocation described in the detail."},
 	}
 }
 
