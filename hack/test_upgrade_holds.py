@@ -23,7 +23,41 @@ class UpgradeHoldsRecipeTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "open_by"):
             self.recipe(1_000_001)
 
-    def recipe(self, drift):
+    def test_before_read_waits_for_claim_window(self):
+        self.recipe(10, stale_reads=3)
+
+    def test_before_read_tolerates_nanosecond_deadline_drift(self):
+        self.recipe(10, stale_reads=3, before_drift=10)
+
+    def test_claim_window_visibility_is_bounded(self):
+        with self.assertRaisesRegex(AssertionError, "Claim window did not become visible"):
+            self.recipe(10, stale_reads=10_000)
+
+    def test_upgrade_still_rejects_changed_hold_fields(self):
+        changes = {"hold_generation": 2, "pod_uid": "replacement", "node_id": "other-node",
+                   "step": "other-step", "held_since": "2026-01-01T00:00:01Z",
+                   "open_by": "2026-01-01T00:31:00Z", "actionable": False, "remaining_ms": 0,
+                   "participants": []}
+        for scenario in ("claimed", "unclaimed", "release"):
+            for field, value in changes.items():
+                if field == "participants" and scenario == "unclaimed":
+                    value = [{"actor": "unexpected", "label": "other-lane", "actions": {"claimed": "now"}}]
+                message = {"participants": "Upgrade changed claim attribution",
+                           "actionable": "Carried hold is no longer actionable", "remaining_ms": "Hold window lost"}.get(
+                               field, "Upgrade changed " + field)
+                with self.subTest(scenario=scenario, field=field), self.assertRaisesRegex(AssertionError, message):
+                    self.recipe(10, stale_reads=3, change=(scenario, field, value))
+
+    def test_upgrade_still_rejects_changed_claim_attribution(self):
+        for scenario in ("claimed", "release"):
+            for field, value in (("actor", "other-admin"), ("label", "other-lane"),
+                                 ("actions", {"claimed": "2026-01-01T00:00:01Z"})):
+                participant = {"actor": "fixture-admin", "label": "fixture-lane",
+                               "actions": {"claimed": "2026-01-01T00:00:00Z"}, field: value}
+                with self.subTest(scenario=scenario, field=field), self.assertRaisesRegex(AssertionError, "claim attribution"):
+                    self.recipe(10, stale_reads=3, change=(scenario, "participants", [participant]))
+
+    def recipe(self, drift, stale_reads=0, change=None, before_drift=0):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             env = {"OPS_TEST_CLUSTER": "1", "OPS_TEST_OUTPUT": str(root / "out"),
@@ -32,7 +66,12 @@ class UpgradeHoldsRecipeTest(unittest.TestCase):
                 "PROFILE": "fixture-admin", "CONTEXT": "fixture-context", "NAMESPACE": "fixture-space",
                 "CHECKOUT": str(root), "REPO": "forge/team/widget", "VERSION": "v1.2.3",
                 "RELEASE_DIR": str(root / "release")}.items()})
-            state = {"scenario": "", "upgraded": False, "acted": [], "claimed": set()}
+            state = {"scenario": "", "upgraded": False, "acted": [], "claimed": set(), "reads": {}}
+            clock = [0.0]
+
+            def sleep(seconds):
+                self.assertGreater(seconds, 0)
+                clock[0] += seconds
 
             def run(*args, cwd=None, expected=0, env=None):
                 if args[0] == "git":
@@ -67,17 +106,26 @@ class UpgradeHoldsRecipeTest(unittest.TestCase):
                 if command[:3] == ("run", "hold", "claim"):
                     self.assertEqual(command[command.index("--agent") + 1], "fixture-lane")
                     state["claimed"].add(command[3])
-                    return "{}"
+                    state["reads"][command[3]] = 0
+                    return json.dumps({"end": "2026-01-01T00:30:00Z"})
                 if command[:3] == ("run", "hold", "list"):
                     rid = command[3]
-                    fraction = drift if state["upgraded"] else 0
+                    opened = rid in state["claimed"]
+                    if opened and not state["upgraded"]:
+                        state["reads"][rid] += 1
+                        opened = state["reads"][rid] > stale_reads
+                    minute = "30" if opened else "05"
+                    fraction = (before_drift if opened else 0) + (drift if state["upgraded"] else 0)
                     h = {"hold_generation": 1, "pod_uid": rid, "node_id": "node", "step": "fix",
                          "held_since": "2026-01-01T00:00:00Z", "actionable": True,
-                         "open_by": f"2026-01-01T00:05:00.{fraction:09d}Z", "remaining_ms": 1000,
+                         "open_by": f"2026-01-01T00:{minute}:00.{fraction:09d}Z",
+                         "remaining_ms": (1_800_000 if opened else 300_000) - (1000 if state["upgraded"] else 0),
                          "participants": []}
                     if rid in state["claimed"]:
                         h["participants"] = [{"actor": "fixture-admin", "label": "fixture-lane",
                                               "actions": {"claimed": "2026-01-01T00:00:00Z"}}]
+                    if state["upgraded"] and change and change[0] == rid:
+                        h[change[1]] = change[2]
                     return json.dumps({"holds": [h]})
                 if command[:3] == ("run", "hold", "exec"):
                     state["acted"].append(command[command.index("--id") + 1])
@@ -85,9 +133,16 @@ class UpgradeHoldsRecipeTest(unittest.TestCase):
                     return json.dumps({"available": True, "patch": "+repair.flag"})
                 return "{}"
 
-            with patch.dict(os.environ, env, clear=True), patch.object(PROOF, "run", side_effect=run):
+            with patch.dict(os.environ, env, clear=True), patch.object(PROOF, "run", side_effect=run), \
+                    patch("time.monotonic", side_effect=lambda: clock[0]), patch("time.sleep", side_effect=sleep):
                 PROOF.main()
             self.assertEqual(state["acted"], ["unclaimed", "claimed", "release"])
+            for scenario in ("claimed", "release"):
+                self.assertEqual(state["reads"][scenario], stale_reads + 1)
+                hold = json.loads((root / "out" / (scenario + "-before.json")).read_text())["holds"][0]
+                self.assertEqual(PROOF.timestamp_ns(hold["open_by"]),
+                                 PROOF.timestamp_ns("2026-01-01T00:30:00Z") + before_drift)
+                self.assertEqual(hold["remaining_ms"], 1_800_000)
 
 
 if __name__ == "__main__":

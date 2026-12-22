@@ -19,7 +19,10 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import uuid
+
+DEADLINE_TOLERANCE_NS = 1_000_000
 
 
 def run(*args, cwd=None, expected=0, env=None):
@@ -110,10 +113,18 @@ spec:
         waited = answer(scenario + "-wait", "run", "wait", rid, "--until", "held", "--timeout-s", "600")
         assert not waited.get("timed_out"), "Fixture did not reach its hold"
         hold = answer(scenario + "-offered", "run", "hold", "list", rid)["holds"][0]
+        claim = None
         if scenario != "unclaimed":
-            answer(scenario + "-claim", "run", "hold", "claim", rid, "--step", hold["step"],
-                   "--hold-generation", str(hold["hold_generation"]), "--agent", agent, "--planted", "--note", "scenario: hold across upgrade")
-        hold = answer(scenario + "-before", "run", "hold", "list", rid)["holds"][0]
+            claim = answer(scenario + "-claim", "run", "hold", "claim", rid, "--step", hold["step"],
+                           "--hold-generation", str(hold["hold_generation"]), "--agent", agent, "--planted", "--note", "scenario: hold across upgrade")
+        deadline = time.monotonic() + 30
+        while True:
+            hold = answer(scenario + "-before", "run", "hold", "list", rid)["holds"][0]
+            # Claim attribution can appear before the helper publishes its assist window.
+            if claim is None or abs(timestamp_ns(hold["open_by"]) - timestamp_ns(claim["end"])) <= DEADLINE_TOLERANCE_NS:
+                break
+            assert time.monotonic() < deadline, "Claim window did not become visible"
+            time.sleep(0.1)
         cases.append((scenario, rid, hold))
 
     before = server_pods()
@@ -134,7 +145,7 @@ spec:
         for field in ("hold_generation", "pod_uid", "node_id", "step", "held_since"):
             assert new[field] == old[field], "Upgrade changed " + field
         # Real cluster reads drifted by 1-10 ns across restart; allow exactly 1 ms.
-        assert abs(timestamp_ns(new["open_by"]) - timestamp_ns(old["open_by"])) <= 1_000_000, "Upgrade changed open_by"
+        assert abs(timestamp_ns(new["open_by"]) - timestamp_ns(old["open_by"])) <= DEADLINE_TOLERANCE_NS, "Upgrade changed open_by"
         assert new["actionable"], "Carried hold is no longer actionable"
         assert 0 < new["remaining_ms"] <= old["remaining_ms"], "Hold window lost"
         claims = lambda h: [(p["actor"], p["label"], p.get("actions", {}).get("claimed"))
