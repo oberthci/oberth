@@ -8,7 +8,7 @@ No observer, form, retry advice or inspection reruns.
 Argo retryStrategy handles flakes without assistance.
 An eligible step can hold if its final configured attempt fails.
 
-open_by: unopened end; seconds_after_open: open TTL. Read first_command.
+open_by: unopened end; seconds_after_open: TTL. Read first_command.
 Holds carry current availability: actionable/detail/remedy, even blocked.
 Page hold_ends by hold_end_cursor; hold_ends_unavailable/lookup failure: unknown.
 Use names exactly as listed.
@@ -25,7 +25,7 @@ Git rollback also stops processes started by that exec and returns a refusal.
 0 inspection exit_code never resumes original command or proves a fix.
 Never replay an exec if unsure. Resolve uncertain resume by exact generation/operation receipt.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
-agent on all calls, even step-only. Use fresh hold list for pod_uid/hold_generation.
+Omit agent or match the lease label. Use fresh hold list for pod_uid/hold_generation.
 Commit, push without a run with a park-on-push key, then resume with
 `"commit":"<full-sha>"`. Use a descendant on the original branch. Step HEAD: that commit.
 Omit patch and from_step.
