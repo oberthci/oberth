@@ -48,7 +48,9 @@ export function designWebFixture(data, issuePage, paginate) {
   if ([...q.keys()].some(key=>!['view','since','repo','agent','ref','branch','query','upstreams','before','after','limit'].includes(key))) throw Error('Invalid run selector');
   const view=q.get('view'), repos=q.getAll('repo'), branch=(q.get('branch')||'').toLowerCase(), agent=q.get('agent'),
    words=(q.get('query')||'').toLowerCase().split(/\s+/).filter(Boolean);
-  const scope=data.lists.runs.runs.filter(run=>!q.has('upstreams') || q.get('upstreams').split(',').includes(run.repo.split('/')[0]));
+  const today = view === 'failed-today' || view === 'passed-today';
+  const scope=data.lists.runs.runs.filter(run=>(!q.has('upstreams') || q.get('upstreams').split(',').includes(run.repo.split('/')[0])) &&
+   (today || !q.has('since') || Date.parse(run.created_at)>=Date.parse(q.get('since'))));
   const todayStart = q.get('since') || options.headers?.['Oberth-Web-Today-Start'];
   const recent = run => run.finished_at && Date.parse(run.finished_at)>=Date.parse(todayStart);
   const views={all:()=>true,running:run=>!run.held&&['queued','running'].includes(run.status),held:run=>run.held,

@@ -23,7 +23,7 @@ async function context() {
   get:async path=>{
    reads.push(new URL(path,'http://example.test'));
    if(path==='/api/status') return {version:'v0.1.0',detail:'Store diagnostic',parts:[{name:'Store',ready:false,display_reason:'Error',remedy:'Open the store log.'}],settings:[{name:'second',value:'default',source:'default'},{name:'third',value:'3',source:'cluster'},{name:'first',value:'chosen',source:'chosen'}]};
-   if(path.startsWith('/api/runs?')) return {counts:{views:{'failed-today':3,'passed-today':12}}};
+   if(path.startsWith('/api/runs?')) return {total:23,counts:{views:{'failed-today':3,'passed-today':12}}};
    if(path.startsWith('/api/repos')) return {repositories:[{}],upstreams:[{},{}]};
    if(path.startsWith('/api/issues')) return {agents:{count:3,rows:[{issues:[1,2]},{issues:[]},{issues:null}]}};
    throw Error(path);
@@ -46,19 +46,22 @@ test('Runs today counts and links to the same local-midnight failed view', async
  const run = walk(box.main).find(n=>n.attrs['data-key']==='runs');
  assert.equal(run.textContent,'3 failed');
  assert.equal(new URL(run.attrs.href,'http://example.test').searchParams.get('q'),'is:failed-today upstream:*');
- const request=reads.find(url=>url.pathname==='/api/runs');
+ const runReads=reads.filter(url=>url.pathname==='/api/runs');
+ assert.deepEqual(runReads.map(url=>url.searchParams.get('view')),['all','failed-today']);
+ assert.ok(runReads.every(url=>url.searchParams.get('since')===box.localMidnight()&&url.searchParams.get('limit')==='1'));
+ const request=runReads[1];
  assert.equal(request.searchParams.get('view'),'failed-today');
  assert.equal(request.searchParams.get('since'),box.localMidnight());
- assert.deepEqual(reads.filter(url=>url.pathname.startsWith('/api/runs')).map(url=>url.pathname),['/api/runs']);
+ assert.deepEqual(reads.filter(url=>url.pathname.startsWith('/api/runs')).map(url=>url.pathname),['/api/runs','/api/runs']);
  assert.equal(request.searchParams.has('upstreams'),false);
- assert.equal(walk(box.main).find(n=>n.children[0]?.textContent==='Runs today').children[1].textContent,'12 passed, 3 failed');
+ assert.equal(walk(box.main).find(n=>n.children[0]?.textContent==='Runs today').children[1].textContent,'23, 3 failed');
 });
 test('Status shows counted agents and repositories, configuration sources and the whole service remedy',async()=>{
  const {box}=await context(),view={controller:new AbortController()};
  box.statusScreen(view);await view.read();
  const nodes=walk(box.main);
  // Roster issue associations can be a booking hint before the agent claims an issue.
- assert.equal(nodes.find(n=>n.attrs['data-key']==='issues').textContent,'3 agents');
+ assert.equal(nodes.find(n=>n.attrs['data-key']==='issues').textContent,'3 agents online');
  // The server owns the tab priority default, so the tab In progress opened from here shows every priority (#2641).
  assert.equal(new URL(nodes.find(n=>n.attrs['data-key']==='issues').attrs.href,'http://example.test').searchParams.get('q'),'is:open upstream:*');
  assert.equal(nodes.find(n=>n.children[0]?.textContent==='Repositories').children[1].textContent,'1, 2 upstreams');
@@ -85,19 +88,19 @@ test('Status rereads the agent count on the page expiry clock without an event',
  const count=()=>walk(box.main).find(node=>node.attrs['data-key']==='issues').textContent;
  box.statusScreen(view);
  await box.refresh(view);
- assert.equal(count(),'2 agents');
+ assert.equal(count(),'2 agents online');
  assert.equal(view.expiries.get('agents')?.at,expires);
  now=30_000;
  await box.refreshExpired(view);
- assert.equal(count(),'2 agents');
+ assert.equal(count(),'2 agents online');
  now=60_000;
  await box.refreshExpired(view);
- assert.equal(count(),'1 agent','a quiet page rereads when the off-page claim expires');
+ assert.equal(count(),'1 agent online','a quiet page rereads when the off-page claim expires');
  assert.equal(view.expiries.has('agents'),false);
  now=90_000;
  await box.refreshExpired(view);
  assert.deepEqual(reads.filter(url=>url.pathname==='/api/issues').map(url=>url.searchParams.get('limit')),['1','1']);
- assert.deepEqual(reads.filter(url=>url.pathname!=='/api/issues').map(url=>url.pathname),['/api/status','/api/repos','/api/runs']);
+ assert.deepEqual(reads.filter(url=>url.pathname!=='/api/issues').map(url=>url.pathname),['/api/status','/api/repos','/api/runs','/api/runs']);
 });
 
 test('Status hides upstream facts when the hidden picker is set to None', async () => {

@@ -294,11 +294,15 @@ func exampleRunPage(runs []apicontract.RunRecord, c apicontract.Caller, q apicon
 func exampleRunCandidates(runs []apicontract.RunRecord, q apicontract.RunListArgs) ([]stateport.RunListCandidate, map[int64]bool, int64) {
 	scope := q
 	scope.Repo = nil
+	if q.View == "failed-today" || q.View == "passed-today" {
+		scope.Since = ""
+	}
+	since, _ := time.Parse(time.RFC3339Nano, scope.Since)
 	candidates := []stateport.RunListCandidate{}
 	matches := map[int64]bool{}
 	var cursor int64
 	for i, run := range runs {
-		if !exampleRunScope(run, scope) {
+		if !exampleRunScope(run, scope) || !since.IsZero() && run.CreatedAt.Before(since) {
 			continue
 		}
 		sequence := int64(len(runs) - i)

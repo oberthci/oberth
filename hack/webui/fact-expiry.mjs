@@ -67,7 +67,7 @@ const fixture = `
    const agents = active ? {count:1,next_expiry_s:(claimEnd - start - elapsed)/1000} : {count:0};
    return reply({issues, counts:{views:{open:1,"in-progress":Number(active),idle:Number(!active)}}, agents, total:1});
   }
-  if (url.pathname === "/api/runs") return reply({runs:[], counts:{views:{"passed-today":0, "failed-today":Number(day && elapsed < 40_000)}}});
+  if (url.pathname === "/api/runs") return reply({runs:[], total:Number(day && elapsed < 40_000), counts:{views:{"passed-today":0, "failed-today":Number(day && elapsed < 40_000)}}});
   if (url.pathname === "/api/runs/22222222" && query.has("hold")) return Promise.resolve(baseFetch(input, options)).then(async response => {
    const run = await response.json();
    holdStep = run.steps[0].plan_path || run.steps[0].name;
@@ -96,7 +96,7 @@ export async function factExpiry(client) {
    for (const [path, ready, control, expected] of [
     ['/issues?q=is:open', '.issues-table .row', '.qbox input', 'Idle'],
     ['/issues/77', '.issue-head', '.ltab', 'Idle'],
-    ['/status', '.server-facts .page-fact', '[data-key="issues"]', '0 agents']
+    ['/status', '.server-facts .page-fact', '[data-key="issues"]', '0 agents online']
    ]) {
     const join = path.includes('?') ? '&' : '?';
     await client.loaded(path + join + 'skew=' + skew, ready);
@@ -120,8 +120,8 @@ export async function factExpiry(client) {
      return {early, hidden, found, focus, reads, quiet:fixture.reads.length-before-reads, countdown, open:!details.isConnected || details.open};
     })()`);
     check(result.early === 0 && result.hidden === (width === 390 ? 0 : 1) && result.found &&
-     // A page that becomes visible is read once whole; on Status that reads both agents and runs.
-     result.focus && result.reads === (width === 390 && path === '/status' ? 2 : 1) && result.quiet === 0 && result.open,
+     // A page that becomes visible is read once whole; on Status that reads agents and both run totals.
+     result.focus && result.reads === (width === 390 && path === '/status' ? 3 : 1) && result.quiet === 0 && result.open,
      'one claim expiry read preserves the current controls ' + JSON.stringify({path,width,result}));
     if (result.countdown) check(result.countdown[0] !== result.countdown[1] || result.countdown[1].includes('1m left'), 'holder countdown disappeared');
     results.push({path,width,...result});
@@ -160,7 +160,7 @@ export async function factExpiry(client) {
    return {old, next:link.textContent, early, reads:fixture.reads.slice(before), focus:document.activeElement===link};
   })()`);
   check(midnight.old === '1 failed' && midnight.next === '0 failed' && midnight.early === 0 && midnight.focus &&
-   midnight.reads.length === 1 && midnight.reads[0] === '/api/runs',
+   midnight.reads.length === 2 && midnight.reads.every(path => path === '/api/runs'),
    'midnight reads only the runs of today and preserves focus ' + JSON.stringify(midnight));
 
   await client.loaded('/runs?q=is:failed-today&midnight=1', '.runs-table .foot');

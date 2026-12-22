@@ -11,7 +11,7 @@ export const controls = inLane('relative-times', [
   failure:'countdown did not use the page clock'},
  {name:'issue-event',file:'issues.js',from:'issueIDs.has(event.issue_id) ||',to:'',
   failure:'unlinked issue did not follow only its issue events'},
- {name:'status-midnight',file:'status.js',from:'setPageExpiry(view, "today", passed || failed ? midnight : undefined, readToday);',to:'',
+ {name:'status-midnight',file:'status.js',from:'setPageExpiry(view, "today", today.total || failed ? midnight : undefined, readToday);',to:'',
   failure:'midnight reads only the runs of today and preserves focus'},
  {name:'status-agent-deadline',file:'status.js',from:'setPageExpiry(view, "agents", presence.agents?.next_expiry_s > 0 ? performance.now() + presence.agents.next_expiry_s * 1000 : undefined, readPresence);',to:'',
   failure:'one claim expiry read preserves the current controls {"path":"/status"'},
