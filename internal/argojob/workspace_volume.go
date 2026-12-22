@@ -73,60 +73,78 @@ func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diag
 		if pv == nil || pv.Spec.NodeAffinity == nil || pv.Spec.NodeAffinity.Required == nil {
 			continue
 		}
-		selector, err := nodeaffinity.NewNodeSelector(pv.Spec.NodeAffinity.Required)
-		if err != nil {
-			continue
+		capacity := volumeNodeCapacity(pv.Spec.NodeAffinity.Required, in.nodes, requests, schedulingResource(unschedulableCondition(p).Message))
+		if len(capacity) > 0 {
+			return pinnedDiagnosis(d, p, pv.Name, capacity)
 		}
-		capacity := volumeNodeCapacity(selector, in.nodes, requests)
-		if len(capacity) == 0 {
-			continue
-		}
-		var lines []string
-		for _, v := range capacity {
-			lines = append(lines, fmt.Sprintf("Volume %s is %s", pv.Name, v.PinDetail()))
-		}
-		detail := strings.Join(lines, "\n") + "\n" + d.detail
-		fact := nativeDiagnostic(reasonNode, detail, "pod")
-		fact.VolumeCapacity = capacity
-		reason, _ := stepmodel.VolumeWait(fact)
-		if reason == "" {
-			continue
-		}
-		d.fact, d.reason = fact, reason
-		d.detail = detail
-		d.fact.ResourceWait = resourceWaitFact(p, reasonNode)
-		return d
 	}
 	return d
 }
 
-func volumeNodeCapacity(selector *nodeaffinity.NodeSelector, nodes []*core.Node, requests core.ResourceList) []stepmodel.VolumeCapacity {
+func pinnedDiagnosis(d diagnosis, p *core.Pod, volume string, capacity []stepmodel.VolumeCapacity) diagnosis {
+	var lines []string
+	for _, v := range capacity {
+		lines = append(lines, fmt.Sprintf("Volume %s is %s", volume, v.PinDetail()))
+	}
+	detail := strings.Join(lines, "\n") + "\n" + d.detail
+	fact := nativeDiagnostic(reasonNode, detail, "pod")
+	fact.VolumeCapacity = capacity
+	reason, _ := stepmodel.VolumeWait(fact)
+	if reason == "" {
+		return d
+	}
+	d.fact, d.reason = fact, reason
+	d.detail = detail
+	d.fact.ResourceWait = resourceWaitFact(p, reasonNode)
+	return d
+}
+
+func volumeNodeCapacity(required *core.NodeSelector, nodes []*core.Node, requests core.ResourceList, shortage string) []stepmodel.VolumeCapacity {
+	selector, err := nodeaffinity.NewNodeSelector(required)
+	if err != nil {
+		return nil
+	}
 	var result []stepmodel.VolumeCapacity
+	var matched []*core.Node
 	for _, n := range nodes {
-		if !selector.Match(n) {
-			continue
-		}
-		tooSmall := false
-		for _, name := range []core.ResourceName{core.ResourceCPU, core.ResourceMemory} {
-			request := requests[name]
-			if request.Sign() <= 0 {
-				continue
-			}
-			alloc, known := n.Status.Allocatable[name]
-			if !known {
-				return nil
-			}
-			if request.Cmp(alloc) <= 0 {
-				continue
-			}
-			tooSmall = true
-			result = append(result, stepmodel.VolumeCapacity{Node: n.Name, Resource: string(name), Request: request.String(), Allocatable: alloc.String()})
-		}
-		if !tooSmall {
-			return nil
+		if selector.Match(n) {
+			matched = append(matched, n)
 		}
 	}
+	for _, n := range matched {
+		deficits := nodeShortfalls(n, requests)
+		if len(deficits) == 0 {
+			if len(matched) == 1 {
+				return pinnedAtCapacity(n, requests, shortage)
+			}
+			return nil
+		}
+		result = append(result, deficits...)
+	}
 	slices.SortStableFunc(result, func(a, b stepmodel.VolumeCapacity) int { return cmp.Compare(a.Node, b.Node) })
+	return result
+}
+
+// At exact capacity, an Insufficient event establishes a current shortage.
+// It does not establish how much of the node other Pods occupy.
+func pinnedAtCapacity(n *core.Node, requests core.ResourceList, shortage string) []stepmodel.VolumeCapacity {
+	name := core.ResourceName(shortage)
+	request := requests[name]
+	if request.Sign() <= 0 || request.Cmp(n.Status.Allocatable[name]) != 0 {
+		return nil
+	}
+	return []stepmodel.VolumeCapacity{{Node: n.Name, Resource: shortage, Request: request.String(), Allocatable: request.String()}}
+}
+
+func nodeShortfalls(n *core.Node, requests core.ResourceList) []stepmodel.VolumeCapacity {
+	var result []stepmodel.VolumeCapacity
+	for _, name := range []core.ResourceName{core.ResourceCPU, core.ResourceMemory} {
+		request := requests[name]
+		alloc, known := n.Status.Allocatable[name]
+		if known && request.Sign() > 0 && request.Cmp(alloc) > 0 {
+			result = append(result, stepmodel.VolumeCapacity{Node: n.Name, Resource: string(name), Request: request.String(), Allocatable: alloc.String()})
+		}
+	}
 	return result
 }
 

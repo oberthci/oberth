@@ -15,6 +15,7 @@ type VolumeCapacity struct {
 	Allocatable string `json:"allocatable"`
 }
 
+const volumeFullReason = "volume pinned at node capacity"
 const volumeNodeReason = "volume node too small"
 
 var volumeQuantity = regexp.MustCompile("^" + EvictionLimitPattern + "$")
@@ -30,19 +31,27 @@ func (v VolumeCapacity) reason() string {
 	if label == "cpu" {
 		label = "CPU"
 	}
-	reason := fmt.Sprintf("%s: %s %s>%s allocatable", v.Node, label, v.Request, v.Allocatable)
+	op, fallback := ">", volumeNodeReason
+	if v.Request == v.Allocatable {
+		op, fallback = "=", volumeFullReason
+	}
+	reason := fmt.Sprintf("%s: %s %s%s%s allocatable", v.Node, label, v.Request, op, v.Allocatable)
 	if len(reason) > 40 {
-		return volumeNodeReason
+		return fallback
 	}
 	return reason
 }
 
 // PinDetail is shared by the internal volume diagnosis and its scoped view.
 func (v VolumeCapacity) PinDetail() string {
-	return fmt.Sprintf("pinned to node %s: %s request %s exceeds allocatable %s.", v.Node, v.Resource, v.Request, v.Allocatable)
+	comparison := "exceeds"
+	if v.Request == v.Allocatable {
+		comparison = "equals"
+	}
+	return fmt.Sprintf("pinned to node %s: %s request %s %s allocatable %s.", v.Node, v.Resource, v.Request, comparison, v.Allocatable)
 }
 
-var volumeReasonForm = regexp.MustCompile(`^[a-z0-9.-]+: (CPU|memory) ` + EvictionLimitPattern + ">" + EvictionLimitPattern + " allocatable$")
+var volumeReasonForm = regexp.MustCompile(`^[a-z0-9.-]+: (CPU|memory) ` + EvictionLimitPattern + "[>=]" + EvictionLimitPattern + " allocatable$")
 
 // VolumeWait rebuilds the summary and scoped detail from the same observation.
 func VolumeWait(d *NativeDiagnostic) (reason, detail string) {

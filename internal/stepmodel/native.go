@@ -73,7 +73,7 @@ func (d *NativeDiagnostic) Clone() *NativeDiagnostic {
 // NativeWait distinguishes a concrete current wait from a redundant status.
 func NativeWait(reason string) bool {
 	switch reason {
-	case volumeNodeReason, "waiting for a run slot", "waiting for a lock", "waiting for a node", "waiting for quota", "image pull failed", "starting containers", ReasonHeld:
+	case volumeFullReason, volumeNodeReason, "waiting for a run slot", "waiting for a lock", "waiting for a node", "waiting for quota", "image pull failed", "starting containers", ReasonHeld:
 		return true
 	}
 	return len(reason) <= 40 && volumeReasonForm.MatchString(reason) || ResourceWait(reason) || strings.HasPrefix(reason, "waiting for sync limit ") || strings.HasPrefix(reason, "waiting for mutex ")

@@ -37,6 +37,11 @@ func TestVolumePinnedToSmallNodeExplainsRequestAndAllocatable(t *testing.T) {
 	}
 	n.Phase = wf.NodePending
 	w.Status.Nodes[n.ID] = n
+	nodes[0].Status.Allocatable[core.ResourceCPU] = resource.MustParse("4")
+	if got := project(t, in).Steps[0]; got.DisplayReason != "small: CPU 4=4 allocatable" || !strings.Contains(got.Detail, "cpu request 4 equals allocatable 4.") {
+		t.Fatal("lost exact-capacity pin", got)
+	}
+	nodes[0].Status.Allocatable[core.ResourceCPU] = resource.MustParse("2")
 	// A topology with a fitting node is an ordinary temporary resource wait.
 	pv.Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values = append(pv.Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values, "large")
 	if got := project(t, in).Steps[0].DisplayReason; got != "not enough CPU on any node" {
