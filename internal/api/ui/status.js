@@ -104,6 +104,7 @@ function statusScreen(view) {
   replace(general, [...items.map(([name, value]) => h("div", {class: "kv page-fact"}, h("span", {class: "muted"}, name), h("span", {class: "fact-value"}, value))),
    detail(status.detail, general.querySelector("details")?.open)]);
   if (active?.isConnected) active.focus({preventScroll: true});
+  else if (active?.matches("summary")) general.querySelector("summary")?.focus({preventScroll: true});
   paintSettings(settings, status);
   parts.replaceChildren(statusCard("h-parts", "Server parts", services.flatMap(part => [
    h("div", {class: "kv"}, h("span", {}, part.name), h("span", {class: part.ready ? "r passc" : "r failed"}, part.ready ? "ready" : part.display_reason || "not ready")),

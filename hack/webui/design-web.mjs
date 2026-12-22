@@ -332,6 +332,7 @@ export async function designWeb(client) {
  }
  finally { await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier:focused.identifier}); }
  const fixture = designWebData();
+ fixture.status.detail = 'Store diagnostic';
  fixture.lists.issues.issues[0].repo = 'origin/team/warehouse-export';
  fixture.lists.runs.runs[1].display_reason = 'Package the warehouse export and verify that the generated manifest matches the inventory.';
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source:designWebInjection(fixture)});
@@ -537,6 +538,12 @@ export async function designWeb(client) {
     if (width === 390 && ['/issues','/runs'].includes(path)) await expect('document.querySelector(".list-rail").getBoundingClientRect().top > document.querySelector(".list-card").getBoundingClientRect().bottom',true);
    }
   }
+  await client.loaded('/status','.server-facts summary');
+  await settled();
+  await read('const summary=document.querySelector(".server-facts summary");summary.parentElement.open=true;summary.focus()');
+  await live();
+  assert.equal(await read('document.activeElement.matches(".server-facts details[open] summary")'),true,
+   'Status keeps focus on the open Detail summary during a live refresh');
   await emptyUpstream(client);
   return {views:4, viewports:3, themes:2};
  } finally {

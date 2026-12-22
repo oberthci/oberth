@@ -1,6 +1,8 @@
 import {inLane,runSelectedControls,runsDirectly} from './removal-controls.mjs';
 
 const browserControls=inLane('design-web',[
+ {name:'status-detail-focus',file:'status.js',from:'else if (active?.matches("summary")) general.querySelector("summary")?.focus({preventScroll: true});',to:'',
+  failure:'Status keeps focus on the open Detail summary during a live refresh'},
  {name:'address-keeps-one-query',file:'lists.js',from:'new URLSearchParams({q: value})',to:'new URLSearchParams({query: value})',failure:'is:open milestone:#7'},
  {name:'counts-cover-the-loaded-open-set',file:'lists.js',from:'counter.textContent = fmt(count);',to:'counter.textContent = fmt(page?.issues?.length || 0);',failure:'Open200'},
  {name:'cursor-refresh-discards-obsolete-snapshot',file:'lists.js',from:'skipped = started !== generation && !skipped;',to:'skipped = false;',failure:'an obsolete cursor snapshot painted between events'},
