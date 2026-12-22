@@ -21,6 +21,8 @@ func TestFailedRunAdviceByOutcomeAndTiming(t *testing.T) {
 		{"late", "No hold recorded. Fix and push with -o oberth.resume=1 to retry about 2 of 3 steps.", "oberth.resume=1", 8 * time.Minute, "", false},
 		{"hold missed", "Hold ended without a resume. Fix and push with -o oberth.run=1.", "oberth.run=1", time.Minute, model.AssistanceHoldExpired, false},
 		{"assist failed", "Assisted run failed. Fix and push with -o oberth.run=1.", "oberth.run=1", time.Minute, model.AssistanceHeld, true},
+		{"late hold missed", "Hold ended without a resume. Fix and push with -o oberth.resume=1 to retry about 2 of 3 steps.", "oberth.resume=1", 8 * time.Minute, model.AssistanceHoldExpired, false},
+		{"late assist failed", "Assisted run failed. Fix and push with -o oberth.resume=1 to retry about 2 of 3 steps.", "oberth.resume=1", 8 * time.Minute, model.AssistanceHeld, true},
 		{"timing missing", "No hold recorded. Fix and push with -o oberth.run=1.", "oberth.run=1", 0, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,6 +49,9 @@ func TestFailedRunAdviceByOutcomeAndTiming(t *testing.T) {
 				t.Fatalf("advice=%q want %q: %v", record.Advisory, tc.want, err)
 			}
 			requireNextAdvice(t, record.RunSummary, "git push oberth HEAD -o "+tc.option)
+			for _, view := range readNextViews(t, f, r) {
+				requireNextAdvice(t, view, "git push oberth HEAD -o "+tc.option)
+			}
 			if f.store.Calls()["AcceptBatch"] != 0 || len(f.store.native.Audits()) != 0 {
 				t.Fatal("reading advice started work")
 			}

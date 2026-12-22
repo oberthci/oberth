@@ -194,6 +194,23 @@ func (s *collectionScan) readablePodEntries(n wf.NodeStatus, p *core.Pod) []runl
 	return s.selectPodEntries(n, p, true)
 }
 
+// Collection has confirmed the terminal Pod live. Close tracked sources that
+// have no readable output so they cannot keep the archive handoff pending.
+func (s *collectionScan) recordUnreadableContainers(ctx context.Context, n wf.NodeStatus, p *core.Pod) error {
+	readable := s.readablePodEntries(n, p)
+	entries := slices.DeleteFunc(s.podEntries(n, p), func(entry runlog.ContainerLog) bool {
+		return slices.ContainsFunc(readable, func(source runlog.ContainerLog) bool { return source.Container == entry.Container })
+	})
+	if len(entries) == 0 {
+		return nil
+	}
+	if s.executor.config.Logs == nil {
+		return errArchivePending
+	}
+	gap := runlog.Gap{Detail: "The terminal Pod has no readable output for this container."}
+	return s.executor.recordCollectionGap(ctx, s.binding.RunID, entries, gap)
+}
+
 func (s *collectionScan) selectPodEntries(n wf.NodeStatus, p *core.Pod, readableOnly bool) []runlog.ContainerLog {
 	own := authoredContainerStatuses(nodeTemplate(s.workflow, n, admissioncontract.MaxNestingDepth), p)
 	statuses := slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses)
