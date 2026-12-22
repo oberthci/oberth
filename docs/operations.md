@@ -15,9 +15,6 @@ details share digests; unreferenced blobs keep consuming disk without reference 
 retry. Refs prove no CI. Native SSH/HTTPS use Git errors without wait. After loss,
 "Everything up-to-date" proves nothing. Retry refused connections/fetch when ready.
 ## Read a failure
-CLI `--json` refusals are JSON on stdout; diagnostics use stderr.
-Hold claim, exec and resume accept `--agent` only when it equals the booked lease label.
-Set `OBERTH_AGENT` to that label, or omit `--agent` to use the lease label.
 Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use unique push/list
 hex prefixes (8+ chars) or full scheduled IDs. See trigger, schedule, rerun source, actor and assist
 use. Run messages, the wrench and step headers show assist outcomes. Running and Fix-resume counts
