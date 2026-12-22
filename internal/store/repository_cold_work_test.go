@@ -95,3 +95,31 @@ func TestRepositoryRetentionKeepsWideBodiesOutOfMaterialization(t *testing.T) {
 		t.Fatalf("materialized rows=%d want %d", count, len(repos))
 	}
 }
+
+func TestRepositoryRetentionIteratesPlanArraysInPlace(t *testing.T) {
+	s, repos := groupListCostStore(t)
+	page, args := runListSelection(repositoryListCostFilter(repos), 0)
+	rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN "+runRepositoryHistoryQuery(page, true), args...)
+	requireOK(t, err)
+	defer func() { requireOK(t, rows.Close()) }()
+	paths := map[int]bool{}
+	var extracts []int
+	for rows.Next() {
+		var addr, p1, p2, p3, p5 int
+		var opcode string
+		var p4, comment sql.NullString
+		requireOK(t, rows.Scan(&addr, &opcode, &p1, &p2, &p3, &p4, &p5, &comment))
+		if opcode == "String8" && p4.String == "$.plan.entries" {
+			paths[p2] = true
+		}
+		if (opcode == "Function" || opcode == "PureFunc") && strings.HasPrefix(p4.String, "jsonb_extract(") {
+			extracts = append(extracts, p2)
+		}
+	}
+	requireOK(t, rows.Err())
+	for _, arg := range extracts {
+		if paths[arg+1] {
+			t.Error("projection copies the full plan array before iterating it")
+		}
+	}
+}
