@@ -111,11 +111,16 @@ func TestHoldExecPublishesTheOpenedClock(t *testing.T) {
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
-	if before := onlyLiveHold(t, e, r); before.ClockReason != "notice window" {
+	before := onlyLiveHold(t, e, r)
+	if before.ClockReason != "notice window" || before.OfferedAt.IsZero() {
 		t.Fatal("fixture had already opened the assist window", before)
 	}
 	execActionableHold(t, f, e)
-	if after := onlyLiveHold(t, e, r); phase != "exec replied" || after.ClockReason != "assist window" || !after.OpenBy.Equal(now.Add(1790*time.Second)) {
+	after := onlyLiveHold(t, e, r)
+	if phase != "exec replied" || after.ClockReason != "assist window" || !after.OpenBy.Equal(now.Add(1790*time.Second)) {
 		t.Fatal("immediate list after inspection kept the old end", after)
+	}
+	if !after.OfferedAt.Equal(before.OfferedAt) {
+		t.Fatal("inspection clock reply lost the first offer", before.OfferedAt, after.OfferedAt)
 	}
 }
