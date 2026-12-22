@@ -63,3 +63,27 @@ func expectedIssueView(state IssueState, status IssuePriority, claim string, mig
 	}
 	return "todo"
 }
+
+func TestIssueDefaultViewExplicitBacklog(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		filter          IssueFilter
+		backlog, active bool
+	}{
+		{name: "default", active: true},
+		{name: "requested", filter: IssueFilter{Priority: "backlog"}, backlog: true, active: true},
+		{name: "mixed", filter: IssueFilter{Priority: "high,backlog"}, backlog: true, active: true},
+		{name: "low", filter: IssueFilter{Priority: "low"}, active: true},
+		{name: "none", filter: IssueFilter{Priority: "none"}, active: true},
+		{name: "open", filter: IssueFilter{View: IssueViewOpen, Priority: "backlog"}, active: true},
+		{name: "idle", filter: IssueFilter{View: IssueViewIdle, Priority: "backlog"}},
+		{name: "in-progress", filter: IssueFilter{View: IssueViewInProgress, Priority: "backlog"}, active: true},
+		{name: "all", filter: IssueFilter{State: "all"}, backlog: true, active: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.filter.MatchesView(IssueViewBacklog) != tc.backlog || tc.filter.MatchesView(IssueViewInProgress) != tc.active {
+				t.Fatal("default view did not respect explicit backlog selection", tc.filter)
+			}
+		})
+	}
+}

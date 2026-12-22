@@ -49,7 +49,8 @@ export function designWebFixture(data, issuePage, paginate) {
   const view=q.get('view'), repos=q.getAll('repo'), branch=(q.get('branch')||'').toLowerCase(), agent=q.get('agent'),
    words=(q.get('query')||'').toLowerCase().split(/\s+/).filter(Boolean);
   const scope=data.lists.runs.runs.filter(run=>!q.has('upstreams') || q.get('upstreams').split(',').includes(run.repo.split('/')[0]));
-  const recent = run => run.finished_at && Date.parse(run.finished_at)>=Date.parse(q.get('since'));
+  const todayStart = q.get('since') || options.headers?.['Oberth-Web-Today-Start'];
+  const recent = run => run.finished_at && Date.parse(run.finished_at)>=Date.parse(todayStart);
   const views={all:()=>true,running:run=>!run.held&&['queued','running'].includes(run.status),held:run=>run.held,
    'failed-today':run=>run.status==='failed'&&recent(run),'passed-today':run=>run.status==='passed'&&recent(run)};
   const filtered=scope.filter(run=>(!agent||[run.actor,run.patcher].includes(agent))&&(!q.has('ref')||run.ref===q.get('ref'))&&run.ref.toLowerCase().includes(branch)&&
@@ -229,6 +230,21 @@ async function tabCountsMatchLists(client) {
  }
 }
 
+async function runTabCountsMatchLists(client) {
+ const read = expression => client.evaluate(expression);
+ for (const filter of ['', ' repo:api', ' agent:builder branch:invoice']) {
+  await client.loaded('/runs?q='+encodeURIComponent('is:all'+filter),'.list-table .thead');
+  await read('screen.reading');
+  const counts = await read('[...document.querySelectorAll(".tab .cnt")].map(node=>Number(node.textContent))');
+  assert.deepEqual(counts,[60,58,0,0,1],'run history includes today counts without narrowing history');
+  for (let i=0; i<counts.length; i++) {
+   await read(`document.querySelectorAll(".tab")[${i}].click(); screen.reading`);
+   const total = await read('Number(document.querySelector(".list-table .foot .num").textContent.split(" of ").at(-1))');
+   assert.equal(total,counts[i],'run tab '+i+' count agrees with its list'+filter);
+  }
+ }
+}
+
 async function backlogPriority(client) {
  const read = expression => client.evaluate(expression);
  const path = '/issues?q=is:backlog+pri:none';
@@ -310,6 +326,7 @@ export async function designWeb(client) {
  try {
   await closedRepositoryAndPriority(client);
   await tabCountsMatchLists(client);
+  await runTabCountsMatchLists(client);
  }
  finally { await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier:focused.identifier}); }
  const fixture = designWebData();
