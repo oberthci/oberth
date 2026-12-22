@@ -1,6 +1,7 @@
 package store
 
 import (
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"testing"
 	"time"
@@ -29,13 +30,21 @@ func TestHoldGapsDurableGenerationFacts(t *testing.T) {
 	defer reopened.Close()
 	record, err := reopened.HoldRecord(t.Context(), q)
 	requireOK(t, err)
-	if record.ExecCount != 3 || record.ResumedBy != "resumer" || record.ResumedAt == nil || !record.HeldSince.Equal(q.HeldSince) || !record.OpenBy.Equal(q.OpenBy) || !record.OfferedAt.Equal(q.OfferedAt) || len(record.Refusals) != 1 || record.Refusals[0].Actor != "repairer" {
+	if record.ExecCount != 3 || record.ResumedBy != "resumer" || record.ResumedAt == nil || len(record.Refusals) != 1 || record.Refusals[0].Actor != "repairer" {
 		t.Fatal(record)
 	}
+	assertHoldClock(t, record.HeldNotice, q)
 	q.Cycle.Generation = 2
 	record, err = reopened.HoldRecord(t.Context(), q)
 	requireOK(t, err)
 	if record.ExecCount != 0 || record.ResumedAt != nil || len(record.Refusals) != 0 {
 		t.Fatal("crossed generations", record)
+	}
+}
+
+func assertHoldClock(t *testing.T, got model.HeldNotice, want stateport.HoldAction) {
+	t.Helper()
+	if !got.HeldSince.Equal(want.HeldSince) || !got.OfferedAt.Equal(want.OfferedAt) || !got.OpenBy.Equal(want.OpenBy) {
+		t.Fatal("durable hold clocks changed", got, want.HeldSince, want.OfferedAt, want.OpenBy)
 	}
 }
