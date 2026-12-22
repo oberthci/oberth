@@ -25,8 +25,8 @@ Neither do `renew`, invite and uplink admin, status, diagnostics, install, upgra
 Backup and verify, restore, restore-database, unseal and removal of access, repo keys, upstreams or
 workflow capabilities need no lease. Build, publication and backup keep their existing identities.
 Background publication audits (prepare after a landing, attempt, bind and settle) have no
-request lease: the server completes a durable intent after the
-initiating request has ended. Their actor remains the intent's author; request-driven records
+request lease: the server completes a durable intent independently of the initiating request.
+Their actor remains the intent's author; request-driven records
 carry the admitted request's lease id.
 ## What this does not protect
 Pipeline code can use every granted permission, disclose its secrets or attack reachable services.

@@ -23,7 +23,7 @@ class AgentLeaseDocsTests(unittest.TestCase):
             "SIGINT and SIGTERM end command leases on exit",
             "SIGKILL leaves CLI leases to expire within 15 minutes",
             "Background publication audits (prepare after a landing, attempt, bind and settle) have no request lease",
-            "the server completes a durable intent after the initiating request has ended",
+            "the server completes a durable intent independently of the initiating request",
             "Their actor remains the intent's author; request-driven records carry the admitted request's lease id",
         ):
             self.assertIn(phrase, text)
