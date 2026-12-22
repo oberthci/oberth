@@ -11,7 +11,7 @@ func TestRunListAggregateScopeWork(t *testing.T) {
 	q, args := runListAggregateQuery(f, 0)
 	rows, _, steps := holdSQLWork(t, s, q, args)
 	t.Logf("rows=%d native steps=%d", rows, steps)
-	if rows != len(repos) || steps > 19500 {
+	if rows != len(repos) || steps > 18000 {
 		t.Fatalf("scoped aggregate: rows=%d steps=%d", rows, steps)
 	}
 }

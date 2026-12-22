@@ -163,6 +163,16 @@ func runListFacetNamesQuery(f stateport.RunListFilter, column, index string, ref
 func runListNamesQuery(f stateport.RunFilter, column, index string) (string, []any) {
 	predicate, scopeArgs := runPredicate(f)
 	args := append(append([]any{}, scopeArgs...), scopeArgs...)
+	if reflect.DeepEqual(runListContentFilter(f), stateport.RunFilter{}) {
+		// An ordered point seek avoids the MIN aggregate's setup per name.
+		first := `SELECT ` + column + ` FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `)`
+		order := ` ORDER BY ` + column + ` LIMIT 1`
+		query := `(WITH RECURSIVE names(value) AS (
+   SELECT (` + first + ` AND ` + column + ` IS NOT NULL` + order + `)
+   UNION ALL SELECT (` + first + ` AND ` + column + `>names.value` + order + `) FROM names WHERE value IS NOT NULL)
+   SELECT json_group_array(value) FROM names WHERE value IS NOT NULL)`
+		return query, args
+	}
 	query := `(WITH RECURSIVE names(value) AS (
    SELECT min(` + column + `) FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `)
    UNION ALL SELECT (SELECT min(` + column + `) FROM runs INDEXED BY ` + index + ` WHERE runs.repo_id=repositories.id AND (` + predicate + `) AND ` + column + `>names.value) FROM names WHERE value IS NOT NULL)

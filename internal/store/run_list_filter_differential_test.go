@@ -88,8 +88,9 @@ func TestRunListFilteredQueriesMatchFrozenSQL(t *testing.T) {
 				q, args := runListCandidateQuery(f.RunFilter)
 				predicate, oldArgs := runPredicate(f.RunFilter)
 				source, sourceArgs := runReadSource(f.RunFilter)
-				// Frozen candidate projection and source, before the window-source fix.
-				frozen := `SELECT runs.sequence,runs.revision,runs.summary,runs.origin,runs.patch_actors,json_array_length(runs.patch_actors)>0 FROM ` + source + ` WHERE ` + predicate + ` ORDER BY runs.sequence DESC`
+				// Keep the frozen stored bytes/source. Patched is derived from the decoded
+				// actor array now; TestRunListPatchedFactsMatchSQL pins that removed SQL column.
+				frozen := `SELECT runs.sequence,runs.revision,runs.summary,runs.origin,runs.patch_actors FROM ` + source + ` WHERE ` + predicate + ` ORDER BY runs.sequence DESC`
 				got, want := runListSQLBytes(t, s, q, args), runListSQLBytes(t, s, frozen, append(sourceArgs, oldArgs...))
 				if encode(got) != encode(want) {
 					t.Fatalf("candidate bytes changed for %+v: %s != %s", f, encode(got), encode(want))
