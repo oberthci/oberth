@@ -90,8 +90,14 @@ func servePacedDownload(w http.ResponseWriter, r *http.Request, body []byte, sta
 }
 
 func TestCleanVerificationDownloadBudgets(t *testing.T) {
-	files, public := signedDownloads(t)
+	files, public := signedDownloadFiles(t, map[string][]byte{
+		"oberth-linux-amd64": bytes.Repeat([]byte("x"), 131073),
+	})
 	env := cleanScriptEnvironment(t, files, public)
+	// Standalone verification can lack a staged copy. Its byte cap still bounds time.
+	if err := os.Remove(filepath.Join(env["RELEASE_DIR"], "oberth.tgz")); err != nil {
+		t.Fatal(err)
+	}
 	configureDownloadOrigin(t, files, env, "")
 	wrapper := filepath.Join(strings.Split(env["PATH"], ":")[0], "curl")
 	script, err := os.ReadFile(wrapper)
@@ -112,23 +118,41 @@ arguments = [address(value)`), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range strings.Split(strings.TrimSpace(string(calls)), "\n") {
-		fields := strings.Fields(line)
-		args := map[string]string{}
-		for i := 0; i+1 < len(fields); i++ {
-			args[fields[i]] = fields[i+1]
-		}
-		maximum, err := strconv.Atoi(args["--max-filesize"])
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := strconv.Itoa(30 + (maximum+131071)/131072)
-		if args["--connect-timeout"] != "30" {
-			t.Fatalf("missing 30-second connection budget: %s", line)
-		}
-		if args["--max-time"] != want || args["--speed-limit"] != "1" || args["--speed-time"] != "30" {
-			t.Fatalf("wrong deadline/stall budget: %s; want max-time %s", line, want)
-		}
+	lines := strings.Split(strings.TrimSpace(string(calls)), "\n")
+	if len(lines) != len(files) {
+		t.Fatalf("got %d downloads, want %d", len(lines), len(files))
+	}
+	for _, line := range lines {
+		checkDownloadBudget(t, line, files)
+	}
+}
+
+func checkDownloadBudget(t *testing.T, line string, files map[string][]byte) {
+	t.Helper()
+	fields := strings.Fields(line)
+	args := map[string]string{}
+	for i := 0; i+1 < len(fields); i++ {
+		args[fields[i]] = fields[i+1]
+	}
+	name := filepath.Base(fields[len(fields)-1])
+	size := len(files[name])
+	maximum := 512 << 20
+	switch name {
+	case "SHA256SUMS", signatureAsset, "release.json":
+		maximum = 1 << 20
+	case "oberth.tgz":
+		maximum = 64 << 20
+		size = maximum
+	}
+	if args["--max-filesize"] != strconv.Itoa(maximum) {
+		t.Fatalf("wrong byte cap for %s: %s", name, line)
+	}
+	want := strconv.Itoa(30 + (size+131071)/131072)
+	if args["--connect-timeout"] != "30" {
+		t.Fatalf("missing 30-second connection budget: %s", line)
+	}
+	if args["--max-time"] != want || args["--speed-limit"] != "1" || args["--speed-time"] != "30" {
+		t.Fatalf("wrong deadline/stall budget: %s; want max-time %s", line, want)
 	}
 }
 

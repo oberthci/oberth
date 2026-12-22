@@ -203,9 +203,9 @@ oberth-release verify --dir <download-directory> --version <version>
 Only the pinned key and signed digests decide trust. Versioned objects are create-only; the
 [fetcher](../agent/skills/oberth/fetch-oberth) and installer verify before changing local state.
 Clean verification checks public images and CLI version before issuing the `latest` receipt.
-Clean-Pod downloads budget 128 KiB/s against each file's size cap, rounded up to seconds,
-plus 30 seconds for setup: 1 MiB for metadata, 64 MiB for the chart, 512 MiB for other files.
-The checksum list has no sizes, so these caps bound time as well as bytes. A download below
-1 byte/s for 30 seconds (including a stall) fails with a value-free cause naming the file;
-timeouts are terminal. Existing transport/HTTP retries remain bounded to four attempts per hop.
+Clean-Pod verification allows 30 seconds plus the staged file size at 128 KiB/s, rounded up
+to whole seconds. A missing file uses its byte cap. Only fresh downloads are verified.
+Redirects and existing retries (up to four attempts per hop) share the file's deadline.
+Connection setup has a 30-second limit. Transfers below 1 byte/s for 30 seconds time out.
+Timeouts stop verification and name the file without printing the address or response.
 The workflow's 3,600-second deadline is a budget, not a measured time.
