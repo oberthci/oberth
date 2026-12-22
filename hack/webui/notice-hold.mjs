@@ -20,7 +20,8 @@ const repair = {actor:'repair',label:'repair-helper',working:true,expected_at:at
 const people = [first, repair];
 function holdPage() {
  if (holdCase === 'fresh') return {holds:[base]};
- if (holdCase === 'outage') return {holds:[{...base,offered_at:at('19:01:13')}]};
+ if (holdCase === 'outage') return {holds:[{...base,offered_at:at('19:01:13'),end:at('19:06:13'),
+  remaining_seconds:249,clock_reason:'notice window'}]};
  if (holdCase === 'ended') return {holds:[], hold_ends:[{...base, end:undefined, at:at('19:01:10'), outcome:'released',
   participants:[first,{...repair,actions:{...repair.actions,patched:at('19:00:20')}}]}]};
  if (holdCase === 'held-again') return {holds:[{...base,hold_generation:2,held_since:at('18:59:28'),end:at('19:29:28'),
@@ -106,7 +107,7 @@ export async function noticeHold(firstShot = false) {
    check(scenario==='ended' ? nowIndex===-1&&last.label.text==='hold released'&&!facts.remedy :
     nowIndex>=0&&facts.remedy.includes('or resume from here')&&/^\d{2}:\d{2}$/.test(last.at)&&
     last.label.text==='closes by itself if nobody goes on','hold end or remedy lost '+scenario);
-   if (scenario==='outage') check(rows.some(row=>row.at==='19:01:13'&&row.label.text==='first offered for repair'),'first-offer clock missing after outage');
+   if (scenario==='outage') check(rows.some(row=>row.at==='19:01:13'&&row.label.text==='first offered for repair')&&last.at==='19:06','first-offer clock or full notice missing after outage');
    if (scenario==='estimate') check(facts.heldTimeVisible&&facts.status==='ran 5m 56s · held 9m 51s'&&rows[nowIndex+1].at==='19:07'&&rows[nowIndex+1].label.text==='done, as estimated by repair-helper','upcoming estimate misplaced');
    if (scenario==='estimate-passed') check(rows[nowIndex-1].at==='19:07:19'&&rows[nowIndex-1].label.text==='estimated end passed','elapsed estimate misplaced');
    if (scenario==='held-again') check(facts.status==='ran 6m 53s · held 2m 36s'&&rows.some(row=>row.label.text==='resumed')&&!rows.some(row=>row.label.text.includes('and failed')),'second hold uses first failure '+JSON.stringify(facts));
