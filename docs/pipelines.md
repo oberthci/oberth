@@ -8,18 +8,15 @@ Prepare a starter before connecting:
 oberth init
 oberth validate .oberth/build.yaml
 ```
-
 Replace the starter's success message with tests; it fetches no source. `init` refuses overwrites.
 `--force` allows overwrites; `--release` only selects `.oberth/release.yaml`, adding no publication.
 `validate` connects to no server: it runs push admission with placeholders, reporting refusals in
 file/field order. “Not checked offline:” lists unverified live facts and check commands;
 needs alone exit 0, refusals exit 1. `-o json` returns `refusals` and `needs`. Never define reserved
 parameters. After [connecting](../README.md#first-green-build), use `check` for live verification:
-
 ```sh
 oberth check --local .oberth/build.yaml
 ```
-
 This uses server repository context and grants. Bare `oberth check` checks the server-resolved
 revision, ignoring local edits. Neither starts a run or proves images/source are fetchable. See
 [releasing](releasing.md#release-your-project) for release selection.
@@ -91,11 +88,9 @@ Both windows extend only the armed Pod, which keeps its CPU. Allow the longest s
 windows and late starts. Offline `validate` uses 5m/30m; live `check`, server windows. Advice only.
 ## Cache and outputs
 Even existing claims such as `build-cache` need an administrator grant. Copy the refusal's command:
-
 ```sh
 oberth access allow --kind pvc --tier ci 'forge/team/app' 'build-cache'
 ```
-
 Mount caches away from source and point tools there; branch code can poison them, so use separate
 release claims. Use `volumeClaimTemplates` for per-run storage and dependencies so output writers
 finish first. Patch-only holds retain writable shared-cache claims until their Pods exit. With
@@ -112,7 +107,6 @@ The program is pinned; no download or authored projection is needed. Secret file
 A step that consumes a projected identity token itself declares that projection and needs its own
 exact audience grant. Use one read-only main-container mount at a path of its choice and a lifetime
 of 600 through 3,600 seconds. When this grant is missing, admission prints its exact command:
-
 ```sh
 oberth access allow --kind identity --audience 'publisher' \
   'forge/team/app' '.oberth/release.yaml' 'publish' 'identity'
