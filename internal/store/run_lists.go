@@ -53,7 +53,7 @@ func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]
 	branch := repositoryBranchFilter(filter)
 	switch {
 	case branch:
-		result, size, err = readHistoryRows(ctx, tx, runRepositoryHistoryQuery(page), args)
+		result, size, err = s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args, repository: true})
 	case reuseRunFirstPage(filter):
 		result, size, err = s.readRunPageRows(ctx, tx, runRowRead{query: page, args: args})
 	default:
@@ -198,8 +198,12 @@ func runListHistoryQuery(page string, retain bool) string {
 	return projectRunHistory(page, order, retain, runHistoryView{defaultBranch: runDefaultBranch, list: true})
 }
 
-func runRepositoryHistoryQuery(page string) string {
-	return projectRunHistory(page, " ORDER BY runs.sequence DESC", false, runHistoryView{defaultBranch: runRepositoryDefaultBranch, repository: true})
+func runRepositoryHistoryQuery(page string, retain bool) string {
+	order := " ORDER BY runs.sequence DESC"
+	if retain {
+		order = ""
+	}
+	return projectRunHistory(page, order, retain, runHistoryView{defaultBranch: runRepositoryDefaultBranch, repository: true})
 }
 
 // runHistoryView names the display branch source; list omits step detail.

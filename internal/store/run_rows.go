@@ -82,7 +82,7 @@ func (c *runRowCache) retain(key runRowKey, r stateport.Run, size int) {
 }
 
 // Broad, unfiltered first pages share row facts. Paging and narrowed generic
-// selections use one projection; current-branch panels retain their bounded page.
+// selections use one projection. Current-branch winners use the same row cache.
 func reuseRunFirstPage(f stateport.RunFilter) bool {
 	if len(f.Repositories) == 1 {
 		return false
@@ -103,15 +103,21 @@ func (s *Store) readRunListRows(ctx context.Context, tx *sql.Tx, page string, ar
 }
 
 type runRowRead struct {
-	query string
-	args  []any
-	list  bool
+	query      string
+	args       []any
+	list       bool
+	repository bool
 }
 
 // A cold first page projects and seeds in one statement. Warm pages validate
 // raw inputs; only changed rows need a projection, with no second parsing pass.
 func (s *Store) readRunPageRows(ctx context.Context, tx *sql.Tx, read runRowRead) ([]stateport.Run, int, error) {
 	projection := runHistoryInputQuery
+	if read.repository {
+		projection = func(page string) string {
+			return runRepositoryHistoryQuery(page, true)
+		}
+	}
 	if read.list {
 		projection = func(page string) string { return runListHistoryQuery(page, true) }
 	}

@@ -74,13 +74,7 @@ func checkSingleRepositoryListCost(t *testing.T, name string, work [3]int64) {
 	queries, rows, projections := work[0], work[1], work[2]
 	t.Logf("queries=%d returned=%d history projection rows=%d", queries, rows, projections)
 	switch name {
-	case "repository_after_commit":
-		// Branch panels project their bounded winners after a write; the first
-		// read does not pay for retained row setup.
-		if projections != 1 {
-			t.Errorf("repository page projected %d rows, want one winner", projections)
-		}
-	case "run_after_commit":
+	case "repository_after_commit", "run_after_commit":
 		if projections != 0 {
 			t.Errorf("unchanged page repeated %d history projection rows", projections)
 		}
