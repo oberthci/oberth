@@ -3,11 +3,17 @@ package stepmodel
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
-// VolumeCapacity records only the matched node and quantities. A claim name,
-// volume name and scheduler prose never form part of the public diagnosis.
+// BoundVolume names a verified bound volume and its eligible nodes.
+type BoundVolume struct {
+	Name  string   `json:"name"`
+	Nodes []string `json:"nodes"`
+}
+
+// VolumeCapacity records the matched node and quantities.
 type VolumeCapacity struct {
 	Node        string `json:"node"`
 	Resource    string `json:"resource"`
@@ -61,19 +67,56 @@ var volumeReasonForm = regexp.MustCompile(`^[a-z0-9.-]+: ` + volumeResource + " 
 
 // VolumeWait rebuilds the summary and scoped detail from the same observation.
 func VolumeWait(d *NativeDiagnostic) (reason, detail string) {
-	if d == nil || d.Cause != "node" || d.Source != "pod" || len(d.VolumeCapacity) == 0 {
+	if d == nil || d.Cause != "node" || d.Source != "pod" {
 		return "", ""
 	}
-	var lines []string
+	lines, conflict := boundVolumeDetail(d.BoundVolumes)
+	if len(d.BoundVolumes) > 0 && lines == nil {
+		return "", ""
+	}
+	if conflict {
+		return "volumes bound to different nodes", strings.Join(lines, "\n")
+	}
+	if len(d.VolumeCapacity) == 0 {
+		return "", ""
+	}
+	if len(d.BoundVolumes) == 1 {
+		lines = nil
+	}
 	for _, v := range d.VolumeCapacity {
 		if !v.valid() {
 			return "", ""
 		}
-		lines = append(lines, "Volume "+v.PinDetail())
+		prefix := "Volume "
+		if len(d.BoundVolumes) == 1 {
+			prefix += d.BoundVolumes[0].Name + " is "
+		}
+		lines = append(lines, prefix+v.PinDetail())
 	}
 	reason = d.VolumeCapacity[0].reason()
-	if d.VolumeCapacity[0].Node != d.VolumeCapacity[len(lines)-1].Node {
+	if d.VolumeCapacity[0].Node != d.VolumeCapacity[len(d.VolumeCapacity)-1].Node {
 		reason = volumeNodeReason
 	}
 	return reason, strings.Join(lines, "\n")
+}
+
+func boundVolumeDetail(volumes []BoundVolume) (lines []string, conflict bool) {
+	var common []string
+	for i, v := range volumes {
+		if len(v.Name) > 253 || !dnsSubdomainForm.MatchString(v.Name) || len(v.Nodes) == 0 {
+			return nil, false
+		}
+		for _, n := range v.Nodes {
+			if len(n) > 253 || !dnsSubdomainForm.MatchString(n) {
+				return nil, false
+			}
+		}
+		lines = append(lines, "Volume "+v.Name+" is bound to nodes "+strings.Join(v.Nodes, ", ")+".")
+		if i == 0 {
+			common = slices.Clone(v.Nodes)
+		} else {
+			common = slices.DeleteFunc(common, func(n string) bool { return !slices.Contains(v.Nodes, n) })
+		}
+	}
+	return lines, len(volumes) > 1 && len(common) == 0
 }

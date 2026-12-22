@@ -15,6 +15,7 @@ const (
 // native message. Evidence is admin-only raw failure text, capped at 8 KiB.
 // The service rebuilds scoped detail from the catalogue and typed failure facts.
 type NativeDiagnostic struct {
+	BoundVolumes          []BoundVolume     `json:"bound_volumes,omitempty"`
 	VolumeCapacity        []VolumeCapacity  `json:"volume_capacity,omitempty"`
 	FailureFacts          []FailureFact     `json:"failure_facts,omitempty"`
 	Evidence              string            `json:"failure_evidence,omitempty"`
@@ -59,6 +60,10 @@ func (d *NativeDiagnostic) Clone() *NativeDiagnostic {
 		return nil
 	}
 	copy := *d
+	copy.BoundVolumes = append([]BoundVolume(nil), d.BoundVolumes...)
+	for i := range copy.BoundVolumes {
+		copy.BoundVolumes[i].Nodes = append([]string(nil), d.BoundVolumes[i].Nodes...)
+	}
 	copy.VolumeCapacity = append([]VolumeCapacity(nil), d.VolumeCapacity...)
 	copy.FailureFacts = append([]FailureFact(nil), d.FailureFacts...)
 	for i := range copy.FailureFacts {

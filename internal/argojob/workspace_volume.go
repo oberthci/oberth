@@ -3,7 +3,6 @@ package argojob
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -70,56 +69,79 @@ func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diag
 		return d
 	}
 	requests := resources.PodRequests(p, resources.PodResourcesOptions{})
+	nodes, bindings := boundVolumeNodes(p, in.workspaceVolumes, in.nodes)
+	if len(bindings) == 0 {
+		return d
+	}
+	fact := nativeDiagnostic(reasonNode, d.detail, "pod")
+	fact.BoundVolumes = bindings
+	if reason, detail := stepmodel.VolumeWait(fact); reason != "" {
+		d.fact, d.reason, d.detail, d.class = fact, reason, detail+"\n"+d.detail, stepmodel.FailureInfrastructure
+		return d
+	}
+	capacity := volumeNodeCapacity(nodes, requests, schedulingResource(unschedulableCondition(p).Message))
+	if len(capacity) == 0 {
+		return d
+	}
+	d = pinnedDiagnosis(d, p, bindings, capacity)
+	if slices.ContainsFunc(capacity, func(v stepmodel.VolumeCapacity) bool { return v.Request != v.Allocatable }) {
+		d.class = stepmodel.FailureInfrastructure
+	}
+	return d
+}
+
+// Intersect every known bound volume's affinity. Unknown bindings or topology
+// cannot establish impossibility; known conflicting bindings can do so alone.
+func boundVolumeNodes(p *core.Pod, volumes map[string]*core.PersistentVolume, nodes []*core.Node) ([]*core.Node, []stepmodel.BoundVolume) {
+	common := slices.Clone(nodes)
+	var bindings []stepmodel.BoundVolume
 	for _, v := range p.Spec.Volumes {
 		if v.PersistentVolumeClaim == nil {
 			continue
 		}
-		pv := in.workspaceVolumes[v.PersistentVolumeClaim.ClaimName]
+		pv := volumes[v.PersistentVolumeClaim.ClaimName]
 		if pv == nil || pv.Spec.NodeAffinity == nil || pv.Spec.NodeAffinity.Required == nil {
 			continue
 		}
-		capacity := volumeNodeCapacity(pv.Spec.NodeAffinity.Required, in.nodes, requests, schedulingResource(unschedulableCondition(p).Message))
-		if len(capacity) > 0 {
-			return pinnedDiagnosis(d, p, pv.Name, capacity)
+		selector, err := nodeaffinity.NewNodeSelector(pv.Spec.NodeAffinity.Required)
+		if err != nil {
+			continue
 		}
+		binding := stepmodel.BoundVolume{Name: pv.Name}
+		for _, n := range nodes {
+			if selector.Match(n) {
+				binding.Nodes = append(binding.Nodes, n.Name)
+			}
+		}
+		if len(binding.Nodes) == 0 {
+			continue
+		}
+		slices.Sort(binding.Nodes)
+		bindings = append(bindings, binding)
+		common = slices.DeleteFunc(common, func(n *core.Node) bool { return !selector.Match(n) })
 	}
-	return d
+	return common, bindings
 }
 
-func pinnedDiagnosis(d diagnosis, p *core.Pod, volume string, capacity []stepmodel.VolumeCapacity) diagnosis {
-	var lines []string
-	for _, v := range capacity {
-		lines = append(lines, fmt.Sprintf("Volume %s is %s", volume, v.PinDetail()))
-	}
-	detail := strings.Join(lines, "\n") + "\n" + d.detail
-	fact := nativeDiagnostic(reasonNode, detail, "pod")
-	fact.VolumeCapacity = capacity
-	reason, _ := stepmodel.VolumeWait(fact)
+func pinnedDiagnosis(d diagnosis, p *core.Pod, bindings []stepmodel.BoundVolume, capacity []stepmodel.VolumeCapacity) diagnosis {
+	fact := nativeDiagnostic(reasonNode, d.detail, "pod")
+	fact.VolumeCapacity, fact.BoundVolumes = capacity, bindings
+	reason, detail := stepmodel.VolumeWait(fact)
 	if reason == "" {
 		return d
 	}
 	d.fact, d.reason = fact, reason
-	d.detail = detail
+	d.detail = detail + "\n" + d.detail
 	d.fact.ResourceWait = resourceWaitFact(p, reasonNode)
 	return d
 }
 
-func volumeNodeCapacity(required *core.NodeSelector, nodes []*core.Node, requests core.ResourceList, shortage string) []stepmodel.VolumeCapacity {
-	selector, err := nodeaffinity.NewNodeSelector(required)
-	if err != nil {
-		return nil
-	}
+func volumeNodeCapacity(nodes []*core.Node, requests core.ResourceList, shortage string) []stepmodel.VolumeCapacity {
 	var result []stepmodel.VolumeCapacity
-	var matched []*core.Node
 	for _, n := range nodes {
-		if selector.Match(n) {
-			matched = append(matched, n)
-		}
-	}
-	for _, n := range matched {
 		deficits := nodeShortfalls(n, requests)
 		if len(deficits) == 0 {
-			if len(matched) == 1 {
+			if len(nodes) == 1 {
 				return pinnedAtCapacity(n, requests, shortage)
 			}
 			return nil

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -355,6 +356,19 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 	o, err := e.project(ctx, t, w, pods)
 	if err != nil {
 		return &nativeReadError{err}
+	}
+	if !t.completed && slices.ContainsFunc(o.Steps, refusedVolumeStep) {
+		// Save the deciding facts before shutdown, so startup can finish the refusal
+		// even after Argo removes the pending Pod.
+		if err := e.saveObservation(ctx, t, o); err != nil {
+			return err
+		}
+		if err := e.Terminate(ctx, t.binding); err != nil {
+			return err
+		}
+		if err := e.publish(ctx, t, o); err != nil {
+			return err
+		}
 	}
 	e.timingSnapshot(t, o.workflow, pods)
 	holdInput := holdReportInput{graph: holdDiscoveryGraph{workflow: o.workflow, storage: workflowNodeStorage(w)}, pods: pods, steps: o.Steps, diagnostic: o.Diagnostic}

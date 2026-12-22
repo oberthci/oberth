@@ -49,3 +49,40 @@ func assertVolumeWaitDetail(t *testing.T, details ...string) {
 		}
 	}
 }
+
+func TestBoundVolumeRefusalPublicReadsAndLogs(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	const reason = "volumes bound to different nodes"
+	d := &stepmodel.NativeDiagnostic{Source: "pod", Cause: "node", BoundVolumes: []stepmodel.BoundVolume{{Name: "work-volume", Nodes: []string{"small"}}, {Name: "cache-volume", Nodes: []string{"large"}}}}
+	step := stepmodel.RunStep{Path: "build", Status: stepmodel.StepFailed, DisplayReason: reason, Detail: "opaque-SENTINEL", FailureClass: stepmodel.FailureInfrastructure, Diagnostic: d}
+	r.DisplayReason, r.Detail, r.Diagnostic = reason, step.Detail, d.Clone()
+	f.store.native.SeedRun(r)
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{step})
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil || len(got.Steps) != 1 {
+		t.Fatal(err, got)
+	}
+	log := service.NativeLogMeta(got.Steps[0], logcontract.Meta{})
+	for _, detail := range []string{got.Detail, got.Steps[0].Detail, log.Detail} {
+		for _, want := range []string{"work-volume", "cache-volume", "small", "large"} {
+			if !strings.Contains(detail, want) {
+				t.Fatal("bound volume evidence missing", detail)
+			}
+		}
+		if strings.Contains(detail, "SENTINEL") {
+			t.Fatal("opaque detail disclosed", detail)
+		}
+	}
+	if got.DisplayReason != reason || got.Steps[0].DisplayReason != reason || log.Reason != reason {
+		t.Fatal("refusal lost", got, log)
+	}
+	got.Diagnostic.BoundVolumes[0].Nodes[0] = "changed"
+	if r.Diagnostic.BoundVolumes[0].Nodes[0] != "small" {
+		t.Fatal("aliased bound nodes")
+	}
+	d.BoundVolumes[0].Name = "volume\nprivate-SENTINEL"
+	if meta := service.NativeLogMeta(step, logcontract.Meta{}); meta.Reason != "" || strings.Contains(meta.Detail, "SENTINEL") {
+		t.Fatal("invalid name disclosed", meta)
+	}
+}
