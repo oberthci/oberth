@@ -94,7 +94,7 @@ spec:
           - {name: store-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-0}]}}
           - {name: store-1, template: store-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-1}]}}
           - {name: store-2, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-2}]}}
-          - {name: store-3, template: store-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-3}]}}
+          - {name: store-3, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-3}]}}
           - {name: store-4, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-4}]}}
           - {name: store-5, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: store-5}]}}
           - {name: service-0, template: go-shard, depends: *bulk-ready, arguments: {parameters: [{name: shard, value: service-0}]}}
@@ -139,7 +139,7 @@ spec:
             gate_tools go
             mkdir -p "$GOTMPDIR"
             bash hack/check.sh ci-shard "$CI_SHARD"
-    # The measured store shards use about half a core; keep their full burst limit.
+    # The measured store shard uses about half a core; keep its full burst limit.
     - name: store-shard
       activeDeadlineSeconds: 2700
       inputs: *go-shard-inputs

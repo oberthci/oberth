@@ -30,7 +30,7 @@ func TestOwnBuildSizesMeasuredStoreShards(t *testing.T) {
 	if !reflect.DeepEqual(native, same) {
 		t.Fatal("store shards changed more than their CPU reservation")
 	}
-	want := map[string]bool{"store-1": true, "store-3": true}
+	want := map[string]bool{"store-1": true}
 	for _, task := range w.GetTemplateByName("go-tests").DAG.Tasks {
 		measured := want[task.Name]
 		if (task.Template == "store-shard") != measured {
