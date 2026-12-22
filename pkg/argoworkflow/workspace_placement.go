@@ -2,7 +2,6 @@ package argoworkflow
 
 import (
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -13,15 +12,19 @@ import (
 	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
 )
 
-// A first consumer must not bind a workspace somewhere a later consumer cannot
-// fit. Kubernetes still chooses the node and accounts for occupied resources.
+// Restrict workspace consumers to nodes whose allocatable meets every step's
+// requests. Kubernetes accounts for occupied resources and chooses the node.
 func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.PrepareHooks) error {
 	if !g.workspaceStorage(w) || hooks.PlacementNodes == nil {
 		return nil
 	}
-	terms := g.workspaceCandidates(w, hooks.PlacementNodes())
+	nodes := hooks.PlacementNodes()
+	if len(nodes) == 0 {
+		return nil // Missing evidence cannot establish that no node fits.
+	}
+	terms := g.workspaceCandidates(w, nodes)
 	if len(terms) == 0 {
-		return fmt.Errorf("no node fits workspace steps; lower requests or use a larger node")
+		return refusal("spec", "workspace_capacity")
 	}
 	slices.SortFunc(terms, func(a, b core.NodeSelectorTerm) int {
 		return strings.Compare(a.MatchFields[0].Values[0], b.MatchFields[0].Values[0])

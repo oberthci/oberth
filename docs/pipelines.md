@@ -8,18 +8,15 @@ Prepare a starter before connecting:
 oberth init
 oberth validate .oberth/build.yaml
 ```
-
 Replace the starter's success message with tests; it fetches no source. `init` refuses overwrites.
 `--force` allows overwrites; `--release` only selects `.oberth/release.yaml`, adding no publication.
 `validate` connects to no server: it runs push admission with placeholders, reporting refusals in
 file/field order. “Not checked offline:” lists unverified live facts and check commands;
 needs alone exit 0, refusals exit 1. `-o json` returns `refusals` and `needs`. Never define reserved
 parameters. After [connecting](../README.md#first-green-build), use `check` for live verification:
-
 ```sh
 oberth check --local .oberth/build.yaml
 ```
-
 This uses server repository context and grants. Bare `oberth check` checks the server-resolved
 revision, ignoring local edits. Neither starts a run or proves images/source are fetchable. See
 [releasing](releasing.md#release-your-project) for release selection.
@@ -87,16 +84,25 @@ Both windows extend only the armed Pod, which keeps its CPU. Allow the longest s
 windows and late starts. Offline `validate` uses 5m/30m; live `check`, server windows. Advice only.
 ## Cache and outputs
 Even existing claims such as `build-cache` need an administrator grant. Copy the refusal's command:
-
 ```sh
 oberth access allow --kind pvc --tier ci 'forge/team/app' 'build-cache'
 ```
-
 Mount caches away from source and point tools there; branch code can poison them, so use separate
 release claims. Use `volumeClaimTemplates` for per-run storage and dependencies so output writers
 finish first. Patch-only holds retain writable shared-cache claims until their Pods exit. With
 ReadWriteOnce storage, other runs' Pods on different nodes can wait throughout the hold. Release the
 hold or use per-run claims to avoid that wait.
+
+Runs with claims restrict all Pods to known nodes whose allocatable meets every step request
+and which match effective required node selectors and affinity. If none fit, admission refuses:
+"no node fits workspace steps". Lower requests or ask an administrator for a fitting node.
+Empty or unhealthy node evidence omits placement, as does offline validation.
+Allocatable is not free capacity: a 4 CPU node running other Pods is eligible for a 4 CPU request.
+Such a step can still wait; its reason names the pinned node, request and allocatable. Oberth adds
+no capacity reservation, scheduling, queue or retry. Node names are a snapshot: later nodes are
+excluded; replacing nodes can leave no candidate. Schedules use their last sync at server start or
+a repository event. Resume and held commit compare authored inputs without server placement;
+terminal resume keeps the original Workflow and placement.
 ## Secrets and identity
 Declarations request authority; only an administrator grants it for an exact repo/file/step. Branch
 builds cannot select release accounts through YAML, account names or release parameters. A step
@@ -108,12 +114,10 @@ The program is pinned; no download or authored projection is needed. Secret file
 A step that consumes a projected identity token itself declares that projection and needs its own
 exact audience grant. Use one read-only main-container mount at a path of its choice and a lifetime
 of 600 through 3,600 seconds. When this grant is missing, admission prints its exact command:
-
 ```sh
 oberth access allow --kind identity --audience 'publisher' \
   'forge/team/app' '.oberth/release.yaml' 'publish' 'identity'
 ```
-
 An administrator checks the refusal's repo, file, step, path and audience, then runs its command. A
 step uses one store account and gets only paths it declares and is granted; a Workflow-wide list is
 refused. If any secret grant names the step, each path needs a named grant; `*` fills no gap. A `*`
@@ -122,12 +126,10 @@ the release guide does. A step with a secret grant cannot be held for inspection
 
 `oberth secret put` grants the named step access first, then stores the value, in one command. The
 administrator supplies the value on standard input, never in command arguments:
-
 ```sh
 oberth secret put --repo <repo> --file .oberth/release.yaml --step release-secret-reaches-step \
   release/signing-key < <value-file>
 ```
-
 Use the administrator profile for that command. The command prints:
 
 - Success: `Secret access granted.` then `Secret stored for the approved step.`
@@ -150,13 +152,11 @@ build creates a ConfigMap in `build-resources`; its capability permits only `cre
 kind/namespace with account `resource-writer`. The cluster administrator first creates that
 namespace and, in the pipeline namespace, that separate account with RBAC for ConfigMaps in
 `build-resources`. Granting creates none of these. As Oberth administrator, approve and inspect:
-
 ```sh
 oberth workflow capability grant --repo <repo> \
   --capability "$(cat resource-capability.json)" --reason 'Create build notes'
 oberth workflow capability get <repo> --json
 ```
-
 Admission selects the account; do not author `serviceAccountName`. After the example, the cluster
 administrator deletes the generated `build-note-` ConfigMap. Owner references cannot clean up across
 namespaces; use exit handlers there. A capability over a Pod-creating kind (Pod, Job, virtual

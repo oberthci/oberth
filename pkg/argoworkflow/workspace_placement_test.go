@@ -77,12 +77,6 @@ func TestWorkspacePlacementScopeAndUnavailableEvidence(t *testing.T) {
 			hooks := identityHooks()
 			hooks.PlacementNodes = func() []*core.Node { return nil }
 			p, err := prepareFixture(t.Context(), requestFor(t, w), submitPolicy(), hooks)
-			if claims {
-				if err == nil {
-					t.Fatal("unknown capacity admitted")
-				}
-				return
-			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -190,5 +184,36 @@ func TestWorkspacePlacementRespectsArgoSchedulingPrecedence(t *testing.T) {
 	w.Spec.Templates[2].Affinity = nil
 	if _, err := prepareFixture(t.Context(), requestFor(t, w), submitPolicy(), hooks); err == nil {
 		t.Fatal("inherited workflow affinity lost")
+	}
+}
+
+// This reproduces the issue's quantities, not a scheduler simulation: placement
+// sees allocatable nodes, while Kubernetes also accounts for other Pods.
+func TestWorkspacePlacementAllocatableIsNotFreeCapacity(t *testing.T) {
+	nodes := []*core.Node{placementNode("node-a", "4", "8Gi"), placementNode("node-b", "10500m", "16Gi")}
+	occupied := &core.Pod{Spec: core.PodSpec{NodeName: "node-a", Containers: []core.Container{{Name: "system", Resources: core.ResourceRequirements{Requests: core.ResourceList{core.ResourceCPU: resource.MustParse("2100m")}}}}}}
+	w := placementWorkflow()
+	hooks := identityHooks()
+	hooks.PlacementNodes = func() []*core.Node { return nodes }
+	p, err := prepareFixture(t.Context(), requestFor(t, w), submitPolicy(), hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pod, err := argoutil.ApplyPodSpecPatch(core.PodSpec{}, p.View().Workflow.Spec.PodSpecPatch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pod.Affinity == nil {
+		t.Fatal("placement restriction missing")
+	}
+	for _, node := range nodes {
+		if ok, err := nodeaffinity.GetRequiredNodeAffinity(&core.Pod{Spec: *pod}).Match(node); !ok || err != nil {
+			t.Fatal("equal allocatable must remain eligible", node.Name, err)
+		}
+	}
+	total := occupied.Spec.Containers[0].Resources.Requests[core.ResourceCPU].DeepCopy()
+	total.Add(w.Spec.Templates[1].Container.Resources.Requests[core.ResourceCPU])
+	if total.Cmp(nodes[0].Status.Allocatable[core.ResourceCPU]) <= 0 {
+		t.Fatal("fixture did not reproduce occupied equal-capacity node")
 	}
 }

@@ -56,6 +56,7 @@ type PrepareHooks struct {
 	// NodeAllocatable reads cached maxima, without native I/O. Missing evidence omits resource advisories.
 	NodeAllocatable func() core.ResourceList
 	// PlacementNodes supplies live per-node evidence for workspace placement.
+	// An empty result omits placement; it does not establish a capacity refusal.
 	PlacementNodes func() []*core.Node
 	// OfflineValidation defers installation-dependent checks for the local CLI.
 	OfflineValidation bool
