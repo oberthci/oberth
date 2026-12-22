@@ -143,7 +143,11 @@ func TestPresenceRestartReadOnlyRunUsesDurableIdleBound(t *testing.T) {
 	if got.Lock == nil || !got.Lock.Live(m.p.f.c.Now()) || !got.Lock.RunLive {
 		t.Fatal("restart ended active run-backed claim", got)
 	}
-	m.p.f.offset.Add(int64(time.Hour + time.Minute))
+	// With no further calls, even repeated restarts cannot move the deadline.
+	m.p.f.offset.Add(int64(time.Hour + time.Minute - time.Nanosecond))
+	m = restartPresenceBridge(m)
+	assertPresenceWorking(t, m, 1)
+	m.p.f.offset.Add(int64(time.Nanosecond))
 	m = restartPresenceBridge(m)
 	assertPresenceWorking(t, m, 0)
 	m.call(apicontract.SessionEndMethod, nil)
