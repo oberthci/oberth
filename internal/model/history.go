@@ -23,6 +23,15 @@ type RunCause struct {
 	RerunOf       string `json:"rerun_of"`
 }
 
+// WorkflowCreateResult retains native dispatch evidence independently of terminal settlement.
+// A zero result after a claim means dispatch is unknown, never permission to POST.
+type WorkflowCreateResult struct {
+	Refused   bool   `json:"refused,omitempty"`
+	Forbidden bool   `json:"forbidden,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	Detail    string `json:"detail,omitempty"`
+}
+
 // RunOrigin holds attribution and execution identity alongside stepmodel.RunSummary.
 // C7 persists assist availability, intervention and hold exclusion separately from verdict.
 type RunOrigin struct {
@@ -37,8 +46,9 @@ type RunOrigin struct {
 	HoldExcluded        bool                `json:"hold_excluded,omitempty"`
 	AssistanceExclusion AssistanceExclusion `json:"assistance_exclusion,omitzero"`
 	// WorkflowName is reserved before POST; an unbound name permits only read recovery.
-	WorkflowName string `json:"workflow_name"`
-	WorkflowUID  string `json:"workflow_uid"`
+	WorkflowName         string               `json:"workflow_name"`
+	WorkflowUID          string               `json:"workflow_uid"`
+	WorkflowCreateResult WorkflowCreateResult `json:"workflow_create_result,omitzero"`
 	// ResumedFrom names the failed run whose Workflow this run resumed on a
 	// fixed commit. It is write-once; a resumed run is never evidence.
 	ResumedFrom string          `json:"resumed_from,omitempty"`

@@ -31,7 +31,7 @@ BeginEvidence OpenNodeAttempts Cancel RotateCredential BeginPurge BeginArchivePu
 	// Import staging owns connection-private TEMP rows, with no live dependent
 	// readers. TestIssueImportWriterBetweenBatches pins silent staging/cleanup and
 	// the single scoped wake from ImportIssues publication.
-	silent := strings.Fields(`ClaimWorkflowCreate stageImportedIssues stageImportedIssueBatch dropImportStage TellHold SaveIssueSession BookAgentLease RenewAgentLease EndAgentLease RecoverGitLeases CommandAgentLease EndCommandAgentLease RecordLeaseRunRead RetainSchedule PublishSchedule ForgetSchedule PruneSchedules InsertObservation SaveObservation ReopenArchive CommitArchive BeginArchiveTrim RecordArchiveRemoval saveArchiveRemoval SaveNativeTiming SaveNativeTimings pruneNativeTiming`)
+	silent := strings.Fields(`ClaimWorkflowCreate RecordWorkflowCreateResult stageImportedIssues stageImportedIssueBatch dropImportStage TellHold SaveIssueSession BookAgentLease RenewAgentLease EndAgentLease RecoverGitLeases CommandAgentLease EndCommandAgentLease RecordLeaseRunRead RetainSchedule PublishSchedule ForgetSchedule PruneSchedules InsertObservation SaveObservation ReopenArchive CommitArchive BeginArchiveTrim RecordArchiveRemoval saveArchiveRemoval SaveNativeTiming SaveNativeTimings pruneNativeTiming`)
 	known := make(map[string]bool)
 	for _, name := range append(public, silent...) {
 		known[name] = true

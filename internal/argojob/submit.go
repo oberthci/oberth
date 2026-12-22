@@ -12,7 +12,9 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -47,13 +49,17 @@ func (e *Executor) Create(ctx context.Context, p *admissioncontract.PreparedAdmi
 		return nativebinding.RunBinding{}, unavailable(err)
 	}
 	if !fresh {
+		r, err = e.config.Runs.Run(ctx, v.RunID)
+		if err != nil {
+			return nativebinding.RunBinding{}, unavailable(err)
+		}
 		b, found, err := e.Find(ctx, r)
 		if err == nil && !found {
 			err = createUnknown(nil)
 		}
 		return b, err
 	}
-	created, err := e.createWorkflow(ctx, w)
+	created, err := e.createWorkflow(ctx, v.RunID, w)
 	if err != nil {
 		return nativebinding.RunBinding{}, err
 	}
@@ -68,29 +74,52 @@ func (e *Executor) Create(ctx context.Context, p *admissioncontract.PreparedAdmi
 	return b, nil
 }
 
-func (e *Executor) createWorkflow(ctx context.Context, w *wf.Workflow) (*wf.Workflow, error) {
+func (e *Executor) createWorkflow(ctx context.Context, id string, w *wf.Workflow) (*wf.Workflow, error) {
 	created, err := e.config.Workflows.Create(ctx, w, meta.CreateOptions{})
 	if err == nil {
 		return created, nil
 	}
-	if refusal := createRefusal(err); refusal != nil {
-		return nil, refusal
+	answer := createRefusal(err)
+	result := model.WorkflowCreateResult{Detail: err.Error()}
+	if answer != nil {
+		result.Refused, result.Forbidden, result.Reason = true, answer.Code() == publicerr.Forbidden, answer.Reason()
+	} else {
+		answer = createUnknown(err)
+	}
+	if saveErr := e.config.Runs.RecordWorkflowCreateResult(ctx, id, result); saveErr != nil {
+		return nil, errors.Join(answer, unavailable(saveErr))
+	}
+	if result.Refused {
+		return nil, answer
 	}
 	created, readErr := e.config.Workflows.Get(ctx, w.Name, meta.GetOptions{})
 	if readErr == nil {
 		return created, nil
 	}
-	return nil, createUnknown(errors.Join(err, readErr))
+	answer = createUnknown(errors.Join(err, readErr))
+	answer.Detail = err.Error()
+	return nil, answer
 }
 
 // Find settles unbound recovery by its fixed native name without another POST.
 func (e *Executor) Find(ctx context.Context, r stateport.Run) (nativebinding.RunBinding, bool, error) {
+	if r.Origin.WorkflowCreateResult.Refused {
+		return nativebinding.RunBinding{}, false, savedCreateResult(r.Origin.WorkflowCreateResult)
+	}
 	name := nativebinding.WorkflowName(r.ID)
 	w, err := e.config.Workflows.Get(ctx, name, meta.GetOptions{})
 	if apierrors.IsNotFound(err) {
+		if r.Origin.WorkflowName != "" {
+			answer := savedCreateResult(r.Origin.WorkflowCreateResult)
+			answer.Context = []string{"Run " + r.ID + ": inspect Workflow " + r.Admission.Identity.Namespace + "/" + name + "."}
+			return nativebinding.RunBinding{}, false, answer
+		}
 		return nativebinding.RunBinding{}, false, nil
 	}
 	if err != nil {
+		if r.Origin.WorkflowName != "" {
+			return nativebinding.RunBinding{}, false, errors.Join(savedCreateResult(r.Origin.WorkflowCreateResult), unavailable(err))
+		}
 		return nativebinding.RunBinding{}, false, unavailable(err)
 	}
 	b := runBinding(r.Admission, r.RepositoryID, nativebinding.Object{Namespace: r.Admission.Identity.Namespace, Name: name, UID: string(w.UID)})

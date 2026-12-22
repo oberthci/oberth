@@ -117,6 +117,10 @@ func (b bindingRefusal) ClaimWorkflowCreate(ctx context.Context, id string) (boo
 	return b.owner.ClaimWorkflowCreate(ctx, id)
 }
 
+func (b bindingRefusal) RecordWorkflowCreateResult(ctx context.Context, id string, result model.WorkflowCreateResult) error {
+	return b.owner.RecordWorkflowCreateResult(ctx, id, result)
+}
+
 func (b bindingRefusal) Obligations(ctx context.Context, id string) ([]stateport.Obligation, error) {
 	return b.owner.Obligations(ctx, id)
 }

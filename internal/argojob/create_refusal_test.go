@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/argojob"
@@ -148,5 +149,21 @@ func TestCreateQuotaAndTerminatingNamespaceSettleWithoutReadback(t *testing.T) {
 				t.Fatal("refused create waited on readback", err, f.Gets)
 			}
 		})
+	}
+}
+
+func TestCreateRefusalEvidenceControlsReadOnlyFind(t *testing.T) {
+	t.Parallel()
+	p, e, native := fixture(t)
+	native.CreateError = apierrors.NewServiceUnavailable("fixture webhook unavailable")
+	_, err := e.Create(t.Context(), p)
+	if !publicerr.Permanent(err) {
+		t.Fatal(err)
+	}
+	// Re-entering Create must consume the stored refusal without any cluster read.
+	native.CreateError = nil
+	_, err = e.Create(t.Context(), p)
+	if !publicerr.Permanent(err) || !strings.Contains(publicerr.Classify(err).Detail, "fixture webhook unavailable") || native.Posts != 1 || native.Gets != 0 {
+		t.Fatal("durable native refusal lost", err, native.Posts, native.Gets)
 	}
 }

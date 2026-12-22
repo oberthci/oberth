@@ -16,7 +16,6 @@ import (
 	"github.com/oberthci/oberth/internal/app"
 	"github.com/oberthci/oberth/internal/argojob"
 	nativefake "github.com/oberthci/oberth/internal/argojob/fake"
-	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/identityname"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -58,6 +57,12 @@ func (r *rvTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return r.backpressure(req)
 	case "quota-read-outage":
 		return rvStatus(req, 403, "Forbidden", "exceeded quota: builds")
+	case "batch-webhook":
+		return rvStatus(req, 500, "InternalError", "webhook has no endpoints")
+	case "batch-unavailable":
+		return rvStatus(req, 503, "ServiceUnavailable", "API cannot accept creation")
+	case "unknown":
+		return rvStatus(req, 500, "InternalError", "cluster unavailable")
 	case "webhook-read-outage":
 		return rvStatus(req, 500, "InternalError", "failed calling webhook fixture-webhook: no endpoints available")
 	}
@@ -168,7 +173,10 @@ func TestRVStartup(t *testing.T) {
 			restarted, err := app.New(f.d)
 			landedOK(t, err)
 			defer restarted.Close(context.Background())
-			landedOK(t, restarted.Recover(t.Context()))
+			recoveryErr := restarted.Recover(t.Context())
+			if (recoveryErr != nil) != (name == "timeout") {
+				t.Fatal(recoveryErr)
+			}
 			after, err := f.runs.Run(t.Context(), "r1")
 			landedOK(t, err)
 			t.Logf("push=%s before=%s after=%s uid=%q posts=%d gets=%d", out.Outcomes[0].State, before.Status, after.Status, after.Origin.WorkflowUID, n.Posts, n.Gets)
@@ -264,19 +272,14 @@ func TestRVManualNextMove(t *testing.T) {
 	if !ok {
 		t.Fatal(first)
 	}
-	// Pass the printed option values through the receive parser.
-	var options []string
-	for _, word := range strings.Fields(strings.TrimSuffix(command, ".")) {
-		if word != "-o" {
-			options = append(options, strings.Trim(word, "'"))
-		}
+	// The composition test parses this exact recipe with the receive parser.
+	if !strings.Contains(command, "-o 'oberth.file=.oberth/walk.yaml'.") {
+		t.Fatal(first)
 	}
-	parsed, err := gitcache.ParsePushOptions(options)
-	landedOK(t, err)
 	n.CreateError = nil
 	next := receive()
-	next.ID, next.Source, next.Updates[0].Run = "next", f.source, parsed.Run
-	next.Updates[0].Request.File = parsed.File
+	next.ID, next.Source, next.Updates[0].Run = "next", f.source, true
+	next.Updates[0].Request.File = old.Admission.SelectedFile
 	next.Updates[0].Request.RunID = "r2"
 	next.Updates[0].Request.Ref.ObjectSHA = strings.Repeat("e", 40)
 	next.Updates[0].Request.Ref.CommitSHA = strings.Repeat("e", 40)
@@ -315,7 +318,9 @@ func checkRVLateWorkflow(t *testing.T, f *fixture, s *app.Submitter, rt *rvTrans
 	for range 2 {
 		absentStart, err := app.New(f.d)
 		landedOK(t, err)
-		landedOK(t, absentStart.Recover(t.Context()))
+		if err := absentStart.Recover(t.Context()); err == nil || !strings.Contains(err.Error(), "Inspect this run's fixed Workflow") {
+			t.Fatal("missing read hid uncertainty", err)
+		}
 		row, err := f.runs.Run(t.Context(), "r1")
 		landedOK(t, err)
 		if row.Status != stepmodel.RunQueued || row.Origin.WorkflowName == "" || row.Origin.NativeUID() != "" || rt.posts != 1 {

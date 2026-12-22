@@ -16,28 +16,16 @@ func (s *Submitter) start(ctx context.Context, run stateport.Run, p *admissionco
 	if err := s.keep(ctx, p.View()); err != nil {
 		return s.failSubmission(ctx, run, "keep", err)
 	}
-	return s.create(ctx, run, p, false)
+	return s.create(ctx, run, p)
 }
 
 // create separates feedback for the submitter from errors that prevent
 // recovery. Once a refusal is recorded, startup can continue.
-func (s *Submitter) create(ctx context.Context, run stateport.Run, p *admissioncontract.PreparedAdmission, recovering bool) (runFailure, err error) {
+func (s *Submitter) create(ctx context.Context, run stateport.Run, p *admissioncontract.PreparedAdmission) (runFailure, err error) {
 	wf, err := s.d.Native.Create(ctx, p)
 	if err != nil {
 		if wf.Workflow.UID != "" {
 			return nil, refusal("submission", err)
-		}
-		if recovering && ctx.Err() == nil && !publicerr.Permanent(err) {
-			// A failed POST may have committed. Settle its fixed name once;
-			// only confirmed absence can become a recorded startup refusal.
-			wf, found, readErr := s.d.Native.Find(ctx, run)
-			if readErr != nil {
-				return nil, errors.Join(err, readErr)
-			}
-			if found {
-				return nil, s.stop(ctx, run.ID, wf)
-			}
-			return s.recordSubmissionFailure(ctx, run, "create", err)
 		}
 		return s.failSubmission(ctx, run, "create", err)
 	}
@@ -109,17 +97,18 @@ func (s *Submitter) recoverOne(ctx context.Context, run stateport.Run) error {
 		if errors.As(err, &foreign) {
 			return s.d.Runs.FailUnbound(ctx, stateport.Action{Actor: run.Origin.Actor}, stateport.UnboundFailure{RunID: v.RunID, Reason: messages()["foreign"].reason, Detail: v.Identity.Namespace + "/" + nativebinding.WorkflowName(v.RunID) + ": " + err.Error()})
 		}
+		if publicerr.Permanent(err) {
+			_, writeErr := s.failSubmission(ctx, run, "create", err)
+			return writeErr
+		}
 		return err
 	}
 	if !found {
-		if run.Origin.WorkflowName != "" {
-			return nil // An attempted POST may still become visible.
-		}
 		p, err := argoworkflow.RestoreAdmission(v)
 		if err != nil {
 			return err
 		}
-		_, err = s.create(ctx, run, p, true)
+		_, err = s.create(ctx, run, p)
 		return err
 	}
 	return s.stop(ctx, run.ID, wf)

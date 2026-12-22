@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -28,12 +29,18 @@ func checkRecoveryCreationFault(t *testing.T, fault string) {
 	f.native.FindFunc = func(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error) {
 		return nativebinding.RunBinding{}, false, nil
 	}
-	f.native.CreateFunc = func(context.Context, *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
-		f.creates.Add(1)
-		if fault == "outage" {
-			return nativebinding.RunBinding{}, errors.New("cluster unavailable")
+	if fault == "outage" {
+		native := &nativefake.Workflows{CreateError: apierrors.NewServiceUnavailable("cluster unavailable")}
+		executor := newTestExecutor(t, argojob.Config{Runs: f.runs.Store, Workflows: native})
+		f.native.CreateFunc = func(ctx context.Context, p *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
+			f.creates.Add(1)
+			return executor.Create(ctx, p)
 		}
-		return nativebinding.RunBinding{}, permanentCreate("cluster policy refused")
+	} else {
+		f.native.CreateFunc = func(context.Context, *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
+			f.creates.Add(1)
+			return nativebinding.RunBinding{}, permanentCreate("cluster policy refused")
+		}
 	}
 	writeErr := errors.New("cannot record refusal")
 	if fault == "write_failure" {

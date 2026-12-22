@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -37,7 +38,7 @@ func TestRecoveryNativeCreateRefusalAllowsNewSubmissions(t *testing.T) {
 				t.Fatal("refused create blocked startup", err)
 			}
 			row, err := f.runs.Run(t.Context(), "r1")
-			if err != nil || row.Status != stepmodel.RunFailed || row.DisplayReason != stateport.ReasonCreateRefused || row.Detail == "" || native.Posts != 1 || native.Gets != 3 {
+			if err != nil || row.Status != stepmodel.RunFailed || row.DisplayReason != stateport.ReasonCreateRefused || row.Detail != cause.Error() || native.Posts != 1 || native.Gets != 1 {
 				t.Fatal("recovery lost refusal or retried creation", row.RunSummary, err, native.Posts, native.Gets)
 			}
 			native.CreateError = nil
@@ -63,7 +64,7 @@ func checkRecoveryUncertainty(t *testing.T, fault string) {
 	accepted(t, f, p)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	calls := configureRecoveryUncertainty(f, p, cancel, fault)
+	calls := configureRecoveryUncertainty(t, f, cancel, fault)
 	err := f.new(t).Recover(ctx)
 	if (err == nil) != (fault == "created") {
 		t.Fatal("unresolved recovery failure disappeared", err)
@@ -72,10 +73,7 @@ func checkRecoveryUncertainty(t *testing.T, fault string) {
 	if err != nil || r.Status == stepmodel.RunFailed || (r.Origin.WorkflowUID != "") != (fault == "created") || calls.creates != 1 {
 		t.Fatal("uncertain create was failed or retried", r.RunSummary, err, calls.creates)
 	}
-	wantFinds := 2
-	if fault == "cancelled" || fault == "known_uid" {
-		wantFinds = 1
-	}
+	wantFinds := 1 // Only the native owner decides whether a create needs readback.
 	if calls.finds != wantFinds {
 		t.Fatal("unexpected recovery read count", calls.finds, wantFinds)
 	}
@@ -83,28 +81,45 @@ func checkRecoveryUncertainty(t *testing.T, fault string) {
 
 type recoveryCalls struct{ finds, creates int }
 
-func configureRecoveryUncertainty(f *fixture, p *admissioncontract.PreparedAdmission, cancel context.CancelFunc, fault string) *recoveryCalls {
+func configureRecoveryUncertainty(t *testing.T, f *fixture, cancel context.CancelFunc, fault string) *recoveryCalls {
 	calls := &recoveryCalls{}
-	f.native.FindFunc = func(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error) {
-		calls.finds++
-		if calls.finds == 2 && fault == "read_failure" {
-			return nativebinding.RunBinding{}, false, errors.New("cannot inspect Workflow")
-		}
-		return binding(p.View()), calls.finds == 2 && fault == "created", nil
+
+	native := &nativefake.Workflows{CreateError: apierrors.NewTimeoutError("create reply unavailable", 0)}
+	if fault == "created" {
+		native.BeforeCreate = func(w *wf.Workflow) { native.Object = w.DeepCopy(); native.Object.UID = "workflow-uid" }
 	}
-	f.native.CreateFunc = func(context.Context, *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
-		calls.creates++
-		if fault == "cancelled" {
-			cancel()
-		}
-		b := nativebinding.RunBinding{}
-		if fault == "known_uid" {
-			b = binding(p.View())
-		}
-		return b, errors.New("create reply unavailable")
+	if fault == "read_failure" {
+		native.GetError = errors.New("cannot inspect Workflow")
+	}
+	if fault == "cancelled" {
+		native.BeforeCreate = func(*wf.Workflow) { cancel() }
 	}
 	if fault == "write_failure" {
+		native.CreateError = apierrors.NewServiceUnavailable("cannot accept creation")
 		f.runs.BeforeFail = func(context.Context, string) error { return errors.New("cannot save refusal") }
+	}
+	if fault == "known_uid" {
+		native.CreateError = nil
+		f.runs.BeforeBind = func(context.Context, stateport.Action, nativebinding.RunBinding) error {
+			return permanentCreate("binding refused")
+		}
+	}
+	executor := newTestExecutor(t, argojob.Config{Runs: f.runs, Workflows: native})
+	f.native.FindFunc = func(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error) {
+		calls.finds++
+		return nativebinding.RunBinding{}, false, nil
+	}
+	f.native.CreateFunc = func(ctx context.Context, p *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
+		calls.creates++
+		b, err := executor.Create(ctx, p)
+		wantReads := 1
+		if fault == "cancelled" || fault == "write_failure" || fault == "known_uid" {
+			wantReads = 0
+		}
+		if native.Posts != 1 || native.Gets != wantReads {
+			f.runs.t.Error("wrong native disposition reads", native.Posts, native.Gets, wantReads)
+		}
+		return b, err
 	}
 	return calls
 }

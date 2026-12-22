@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,6 +86,11 @@ func servePushUntilKilled(t *testing.T, path string) {
 		<-ctx.Done()
 		return nativebinding.RunBinding{}, ctx.Err()
 	}
+	if os.Getenv("OBERTH_PUSH_CRASH_AFTER_CLAIM") == "1" {
+		executor := argojob.New(argojob.Config{Runs: &claimCrashBarrier{Store: f.runs.Store, entered: entered}, Workflows: &nativefake.Workflows{}})
+		t.Cleanup(executor.Shutdown)
+		f.native.CreateFunc = executor.Create
+	}
 	f.d.Deadline = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 		ctx, cancel := context.WithCancel(ctx)
 		if d == 10*time.Second {
@@ -103,7 +109,7 @@ func servePushUntilKilled(t *testing.T, path string) {
 	<-t.Context().Done()
 }
 
-func killAcceptedPush(t *testing.T, path string) {
+func killAcceptedPush(t *testing.T, path string, afterClaim ...bool) {
 	t.Helper()
 	binary, err := os.Executable()
 	if err != nil {
@@ -115,6 +121,9 @@ func killAcceptedPush(t *testing.T, path string) {
 	// The killed child cannot run its own fixture cleanup.
 	scratch := t.TempDir()
 	child.Env = append(os.Environ(), "OBERTH_PUSH_CRASH_DATABASE="+path, "TMPDIR="+scratch, "GOTMPDIR="+scratch)
+	if len(afterClaim) != 0 {
+		child.Env = append(child.Env, "OBERTH_PUSH_CRASH_AFTER_CLAIM=1")
+	}
 	output, err := child.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -166,5 +175,49 @@ func assertRecoveredPush(t *testing.T, f *fixture, native *nativefake.Workflows)
 	after, err := f.runs.Run(t.Context(), "r1")
 	if err != nil || after.Status != "queued" || after.Origin.WorkflowUID == "" || f.creates.Load() != 1 || native.Posts != 1 || f.prepares.Load() != 0 {
 		t.Fatal("restart did not submit exactly once", after.RunSummary, f.creates.Load(), err)
+	}
+}
+
+// Stop only after SQLite has committed the reservation and before Executor can POST.
+type claimCrashBarrier struct {
+	*store.Store
+	entered chan struct{}
+}
+
+func (r *claimCrashBarrier) ClaimWorkflowCreate(ctx context.Context, id string) (bool, error) {
+	won, err := r.Store.ClaimWorkflowCreate(ctx, id)
+	if won && err == nil {
+		close(r.entered)
+		<-ctx.Done()
+	}
+	return won, err
+}
+
+func TestAcceptedPushKillAfterCreateClaimIsExplicitlyUnresolved(t *testing.T) {
+	path := baselineDatabase.Path(t)
+	killAcceptedPush(t, path, true)
+	f := newFixture(t)
+	f.runs.Store = openPushCrashStore(t, path)
+	row, err := f.runs.Run(t.Context(), "r1")
+	landedOK(t, err)
+	if row.Origin.WorkflowName == "" {
+		t.Fatal("child did not commit the claim")
+	}
+	native := &nativefake.Workflows{}
+	executor := newTestExecutor(t, argojob.Config{Runs: f.runs.Store, Workflows: native})
+	f.d.Native = executor
+	for range 2 {
+		srv, err := app.New(f.d)
+		landedOK(t, err)
+		err = srv.Recover(t.Context())
+		if err == nil || !strings.Contains(err.Error(), "Inspect this run's fixed Workflow") || !strings.Contains(err.Error(), row.Origin.WorkflowName) || !strings.Contains(err.Error(), row.ID) {
+			t.Fatal("interrupted dispatch disappeared", err)
+		}
+		landedOK(t, srv.Close(t.Context()))
+	}
+	row, err = f.runs.Run(t.Context(), "r1")
+	landedOK(t, err)
+	if native.Posts != 0 || native.Gets != 2 || row.Status != "queued" || row.Origin.WorkflowUID != "" || row.FinishedAt != nil {
+		t.Fatal("recovery reposted or abandoned unknown dispatch", native.Posts, native.Gets, row)
 	}
 }

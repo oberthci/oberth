@@ -1,17 +1,19 @@
 package argojob
 
 import (
+	"crypto/tls"
 	"errors"
 	"net"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
 
 // A nonnil refusal is positive rejection or non-dispatch evidence. A lost
 // connection, timeout, or synthesized proxy status leaves the outcome unknown.
-func createRefusal(cause error) error {
+func createRefusal(cause error) *publicerr.Error {
 	reason, code := createRejection(cause)
 	if reason == "" {
 		return nil
@@ -23,6 +25,10 @@ func createRefusal(cause error) error {
 
 func createRejection(cause error) (string, publicerr.Code) {
 	code := publicerr.InvalidInput
+	var certificate *tls.CertificateVerificationError
+	if errors.As(cause, &certificate) {
+		return "Workflow API TLS verification failed", code
+	}
 	var op *net.OpError
 	if errors.As(cause, &op) && op.Op == "dial" {
 		return "Workflow API connection failed", code
@@ -35,7 +41,7 @@ func createRejection(cause error) (string, publicerr.Code) {
 	}
 	if apierrors.IsInternalError(cause) {
 		var status apierrors.APIStatus
-		if errors.As(cause, &status) && strings.Contains(status.Status().Message, "failed calling webhook ") {
+		if errors.As(cause, &status) && strings.Contains(status.Status().Message, "webhook ") {
 			return "Workflow webhook unavailable", code
 		}
 		return "", code
@@ -74,6 +80,26 @@ func createDenied(cause error) (string, publicerr.Code) {
 	return "Workflow create forbidden", code
 }
 
-func createUnknown(cause error) error {
-	return publicerr.New(publicerr.Unavailable, "Workflow create outcome unknown", "Inspect this run's fixed Workflow; restart to recover its identity before starting another run.", cause)
+// The original POST diagnostic stays distinct from a subsequent lookup error.
+func createUnknown(cause error) *publicerr.Error {
+	e := publicerr.New(publicerr.Unavailable, "Workflow create outcome unknown", "Inspect this run's fixed Workflow; restart to recover its identity before starting another run.", cause)
+	if cause != nil {
+		e.Detail = cause.Error()
+	}
+	return e
+}
+
+func savedCreateResult(result model.WorkflowCreateResult) *publicerr.Error {
+	if !result.Refused {
+		e := createUnknown(nil)
+		e.Detail = result.Detail
+		return e
+	}
+	code := publicerr.InvalidInput
+	if result.Forbidden {
+		code = publicerr.Forbidden
+	}
+	e := publicerr.New(code, result.Reason, "Correct the reported cluster problem, then rerun the run.", nil)
+	e.Detail = result.Detail
+	return e
 }
