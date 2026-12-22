@@ -53,17 +53,7 @@ func checkLiveAgentFilter(t *testing.T, real bool) {
 		defer peer.close(t)
 	}
 	base := "/api/issues?workspace=true&matching_milestones=true&view=in-progress&limit=1&milestone_limit=20&milestone_state=open"
-	for _, agent := range []string{"original-holder", "first-reviewer", "REVIEW", "first-reviewer@"} {
-		path := base + "&agent=" + agent
-		first := issueBookingWire(t, handler, path)
-		second := issueBookingWire(t, handler, path+"&before="+strconv.FormatInt(first.NextBefore, 10))
-		if first.Total != 2 || first.Counts.Views["in-progress"] != 2 || len(first.Issues) != 1 || first.Issues[0].ID != ids[1] || second.Offset != 1 || len(second.Issues) != 1 || second.Issues[0].ID != ids[0] || second.NextBefore != 0 {
-			t.Fatalf("%s page/count mismatch: first=%+v second=%+v", agent, first, second)
-		}
-		if first.Milestones == nil || len(*first.Milestones) != 1 || (*first.Milestones)[0].Count != 2 {
-			t.Fatalf("filtered milestone counts: %+v", first)
-		}
-	}
+	checkLiveAgentPages(t, handler, base, ids)
 	hidden := issueBookingWire(t, handler, base+"&agent=review&upstreams=mirror")
 	if hidden.Total != 0 || len(hidden.Issues) != 0 {
 		t.Fatal("live booking widened scope", hidden)
@@ -76,5 +66,32 @@ func checkLiveAgentFilter(t *testing.T, real bool) {
 	holder := issueBookingWire(t, handler, base+"&agent=original-holder")
 	if holder.Total != 2 {
 		t.Fatal("expiry lost the still-live holder", holder)
+	}
+}
+
+func checkLiveAgentPages(t *testing.T, handler http.Handler, base string, ids []int64) {
+	t.Helper()
+	for _, agent := range []string{"original-holder", "first-reviewer", "REVIEW", "first-reviewer@"} {
+		path := base + "&agent=" + agent
+		first := issueBookingWire(t, handler, path)
+		second := issueBookingWire(t, handler, path+"&before="+strconv.FormatInt(first.NextBefore, 10))
+		checkLiveAgentPage(t, first, ids[1], 0)
+		checkLiveAgentPage(t, second, ids[0], 1)
+		if second.NextBefore != 0 {
+			t.Fatal("last live-agent page offers another cursor", second)
+		}
+		if first.Milestones == nil || len(*first.Milestones) != 1 || (*first.Milestones)[0].Count != 2 {
+			t.Fatalf("filtered milestone counts: %+v", first)
+		}
+	}
+}
+
+func checkLiveAgentPage(t *testing.T, page apicontract.IssuePage, id int64, offset int) {
+	t.Helper()
+	if page.Total != 2 || page.Counts.Views["in-progress"] != 2 || page.Offset != offset {
+		t.Fatalf("live agent page/count mismatch: %+v", page)
+	}
+	if len(page.Issues) != 1 || page.Issues[0].ID != id {
+		t.Fatalf("live agent lost row %d: %+v", id, page)
 	}
 }

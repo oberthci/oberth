@@ -321,12 +321,7 @@ func agentBookingAPI(t *testing.T) (*peopleFixture, http.Handler, *apifake.Authe
 
 func agentBookingServer(t *testing.T) (*peopleFixture, *api.Server, *apifake.Authenticator) {
 	t.Helper()
-	return agentBookingStoreServer(t, true)
-}
-
-func agentBookingStoreServer(t *testing.T, real bool) (*peopleFixture, *api.Server, *apifake.Authenticator) {
-	t.Helper()
-	return agentBookingPeopleServer(t, issueUpstreamPeople(t, real))
+	return agentBookingPeopleServer(t, issueUpstreamPeople(t, true))
 }
 
 func agentBookingPeopleServer(t *testing.T, p *peopleFixture) (*peopleFixture, *api.Server, *apifake.Authenticator) {

@@ -35,6 +35,15 @@ func TestStatusMidnightPopulation(t *testing.T) {
 	var daily, history apicontract.RunPage
 	query := "/api/runs?limit=1&since=" + day.Format(time.RFC3339) + "&view="
 	readRunJSON(t, handler, query+"failed-today", &daily)
+	checkStatusDayPopulation(t, daily)
+	readRunJSON(t, handler, query+"all", &history)
+	if history.Total != 0 {
+		t.Fatal("history since must retain creation semantics", history)
+	}
+}
+
+func checkStatusDayPopulation(t *testing.T, daily apicontract.RunPage) {
+	t.Helper()
 	raw, _ := json.Marshal(daily.Counts)
 	var count struct {
 		Today *int `json:"today"`
@@ -44,9 +53,5 @@ func TestStatusMidnightPopulation(t *testing.T) {
 	}
 	if count.Today == nil || *count.Today != 5 || daily.Total != 1 || daily.Counts.Views["failed-today"] != 1 || len(daily.Runs) != 1 || daily.Runs[0].ID != fmt.Sprintf("%032x", 1) {
 		t.Fatalf("daily population and failed link: counts=%s page=%+v", raw, daily)
-	}
-	readRunJSON(t, handler, query+"all", &history)
-	if history.Total != 0 {
-		t.Fatal("history since must retain creation semantics", history)
 	}
 }
