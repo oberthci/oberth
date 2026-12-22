@@ -41,8 +41,9 @@ func (e *Executor) PickupHold(ctx context.Context, b nativebinding.RunBinding, h
 	return e.config.Now().UTC().Add(time.Duration(h.RemainingMS) * time.Millisecond), nil
 }
 
-// A granted pickup replaces the notice window at once; the next read must not
-// wait for a probe to see the deadline that applies.
+// A granted pickup updates the cached clock, but an in-flight observer can
+// overwrite it with an older snapshot. The pickup answer carries the granted end;
+// passive lists reflect observer snapshots, without a read-after-claim guarantee.
 func (e *Executor) observeHoldClock(h model.LiveHold, frame holdFrame) {
 	e.holdMu.Lock()
 	defer e.holdMu.Unlock()

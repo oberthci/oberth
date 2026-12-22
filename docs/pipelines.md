@@ -79,7 +79,11 @@ one; they never preempt. `podPriorityClassName: oberth-run-<tier>` resolves per 
 Holds end as **released**, **expired**, **cancelled**, **resumed, passed**, **resumed, failed** or
 **failed** (hold lost). **Resumed** awaits a result. A claim, exec, patch or resume opens a hold;
 **opened** counts add log looks. Notice applies before opening, then assist or a claim's estimate.
-Only server waits pause idle time within the 4h cap from the first failure. Native deadlines run on.
+A claim answer carries the granted end. Hold lists are observer snapshots: an in-flight probe
+from before the claim can restore the old window after the answer. A fresh successful observation
+refreshes the list; there is no read-after-claim or maximum-lag guarantee. Use the claim answer
+to plan the repair. Only server waits pause idle time within the 4h cap from the first failure.
+Native deadlines run on.
 Both windows extend only the armed Pod, which keeps its CPU. Allow the longest step deadline, both
 windows and late starts. Offline `validate` uses 5m/30m; live `check`, server windows. Advice only.
 ## Cache and outputs
