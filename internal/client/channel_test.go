@@ -245,6 +245,27 @@ func TestChannelDocumentationCatalogue(t *testing.T) {
 	fmt.Println(string(data))
 }
 
+func TestChannelCatchUpAlongsideFirstInitialize(t *testing.T) {
+	bindings := fake.Bindings()
+	bindings.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{}
+	cfg := bridgeProfile(t, streamingTransport(server(t, bindings)))
+	cfg.Channel = true
+	p := newBridgePeer(t, cfg)
+	p.tool(1, "channel_catch_up", map[string]any{"event_id": 0}, nil)
+	p.send(2, "initialize", map[string]any{"protocolVersion": "2025-11-25", "clientInfo": map[string]string{"name": "fixture", "version": "1"}})
+	var seen [3]bool
+	for range 2 {
+		var reply struct {
+			ID     int
+			Result json.RawMessage
+		}
+		if json.Unmarshal(p.frame(), &reply) != nil || len(reply.Result) == 0 || reply.ID < 1 || reply.ID > 2 || seen[reply.ID] {
+			t.Fatal("expected one successful reply each for catch-up and initialize")
+		}
+		seen[reply.ID] = true
+	}
+}
+
 func TestChannelCatchUpValidatesArgumentsBeforeReading(t *testing.T) {
 	h := &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{}
 	bindings := fake.Bindings()

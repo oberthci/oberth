@@ -413,7 +413,7 @@ func openBookingBridge(t *testing.T, handler http.Handler, dropEnd bool) *bookin
 	return openBookingBridgeTransport(t, bookingTransport{handler, dropEnd})
 }
 
-func openBookingBridgeTransport(t *testing.T, transport http.RoundTripper) *bookingBridge {
+func openBookingBridgeTransport(t *testing.T, transport http.RoundTripper, configure ...func(*client.BridgeConfig)) *bookingBridge {
 	t.Helper()
 	base := t.TempDir()
 	if err := os.Chmod(base, 0700); err != nil {
@@ -432,6 +432,9 @@ func openBookingBridgeTransport(t *testing.T, transport http.RoundTripper) *book
 	read, out := io.Pipe()
 	peer := &bookingBridge{in: write, out: bufio.NewScanner(read), done: make(chan error, 1)}
 	cfg := client.BridgeConfig{Base: base, Profile: "agent", Config: client.Config{Transport: transport, Now: apifake.NewClock().Now}}
+	for _, apply := range configure {
+		apply(&cfg)
+	}
 	go func() {
 		err := client.Bridge(t.Context(), in, out, cfg)
 		_ = in.CloseWithError(err)
