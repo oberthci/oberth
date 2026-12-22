@@ -15,29 +15,41 @@ import (
 
 func TestRecoveryCreationFaultsDoNotLoop(t *testing.T) {
 	t.Parallel()
-	for _, permanent := range []bool{false, true} {
-		t.Run(map[bool]string{false: "outage", true: "refusal"}[permanent], func(t *testing.T) {
-			f := newFixture(t)
-			p := mustAdmit(t, f.new(t), f)
-			accepted(t, f, p)
-			f.native.FindFunc = func(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error) {
-				return nativebinding.RunBinding{}, false, nil
-			}
-			f.native.CreateFunc = func(context.Context, *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
-				f.creates.Add(1)
-				if permanent {
-					return nativebinding.RunBinding{}, permanentCreate("cluster policy refused")
-				}
-				return nativebinding.RunBinding{}, errors.New("cluster unavailable")
-			}
-			if err := f.new(t).Recover(t.Context()); err == nil {
-				t.Fatal("creation fault hidden")
-			}
-			row, err := f.runs.Run(t.Context(), "r1")
-			if err != nil || (row.Status == "failed") != permanent || f.creates.Load() != 1 {
-				t.Fatal("recovery retried or misclassified a fault", row.RunSummary, err)
-			}
-		})
+	for _, fault := range []string{"outage", "refusal", "write_failure"} {
+		t.Run(fault, func(t *testing.T) { checkRecoveryCreationFault(t, fault) })
+	}
+}
+
+func checkRecoveryCreationFault(t *testing.T, fault string) {
+	t.Helper()
+	f := newFixture(t)
+	p := mustAdmit(t, f.new(t), f)
+	accepted(t, f, p)
+	f.native.FindFunc = func(context.Context, stateport.Run) (nativebinding.RunBinding, bool, error) {
+		return nativebinding.RunBinding{}, false, nil
+	}
+	f.native.CreateFunc = func(context.Context, *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
+		f.creates.Add(1)
+		if fault == "outage" {
+			return nativebinding.RunBinding{}, errors.New("cluster unavailable")
+		}
+		return nativebinding.RunBinding{}, permanentCreate("cluster policy refused")
+	}
+	writeErr := errors.New("cannot record refusal")
+	if fault == "write_failure" {
+		f.runs.BeforeFail = func(context.Context, string) error { return writeErr }
+	}
+	err := f.new(t).Recover(t.Context())
+	settled := fault == "refusal"
+	if (err == nil) != settled || (fault == "write_failure" && !errors.Is(err, writeErr)) {
+		t.Fatal("only unresolved failures should block startup", err)
+	}
+	row, err := f.runs.Run(t.Context(), "r1")
+	if err != nil || (row.Status == "failed") != settled || f.creates.Load() != 1 {
+		t.Fatal("recovery retried or misclassified a fault", row.RunSummary, err)
+	}
+	if settled && (row.DisplayReason != stateport.ReasonCreateRefused || row.Detail != "cluster policy refused") {
+		t.Fatal("refusal lost its cause", row.DisplayReason, row.Detail)
 	}
 }
 
