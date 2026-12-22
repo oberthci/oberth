@@ -19,11 +19,12 @@ Resume with pending/running siblings once receipts settle. Only server waits pau
 4h from first failure. Native deadlines keep counting and allow arming. Resume needs 1s + command
 duration before earliest deadline or refuses with "native deadline too soon". Reruns keep
 deadlines; later failures end assist. assist.notice_ttl_seconds: 300s, max TTL.
-Claim/exec/run_patch/resume opens assist.default_ttl_seconds (1800s) for default offers;
-expect_s less. -o oberth.assist=1: assist.ttl_seconds (1800s). Use claim answer end.
-Pre-claim probes can restore old list clocks; no lag bound.
-List: remaining_seconds left, open_by end, seconds_after_open budget; read clock reason.
-"hold processes remain" means a complete nonempty scan; retry after exit or abandon. "hold scan unavailable; retry resume" means an incomplete scan; retry,
+Default offers: claim/exec/run_patch/resume opens assist.default_ttl_seconds (default 1800s);
+expect_s less. -o oberth.assist=1: assist.ttl_seconds (default 1800 seconds).
+Use claim answer's end; list clocks have no lag bound.
+remaining_seconds is time left; open_by: end; seconds_after_open: open budget. Read clock reason.
+"hold processes remain" means a complete nonempty scan; retry after exit or abandon. "hold scan
+unavailable; retry resume" means an incomplete scan; retry,
 check procfs if persistent. Arming rejects consumed outputs.result, unresolved output paths,
 unsupported globals. Literal outputs.result is OK. Private input digests reject edits. Shared
 writers and secret readers arm patch-only with no exec or filesystem export. For "shared storage",
