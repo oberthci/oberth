@@ -444,9 +444,7 @@ func rsHookWrapper(control, binary string) string {
 // With "survivors" only the server dies, with what Pdeathsig takes along: Git
 // is the server's direct child in production and one wrapper deeper here.
 // Hooks then run on as orphans, as in the package's existing stop workers.
-// The Git that wrote the native-stop marker dies too, by the pid in the
-// marker: it may not have stopped itself yet when the tree is read, and an
-// orphan that stops later keeps the reaper waiting for ever.
+// The marked Git (pid in native-stop) dies too: stopping later, it strands the reaper.
 const rsKiller = `import os, signal, sys
 R = sys.argv[1]
 try:
@@ -484,11 +482,10 @@ def send(pids, sig):
         except OSError:
             pass
 if os.path.exists(os.path.join(R, 'survivors')):
-    marked = []
     try:
         marked = [int(open(os.path.join(R, 'native-stop')).readline())]
     except (OSError, ValueError):
-        pass
+        marked = []
     send([server] + marked + [p for p, depth, st in tree() if depth <= 2 or st == 'T'], signal.SIGKILL)
     sys.exit(0)
 send([server], signal.SIGSTOP)
