@@ -1036,3 +1036,6 @@ go:cmd/oberth:TestHeldWaitSkipsOwnResumeAndTakesListCursor # #2648 TestHeldWaitR
 go:pkg/argoworkflow:TestBuildLintStorageIsIsolated # #2499 the lint analysis cache is seeded and saved like the Go cache: TestBuildLintUsesRunCacheAndPodScratch checks the mounts and scratch, TestOwnCacheSeedsSeparateReadersAndWriters refuses secret steps that write the published cache.
 go:internal/installer:TestUpgradeRefusesLiveHoldsBeforeReviewOrApply # #2679 upgrade carries holds; TestUpgradeCarriesLiveHoldsBeforeReviewAndApply checks review and apply counts; rollback refusal remains pinned.
 go:cmd/oberth:TestMaintenanceHoldRefusalNamesRunsForUpgradeAndRollback # #2679 upgrade carries holds; TestMaintenanceHoldRefusalNamesRunsForRollback keeps rollback detail checks; upgrade carry has separate tests.
+
+go:internal/store:TestRepositoryRetentionInspectsEachPlanArrayOnce # LISTCOST2652 round 4: replaced by TestRepositoryRetentionBoundsPlanArrayWork for the linear homogeneous-plan comparison and traversal bound.
+go:internal/store:TestRepositoryRetentionKeepsWideBodiesOutOfMaterialization # LISTCOST2652 round 4: renamed TestRepositoryRetentionKeepsProjectedRowsCompact; the parsed body is owned once for the exact homogeneous-plan probe.

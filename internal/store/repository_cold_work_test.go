@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -20,20 +21,20 @@ func TestRepositoryRetentionStreamsSelectedPayloads(t *testing.T) {
 		if detail == "CO-ROUTINE selected" {
 			streamed = true
 		}
-		if detail == "CO-ROUTINE parsed" {
+		if detail == "MATERIALIZE parsed" {
 			parsed = true
 		}
-		if strings.Contains(detail, "MATERIALIZE selected") || strings.Contains(detail, "MATERIALIZE parsed") {
+		if strings.Contains(detail, "MATERIALIZE selected") {
 			t.Error("retention copies wide raw admissions into a second temporary table")
 		}
 	}
 	requireOK(t, rows.Err())
 	if !streamed || !parsed {
-		t.Error("raw and converted payloads must stream into the retained projection")
+		t.Error("raw payloads must stream and each converted body must be owned once")
 	}
 }
 
-func TestRepositoryRetentionInspectsEachPlanArrayOnce(t *testing.T) {
+func TestRepositoryRetentionBoundsPlanArrayWork(t *testing.T) {
 	for _, distinct := range []bool{false, true} {
 		s, repos := groupListCostStore(t)
 		if distinct {
@@ -46,8 +47,8 @@ func TestRepositoryRetentionInspectsEachPlanArrayOnce(t *testing.T) {
 		query := strings.ReplaceAll(runRepositoryHistoryQuery(page, true), "'$.plan.entries'", "CASE WHEN oberth_test_holdsql_visit(1) THEN '$.plan.entries' END")
 		holdSQLVisits.Store(0)
 		rows, _, _ := holdSQLWork(t, s, query, args)
-		if visits := holdSQLVisits.Load(); rows != len(repos) || visits != 2*int64(rows) {
-			t.Fatalf("distinct=%t rows=%d plan array inspections=%d; want one type check and extraction per row", distinct, rows, visits)
+		if visits := holdSQLVisits.Load(); rows != len(repos) || visits <= 0 || visits > 4*int64(rows)+8 {
+			t.Fatalf("distinct=%t rows=%d plan array inspections=%d; want linear comparison and traversal work", distinct, rows, visits)
 		}
 		// Conversion belongs before extraction and comparison, exactly once too.
 		body := "jsonb(" + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + ")"
@@ -60,7 +61,7 @@ func TestRepositoryRetentionInspectsEachPlanArrayOnce(t *testing.T) {
 	}
 }
 
-func TestRepositoryRetentionKeepsWideBodiesOutOfMaterialization(t *testing.T) {
+func TestRepositoryRetentionKeepsProjectedRowsCompact(t *testing.T) {
 	s, repos := groupListCostStore(t)
 	page, args := runListSelection(repositoryListCostFilter(repos), 0)
 	query := runRepositoryHistoryQuery(page, true)
@@ -86,7 +87,7 @@ func TestRepositoryRetentionKeepsWideBodiesOutOfMaterialization(t *testing.T) {
 		count++
 		for i, v := range values {
 			if len(v) > 8192 {
-				t.Errorf("materialized %s has %d bytes; wide admission must stream", columns[i], len(v))
+				t.Errorf("projected %s has %d bytes; keep retained rows compact", columns[i], len(v))
 			}
 		}
 	}
@@ -98,29 +99,28 @@ func TestRepositoryRetentionKeepsWideBodiesOutOfMaterialization(t *testing.T) {
 
 func TestRepositoryRetentionIteratesPlanArraysInPlace(t *testing.T) {
 	s, repos := groupListCostStore(t)
-	page, args := runListSelection(repositoryListCostFilter(repos), 0)
-	rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN "+runRepositoryHistoryQuery(page, true), args...)
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET admission=json_set(admission,'$.plan.entries[110].name',printf('test %03d',500+repo_id))`)
 	requireOK(t, err)
-	defer func() { requireOK(t, rows.Close()) }()
-	paths := map[int]bool{}
-	var extracts []int
-	for rows.Next() {
-		var addr, p1, p2, p3, p5 int
-		var opcode string
-		var p4, comment sql.NullString
-		requireOK(t, rows.Scan(&addr, &opcode, &p1, &p2, &p3, &p4, &p5, &comment))
-		if opcode == "String8" && p4.String == "$.plan.entries" {
-			paths[p2] = true
-		}
-		if (opcode == "Function" || opcode == "PureFunc") && strings.HasPrefix(p4.String, "jsonb_extract(") {
-			extracts = append(extracts, p2)
-		}
+	page, args := runListSelection(repositoryListCostFilter(repos), 0)
+	query := runRepositoryHistoryQuery(page, true)
+	// Observe copies only in row projection; the homogeneous-plan probe may
+	// extract arrays for exact comparison, but iteration must not copy them.
+	start := strings.Index(query, "), admitted AS MATERIALIZED (")
+	if start < 0 {
+		t.Fatal("missing compact row projection")
 	}
-	requireOK(t, rows.Err())
-	for _, arg := range extracts {
-		if paths[arg+1] {
-			t.Error("projection copies the full plan array before iterating it")
-		}
+	end := strings.Index(query[start:], "), binding_sets AS (")
+	if end < 0 {
+		t.Fatal("missing export facts")
+	}
+	end += start
+	copyArray := "jsonb_extract(runs.advice_body,'$.plan.entries')"
+	observed := strings.ReplaceAll(query[start:end], copyArray, "CASE WHEN oberth_test_holdsql_visit(1) THEN "+copyArray+" END")
+	query = query[:start] + observed + query[end:]
+	holdSQLVisits.Store(0)
+	rows, _, _ := holdSQLWork(t, s, query, args)
+	if visits := holdSQLVisits.Load(); rows != len(repos) || visits != 0 {
+		t.Fatalf("rows=%d iteration array copies=%d", rows, visits)
 	}
 }
 
@@ -133,5 +133,30 @@ func TestRepositoryProjectionBuildAllocationBudget(t *testing.T) {
 	t.Logf("repository SQL construction allocations=%v", allocations)
 	if allocations > 32 {
 		t.Fatalf("repository SQL construction allocations=%v", allocations)
+	}
+}
+
+func TestRepositoryHomogeneousAdviceMatchesReleasedProjection(t *testing.T) {
+	s, repos := repositoryListCostFixture(t, 861)
+	page, args := runListSelection(repositoryListCostFilter(repos), 0)
+	for _, mutation := range []string{
+		`UPDATE runs SET admission=json_set(admission,'$.plan.entries',json('[{"plan_path":"","name":"root"},{"plan_path":"build","name":"build","hold_refusal":"commit required","credential_reason":"qualified"}]'))`,
+		`UPDATE runs SET admission=json_set(admission,'$.plan.entries[1].name',printf('branch %d',repo_id))`,
+		`UPDATE runs SET admission=json_set(admission,'$.plan.entries[1].name',CASE WHEN repo_id=19 THEN 'different' ELSE 'build' END)`,
+		`UPDATE runs SET admission=json_set(admission,'$.plan.entries[1].name','build'),summary=json_set(summary,'$.failure.failed_step',CASE WHEN repo_id%2=0 THEN '' ELSE 'build' END)`,
+		`UPDATE runs SET admission=CAST(jsonb(admission) AS BLOB)`,
+		`UPDATE runs SET admission=CAST(admission AS TEXT)`,
+	} {
+		_, err := s.writer.ExecContext(t.Context(), mutation)
+		requireOK(t, err)
+		tx, err := s.readers.BeginTx(t.Context(), nil)
+		requireOK(t, err)
+		got, _, err := s.readCachedHistory(t.Context(), tx, runRowRead{query: runRepositoryHistoryQuery(page, true) + " ORDER BY runs.sequence DESC", args: args})
+		requireOK(t, err)
+		requireOK(t, tx.Rollback())
+		want := differentialHistory(t, s, runHistoryQuery(page, false), args)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("homogeneous/mixed advice changed after %s", mutation)
+		}
 	}
 }

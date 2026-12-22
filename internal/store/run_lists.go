@@ -264,8 +264,9 @@ FROM runs AS raw WHERE raw.sequence=runs.sequence)`
 	}
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
 	if retain && view.repository {
-		advice = strings.Replace(advice, "jsonb_each("+project(runAdviceEntries)+")", "jsonb_each(CASE WHEN json_type(runs.advice_body,'$.plan.entries')='array' THEN runs.advice_body END,'$.plan.entries')", 1)
-		return projectRetainedRepository(page, columns+",has_admission,"+advice+" AS display_advice", fingerprint, project(runAdviceBindings))
+		entries := project(runAdviceEntries)
+		advice = strings.Replace(advice, "jsonb_each("+entries+")", repositoryPlanIterator, 1)
+		return projectRetainedRepository(page, repositoryHistoryProjection{columns: columns, advice: advice, entries: entries}, fingerprint, project(runAdviceBindings))
 	}
 	raw, source := "", "page CROSS JOIN runs ON runs.sequence=page.page_sequence"
 	return `WITH page AS MATERIALIZED (` + page + `)` + raw + `, admitted AS MATERIALIZED (
