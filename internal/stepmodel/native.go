@@ -15,7 +15,6 @@ const (
 // native message. Evidence is admin-only raw failure text, capped at 8 KiB.
 // The service rebuilds scoped detail from the catalogue and typed failure facts.
 type NativeDiagnostic struct {
-	VolumeCapacity        []VolumeCapacity  `json:"volume_capacity,omitempty"`
 	FailureFacts          []FailureFact     `json:"failure_facts,omitempty"`
 	Evidence              string            `json:"failure_evidence,omitempty"`
 	HoldReportUnavailable bool              `json:"hold_report_unavailable,omitempty"`
@@ -59,7 +58,6 @@ func (d *NativeDiagnostic) Clone() *NativeDiagnostic {
 		return nil
 	}
 	copy := *d
-	copy.VolumeCapacity = append([]VolumeCapacity(nil), d.VolumeCapacity...)
 	copy.FailureFacts = append([]FailureFact(nil), d.FailureFacts...)
 	for i := range copy.FailureFacts {
 		copy.FailureFacts[i].ExitCode = clonePointer(copy.FailureFacts[i].ExitCode)
@@ -73,10 +71,10 @@ func (d *NativeDiagnostic) Clone() *NativeDiagnostic {
 // NativeWait distinguishes a concrete current wait from a redundant status.
 func NativeWait(reason string) bool {
 	switch reason {
-	case volumeFullReason, volumeNodeReason, "waiting for a run slot", "waiting for a lock", "waiting for a node", "waiting for quota", "image pull failed", "starting containers", ReasonHeld:
+	case "waiting for a run slot", "waiting for a lock", "waiting for a node", "waiting for quota", "image pull failed", "starting containers", ReasonHeld:
 		return true
 	}
-	return len(reason) <= 40 && volumeReasonForm.MatchString(reason) || ResourceWait(reason) || strings.HasPrefix(reason, "waiting for sync limit ") || strings.HasPrefix(reason, "waiting for mutex ")
+	return ResourceWait(reason) || strings.HasPrefix(reason, "waiting for sync limit ") || strings.HasPrefix(reason, "waiting for mutex ")
 }
 
 // HasAuthoredExit reports a recorded command exit, rather than a startup or

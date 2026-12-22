@@ -34,7 +34,6 @@ type projected struct {
 
 // Project reads copies and folds retry nodes into the admitted logical paths.
 type Projection struct {
-	WorkspaceVolumes            map[string]*core.PersistentVolume
 	CancellationAccepted        bool
 	DeliveryEvidenceUnavailable bool
 	RunID                       string
@@ -75,7 +74,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 		if err := ctx.Err(); err != nil {
 			return Observation{}, err
 		}
-		rows = appendPlan(rows, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, attempts: attempts, w: w, pods: pods, nodes: in.Nodes, workspaceVolumes: in.WorkspaceVolumes, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
+		rows = appendPlan(rows, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, attempts: attempts, w: w, pods: pods, nodes: in.Nodes, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
 	}
 	seen := 0
 	for _, nodes := range groups {
@@ -102,7 +101,6 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 }
 
 type projectionInput struct {
-	workspaceVolumes            map[string]*core.PersistentVolume
 	attempts                    map[string]upstreamAttempt
 	assistArmed                 bool
 	deliveryEvidenceUnavailable bool
@@ -176,7 +174,6 @@ func projectAttempt(row *projected, in projectionInput, n wf.NodeStatus) {
 	d = receiptDiagnosis(d, in, n, p)
 	d = pressureDiagnosis(d, n, p, in.nodes)
 	d = resourceDiagnosis(d, p)
-	d = workspaceVolumeDiagnosis(d, in, p)
 	d = retainedPendingScheduling(d, in, n, p)
 	d = schedulingDeadlineDiagnosis(d, in, n, p)
 	d = heldCommandDiagnosis(d, in, n, p)

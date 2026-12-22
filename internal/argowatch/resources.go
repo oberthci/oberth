@@ -25,17 +25,19 @@ func (h *Hub) ResourceSnapshot() ResourceCapacity {
 	if h.nodes == nil || !h.healthy[2] || !h.nodes.HasSynced() {
 		return ResourceCapacity{}
 	}
-	return ObserveResources(h.resources.Nodes)
+	return ResourceCapacity{Largest: h.resources.Largest.DeepCopy()}
 }
 
-// Preserve scheduling quantities for placement and resource advisories.
+// Preserve just the two quantities needed for resource advisories.
 func resourceAllocatable(input core.ResourceList) core.ResourceList {
 	if input == nil {
 		return nil
 	}
 	out := core.ResourceList{}
-	for name, quantity := range input {
-		out[name] = quantity.DeepCopy()
+	for _, name := range []core.ResourceName{core.ResourceCPU, core.ResourceMemory} {
+		if quantity, ok := input[name]; ok {
+			out[name] = quantity.DeepCopy()
+		}
 	}
 	return out
 }

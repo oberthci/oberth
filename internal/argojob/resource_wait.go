@@ -163,9 +163,6 @@ func retainedPendingScheduling(d diagnosis, in projectionInput, n wf.NodeStatus,
 	fact, message, _ := schedulingFact(in, n, nil)
 	if fact != nil && fact.Cause == "node" {
 		d.fact, d.detail, d.reason = fact, message, resourceWaitReason(fact.ResourceWait.Resource)
-		if reason, _ := stepmodel.VolumeWait(fact); reason != "" {
-			d.reason = reason
-		}
 	}
 	return d
 }
