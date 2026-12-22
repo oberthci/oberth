@@ -23,6 +23,7 @@ func TestHookSignatures(t *testing.T) {
 		{"CheckReference", reflect.TypeFor[func(context.Context, ClusterReference) error]()},
 		{"TypicalCPU", reflect.TypeFor[func(context.Context, []string) map[string]float64]()},
 		{"NodeAllocatable", reflect.TypeFor[func() core.ResourceList]()},
+		{"PlacementNodes", reflect.TypeFor[func() []*core.Node]()},
 		{"OfflineValidation", reflect.TypeFor[bool]()},
 		{"LoginAudience", reflect.TypeFor[string]()},
 		{"ReleaseFacts", reflect.TypeFor[func(context.Context) (ReleaseFacts, error)]()},
