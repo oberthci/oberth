@@ -121,14 +121,20 @@ func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
 		f.Type, f.Reason = "closed", "hold expired"
 		return f
 	}
-	if r.Generation != 0 && r.Generation != o.generation {
+	switch r.Generation {
+	case 0, o.generation:
+	default:
 		f.Type, f.Reason = "refused", "hold generation changed"
 		return f
 	}
 	f = o.pickupLocked(r, f)
 	switch r.Op {
 	case "offer", "pause", "unpause":
-		o.updateClockLocked(r.Op)
+		if r.Op == "offer" {
+			o.offerLocked()
+		} else {
+			o.waitLocked(r.Op == "pause")
+		}
 		f = o.statusFrame(r.OperationID)
 		fallthrough
 	case "status", "pickup":

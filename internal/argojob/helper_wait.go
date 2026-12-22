@@ -189,11 +189,3 @@ func (o *holdOwner) offerLocked() {
 	}
 	saveTerminalResult(o.runtime.root, o.terminalResultLocked())
 }
-
-func (o *holdOwner) updateClockLocked(op string) {
-	if op == "offer" {
-		o.offerLocked()
-		return
-	}
-	o.waitLocked(op == "pause")
-}

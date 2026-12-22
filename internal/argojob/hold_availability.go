@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -44,11 +45,11 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 	if t.holdReasons == nil {
 		t.holdReasons = map[string]string{}
 	}
+	offerErr := e.offerObservedHold(ctx, h)
 	if previous, seen := t.holdReasons[key]; !seen || previous != h.Reason {
-		e.config.Logger.Info("hold availability", "run", h.RunID, "workflow", t.binding.Workflow.Name, "node", h.NodeID, "pod", h.PodName, "generation", h.Generation, "step", h.Step, "reason", h.Reason, "detail", h.Detail, "remedy", h.Remedy)
+		e.config.Logger.Info("hold availability", "run", h.RunID, "workflow", t.binding.Workflow.Name, "node", h.NodeID, "pod", h.PodName, "generation", h.Generation, "step", h.Step, "reason", h.Reason, "detail", h.Detail, "remedy", h.Remedy, "offer_error", offerErr)
 		t.holdReasons[key] = h.Reason
 	}
-	e.offerObservedHold(ctx, h)
 	var recovery *holdRecoveryError
 	paused := errors.As(err, &recovery) && recovery.recovery == holdRetry
 	// Listing is read-only. An unavailable read leaves the helper clock alone.
@@ -61,10 +62,11 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 
 // A refused offer, such as from the helper of a Pod made by the previous
 // release, leaves the hold as observed: its own clock still bounds it.
-func (e *Executor) offerObservedHold(ctx context.Context, h *model.LiveHold) {
+func (e *Executor) offerObservedHold(ctx context.Context, h *model.LiveHold) error {
 	if !h.AvailabilityUnknown && h.OfferedAt.IsZero() {
-		e.setHoldClock(ctx, h, "offer")
+		return e.setHoldClock(ctx, h, "offer")
 	}
+	return nil
 }
 
 func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bool) {
@@ -72,24 +74,29 @@ func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bo
 	if paused {
 		op = "pause"
 	}
-	e.setHoldClock(ctx, h, op)
+	if err := e.setHoldClock(ctx, h, op); err != nil {
+		e.config.Logger.Warn("hold clock update failed", "run", h.RunID, "node", h.NodeID, "pod", h.PodName, "error", err)
+	}
 }
 
-func (e *Executor) setHoldClock(ctx context.Context, h *model.LiveHold, op string) {
+func (e *Executor) setHoldClock(ctx context.Context, h *model.LiveHold, op string) error {
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
 	defer cancel()
 	command := holdOperation(*h, op, "readiness")
 	output := &boundedOutput{limit: 4096}
 	waitErr := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: &boundedOutput{limit: 4096}, Err: output})
+	if waitErr != nil {
+		return waitErr
+	}
 	frame, _, ok := holdReply(output.body.Bytes())
-	if waitErr != nil || !ok || frame.Type != "held" || frame.Generation != h.Generation || frame.OperationID != "readiness" || op == "offer" && frame.OfferedAt.IsZero() {
-		e.config.Logger.Warn("hold clock update failed", "run", h.RunID, "node", h.NodeID, "pod", h.PodName, "error", waitErr, "valid_reply", ok)
-		return
+	if !ok || frame.Type != "held" || frame.Generation != h.Generation || frame.OperationID != "readiness" || op == "offer" && frame.OfferedAt.IsZero() {
+		return fmt.Errorf("invalid hold %s reply", op)
 	}
 	if op == "offer" {
 		h.OfferedAt = frame.OfferedAt
 	}
 	applyHoldClock(h, frame)
+	return nil
 }
 
 // Only a known native deadline may shorten the helper's current budget.

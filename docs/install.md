@@ -137,6 +137,8 @@ GET to verify, run Check, then POST `/v1/auth/token/revoke-self` to revoke the s
 ## Roll back
 Live holds refuse; server away about a minute. Unreadable holds are reported; rollback continues.
 Rollback to v0.30.51+ keeps archive finalizers: evidence/logs are saved before Pods are collected.
+After rollback to a server without the offer operation, an unopened hold made by this helper
+has only the 4h cap or an earlier native deadline; that server cannot start its notice window.
 Artifact locations stay until native Workflow TTL. Review `oberth rollback --dry-run`; apply with
 `oberth rollback --yes` and original profile. Schema/cluster UID/revision mismatches refuse writes.
 Reruns resume rollback; without its record, inspect the deployed revision. Offline, use signed

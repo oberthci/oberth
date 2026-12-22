@@ -1,9 +1,12 @@
 package argojob_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,6 +91,8 @@ func TestHoldOfferFailureKeepsObservedHold(t *testing.T) {
 // keeps its own notice clock and stays actionable, as before this release.
 func TestCarriedPreviousReleaseHoldStaysActionable(t *testing.T) {
 	f := liveResume(t)
+	var logs bytes.Buffer
+	f.config.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	now := compositionClock()
 	end := now.Add(5 * time.Minute)
 	f.config.Now = func() time.Time { return now }
@@ -95,6 +100,7 @@ func TestCarriedPreviousReleaseHoldStaysActionable(t *testing.T) {
 	f.pods.ExecFunc = func(_ context.Context, q argojob.ExecRequest) error {
 		if q.Command[1] == "offer" {
 			offers++
+			now = now.Add(30 * time.Second)
 			_, _ = fmt.Fprintln(q.Err, "oberth-hold: invalid request")
 			return kexec.CodeExitError{Code: 120, Err: fmt.Errorf("helper exit 120")}
 		}
@@ -105,12 +111,12 @@ func TestCarriedPreviousReleaseHoldStaysActionable(t *testing.T) {
 	e := newTestExecutor(t, f.config)
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
-	for range 2 {
-		compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-		now = now.Add(30 * time.Second)
-	}
+	compositionOK(t, e.ObserveHoldPassesForTest(t.Context(), f.request.Binding, 2))
 	if h := onlyLiveHold(t, e, r); offers != 2 || h.AvailabilityUnknown || !h.Actionable || !h.OpenBy.Equal(end) {
 		t.Fatal("previous-release hold lost its actionability or notice", offers, h)
+	}
+	if strings.Contains(logs.String(), `"msg":"hold clock update failed"`) || strings.Count(logs.String(), `"offer_error":"helper exit 120"`) != 1 {
+		t.Fatal("carried hold must log its offer failure once with availability", logs.String())
 	}
 }
 
