@@ -214,8 +214,8 @@ func projectRunHistory(page, order string, retain bool, view runHistoryView) str
 		facts = runHistoryExportFacts(bindings)
 		join = " CROSS JOIN export_facts ON export_facts.body IS " + bindings
 		branch = "coalesce(json_extract(export_facts.main,'$[1]'),'')"
-		extra = `,runs.summary,runs.input_hash,runs.status,export_facts.complete`
-		fingerprint = `,oberth_run_input_hash(runs.admission) AS input_hash`
+		extra = `,runs.input_type,runs.summary,runs.input_hash,runs.status,export_facts.complete`
+		fingerprint = `,typeof(runs.admission) AS input_type,oberth_run_input_hash(runs.admission) AS input_hash`
 	}
 	// Only readable bodies reach the display reader; retain historical JSON5/JSONB
 	// and otherwise let the saved summary reason or empty fallback apply. Read the

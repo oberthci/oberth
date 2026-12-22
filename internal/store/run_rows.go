@@ -22,7 +22,9 @@ type runRowKey struct {
 	summary, origin, admission     [32]byte
 	counts                         stepmodel.LogicalStepCounts
 	status                         string
-	release, present               bool
+	// JSONB and TEXT can project different reasons from identical bytes.
+	admissionType string
+	release       bool
 	// List summaries cannot supply full history's steps or detail cursor.
 	list bool
 }
@@ -123,7 +125,7 @@ func (s *Store) readRunPageRows(ctx context.Context, tx *sql.Tx, read runRowRead
 		slices.SortFunc(rows, func(a, b stateport.Run) int { return cmp.Compare(b.Sequence, a.Sequence) })
 		return rows, size, err
 	}
-	query := `WITH page AS MATERIALIZED (` + read.query + `) SELECT ` + historyPayloadColumns + `,admission,status,admission IS NOT NULL FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence ORDER BY runs.sequence DESC`
+	query := `WITH page AS MATERIALIZED (` + read.query + `) SELECT ` + historyPayloadColumns + `,admission,status,typeof(runs.admission) FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence ORDER BY runs.sequence DESC`
 	rows, err := tx.QueryContext(ctx, query, read.args...)
 	if err != nil {
 		return nil, 0, databaseError(err)
@@ -180,16 +182,16 @@ func (s *Store) readCachedHistory(ctx context.Context, tx *sql.Tx, read runRowRe
 	size := 128
 	for rows.Next() {
 		var summary, admissionHash []byte
-		var status string
+		var status, admissionType string
 		var cacheable bool
-		r, n, data, err := scanHistoryFields(rows, &summary, &admissionHash, &status, &cacheable)
+		r, n, data, err := scanHistoryFields(rows, &admissionType, &summary, &admissionHash, &status, &cacheable)
 		if err != nil {
 			return nil, 0, err
 		}
 		result = append(result, r)
 		size += n
 		if cacheable {
-			key := runRowKey{sequence: r.Sequence, revision: r.Revision, repository: r.RepositoryID, counts: r.LogicalStepCounts, status: status, release: r.Release, present: r.HasAdmission,
+			key := runRowKey{sequence: r.Sequence, revision: r.Revision, repository: r.RepositoryID, counts: r.LogicalStepCounts, status: status, release: r.Release, admissionType: admissionType,
 				summary: sha256.Sum256(summary), origin: sha256.Sum256([]byte(data.origin)), admission: [sha256.Size]byte(admissionHash), list: read.list}
 			s.runRows.retain(key, r, n)
 		}
@@ -210,7 +212,7 @@ func (s *Store) readRunRowInputs(rows *sql.Rows, list bool) (runRowPage, error) 
 	for rows.Next() {
 		key := runRowKey{list: list}
 		var summary, origin, admission sql.RawBytes
-		err = rows.Scan(&key.repository, &key.sequence, &key.revision, &summary, &origin, &key.release, &key.counts.Total, &key.counts.Exact, &key.counts.Pending, &key.counts.Queued, &key.counts.Running, &key.counts.Passed, &key.counts.Failed, &key.counts.Skipped, &key.counts.Unknown, &admission, &key.status, &key.present)
+		err = rows.Scan(&key.repository, &key.sequence, &key.revision, &summary, &origin, &key.release, &key.counts.Total, &key.counts.Exact, &key.counts.Pending, &key.counts.Queued, &key.counts.Running, &key.counts.Passed, &key.counts.Failed, &key.counts.Skipped, &key.counts.Unknown, &admission, &key.status, &key.admissionType)
 		if err != nil {
 			break
 		}
