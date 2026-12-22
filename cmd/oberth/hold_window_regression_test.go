@@ -89,7 +89,7 @@ func liveCleanupTransport(transport func(context.Context, argojob.ExecRequest) e
 				id = q.Command[i+1]
 			}
 		}
-		reply := map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": now(), "ttl": 1200, "remaining_ms": 60000}
+		reply := map[string]any{"t": "held", "generation": 1, "operation_id": id, "heldSince": now(), "offered_at": now(), "ttl": 1200, "remaining_ms": 60000}
 		if exit != 0 {
 			reply["original_exit"] = exit
 		}

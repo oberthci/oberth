@@ -412,5 +412,5 @@ func (p *productionHelper) exec(_ context.Context, q argojob.ExecRequest) error 
 		p.running, state = true, "rerunning"
 	}
 	_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
-	return json.NewEncoder(q.Err).Encode(map[string]any{"t": state, "code": code, "generation": p.generation, "operation_id": id, "original_exit": 1, "heldSince": p.since, "ttl": 1200, "remaining_ms": 60000, "results": p.results})
+	return json.NewEncoder(q.Err).Encode(map[string]any{"t": state, "code": code, "generation": p.generation, "operation_id": id, "original_exit": 1, "heldSince": p.since, "offered_at": p.since, "ttl": 1200, "remaining_ms": 60000, "results": p.results})
 }

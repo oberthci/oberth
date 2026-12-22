@@ -10,8 +10,8 @@ func TestHoldGapsDurableGenerationFacts(t *testing.T) {
 	s, r := assistFixture(t)
 	q := cycleIntent(r, "build", 1)
 	q.Argv, q.TimeoutS, q.Cycle.Operation = nil, 0, "claim"
-	q.HeldSince = s.options.Clock().UTC().Add(-time.Minute)
-	q.OfferedAt = q.HeldSince.Add(2 * time.Minute)
+	q.HeldSince = s.options.Clock().UTC().Add(-10 * time.Minute)
+	q.OfferedAt = s.options.Clock().UTC()
 	q.OpenBy = q.OfferedAt.Add(5 * time.Minute)
 	cycleWriteForTest(t, s, "opener", q)
 	q.Argv, q.TimeoutS, q.Cycle.Operation = []string{"diagnose"}, 60, "exec"

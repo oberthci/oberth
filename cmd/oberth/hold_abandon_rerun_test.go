@@ -27,7 +27,7 @@ func TestPublicAbandonRerunReleasesNative(t *testing.T) {
 	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
 		switch q.Command[1] {
 		case "status":
-			_, err := fmt.Fprintf(q.Err, `oberth-hold: {"t":"rerunning","generation":%d,"heldSince":%q,"ttl":1200,"remaining_ms":60000}`, h.Generation, h.HeldSince.Format(time.RFC3339))
+			_, err := fmt.Fprintf(q.Err, `oberth-hold: {"t":"rerunning","generation":%d,"heldSince":%[2]q,"offered_at":%[2]q,"ttl":1200,"remaining_ms":60000}`, h.Generation, h.HeldSince.Format(time.RFC3339))
 			return err
 		case "release":
 			generation, id := publicReleaseIdentity(q.Command)

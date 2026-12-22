@@ -32,7 +32,7 @@ func checkBrowserHeldLogPassive(t *testing.T, path string) {
 	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
 		if len(q.Command) > 1 && q.Command[1] == "pickup" {
 			pickups++
-			_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"held","generation":1,"operation_id":"logs","heldSince":"2026-11-18T01:00:00Z","ttl":1800,"remaining_ms":1800000}`)
+			_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"held","generation":1,"operation_id":"logs","heldSince":"2026-11-18T01:00:00Z","offered_at":"2026-11-18T01:00:00Z","ttl":1800,"remaining_ms":1800000}`)
 			return err
 		}
 		return previous(ctx, q)
