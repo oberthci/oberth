@@ -6,6 +6,7 @@ import (
 
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	kubefake "k8s.io/client-go/kubernetes/fake"
 )
 
 func TestCollectionRechecksWaitingPodAfterCacheRefresh(t *testing.T) {
@@ -35,14 +36,19 @@ func TestCollectionUnreadableSourceNeedsLogStore(t *testing.T) {
 	p := s.pods[0]
 	p.Status.Phase = core.PodFailed
 	p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Waiting: &core.ContainerStateWaiting{}}}}
-	if _, err := kube.CoreV1().Pods(p.Namespace).Update(t.Context(), p.DeepCopy(), meta.UpdateOptions{}); err != nil {
-		t.Fatal(err)
-	}
+	updateCollectionPod(t, kube, p)
 	s.executor.config.Logs = nil
 	if err := s.node(t.Context(), s.workflow.Status.Nodes["n"]); !errors.Is(err, errArchivePending) {
 		t.Fatal("unavailable log store permitted collection", err)
 	}
 	if collectionPodDeleteCount(kube) != 0 {
 		t.Fatal("source deleted without durable log settlement")
+	}
+}
+
+func updateCollectionPod(t *testing.T, kube *kubefake.Clientset, p *core.Pod) {
+	t.Helper()
+	if _, err := kube.CoreV1().Pods(p.Namespace).Update(t.Context(), p.DeepCopy(), meta.UpdateOptions{}); err != nil {
+		t.Fatal(err)
 	}
 }

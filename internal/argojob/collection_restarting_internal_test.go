@@ -22,9 +22,7 @@ func TestFailedPodCollectionRequiresLastTerminationArchive(t *testing.T) {
 			p.Spec.InitContainers = []core.Container{{Name: "init", RestartPolicy: new(core.ContainerRestartPolicyAlways)}}
 			p.Status.InitContainerStatuses = []core.ContainerStatus{restartingLogStatus(sourceID)}
 			p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{}}}}
-			if _, err := kube.CoreV1().Pods(p.Namespace).Update(t.Context(), p.DeepCopy(), meta.UpdateOptions{}); err != nil {
-				t.Fatal(err)
-			}
+			updateCollectionPod(t, kube, p)
 			logs.entries = []runlog.ContainerLog{{NodeID: n.ID, PodUID: string(p.UID), Container: "main", State: runlog.Captured}}
 			s.old[n.ID] = logs.entries
 			if err := s.node(t.Context(), n); err != nil {
