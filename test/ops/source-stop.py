@@ -11,12 +11,14 @@ Coordinator on a Linux host (never a production cluster):
 
 The existing walk owns cluster creation, installation and eventual destruction.
 This check resumes only the suspended fixture, scales the selected server to
-zero after observing a private partial archive on the node, then restores one
-replica in finally. It requires the same initializer still running after the
+zero after observing a private partial archive on the node. It pauses only the
+source-plugin container task so graceful drain cannot finish the transfer, and
+restores both that task and one server replica in finally. It requires the same initializer still running after the
 old server exits; racing a completed download is INCONCLUSIVE, never a pass.
 All waits follow observed state. Timeouts bound the test, not restart premises.
 """
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -70,6 +72,24 @@ def prepare(path, image):
 def running_download(pod):
     statuses = pod.get("status", {}).get("initContainerStatuses", [])
     return any(s["name"] == "init" and "running" in s.get("state", {}) for s in statuses)
+
+
+@contextmanager
+def paused_source(docker, node, pod, evidence):
+    statuses = pod.get("status", {}).get("initContainerStatuses", [])
+    plugins = [s for s in statuses if s["name"] == "init-artifact-oberth"]
+    require(len(plugins) == 1, "Expected the native source-plugin initializer")
+    identity = plugins[0].get("containerID", "")
+    require(identity.startswith("containerd://"), "Disposable node must use containerd")
+    identity = identity.removeprefix("containerd://")
+    task = [*docker, "exec", node, "k3s", "ctr", "-n", "k8s.io", "tasks"]
+    try:
+        command([*task, "pause", identity])
+        evidence["source_task_paused_at"] = time.time()
+        yield
+    finally:
+        command([*task, "resume", identity])
+        evidence["source_task_resumed_at"] = time.time()
 
 
 def check_no_retry(workflow):
@@ -131,18 +151,22 @@ def inspect(args, evidence):
         time.sleep(0.1)  # Observation cadence; success never depends on this interval.
     else:
         raise Inconclusive("No partial source archive was observed")
-    try:
-        evidence["stop_requested_at"] = time.time()
-        k("-n", args.server_namespace, "scale", "deployment", args.deployment, "--replicas=0")
-        k("-n", args.server_namespace, "wait", "--for=delete", "pod/" + old[0]["metadata"]["name"], "--timeout=300s")
-        evidence["old_server_gone_at"] = time.time()
-        during = pod()
-        require(during and during["metadata"]["uid"] == progress["metadata"]["uid"] and running_download(during),
-                "Initializer did not span the outage; download may have raced the stop")
-    finally:
-        k("-n", args.server_namespace, "scale", "deployment", args.deployment, "--replicas=1")
-        k("-n", args.server_namespace, "rollout", "status", "deployment/" + args.deployment, "--timeout=300s")
-        evidence["server_restored_at"] = time.time()
+    with paused_source(docker, node, progress, evidence):
+        # A freeze after a completed Load is inconclusive, never an interruption.
+        remaining = command([*docker, "exec", node, "find", root, "-type", "f", "-name", ".oberth-source-*", "-print"])
+        require(remaining.strip(), "Download completed before the source task could be paused")
+        try:
+            evidence["stop_requested_at"] = time.time()
+            k("-n", args.server_namespace, "scale", "deployment", args.deployment, "--replicas=0")
+            k("-n", args.server_namespace, "wait", "--for=delete", "pod/" + old[0]["metadata"]["name"], "--timeout=300s")
+            evidence["old_server_gone_at"] = time.time()
+            during = pod()
+            require(during and during["metadata"]["uid"] == progress["metadata"]["uid"] and running_download(during),
+                    "Initializer did not span the outage; download may have raced the stop")
+        finally:
+            k("-n", args.server_namespace, "scale", "deployment", args.deployment, "--replicas=1")
+            k("-n", args.server_namespace, "rollout", "status", "deployment/" + args.deployment, "--timeout=300s")
+            evidence["server_restored_at"] = time.time()
     while time.monotonic() < deadline:
         final = read(args.run_namespace, "workflow", args.workflow)
         require(final["metadata"]["uid"] == uid, "Workflow was replaced")
