@@ -45,6 +45,9 @@ func TestVolumePinnedToSmallNodeExplainsRequestAndAllocatable(t *testing.T) {
 	n.Phase = wf.NodePending
 	w.Status.Nodes[n.ID] = n
 	nodes[0].Status.Allocatable[core.ResourceCPU] = resource.MustParse("4")
+	peer := nativePod(w, nativeNode("peer", ".peer", wf.NodeRunning, 1), 0)
+	peer.Spec.NodeName, peer.Status.Phase = "small", core.PodRunning
+	in.Pods = append(in.Pods, peer)
 	if got := project(t, in).Steps[0]; got.DisplayReason != "small: CPU 4=4 allocatable" || !strings.Contains(got.Detail, "cpu request 4 equals allocatable 4.") {
 		t.Fatal("lost exact-capacity pin", got)
 	}
@@ -86,6 +89,9 @@ func TestVolumePinnedToBusyNodeNamesCapacityAndKeepsWaiting(t *testing.T) {
 			p.Spec.Containers[0].Resources.Requests = core.ResourceList{tc.name: resource.MustParse(tc.request)}
 			p.Status.Conditions[0].Message = strings.ReplaceAll(p.Status.Conditions[0].Message, "Insufficient cpu", "Insufficient "+string(tc.name))
 			in.Nodes[0].Status.Allocatable = core.ResourceList{tc.name: resource.MustParse(tc.allocatable)}
+			peer := nativePod(in.Workflow, nativeNode("peer", ".peer", wf.NodeRunning, 1), 0)
+			peer.Spec.NodeName, peer.Status.Phase = "small", core.PodRunning
+			in.Pods = append(in.Pods, peer)
 			out := project(t, in)
 			s := out.Steps[0]
 			if out.Status == stepmodel.RunFailed || s.Status != stepmodel.StepQueued || out.Failure != nil || s.FailureClass == stepmodel.FailureInfrastructure {

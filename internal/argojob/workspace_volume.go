@@ -82,11 +82,25 @@ func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diag
 	if len(capacity) == 0 {
 		return d
 	}
+	// A single volume node and scheduler-reported shortage identify occupied
+	// capacity. Only this run's live assigned Pods can make that wait useful.
+	if len(nodes) == 1 && len(nodeShortfalls(nodes[0], requests)) == 0 && !ownRunOnNode(in, nodes[0].Name) {
+		for i := range capacity {
+			capacity[i].OtherWorkloads = true
+		}
+		d.class = stepmodel.FailureInfrastructure
+	}
 	d = pinnedDiagnosis(d, p, bindings, capacity)
 	if !slices.ContainsFunc(nodes, func(n *core.Node) bool { return len(nodeShortfalls(n, requests)) == 0 }) {
 		d.class = stepmodel.FailureInfrastructure
 	}
 	return d
+}
+
+func ownRunOnNode(in projectionInput, node string) bool {
+	return slices.ContainsFunc(in.pods, func(p *core.Pod) bool {
+		return p != nil && p.Namespace == in.w.Namespace && controlledBy(in.w, p) && p.Spec.NodeName == node && p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed
+	})
 }
 
 // Intersect every known bound volume's affinity. Unknown bindings or topology

@@ -81,7 +81,7 @@ func NativeWait(reason string) bool {
 	case volumeBusyReason, volumeFullReason, volumeNodeReason, "waiting for a run slot", "waiting for a lock", "waiting for a node", "waiting for quota", "image pull failed", "starting containers", ReasonHeld:
 		return true
 	}
-	return len(reason) <= 40 && volumeReasonForm.MatchString(reason) || ResourceWait(reason) || strings.HasPrefix(reason, "waiting for sync limit ") || strings.HasPrefix(reason, "waiting for mutex ")
+	return len(reason) <= 40 && (volumeReasonForm.MatchString(reason) || volumeResourceReasonForm.MatchString(reason)) || ResourceWait(reason) || strings.HasPrefix(reason, "waiting for sync limit ") || strings.HasPrefix(reason, "waiting for mutex ")
 }
 
 // HasAuthoredExit reports a recorded command exit, rather than a startup or

@@ -1,6 +1,7 @@
 package stepmodel_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -53,7 +54,33 @@ func TestVolumeCapacityComparesQuantitiesAndKeepsBusyNodeInDetail(t *testing.T) 
 	const node = "node-with-a-long-descriptive-host-name"
 	d := &stepmodel.NativeDiagnostic{Cause: "node", Source: "pod", VolumeCapacity: []stepmodel.VolumeCapacity{{Node: node, Resource: "cpu", Request: "4", Allocatable: "10"}}}
 	reason, detail := stepmodel.VolumeWait(d)
-	if reason != "volume node busy" || !stepmodel.NativeWait(reason) || !strings.Contains(detail, node) {
+	if reason != "volume node CPU busy" || !stepmodel.NativeWait(reason) || !strings.Contains(detail, node) {
+		t.Fatal(reason, detail)
+	}
+}
+
+func TestExternalVolumeCapacityJSONRetainsRefusal(t *testing.T) {
+	d := &stepmodel.NativeDiagnostic{Cause: "node", Source: "pod", VolumeCapacity: []stepmodel.VolumeCapacity{{Node: "small", Resource: "memory", Request: "9280Mi", Allocatable: "9606Mi", OtherWorkloads: true}}}
+	body, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reopened stepmodel.NativeDiagnostic
+	if err = json.Unmarshal(body, &reopened); err != nil {
+		t.Fatal(err)
+	}
+	reason, detail := stepmodel.VolumeWait(&reopened)
+	if reason != "volume node memory unavailable" || len(reason) > 40 || stepmodel.NativeWait(reason) || !strings.Contains(detail, "small: memory request 9280Mi of allocatable 9606Mi; other workloads hold the rest") {
+		t.Fatal(reason, detail)
+	}
+	// Released facts without the new optional flag retain their original meaning.
+	reopened = stepmodel.NativeDiagnostic{}
+	body = []byte(`{"cause":"node","source":"pod","volume_capacity":[{"node":"small","resource":"cpu","request":"4","allocatable":"10"}]}`)
+	if err = json.Unmarshal(body, &reopened); err != nil {
+		t.Fatal(err)
+	}
+	reason, detail = stepmodel.VolumeWait(&reopened)
+	if reason != "small: CPU 4<10 allocatable" || !strings.Contains(detail, "is below allocatable 10") {
 		t.Fatal(reason, detail)
 	}
 }
