@@ -273,7 +273,9 @@ named PVC. Unbound claims impose no pin. Unreadable or mismatched bindings, and
 missing node observations for a known bound volume, remain dependency failures. No fitting node for the bound claims that one step mounts is an admission
 refusal naming the claims, PVs and their nodes; steps may use different nodes. The first workspace consumer inherits the same pin,
 even when only a later step mounts the pre-bound volume.
-Nothing is pinned run-wide when no node holds every bound volume.
+If no fitting node holds every bound volume but each step has a fitting node for its own,
+only the bound-volume pin is skipped. The run-wide node set still enforces every step's
+resource requests and authored placement constraints.
 `TestWorkspacePlacementUsesPreboundCache`, `TestWorkspaceBoundVolumeRefusalAtPushBoundary`
 and `TestComposedWorkspacePlacementUsesBoundVolumes` guard this admission path.
 A verified bound-volume conflict or above-allocatable request fails the step and run

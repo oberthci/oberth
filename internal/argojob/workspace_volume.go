@@ -151,8 +151,8 @@ func volumeNodeCapacity(nodes []*core.Node, requests core.ResourceList, message 
 	return result
 }
 
-// An Insufficient event on the only volume node establishes a current shortage,
-// even below allocatable. It does not measure other Pods' occupancy.
+// The scheduler's aggregate message does not identify which node is short.
+// Compare the Pod's request with the pinned node's allocatable capacity.
 func pinnedShortage(n *core.Node, requests core.ResourceList, message string) []stepmodel.VolumeCapacity {
 	name := core.ResourceName(schedulingResource(message))
 	if name == "node" {
