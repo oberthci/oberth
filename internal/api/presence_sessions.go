@@ -325,8 +325,8 @@ func validLeaseSessionID(id string) bool {
 	return true
 }
 
-// A conversation names a session only inside the authenticated credential and
-// lease label. It cannot select an actor, grant, or agent lease.
+// A conversation names a session only inside the authenticated credential,
+// lease label and bridge. It cannot select an actor, grant, or agent lease.
 func conversationSession(req rpcRequest) string {
 	if req.Method != "tools/call" {
 		return ""
@@ -345,9 +345,10 @@ func requestSessionLabel(req rpcRequest, c apicontract.Caller) (string, model.Is
 	id, label := leaseSessionLabel(req, c.Actor.Identity)
 	if c.AgentLease.ID != "" && (id != "" || sessionEnding(req)) {
 		id, label = c.AgentLease.Session, c.AgentLease.Label
-	}
-	if conversation := conversationSession(req); id != "" && conversation != "" {
-		id = conversation
+		// A bridge names conversations only under its own lease session.
+		if conversation := conversationSession(req); id != "" && conversation != "" {
+			id += "/" + conversation
+		}
 	}
 	return id, label
 }

@@ -79,3 +79,41 @@ func TestConversationSessionKeepsLabelValidation(t *testing.T) {
 		t.Fatal("conversation bypassed session label validation")
 	}
 }
+
+// Two bridges of one credential and label: a chosen conversation id must not
+// name the other bridge's conversation session.
+func TestConversationStaysInsideBridge(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	p := &agentPresence{started: now, now: func() time.Time { return now }, storage: activitySessionRecords{}}
+	label := model.IssueSession{Owner: "worker", Agent: "lane", Host: "node"}
+	bridge := func(session string) apicontract.Caller {
+		c := presenceCaller("worker", "origin")
+		c.CredentialID = "credential-one"
+		c.AgentLease = stateport.AgentLease{ID: "lease-" + session, Session: session, Label: label}
+		return c
+	}
+	victim, other := bridge("bridge-session-0001"), bridge("bridge-session-0002")
+	call := func(c apicontract.Caller, conversation string) string {
+		meta := map[string]any{apicontract.LeaseSessionMeta: c.AgentLease.Session}
+		if conversation != "" {
+			meta["antigravity.google/conversation_id"] = conversation
+		}
+		raw, _ := json.Marshal(map[string]any{"_meta": meta})
+		return p.testSession(t, rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: raw}, c, now)
+	}
+	mine := call(victim, "11111111-2222-4333-8444-555555555555")
+	if call(other, "11111111-2222-4333-8444-555555555555") == mine {
+		t.Error("another bridge named this bridge's conversation session")
+	}
+	p.testSession(t, rpcRequest{Method: apicontract.SessionEndMethod}, victim, now)
+	if p.Ended(mine) == nil {
+		t.Error("bridge close left its conversation session live")
+	}
+	// A conversation id equal to another bridge's own lease session id.
+	now = now.Add(time.Second)
+	third := bridge("bridge-session-0003")
+	own := call(third, "")
+	if call(other, "bridge-session-0003") == own {
+		t.Error("conversation id named another bridge's own session")
+	}
+}
