@@ -117,3 +117,28 @@ func TestConversationStaysInsideBridge(t *testing.T) {
 		t.Error("conversation id named another bridge's own session")
 	}
 }
+
+// Without a bridge lease nothing closes a conversation session, so the
+// conversation id is ignored and bridge close still ends the session.
+func TestConversationWithoutLeaseKeepsBridgeSession(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	p := &agentPresence{started: now, now: func() time.Time { return now }, storage: activitySessionRecords{}}
+	c := presenceCaller("worker", "origin")
+	meta := func(conversation string) json.RawMessage {
+		v := map[string]any{apicontract.LeaseSessionMeta: "bridge-session-0001"}
+		if conversation != "" {
+			v["antigravity.google/conversation_id"] = conversation
+		}
+		raw, _ := json.Marshal(map[string]any{"_meta": v})
+		return raw
+	}
+	plain := p.testSession(t, rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: meta("")}, c, now)
+	named := p.testSession(t, rpcRequest{Method: "tools/call", ID: json.RawMessage(`2`), Params: meta("11111111-2222-4333-8444-555555555555")}, c, now)
+	if plain == "" || named != plain {
+		t.Fatal("conversation changed the session of a caller without a lease")
+	}
+	p.testSession(t, rpcRequest{Method: apicontract.SessionEndMethod, Params: meta("")}, c, now)
+	if p.Ended(named) == nil {
+		t.Fatal("bridge close left the session live")
+	}
+}

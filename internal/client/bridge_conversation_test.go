@@ -22,7 +22,8 @@ func TestBridgeRecordedConversation(t *testing.T) {
 	})
 	p := newBridgePeer(t, bridgeProfile(t, handlerTransport(server(t, b))))
 	call := replayConversationFrames(t, p)
-	// A new conversation in the same stdio bridge must get another claim session.
+	// This server books no bridge lease: other conversations keep the bridge's
+	// one claim session, as today. Leased bridges: TestRecordedConversationClaims.
 	var params map[string]json.RawMessage
 	_ = json.Unmarshal(call.Params, &params)
 	var meta map[string]json.RawMessage
@@ -44,8 +45,8 @@ func TestBridgeRecordedConversation(t *testing.T) {
 			t.Fatalf("host identity lost: %+v", c)
 		}
 	}
-	if seen[0].LeaseSession == seen[1].LeaseSession || seen[0].LeaseSession != seen[2].LeaseSession {
-		t.Fatal("conversation sessions merged or root lost")
+	if seen[0].LeaseSession != seen[1].LeaseSession || seen[0].LeaseSession != seen[2].LeaseSession {
+		t.Fatal("conversation split the session of a bridge without a lease")
 	}
 }
 

@@ -300,9 +300,6 @@ func (p *agentPresence) sessionUsage(credential string, activityOnly bool) (int,
 func leaseSessionLabel(req rpcRequest, identity string) (string, model.IssueSession) {
 	var id, agent, host string
 	_ = json.Unmarshal(req.Metadata().Meta[apicontract.LeaseSessionMeta], &id)
-	if conversation := conversationSession(req); conversation != "" {
-		id = conversation
-	}
 	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientAgentMeta], &agent)
 	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientHostMeta], &host)
 	label := model.IssueSession{Agent: agent, Host: host}
@@ -326,7 +323,8 @@ func validLeaseSessionID(id string) bool {
 }
 
 // A conversation names a session only inside the authenticated credential,
-// lease label and bridge. It cannot select an actor, grant, or agent lease.
+// lease label and bridge lease, whose close ends it. Without a lease it is
+// ignored. It cannot select an actor, grant, or agent lease.
 func conversationSession(req rpcRequest) string {
 	if req.Method != "tools/call" {
 		return ""
