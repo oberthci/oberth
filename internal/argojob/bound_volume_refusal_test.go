@@ -19,6 +19,13 @@ func splitWorkspace(in *argojob.Projection) {
 	in.Pods[0].Spec.Volumes = append(in.Pods[0].Spec.Volumes, core.Volume{Name: "cache", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "cache"}}})
 }
 
+func pinnedRunOccupant(in *argojob.Projection) *core.Pod {
+	peer := nativePod(in.Workflow, nativeNode("peer", ".peer", wf.NodeRunning, 1), 0)
+	peer.Spec.NodeName, peer.Status.Phase = "small", core.PodRunning
+	in.Pods = append(in.Pods, peer)
+	return peer
+}
+
 func TestBoundVolumeRefusalRejectsSplitNodes(t *testing.T) {
 	for _, memory := range []bool{false, true} {
 		in := pinnedWorkspace()
@@ -37,6 +44,7 @@ func TestBoundVolumeRefusalRejectsSplitNodes(t *testing.T) {
 		// A common eligible node removes the permanent conflict.
 		in.WorkspaceVolumes["cache"].Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values = []string{"small"}
 		in.Nodes[0].Status.Allocatable[core.ResourceMemory] = resource.MustParse("8Gi")
+		pinnedRunOccupant(&in)
 		if got := project(t, in); got.Status == stepmodel.RunFailed || got.Steps[0].Status != stepmodel.StepQueued || got.Failure != nil {
 			t.Fatal("overlapping affinities refused", got)
 		}
@@ -70,8 +78,9 @@ func TestBoundVolumeRefusalRejectsAboveAllocatable(t *testing.T) {
 		if !strings.Contains(out.Steps[0].Detail, "work-volume") || !strings.Contains(out.Steps[0].Detail, "request 5 exceeds allocatable 4") {
 			t.Fatal(out.Steps[0])
 		}
-		// The request exactly at allocatable still fits, irrespective of current use.
+		// An own-run occupant can release room for an exactly fitting request.
 		in.Nodes[0].Status.Allocatable[name] = resource.MustParse("5")
+		pinnedRunOccupant(&in)
 		if got := project(t, in); got.Status == stepmodel.RunFailed {
 			t.Fatal("exact capacity refused", got)
 		}
@@ -84,8 +93,9 @@ func TestBoundVolumeRefusalKeepsTemporaryShortage(t *testing.T) {
 	p.Spec.Containers[0].Resources.Requests = core.ResourceList{core.ResourceMemory: resource.MustParse("9280Mi")}
 	p.Status.Conditions[0].Message = "0/2 nodes are available: 1 Insufficient memory, 1 node(s) did not match PersistentVolume node affinity"
 	in.Nodes[0].Status.Allocatable = core.ResourceList{core.ResourceMemory: resource.MustParse("9606Mi")}
-	// Live case: 837Mi already requested is temporary occupancy, not allocatable.
-	in.Pods = append(in.Pods, &core.Pod{Spec: core.PodSpec{NodeName: "small", Containers: []core.Container{{Name: "occupied", Resources: core.ResourceRequirements{Requests: core.ResourceList{core.ResourceMemory: resource.MustParse("837Mi")}}}}}, Status: core.PodStatus{Phase: core.PodRunning}})
+	// Requests from another Pod of this run can be released when it ends.
+	peer := pinnedRunOccupant(&in)
+	peer.Spec.Containers[0].Resources.Requests = core.ResourceList{core.ResourceMemory: resource.MustParse("837Mi")}
 	out := project(t, in)
 	if out.Status == stepmodel.RunFailed || out.Steps[0].Status != stepmodel.StepQueued || out.Failure != nil {
 		t.Fatalf("temporary shortage ended run: %+v", out)
@@ -151,6 +161,7 @@ func TestBoundVolumeRefusalCountsWholePodRequest(t *testing.T) {
 		t.Fatal("sidecar or overhead ignored", out)
 	}
 	p.Spec.Overhead = nil
+	pinnedRunOccupant(&in)
 	if out := project(t, in); out.Status == stepmodel.RunFailed {
 		t.Fatal("room for whole Pod refused", out)
 	}
