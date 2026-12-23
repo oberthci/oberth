@@ -46,7 +46,7 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 		} else if g.workspaceBoundImpossible(w, nodes, bound) {
 			return &AdmissionError{Findings: findings}
 		}
-		// Otherwise no known node binding links the disjoint groups. Kubernetes
+		// Otherwise each step has a fitting node for its own bound claims. Kubernetes
 		// pins each Pod by its own volumes within the size-only placement.
 	}
 

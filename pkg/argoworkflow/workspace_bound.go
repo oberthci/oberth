@@ -74,57 +74,28 @@ func (g *graph) workspaceBoundClaims() []string {
 	return sortedKeys(claims)
 }
 
-// Only known node bindings link steps; unpinned claims may use network storage.
+// Each step needs a fitting node that holds all the bound claims it mounts.
+// Claims without a node binding pin nothing, and steps may use different nodes,
+// so a bound volume reachable from several nodes does not join their steps.
 // The run-wide placement still holds every step to nodes that fit the largest.
-// Each linked group must have a fitting node holding all its bound claims.
 func (g *graph) workspaceBoundImpossible(w *wf.Workflow, nodes []*core.Node, bound []workspaceBinding) bool {
-	groups := map[holdSharedVolume][]core.PodSpec{}
-	pinned := map[holdSharedVolume]bool{}
+	specs := map[holdSharedVolume]core.PodSpec{}
 	for _, b := range bound {
-		pinned[holdSharedVolume{name: b.claim}] = true
-	}
-	root := g.workspaceVolumeRoots(pinned)
-	for _, b := range bound {
-		r := root(holdSharedVolume{name: b.claim})
-		groups[r] = append(groups[r], b.spec)
-	}
-	for _, specs := range groups {
-		if len(g.workspaceCandidates(w, nodes, specs...)) == 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// Link only known node-bound claims that reachable steps mount together.
-func (g *graph) workspaceVolumeRoots(pinned map[holdSharedVolume]bool) func(holdSharedVolume) holdSharedVolume {
-	parent := map[holdSharedVolume]holdSharedVolume{}
-	root := func(v holdSharedVolume) holdSharedVolume {
-		for {
-			p, ok := parent[v]
-			if !ok || p == v {
-				return v
-			}
-			v = p
-		}
+		specs[holdSharedVolume{name: b.claim}] = b.spec
 	}
 	for _, n := range g.nodes {
 		if !g.inventory.reachable[n] {
 			continue
 		}
-		var first *holdSharedVolume
+		var mounted []core.PodSpec
 		for v := range g.holdSharedMounts(n.template) {
-			if !pinned[v] {
-				continue
-			}
-			if first == nil {
-				first = &v
-				continue
-			}
-			if a, b := root(v), root(*first); a != b {
-				parent[a] = b
+			if spec, ok := specs[v]; ok {
+				mounted = append(mounted, spec)
 			}
 		}
+		if len(mounted) > 0 && len(g.workspaceCandidates(w, nodes, mounted...)) == 0 {
+			return true
+		}
 	}
-	return root
+	return false
 }

@@ -2,6 +2,7 @@ package argoworkflow
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	core "k8s.io/api/core/v1"
@@ -9,8 +10,8 @@ import (
 )
 
 // cache on node-a (step 0), artifacts on node-b (step 1), and one more named
-// claim "shared" whose PV has no node affinity (network storage) in both steps.
-func rel102Probe(t *testing.T, withHook bool) error {
+// claim "shared" in both steps, bound to shared (nil: no binding read).
+func rel102Probe(t *testing.T, shared *core.PersistentVolume) error {
 	w := separateBoundClaims(false)
 	w.Spec.Volumes = append(w.Spec.Volumes, core.Volume{Name: "shared", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "shared"}}})
 	for i := 0; i < 2; i++ {
@@ -21,10 +22,10 @@ func rel102Probe(t *testing.T, withHook bool) error {
 	nodes := []*core.Node{placementNode("node-a", "10", "16Gi"), placementNode("node-b", "10", "16Gi")}
 	hooks := identityHooks()
 	hooks.PlacementNodes = func() []*core.Node { return nodes }
-	if withHook {
+	if shared != nil {
 		hooks.BoundVolume = func(_ context.Context, claim string) (*core.PersistentVolume, error) {
 			if claim == "shared" {
-				return &core.PersistentVolume{ObjectMeta: meta.ObjectMeta{Name: "shared-volume"}}, nil
+				return shared, nil
 			}
 			return workspacePV(claim+"-volume", map[string]string{"cache": "node-a", "artifacts": "node-b"}[claim]), nil
 		}
@@ -34,13 +35,31 @@ func rel102Probe(t *testing.T, withHook bool) error {
 }
 
 func TestREL102SizeOnlyPlacementAdmits(t *testing.T) {
-	if err := rel102Probe(t, false); err != nil {
+	if err := rel102Probe(t, nil); err != nil {
 		t.Fatal("v0.30.80 rule (no binding read) refused:", err)
 	}
 }
 
 func TestREL102LinkThroughUnpinnedClaim(t *testing.T) {
-	if err := rel102Probe(t, true); err != nil {
+	// No node affinity: network storage.
+	if err := rel102Probe(t, &core.PersistentVolume{ObjectMeta: meta.ObjectMeta{Name: "shared-volume"}}); err != nil {
 		t.Fatal("feasible run refused:", err)
+	}
+}
+
+// A volume reachable from both nodes (a regional disk) does not join the steps:
+// each step has a node for its own bound claims. Bound to node-a only, it refuses step 1
+// (artifacts on node-b).
+func TestWorkspacePlacementChecksBoundClaimsPerStep(t *testing.T) {
+	for _, tc := range []struct {
+		nodes  []string
+		refuse bool
+	}{{[]string{"node-a", "node-b"}, false}, {[]string{"node-a"}, true}} {
+		pv := &core.PersistentVolume{ObjectMeta: meta.ObjectMeta{Name: "shared-volume"}, Spec: core.PersistentVolumeSpec{NodeAffinity: &core.VolumeNodeAffinity{Required: &core.NodeSelector{NodeSelectorTerms: []core.NodeSelectorTerm{{MatchExpressions: []core.NodeSelectorRequirement{{Key: "kubernetes.io/hostname", Operator: core.NodeSelectorOpIn, Values: tc.nodes}}}}}}}}
+		err := rel102Probe(t, pv)
+		var refused *AdmissionError
+		if tc.refuse != errors.As(err, &refused) || !tc.refuse && err != nil {
+			t.Fatalf("%+v: %v", tc, err)
+		}
 	}
 }
