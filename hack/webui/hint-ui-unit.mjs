@@ -26,3 +26,9 @@ test('ordinary passed run and all existing action scopes remain unchanged',()=>{
   assert.deepEqual(buttons({...base,status,assist_count:2}),want);
  }
 });
+test('a stored eviction stays on the notice line beside the replaced step',()=>{
+ const header={reason:'pod replaced',step:'build',cause:'evicted: disk pressure; restarted before main started'};
+ const run={...base,assistance_exclusion:{reason:'pod replaced',step:'build'},assistance_header:header,assist_count:0};
+ assert.equal(text(box.runNotice(run)),'Cannot promote: needs an unassisted pass · pod replaced · build (evicted: disk pressure; restarted before main started)');
+ assert.equal(text(box.runNotice({...run,assistance_header:{...header,cause:undefined}})),'Cannot promote: needs an unassisted pass');
+});

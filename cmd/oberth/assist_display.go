@@ -89,6 +89,9 @@ func assistanceHeaderLine(run, header map[string]any) string {
 		name = header["step"]
 	}
 	line := publicText(header["reason"]) + " · " + assistStep(name)
+	if cause := publicText(header["cause"]); cause != "" {
+		line += " (" + cause + ")"
+	}
 	if header["reason"] != "held" {
 		return line
 	}

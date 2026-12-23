@@ -38,11 +38,16 @@ func conditionalDocument(t *testing.T, tc conditionalEvidenceCase) []byte {
 		w.Spec.Entrypoint = "build"
 	}
 	if tc.continuity != "" && tc.continuity != "source-free" {
-		w.Spec.Templates[1].Inputs.Artifacts = []wf.Artifact{{Name: "source", Path: "/work/src", Mode: new(int32(0755)), ArtifactLocation: wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "{{workflow.parameters.oberth-source}}", Configuration: `{"version":1,"kind":"main"}`}}}}
+		w.Spec.Templates[1].Inputs.Artifacts = sourceInput()
 	}
 	raw, err := json.Marshal(w)
 	compositionOK(t, err)
 	return raw
+}
+
+// sourceInput is the Oberth main source artifact that a delivery receipt proves.
+func sourceInput() []wf.Artifact {
+	return []wf.Artifact{{Name: "source", Path: "/work/src", Mode: new(int32(0755)), ArtifactLocation: wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "{{workflow.parameters.oberth-source}}", Configuration: `{"version":1,"kind":"main"}`}}}}
 }
 
 func addConditionalFailure(t *testing.T, w *wf.Workflow) {

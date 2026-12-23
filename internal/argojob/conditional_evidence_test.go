@@ -281,15 +281,20 @@ func conditionalChange(t *testing.T, change string, w *wf.Workflow) []*core.Pod 
 
 func conditionalAdmission(t *testing.T, tc conditionalEvidenceCase) *admissioncontract.PreparedAdmission {
 	t.Helper()
+	return prepareFixtureAdmission(t, "conditional-evidence", conditionalDocument(t, tc), !tc.unarmed)
+}
+
+// prepareFixtureAdmission admits a fixture document through the real native preparation hooks.
+func prepareFixtureAdmission(t *testing.T, runID string, document []byte, assist bool) *admissioncontract.PreparedAdmission {
+	t.Helper()
 	r := requestForProgress()
-	document := conditionalDocument(t, tc)
 	blob := strings.Repeat("b", 40)
 	pipeline := account(t, identityname.PipelineCI, "")
-	q := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: r.Repo, RunID: "conditional-evidence", Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: *r.CommitSHA, Trigger: r.Trigger, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
+	q := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: r.Repo, RunID: runID, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: *r.CommitSHA, Trigger: r.Trigger, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: r.Repo, Commit: *r.CommitSHA}, ObjectSHA: r.ObjectSHA, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: pipeline}}
 	e := newTestExecutor(t, argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
-	hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repo, File: q.SelectedFile, Assist: !tc.unarmed, HelperImage: "oberth.ci/helper:1"})
+	hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repo, File: q.SelectedFile, Assist: assist, HelperImage: "oberth.ci/helper:1"})
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: q.SourceReceipt.Revision}, nil
 	}

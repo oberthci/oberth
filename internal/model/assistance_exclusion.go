@@ -18,6 +18,8 @@ type AssistanceExclusion struct {
 	Step   string `json:"step"`
 	// StepName is populated only for live headers; Step keeps its existing meaning.
 	StepName string `json:"step_name,omitempty"`
+	// Cause is populated only for live headers: the stored eviction behind a replacement.
+	Cause string `json:"cause,omitempty"`
 }
 
 // HeldExclusion records an observed hold, which alone proves no outcome.

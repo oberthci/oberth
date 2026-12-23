@@ -165,6 +165,9 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 		record.AssistanceExclusion = r.Origin.AssistanceExclusion
 	}
 	nameRecordHolds(named, &record, unknown, hideSteps)
+	if err := s.nameReplacementCause(ctx, r, &record); err != nil {
+		return apicontract.RunRecord{}, err
+	}
 	nameRootRecord(r, &record)
 	return record, nil
 }
