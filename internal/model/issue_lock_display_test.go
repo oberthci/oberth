@@ -37,3 +37,11 @@ func TestIssueLockDisplayValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityVendor(t *testing.T) {
+	for _, name := range []string{"antigravity-client", "Antigravity CLI"} {
+		if IssueAgentVendor(name) != "gemini" || LeaseVendor(name) != "gemini" {
+			t.Fatalf("vendor for %q", name)
+		}
+	}
+}

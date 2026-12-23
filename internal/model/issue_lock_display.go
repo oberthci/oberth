@@ -41,7 +41,7 @@ func IssueAgentVendor(name string) string {
 		return "claude"
 	case strings.Contains(name, "codex"), strings.Contains(name, "chatgpt"), strings.Contains(name, "openai"):
 		return "chatgpt"
-	case strings.Contains(name, "gemini"), strings.Contains(name, "google"):
+	case strings.Contains(name, "gemini"), strings.Contains(name, "google"), strings.Contains(name, "antigravity"):
 		return "gemini"
 	default:
 		return "other"
