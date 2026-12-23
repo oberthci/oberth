@@ -111,6 +111,21 @@ func TestNativeReportsEveryMissingArgumentAndUnresolvedField(t *testing.T) {
 	}
 }
 
+func TestMissingParameterDoesNotTriggerRepairPlacement(t *testing.T) {
+	w := simpleWorkflow()
+	w.Spec.Templates[0].Container.Args = []string{"{{workflow.parameters.repair_placement}}"}
+	want := finding(`spec.templates["main"].container.args[0]`, "native")
+	for _, mode := range []admissioncontract.Mode{admissioncontract.ModeSubmit, admissioncontract.ModeInspect} {
+		r := requestFor(t, w)
+		r.Mode, r.IdentityRequest.Mode = mode, mode
+		_, err := Prepare(t.Context(), r, Policy{}, identityHooks())
+		got := admissionFindings(t, err)
+		if len(got) != 1 || got[0] != want {
+			t.Fatalf("%s: wrong missing parameter finding: %+v", mode, got)
+		}
+	}
+}
+
 func TestNativeDoesNotReportAResolvedReferenceInAnotherTemplate(t *testing.T) {
 	w := simpleWorkflow()
 	w.Spec.Templates[0].Container.Args = []string{"{{inputs.parameters.value}}"}
