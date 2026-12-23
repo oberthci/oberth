@@ -145,7 +145,7 @@ def check_invocations(text, tools):
         match = re.fullmatch(r"([a-z][a-z0-9_]*)\s+(.+)", span[1:-1])
         if not match and not re.search(r"[{}]", span):
             continue
-        if match and match[1] in ("git", "oberth", "sh", "command", "claude", "codex"):
+        if match and match[1] in ("git", "oberth", "sh", "command", "claude", "codex", "agy"):
             continue
         if not match or match[1] not in tools:
             raise ValueError("unchecked skill invocation: " + span)
@@ -170,7 +170,7 @@ def check_guidance(skill, instructions, commands=None):
         if errors:
             raise ValueError("; ".join(errors))
         # The host's prescribed Task-handle reads replace model timer loops.
-        workflow = text
+        workflow = text.replace("Never poll or sleep.", "")
         if re.search(r"\bsleep\b|\bpoll(?:ing)?\b|every\s+(?:\d+\s*s\b|minute\b)|until (?:it passes|green)", workflow, re.I):
             raise ValueError("timer or repeated snapshot guidance")
     if "events_wait" not in instructions or any(action not in instructions for action in actions):
@@ -466,6 +466,7 @@ class GuidanceContract(unittest.TestCase):
             "retired history": (skill + "\nevents_since", instructions),
             "server history rename": (skill, instructions.replace("events_wait", "events_since")),
             "server wait rename": (skill, instructions.replace("finished observer", "finished events_subscribe observer")),
+            "forbidden wait despite prohibition": (skill + "\nNever poll or sleep. Sleep 30 seconds.", instructions),
             "timer snapshot": (skill + "\nSleep 30 seconds and call run_get again until it passes", instructions),
             "minute loop": (skill + "\nevery minute until green", instructions),
             "rerun loop": (skill + "\nrerun again until green", instructions),

@@ -37,6 +37,8 @@ func commandCatalogue() map[string]commandSyntax {
 	for _, row := range installationCommands() {
 		rows[row.name] = commandSyntax{Args: [2]int{row.minArgs, row.maxArgs}, Flags: helpSyntax(flagSyntax(installationFlags(row.name))), Summary: row.summary}
 	}
+	statusline, _, _ := findCommand(commands(), []string{"statusline"})
+	rows["statusline"] = commandFlagSyntax(statusline)
 	rows["version"] = commandSyntax{Summary: "Print the build identity or database schema.", Flags: helpSyntax(map[string]int{versionFlags()[0]: 0})}
 	rows["mcp"] = commandSyntax{Summary: "Bridge agent tools over stdio with a pinned uplink profile.", Flags: helpSyntax(flagSyntax(mcpFlags()))}
 	rows["channel"] = commandSyntax{Summary: "Push owned CI facts over a one-way stdio channel.", Flags: helpSyntax(flagSyntax(stdioFlags("channel")))}
