@@ -98,6 +98,9 @@ func (s *Service) prepareRerun(ctx context.Context, a actor.Actor, q runAction) 
 		return nil, err
 	}
 	if !rerunnable(r) {
+		if r.Status == stepmodel.RunPassed && r.Origin.Trigger != model.TriggerPromotion {
+			return nil, publicerr.New(publicerr.InvalidTransition, "The run is already evidence.", "Select a failed, cancelled or evidence-excluded run.", nil)
+		}
 		return nil, refuse(active)
 	}
 	delegated := delegatedReleaseRerun(a, r)
@@ -199,5 +202,5 @@ func rerunnable(r stateport.Run) bool {
 	if !terminal(r.Status) || r.Origin.Trigger == model.TriggerPromotion {
 		return false
 	}
-	return r.Status != stepmodel.RunPassed || r.Origin.Resumed() || !r.Release && r.Origin.Trigger == model.TriggerTag && IsReleaseTag(r.Ref)
+	return r.Status != stepmodel.RunPassed || r.Origin.HasAssistance() || r.Origin.AssistanceExclusion.Reason != "" || !r.Release && r.Origin.Trigger == model.TriggerTag && IsReleaseTag(r.Ref)
 }
