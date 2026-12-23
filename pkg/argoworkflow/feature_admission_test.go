@@ -63,6 +63,13 @@ func TestUnknownOberthMetadataNamesFeature(t *testing.T) {
 			}
 			_, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks())
 			requireCode(t, err, "feature")
+			findings := admissionFindings(t, err)
+			for _, f := range findings {
+				if f.Code != "feature" || f.Reason != "needs a newer server" ||
+					f.Remedy != "Use a server that supports the named Oberth feature, or remove it." {
+					t.Fatal("unknown feature diagnosis changed", findings)
+				}
+			}
 			if !strings.Contains(err.Error(), "oberth.ci/future") {
 				t.Fatal(err)
 			}

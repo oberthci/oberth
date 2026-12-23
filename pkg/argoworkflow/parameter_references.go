@@ -60,7 +60,7 @@ func visitStrings(value any, path string, visit func(string, string) string) any
 
 func unresolvedFinding(path, expression string) admissioncontract.Finding {
 	name := strings.TrimPrefix(strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(expression, "{{"), "}}")), "workflow.parameters.")
-	if _, exists := messages()[name]; exists {
+	if _, exists := parameterMessages()[name]; exists {
 		return finding(path, name)
 	}
 	return finding(path, "native")
