@@ -58,6 +58,8 @@ type PrepareHooks struct {
 	// PlacementNodes supplies live per-node evidence for workspace placement.
 	// An empty result omits placement; it does not establish a capacity refusal.
 	PlacementNodes func() []*core.Node
+	// BoundVolume reads one granted mounted claim; nil means no existing binding.
+	BoundVolume func(context.Context, string) (*core.PersistentVolume, error)
 	// OfflineValidation defers installation-dependent checks for the local CLI.
 	OfflineValidation bool
 	// LoginAudience is supplied by native delivery when configured.

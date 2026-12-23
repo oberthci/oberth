@@ -3,14 +3,17 @@ package argojob
 import (
 	"cmp"
 	"context"
-	"fmt"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+
 	"github.com/oberthci/oberth/internal/argowatch"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	resources "k8s.io/component-helpers/resource"
 	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
@@ -37,7 +40,7 @@ func (e *Executor) workspaceVolumeEvidence(ctx context.Context, in *Projection) 
 			if in.WorkspaceVolumes == nil {
 				in.WorkspaceVolumes = map[string]*core.PersistentVolume{}
 			}
-			in.WorkspaceVolumes[name] = e.boundWorkspaceVolume(ctx, name)
+			in.WorkspaceVolumes[name], _ = e.readBoundWorkspaceVolume(ctx, name)
 		}
 	}
 	e.workspaceVolumeNodes(in)
@@ -54,7 +57,7 @@ func (e *Executor) workspaceVolumeNodes(in *Projection) {
 }
 
 func volumeAffinityWait(p *core.Pod) bool {
-	if p == nil || p.Status.Phase != core.PodPending || podStarted(p) {
+	if p == nil || p.Status.Phase != core.PodPending || p.Spec.NodeName != "" || podStarted(p) {
 		return false
 	}
 	c := unschedulableCondition(p)
@@ -70,56 +73,79 @@ func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diag
 		return d
 	}
 	requests := resources.PodRequests(p, resources.PodResourcesOptions{})
+	nodes, bindings := boundVolumeNodes(p, in.workspaceVolumes, in.nodes)
+	if len(bindings) == 0 {
+		return d
+	}
+	fact := nativeDiagnostic(reasonNode, d.detail, "pod")
+	fact.BoundVolumes = bindings
+	if reason, detail := stepmodel.VolumeWait(fact); reason != "" {
+		d.fact, d.reason, d.detail, d.class = fact, reason, detail+"\n"+d.detail, stepmodel.FailureInfrastructure
+		return d
+	}
+	capacity := volumeNodeCapacity(nodes, requests, schedulingResource(unschedulableCondition(p).Message))
+	if len(capacity) == 0 {
+		return d
+	}
+	d = pinnedDiagnosis(d, p, bindings, capacity)
+	if slices.ContainsFunc(capacity, func(v stepmodel.VolumeCapacity) bool { return v.Request != v.Allocatable }) {
+		d.class = stepmodel.FailureInfrastructure
+	}
+	return d
+}
+
+// Intersect every known bound volume's affinity. Unknown bindings or topology
+// cannot establish impossibility; known conflicting bindings can do so alone.
+func boundVolumeNodes(p *core.Pod, volumes map[string]*core.PersistentVolume, nodes []*core.Node) ([]*core.Node, []stepmodel.BoundVolume) {
+	common := slices.Clone(nodes)
+	var bindings []stepmodel.BoundVolume
 	for _, v := range p.Spec.Volumes {
 		if v.PersistentVolumeClaim == nil {
 			continue
 		}
-		pv := in.workspaceVolumes[v.PersistentVolumeClaim.ClaimName]
+		pv := volumes[v.PersistentVolumeClaim.ClaimName]
 		if pv == nil || pv.Spec.NodeAffinity == nil || pv.Spec.NodeAffinity.Required == nil {
 			continue
 		}
-		capacity := volumeNodeCapacity(pv.Spec.NodeAffinity.Required, in.nodes, requests, schedulingResource(unschedulableCondition(p).Message))
-		if len(capacity) > 0 {
-			return pinnedDiagnosis(d, p, pv.Name, capacity)
+		selector, err := nodeaffinity.NewNodeSelector(pv.Spec.NodeAffinity.Required)
+		if err != nil {
+			continue
 		}
+		binding := stepmodel.BoundVolume{Name: pv.Name}
+		for _, n := range nodes {
+			if selector.Match(n) {
+				binding.Nodes = append(binding.Nodes, n.Name)
+			}
+		}
+		if len(binding.Nodes) == 0 {
+			continue
+		}
+		slices.Sort(binding.Nodes)
+		bindings = append(bindings, binding)
+		common = slices.DeleteFunc(common, func(n *core.Node) bool { return !selector.Match(n) })
 	}
-	return d
+	return common, bindings
 }
 
-func pinnedDiagnosis(d diagnosis, p *core.Pod, volume string, capacity []stepmodel.VolumeCapacity) diagnosis {
-	var lines []string
-	for _, v := range capacity {
-		lines = append(lines, fmt.Sprintf("Volume %s is %s", volume, v.PinDetail()))
-	}
-	detail := strings.Join(lines, "\n") + "\n" + d.detail
-	fact := nativeDiagnostic(reasonNode, detail, "pod")
-	fact.VolumeCapacity = capacity
-	reason, _ := stepmodel.VolumeWait(fact)
+func pinnedDiagnosis(d diagnosis, p *core.Pod, bindings []stepmodel.BoundVolume, capacity []stepmodel.VolumeCapacity) diagnosis {
+	fact := nativeDiagnostic(reasonNode, d.detail, "pod")
+	fact.VolumeCapacity, fact.BoundVolumes = capacity, bindings
+	reason, detail := stepmodel.VolumeWait(fact)
 	if reason == "" {
 		return d
 	}
 	d.fact, d.reason = fact, reason
-	d.detail = detail
+	d.detail = detail + "\n" + d.detail
 	d.fact.ResourceWait = resourceWaitFact(p, reasonNode)
 	return d
 }
 
-func volumeNodeCapacity(required *core.NodeSelector, nodes []*core.Node, requests core.ResourceList, shortage string) []stepmodel.VolumeCapacity {
-	selector, err := nodeaffinity.NewNodeSelector(required)
-	if err != nil {
-		return nil
-	}
+func volumeNodeCapacity(nodes []*core.Node, requests core.ResourceList, shortage string) []stepmodel.VolumeCapacity {
 	var result []stepmodel.VolumeCapacity
-	var matched []*core.Node
 	for _, n := range nodes {
-		if selector.Match(n) {
-			matched = append(matched, n)
-		}
-	}
-	for _, n := range matched {
 		deficits := nodeShortfalls(n, requests)
 		if len(deficits) == 0 {
-			if len(matched) == 1 {
+			if len(nodes) == 1 {
 				return pinnedAtCapacity(n, requests, shortage)
 			}
 			return nil
@@ -153,18 +179,65 @@ func nodeShortfalls(n *core.Node, requests core.ResourceList) []stepmodel.Volume
 	return result
 }
 
-func (e *Executor) boundWorkspaceVolume(ctx context.Context, name string) *core.PersistentVolume {
+// Admission needs an unreadable or stale binding to remain a dependency failure;
+// the observer withholds a refusal until this same reader confirms the binding.
+func (e *Executor) readBoundWorkspaceVolume(ctx context.Context, name string) (*core.PersistentVolume, error) {
 	claim, err := e.config.VolumeClaims.Get(ctx, name, meta.GetOptions{})
-	if err != nil || claim == nil || claim.Spec.VolumeName == "" {
-		return nil
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if claim == nil {
+		return nil, errors.New("claim binding is not verified")
+	}
+	if claim.Spec.VolumeName == "" {
+		return nil, nil
 	}
 	volume, err := e.config.Volumes.Get(ctx, claim.Spec.VolumeName, meta.GetOptions{})
-	if err != nil || volume == nil {
-		return nil
+	if err != nil {
+		return nil, err
+	}
+	if volume == nil {
+		return nil, errors.New("volume binding is not verified")
 	}
 	ref := volume.Spec.ClaimRef
 	if ref == nil || ref.Name != claim.Name || ref.Namespace != claim.Namespace || ref.UID != claim.UID {
+		return nil, errors.New("volume binding is not verified")
+	}
+	return volume, nil
+}
+
+func volumeStepStatus(phase wf.NodePhase, d diagnosis) stepmodel.StepStatus {
+	if phase == wf.NodePending && d.class == stepmodel.FailureInfrastructure && d.fact != nil && len(d.fact.BoundVolumes) > 0 {
+		return stepmodel.StepFailed
+	}
+	return nodeStatus(phase)
+}
+
+func finishVolumeRefusal(out *Observation) bool {
+	for _, step := range out.Steps {
+		if refusedVolumeStep(step) {
+			out.Status, out.Reason, out.Detail = stepmodel.RunFailed, step.DisplayReason, step.Detail
+			out.Failure = primaryFailure([]projected{{step: step}})
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Executor) refuseBoundVolumes(ctx context.Context, t *tracking, o Observation) error {
+	if t.completed || !slices.ContainsFunc(o.Steps, refusedVolumeStep) {
 		return nil
 	}
-	return volume
+	// Save the deciding facts before shutdown, so startup can finish the refusal
+	// even after Argo removes the pending Pod.
+	if err := e.saveObservation(ctx, t, o); err != nil {
+		return err
+	}
+	if err := e.Terminate(ctx, t.binding); err != nil {
+		return err
+	}
+	return e.publish(ctx, t, o)
 }

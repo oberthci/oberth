@@ -358,6 +358,9 @@ func (e *Executor) observeRun(ctx context.Context, t *tracking) error {
 	if err != nil {
 		return &nativeReadError{err}
 	}
+	if err := e.refuseBoundVolumes(ctx, t, o); err != nil {
+		return err
+	}
 	e.timingSnapshot(t, o.workflow, pods)
 	holdInput := holdReportInput{graph: holdDiscoveryGraph{workflow: o.workflow, storage: workflowNodeStorage(w)}, pods: pods, steps: o.Steps, diagnostic: o.Diagnostic}
 	holdsReady, holdError := e.reportHolds(ctx, t, holdInput)

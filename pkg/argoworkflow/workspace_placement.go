@@ -7,6 +7,7 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 	core "k8s.io/api/core/v1"
 	resources "k8s.io/component-helpers/resource"
 	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
@@ -15,17 +16,44 @@ import (
 // Restrict workspace consumers to nodes whose allocatable meets every step's
 // requests. Kubernetes accounts for occupied resources and chooses the node.
 func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.PrepareHooks) error {
-	if !g.workspaceStorage(w) || hooks.PlacementNodes == nil {
+	if !g.workspaceStorage(w) {
 		return nil
 	}
-	nodes := hooks.PlacementNodes()
+	var nodes []*core.Node
+	if hooks.PlacementNodes != nil {
+		nodes = hooks.PlacementNodes()
+	}
+	var terms []core.NodeSelectorTerm
+	if len(nodes) > 0 {
+		terms = g.workspaceCandidates(w, nodes)
+		if len(terms) == 0 {
+			return refusal("spec", "workspace_capacity")
+		}
+	}
+	bound, findings, err := g.workspaceBoundVolumes(hooks, nodes)
+	if err != nil {
+		return err
+	}
 	if len(nodes) == 0 {
+		if len(bound) > 0 {
+			return publicerr.New(publicerr.Unavailable, "workspace node inventory unavailable", "Try again when node observations are available.", nil)
+		}
 		return nil // Missing evidence cannot establish that no node fits.
 	}
-	terms := g.workspaceCandidates(w, nodes)
-	if len(terms) == 0 {
-		return refusal("spec", "workspace_capacity")
+	if len(bound) > 0 {
+		if pinned := g.workspaceCandidates(w, nodes, workspaceBindingSpecs(bound)...); len(pinned) > 0 {
+			terms = pinned
+		} else if g.workspaceBoundImpossible(w, nodes, bound) {
+			return &AdmissionError{Findings: findings}
+		}
+		// Otherwise no step links the disjoint bindings: Kubernetes pins each Pod
+		// by its own volumes within the size-only placement.
 	}
+
+	return applyWorkspacePlacement(w, terms)
+}
+
+func applyWorkspacePlacement(w *wf.Workflow, terms []core.NodeSelectorTerm) error {
 	slices.SortFunc(terms, func(a, b core.NodeSelectorTerm) int {
 		return strings.Compare(a.MatchFields[0].Values[0], b.MatchFields[0].Values[0])
 	})
@@ -52,9 +80,9 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 	return err
 }
 
-func (g *graph) workspaceCandidates(w *wf.Workflow, nodes []*core.Node) []core.NodeSelectorTerm {
+func (g *graph) workspaceCandidates(w *wf.Workflow, nodes []*core.Node, volumes ...core.PodSpec) []core.NodeSelectorTerm {
 	largest := g.workspaceRequests()
-	specs := g.workspaceConstraints(w)
+	specs := append(g.workspaceConstraints(w), volumes...)
 	terms := []core.NodeSelectorTerm{}
 	for _, n := range nodes {
 		fits := true

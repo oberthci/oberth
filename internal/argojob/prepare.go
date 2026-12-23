@@ -26,6 +26,9 @@ func (e *Executor) Hooks(p nativebinding.Preparation) admissioncontract.PrepareH
 	}); ok {
 		hooks.PlacementNodes = func() []*core.Node { return capacity.ResourceSnapshot().Nodes }
 	}
+	if e.config.VolumeClaims != nil && e.config.Volumes != nil {
+		hooks.BoundVolume = e.readBoundWorkspaceVolume
+	}
 	if p.Assist && !p.Release {
 		windows := holdDefaults(p)
 		hooks.HoldTTL, hooks.HoldNoticeTTL = windows.HoldTTL, windows.HoldNoticeTTL

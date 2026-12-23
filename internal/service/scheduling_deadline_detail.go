@@ -22,6 +22,7 @@ func schedulingNodeDetail(d *stepmodel.NativeDiagnostic, finishedAt *time.Time) 
 	copy.ResourceWait = publicResourceWait(d, copy.Constraints)
 	if _, pin := stepmodel.VolumeWait(d); pin != "" {
 		copy.VolumeCapacity = slices.Clone(d.VolumeCapacity)
+		copy.BoundVolumes = d.Clone().BoundVolumes
 		detail += "\n" + pin
 	}
 	if d.Cause == "node_deadline" {
