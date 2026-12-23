@@ -107,21 +107,21 @@ func TestIssueLeaseRunLivenessReadOnlyAndPaging(t *testing.T) {
 	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "in-progress", Workspace: true, State: "open", Limit: 1})
 	requireOK(t, err)
 	assertLeaseRunPage(t, page, r.ID)
-	if page.Workspace.Counts.Views[model.IssueViewInProgress] != 2 {
+	if page.Workspace.Counts.Views[model.IssueViewInProgress] != 1 {
 		t.Fatal("workspace working count", page.Workspace)
 	}
 	got, err := s.ScopedIssue(t.Context(), scope, two.ID)
 	requireOK(t, err)
-	if !got.Lock.Live(now) || got.Lock.SecondsLeft != 0 {
+	if got.Lock.Live(now) || got.Lock.SecondsLeft != 0 {
 		t.Fatal("run extended timestamp instead of live observation", got.Lock)
+	}
+	if independentHead(t, s.readers) != head {
+		t.Fatal("lease observation wrote audit")
 	}
 	foreign := a
 	foreign.IssueSession.Agent = "other"
 	err = s.ChangeIssueLock(t.Context(), foreign, stateport.IssueLockRequest{ID: two.ID, Owner: foreign.Actor, Agent: foreign.IssueSession.Agent, Display: model.IssueLockDisplay{Host: "node"}, Release: true})
-	requireCode(t, err, publicerr.Conflict)
-	if independentHead(t, s.readers) != head {
-		t.Fatal("read or refusal wrote audit")
-	}
+	requireOK(t, err)
 	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET status='passed' WHERE id=?`, r.ID)
 	requireOK(t, err)
 	page, err = s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "in-progress", Limit: 20})
@@ -131,8 +131,7 @@ func TestIssueLeaseRunLivenessReadOnlyAndPaging(t *testing.T) {
 	}
 }
 
-// A lock shows a run only for an issue that run covers. The session's run
-// still keeps its other claims live, and another label shares nothing (#2614).
+// A lock shows a run and extends past expiry only when the run covers its issue.
 func TestIssueLockShowsOnlyACoveringRun(t *testing.T) {
 	s := testStore(t)
 	covered, sibling, labelled := manualIssue(t, s), manualIssue(t, s), manualIssue(t, s)
@@ -150,7 +149,7 @@ func TestIssueLockShowsOnlyACoveringRun(t *testing.T) {
 	got, err := s.ScopedIssue(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, covered.ID)
 	requireOK(t, err)
 	requireLockRun(t, *got.Lock, model.IssueLock{RunLive: true, RunID: r.ID, Agent: "lane"}, "covering run not shown")
-	requireLockRun(t, lock(sibling.ID, "lane"), model.IssueLock{RunLive: true, Agent: "lane"}, "unrelated run of the session shown on its lock")
+	requireLockRun(t, lock(sibling.ID, "lane"), model.IssueLock{Agent: "lane"}, "unrelated run of the session shown on its lock")
 	requireLockRun(t, lock(labelled.ID, "helper-a"), model.IssueLock{Agent: "helper-a"}, "label lost or another label's run attached")
 }
 
@@ -161,11 +160,11 @@ func requireLockRun(t *testing.T, lock, want model.IssueLock, why string) {
 	}
 }
 
-// The listed issue is the session's sibling: the run keeps it live without
-// showing on it; the session's agent row still names the run (#2614).
+// Only the covered issue survives expiry in the working page; the roster
+// still identifies its session and covering run.
 func assertLeaseRunPage(t *testing.T, page stateport.IssuePage, run string) {
-	if page.Total != 2 || len(page.Issues) != 1 || page.Counts.Views[model.IssueViewInProgress] != 2 || page.Issues[0].Lock == nil || !page.Issues[0].Lock.RunLive || page.Issues[0].Lock.RunID != "" {
-		t.Fatal("live run did not keep set working before paging", page)
+	if page.Total != 1 || len(page.Issues) != 1 || page.Counts.Views[model.IssueViewInProgress] != 1 || page.Issues[0].Lock == nil || !page.Issues[0].Lock.RunLive || page.Issues[0].Lock.RunID != run {
+		t.Fatal("working page lost its covering run", page)
 	}
 	for _, row := range page.LeaseAgents {
 		if row.RunID != run {
@@ -199,12 +198,12 @@ func TestIssueLeaseScopeDoesNotDecodeUnrelatedLocksOrRevealRun(t *testing.T) {
 	scope := stateport.IssueScope{Upstreams: []string{"private"}}
 	got, err := s.ScopedIssue(t.Context(), scope, second.ID)
 	requireOK(t, err)
-	if got.Lock == nil || !got.Lock.Live(now) || got.Lock.RunID != "" || got.Lock.RunState != "" {
+	if got.Lock == nil || got.Lock.Live(now) || got.Lock.RunID != "" || got.Lock.RunState != "" {
 		t.Fatal("lease liveness lost or private run leaked", got.Lock)
 	}
 	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "in-progress", Limit: 20})
 	requireOK(t, err)
-	if page.Total != 1 || page.Issues[0].Lock.RunID != "" {
+	if page.Total != 0 {
 		t.Fatal("working list scope", page)
 	}
 	a.IssueSession = model.IssueSession{Agent: "lane", Host: "node"}

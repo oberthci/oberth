@@ -15,7 +15,6 @@ import (
 func TestAgentsOnlineRunStepAndScope(t *testing.T) {
 	s := testStore(t)
 	now := s.options.Clock()
-	firstSeen := now
 	s.options.Clock = func() time.Time { return now }
 	a := stateport.Action{Actor: "operator", IssueSession: model.IssueSession{Agent: "lane", Host: "node"}}
 	one, two := manualIssue(t, s), manualIssue(t, s)
@@ -37,20 +36,17 @@ func TestAgentsOnlineRunStepAndScope(t *testing.T) {
 	if online.Count != 1 || len(online.Rows) != 1 {
 		t.Fatal(online)
 	}
-	want := model.OnlineAgent{State: "gone", Agent: "lane", Host: "node", Vendor: "chatgpt", Issues: []int64{two.ID, one.ID}, LastSeen: at, RunID: r.ID, RunState: "held", Step: "verify"}
+	want := model.OnlineAgent{State: "gone", Agent: "lane", Host: "node", Vendor: "chatgpt", Issues: []int64{one.ID}, LastSeen: at, RunID: r.ID, RunState: "held", Step: "verify"}
 	if !reflect.DeepEqual(online.Rows, []model.OnlineAgent{want}) {
 		t.Fatal(online)
 	}
-	// The linked run may keep a session alive across scopes, but disclose no run facts there.
+	// An expired sibling claim cannot keep the agent active in another scope.
 	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET revision=revision+1,upstream='private',repo='',value=json_set(value,'$.upstream','private','$.repo','') WHERE id=?`, two.ID)
 	requireOK(t, err)
 	page, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"private"}}, model.IssueFilter{Limit: 1})
 	requireOK(t, err)
 	online = model.OnlineAgents(page.LeaseAgents, true)
-	want.Issues = []int64{two.ID}
-	want.RunID, want.RunState, want.Step = "", "", ""
-	want.LastSeen = firstSeen
-	if online.Count != 1 || !reflect.DeepEqual(online.Rows, []model.OnlineAgent{want}) {
+	if online.Count != 0 || len(online.Rows) != 0 {
 		t.Fatal("run details leaked", online)
 	}
 
@@ -61,7 +57,7 @@ func TestAgentsOnlineRunStepAndScope(t *testing.T) {
 
 	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET status='passed' WHERE id=?`, r.ID)
 	requireOK(t, err)
-	page, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"private"}}, model.IssueFilter{Limit: 1})
+	page, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Limit: 1})
 	requireOK(t, err)
 	if len(page.LeaseAgents) != 0 {
 		t.Fatal("terminal run kept agent online", page.LeaseAgents)

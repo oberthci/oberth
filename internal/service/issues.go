@@ -484,7 +484,7 @@ func issueViewSelector(f model.IssueFilter) error {
 
 func issueLockDisplayError(display model.IssueLockDisplay) error {
 	if !display.Valid() {
-		return bad("lock display identity")
+		return publicerr.New(publicerr.InvalidInput, "Invalid lease display.", "Check --account, --vendor and --host; use a masked account in API calls.", nil)
 	}
 	return nil
 }

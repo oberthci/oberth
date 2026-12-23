@@ -12,7 +12,7 @@ import (
 )
 
 // The fake follows the store: a lock shows only a run that covers its issue,
-// while the session's run still keeps its other claims live (#2614).
+// and extends only that claim past expiry.
 func TestIssueLockShowsOnlyACoveringRun(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	f := NewRuns(func() time.Time { return now })
@@ -37,7 +37,7 @@ func TestIssueLockShowsOnlyACoveringRun(t *testing.T) {
 	lock(1, "lane")
 	f.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: "covering", Repo: repo, Ref: "refs/heads/fix/1-work", CreatedAt: now, Status: stepmodel.RunRunning}, Origin: model.RunOrigin{RunCause: model.RunCause{Actor: "operator", Trigger: model.TriggerBranch}}})
 	requireLockRun(t, lock(1, "lane"), model.IssueLock{RunLive: true, RunID: "covering", Agent: "lane"}, "covering run not shown")
-	requireLockRun(t, lock(2, "lane"), model.IssueLock{RunLive: true, Agent: "lane"}, "unrelated run of the session shown on its lock")
+	requireLockRun(t, lock(2, "lane"), model.IssueLock{Agent: "lane"}, "unrelated run of the session shown on its lock")
 	requireLockRun(t, lock(3, "helper-a"), model.IssueLock{Agent: "helper-a"}, "label lost or another label's run attached")
 
 	now = now.Add(model.IssueLeaseDuration)
@@ -49,7 +49,7 @@ func TestIssueLockShowsOnlyACoveringRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Counts.Views[model.IssueViewInProgress] != 3 || len(page.LeaseAgents) != 1 || page.Workspace.Counts.Agents != 1 || page.Workspace.Unassigned.Agents != 1 {
+	if page.Counts.Views[model.IssueViewInProgress] != 2 || len(page.LeaseAgents) != 1 || page.Workspace.Counts.Agents != 1 || page.Workspace.Unassigned.Agents != 1 {
 		t.Fatalf("another actor's run counted an expired holder: %+v, workspace %+v", page.Counts, page.Workspace)
 	}
 }
