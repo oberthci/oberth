@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 
@@ -77,7 +78,7 @@ func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diag
 		d.fact, d.reason, d.detail, d.class = fact, reason, detail+"\n"+d.detail, stepmodel.FailureInfrastructure
 		return d
 	}
-	capacity := volumeNodeCapacity(nodes, requests, schedulingResource(unschedulableCondition(p).Message))
+	capacity := volumeNodeCapacity(nodes, requests, unschedulableCondition(p).Message)
 	if len(capacity) == 0 {
 		return d
 	}
@@ -134,13 +135,13 @@ func pinnedDiagnosis(d diagnosis, p *core.Pod, bindings []stepmodel.BoundVolume,
 	return d
 }
 
-func volumeNodeCapacity(nodes []*core.Node, requests core.ResourceList, shortage string) []stepmodel.VolumeCapacity {
+func volumeNodeCapacity(nodes []*core.Node, requests core.ResourceList, message string) []stepmodel.VolumeCapacity {
 	var result []stepmodel.VolumeCapacity
 	for _, n := range nodes {
 		deficits := nodeShortfalls(n, requests)
 		if len(deficits) == 0 {
 			if len(nodes) == 1 {
-				return pinnedShortage(n, requests, shortage)
+				return pinnedShortage(n, requests, message)
 			}
 			return nil
 		}
@@ -152,14 +153,32 @@ func volumeNodeCapacity(nodes []*core.Node, requests core.ResourceList, shortage
 
 // An Insufficient event on the only volume node establishes a current shortage,
 // even below allocatable. It does not measure other Pods' occupancy.
-func pinnedShortage(n *core.Node, requests core.ResourceList, shortage string) []stepmodel.VolumeCapacity {
-	name := core.ResourceName(shortage)
+func pinnedShortage(n *core.Node, requests core.ResourceList, message string) []stepmodel.VolumeCapacity {
+	name := core.ResourceName(schedulingResource(message))
+	if name == "node" {
+		name = otherPinnedResource(message, requests)
+	}
 	request := requests[name]
 	alloc, known := n.Status.Allocatable[name]
 	if !known || request.Sign() <= 0 {
 		return nil
 	}
-	return []stepmodel.VolumeCapacity{{Node: n.Name, Resource: shortage, Request: request.String(), Allocatable: alloc.String()}}
+	return []stepmodel.VolumeCapacity{{Node: n.Name, Resource: string(name), Request: request.String(), Allocatable: alloc.String()}}
+}
+
+// The generic wait distinguishes CPU and memory. A volume pin can also
+// explain other resources the scheduler names and the Pod actually requests.
+func otherPinnedResource(message string, requests core.ResourceList) core.ResourceName {
+	words := strings.Fields(message)
+	for i, word := range words {
+		if i > 0 && strings.EqualFold(words[i-1], "Insufficient") {
+			name := core.ResourceName(strings.TrimRight(word, ",."))
+			if _, ok := requests[name]; ok {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 func nodeShortfalls(n *core.Node, requests core.ResourceList) []stepmodel.VolumeCapacity {

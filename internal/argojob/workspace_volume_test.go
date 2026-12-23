@@ -75,6 +75,9 @@ func TestVolumePinnedToBusyNodeNamesCapacityAndKeepsWaiting(t *testing.T) {
 		request, allocatable, reason string
 	}{
 		{core.ResourceCPU, "4", "10", "small: CPU 4<10 allocatable"},
+		{core.ResourceEphemeralStorage, "2Gi", "4Gi", "small: storage 2Gi<4Gi allocatable"},
+		{"hugepages-2Mi", "2Mi", "4Mi", "small: hugepages-2Mi 2Mi<4Mi allocatable"},
+		{"example.org/dev", "1", "2", "small: example.org/dev 1<2 allocatable"},
 		{core.ResourceMemory, "9280Mi", "9606Mi", "small: memory 9280Mi<9606Mi allocatable"},
 	} {
 		t.Run(string(tc.name), func(t *testing.T) {
