@@ -46,7 +46,7 @@ function runHeader(run, actions) {
   summaryLine(runNextLine(run), "run-next")].filter(Boolean);
 }
 function runNotice(run) {
- if (run.status === "passed" && runAssistanceExcluded(run)) return summaryLine("Cannot promote: needs an unassisted pass", "run-notice");
+ if (run.status === "passed" && runAssistanceExcluded(run)) return summaryLine(["Cannot promote: needs an unassisted pass", replacementCause(run.assistance_header)].filter(Boolean).join(" · "), "run-notice");
  const detail = (run.detail || "").split("\n");
  // A cancellation names who stopped the run, also when it killed a step. The detail keeps a name too long for the reason.
  if (run.status === "cancelled") return summaryLine(run.display_reason !== "run cancelled" && run.display_reason || detail.find(line => line.startsWith("Cancelled by ")) || run.display_reason, "run-notice");
@@ -401,6 +401,8 @@ function stepRow(view, step, path, pane) {
   event.preventDefault(); chooseStep(view, step, path, pane, true);
  }}, stepIcon(step), h("span", {class: "step-label"}, h("span", {class: "step-name", title: step.name}, step.name), stepAssistMark(step), step.credential_intent ? h("span", {class: "secret"}, "secret") : null), step.started_at ? clock(step) : h("span", {class: "duration"}, "-"));
 }
+// A stored eviction stays on the notice line beside the replaced step.
+function replacementCause(header) { return header?.cause ? header.reason + " · " + (header.step_name || header.step || "root") + " (" + header.cause + ")" : ""; }
 function runAssistanceExcluded(run) { return !!run.assistance_exclusion?.reason || run.assist_count > 0; }
 function runActions(view, run) {
  view.actionButtons = [];

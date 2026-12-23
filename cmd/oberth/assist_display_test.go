@@ -107,6 +107,24 @@ func TestAssistanceExclusionDecodedCLI(t *testing.T) {
 	}
 }
 
+func TestPodReplacedHeaderShowsEvictionOnOneLine(t *testing.T) {
+	raw := []byte(`{"id":"run","status":"passed","ref":"refs/heads/topic","display_reason":"assisted; not evidence","assistance_exclusion":{"reason":"pod replaced","step":"build"},"assistance_header":{"reason":"pod replaced","step":"build","cause":"evicted: disk pressure; restarted before main started"}}`)
+	for _, list := range []bool{false, true} {
+		value := raw
+		if list {
+			value = []byte(`{"runs":[` + string(raw) + `]}`)
+		}
+		var out bytes.Buffer
+		app := application{out: &out}
+		if err := app.render(value, false, commonOptions{detail: true}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "pod replaced · build (evicted: disk pressure; restarted before main started)\n") {
+			t.Fatal("eviction cause left the replacement line", list, out.String())
+		}
+	}
+}
+
 func TestAssistanceExclusionSuppressesUnusedOffer(t *testing.T) {
 	raw := []byte(`{"id":"run","status":"failed","ref":"refs/heads/topic","display_reason":"step failed","assist_requested":true,"assist_count":0,"assistance_header":{"reason":"held","step":"build"},"assistance_exclusion":{"reason":"held","step":"build"}}`)
 	var out bytes.Buffer

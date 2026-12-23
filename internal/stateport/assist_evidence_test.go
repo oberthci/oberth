@@ -123,3 +123,19 @@ func TestArmedEarlierAttemptCannotBecomeEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestEachPodReplacementFlagAloneExcludes(t *testing.T) {
+	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "armed", HoldArmed: true}, {Path: "build"}}}
+	for _, flag := range []string{"restarted", "replaced"} {
+		build := stateport.Node{NodeID: "build", Path: "build", Attempt: 1, Status: stepmodel.StepPassed, PodUID: "build-pod-two", PodContinuity: true, PodRestarted: flag == "restarted", PodReplaced: flag == "replaced"}
+		nodes := []stateport.Node{{NodeID: "armed", Path: "armed", Attempt: 1, Status: stepmodel.StepPassed, PodUID: "armed-pod", PodContinuity: true}, build}
+		if got := stateport.ArmedStepExclusion(plan, nodes); got != (model.AssistanceExclusion{Reason: model.AssistancePodReplaced, Step: "build"}) {
+			t.Fatal("one replacement flag must exclude as 'pod replaced · build'", flag, got)
+		}
+		unarmed := plan.Clone()
+		unarmed.Entries[0].HoldArmed = false
+		if got := stateport.ArmedStepExclusion(unarmed, nodes); got.Reason != "" {
+			t.Fatal("replacement flag excluded an unarmed run", flag, got)
+		}
+	}
+}
