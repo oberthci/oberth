@@ -5,17 +5,32 @@ import (
 	"slices"
 	"strings"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	core "k8s.io/api/core/v1"
 )
 
+// workspaceBinding is the node affinity of one mounted named claim's bound PV.
+type workspaceBinding struct {
+	claim string
+	spec  core.PodSpec
+}
+
+func workspaceBindingSpecs(bound []workspaceBinding) []core.PodSpec {
+	specs := make([]core.PodSpec, 0, len(bound))
+	for _, b := range bound {
+		specs = append(specs, b.spec)
+	}
+	return specs
+}
+
 // Only reachable mounted named claims can already pin the run. Claim templates
 // are created for this run; unused declarations and shadowed volumes do not pin it.
-func (g *graph) workspaceBoundVolumes(hooks admissioncontract.PrepareHooks, nodes []*core.Node) ([]core.PodSpec, []admissioncontract.Finding, error) {
+func (g *graph) workspaceBoundVolumes(hooks admissioncontract.PrepareHooks, nodes []*core.Node) ([]workspaceBinding, []admissioncontract.Finding, error) {
 	if hooks.BoundVolume == nil {
 		return nil, nil, nil
 	}
-	var specs []core.PodSpec
+	var bound []workspaceBinding
 	var findings []admissioncontract.Finding
 	for _, name := range g.workspaceBoundClaims() {
 		pv, err := hooks.BoundVolume(g.ctx, name)
@@ -39,9 +54,9 @@ func (g *graph) workspaceBoundVolumes(hooks admissioncontract.PrepareHooks, node
 		}
 		path := fmt.Sprintf("spec (claim %s, volume %s, nodes: %s)", name, pv.Name, where)
 		findings = append(findings, finding(path, "workspace_volumes"))
-		specs = append(specs, spec)
+		bound = append(bound, workspaceBinding{claim: name, spec: spec})
 	}
-	return specs, findings, nil
+	return bound, findings, nil
 }
 
 func (g *graph) workspaceBoundClaims() []string {
@@ -57,4 +72,53 @@ func (g *graph) workspaceBoundClaims() []string {
 		}
 	}
 	return sortedKeys(claims)
+}
+
+// Steps that share a volume share its node, and the run-wide placement holds
+// every step to nodes that fit the largest. Only a group of claims linked through
+// shared steps, with no such node holding all of them, can never run; claims that
+// no step links may each keep their own node.
+func (g *graph) workspaceBoundImpossible(w *wf.Workflow, nodes []*core.Node, bound []workspaceBinding) bool {
+	groups := map[holdSharedVolume][]core.PodSpec{}
+	root := g.workspaceVolumeRoots()
+	for _, b := range bound {
+		r := root(holdSharedVolume{name: b.claim})
+		groups[r] = append(groups[r], b.spec)
+	}
+	for _, specs := range groups {
+		if len(g.workspaceCandidates(w, nodes, specs...)) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Link the volumes, claim templates included, that any reachable step mounts together.
+func (g *graph) workspaceVolumeRoots() func(holdSharedVolume) holdSharedVolume {
+	parent := map[holdSharedVolume]holdSharedVolume{}
+	root := func(v holdSharedVolume) holdSharedVolume {
+		for {
+			p, ok := parent[v]
+			if !ok || p == v {
+				return v
+			}
+			v = p
+		}
+	}
+	for _, n := range g.nodes {
+		if !g.inventory.reachable[n] {
+			continue
+		}
+		var first *holdSharedVolume
+		for v := range g.holdSharedMounts(n.template) {
+			if first == nil {
+				first = &v
+				continue
+			}
+			if a, b := root(v), root(*first); a != b {
+				parent[a] = b
+			}
+		}
+	}
+	return root
 }

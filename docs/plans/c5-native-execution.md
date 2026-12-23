@@ -269,8 +269,8 @@ source runtime, concrete Store, service, transport or installer imports.
 Run-wide workspace placement intersects the resources of every reachable step,
 its effective authored constraints and the existing bindings of every mounted
 named PVC. Unbound claims impose no pin. Unreadable or mismatched bindings, and
-missing node observations for a known bound volume, remain dependency failures. No fitting common node is an admission refusal naming the
-claims, PVs and their nodes. The first workspace consumer inherits the same pin,
+missing node observations for a known bound volume, remain dependency failures. No fitting node for claims that shared steps link is an admission refusal
+naming the claims, PVs and their nodes; unlinked claims keep their own nodes. The first workspace consumer inherits the same pin,
 even when only a later step mounts the pre-bound volume.
 `TestWorkspacePlacementUsesPreboundCache`, `TestWorkspaceBoundVolumeRefusalAtPushBoundary`
 and `TestComposedWorkspacePlacementUsesBoundVolumes` guard this admission path.

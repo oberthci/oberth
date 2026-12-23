@@ -30,21 +30,24 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 			return refusal("spec", "workspace_capacity")
 		}
 	}
-	constraints, bindings, err := g.workspaceBoundVolumes(hooks, nodes)
+	bound, findings, err := g.workspaceBoundVolumes(hooks, nodes)
 	if err != nil {
 		return err
 	}
 	if len(nodes) == 0 {
-		if len(constraints) > 0 {
+		if len(bound) > 0 {
 			return publicerr.New(publicerr.Unavailable, "workspace node inventory unavailable", "Try again when node observations are available.", nil)
 		}
 		return nil // Missing evidence cannot establish that no node fits.
 	}
-	if len(constraints) > 0 {
-		terms = g.workspaceCandidates(w, nodes, constraints...)
-		if len(terms) == 0 {
-			return &AdmissionError{Findings: bindings}
+	if len(bound) > 0 {
+		if pinned := g.workspaceCandidates(w, nodes, workspaceBindingSpecs(bound)...); len(pinned) > 0 {
+			terms = pinned
+		} else if g.workspaceBoundImpossible(w, nodes, bound) {
+			return &AdmissionError{Findings: findings}
 		}
+		// Otherwise no step links the disjoint bindings: Kubernetes pins each Pod
+		// by its own volumes within the size-only placement.
 	}
 
 	return applyWorkspacePlacement(w, terms)
