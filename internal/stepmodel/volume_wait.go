@@ -83,21 +83,32 @@ func VolumeWait(d *NativeDiagnostic) (reason, detail string) {
 	if len(d.BoundVolumes) == 1 {
 		lines = nil
 	}
-	for _, v := range d.VolumeCapacity {
-		if !v.valid() {
-			return "", ""
-		}
-		prefix := "Volume "
-		if len(d.BoundVolumes) == 1 {
-			prefix += d.BoundVolumes[0].Name + " is "
-		}
-		lines = append(lines, prefix+v.PinDetail())
+	capacity := volumeCapacityDetail(d)
+	if capacity == nil {
+		return "", ""
 	}
+	lines = append(lines, capacity...)
+
 	reason = d.VolumeCapacity[0].reason()
 	if d.VolumeCapacity[0].Node != d.VolumeCapacity[len(d.VolumeCapacity)-1].Node {
 		reason = volumeNodeReason
 	}
 	return reason, strings.Join(lines, "\n")
+}
+
+func volumeCapacityDetail(d *NativeDiagnostic) []string {
+	prefix := "Volume "
+	if len(d.BoundVolumes) == 1 {
+		prefix += d.BoundVolumes[0].Name + " is "
+	}
+	var lines []string
+	for _, v := range d.VolumeCapacity {
+		if !v.valid() {
+			return nil
+		}
+		lines = append(lines, prefix+v.PinDetail())
+	}
+	return lines
 }
 
 func boundVolumeDetail(volumes []BoundVolume) (lines []string, conflict bool) {

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+
 	"github.com/oberthci/oberth/internal/argowatch"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
@@ -205,4 +207,37 @@ func (e *Executor) readBoundWorkspaceVolume(ctx context.Context, name string) (*
 		return nil, errors.New("volume binding is not verified")
 	}
 	return volume, nil
+}
+
+func volumeStepStatus(phase wf.NodePhase, d diagnosis) stepmodel.StepStatus {
+	if phase == wf.NodePending && d.class == stepmodel.FailureInfrastructure && d.fact != nil && len(d.fact.BoundVolumes) > 0 {
+		return stepmodel.StepFailed
+	}
+	return nodeStatus(phase)
+}
+
+func finishVolumeRefusal(out *Observation) bool {
+	for _, step := range out.Steps {
+		if refusedVolumeStep(step) {
+			out.Status, out.Reason, out.Detail = stepmodel.RunFailed, step.DisplayReason, step.Detail
+			out.Failure = primaryFailure([]projected{{step: step}})
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Executor) refuseBoundVolumes(ctx context.Context, t *tracking, o Observation) error {
+	if t.completed || !slices.ContainsFunc(o.Steps, refusedVolumeStep) {
+		return nil
+	}
+	// Save the deciding facts before shutdown, so startup can finish the refusal
+	// even after Argo removes the pending Pod.
+	if err := e.saveObservation(ctx, t, o); err != nil {
+		return err
+	}
+	if err := e.Terminate(ctx, t.binding); err != nil {
+		return err
+	}
+	return e.publish(ctx, t, o)
 }

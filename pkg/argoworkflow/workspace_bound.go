@@ -15,20 +15,9 @@ func (g *graph) workspaceBoundVolumes(hooks admissioncontract.PrepareHooks, node
 	if hooks.BoundVolume == nil {
 		return nil, nil, nil
 	}
-	claims := map[string]bool{}
-	for _, n := range g.nodes {
-		if !g.inventory.reachable[n] {
-			continue
-		}
-		for v := range g.holdSharedMounts(n.template) {
-			if !v.perRun {
-				claims[v.name] = true
-			}
-		}
-	}
 	var specs []core.PodSpec
 	var findings []admissioncontract.Finding
-	for _, name := range sortedKeys(claims) {
+	for _, name := range g.workspaceBoundClaims() {
 		pv, err := hooks.BoundVolume(g.ctx, name)
 		if err != nil {
 			return nil, nil, err
@@ -53,4 +42,19 @@ func (g *graph) workspaceBoundVolumes(hooks admissioncontract.PrepareHooks, node
 		specs = append(specs, spec)
 	}
 	return specs, findings, nil
+}
+
+func (g *graph) workspaceBoundClaims() []string {
+	claims := map[string]bool{}
+	for _, n := range g.nodes {
+		if !g.inventory.reachable[n] {
+			continue
+		}
+		for v := range g.holdSharedMounts(n.template) {
+			if !v.perRun {
+				claims[v.name] = true
+			}
+		}
+	}
+	return sortedKeys(claims)
 }

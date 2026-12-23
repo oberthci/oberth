@@ -47,6 +47,10 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 		}
 	}
 
+	return applyWorkspacePlacement(w, terms)
+}
+
+func applyWorkspacePlacement(w *wf.Workflow, terms []core.NodeSelectorTerm) error {
 	slices.SortFunc(terms, func(a, b core.NodeSelectorTerm) int {
 		return strings.Compare(a.MatchFields[0].Values[0], b.MatchFields[0].Values[0])
 	})

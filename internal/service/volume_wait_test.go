@@ -64,16 +64,7 @@ func TestBoundVolumeRefusalPublicReadsAndLogs(t *testing.T) {
 		t.Fatal(err, got)
 	}
 	log := service.NativeLogMeta(got.Steps[0], logcontract.Meta{})
-	for _, detail := range []string{got.Detail, got.Steps[0].Detail, log.Detail} {
-		for _, want := range []string{"work-volume", "cache-volume", "small", "large"} {
-			if !strings.Contains(detail, want) {
-				t.Fatal("bound volume evidence missing", detail)
-			}
-		}
-		if strings.Contains(detail, "SENTINEL") {
-			t.Fatal("opaque detail disclosed", detail)
-		}
-	}
+	assertBoundVolumeDetails(t, got.Detail, got.Steps[0].Detail, log.Detail)
 	if got.DisplayReason != reason || got.Steps[0].DisplayReason != reason || log.Reason != reason {
 		t.Fatal("refusal lost", got, log)
 	}
@@ -84,5 +75,19 @@ func TestBoundVolumeRefusalPublicReadsAndLogs(t *testing.T) {
 	d.BoundVolumes[0].Name = "volume\nprivate-SENTINEL"
 	if meta := service.NativeLogMeta(step, logcontract.Meta{}); meta.Reason != "" || strings.Contains(meta.Detail, "SENTINEL") {
 		t.Fatal("invalid name disclosed", meta)
+	}
+}
+
+func assertBoundVolumeDetails(t *testing.T, details ...string) {
+	t.Helper()
+	for _, detail := range details {
+		for _, want := range []string{"work-volume", "cache-volume", "small", "large"} {
+			if !strings.Contains(detail, want) {
+				t.Fatal("bound volume evidence missing", detail)
+			}
+		}
+		if strings.Contains(detail, "SENTINEL") {
+			t.Fatal("opaque detail disclosed", detail)
+		}
 	}
 }

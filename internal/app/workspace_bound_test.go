@@ -47,18 +47,7 @@ func TestWorkspaceBoundVolumeRefusalAtPushBoundary(t *testing.T) {
 	r := receive()
 	r.Source = f.source
 	_, err := s.Gate(t.Context(), r)
-	if err == nil || !publicerr.Permanent(err) {
-		t.Fatal("conflicting bindings admitted", err)
-	}
-	raw, marshalErr := json.Marshal(publicerr.Classify(err))
-	if marshalErr != nil {
-		t.Fatal(marshalErr)
-	}
-	for _, want := range []string{"cache-volume", "artifacts-volume", "node-a", "node-b", "bound volumes have no fitting node"} {
-		if !strings.Contains(err.Error(), want) || !strings.Contains(string(raw), want) {
-			t.Fatal("push/API lost binding cause", want, err, string(raw))
-		}
-	}
+	assertBoundPushRefusal(t, err)
 	if f.creates.Load() != 0 || saved(f, r.ID) {
 		t.Fatal("refused binding accepted a run")
 	}
@@ -78,4 +67,20 @@ func TestWorkspaceBoundVolumeRefusalAtPushBoundary(t *testing.T) {
 		t.Fatal("missing bound-node evidence admitted or misclassified", err)
 	}
 
+}
+
+func assertBoundPushRefusal(t *testing.T, err error) {
+	t.Helper()
+	if err == nil || !publicerr.Permanent(err) {
+		t.Fatal("conflicting bindings admitted", err)
+	}
+	raw, marshalErr := json.Marshal(publicerr.Classify(err))
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
+	}
+	for _, want := range []string{"cache-volume", "artifacts-volume", "node-a", "node-b", "bound volumes have no fitting node"} {
+		if !strings.Contains(err.Error(), want) || !strings.Contains(string(raw), want) {
+			t.Fatal("push/API lost binding cause", want, err, string(raw))
+		}
+	}
 }

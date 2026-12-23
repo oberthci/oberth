@@ -33,23 +33,28 @@ func TestBoundVolumeRefusalRejectsSplitNodes(t *testing.T) {
 			in.Pods[0].Spec.Volumes = append(in.Pods[0].Spec.Volumes, core.Volume{Name: "artifacts", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "artifacts"}}})
 		}
 		out := project(t, in)
-		if out.Status != stepmodel.RunFailed || out.Steps[0].Status != stepmodel.StepFailed || out.Reason != "volumes bound to different nodes" || out.Failure == nil || out.Failure.Retry.Action != stepmodel.RetryNone {
-			t.Fatalf("impossible binding kept waiting: %+v", out)
-		}
-		for _, want := range []string{"work-volume", "cache-volume", "small", "large"} {
-			if !strings.Contains(out.Steps[0].Detail, want) {
-				t.Fatalf("missing %s: %+v", want, out.Steps[0])
-			}
-		}
-		if memory && !strings.Contains(out.Steps[0].Detail, "artifacts-volume") {
-			t.Fatal(out.Steps[0].Detail)
-		}
+		assertSplitVolumeRefusal(t, out, memory)
 		// A common eligible node removes the permanent conflict.
 		in.WorkspaceVolumes["cache"].Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values = []string{"small"}
 		in.Nodes[0].Status.Allocatable[core.ResourceMemory] = resource.MustParse("8Gi")
 		if got := project(t, in); got.Status == stepmodel.RunFailed || got.Steps[0].Status != stepmodel.StepQueued || got.Failure != nil {
 			t.Fatal("overlapping affinities refused", got)
 		}
+	}
+}
+
+func assertSplitVolumeRefusal(t *testing.T, out argojob.Observation, memory bool) {
+	t.Helper()
+	if out.Status != stepmodel.RunFailed || out.Steps[0].Status != stepmodel.StepFailed || out.Reason != "volumes bound to different nodes" || out.Failure == nil || out.Failure.Retry.Action != stepmodel.RetryNone {
+		t.Fatalf("impossible binding kept waiting: %+v", out)
+	}
+	for _, want := range []string{"work-volume", "cache-volume", "small", "large"} {
+		if !strings.Contains(out.Steps[0].Detail, want) {
+			t.Fatalf("missing %s: %+v", want, out.Steps[0])
+		}
+	}
+	if memory && !strings.Contains(out.Steps[0].Detail, "artifacts-volume") {
+		t.Fatal(out.Steps[0].Detail)
 	}
 }
 

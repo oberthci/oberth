@@ -28,16 +28,16 @@ func (c workspaceCapacityCache) ResourceSnapshot() argowatch.ResourceCapacity {
 func TestWorkspaceVolumeEvidenceReadsBoundPVAndFailsClosed(t *testing.T) {
 	const wait = "PersistentVolume's node affinity conflict"
 	cases := []struct {
-		name, pvUID, owner, message string
-		missing, want               bool
-		reads                       int
+		name, pvUID, owner, message, nodeName string
+		missing, want                         bool
+		reads                                 int
 	}{
-		{"bound", "claim-uid", "workflow-uid", wait, false, true, 2},
-		{"stale binding", "old-uid", "workflow-uid", wait, false, false, 2},
-		{"missing volume", "claim-uid", "workflow-uid", wait, true, false, 2},
-		{"not a volume wait", "claim-uid", "workflow-uid", "node(s) had untolerated taint", false, false, 0},
-		{"foreign pod", "claim-uid", "other-workflow", wait, false, false, 0},
-		{"assigned pod", "claim-uid", "workflow-uid", wait, false, false, 0},
+		{"bound", "claim-uid", "workflow-uid", wait, "", false, true, 2},
+		{"stale binding", "old-uid", "workflow-uid", wait, "", false, false, 2},
+		{"missing volume", "claim-uid", "workflow-uid", wait, "", true, false, 2},
+		{"not a volume wait", "claim-uid", "workflow-uid", "node(s) had untolerated taint", "", false, false, 0},
+		{"foreign pod", "claim-uid", "other-workflow", wait, "", false, false, 0},
+		{"assigned pod", "claim-uid", "workflow-uid", wait, "assigned", false, false, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,9 +50,7 @@ func TestWorkspaceVolumeEvidenceReadsBoundPVAndFailsClosed(t *testing.T) {
 				}
 			}
 			pod := &core.Pod{ObjectMeta: meta.ObjectMeta{OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: "run", UID: types.UID(tc.owner), Controller: new(true)}}}, Spec: core.PodSpec{Volumes: []core.Volume{{Name: "work", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "work"}}}}}, Status: core.PodStatus{Phase: core.PodPending, Conditions: []core.PodCondition{{Type: core.PodScheduled, Status: core.ConditionFalse, Reason: "Unschedulable", Message: tc.message}}}}
-			if tc.name == "assigned pod" {
-				pod.Spec.NodeName = "assigned"
-			}
+			pod.Spec.NodeName = tc.nodeName
 			e := newTestExecutor(t, Config{VolumeClaims: kube.CoreV1().PersistentVolumeClaims("ci"), Volumes: kube.CoreV1().PersistentVolumes(), Cache: workspaceCapacityCache{nodes: []*core.Node{{ObjectMeta: meta.ObjectMeta{Name: "assigned"}}}}})
 			in := Projection{Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", UID: "workflow-uid"}}, Pods: []*core.Pod{pod, pod.DeepCopy()}}
 			before := len(kube.Actions())

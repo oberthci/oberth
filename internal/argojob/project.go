@@ -184,10 +184,7 @@ func projectAttempt(row *projected, in projectionInput, n wf.NodeStatus) {
 		n.Phase, n.Type = wf.NodeSkipped, wf.NodeTypeSkipped
 		d = diagnosis{reason: reasonNotReached}
 	}
-	row.step.Status, row.step.DisplayReason, row.step.Detail, row.step.FailureClass = nodeStatus(n.Phase), d.reason, d.detail, d.class
-	if n.Phase == wf.NodePending && d.class == stepmodel.FailureInfrastructure && d.fact != nil && len(d.fact.BoundVolumes) > 0 {
-		row.step.Status = stepmodel.StepFailed
-	}
+	row.step.Status, row.step.DisplayReason, row.step.Detail, row.step.FailureClass = volumeStepStatus(n.Phase, d), d.reason, d.detail, d.class
 	if lock := waitingLock(n); lock != "" {
 		row.step.DisplayReason = lockReason(lock)
 		row.step.Detail = strings.TrimSpace(row.step.Detail + "\n" + detailLockStatus)
@@ -256,12 +253,8 @@ func underPath(path, base string) bool {
 // rule and a finished one its verdict.
 func finishProjection(out *Observation, w *wf.Workflow, rows []projected, cancellationAccepted bool) {
 	out.Failure = primaryFailure(rows)
-	for _, step := range out.Steps {
-		if refusedVolumeStep(step) {
-			out.Status, out.Reason, out.Detail = stepmodel.RunFailed, step.DisplayReason, step.Detail
-			out.Failure = primaryFailure([]projected{{step: step}})
-			return
-		}
+	if finishVolumeRefusal(out) {
+		return
 	}
 	if !terminalWorkflow(w) {
 		waiting := queuedReason(rows)
