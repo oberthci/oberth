@@ -24,6 +24,19 @@ func (c *otherRunsVolumeCache) PodsOnNode(node string) []*core.Pod {
 }
 
 func TestPinnedVolumeObserverWaitsForOtherOberthRun(t *testing.T) {
+	checkOtherRunVolumeWait(t, false)
+}
+
+func TestPinnedVolumeObserverWaitsForUnknownPodInventory(t *testing.T) {
+	checkOtherRunVolumeWait(t, true)
+}
+
+type unavailableVolumeCache struct{ *otherRunsVolumeCache }
+
+func (unavailableVolumeCache) Healthy() bool { return false }
+
+func checkOtherRunVolumeWait(t *testing.T, unavailable bool) {
+	t.Helper()
 	c, native, b := observationFixture(t)
 	owner := c.Runs.(*statefake.Runs)
 	cache := configureBoundObserver(t, &c, native, true)
@@ -38,12 +51,16 @@ func TestPinnedVolumeObserverWaitsForOtherOberthRun(t *testing.T) {
 	peer.Spec.NodeName, peer.Status.Phase = "small", core.PodRunning
 	occupancy := &otherRunsVolumeCache{boundVolumeCache: cache, occupants: []*core.Pod{peer}}
 	c.Cache = occupancy
+	if unavailable {
+		occupancy.occupants = nil
+		c.Cache = unavailableVolumeCache{occupancy}
+	}
 	reports := 0
 	c.Reporter = &reportSpy{FinishedFunc: func(_ context.Context, _ string, _ argojob.Observation) error { reports++; return nil }}
 	observeBoundOnce(t, c, b.Workflow.Name)
 	steps, err := owner.Steps(t.Context(), b.RunID)
 	compositionOK(t, err)
-	if len(occupancy.reads) != 1 || occupancy.reads[0] != "small" {
+	if !unavailable && (len(occupancy.reads) != 1 || occupancy.reads[0] != "small") {
 		t.Fatal("volume-node cache was not read", occupancy.reads)
 	}
 	if reports != 0 || native.Object.Spec.Shutdown != "" || len(steps) != 1 || steps[0].Status != stepmodel.StepQueued || steps[0].Diagnostic.ResourceWait == nil {

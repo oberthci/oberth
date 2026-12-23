@@ -12,6 +12,10 @@ import (
 
 // Read other runs only from the existing pipeline-namespace Pod cache.
 func (e *Executor) workspaceVolumeOccupants(in *Projection) {
+	if health, ok := e.config.Cache.(interface{ Healthy() bool }); ok && !health.Healthy() {
+		in.VolumePodsUnknown = true
+		return
+	}
 	cache, ok := e.config.Cache.(interface{ PodsOnNode(string) []*core.Pod })
 	if !ok {
 		return
@@ -33,7 +37,7 @@ func (e *Executor) workspaceVolumeOccupants(in *Projection) {
 
 func externalPinnedShortage(in projectionInput, p *core.Pod, n *core.Node, resource string) bool {
 	condition := unschedulableCondition(p)
-	return !n.Spec.Unschedulable && shortageOnVolumeNode(condition.Message, resource) && !runOnNode(in, n.Name, condition.LastTransitionTime)
+	return !in.volumePodsUnknown && !n.Spec.Unschedulable && shortageOnVolumeNode(condition.Message, resource) && !runOnNode(in, n.Name, condition.LastTransitionTime)
 }
 
 func runOnNode(in projectionInput, node string, verdict meta.Time) bool {

@@ -290,7 +290,8 @@ attributes Insufficient resource to that node: one counted node, or one shortage
 all other counted nodes rejected for volume affinity. With no Oberth Pod that may free
 room, name node, request and allocatable, and say other workloads hold the rest.
 Read peers from the existing pipeline-namespace Pod watch; add no watch or rights.
-Ambiguous evidence waits. `TestReviewSameRunPeerJustEnded`,
+Ambiguous evidence, including an unhealthy Pod watch, waits.
+`TestPinnedVolumeObserverWaitsForUnknownPodInventory`, `TestReviewSameRunPeerJustEnded`,
 `TestPinnedVolumeAttributesShortageToVolumeNode`, `TestReviewCordonedVolumeNode` and
 `TestPinnedVolumeObserverWaitsForOtherOberthRun` guard these decisions.
 `TestBoundVolumeRefusalRejectsSplitNodes`, `TestBoundVolumeRefusalRejectsAboveAllocatable`,
