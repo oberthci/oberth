@@ -88,9 +88,8 @@ Mount caches away from source and point tools there; branch code can poison them
 release claims, `volumeClaimTemplates` for per-run storage, and dependencies to order writers.
 Patch-only holds retain writable shared-cache claims until Pod exit. With ReadWriteOnce storage,
 other runs' Pods on other nodes can wait throughout the hold; release it or use per-run claims.
-Claims limit Pods to known nodes fitting every step and required selectors/affinity. None fit:
-"no node fits workspace steps", naming step, node, request and allocatable; lower requests or
-ask an administrator for a fitting node.
+Claim nodes fit each step and required selectors/affinity. "no node fits workspace steps" names
+step, node, request and allocatable; lower requests or ask an administrator for a fitting node.
 If a fitting node set holds all bound volumes, every Pod goes there, even without mounts. Each step
 is checked alone. Bound claims one step mounts need a common fitting node; a lone claim
 needs a fitting node. Otherwise: "bound volumes have no fitting node", naming claims/volumes/nodes.
