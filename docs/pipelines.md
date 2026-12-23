@@ -25,12 +25,11 @@ Run an optional committed workflow explicitly:
 ```sh
 git push oberth HEAD:refs/heads/walk -o oberth.run=1 -o oberth.file=.oberth/walk-vm.yaml
 ```
-Clean repository-relative paths use normal CI admission, exact file/step grants, source retention
-and capability checks. Missing files refuse the push. Reruns retain the file; nothing selects it
-automatically. Tags and release route files refuse this option: releases require admin tags.
-Selected-file runs never publish their branch to the forge. Optional results do not replace
-`build.yaml` promotion evidence or clear its CI issues. Offline `validate` treats only
-`.oberth/release.yaml` as a release; other files are CI without server route context.
+Clean repo-relative paths use CI admission, exact file/step grants, source retention and capability
+checks. Missing files refuse the push. Reruns retain the file; nothing selects it automatically.
+Tags and release route files refuse this option: releases require admin tags. Selected-file runs
+never publish their branch to the forge, replace `build.yaml` promotion evidence or clear its CI
+issues. Offline `validate` treats only `.oberth/release.yaml` as a release; other files are CI.
 
 | File | Copy to | Shows |
 | --- | --- | --- |
@@ -44,26 +43,23 @@ grants before pushing. The examples supply no images, repositories, claims or cr
 images need `sh`, `git`, `tar` and standard file tools; the release image also needs `oberth`.
 Replace the archive command with your tests or publisher. Scratch archives are not uploaded.
 ## Source is explicit and private to each step
-A source-consuming step declares an input artifact, named `source` in the examples: plugin `oberth`,
-key `{{workflow.parameters.oberth-source}}`, configuration `{"version":1,"kind":"main"}`, path
-`/work/src`, mode `0755`. Oberth supplies the key at submission; never define reserved `oberth-*`
-parameters yourself. `main` means the run's primary repository at its admitted commit, not the
-default branch. A working directory under `/work/src` needs this input unless an authored volume
-supplies it. Symbolic links and submodule entries are not delivered. Later branch changes do not
-alter delivered source. Each step has a private copy, including pins. Committed files are read-only;
-steps may create or replace files, but changes stay in that Pod. Outputs disappear with
-it unless declared. The build example writes an archive on temporary `emptyDir` storage. For Git,
-use `safe.directory=/work/src` as shown: this trusts the directory's owner without changing
-permissions. Oberth adds that setting for main-source steps while retaining your settings; pins
-receive no hook. Explicit per-command configuration is portable. A pin (kind `pin`, full repository
-name and commit ID on the producer's default history) arrives under `/work/sources/<name>` without
-`.git`. An administrator allows each pair, a repository's own older commits included, with
-`oberth access allow --kind source-pin <consumer> <producer>`; a refused push prints its exact pair.
+A source-consuming step declares an input artifact (`source` in the examples): plugin `oberth`,
+key `{{workflow.parameters.oberth-source}}`, configuration `{"version":1,"kind":"main"}`,
+path `/work/src`, mode `0755`. Oberth supplies the key; never define reserved `oberth-*` parameters.
+`main` is the primary repo at its admitted commit. `/work/src` working directories need this input
+unless an authored volume supplies it. Symbolic links and submodules are not delivered. Later
+branch changes cannot alter source. Each step has a private copy, pins included. Committed files
+are read-only; writes stay in that Pod. Undeclared outputs disappear. The build archive uses
+temporary `emptyDir` storage. Git's `safe.directory=/work/src` trusts the owner without changing
+permissions; Oberth adds it for main-source steps, retaining your settings. Pins receive no hook.
+Explicit per-command configuration is portable. Pins (kind `pin`, full producer repo and commit on
+its default history) arrive under `/work/sources/<name>` without `.git`. Admins allow each pair,
+including a repo's own older commits, with
+`oberth access allow --kind source-pin <consumer> <producer>`; refused pushes print the exact pair.
 ## Pass refs as data
-Refs can contain shell syntax. Pass them and other parameters through environment variables or
-separate arguments, then quote shell variables. Never interpolate parameters into shell program
-text. The build example passes the stamped `oberth-trigger` through `env` as `TRIGGER`; it is not a
-branch-name parameter and never becomes shell source.
+Refs can contain shell syntax. Pass parameters through env or separate arguments; quote variables.
+Never interpolate parameters into shell program text. The example passes stamped `oberth-trigger`
+through `env` as `TRIGGER`; it is not a branch-name parameter and never becomes shell source.
 ## Ordering, retries and deadlines
 Use Argo steps, DAG dependencies, retries and `activeDeadlineSeconds`. Semaphores are refused.
 Use resource requests and affinity for capacity; use repository mutexes for exclusive access.
@@ -88,19 +84,24 @@ Even existing claims such as `build-cache` need an administrator grant. Copy the
 ```sh
 oberth access allow --kind pvc --tier ci 'forge/team/app' 'build-cache'
 ```
-Mount caches away from source and point tools there; branch code can poison them, so use separate
-release claims. Use `volumeClaimTemplates` for per-run storage and dependencies so output writers
-finish first. Patch-only holds retain writable shared-cache claims until their Pods exit. With
-ReadWriteOnce storage, other runs' Pods on different nodes can wait throughout the hold. Release the
-hold or use per-run claims to avoid that wait.
-
-Claims pin all Pods to known nodes fitting step requests and effective required selectors/affinity.
-None fit: "no node fits workspace steps"; lower requests or ask an administrator for a fitting node.
-Empty/unhealthy node data and offline validation omit placement. Allocatable is not free capacity:
-steps can wait; reasons name pinned node, request and allocatable. No reservation, scheduling, queue
-or retry. Node snapshots exclude later nodes; replacements can leave none. Schedules use their last
-sync at startup or repo event. Resume and held commit compare authored inputs without placement;
-terminal resume keeps the original Workflow and placement.
+Mount caches away from source and point tools there; branch code can poison them. Use separate
+release claims, `volumeClaimTemplates` for per-run storage, and dependencies to order writers.
+Patch-only holds retain writable shared-cache claims until Pod exit. With ReadWriteOnce storage,
+other runs' Pods on other nodes can wait throughout the hold; release it or use per-run claims.
+Claims limit Pods to known nodes fitting every step and required selectors/affinity. None fit:
+"no node fits workspace steps"; lower requests or ask an administrator for a fitting node.
+If a fitting node set holds all bound volumes, every Pod goes there, even without mounts. Only known
+node bindings link steps. Bound claims mounted together need a common fitting node; a lone claim
+needs a fitting node. Otherwise: "bound volumes have no fitting node", naming claims/volumes/nodes.
+Correct bindings or use a common fitting node. Unpinned claims and per-run templates link nothing;
+disjoint groups keep their nodes. A local per-run claim can split a run: the first unschedulable
+observation fails step and run with "volumes bound to different nodes", naming volumes/nodes.
+Bound claims without healthy nodes: "workspace node inventory unavailable". Unreadable claims/PVs
+also refuse for that moment: push, rerun, resume, held commit, schedules and `oberth check`.
+Without bound claims, missing node data omits placement; so does offline validation. Allocatable is
+not free: waits name pinned node, request and allocatable. No reservation, scheduling, queue
+or retry. Snapshots exclude later nodes; replacements may leave none. Schedules sync at startup/repo
+events. Resume/held commit ignore placement; terminal resume keeps its Workflow and placement.
 ## Secrets and identity
 Declarations request authority; only an administrator grants it for an exact repo/file/step. Branch
 builds cannot select release accounts through YAML, account names or release parameters. A step
@@ -140,16 +141,15 @@ A lost reply leaves the outcome unknown; inspect the grant and stored state befo
 store rules let the server write values; each step reads only its own prefix. Inspect and revoke
 through [grant operations](operations.md#grants-and-secrets).
 ## Kubernetes resources and virtual machines
-Ordinary containers need no capability grant, but a resource beyond `cpu`, `memory`,
-`ephemeral-storage` and `hugepages-*`, such as `devices.kubevirt.io/kvm`, is a host device: it needs
-the exact `--kind device` grant that admission prints for its named step. A resource template needs
-an administrator-approved capability: namespace, executor account, resource kind and allowed actions
-for that workflow. Copy [resource.yaml](examples/resource.yaml) to `.oberth/build.yaml` and
-[resource-capability.json](examples/resource-capability.json) to `resource-capability.json`. This
-build creates a ConfigMap in `build-resources`; its capability permits only `create` on that
-kind/namespace with account `resource-writer`. The cluster administrator first creates that
-namespace and, in the pipeline namespace, that separate account with RBAC for ConfigMaps in
-`build-resources`. Granting creates none of these. As Oberth administrator, approve and inspect:
+Ordinary containers need no capability grant. A resource beyond `cpu`, `memory`, `ephemeral-storage`
+and `hugepages-*` (e.g. `devices.kubevirt.io/kvm`) is a host device: it needs the `--kind device`
+exact grant for its named step. Resource templates need an administrator-approved capability:
+namespace, executor account, kind and allowed actions. Copy [resource.yaml](examples/resource.yaml)
+to `.oberth/build.yaml` and [resource-capability.json](examples/resource-capability.json) to
+`resource-capability.json`. The build makes a ConfigMap in `build-resources`; its capability allows
+only `create` there with account `resource-writer`. The cluster administrator creates that namespace
+and the separate account in the pipeline namespace with ConfigMap RBAC for `build-resources`.
+Granting creates neither. As Oberth administrator, approve and inspect:
 ```sh
 oberth workflow capability grant --repo <repo> \
   --capability "$(cat resource-capability.json)" --reason 'Create build notes'

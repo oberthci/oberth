@@ -74,13 +74,16 @@ func (g *graph) workspaceBoundClaims() []string {
 	return sortedKeys(claims)
 }
 
-// Steps that share a volume share its node, and the run-wide placement holds
-// every step to nodes that fit the largest. Only a group of claims linked through
-// shared steps, with no such node holding all of them, can never run; claims that
-// no step links may each keep their own node.
+// Only known node bindings link steps; unpinned claims may use network storage.
+// The run-wide placement still holds every step to nodes that fit the largest.
+// Each linked group must have a fitting node holding all its bound claims.
 func (g *graph) workspaceBoundImpossible(w *wf.Workflow, nodes []*core.Node, bound []workspaceBinding) bool {
 	groups := map[holdSharedVolume][]core.PodSpec{}
-	root := g.workspaceVolumeRoots()
+	pinned := map[holdSharedVolume]bool{}
+	for _, b := range bound {
+		pinned[holdSharedVolume{name: b.claim}] = true
+	}
+	root := g.workspaceVolumeRoots(pinned)
 	for _, b := range bound {
 		r := root(holdSharedVolume{name: b.claim})
 		groups[r] = append(groups[r], b.spec)
@@ -93,8 +96,8 @@ func (g *graph) workspaceBoundImpossible(w *wf.Workflow, nodes []*core.Node, bou
 	return false
 }
 
-// Link the volumes, claim templates included, that any reachable step mounts together.
-func (g *graph) workspaceVolumeRoots() func(holdSharedVolume) holdSharedVolume {
+// Link only known node-bound claims that reachable steps mount together.
+func (g *graph) workspaceVolumeRoots(pinned map[holdSharedVolume]bool) func(holdSharedVolume) holdSharedVolume {
 	parent := map[holdSharedVolume]holdSharedVolume{}
 	root := func(v holdSharedVolume) holdSharedVolume {
 		for {
@@ -111,6 +114,9 @@ func (g *graph) workspaceVolumeRoots() func(holdSharedVolume) holdSharedVolume {
 		}
 		var first *holdSharedVolume
 		for v := range g.holdSharedMounts(n.template) {
+			if !pinned[v] {
+				continue
+			}
 			if first == nil {
 				first = &v
 				continue

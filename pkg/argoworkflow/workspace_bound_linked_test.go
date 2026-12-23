@@ -26,14 +26,14 @@ func separateBoundClaims(linked bool) *wf.Workflow {
 	return w
 }
 
-// Steps that share no volume each run on their own claim's node; the same claims
-// linked through the run's work volume can never share one node.
+// Unknown bindings, including claim templates, may use network storage and cannot
+// link steps at admission. A node below the run's largest request still refuses.
 func TestWorkspacePlacementRefusesOnlyLinkedBoundVolumes(t *testing.T) {
 	for _, tc := range []struct {
 		linked bool
 		cpuA   string
 		refuse bool
-	}{{false, "10", false}, {true, "10", true}, {false, "2", true}} {
+	}{{false, "10", false}, {true, "10", false}, {false, "2", true}} {
 		w := separateBoundClaims(tc.linked)
 		policy := submitPolicy()
 		policy.PVCClaims = map[string]bool{"cache": true, "artifacts": true}
