@@ -61,7 +61,7 @@ func (f *Runs) statsClaims(ctx context.Context, q stateport.AssistStatsFilter) *
 			continue
 		}
 		observed := f.data.withIssueWork(ctx, issue, scope, q.Until)
-		if !stateport.ObserveClaimStats(&claims, *observed.Lock, q.Until, ends) {
+		if !stateport.ObserveClaimStats(&claims, *observed.Lock, q.Until, stateport.ClaimRunEnd(ends, issue.ID)) {
 			return nil
 		}
 	}
@@ -153,7 +153,7 @@ func statsCycleNodes(nodes []stateport.Node, cycles []model.AssistCycle) []state
 	return out
 }
 
-func (f *Runs) statsClaimRunEnds(ctx context.Context, now time.Time) map[model.IssueSession]time.Time {
+func (f *Runs) statsClaimRunEnds(ctx context.Context, now time.Time) map[int64]time.Time {
 	members := []model.Issue{}
 	for _, issue := range f.data.issues {
 		if issue.State == model.IssueOpen && issue.Lock != nil {
@@ -162,7 +162,7 @@ func (f *Runs) statsClaimRunEnds(ctx context.Context, now time.Time) map[model.I
 			members = append(members, member)
 		}
 	}
-	ends := map[model.IssueSession]time.Time{}
+	ends := map[int64]time.Time{}
 	for _, run := range f.data.runs {
 		if run.Status != stepmodel.RunPassed && run.Status != stepmodel.RunFailed && run.Status != stepmodel.RunCancelled {
 			continue

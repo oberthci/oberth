@@ -12,7 +12,7 @@ func NewClaimStats() model.ClaimStats {
 
 // ObserveClaimStats consumes the same observed lock as issue list/get. Released
 // claims are excluded by callers before observation. Merged work needs no renewal.
-func ObserveClaimStats(out *model.ClaimStats, lock model.IssueLock, now time.Time, runEnds map[model.IssueSession]time.Time) bool {
+func ObserveClaimStats(out *model.ClaimStats, lock model.IssueLock, now time.Time, runEnd *time.Time) bool {
 	if lock.Migrated || lock.Merged {
 		return true
 	}
@@ -25,12 +25,12 @@ func ObserveClaimStats(out *model.ClaimStats, lock model.IssueLock, now time.Tim
 		return true
 	}
 	end := lock.ExpiresAt
-	if runEnd, ok := runEnds[lock.Session()]; ok && lock.EndedAt == nil {
+	if runEnd != nil && lock.EndedAt == nil {
 		if runEnd.IsZero() {
 			return false
 		}
 		if runEnd.After(end) {
-			end = runEnd
+			end = *runEnd
 		}
 	}
 	if lock.EndedAt != nil {
@@ -42,16 +42,25 @@ func ObserveClaimStats(out *model.ClaimStats, lock model.IssueLock, now time.Tim
 	return true
 }
 
-// ObserveClaimRunEnd reuses the lease's actor, branch, repository, acquisition
-// and session matching with a completed run's former live state. Zero means
-// matching completion evidence exists but its end is unknown.
-func ObserveClaimRunEnd(ends map[model.IssueSession]time.Time, members []model.Issue, run model.IssueLeaseRun, end *time.Time) {
+// ClaimRunEnd returns a claim's latest covering-run end: nil without one, zero
+// when that end is unknown.
+func ClaimRunEnd(ends map[int64]time.Time, id int64) *time.Time {
+	if at, ok := ends[id]; ok {
+		return &at
+	}
+	return nil
+}
+
+// ObserveClaimRunEnd reuses the lease's actor, branch, repository and acquisition
+// matching with a completed run's former live state; a run ends only the claims
+// it covered. Zero means matching completion evidence exists but its end is unknown.
+func ObserveClaimRunEnd(ends map[int64]time.Time, members []model.Issue, run model.IssueLeaseRun, end *time.Time) {
 	run.State = "running"
 	for _, member := range members {
 		if !run.Keeps(member) {
 			continue
 		}
-		key := member.Lock.Session()
+		key := member.ID
 		previous, seen := ends[key]
 		if seen && previous.IsZero() {
 			continue
