@@ -21,13 +21,13 @@ func (e *Executor) workspaceVolumeOccupants(in *Projection) {
 		if !volumePlacementWait(p) || !controlledBy(in.Workflow, p) {
 			continue
 		}
-		nodes, _ := boundVolumeNodes(p, in.WorkspaceVolumes, in.Nodes)
-		for _, n := range nodes {
-			if !seen[n.Name] {
-				in.VolumeNodePods = append(in.VolumeNodePods, cache.PodsOnNode(n.Name)...)
-				seen[n.Name] = true
-			}
+		nodes, bindings := boundVolumeNodes(p, in.WorkspaceVolumes, in.Nodes)
+		if len(bindings) == 0 || len(nodes) != 1 || seen[nodes[0].Name] {
+			continue
 		}
+		name := nodes[0].Name
+		in.VolumeNodePods = append(in.VolumeNodePods, cache.PodsOnNode(name)...)
+		seen[name] = true
 	}
 }
 
