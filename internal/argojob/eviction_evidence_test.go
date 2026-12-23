@@ -35,9 +35,7 @@ func TestArmedRunRestartKeepsSiblingPodEvidence(t *testing.T) {
 			first.Status.Phase = core.PodRunning
 			first.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{StartedAt: meta.NewTime(compositionClock())}}}}
 			f.observe(t, wf.NodeRunning, 0, first)
-			if nodes := f.nodes(t); nodes["build"].PodUID != "build-pod-one" || !nodes["build"].PodContinuity || nodes["build"].PodRestarted {
-				t.Fatal("running sibling Pod was not proven before the restart", nodes)
-			}
+			f.assertProvenBeforeRestart(t)
 			final, restarts := f.buildPod("build-pod-one"), int32(0)
 			switch boundary {
 			case "new-uid":
@@ -46,23 +44,39 @@ func TestArmedRunRestartKeepsSiblingPodEvidence(t *testing.T) {
 				restarts = 1
 			}
 			f.finish(t, restarts, final)
-			nodes := f.nodes(t)
-			r := f.run(t)
-			build := nodes["build"]
 			if boundary == "same-pod" {
-				if build.PodUID != "build-pod-one" || build.PodReplaced || build.PodRestarted || !build.PodContinuity {
-					t.Fatal("restart lost the proven sibling Pod", build)
-				}
-				if r.Origin.AssistanceExclusion != (model.AssistanceExclusion{}) || r.Origin.Assisted || r.Origin.HoldExcluded || r.Status != stepmodel.RunPassed {
-					t.Fatal("kept Pod did not stay evidence", r.Status, r.Origin)
-				}
+				f.assertKeptEvidence(t)
 				return
 			}
-			want := model.AssistanceExclusion{Reason: model.AssistancePodReplaced, Step: "build"}
-			if r.Origin.AssistanceExclusion != want || !r.Origin.HoldExcluded || r.Origin.Assisted {
-				t.Fatal("restart boundary change was not excluded as 'pod replaced · build'", boundary, r.Origin, build)
-			}
+			f.assertPodReplacedBuild(t)
 		})
+	}
+}
+
+func (f *evictionFixture) assertProvenBeforeRestart(t *testing.T) {
+	t.Helper()
+	build := f.nodes(t)["build"]
+	if build.PodUID != "build-pod-one" || !build.PodContinuity || build.PodRestarted {
+		t.Fatal("running sibling Pod was not proven before the restart", build)
+	}
+}
+
+func (f *evictionFixture) assertKeptEvidence(t *testing.T) {
+	t.Helper()
+	build, r := f.nodes(t)["build"], f.run(t)
+	if build.PodUID != "build-pod-one" || build.PodReplaced || build.PodRestarted || !build.PodContinuity {
+		t.Fatal("restart lost the proven sibling Pod", build)
+	}
+	if r.Origin.AssistanceExclusion != (model.AssistanceExclusion{}) || r.Origin.Assisted || r.Origin.HoldExcluded || r.Status != stepmodel.RunPassed {
+		t.Fatal("kept Pod did not stay evidence", r.Status, r.Origin)
+	}
+}
+
+func (f *evictionFixture) assertPodReplacedBuild(t *testing.T) {
+	t.Helper()
+	r := f.run(t)
+	if r.Origin.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistancePodReplaced, Step: "build"}) || !r.Origin.HoldExcluded || r.Origin.Assisted || r.Status != stepmodel.RunPassed {
+		t.Fatal("unassisted pass must be excluded as 'pod replaced · build'", r.Status, r.Origin, f.nodes(t)["build"])
 	}
 }
 
@@ -84,18 +98,25 @@ func TestEvictedSiblingReplacementExcludesArmedRun(t *testing.T) {
 	if !build.PodRestarted || !build.PodReplaced || build.PodUID != "build-pod-two" || build.Status != stepmodel.StepPassed {
 		t.Fatal("eviction and replacement were not both recorded", build)
 	}
-	r := f.run(t)
-	if r.Origin.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistancePodReplaced, Step: "build"}) || !r.Origin.HoldExcluded || r.Origin.Assisted || r.Status != stepmodel.RunPassed {
-		t.Fatal("replacement must exclude the unassisted pass as 'pod replaced · build'", r.Status, r.Origin)
-	}
-	steps, err := f.store.Steps(t.Context(), r.ID)
+	f.assertPodReplacedBuild(t)
+	f.assertPassedOnce(t)
+	f.assertStoredEviction(t)
+}
+
+func (f *evictionFixture) assertPassedOnce(t *testing.T) {
+	t.Helper()
+	steps, err := f.store.Steps(t.Context(), f.prepared.View().RunID)
 	compositionOK(t, err)
 	for _, step := range steps {
 		if step.Path == "build" && (step.Status != stepmodel.StepPassed || step.AttemptCount != 1) {
 			t.Fatal("replaced step must pass once", step)
 		}
 	}
-	timing, err := f.store.RunTiming(t.Context(), r.ID, []string{"build"})
+}
+
+func (f *evictionFixture) assertStoredEviction(t *testing.T) {
+	t.Helper()
+	timing, err := f.store.RunTiming(t.Context(), f.prepared.View().RunID, []string{"build"})
 	compositionOK(t, err)
 	attempts := timing.Steps["build"].Attempts
 	if len(attempts) != 2 || !attempts[0].Evicted || attempts[0].EvictionResource != "disk_pressure" || attempts[0].PodUID != "build-pod-one" || attempts[1].PodUID != "build-pod-two" || attempts[1].Evicted {

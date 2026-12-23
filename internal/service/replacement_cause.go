@@ -35,7 +35,17 @@ func (s *Service) nameReplacementCause(ctx context.Context, r stateport.Run, rec
 	return nil
 }
 
-var evictionWords = map[string]string{"disk_pressure": "disk pressure", "memory_pressure": "memory pressure", "pid_pressure": "process pressure"}
+func evictionWords(resource string) string {
+	switch resource {
+	case "disk_pressure":
+		return "disk pressure"
+	case "memory_pressure":
+		return "memory pressure"
+	case "pid_pressure":
+		return "process pressure"
+	}
+	return ""
+}
 
 // evictionCause names the first evicted attempt. It says the Pod was restarted
 // before main started only when a later attempt exists and main never started.
@@ -45,7 +55,7 @@ func evictionCause(attempts []stepmodel.NativeAttemptTiming) string {
 			continue
 		}
 		cause := "evicted"
-		if words := evictionWords[a.EvictionResource]; words != "" {
+		if words := evictionWords(a.EvictionResource); words != "" {
 			cause += ": " + words
 		}
 		if i < len(attempts)-1 && mainNeverStarted(a) {
