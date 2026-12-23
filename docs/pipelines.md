@@ -79,11 +79,8 @@ one; they never preempt. `podPriorityClassName: oberth-run-<tier>` resolves per 
 Holds end as **released**, **expired**, **cancelled**, **resumed, passed**, **resumed, failed** or
 **failed** (hold lost). **Resumed** awaits a result. A claim, exec, patch or resume opens a hold;
 **opened** counts add log looks. Notice applies before opening, then assist or a claim's estimate.
-A claim answer carries the granted end. Hold lists are observer snapshots: an in-flight probe
-from before the claim can restore the old window after the answer. A fresh successful observation
-refreshes the list; there is no read-after-claim or maximum-lag guarantee. Use the claim answer
-to plan the repair. Only server waits pause idle time within the 4h cap from the first failure.
-Native deadlines run on.
+Use the claim answer's end; [hold lists have no lag bound](operations.md#wait-retry-and-assist).
+Only server waits pause idle time within the 4h cap from the first failure. Native deadlines run on.
 Both windows extend only the armed Pod, which keeps its CPU. Allow the longest step deadline, both
 windows and late starts. Offline `validate` uses 5m/30m; live `check`, server windows. Advice only.
 ## Cache and outputs
@@ -97,15 +94,12 @@ finish first. Patch-only holds retain writable shared-cache claims until their P
 ReadWriteOnce storage, other runs' Pods on different nodes can wait throughout the hold. Release the
 hold or use per-run claims to avoid that wait.
 
-Runs with claims restrict all Pods to known nodes whose allocatable meets every step request
-and which match effective required node selectors and affinity. If none fit, admission refuses:
-"no node fits workspace steps". Lower requests or ask an administrator for a fitting node.
-Empty or unhealthy node evidence omits placement, as does offline validation.
-Allocatable is not free capacity: a 4 CPU node running other Pods is eligible for a 4 CPU request.
-Such a step can still wait; its reason names the pinned node, request and allocatable. Oberth adds
-no capacity reservation, scheduling, queue or retry. Node names are a snapshot: later nodes are
-excluded; replacing nodes can leave no candidate. Schedules use their last sync at server start or
-a repository event. Resume and held commit compare authored inputs without server placement;
+Claims pin all Pods to known nodes fitting step requests and effective required selectors/affinity.
+None fit: "no node fits workspace steps"; lower requests or ask an administrator for a fitting node.
+Empty/unhealthy node data and offline validation omit placement. Allocatable is not free capacity:
+steps can wait; reasons name pinned node, request and allocatable. No reservation, scheduling, queue
+or retry. Node snapshots exclude later nodes; replacements can leave none. Schedules use their last
+sync at startup or repo event. Resume and held commit compare authored inputs without placement;
 terminal resume keeps the original Workflow and placement.
 ## Secrets and identity
 Declarations request authority; only an administrator grants it for an exact repo/file/step. Branch
