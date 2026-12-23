@@ -41,12 +41,7 @@ func runOnNode(in projectionInput, node string, verdict meta.Time) bool {
 		if p == nil || p.Namespace != in.w.Namespace || p.Spec.NodeName != node {
 			return false
 		}
-		owner := meta.GetControllerOf(p)
-		if owner == nil || owner.UID == "" || owner.Name == in.w.Name && !controlledBy(in.w, p) {
-			return false
-		}
-		w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: p.Labels["workflows.argoproj.io/workflow"], UID: owner.UID}}
-		if !controlledBy(w, p) {
+		if !observedRunPod(in.w, p) {
 			return false
 		}
 		if p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed {
@@ -55,6 +50,18 @@ func runOnNode(in projectionInput, node string, verdict meta.Time) bool {
 		return !podReleasedBefore(p, verdict)
 	}
 	return slices.ContainsFunc(in.pods, mayFree) || slices.ContainsFunc(in.volumeNodePods, mayFree)
+}
+
+func observedRunPod(w *wf.Workflow, p *core.Pod) bool {
+	if controlledBy(w, p) {
+		return true
+	}
+	owner := meta.GetControllerOf(p)
+	if owner == nil || owner.UID == "" || owner.Name == w.Name {
+		return false
+	}
+	peer := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: p.Labels["workflows.argoproj.io/workflow"], UID: owner.UID}}
+	return controlledBy(peer, p)
 }
 
 // A scheduler condition that predates a release cannot prove permanent shortage.
@@ -91,9 +98,8 @@ func shortageOnVolumeNode(message, resource string) bool {
 	}
 	shortage, affinity := 0, 0
 	for _, reason := range strings.Split(strings.TrimSuffix(reasons, "."), ", ") {
-		number, text, ok := strings.Cut(reason, " ")
-		n, err := strconv.Atoi(number)
-		if !ok || err != nil || n < 1 {
+		n, text := countedSchedulingReason(reason)
+		if n == 0 {
 			return false
 		}
 		switch text {
@@ -106,4 +112,13 @@ func shortageOnVolumeNode(message, resource string) bool {
 		}
 	}
 	return shortage == 1 && affinity == nodes-1
+}
+
+func countedSchedulingReason(reason string) (int, string) {
+	number, text, _ := strings.Cut(reason, " ")
+	n, err := strconv.Atoi(number)
+	if err != nil || n < 1 {
+		return 0, ""
+	}
+	return n, text
 }

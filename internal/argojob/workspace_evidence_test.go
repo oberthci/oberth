@@ -1,6 +1,7 @@
 package argojob_test
 
 import (
+	"github.com/oberthci/oberth/internal/argojob"
 	"testing"
 	"time"
 
@@ -12,31 +13,7 @@ func TestPinnedVolumeWaitsForSchedulerAfterPeerRelease(t *testing.T) {
 	for _, phase := range []core.PodPhase{core.PodSucceeded, core.PodFailed} {
 		for _, timing := range []string{"before", "equal", "after", "unknown", "deleting", "init", "sidecar", "condition unknown"} {
 			t.Run(string(phase)+"/"+timing, func(t *testing.T) {
-				in := pinnedOccupantProjection("same run")
-				pending, peer := in.Pods[0], in.Pods[1]
-				pending.Status.Conditions[0].LastTransitionTime = meta.NewTime(time.Unix(100, 0))
-				peer.Status.Phase = phase
-				end := int64(200)
-				if timing == "before" {
-					end = 99
-				}
-				if timing == "equal" {
-					end = 100
-				}
-				peer.Status.ContainerStatuses = []core.ContainerStatus{{State: core.ContainerState{Terminated: &core.ContainerStateTerminated{FinishedAt: meta.NewTime(time.Unix(end, 0))}}}}
-				switch timing {
-				case "unknown":
-					peer.Status.ContainerStatuses = nil
-				case "deleting":
-					peer.Status.ContainerStatuses[0].State.Terminated.FinishedAt = meta.NewTime(time.Unix(99, 0))
-					peer.DeletionTimestamp = &meta.Time{Time: time.Unix(200, 0)}
-				case "init":
-					peer.Status.InitContainerStatuses, peer.Status.ContainerStatuses = peer.Status.ContainerStatuses, nil
-				case "sidecar":
-					peer.Status.ContainerStatuses = append(peer.Status.ContainerStatuses, core.ContainerStatus{State: core.ContainerState{Terminated: &core.ContainerStateTerminated{FinishedAt: meta.NewTime(time.Unix(99, 0))}}})
-				case "condition unknown":
-					pending.Status.Conditions[0].LastTransitionTime = meta.Time{}
-				}
+				in := peerReleaseProjection(phase, timing)
 				out := project(t, in)
 				if timing == "before" {
 					assertExternalPinnedFailure(t, out)
@@ -46,6 +23,36 @@ func TestPinnedVolumeWaitsForSchedulerAfterPeerRelease(t *testing.T) {
 			})
 		}
 	}
+}
+
+func peerReleaseProjection(phase core.PodPhase, timing string) argojob.Projection {
+	in := pinnedOccupantProjection("same run")
+	pending, peer := in.Pods[0], in.Pods[1]
+	pending.Status.Conditions[0].LastTransitionTime = meta.NewTime(time.Unix(100, 0))
+	peer.Status.Phase = phase
+	end := int64(200)
+	if timing == "before" {
+		end = 99
+	}
+	if timing == "equal" {
+		end = 100
+	}
+	peer.Status.ContainerStatuses = []core.ContainerStatus{{State: core.ContainerState{Terminated: &core.ContainerStateTerminated{FinishedAt: meta.NewTime(time.Unix(end, 0))}}}}
+	switch timing {
+	case "unknown":
+		peer.Status.ContainerStatuses = nil
+	case "deleting":
+		peer.Status.ContainerStatuses[0].State.Terminated.FinishedAt = meta.NewTime(time.Unix(99, 0))
+		peer.DeletionTimestamp = &meta.Time{Time: time.Unix(200, 0)}
+	case "init":
+		peer.Status.InitContainerStatuses, peer.Status.ContainerStatuses = peer.Status.ContainerStatuses, nil
+	case "sidecar":
+		peer.Status.ContainerStatuses = append(peer.Status.ContainerStatuses, core.ContainerStatus{State: core.ContainerState{Terminated: &core.ContainerStateTerminated{FinishedAt: meta.NewTime(time.Unix(99, 0))}}})
+	case "condition unknown":
+		pending.Status.Conditions[0].LastTransitionTime = meta.Time{}
+	}
+
+	return in
 }
 
 func TestPinnedVolumeAttributesShortageToVolumeNode(t *testing.T) {
