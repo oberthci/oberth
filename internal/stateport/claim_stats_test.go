@@ -25,10 +25,10 @@ func TestClaimStatsCompletionMatching(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := run
 			tc.change(&r)
-			ends := map[model.IssueSession]time.Time{}
+			ends := map[int64]time.Time{}
 			ObserveClaimRunEnd(ends, []model.Issue{member}, r, &end)
 			out := NewClaimStats()
-			if !ObserveClaimStats(&out, *member.Lock, now, ends) {
+			if !ObserveClaimStats(&out, *member.Lock, now, ClaimRunEnd(ends, member.ID)) {
 				t.Fatal("complete evidence became unknown")
 			}
 			want := 0
@@ -40,25 +40,26 @@ func TestClaimStatsCompletionMatching(t *testing.T) {
 			}
 		})
 	}
-	// A session's matching run also keeps sibling claims alive, including siblings
-	// outside the response scope. Latest finish wins regardless of row order.
+	// A run ends only the claims it covered: a session sibling keeps its own
+	// lease end (#2698). Latest finish wins regardless of row order.
 	sibling := member.Clone()
 	sibling.ID = 2
-	ends := map[model.IssueSession]time.Time{}
+	ends := map[int64]time.Time{}
 	for _, at := range []time.Time{end.Add(-time.Hour), end, end.Add(-2 * time.Hour)} {
 		ObserveClaimRunEnd(ends, []model.Issue{member, sibling}, run, &at)
 	}
-	if !ends[member.Lock.Session()].Equal(end) {
+	if !ends[member.ID].Equal(end) {
 		t.Fatal("did not retain latest completion", ends)
 	}
 	out := NewClaimStats()
-	if !ObserveClaimStats(&out, *sibling.Lock, now, ends) || out.EndedUnrenewed24h != 1 {
-		t.Fatal("session sibling lost completion", out)
+	if !ObserveClaimStats(&out, *sibling.Lock, now, ClaimRunEnd(ends, sibling.ID)) || out.EndedUnrenewed24h != 0 {
+		t.Fatal("session sibling inherited another claim's completion", out)
 	}
 	// Session end is authoritative even when a run completes later.
-	sibling.Lock.EndedAt = new(now.Add(-26 * time.Hour))
+	ended := member.Clone()
+	ended.Lock.EndedAt = new(now.Add(-26 * time.Hour))
 	out = NewClaimStats()
-	ObserveClaimStats(&out, *sibling.Lock, now, ends)
+	ObserveClaimStats(&out, *ended.Lock, now, ClaimRunEnd(ends, ended.ID))
 	if out.EndedUnrenewed24h != 0 {
 		t.Fatal("completed run extended ended session", out)
 	}
@@ -66,12 +67,12 @@ func TestClaimStatsCompletionMatching(t *testing.T) {
 	renewed := *member.Lock
 	renewed.ExpiresAt = now.Add(-time.Hour)
 	out = NewClaimStats()
-	ObserveClaimStats(&out, renewed, now, map[model.IssueSession]time.Time{renewed.Session(): now.Add(-26 * time.Hour)})
+	ObserveClaimStats(&out, renewed, now, new(now.Add(-26*time.Hour)))
 	if out.EndedUnrenewed24h != 1 {
 		t.Fatal("lease end lost", out)
 	}
 	ObserveClaimRunEnd(ends, []model.Issue{member}, run, nil)
-	if ObserveClaimStats(&out, *member.Lock, now, ends) {
+	if ObserveClaimStats(&out, *member.Lock, now, ClaimRunEnd(ends, member.ID)) {
 		t.Fatal("missing completion time claimed a complete count")
 	}
 }

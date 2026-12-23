@@ -65,7 +65,9 @@ func (m *runMemory) observeMemberRuns(v, member model.Issue, scope stateport.Iss
 		if !r.Keeps(member) {
 			continue
 		}
-		v.Lock.RunLive = true
+		if member.ID == v.ID {
+			v.Lock.RunLive = true
+		}
 		code := model.Issue{Repo: r.Repo, Upstream: strings.SplitN(r.Repo, "/", 2)[0]}
 		if !issueInScope(code, scope) {
 			continue

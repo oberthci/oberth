@@ -35,11 +35,11 @@ func (s *Store) statsClaims(ctx context.Context, tx *sql.Tx, f stateport.AssistS
 	if err != nil {
 		return nil, err
 	}
-	for _, lock := range work {
+	for id, lock := range work {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if !stateport.ObserveClaimStats(&out, lock, f.Until, ends) {
+		if !stateport.ObserveClaimStats(&out, lock, f.Until, stateport.ClaimRunEnd(ends, id)) {
 			return nil, nil
 		}
 	}
@@ -63,10 +63,10 @@ func statsClaimWindow(members []model.Issue, start time.Time) []any {
 	return []any{bound, encode(leaseRunRepositories(members)), start.Format(time.RFC3339Nano)}
 }
 
-// Read retained completions on the same snapshot, including session siblings
-// outside the display scope. Only an aggregate count is returned to the caller.
-func statsClaimRunEnds(ctx context.Context, tx *sql.Tx, members []model.Issue, now time.Time) (map[model.IssueSession]time.Time, error) {
-	ends := map[model.IssueSession]time.Time{}
+// Read retained completions on the same snapshot for the claims each run covered.
+// Only an aggregate count is returned to the caller.
+func statsClaimRunEnds(ctx context.Context, tx *sql.Tx, members []model.Issue, now time.Time) (map[int64]time.Time, error) {
+	ends := map[int64]time.Time{}
 	if len(members) == 0 {
 		return ends, nil
 	}
