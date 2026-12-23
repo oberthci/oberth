@@ -70,3 +70,12 @@ func requireConversationsEnded(t *testing.T, p *agentPresence, refs []string) {
 		}
 	}
 }
+
+func TestConversationSessionKeepsLabelValidation(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	p := agentPresence{started: now, now: func() time.Time { return now }}
+	req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"_meta":{"io.oberth/agent":"invalid label","antigravity.google/conversation_id":"conversation-one-0001"}}`)}
+	if ref := p.testSession(t, req, presenceCaller("worker", "origin"), now); ref != "" {
+		t.Fatal("conversation bypassed session label validation")
+	}
+}

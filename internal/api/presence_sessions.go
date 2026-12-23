@@ -346,7 +346,7 @@ func requestSessionLabel(req rpcRequest, c apicontract.Caller) (string, model.Is
 	if c.AgentLease.ID != "" && (id != "" || sessionEnding(req)) {
 		id, label = c.AgentLease.Session, c.AgentLease.Label
 	}
-	if conversation := conversationSession(req); conversation != "" {
+	if conversation := conversationSession(req); id != "" && conversation != "" {
 		id = conversation
 	}
 	return id, label
