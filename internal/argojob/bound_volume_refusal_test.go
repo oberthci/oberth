@@ -45,8 +45,9 @@ func TestBoundVolumeRefusalRejectsSplitNodes(t *testing.T) {
 			t.Fatal(out.Steps[0].Detail)
 		}
 		// A common eligible node removes the permanent conflict.
-		in.WorkspaceVolumes["cache"].Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values = []string{"small", "large"}
-		if got := project(t, in); got.Status == stepmodel.RunFailed {
+		in.WorkspaceVolumes["cache"].Spec.NodeAffinity.Required.NodeSelectorTerms[0].MatchFields[0].Values = []string{"small"}
+		in.Nodes[0].Status.Allocatable[core.ResourceMemory] = resource.MustParse("8Gi")
+		if got := project(t, in); got.Status == stepmodel.RunFailed || got.Steps[0].Status != stepmodel.StepQueued || got.Failure != nil {
 			t.Fatal("overlapping affinities refused", got)
 		}
 	}
