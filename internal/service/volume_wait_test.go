@@ -3,7 +3,9 @@ package service_test
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -92,29 +94,63 @@ func assertBoundVolumeDetails(t *testing.T, details ...string) {
 	}
 }
 
+const busyVolumeReason = "small: CPU 4<10 allocatable"
+
 func TestBusyVolumeWaitSurvivesRunningProgressAndPublicReads(t *testing.T) {
+	for _, status := range []stepmodel.RunStatus{stepmodel.RunRunning, stepmodel.RunFailed} {
+		t.Run(string(status), func(t *testing.T) {
+			get, list, log := readBusyVolumeWait(t, status)
+			for _, value := range []string{get.DisplayReason, list.DisplayReason, get.Steps[0].DisplayReason, log.Reason} {
+				if value != busyVolumeReason {
+					t.Fatal("busy pin lost", value)
+				}
+			}
+			for _, detail := range []string{get.Detail, list.Detail, get.Steps[0].Detail, log.Detail} {
+				if !strings.Contains(detail, "Volume pinned to node small: cpu request 4 is below allocatable 10.") || strings.Contains(detail, "SENTINEL") {
+					t.Fatal(detail)
+				}
+			}
+			assertBusyVolumeResourceWait(t, status == stepmodel.RunRunning, get, list)
+		})
+	}
+}
+
+// One hour after Pod creation: a live run keeps the wait age and the advisory; a terminal run has neither.
+func readBusyVolumeWait(t *testing.T, status stepmodel.RunStatus) (apicontract.RunRecord, apicontract.RunRecord, logcontract.Meta) {
+	t.Helper()
 	f := setup(t)
-	r := f.seed(stepmodel.RunRunning)
-	const reason = "small: CPU 4<10 allocatable"
-	d := &stepmodel.NativeDiagnostic{Source: "pod", Cause: "node", Constraints: []string{"volume", "cpu"}, VolumeCapacity: []stepmodel.VolumeCapacity{{Node: "small", Resource: "cpu", Request: "4", Allocatable: "10"}}}
-	step := stepmodel.RunStep{Path: "build", Status: stepmodel.StepQueued, DisplayReason: reason, Detail: "opaque-SENTINEL", Diagnostic: d}
+	r := f.seed(status)
+	wait := &stepmodel.ResourceWaitFact{Since: at().Add(-time.Hour), Resource: "cpu", Request: 4000}
+	d := &stepmodel.NativeDiagnostic{Source: "pod", Cause: "node", Constraints: []string{"volume", "cpu"}, VolumeCapacity: []stepmodel.VolumeCapacity{{Node: "small", Resource: "cpu", Request: "4", Allocatable: "10"}}, ResourceWait: wait}
+	step := stepmodel.RunStep{Path: "build", Status: stepmodel.StepQueued, DisplayReason: busyVolumeReason, Detail: "opaque-SENTINEL", Diagnostic: d}
 	_, r.DisplayReason = stepmodel.Progress(r.Status, "", []stepmodel.RunStep{step}, "")
+	if status == stepmodel.RunFailed {
+		step.Status, r.DisplayReason = stepmodel.StepFailed, busyVolumeReason
+	}
 	r.Detail, r.Diagnostic = step.Detail, d.Clone()
 	f.store.native.SeedRun(r)
 	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{step})
-	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
-	if err != nil || len(got.Steps) != 1 {
-		t.Fatal(err, got)
+	get, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil || len(get.Steps) != 1 {
+		t.Fatal(err, get)
 	}
-	log := service.NativeLogMeta(got.Steps[0], logcontract.Meta{})
-	for _, value := range []string{got.DisplayReason, got.Steps[0].DisplayReason, log.Reason} {
-		if value != reason {
-			t.Fatal("busy pin lost", value)
+	list, err := f.s.RunList(t.Context(), caller(), viewQuery{})
+	if err != nil || len(list.Runs) != 1 {
+		t.Fatal(err, list)
+	}
+	return get, list.Runs[0], service.NativeLogMeta(get.Steps[0], logcontract.Meta{})
+}
+
+func assertBusyVolumeResourceWait(t *testing.T, live bool, get, list apicontract.RunRecord) {
+	t.Helper()
+	for _, detail := range []string{get.Detail, list.Detail, get.Steps[0].Detail} {
+		if strings.Contains(detail, "Waiting 1 h for 4 CPU.") != live {
+			t.Fatal("wait age", live, detail)
 		}
 	}
-	for _, detail := range []string{got.Detail, got.Steps[0].Detail, log.Detail} {
-		if !strings.Contains(detail, "Volume pinned to node small: cpu request 4 is below allocatable 10.") || strings.Contains(detail, "SENTINEL") {
-			t.Fatal(detail)
+	for _, advisory := range []string{get.Advisory, list.Advisory} {
+		if (advisory == "Lower the CPU request in YAML to typical use if appropriate.") != live {
+			t.Fatal("advisory", live, advisory)
 		}
 	}
 }

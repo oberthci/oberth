@@ -254,7 +254,7 @@ source runtime, concrete Store, service, transport or installer imports.
 | Unschedulable bound volumes have no common node | `volumes bound to different nodes` | infrastructure |
 | Unschedulable bound volumes pin the Pod above every common node's allocatable | `<node>: <resource> a>b allocatable`; bounded fallback `volume node too small` | infrastructure |
 | Unschedulable workspace volume pinned at exact allocatable request | `<node>: <resource> a=b allocatable`; bounded fallback `volume pinned at node capacity` | — |
-| Unschedulable workspace volume pinned below allocatable request | `<node>: <resource> a<b allocatable`; bounded fallback `volume node busy` | — |
+| Unschedulable workspace volume pinned below allocatable request | `<node>: <resource> a<b allocatable`; bounded fallback `volume node busy`; a CPU or memory pin keeps the resource wait's read-time age and its advisory after 30 minutes (`TestBusyVolumeWaitSurvivesRunningProgressAndPublicReads`) | — |
 | image pull errors / native quota refusal | `image pull failed` / `waiting for quota`, `quota exceeded` | unknown / infrastructure |
 | ContainerCreating / PodInitializing | `starting containers` | — |
 | main exit N / OOMKilled | `exited with code N` / `out of memory` | author |

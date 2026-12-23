@@ -31,10 +31,10 @@ func (s *Service) projectResourceWait(v *stepmodel.RunSummary, now time.Time) {
 		return
 	}
 	var cpu, memory int64
-	if s.c.ResourceAllocatable != nil && (stepmodel.ResourceWait(v.DisplayReason) || slices.ContainsFunc(v.Steps, queuedResourceWait)) {
+	if s.c.ResourceAllocatable != nil && (resourceWaitReason(v.DisplayReason, v.Diagnostic) || slices.ContainsFunc(v.Steps, queuedResourceWait)) {
 		cpu, memory = s.c.ResourceAllocatable()
 	}
-	if stepmodel.ResourceWait(v.DisplayReason) {
+	if resourceWaitReason(v.DisplayReason, v.Diagnostic) {
 		line := resourceWaitDetail(v.Diagnostic, now, cpu, memory)
 		v.Detail = strings.TrimSpace(v.Detail + "\n" + line)
 	}
@@ -48,7 +48,16 @@ func (s *Service) projectResourceWait(v *stepmodel.RunSummary, now time.Time) {
 }
 
 func queuedResourceWait(step stepmodel.RunStep) bool {
-	return step.Status == stepmodel.StepQueued && stepmodel.ResourceWait(step.DisplayReason)
+	return step.Status == stepmodel.StepQueued && resourceWaitReason(step.DisplayReason, step.Diagnostic)
+}
+
+// A volume pin that waits for CPU or memory is that resource wait with its node named.
+func resourceWaitReason(reason string, d *stepmodel.NativeDiagnostic) bool {
+	if stepmodel.ResourceWait(reason) {
+		return true
+	}
+	pinned, _ := stepmodel.VolumeWait(d)
+	return pinned != "" && pinned == reason && d.ResourceWait != nil && (d.ResourceWait.Resource == "cpu" || d.ResourceWait.Resource == "memory")
 }
 
 func resourceWaitDetail(d *stepmodel.NativeDiagnostic, now time.Time, cpu, memory int64) string {
@@ -71,7 +80,7 @@ func resourceWaitDetail(d *stepmodel.NativeDiagnostic, now time.Time, cpu, memor
 }
 
 func resourceWaitAdvisory(v stepmodel.RunSummary, now time.Time) string {
-	if terminal(v.Status) || !stepmodel.ResourceWait(v.DisplayReason) || v.Diagnostic == nil || v.Diagnostic.ResourceWait == nil || now.Sub(v.Diagnostic.ResourceWait.Since) <= 30*time.Minute {
+	if terminal(v.Status) || !resourceWaitReason(v.DisplayReason, v.Diagnostic) || v.Diagnostic == nil || v.Diagnostic.ResourceWait == nil || now.Sub(v.Diagnostic.ResourceWait.Since) <= 30*time.Minute {
 		return ""
 	}
 	return resourceWaitRequestAdvice(v.Diagnostic)
