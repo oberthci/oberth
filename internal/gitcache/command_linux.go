@@ -129,3 +129,11 @@ func claimRoot(file *os.File) error {
 	}
 	return nil
 }
+
+func releaseRoot(file *os.File) error {
+	// All cache workers have joined. An unrelated concurrent fork can still
+	// hold a CLOEXEC duplicate until exec; closing only our descriptor would
+	// leave that duplicate owning the root across an orderly restart.
+	err := syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+	return errors.Join(err, file.Close())
+}

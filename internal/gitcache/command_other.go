@@ -14,3 +14,4 @@ func runDirectGit(_ context.Context, _ *exec.Cmd) error { return refuse("process
 
 func configureOwnedCommand(*exec.Cmd) {}
 func claimRoot(*os.File) error        { return refuse("process platform") }
+func releaseRoot(file *os.File) error { return file.Close() }
