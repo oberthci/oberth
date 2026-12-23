@@ -35,10 +35,11 @@ func checkLocalRepairPlacement(t *testing.T, f *composedFixture, kind string) {
 	}
 	reason := "repair annotation needs a container step"
 	remedy := "Move oberth.ci/repair from this template to a container (leaf) step, or remove it."
-	if kind == "future" {
+	switch kind {
+	case "future":
 		reason = "needs a newer server"
 		remedy = "Use a server that supports the named Oberth feature, or remove it."
-	} else if kind == "invalid leaf" {
+	case "invalid leaf":
 		reason = "invalid repair declaration"
 		remedy = "Set the template metadata annotation oberth.ci/repair to commit, or remove it."
 	}
@@ -68,10 +69,11 @@ func localRepairDocument(kind string) (string, string) {
 		path = `spec.templateDefaults.metadata.annotations["oberth.ci/repair"]`
 		document = strings.Replace(document, "  templates:\n", "  templateDefaults:\n"+annotation+"  templates:\n", 1)
 	default:
-		if kind == "future" {
+		switch kind {
+		case "future":
 			annotation = strings.ReplaceAll(annotation, "repair", "future")
 			path = strings.ReplaceAll(path, "repair", "future")
-		} else if kind == "invalid leaf" {
+		case "invalid leaf":
 			annotation = strings.ReplaceAll(annotation, "commit", "invalid")
 		}
 		document = strings.Replace(document, "  - name: build\n", "  - name: build\n"+annotation, 1)
