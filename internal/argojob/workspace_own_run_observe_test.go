@@ -77,15 +77,16 @@ func checkPinnedOccupancyObserver(t *testing.T, own bool) {
 		}
 		return
 	}
-	assertSavedExternalOccupancy(t, reports, native.Object.Spec.Shutdown == wf.ShutdownStrategyTerminate, run, steps[0])
+	stoppedOnce := reports == 1 && native.Object.Spec.Shutdown == wf.ShutdownStrategyTerminate
+	assertSavedExternalOccupancy(t, stoppedOnce, run, steps[0])
 }
 
-func assertSavedExternalOccupancy(t *testing.T, reports int, stopped bool, run stateport.Run, step stepmodel.RunStep) {
+func assertSavedExternalOccupancy(t *testing.T, stoppedOnce bool, run stateport.Run, step stepmodel.RunStep) {
 	t.Helper()
 
 	log := service.NativeLogMeta(step, logcontract.Meta{})
-	if reports != 1 || !stopped || run.Status != stepmodel.RunFailed || step.Status != stepmodel.StepFailed || run.Failure == nil || run.Failure.Retry.Action != stepmodel.RetryNone {
-		t.Fatal("external pin not terminal", reports, run, step)
+	if !stoppedOnce || run.Status != stepmodel.RunFailed || step.Status != stepmodel.StepFailed || run.Failure == nil || run.Failure.Retry.Action != stepmodel.RetryNone {
+		t.Fatal("external pin not terminal", stoppedOnce, run, step)
 	}
 	for _, detail := range []string{run.Detail, step.Detail, log.Detail} {
 		if !strings.Contains(detail, "memory request 9280Mi of allocatable 9606Mi; other workloads hold the rest") {
