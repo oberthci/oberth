@@ -65,6 +65,7 @@ func grantMessages() map[string]message {
 		"capability_unverified": {"workflow capability is unverified", "Verify this workflow's resource capability with oberth check."},
 		"pvc":                   {"PVC has no repository grant", "Use an allowed repository PVC, or ask the operator for its exact CI or release grant."},
 		"device":                {"device resource has no step grant", "Remove the request, or ask the operator to grant this resource to this step."},
+		"repair_placement":      {"repair annotation needs a container step", "Move oberth.ci/repair from this template to a container (leaf) step, or remove it."},
 		"repair":                {"invalid repair declaration", "Set the template metadata annotation oberth.ci/repair to commit, or remove it."},
 		"device_inline":         {"inline step cannot hold a device grant", "Move this step to a named template, then ask the operator for its device grant."},
 		"resource_name":         {"resource name exceeds 317 bytes", "Use a qualified resource name of at most 317 bytes."},
