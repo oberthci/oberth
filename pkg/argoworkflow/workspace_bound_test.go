@@ -233,6 +233,11 @@ func TestWorkspacePlacementBoundVolumeNeedsNodeInventory(t *testing.T) {
 func TestWorkspaceBoundRefusalNamesOnlyFailingStepClaims(t *testing.T) {
 	w := separateBoundClaims(false)
 	workspaceCache(w, "results")
+	unused := w.Spec.Templates[2].DeepCopy()
+	unused.Name = "unused"
+	unused.Steps[1].Steps[0].Name = "unreachable-report"
+	w.Spec.Templates[2].Steps[1].Steps[0].Name = "publish-report"
+	w.Spec.Templates = append([]wf.Template{*unused}, w.Spec.Templates...)
 	policy := submitPolicy()
 	policy.PVCClaims = map[string]bool{"cache": true, "artifacts": true, "results": true}
 	hooks := identityHooks()
@@ -247,12 +252,12 @@ func TestWorkspaceBoundRefusalNamesOnlyFailingStepClaims(t *testing.T) {
 	if !errors.As(err, &refused) || len(refused.Findings) != 2 {
 		t.Fatalf("wrong refusal scope: %v", err)
 	}
-	for _, want := range []string{`spec.templates["large"]`, "artifacts", "results", "artifacts-volume", "results-volume", "node-a", "node-b"} {
+	for _, want := range []string{"publish-report", `spec.templates["large"]`, "artifacts", "results", "artifacts-volume", "results-volume", "node-a", "node-b"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("missing %s: %v", want, err)
 		}
 	}
-	for _, unwanted := range []string{"cache", "node-c", `spec.templates["main"]`} {
+	for _, unwanted := range []string{"cache", "node-c", "small", "unreachable-report", `spec.templates["main"]`} {
 		if strings.Contains(err.Error(), unwanted) {
 			t.Fatalf("unrelated step disclosed: %v", err)
 		}

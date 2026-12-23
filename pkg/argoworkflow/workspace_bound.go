@@ -73,12 +73,34 @@ func (g *graph) workspaceBoundClaims() []string {
 	return sortedKeys(claims)
 }
 
+// A template can serve several steps. Name a reachable use without repeating
+// the same set of binding findings for every invocation.
+func (g *graph) workspaceStepAliases() map[*node]string {
+	calls := slices.Clone(g.roots)
+	for _, n := range g.nodes {
+		if g.inventory.reachable[n] {
+			calls = append(calls, edges(n)...)
+		}
+	}
+	aliases := map[*node]string{}
+	for _, c := range calls {
+		if !workspacePodCall(c) || c.inline != nil || c.name == "" || c.name == c.target.template.Name {
+			continue
+		}
+		if aliases[c.target] == "" {
+			aliases[c.target] = fmt.Sprintf(" (step %q)", c.name)
+		}
+	}
+	return aliases
+}
+
 // Each step needs a fitting node that holds all the bound claims it mounts.
 // Claims without a node binding pin nothing, and steps may use different nodes,
 // so a bound volume reachable from several nodes does not join their steps.
 // The run-wide placement still holds every step to nodes that fit the largest.
 func (g *graph) workspaceBoundImpossible(w *wf.Workflow, nodes []*core.Node, bound []workspaceBinding) []admissioncontract.Finding {
 	var findings []admissioncontract.Finding
+	var aliases map[*node]string
 	for _, n := range g.nodes {
 		if !g.inventory.reachable[n] {
 			continue
@@ -91,9 +113,12 @@ func (g *graph) workspaceBoundImpossible(w *wf.Workflow, nodes []*core.Node, bou
 			}
 		}
 		if len(mounted) > 0 && len(g.workspaceCandidates(w, nodes, workspaceBindingSpecs(mounted)...)) == 0 {
+			if aliases == nil {
+				aliases = g.workspaceStepAliases()
+			}
 			for _, b := range mounted {
 				f := b.finding
-				f.Path = n.path + f.Path
+				f.Path = n.path + aliases[n] + f.Path
 				findings = append(findings, f)
 			}
 		}
