@@ -48,6 +48,16 @@ func bindPerRunTestVolume(t *testing.T, kube *kubefake.Clientset, claim, node st
 }
 
 func TestWorkspaceBoundPerRunClaimFailsAtFirstSplitObservation(t *testing.T) {
+	for _, message := range []string{
+		"0/2 nodes are available: 2 node(s) had volume node affinity conflict.",
+		"0/2 nodes are available: 2 node(s) had untolerated taint {maintenance: true}.",
+	} {
+		t.Run(message, func(t *testing.T) { observePerRunSplit(t, message) })
+	}
+}
+
+func observePerRunSplit(t *testing.T, message string) {
+	t.Helper()
 	kube := kubefake.NewClientset(&storage.StorageClass{ObjectMeta: meta.ObjectMeta{Name: "node-local"}, Provisioner: "kubernetes.io/no-provisioner", VolumeBindingMode: new(storage.VolumeBindingWaitForFirstConsumer)})
 	bindPerRunTestVolume(t, kube, "cache", "small")
 	bindPerRunTestVolume(t, kube, "artifacts", "large")
@@ -86,6 +96,7 @@ func TestWorkspaceBoundPerRunClaimFailsAtFirstSplitObservation(t *testing.T) {
 	w.Status.Phase, w.Status.Nodes = wf.WorkflowRunning, wf.Nodes{first.ID: first, second.ID: second}
 	pod := nativePod(w, second, 0)
 	pod.Status = in.Pods[0].Status
+	pod.Status.Conditions[0].Message = message
 	pod.Spec.Volumes = []core.Volume{{Name: "work", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: workClaim}}}, {Name: "artifacts", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: "artifacts"}}}}
 	cache.WorkflowObject, cache.PodObjects = w, []*core.Pod{pod}
 	svc := conditionalService(t, db, db)

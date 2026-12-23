@@ -28,7 +28,7 @@ func separateBoundClaims(linked bool) *wf.Workflow {
 
 // Unknown bindings, including claim templates, may use network storage and cannot
 // link steps at admission. A node below the run's largest request still refuses.
-func TestWorkspacePlacementRefusesOnlyLinkedBoundVolumes(t *testing.T) {
+func TestWorkspacePlacementSeparateClaimsStillRequireRunSize(t *testing.T) {
 	for _, tc := range []struct {
 		linked bool
 		cpuA   string

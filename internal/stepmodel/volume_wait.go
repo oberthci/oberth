@@ -2,6 +2,7 @@ package stepmodel
 
 import (
 	"fmt"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,6 +22,8 @@ type VolumeCapacity struct {
 	Allocatable string `json:"allocatable"`
 }
 
+const volumeBusyReason = "volume node busy"
+
 const volumeFullReason = "volume pinned at node capacity"
 const volumeNodeReason = "volume node too small"
 
@@ -30,7 +33,9 @@ var volumeResourceForm = regexp.MustCompile("^" + volumeResource + "$")
 var volumeQuantity = regexp.MustCompile("^" + EvictionLimitPattern + "$")
 
 func (v VolumeCapacity) valid() bool {
-	return len(v.Node) <= 253 && dnsSubdomainForm.MatchString(v.Node) &&
+	_, requestErr := resource.ParseQuantity(v.Request)
+	_, allocatableErr := resource.ParseQuantity(v.Allocatable)
+	return requestErr == nil && allocatableErr == nil && len(v.Node) <= 253 && dnsSubdomainForm.MatchString(v.Node) &&
 		len(v.Resource) <= 317 && volumeResourceForm.MatchString(v.Resource) &&
 		volumeQuantity.MatchString(v.Request) && volumeQuantity.MatchString(v.Allocatable)
 }
@@ -44,7 +49,10 @@ func (v VolumeCapacity) reason() string {
 		label = "storage"
 	}
 	op, fallback := ">", volumeNodeReason
-	if v.Request == v.Allocatable {
+	switch v.comparison() {
+	case -1:
+		op, fallback = "<", volumeBusyReason
+	case 0:
 		op, fallback = "=", volumeFullReason
 	}
 	reason := fmt.Sprintf("%s: %s %s%s%s allocatable", v.Node, label, v.Request, op, v.Allocatable)
@@ -54,16 +62,26 @@ func (v VolumeCapacity) reason() string {
 	return reason
 }
 
+// Quantities are validated before rendering; use their values, not their spelling.
+func (v VolumeCapacity) comparison() int {
+	request, _ := resource.ParseQuantity(v.Request)
+	allocatable, _ := resource.ParseQuantity(v.Allocatable)
+	return request.Cmp(allocatable)
+}
+
 // PinDetail is shared by the internal volume diagnosis and its scoped view.
 func (v VolumeCapacity) PinDetail() string {
 	comparison := "exceeds"
-	if v.Request == v.Allocatable {
+	switch v.comparison() {
+	case -1:
+		comparison = "is below"
+	case 0:
 		comparison = "equals"
 	}
 	return fmt.Sprintf("pinned to node %s: %s request %s %s allocatable %s.", v.Node, v.Resource, v.Request, comparison, v.Allocatable)
 }
 
-var volumeReasonForm = regexp.MustCompile(`^[a-z0-9.-]+: ` + volumeResource + " " + EvictionLimitPattern + "[>=]" + EvictionLimitPattern + " allocatable$")
+var volumeReasonForm = regexp.MustCompile(`^[a-z0-9.-]+: ` + volumeResource + " " + EvictionLimitPattern + "[<>=]" + EvictionLimitPattern + " allocatable$")
 
 // VolumeWait rebuilds the summary and scoped detail from the same observation.
 func VolumeWait(d *NativeDiagnostic) (reason, detail string) {

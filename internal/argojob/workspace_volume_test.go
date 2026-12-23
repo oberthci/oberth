@@ -7,6 +7,7 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -65,5 +66,36 @@ func TestVolumePinnedStorageRequest(t *testing.T) {
 	got := project(t, in).Steps[0]
 	if got.DisplayReason != "small: storage 4Gi>2Gi allocatable" || !strings.Contains(got.Detail, "ephemeral-storage request 4Gi exceeds allocatable 2Gi.") {
 		t.Fatal(got)
+	}
+}
+
+func TestVolumePinnedToBusyNodeNamesCapacityAndKeepsWaiting(t *testing.T) {
+	for _, tc := range []struct {
+		name                         core.ResourceName
+		request, allocatable, reason string
+	}{
+		{core.ResourceCPU, "4", "10", "small: CPU 4<10 allocatable"},
+		{core.ResourceMemory, "9280Mi", "9606Mi", "small: memory 9280Mi<9606Mi allocatable"},
+	} {
+		t.Run(string(tc.name), func(t *testing.T) {
+			in := pinnedWorkspace()
+			p := in.Pods[0]
+			p.Spec.Containers[0].Resources.Requests = core.ResourceList{tc.name: resource.MustParse(tc.request)}
+			p.Status.Conditions[0].Message = strings.ReplaceAll(p.Status.Conditions[0].Message, "Insufficient cpu", "Insufficient "+string(tc.name))
+			in.Nodes[0].Status.Allocatable = core.ResourceList{tc.name: resource.MustParse(tc.allocatable)}
+			out := project(t, in)
+			s := out.Steps[0]
+			if out.Status == stepmodel.RunFailed || s.Status != stepmodel.StepQueued || out.Failure != nil || s.FailureClass == stepmodel.FailureInfrastructure {
+				t.Fatalf("temporary shortage failed: %+v", out)
+			}
+			if out.Reason != tc.reason || s.DisplayReason != tc.reason || !stepmodel.NativeWait(tc.reason) {
+				t.Fatalf("lost pin: %+v", out)
+			}
+			for _, want := range []string{"work-volume", "small", tc.request, tc.allocatable, p.Status.Conditions[0].Message} {
+				if !strings.Contains(s.Detail, want) {
+					t.Fatalf("missing %s: %+v", want, s)
+				}
+			}
+		})
 	}
 }

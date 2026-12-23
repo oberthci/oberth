@@ -21,6 +21,7 @@ import (
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 	auth "k8s.io/api/authorization/v1"
 	core "k8s.io/api/core/v1"
+	storage "k8s.io/api/storage/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	kubefake "k8s.io/client-go/kubernetes/fake"
@@ -331,5 +332,33 @@ func assertClassAdmissionActions(t *testing.T, actions []kt.Action, name string)
 	}
 	if reviews != 1 || reads != 1 {
 		t.Fatal("class admission did extra work", actions)
+	}
+}
+
+func TestAdmissionExistingStorageClassForClaimTemplate(t *testing.T) {
+	o, kube, argo := admissionObjectOwner(t)
+	_, err := kube.StorageV1().StorageClasses().Create(t.Context(), &storage.StorageClass{ObjectMeta: meta.ObjectMeta{Name: "installed-storage"}, Provisioner: "example.test/storage"}, meta.CreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kube.ClearActions()
+	r := objectAdmissionRequest(t, "")
+	r.Document = []byte(strings.Replace(string(r.Document), `"entrypoint":"main"`, `"entrypoint":"main","volumeClaimTemplates":[{"metadata":{"name":"cache"},"spec":{"storageClassName":"installed-storage"}}]`, 1))
+	p, err := argoworkflow.Prepare(t.Context(), r, argoworkflow.Policy{}, objectAdmissionHooks(o))
+	if err != nil || p == nil {
+		t.Fatal("existing storage class refused", err)
+	}
+	reads := 0
+	for _, a := range kube.Actions() {
+		if a.GetResource().Resource == "storageclasses" {
+			get, ok := a.(kt.GetAction)
+			if !ok || get.GetName() != "installed-storage" || a.GetNamespace() != "" {
+				t.Fatal("class read escaped cluster scope", a)
+			}
+			reads++
+		}
+	}
+	if reads != 1 || len(argo.Actions()) != 0 {
+		t.Fatal("admission retried or created work", reads, argo.Actions())
 	}
 }

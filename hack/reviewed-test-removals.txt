@@ -1047,3 +1047,7 @@ go:internal/store:TestRepositoryRetentionIteratesPlanArraysInPlace # LISTCOST265
 go:internal/store:TestRepositoryRetentionKeepsProjectedRowsCompact # LISTCOST2652 round 4: experimental SQL pipeline discarded; TestRepositoryColdSelectionOutsideRetainedProjection and TestRepositoryColdSelectionKeepsSnapshot pin the final cold-selection boundary.
 go:internal/store:TestRepositoryRetentionKeepsWideBodiesOutOfMaterialization # LISTCOST2652 round 4: renamed TestRepositoryRetentionKeepsProjectedRowsCompact; the parsed body is owned once for the exact homogeneous-plan probe.
 go:internal/store:TestRepositoryRetentionStreamsSelectedPayloads # LISTCOST2652 round 4: experimental SQL pipeline discarded; TestRepositoryColdSelectionOutsideRetainedProjection and TestRepositoryColdSelectionKeepsSnapshot pin the final cold-selection boundary.
+
+go:pkg/argoworkflow:TestREL102SizeOnlyPlacementAdmits # #2696 renamed TestWorkspacePlacementWithoutBindingReaderAdmits to name the binding-reader boundary.
+go:pkg/argoworkflow:TestREL102LinkThroughUnpinnedClaim # #2696 renamed TestWorkspacePlacementSharedUnpinnedClaimAdmits to name the unpinned shared claim.
+go:pkg/argoworkflow:TestWorkspacePlacementRefusesOnlyLinkedBoundVolumes # #2696 renamed TestWorkspacePlacementSeparateClaimsStillRequireRunSize; per-run templates do not link bound claims.

@@ -229,3 +229,32 @@ func TestWorkspacePlacementBoundVolumeNeedsNodeInventory(t *testing.T) {
 		t.Fatal("bound volume admitted without placement evidence", err)
 	}
 }
+
+func TestWorkspaceBoundRefusalNamesOnlyFailingStepClaims(t *testing.T) {
+	w := separateBoundClaims(false)
+	workspaceCache(w, "results")
+	policy := submitPolicy()
+	policy.PVCClaims = map[string]bool{"cache": true, "artifacts": true, "results": true}
+	hooks := identityHooks()
+	hooks.PlacementNodes = func() []*core.Node {
+		return []*core.Node{placementNode("node-a", "10", "16Gi"), placementNode("node-b", "10", "16Gi"), placementNode("node-c", "10", "16Gi")}
+	}
+	hooks.BoundVolume = func(_ context.Context, claim string) (*core.PersistentVolume, error) {
+		return workspacePV(claim+"-volume", map[string]string{"cache": "node-c", "artifacts": "node-a", "results": "node-b"}[claim]), nil
+	}
+	_, err := prepareFixture(t.Context(), requestFor(t, w), policy, hooks)
+	var refused *AdmissionError
+	if !errors.As(err, &refused) || len(refused.Findings) != 2 {
+		t.Fatalf("wrong refusal scope: %v", err)
+	}
+	for _, want := range []string{`spec.templates["large"]`, "artifacts", "results", "artifacts-volume", "results-volume", "node-a", "node-b"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("missing %s: %v", want, err)
+		}
+	}
+	for _, unwanted := range []string{"cache", "node-c", `spec.templates["main"]`} {
+		if strings.Contains(err.Error(), unwanted) {
+			t.Fatalf("unrelated step disclosed: %v", err)
+		}
+	}
+}

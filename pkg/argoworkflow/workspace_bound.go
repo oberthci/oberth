@@ -12,8 +12,9 @@ import (
 
 // workspaceBinding is the node affinity of one mounted named claim's bound PV.
 type workspaceBinding struct {
-	claim string
-	spec  core.PodSpec
+	claim   string
+	spec    core.PodSpec
+	finding admissioncontract.Finding
 }
 
 func workspaceBindingSpecs(bound []workspaceBinding) []core.PodSpec {
@@ -26,16 +27,15 @@ func workspaceBindingSpecs(bound []workspaceBinding) []core.PodSpec {
 
 // Only reachable mounted named claims can already pin the run. Claim templates
 // are created for this run; unused declarations and shadowed volumes do not pin it.
-func (g *graph) workspaceBoundVolumes(hooks admissioncontract.PrepareHooks, nodes []*core.Node) ([]workspaceBinding, []admissioncontract.Finding, error) {
+func (g *graph) workspaceBoundVolumes(hooks admissioncontract.PrepareHooks, nodes []*core.Node) ([]workspaceBinding, error) {
 	if hooks.BoundVolume == nil {
-		return nil, nil, nil
+		return nil, nil
 	}
 	var bound []workspaceBinding
-	var findings []admissioncontract.Finding
 	for _, name := range g.workspaceBoundClaims() {
 		pv, err := hooks.BoundVolume(g.ctx, name)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if pv == nil || pv.Spec.NodeAffinity == nil || pv.Spec.NodeAffinity.Required == nil {
 			continue
@@ -52,11 +52,10 @@ func (g *graph) workspaceBoundVolumes(hooks admissioncontract.PrepareHooks, node
 		if where == "" {
 			where = "no matching nodes"
 		}
-		path := fmt.Sprintf("spec (claim %s, volume %s, nodes: %s)", name, pv.Name, where)
-		findings = append(findings, finding(path, "workspace_volumes"))
-		bound = append(bound, workspaceBinding{claim: name, spec: spec})
+		path := fmt.Sprintf(" (claim %s, volume %s, nodes: %s)", name, pv.Name, where)
+		bound = append(bound, workspaceBinding{claim: name, spec: spec, finding: finding(path, "workspace_volumes")})
 	}
-	return bound, findings, nil
+	return bound, nil
 }
 
 func (g *graph) workspaceBoundClaims() []string {
@@ -78,24 +77,26 @@ func (g *graph) workspaceBoundClaims() []string {
 // Claims without a node binding pin nothing, and steps may use different nodes,
 // so a bound volume reachable from several nodes does not join their steps.
 // The run-wide placement still holds every step to nodes that fit the largest.
-func (g *graph) workspaceBoundImpossible(w *wf.Workflow, nodes []*core.Node, bound []workspaceBinding) bool {
-	specs := map[holdSharedVolume]core.PodSpec{}
-	for _, b := range bound {
-		specs[holdSharedVolume{name: b.claim}] = b.spec
-	}
+func (g *graph) workspaceBoundImpossible(w *wf.Workflow, nodes []*core.Node, bound []workspaceBinding) []admissioncontract.Finding {
+	var findings []admissioncontract.Finding
 	for _, n := range g.nodes {
 		if !g.inventory.reachable[n] {
 			continue
 		}
-		var mounted []core.PodSpec
-		for v := range g.holdSharedMounts(n.template) {
-			if spec, ok := specs[v]; ok {
-				mounted = append(mounted, spec)
+		mounts := g.holdSharedMounts(n.template)
+		var mounted []workspaceBinding
+		for _, b := range bound {
+			if _, ok := mounts[holdSharedVolume{name: b.claim}]; ok {
+				mounted = append(mounted, b)
 			}
 		}
-		if len(mounted) > 0 && len(g.workspaceCandidates(w, nodes, mounted...)) == 0 {
-			return true
+		if len(mounted) > 0 && len(g.workspaceCandidates(w, nodes, workspaceBindingSpecs(mounted)...)) == 0 {
+			for _, b := range mounted {
+				f := b.finding
+				f.Path = n.path + f.Path
+				findings = append(findings, f)
+			}
 		}
 	}
-	return false
+	return findings
 }

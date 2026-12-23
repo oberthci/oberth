@@ -91,3 +91,30 @@ func assertBoundVolumeDetails(t *testing.T, details ...string) {
 		}
 	}
 }
+
+func TestBusyVolumeWaitSurvivesRunningProgressAndPublicReads(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunRunning)
+	const reason = "small: CPU 4<10 allocatable"
+	d := &stepmodel.NativeDiagnostic{Source: "pod", Cause: "node", Constraints: []string{"volume", "cpu"}, VolumeCapacity: []stepmodel.VolumeCapacity{{Node: "small", Resource: "cpu", Request: "4", Allocatable: "10"}}}
+	step := stepmodel.RunStep{Path: "build", Status: stepmodel.StepQueued, DisplayReason: reason, Detail: "opaque-SENTINEL", Diagnostic: d}
+	_, r.DisplayReason = stepmodel.Progress(r.Status, "", []stepmodel.RunStep{step}, "")
+	r.Detail, r.Diagnostic = step.Detail, d.Clone()
+	f.store.native.SeedRun(r)
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{step})
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil || len(got.Steps) != 1 {
+		t.Fatal(err, got)
+	}
+	log := service.NativeLogMeta(got.Steps[0], logcontract.Meta{})
+	for _, value := range []string{got.DisplayReason, got.Steps[0].DisplayReason, log.Reason} {
+		if value != reason {
+			t.Fatal("busy pin lost", value)
+		}
+	}
+	for _, detail := range []string{got.Detail, got.Steps[0].Detail, log.Detail} {
+		if !strings.Contains(detail, "Volume pinned to node small: cpu request 4 is below allocatable 10.") || strings.Contains(detail, "SENTINEL") {
+			t.Fatal(detail)
+		}
+	}
+}

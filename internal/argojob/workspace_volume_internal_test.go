@@ -35,7 +35,7 @@ func TestWorkspaceVolumeEvidenceReadsBoundPVAndFailsClosed(t *testing.T) {
 		{"bound", "claim-uid", "workflow-uid", wait, "", false, true, 2},
 		{"stale binding", "old-uid", "workflow-uid", wait, "", false, false, 2},
 		{"missing volume", "claim-uid", "workflow-uid", wait, "", true, false, 2},
-		{"not a volume wait", "claim-uid", "workflow-uid", "node(s) had untolerated taint", "", false, false, 0},
+		{"taint-only wait", "claim-uid", "workflow-uid", "node(s) had untolerated taint", "", false, true, 2},
 		{"foreign pod", "claim-uid", "other-workflow", wait, "", false, false, 0},
 		{"assigned pod", "claim-uid", "workflow-uid", wait, "assigned", false, false, 0},
 	}

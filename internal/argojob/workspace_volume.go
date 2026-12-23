@@ -6,7 +6,6 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 
@@ -26,7 +25,7 @@ func (e *Executor) workspaceVolumeEvidence(ctx context.Context, in *Projection) 
 		return
 	}
 	for _, pod := range in.Pods {
-		if !volumeAffinityWait(pod) || !controlledBy(in.Workflow, pod) {
+		if !volumePlacementWait(pod) || !controlledBy(in.Workflow, pod) {
 			continue
 		}
 		for _, v := range pod.Spec.Volumes {
@@ -56,20 +55,15 @@ func (e *Executor) workspaceVolumeNodes(in *Projection) {
 	}
 }
 
-func volumeAffinityWait(p *core.Pod) bool {
+func volumePlacementWait(p *core.Pod) bool {
 	if p == nil || p.Status.Phase != core.PodPending || p.Spec.NodeName != "" || podStarted(p) {
 		return false
 	}
-	c := unschedulableCondition(p)
-	if c == nil {
-		return false
-	}
-	message := strings.ToLower(c.Message)
-	return strings.Contains(message, "insufficient ") || strings.Contains(message, "volume") && strings.Contains(message, "node affinity")
+	return unschedulableCondition(p) != nil
 }
 
 func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diagnosis {
-	if d.reason != reasonNode && !stepmodel.ResourceWait(d.reason) || !volumeAffinityWait(p) {
+	if d.reason != reasonNode && !stepmodel.ResourceWait(d.reason) || !volumePlacementWait(p) {
 		return d
 	}
 	requests := resources.PodRequests(p, resources.PodResourcesOptions{})
@@ -88,7 +82,7 @@ func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diag
 		return d
 	}
 	d = pinnedDiagnosis(d, p, bindings, capacity)
-	if slices.ContainsFunc(capacity, func(v stepmodel.VolumeCapacity) bool { return v.Request != v.Allocatable }) {
+	if !slices.ContainsFunc(nodes, func(n *core.Node) bool { return len(nodeShortfalls(n, requests)) == 0 }) {
 		d.class = stepmodel.FailureInfrastructure
 	}
 	return d
@@ -146,7 +140,7 @@ func volumeNodeCapacity(nodes []*core.Node, requests core.ResourceList, shortage
 		deficits := nodeShortfalls(n, requests)
 		if len(deficits) == 0 {
 			if len(nodes) == 1 {
-				return pinnedAtCapacity(n, requests, shortage)
+				return pinnedShortage(n, requests, shortage)
 			}
 			return nil
 		}
@@ -156,15 +150,16 @@ func volumeNodeCapacity(nodes []*core.Node, requests core.ResourceList, shortage
 	return result
 }
 
-// At exact capacity, an Insufficient event establishes a current shortage.
-// It does not establish how much of the node other Pods occupy.
-func pinnedAtCapacity(n *core.Node, requests core.ResourceList, shortage string) []stepmodel.VolumeCapacity {
+// An Insufficient event on the only volume node establishes a current shortage,
+// even below allocatable. It does not measure other Pods' occupancy.
+func pinnedShortage(n *core.Node, requests core.ResourceList, shortage string) []stepmodel.VolumeCapacity {
 	name := core.ResourceName(shortage)
 	request := requests[name]
-	if request.Sign() <= 0 || request.Cmp(n.Status.Allocatable[name]) != 0 {
+	alloc, known := n.Status.Allocatable[name]
+	if !known || request.Sign() <= 0 {
 		return nil
 	}
-	return []stepmodel.VolumeCapacity{{Node: n.Name, Resource: shortage, Request: request.String(), Allocatable: request.String()}}
+	return []stepmodel.VolumeCapacity{{Node: n.Name, Resource: shortage, Request: request.String(), Allocatable: alloc.String()}}
 }
 
 func nodeShortfalls(n *core.Node, requests core.ResourceList) []stepmodel.VolumeCapacity {

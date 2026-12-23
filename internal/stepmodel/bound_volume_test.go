@@ -33,3 +33,27 @@ func TestBoundVolumeFactsValidateAndClone(t *testing.T) {
 		}
 	}
 }
+
+func TestVolumeCapacityComparesQuantitiesAndKeepsBusyNodeInDetail(t *testing.T) {
+	for _, tc := range []struct{ request, allocatable, reason, detail string }{
+		{"4000m", "4", "small: CPU 4000m=4 allocatable", "equals"},
+		{"4", "10", "small: CPU 4<10 allocatable", "is below"},
+		{"4", "2", "small: CPU 4>2 allocatable", "exceeds"},
+		{"invalid", "2", "", ""},
+	} {
+		d := &stepmodel.NativeDiagnostic{Cause: "node", Source: "pod", VolumeCapacity: []stepmodel.VolumeCapacity{{Node: "small", Resource: "cpu", Request: tc.request, Allocatable: tc.allocatable}}}
+		reason, detail := stepmodel.VolumeWait(d)
+		if reason != tc.reason || !strings.Contains(detail, tc.detail) {
+			t.Fatal(tc, reason, detail)
+		}
+		if reason != "" && !stepmodel.NativeWait(reason) {
+			t.Fatal("pin is not a current wait", reason)
+		}
+	}
+	const node = "node-with-a-long-descriptive-host-name"
+	d := &stepmodel.NativeDiagnostic{Cause: "node", Source: "pod", VolumeCapacity: []stepmodel.VolumeCapacity{{Node: node, Resource: "cpu", Request: "4", Allocatable: "10"}}}
+	reason, detail := stepmodel.VolumeWait(d)
+	if reason != "volume node busy" || !stepmodel.NativeWait(reason) || !strings.Contains(detail, node) {
+		t.Fatal(reason, detail)
+	}
+}

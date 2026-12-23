@@ -30,7 +30,7 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 			return refusal("spec", "workspace_capacity")
 		}
 	}
-	bound, findings, err := g.workspaceBoundVolumes(hooks, nodes)
+	bound, err := g.workspaceBoundVolumes(hooks, nodes)
 	if err != nil {
 		return err
 	}
@@ -43,7 +43,7 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 	if len(bound) > 0 {
 		if pinned := g.workspaceCandidates(w, nodes, workspaceBindingSpecs(bound)...); len(pinned) > 0 {
 			terms = pinned
-		} else if g.workspaceBoundImpossible(w, nodes, bound) {
+		} else if findings := g.workspaceBoundImpossible(w, nodes, bound); len(findings) > 0 {
 			return &AdmissionError{Findings: findings}
 		}
 		// Otherwise each step has a fitting node for its own bound claims. Kubernetes
