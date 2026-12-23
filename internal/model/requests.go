@@ -8,20 +8,21 @@ import (
 
 // CIRequest carries an attributed ref update; release authority is decided by admission.
 type CIRequest struct {
-	CommitIssueIDs []int64     `json:"-"`
-	ReceiveID      string      `json:"receive_id"`
-	Repo           string      `json:"repo"`
-	Ref            string      `json:"ref"`
-	PreviousSHA    string      `json:"previous_sha"`
-	ObjectSHA      string      `json:"object_sha"`
-	CommitSHA      *string     `json:"commit_sha"`
-	Actor          actor.Actor `json:"actor"`
-	Trigger        RunTrigger  `json:"trigger"`
-	ScheduleEntry  string      `json:"schedule_entry"`
-	Assist         *bool       `json:"assist,omitempty"`
-	AssistDefault  bool        `json:"assist_default,omitempty"`
-	ResumeFallback string      `json:"resume_fallback,omitempty"`
-	RequestedFile  string      `json:"requested_file,omitempty"`
+	CommitIssueIDs       []int64     `json:"-"`
+	ReceiveID            string      `json:"receive_id"`
+	Repo                 string      `json:"repo"`
+	Ref                  string      `json:"ref"`
+	PreviousSHA          string      `json:"previous_sha"`
+	ObjectSHA            string      `json:"object_sha"`
+	CommitSHA            *string     `json:"commit_sha"`
+	Actor                actor.Actor `json:"actor"`
+	Trigger              RunTrigger  `json:"trigger"`
+	ScheduleEntry        string      `json:"schedule_entry"`
+	Assist               *bool       `json:"assist,omitempty"`
+	AssistDefault        bool        `json:"assist_default,omitempty"`
+	ResumeFallback       string      `json:"resume_fallback,omitempty"`
+	ResumeFallbackDetail string      `json:"resume_fallback_detail,omitempty"`
+	RequestedFile        string      `json:"requested_file,omitempty"`
 }
 
 func (v CIRequest) Clone() CIRequest {

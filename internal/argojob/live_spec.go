@@ -2,12 +2,10 @@ package argojob
 
 import (
 	"encoding/json"
-	"fmt"
-	"maps"
-	"slices"
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 )
 
 // sameLiveSpec is P5: compare the entire sealed spec, including collection's
@@ -36,19 +34,11 @@ func sameLiveSpec(sealed, live *wf.Workflow) error {
 	if err != nil {
 		return resumeRefusal(ReasonResumeChanged, "sealed spec parameters cannot be resolved")
 	}
-	var a, b any
-	for _, input := range []struct {
-		raw []byte
-		out *any
-	}{{want, &a}, {got, &b}} {
-		decoder := json.NewDecoder(strings.NewReader(string(input.raw)))
-		decoder.UseNumber()
-		if err := decoder.Decode(input.out); err != nil {
-			return resumeRefusal(ReasonResumeChanged, "spec comparison cannot be decoded")
-		}
+	path, err := admissioncontract.JSONDifference(want, got, "spec")
+	if err != nil {
+		return resumeRefusal(ReasonResumeChanged, "spec comparison cannot be decoded")
 	}
-	if path := specDifference(a, b, "spec"); path != "" {
-		// Report a deterministic field path without exposing parameter values.
+	if path != "" {
 		return resumeRefusal(ReasonResumeChanged, "live spec differs: "+path)
 	}
 	return nil
@@ -81,58 +71,6 @@ func resolvedSealedSpec(spec wf.WorkflowSpec) ([]byte, error) {
 	}
 	normalized.Templates = templates
 	return json.Marshal(normalized)
-}
-
-func specDifference(want, got any, path string) string {
-	switch a := want.(type) {
-	case map[string]any:
-		b, ok := got.(map[string]any)
-		if !ok {
-			return path
-		}
-		return specMapDifference(a, b, path)
-	case []any:
-		b, ok := got.([]any)
-		if !ok {
-			return path
-		}
-		return specListDifference(a, b, path)
-	default:
-		if want != got {
-			return path
-		}
-	}
-	return ""
-}
-
-func specMapDifference(want, got map[string]any, path string) string {
-	keys := maps.Clone(want)
-	maps.Copy(keys, got)
-	for _, key := range slices.Sorted(maps.Keys(keys)) {
-		av, aok := want[key]
-		bv, bok := got[key]
-		field := path + "." + key
-		if aok != bok {
-			return field
-		}
-		if diff := specDifference(av, bv, field); diff != "" {
-			return diff
-		}
-	}
-	return ""
-}
-
-func specListDifference(want, got []any, path string) string {
-	for i := 0; i < max(len(want), len(got)); i++ {
-		field := fmt.Sprintf("%s[%d]", path, i)
-		if i >= len(want) || i >= len(got) {
-			return field
-		}
-		if diff := specDifference(want[i], got[i], field); diff != "" {
-			return diff
-		}
-	}
-	return ""
 }
 
 // withoutHoldPause undoes the observer's own writes before a spec comparison:

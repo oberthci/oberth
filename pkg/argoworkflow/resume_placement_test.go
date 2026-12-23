@@ -21,7 +21,7 @@ func TestResumeIgnoresOnlyServerPlacement(t *testing.T) {
 		b := a.Clone()
 		b.Workflow.Spec.PodSpecPatch = patch
 		before := a.Clone()
-		if !SameExecution(a, b) || !SameExecution(b, a) || !reflect.DeepEqual(a, before) {
+		if ExecutionDifference(a, b) != "" || ExecutionDifference(b, a) != "" || !reflect.DeepEqual(a, before) {
 			t.Fatal("placement changed authored execution or mutated the seal")
 		}
 	}
@@ -29,7 +29,7 @@ func TestResumeIgnoresOnlyServerPlacement(t *testing.T) {
 	withDelivery.Workflow.Spec.PodSpecPatch = `{"affinity":{"nodeAffinity":{}},"volumes":[{"name":"token"}]}`
 	withoutPlacement := withDelivery.Clone()
 	withoutPlacement.Workflow.Spec.PodSpecPatch = `{"volumes":[{"name":"token"}]}`
-	if !SameExecution(withDelivery, withoutPlacement) {
+	if ExecutionDifference(withDelivery, withoutPlacement) != "" {
 		t.Fatal("unchanged delivery input prevented placement-only change")
 	}
 	for _, change := range []string{"delivery", "workflow affinity", "template affinity", "invalid patch"} {
@@ -62,7 +62,7 @@ func checkResumePlacementInput(t *testing.T, a admissioncontract.PreparedView, c
 	case "invalid patch":
 		b.Workflow.Spec.PodSpecPatch = "{"
 	}
-	if SameExecution(a, b) {
+	if ExecutionDifference(a, b) == "" {
 		t.Fatal("comparison ignored an input beyond server placement", change)
 	}
 }

@@ -30,21 +30,24 @@ func TestResumeSecretStepFreshRunEquality(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !SameExecution(old.View(), fresh.View()) || !fresh.View().Plan.Entries[0].SecretRoute {
+	if ExecutionDifference(old.View(), fresh.View()) != "" || !fresh.View().Plan.Entries[0].SecretRoute {
 		t.Fatal("fresh secret admission cannot resume")
 	}
 	for _, tc := range []string{"definition", "grant input", "revoked grant", "account", "pin", "plan"} {
 		t.Run(tc, func(t *testing.T) {
 			v := changedResumeView(t, tc, request, fresh.View())
-			if SameExecution(old.View(), v) {
+			if ExecutionDifference(old.View(), v) == "" {
 				t.Fatal("resume widened fresh admission", tc)
+			}
+			if tc == "pin" && !strings.HasPrefix(ExecutionDifference(old.View(), v), "source_bindings") {
+				t.Fatal("pin refusal did not name its serialized field")
 			}
 		})
 	}
 	copy := old.View()
 	copy.RunID = "new"
 	copy.CommitSHA = strings.Repeat("f", 40)
-	if !SameExecution(old.View(), copy) {
+	if ExecutionDifference(old.View(), copy) != "" {
 		t.Fatal("commit identity alone changed execution")
 	}
 }
@@ -87,7 +90,7 @@ func TestResumePlanPresentationDoesNotChangeExecution(t *testing.T) {
 		old.Plan.Entries[i].ParallelGroup = 42
 	}
 	before := old.Clone()
-	if !SameExecution(old, fresh) || !reflect.DeepEqual(old, before) {
+	if ExecutionDifference(old, fresh) != "" || !reflect.DeepEqual(old, before) {
 		t.Fatal("presentation changed execution or comparison mutated stored plan")
 	}
 	for _, change := range []func(*admissioncontract.PlanEntry){
@@ -98,7 +101,7 @@ func TestResumePlanPresentationDoesNotChangeExecution(t *testing.T) {
 	} {
 		altered := fresh.Clone()
 		change(&altered.Plan.Entries[0])
-		if SameExecution(old, altered) {
+		if ExecutionDifference(old, altered) == "" {
 			t.Fatal("execution field ignored", altered.Plan)
 		}
 	}

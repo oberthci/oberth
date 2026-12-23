@@ -395,7 +395,7 @@
       "symbols": {
         "C3": [
           "Prepare",
-          "SameExecution",
+          "ExecutionDifference",
           "ResumeAdmission",
           "RestoreAdmission",
           "Policy",
@@ -623,7 +623,8 @@
           "ChildSpecDigest",
           "ScheduleParent",
           "AssistEnabled",
-          "ClusterReference"
+          "ClusterReference",
+          "JSONDifference"
         ],
         "C9": [
           "AssistEnabled"
@@ -761,7 +762,7 @@
     "internal/admissioncontract": {
       "owner": "C4",
       "kind": "shared",
-      "contents": "Prepared-result views, plan, evidence and document-limit values",
+      "contents": "Prepared-result views, plan, evidence and document-limit values and structural field diagnostics",
       "consumers": [
         "C1",
         "C2",
@@ -1036,7 +1037,11 @@
       "owner": "C4",
       "kind": "test_only",
       "contents": "Pinned controller fixture sources and shared CI oracle compiler; never product imports",
-      "consumers": ["C4", "C5", "C9"]
+      "consumers": [
+        "C4",
+        "C5",
+        "C9"
+      ]
     },
     "internal/testwait": {
       "owner": "C13",
@@ -1724,7 +1729,6 @@
       "internal/releaseverify/verifytest",
       "pkg/argoworkflow/controllertest"
     ],
-
     "internal/gitcache": [
       "internal/sshserver",
       "internal/testwait"

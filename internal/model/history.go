@@ -39,7 +39,8 @@ type RunOrigin struct {
 	ResumeAvailability ResumeAvailability `json:"resume_availability,omitzero"`
 	RunCause
 	// ResumeFallback retains the full-run reason in a receive receipt.
-	ResumeFallback string `json:"resume_fallback,omitempty"`
+	ResumeFallback       string `json:"resume_fallback,omitempty"`
+	ResumeFallbackDetail string `json:"resume_fallback_detail,omitempty"`
 	// RequestedFile retains an explicit selector even when admission was refused.
 	RequestedFile       string              `json:"requested_file,omitempty"`
 	Assisted            bool                `json:"assisted"`
