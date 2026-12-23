@@ -254,6 +254,7 @@ source runtime, concrete Store, service, transport or installer imports.
 | Unschedulable bound volumes have no common node | `volumes bound to different nodes` | infrastructure |
 | Unschedulable bound volumes pin the Pod above every common node's allocatable | `<node>: <resource> a>b allocatable`; bounded fallback `volume node too small` | infrastructure |
 | Unschedulable workspace volume pinned at exact allocatable request | `<node>: <resource> a=b allocatable`; bounded fallback `volume pinned at node capacity` | — |
+| Unschedulable workspace volume pinned below allocatable request | `<node>: <resource> a<b allocatable`; bounded fallback `volume node busy` | — |
 | image pull errors / native quota refusal | `image pull failed` / `waiting for quota`, `quota exceeded` | unknown / infrastructure |
 | ContainerCreating / PodInitializing | `starting containers` | — |
 | main exit N / OOMKilled | `exited with code N` / `out of memory` | author |
@@ -272,6 +273,7 @@ named PVC. Unbound claims impose no pin. Unreadable or mismatched bindings, and
 missing node observations for a known bound volume, remain dependency failures. No fitting node for the bound claims that one step mounts is an admission
 refusal naming the claims, PVs and their nodes; steps may use different nodes. The first workspace consumer inherits the same pin,
 even when only a later step mounts the pre-bound volume.
+Nothing is pinned run-wide when no node holds every bound volume.
 `TestWorkspacePlacementUsesPreboundCache`, `TestWorkspaceBoundVolumeRefusalAtPushBoundary`
 and `TestComposedWorkspacePlacementUsesBoundVolumes` guard this admission path.
 A verified bound-volume conflict or above-allocatable request fails the step and run

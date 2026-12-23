@@ -1051,3 +1051,4 @@ go:internal/store:TestRepositoryRetentionStreamsSelectedPayloads # LISTCOST2652 
 go:pkg/argoworkflow:TestREL102SizeOnlyPlacementAdmits # #2696 renamed TestWorkspacePlacementWithoutBindingReaderAdmits to name the binding-reader boundary.
 go:pkg/argoworkflow:TestREL102LinkThroughUnpinnedClaim # #2696 renamed TestWorkspacePlacementSharedUnpinnedClaimAdmits to name the unpinned shared claim.
 go:pkg/argoworkflow:TestWorkspacePlacementRefusesOnlyLinkedBoundVolumes # #2696 renamed TestWorkspacePlacementSeparateClaimsStillRequireRunSize; per-run templates do not link bound claims.
+# pkg/argoworkflow/workspace_bound_linked_test.go -> workspace_bound_per_step_test.go: #2696 per-step wording; TestWorkspacePlacementSeparateClaimsStillRequireRunSize and its cases are unchanged.

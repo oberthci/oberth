@@ -12,10 +12,10 @@ import (
 )
 
 // cache on node-a for the small step, artifacts on node-b for the large step;
-// linked also mounts the run's work volume in both steps.
-func separateBoundClaims(linked bool) *wf.Workflow {
+// sharedWorkVolume also mounts the run's work volume in both steps.
+func separateBoundClaims(sharedWorkVolume bool) *wf.Workflow {
 	w := placementWorkflow()
-	if !linked {
+	if !sharedWorkVolume {
 		w.Spec.VolumeClaimTemplates = nil
 		w.Spec.Templates[0].Container.VolumeMounts, w.Spec.Templates[1].Container.VolumeMounts = nil, nil
 	}
@@ -26,15 +26,15 @@ func separateBoundClaims(linked bool) *wf.Workflow {
 	return w
 }
 
-// Unknown bindings, including claim templates, may use network storage and cannot
-// link steps at admission. A node below the run's largest request still refuses.
+// Each step's bound claims are checked alone; unknown bindings, including claim
+// templates, impose no pin. A node below the run's largest request still refuses.
 func TestWorkspacePlacementSeparateClaimsStillRequireRunSize(t *testing.T) {
 	for _, tc := range []struct {
-		linked bool
-		cpuA   string
-		refuse bool
+		sharedWorkVolume bool
+		cpuA             string
+		refuse           bool
 	}{{false, "10", false}, {true, "10", false}, {false, "2", true}} {
-		w := separateBoundClaims(tc.linked)
+		w := separateBoundClaims(tc.sharedWorkVolume)
 		policy := submitPolicy()
 		policy.PVCClaims = map[string]bool{"cache": true, "artifacts": true}
 		nodes := []*core.Node{placementNode("node-a", tc.cpuA, "16Gi"), placementNode("node-b", "10", "16Gi")}
@@ -61,7 +61,7 @@ func TestWorkspacePlacementSeparateClaimsStillRequireRunSize(t *testing.T) {
 		}
 		for _, n := range nodes {
 			if ok, _ := nodeaffinity.GetRequiredNodeAffinity(&core.Pod{Spec: *pod}).Match(n); !ok {
-				t.Fatal("unlinked claim node excluded", n.Name)
+				t.Fatal("per-step claim node excluded", n.Name)
 			}
 		}
 	}
