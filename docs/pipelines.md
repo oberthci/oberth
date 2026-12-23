@@ -47,9 +47,9 @@ A source-consuming step declares an input artifact (`source` in the examples): p
 key `{{workflow.parameters.oberth-source}}`, configuration `{"version":1,"kind":"main"}`,
 path `/work/src`, mode `0755`. Oberth supplies the key; never define reserved `oberth-*` parameters.
 `main` is the primary repo at its admitted commit. `/work/src` working directories need this input
-unless an authored volume supplies it. Symbolic links and submodules are not delivered. Later
-branch changes cannot alter source. Each step has a private copy, pins included. Committed files
-are read-only; writes stay in that Pod. Undeclared outputs disappear. The build archive uses
+unless an authored volume supplies it. Symbolic links and submodule entries are not delivered.
+Later branch changes cannot alter source. Each step has a private copy, pins included. Committed
+files are read-only; writes stay in that Pod. Undeclared outputs disappear. The build archive uses
 temporary `emptyDir` storage. Git's `safe.directory=/work/src` trusts the owner without changing
 permissions; Oberth adds it for main-source steps, retaining your settings. Pins receive no hook.
 Explicit per-command configuration is portable. Pins (kind `pin`, full producer repo and commit on
