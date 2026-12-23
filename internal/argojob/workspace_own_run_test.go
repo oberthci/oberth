@@ -21,30 +21,7 @@ func busyPinnedMemory() argojob.Projection {
 func TestPinnedVolumeFailsWithoutOwnRunOccupant(t *testing.T) {
 	for _, occupant := range []string{"none", "same run", "pending assigned", "finished", "failed", "other node", "foreign owner", "foreign namespace", "unassigned"} {
 		t.Run(occupant, func(t *testing.T) {
-			in := busyPinnedMemory()
-			if occupant != "none" {
-				peer := in.Pods[0].DeepCopy()
-				peer.Name, peer.UID = "peer", "peer-uid"
-				peer.Annotations = nil
-				peer.Spec.NodeName, peer.Status.Phase = "small", core.PodRunning
-				switch occupant {
-				case "pending assigned":
-					peer.Status.Phase = core.PodPending
-				case "finished":
-					peer.Status.Phase = core.PodSucceeded
-				case "failed":
-					peer.Status.Phase = core.PodFailed
-				case "other node":
-					peer.Spec.NodeName = "large"
-				case "foreign owner":
-					peer.OwnerReferences[0].UID = "foreign"
-				case "foreign namespace":
-					peer.Namespace = "elsewhere"
-				case "unassigned":
-					peer.Spec.NodeName = ""
-				}
-				in.Pods = append(in.Pods, peer)
-			}
+			in := pinnedOccupantProjection(occupant)
 			out := project(t, in)
 			wait := occupant == "same run" || occupant == "pending assigned"
 			if wait {
@@ -52,16 +29,49 @@ func TestPinnedVolumeFailsWithoutOwnRunOccupant(t *testing.T) {
 					t.Fatalf("own run occupancy refused: %+v", out)
 				}
 			} else {
-				if out.Status != stepmodel.RunFailed || out.Steps[0].Status != stepmodel.StepFailed || out.Failure == nil || out.Failure.Retry.Action != stepmodel.RetryNone {
-					t.Fatalf("external occupancy kept waiting: %+v", out)
-				}
-				for _, want := range []string{"small", "memory request 9280Mi", "allocatable 9606Mi", "other workloads hold the rest"} {
-					if !strings.Contains(out.Steps[0].Detail, want) {
-						t.Fatal(want, out.Steps[0])
-					}
-				}
+				assertExternalPinnedFailure(t, out)
 			}
 		})
+	}
+}
+
+func pinnedOccupantProjection(occupant string) argojob.Projection {
+	in := busyPinnedMemory()
+	if occupant != "none" {
+		peer := in.Pods[0].DeepCopy()
+		peer.Name, peer.UID = "peer", "peer-uid"
+		peer.Annotations = nil
+		peer.Spec.NodeName, peer.Status.Phase = "small", core.PodRunning
+		switch occupant {
+		case "pending assigned":
+			peer.Status.Phase = core.PodPending
+		case "finished":
+			peer.Status.Phase = core.PodSucceeded
+		case "failed":
+			peer.Status.Phase = core.PodFailed
+		case "other node":
+			peer.Spec.NodeName = "large"
+		case "foreign owner":
+			peer.OwnerReferences[0].UID = "foreign"
+		case "foreign namespace":
+			peer.Namespace = "elsewhere"
+		case "unassigned":
+			peer.Spec.NodeName = ""
+		}
+		in.Pods = append(in.Pods, peer)
+	}
+	return in
+}
+
+func assertExternalPinnedFailure(t *testing.T, out argojob.Observation) {
+	t.Helper()
+	if out.Status != stepmodel.RunFailed || out.Steps[0].Status != stepmodel.StepFailed || out.Failure == nil || out.Failure.Retry.Action != stepmodel.RetryNone {
+		t.Fatalf("external occupancy kept waiting: %+v", out)
+	}
+	for _, want := range []string{"small", "memory request 9280Mi", "allocatable 9606Mi", "other workloads hold the rest"} {
+		if !strings.Contains(out.Steps[0].Detail, want) {
+			t.Fatal(want, out.Steps[0])
+		}
 	}
 }
 
