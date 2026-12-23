@@ -3,15 +3,18 @@ package argojob_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func busyPinnedMemory() argojob.Projection {
 	in := pinnedWorkspace()
+	in.Pods[0].Status.Conditions[0].LastTransitionTime = meta.NewTime(time.Unix(100, 0))
 	in.Nodes[0].Status.Allocatable = core.ResourceList{core.ResourceMemory: resource.MustParse("9606Mi")}
 	in.Pods[0].Spec.Containers[0].Resources.Requests = core.ResourceList{core.ResourceMemory: resource.MustParse("9280Mi")}
 	in.Pods[0].Status.Conditions[0].Message = "0/2 nodes are available: 1 Insufficient memory, 1 node(s) did not match PersistentVolume node affinity"
@@ -47,8 +50,10 @@ func pinnedOccupantProjection(occupant string) argojob.Projection {
 			peer.Status.Phase = core.PodPending
 		case "finished":
 			peer.Status.Phase = core.PodSucceeded
+			peer.Status.ContainerStatuses = []core.ContainerStatus{{State: core.ContainerState{Terminated: &core.ContainerStateTerminated{FinishedAt: meta.NewTime(time.Unix(99, 0))}}}}
 		case "failed":
 			peer.Status.Phase = core.PodFailed
+			peer.Status.ContainerStatuses = []core.ContainerStatus{{State: core.ContainerState{Terminated: &core.ContainerStateTerminated{FinishedAt: meta.NewTime(time.Unix(99, 0))}}}}
 		case "other node":
 			peer.Spec.NodeName = "large"
 		case "foreign owner":

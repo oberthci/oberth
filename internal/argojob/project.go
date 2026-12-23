@@ -34,6 +34,7 @@ type projected struct {
 
 // Project reads copies and folds retry nodes into the admitted logical paths.
 type Projection struct {
+	VolumeNodePods              []*core.Pod
 	WorkspaceVolumes            map[string]*core.PersistentVolume
 	CancellationAccepted        bool
 	DeliveryEvidenceUnavailable bool
@@ -75,7 +76,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 		if err := ctx.Err(); err != nil {
 			return Observation{}, err
 		}
-		rows = appendPlan(rows, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, attempts: attempts, w: w, pods: pods, nodes: in.Nodes, workspaceVolumes: in.WorkspaceVolumes, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
+		rows = appendPlan(rows, projectionInput{assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, attempts: attempts, w: w, pods: pods, nodes: in.Nodes, workspaceVolumes: in.WorkspaceVolumes, volumeNodePods: in.VolumeNodePods, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
 	}
 	seen := 0
 	for _, nodes := range groups {
@@ -102,6 +103,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 }
 
 type projectionInput struct {
+	volumeNodePods              []*core.Pod
 	workspaceVolumes            map[string]*core.PersistentVolume
 	attempts                    map[string]upstreamAttempt
 	assistArmed                 bool

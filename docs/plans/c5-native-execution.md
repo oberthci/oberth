@@ -252,9 +252,10 @@ source runtime, concrete Store, service, transport or installer imports.
 | Pending for the run cap | `waiting for a run slot` | — |
 | Unschedulable / synchronization wait | `waiting for a node` / `waiting for sync limit K`, `waiting for mutex N` (N is the lock part after the repository segments; `waiting for a lock` when the name is not plain or does not fit) | — |
 | Unschedulable bound volumes have no common node | `volumes bound to different nodes` | infrastructure |
-| Unschedulable bound volumes pin the Pod above every common node's allocatable | `<node>: <resource> a>b allocatable`; bounded fallback `volume node too small` | infrastructure |
-| Unschedulable workspace volume pinned at exact allocatable request | `<node>: <resource> a=b allocatable`; bounded fallback `volume pinned at node capacity` | — |
-| Unschedulable workspace volume pinned below allocatable request | `<node>: <resource> a<b allocatable`; bounded fallback `volume node busy`; a CPU or memory pin keeps the resource wait's read-time age and its advisory after 30 minutes (`TestBusyVolumeWaitSurvivesRunningProgressAndPublicReads`) | — |
+| Unschedulable bound volumes pin the Pod above every common node's allocatable | `<node>: <resource> a>b allocatable`; bounded fallback `volume node <resource> too small` or `volume node too small` | infrastructure |
+| Unschedulable workspace volume pinned at exact allocatable request | `<node>: <resource> a=b allocatable`; bounded fallback `volume node <resource> at capacity` or `volume pinned at node capacity` | — |
+| Unschedulable workspace volume pinned below allocatable request | `<node>: <resource> a<b allocatable`; bounded fallback `volume node <resource> busy` or `volume node busy`; a CPU or memory pin keeps the resource wait's read-time age and its advisory after 30 minutes (`TestBusyVolumeWaitSurvivesRunningProgressAndPublicReads`) | — |
+| Node-specific Insufficient resource on an uncordoned volume node, with no Oberth Pod that may free room | `volume node <resource> unavailable` (bounded fallback `volume node unavailable`); detail names node, request, allocatable and says other workloads hold the rest | infrastructure |
 | image pull errors / native quota refusal | `image pull failed` / `waiting for quota`, `quota exceeded` | unknown / infrastructure |
 | ContainerCreating / PodInitializing | `starting containers` | — |
 | main exit N / OOMKilled | `exited with code N` / `out of memory` | author |
@@ -281,8 +282,17 @@ and `TestComposedWorkspacePlacementUsesBoundVolumes` guard this admission path.
 A verified bound-volume conflict or above-allocatable request fails the step and run
 on its first unschedulable observation, with volume names, nodes and capacity facts.
 Persist step and node evidence before native termination and terminal reporting.
-With a common volume node, requests at or below allocatable keep waiting
-regardless of current occupancy.
+With a common volume node, requests at or below allocatable wait behind Pods of any
+Oberth run. A finished Pod still counts when its latest container finish or deletion
+is not earlier than the pending Pod's Unschedulable LastTransitionTime; missing times
+also keep waiting. Fail immediately only on an uncordoned node when the scheduler
+attributes Insufficient resource to that node: one counted node, or one shortage and
+all other counted nodes rejected for volume affinity. With no Oberth Pod that may free
+room, name node, request and allocatable, and say other workloads hold the rest.
+Read peers from the existing pipeline-namespace Pod watch; add no watch or rights.
+Ambiguous evidence waits. `TestReviewSameRunPeerJustEnded`,
+`TestPinnedVolumeAttributesShortageToVolumeNode`, `TestReviewCordonedVolumeNode` and
+`TestPinnedVolumeObserverWaitsForOtherOberthRun` guard these decisions.
 `TestBoundVolumeRefusalRejectsSplitNodes`, `TestBoundVolumeRefusalRejectsAboveAllocatable`,
 `TestBoundVolumeRefusalKeepsTemporaryShortage` and
 `TestBoundVolumeObserverStopsAndFinishesBeforeNativeDeadline` guard the distinction.

@@ -44,6 +44,7 @@ func (e *Executor) workspaceVolumeEvidence(ctx context.Context, in *Projection) 
 		}
 	}
 	e.workspaceVolumeNodes(in)
+	e.workspaceVolumeOccupants(in)
 }
 
 func (e *Executor) workspaceVolumeNodes(in *Projection) {
@@ -82,9 +83,8 @@ func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diag
 	if len(capacity) == 0 {
 		return d
 	}
-	// A single volume node and scheduler-reported shortage identify occupied
-	// capacity. Only this run's live assigned Pods can make that wait useful.
-	if len(nodes) == 1 && len(nodeShortfalls(nodes[0], requests)) == 0 && !ownRunOnNode(in, nodes[0].Name) {
+	// Refuse only a node-specific shortage with no Oberth Pod that may free room.
+	if len(nodes) == 1 && len(nodeShortfalls(nodes[0], requests)) == 0 && externalPinnedShortage(in, p, nodes[0], capacity[0].Resource) {
 		for i := range capacity {
 			capacity[i].OtherWorkloads = true
 		}
@@ -95,12 +95,6 @@ func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diag
 		d.class = stepmodel.FailureInfrastructure
 	}
 	return d
-}
-
-func ownRunOnNode(in projectionInput, node string) bool {
-	return slices.ContainsFunc(in.pods, func(p *core.Pod) bool {
-		return p != nil && p.Namespace == in.w.Namespace && controlledBy(in.w, p) && p.Spec.NodeName == node && p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed
-	})
 }
 
 // Intersect every known bound volume's affinity. Unknown bindings or topology
