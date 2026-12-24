@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"io"
 	"reflect"
@@ -16,6 +17,9 @@ import (
 func (c command) resultOptions(o commonOptions, refused bool) commonOptions {
 	o.resultType = c.definition.ResultType
 	o.resultName = c.definition.Name
+	if c.path == "statusline" {
+		o.resultName = "statusline"
+	}
 	o.detail = o.detail || c.definition.Name == "run_resume" || c.definition.Name == "run_patch" || c.definition.Name == "schedule_list" || c.definition.Name == "run_hold_list" || refused && c.definition.Name == "access_revoke"
 	return o
 }
@@ -33,6 +37,14 @@ func (a application) render(data json.RawMessage, refused bool, o commonOptions)
 	}
 	if refused {
 		return a.renderRefusal(data, o)
+	}
+	if o.resultName == "statusline" {
+		var page apicontract.RunPage
+		if err := json.Unmarshal(data, &page); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintln(a.out, client.RunStatusLine(page, a.config.Time()))
+		return err
 	}
 	if v, ok := value.(map[string]any); ok {
 		if o.resultName == "run_list" {

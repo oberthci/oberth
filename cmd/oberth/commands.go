@@ -33,6 +33,12 @@ func commands() []command {
 }
 
 func findCommand(rows []command, words []string) (command, []string, bool) {
+	if len(words) > 0 && words[0] == "statusline" {
+		row, tail, ok := findCommand(rows, append([]string{"run", "list"}, words[1:]...))
+		row.path, row.definition.Command = "statusline", "statusline"
+		row.definition.Summary = "Print the run box rows for a host status line."
+		return row, tail, ok
+	}
 	for _, row := range slices.Backward(rows) {
 		parts := strings.Fields(row.path)
 		if row.path != "" && len(words) >= len(parts) && slices.Equal(parts, words[:len(parts)]) {

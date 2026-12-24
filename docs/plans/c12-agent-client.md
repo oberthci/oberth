@@ -234,3 +234,9 @@ If a lease gets HTTP 401 before dispatch, the bridge rebooks and sends the call
 once more. A child booking refused because its root expired can replace the root
 and try the child once more. A lost or refused tool reply does not trigger lease
 rebooking.
+
+The three host plugin manifests are versioned together. The optional
+`oberth statusline --limit 3` command uses the bridge's row, duration, ID and
+evidence-reason functions for hosts with command status lines. Hosts without
+Tasks or channels background one `oberth run wait` for the next hold or run end;
+completion wakes the host to claim, fix and resume inside the hold window.

@@ -179,16 +179,49 @@ class RunBoxContract(unittest.TestCase):
             with self.subTest(forbidden=forbidden), self.assertRaises(ValueError):
                 check_paths(forbidden)
 
+    def test_background_wait_and_statusline(self):
+        skill = (AGENT / "skills/oberth/SKILL.md").read_text()
+        cli = (AGENT / "skills/oberth/references/cli.md").read_text()
+        setup = (AGENT / "skills/oberth/references/setup.md").read_text()
+        self.assertIn("no Tasks or channel", skill)
+        self.assertIn("background", skill)
+        self.assertIn("next hold or run end", cli)
+        self.assertIn("pushes completion", cli)
+        self.assertIn("Never poll or sleep", cli)
+        self.assertIn("immediately", cli)
+        self.assertIn("inside its window", cli)
+        commands = command_table()
+        for command in re.findall(r"`oberth ([^`]+)`", cli):
+            check_command(command, commands)
+        self.assertIn("oberth run hold claim <run> <step>", cli)
+        self.assertIn("oberth run wait <run> --until held --after-holds '[]'", cli)
+        line = "agy mcp add oberth -- <absolute-oberth-path> mcp --profile <uplink>"
+        self.assertIn(line, setup)
+        self.assertIn("`statusLine.type` to `command`, `statusLine.command` to", setup)
+        command = re.search(r"`(OBERTH_PROFILE=<uplink> <absolute-oberth-path> statusline [^`]+)`", setup).group(1)
+        command = command.removeprefix("OBERTH_PROFILE=<uplink> ").replace("<absolute-oberth-path>", "oberth")
+        self.assertEqual(command, "oberth statusline --limit 3")
+        check_command(command.removeprefix("oberth "), commands)
+
+    def test_agy_manifest_supplies_only_the_shared_skill(self):
+        manifest = json.loads((AGENT / ".antigravity-plugin/plugin.json").read_text())
+        self.assertEqual(manifest["$schema"],
+                         "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json")
+        # agy loads skills/<name>/SKILL.md by convention; strict validation rejects a "skills" key.
+        self.assertEqual(set(manifest), {"$schema", "name", "version", "description"})
+        self.assertTrue((AGENT / "skills/oberth/SKILL.md").is_file())
+        self.assertIn("All three plugin manifests are versioned together", (AGENT / "README.md").read_text())
+
     def test_shared_skill_and_install_line(self):
         marketplace = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())
         self.assertEqual(marketplace["name"], "oberthci")
         self.assertEqual(marketplace["plugins"][0]["source"], "./agent")
         versions = set()
-        for host in (".claude-plugin", ".codex-plugin"):
+        for host in (".claude-plugin", ".codex-plugin", ".antigravity-plugin"):
             manifest = json.loads((AGENT / host / "plugin.json").read_text())
             self.assertEqual(manifest["name"], "oberth")
             versions.add(manifest["version"])
-        # One package version for both hosts: an update delivers the shared skill to each.
+        # One package version for all hosts: an update delivers the shared skill to each.
         self.assertEqual(versions, {"0.30.83"})
         manifest = json.loads((AGENT / ".codex-plugin/plugin.json").read_text())
         self.assertEqual(manifest["skills"], "./skills/")
@@ -199,9 +232,9 @@ class RunBoxContract(unittest.TestCase):
         for reference in re.findall(r"\[[^]]+\]\(([^)]+)\)", skill.read_text()):
             self.assertTrue((skill.parent / reference).is_file())
         # A joined absolute executable/profile cannot be known at plugin installation.
-        for name in (".mcp.json", "mcp.json"):
+        for name in (".mcp.json", "mcp.json", "mcp_config.json"):
             self.assertFalse((AGENT / name).exists())
-        for host in (".claude-plugin", ".codex-plugin"):
+        for host in (".claude-plugin", ".codex-plugin", ".antigravity-plugin"):
             self.assertNotIn("mcpServers", json.loads((AGENT / host / "plugin.json").read_text()))
 
 
