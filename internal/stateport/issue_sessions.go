@@ -13,13 +13,15 @@ const IssueSessionLimit = 1024
 // IssueSessionRecord retains a transport generation across server restarts.
 // A reclaimed record gets a new Ref; an absent Ref always observes as ended.
 type IssueSessionRecord struct {
-	Ref        string
-	Actor      actor.Actor
-	Credential string
-	Label      model.IssueSession
-	Vendor     string
-	Ended      *time.Time
-	Last       time.Time
+	// BridgeSession retains shutdown ownership when calls name a conversation.
+	BridgeSession string `json:",omitempty"`
+	Ref           string
+	Actor         actor.Actor
+	Credential    string
+	Label         model.IssueSession
+	Vendor        string
+	Ended         *time.Time
+	Last          time.Time
 	// ActiveThrough bounds activity coalesced after Last without another write.
 	ActiveThrough time.Time
 }

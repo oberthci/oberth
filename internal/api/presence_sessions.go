@@ -65,7 +65,7 @@ func (p *agentPresence) endBridgeSessions(ctx context.Context, c apicontract.Cal
 	var closing []sessionWrite
 	for key, v := range p.sessions {
 		if v.Ended != nil || v.Credential != c.CredentialID ||
-			key != issueSessionKey(c.CredentialID, v.Label, c.AgentLease.Session) {
+			(key != issueSessionKey(c.CredentialID, v.Label, c.AgentLease.Session) && v.BridgeSession != c.AgentLease.Session) {
 			continue
 		}
 		v.Ended, v.Last = &now, now
@@ -90,10 +90,7 @@ func sessionEnding(req rpcRequest) bool {
 }
 
 func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now time.Time) sessionWrite {
-	id, label := leaseSessionLabel(req, c.Actor.Identity)
-	if c.AgentLease.ID != "" && (id != "" || sessionEnding(req)) {
-		id, label = c.AgentLease.Session, c.AgentLease.Label
-	}
+	id, label := requestSessionLabel(req, c)
 	if id == "" {
 		return sessionWrite{}
 	}
@@ -132,6 +129,7 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 	}
 	write.persist = v.checkpoint(now)
 	v.Actor, v.Last = c.Actor.Clone(), now
+	write.persist = v.bindBridge(c.AgentLease, id) || write.persist
 	write.value = v
 	return write
 }
@@ -322,4 +320,42 @@ func validLeaseSessionID(id string) bool {
 		}
 	}
 	return true
+}
+
+// A conversation names a session only inside the authenticated credential,
+// lease label and bridge lease, whose close ends it. Without a lease it is
+// ignored. It cannot select an actor, grant, or agent lease.
+func conversationSession(req rpcRequest) string {
+	if req.Method != "tools/call" {
+		return ""
+	}
+	meta := req.Metadata().Meta
+	for _, key := range []string{"antigravity.google/root_conversation_id", "antigravity.google/conversation_id"} {
+		var id string
+		if json.Unmarshal(meta[key], &id) == nil && validLeaseSessionID(id) {
+			return id
+		}
+	}
+	return ""
+}
+
+func requestSessionLabel(req rpcRequest, c apicontract.Caller) (string, model.IssueSession) {
+	id, label := leaseSessionLabel(req, c.Actor.Identity)
+	if c.AgentLease.ID != "" && (id != "" || sessionEnding(req)) {
+		id, label = c.AgentLease.Session, c.AgentLease.Label
+		// A bridge names conversations only under its own lease session.
+		if conversation := conversationSession(req); id != "" && conversation != "" {
+			id += "/" + conversation
+		}
+	}
+	return id, label
+}
+
+func (v *leaseConnection) bindBridge(lease stateport.AgentLease, id string) bool {
+	if lease.ID == "" || id == lease.Session {
+		return false
+	}
+	changed := v.BridgeSession != lease.Session
+	v.BridgeSession = lease.Session
+	return changed
 }

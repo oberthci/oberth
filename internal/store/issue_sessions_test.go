@@ -12,7 +12,7 @@ func TestIssueSessionsPersistAndEssentialBackup(t *testing.T) {
 	s := testStore(t)
 	now := testOptions().Clock()
 	ended := now
-	want := map[string]stateport.IssueSessionRecord{"live": {Ref: "live-generation", Credential: "credential", Last: now}, "ended": {Ref: "ended-generation", Credential: "credential", Last: now, Ended: &ended}}
+	want := map[string]stateport.IssueSessionRecord{"live": {Ref: "live-generation", BridgeSession: "bridge-session-0001", Credential: "credential", Last: now}, "ended": {Ref: "ended-generation", Credential: "credential", Last: now, Ended: &ended}}
 	for key, v := range want {
 		requireOK(t, s.SaveIssueSession(t.Context(), key, v, nil))
 	}
