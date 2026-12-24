@@ -14,7 +14,7 @@ func TestIssueLockDisplayRefusalNamesCLIFlags(t *testing.T) {
 	for _, operation := range []string{"claim", "release", "takeover", "update"} {
 		t.Run(operation, func(t *testing.T) {
 			c := workerCaller()
-			c.AgentVendor = "cli"
+			c.AgentVendor = "invalid"
 			var err error
 			if operation == "update" {
 				_, err = p.f.s.PrepareIssueUpdate(t.Context(), c, apicontract.IssueUpdateArgs{ID: v.ID, Vendor: "invalid"})

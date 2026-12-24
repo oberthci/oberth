@@ -414,7 +414,7 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 		return nil, e
 	}
 	vendor := q.Vendor
-	if vendor == "" {
+	if vendor == "" && c.AgentVendor != "cli" {
 		vendor = c.AgentVendor
 	}
 	display := model.IssueLockDisplay{Vendor: vendor, Host: q.Host, Account: q.Account}
