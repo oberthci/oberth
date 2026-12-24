@@ -14,8 +14,9 @@ import (
 
 type otherRunsVolumeCache struct {
 	*boundVolumeCache
-	occupants []*core.Pod
-	reads     []string
+	occupants  []*core.Pod
+	unassigned []*core.Pod
+	reads      []string
 }
 
 func (c *otherRunsVolumeCache) PodsOnNode(node string) []*core.Pod {
@@ -23,19 +24,25 @@ func (c *otherRunsVolumeCache) PodsOnNode(node string) []*core.Pod {
 	return c.occupants
 }
 
+func (c *otherRunsVolumeCache) UnassignedPods() []*core.Pod { return c.unassigned }
+
 func TestPinnedVolumeObserverWaitsForOtherOberthRun(t *testing.T) {
-	checkOtherRunVolumeWait(t, false)
+	checkOtherRunVolumeWait(t, "running")
 }
 
 func TestPinnedVolumeObserverWaitsForUnknownPodInventory(t *testing.T) {
-	checkOtherRunVolumeWait(t, true)
+	checkOtherRunVolumeWait(t, "unknown")
+}
+
+func TestPinnedVolumeObserverWaitsForBindingOberthRun(t *testing.T) {
+	checkOtherRunVolumeWait(t, "binding")
 }
 
 type unavailableVolumeCache struct{ *otherRunsVolumeCache }
 
 func (unavailableVolumeCache) Healthy() bool { return false }
 
-func checkOtherRunVolumeWait(t *testing.T, unavailable bool) {
+func checkOtherRunVolumeWait(t *testing.T, mode string) {
 	t.Helper()
 	c, native, b := observationFixture(t)
 	owner := c.Runs.(*statefake.Runs)
@@ -51,16 +58,20 @@ func checkOtherRunVolumeWait(t *testing.T, unavailable bool) {
 	peer.Spec.NodeName, peer.Status.Phase = "small", core.PodRunning
 	occupancy := &otherRunsVolumeCache{boundVolumeCache: cache, occupants: []*core.Pod{peer}}
 	c.Cache = occupancy
-	if unavailable {
+	if mode == "unknown" {
 		occupancy.occupants = nil
 		c.Cache = unavailableVolumeCache{occupancy}
+	}
+	if mode == "binding" {
+		peer.Spec.NodeName, peer.Status.Phase, peer.Status.Conditions = "", core.PodPending, nil
+		occupancy.occupants, occupancy.unassigned = nil, []*core.Pod{peer}
 	}
 	reports := 0
 	c.Reporter = &reportSpy{FinishedFunc: func(_ context.Context, _ string, _ argojob.Observation) error { reports++; return nil }}
 	observeBoundOnce(t, c, b.Workflow.Name)
 	steps, err := owner.Steps(t.Context(), b.RunID)
 	compositionOK(t, err)
-	if !unavailable && (len(occupancy.reads) != 1 || occupancy.reads[0] != "small") {
+	if mode != "unknown" && (len(occupancy.reads) != 1 || occupancy.reads[0] != "small") {
 		t.Fatal("volume-node cache was not read", occupancy.reads)
 	}
 	if reports != 0 || native.Object.Spec.Shutdown != "" || len(steps) != 1 || steps[0].Status != stepmodel.StepQueued || steps[0].Diagnostic.ResourceWait == nil {

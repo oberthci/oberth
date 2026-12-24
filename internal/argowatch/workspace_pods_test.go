@@ -53,3 +53,30 @@ func TestNodeCachePreservesCordonForPinnedVolume(t *testing.T) {
 		t.Fatal("cordon change was suppressed", err)
 	}
 }
+
+func TestVolumeUnassignedPodsUseExistingNamespaceIndex(t *testing.T) {
+	pods := cache.NewSharedIndexInformer(&cache.ListWatch{}, &core.Pod{}, 0, cache.Indexers{cache.NamespaceIndex: cache.MetaNamespaceIndexFunc})
+	h := &Hub{namespace: "ci", pods: pods}
+	for _, variant := range []string{"binding", "assigned", "finished", "other namespace"} {
+		p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: variant, Namespace: "ci"}, Status: core.PodStatus{Phase: core.PodPending}}
+		switch variant {
+		case "assigned":
+			p.Spec.NodeName = "volume-node"
+		case "finished":
+			p.Status.Phase = core.PodSucceeded
+		case "other namespace":
+			p.Namespace = "elsewhere"
+		}
+		if err := pods.GetIndexer().Add(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := h.UnassignedPods()
+	if len(got) != 1 || got[0].Name != "binding" {
+		t.Fatalf("wrong binding candidates: %+v", got)
+	}
+	got[0].Name = "changed"
+	if h.UnassignedPods()[0].Name != "binding" {
+		t.Fatal("mutable Pod escaped")
+	}
+}

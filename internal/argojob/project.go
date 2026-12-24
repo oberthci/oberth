@@ -35,7 +35,7 @@ type projected struct {
 // Project reads copies and folds retry nodes into the admitted logical paths.
 type Projection struct {
 	VolumePodsUnknown           bool
-	VolumeNodePods              []*core.Pod
+	VolumeNodePods              []*core.Pod // Peers on or potentially binding to a volume node.
 	WorkspaceVolumes            map[string]*core.PersistentVolume
 	CancellationAccepted        bool
 	DeliveryEvidenceUnavailable bool

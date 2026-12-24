@@ -98,11 +98,11 @@ steps may use different nodes. A local per-run claim can split a run: the first 
 observation fails step and run with "volumes bound to different nodes", naming volumes/nodes.
 Bound claims without healthy nodes: "workspace node inventory unavailable". Unreadable claims/PVs
 also refuse for that moment: push, rerun, resume, held commit, schedules and `oberth check`.
-Without bound claims, missing node data omits placement; so does offline validation. Allocatable is
-not free: waits name pinned node, request and allocatable. No reservation, scheduling, queue
-or retry. Snapshots exclude later nodes; replacements may leave none. Schedules keep node names from
-their last sync (startup/repo events). Resume/held commit ignore placement differences; terminal
-resume keeps its Workflow and placement.
+Without bound claims, missing node data omits placement; offline checks omit it. Allocatable is not
+free: waits name pinned node, request and allocatable. Proven shortages with no Oberth Pod to free
+room fail at once: "volume node <resource> unavailable". No reservation, scheduling, queue or retry.
+Snapshots omit later nodes; replacements may leave none. Schedules pin nodes at startup/repo sync.
+Resume/held commit keep placement; terminal resume keeps its Workflow and placement.
 ## Secrets and identity
 Declarations request authority; only an administrator grants it for an exact repo/file/step. Branch
 builds cannot select release accounts through YAML, account names or release parameters. A step

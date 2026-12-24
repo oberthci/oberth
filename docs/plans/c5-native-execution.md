@@ -282,18 +282,18 @@ and `TestComposedWorkspacePlacementUsesBoundVolumes` guard this admission path.
 A verified bound-volume conflict or above-allocatable request fails the step and run
 on its first unschedulable observation, with volume names, nodes and capacity facts.
 Persist step and node evidence before native termination and terminal reporting.
-With a common volume node, requests at or below allocatable wait behind Pods of any
-Oberth run. A finished Pod still counts when its latest container finish or deletion
-is not earlier than the pending Pod's Unschedulable LastTransitionTime; missing times
-also keep waiting. Fail immediately only on an uncordoned node when the scheduler
-attributes Insufficient resource to that node: one counted node, or one shortage and
-all other counted nodes rejected for volume affinity. With no Oberth Pod that may free
-room, name node, request and allocatable, and say other workloads hold the rest.
-Read peers from the existing pipeline-namespace Pod watch; add no watch or rights.
-Ambiguous evidence, including an unhealthy Pod watch, waits.
-`TestPinnedVolumeObserverWaitsForUnknownPodInventory`, `TestReviewSameRunPeerJustEnded`,
-`TestPinnedVolumeAttributesShortageToVolumeNode`, `TestReviewCordonedVolumeNode` and
-`TestPinnedVolumeObserverWaitsForOtherOberthRun` guard these decisions.
+With a common volume node, requests at or below allocatable wait behind any Oberth
+run's Pods. A finished Pod counts if its latest finish/deletion is not before the
+pending Pod's Unschedulable LastTransitionTime; missing times also wait. Unassigned
+Pending peers not reported Unschedulable may be binding and keep waiting. A peer
+with an old Unschedulable condition counts only after its assignment is observed.
+Fail immediately only on an uncordoned node with one shortage and all other counted
+nodes excluded by volume affinity or `node(s) didn't satisfy plugin(s) [NodeAffinity]`
+(placement node names). With no Oberth Pod that may free room, name node, request and
+allocatable, and say other workloads hold the rest. Use the existing namespace Pod
+watch's node/namespace indexes; add no watch or rights. Ambiguity/unhealthy watch waits.
+`TestPinnedVolumeWaitsForUnassignedRunPod`, `TestPinnedVolumeAttributesShortageToVolumeNode`,
+`TestPinnedVolumeObserverWaitsForBindingOberthRun` and the peer/cordon tests guard this.
 `TestBoundVolumeRefusalRejectsSplitNodes`, `TestBoundVolumeRefusalRejectsAboveAllocatable`,
 `TestBoundVolumeRefusalKeepsTemporaryShortage` and
 `TestBoundVolumeObserverStopsAndFinishesBeforeNativeDeadline` guard the distinction.

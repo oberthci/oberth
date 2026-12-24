@@ -16,7 +16,10 @@ func (e *Executor) workspaceVolumeOccupants(in *Projection) {
 		in.VolumePodsUnknown = true
 		return
 	}
-	cache, ok := e.config.Cache.(interface{ PodsOnNode(string) []*core.Pod })
+	cache, ok := e.config.Cache.(interface {
+		PodsOnNode(string) []*core.Pod
+		UnassignedPods() []*core.Pod
+	})
 	if !ok {
 		return
 	}
@@ -33,6 +36,9 @@ func (e *Executor) workspaceVolumeOccupants(in *Projection) {
 		in.VolumeNodePods = append(in.VolumeNodePods, cache.PodsOnNode(name)...)
 		seen[name] = true
 	}
+	if len(seen) > 0 {
+		in.VolumeNodePods = append(in.VolumeNodePods, cache.UnassignedPods()...)
+	}
 }
 
 func externalPinnedShortage(in projectionInput, p *core.Pod, n *core.Node, resource string) bool {
@@ -42,10 +48,14 @@ func externalPinnedShortage(in projectionInput, p *core.Pod, n *core.Node, resou
 
 func runOnNode(in projectionInput, node string, verdict meta.Time) bool {
 	mayFree := func(p *core.Pod) bool {
-		if p == nil || p.Namespace != in.w.Namespace || p.Spec.NodeName != node {
+		if p == nil || p.Namespace != in.w.Namespace || !observedRunPod(in.w, p) {
 			return false
 		}
-		if !observedRunPod(in.w, p) {
+		// A Pending peer may be assumed by the scheduler before its bind arrives.
+		if p.Spec.NodeName == "" {
+			return p.Status.Phase == core.PodPending && unschedulableCondition(p) == nil
+		}
+		if p.Spec.NodeName != node {
 			return false
 		}
 		if p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed {
@@ -89,7 +99,7 @@ func podReleasedBefore(p *core.Pod, verdict meta.Time) bool {
 }
 
 // Aggregate shortages are attributable only when every other counted node was
-// rejected for volume affinity. Ignore preemption's separate aggregate verdict.
+// excluded by volume affinity or placement node names. Ignore preemption.
 func shortageOnVolumeNode(message, resource string) bool {
 	message, _, _ = strings.Cut(message, ". preemption:")
 	count, reasons, ok := strings.Cut(strings.TrimPrefix(message, "0/"), " nodes are available: ")
@@ -109,7 +119,7 @@ func shortageOnVolumeNode(message, resource string) bool {
 		switch text {
 		case "Insufficient " + resource:
 			shortage += n
-		case "node(s) didn't match PersistentVolume's node affinity", "node(s) did not match PersistentVolume node affinity", "node(s) had volume node affinity conflict":
+		case "node(s) didn't match PersistentVolume's node affinity", "node(s) did not match PersistentVolume node affinity", "node(s) had volume node affinity conflict", "node(s) didn't satisfy plugin(s) [NodeAffinity]":
 			affinity += n
 		default:
 			return false
