@@ -44,6 +44,7 @@ func (e *Executor) workspaceVolumeEvidence(ctx context.Context, in *Projection) 
 		}
 	}
 	e.workspaceVolumeNodes(in)
+	e.workspaceVolumeOccupants(in)
 }
 
 func (e *Executor) workspaceVolumeNodes(in *Projection) {
@@ -81,6 +82,13 @@ func workspaceVolumeDiagnosis(d diagnosis, in projectionInput, p *core.Pod) diag
 	capacity := volumeNodeCapacity(nodes, requests, unschedulableCondition(p).Message)
 	if len(capacity) == 0 {
 		return d
+	}
+	// Refuse only a node-specific shortage with no Oberth Pod that may free room.
+	if len(nodes) == 1 && len(nodeShortfalls(nodes[0], requests)) == 0 && externalPinnedShortage(in, p, nodes[0], capacity[0].Resource) {
+		for i := range capacity {
+			capacity[i].OtherWorkloads = true
+		}
+		d.class = stepmodel.FailureInfrastructure
 	}
 	d = pinnedDiagnosis(d, p, bindings, capacity)
 	if !slices.ContainsFunc(nodes, func(n *core.Node) bool { return len(nodeShortfalls(n, requests)) == 0 }) {

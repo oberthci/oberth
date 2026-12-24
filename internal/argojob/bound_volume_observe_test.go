@@ -52,6 +52,11 @@ func configureBoundObserver(t *testing.T, c *argojob.Config, f *fake.Workflows, 
 	p.Status = in.Pods[0].Status
 	p.Spec = in.Pods[0].Spec
 	cache := &boundVolumeCache{Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{p}}, nodes: in.Nodes}
+	if temporary {
+		peer := nativePod(f.Object, nativeNode("peer", ".peer", wf.NodeRunning, 1), 0)
+		peer.Spec.NodeName, peer.Status.Phase = "small", core.PodRunning
+		cache.PodObjects = append(cache.PodObjects, peer)
+	}
 	c.Cache = cache
 	kube := kubefake.NewClientset()
 	for claim, pv := range in.WorkspaceVolumes {

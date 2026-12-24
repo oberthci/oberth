@@ -27,7 +27,7 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 	if len(nodes) > 0 {
 		terms = g.workspaceCandidates(w, nodes)
 		if len(terms) == 0 {
-			return refusal("spec", "workspace_capacity")
+			return g.workspaceCapacityRefusal(nodes)
 		}
 	}
 	bound, err := g.workspaceBoundVolumes(hooks, nodes)

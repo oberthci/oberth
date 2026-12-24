@@ -308,7 +308,8 @@ as a finding. Pushes, reruns, resumes and releases retain the presence check.
 
 A workflow using a claim restricts all Pods to the admission-time node names whose allocatable
 meets every reachable step request and effective required node selectors/affinity. Known nodes
-with no candidate produce catalogue finding "workspace_capacity": "no node fits workspace steps";
+with no candidate produce catalogue finding "workspace_capacity": "no node fits workspace steps",
+naming each oversized step, node, requested resource and allocatable quantity;
 lower requests or ask an administrator for a fitting node. Empty/unhealthy inventory omits the
 placement patch, as does offline validation. Allocatable is not free capacity: equality fits,
 so occupied equal-capacity nodes can still strand a later step. The node-name snapshot excludes

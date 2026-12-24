@@ -165,7 +165,7 @@ func TestWorkspacePlacementRefusalAtPushBoundary(t *testing.T) {
 	_, err := s.Gate(t.Context(), r)
 	refusal := workspaceCapacityRefusal(t, err)
 	problem := refusal.Problems[0]
-	if problem.Code != "workspace_capacity" || problem.Path != "spec" || problem.Reason != "no node fits workspace steps" || problem.Remedy != "Lower step requests or ask an administrator for a node that fits all steps." {
+	if problem.Code != "workspace_capacity" || problem.Path != `spec.templates["build"] (node-a: cpu 5 > 4 allocatable)` || problem.Reason != "no node fits workspace steps" || problem.Remedy != "Lower step requests or ask an administrator for a node that fits all steps." {
 		t.Fatal(problem)
 	}
 	body, marshalErr := json.Marshal(publicerr.Classify(err))

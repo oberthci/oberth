@@ -154,3 +154,32 @@ func assertBusyVolumeResourceWait(t *testing.T, live bool, get, list apicontract
 		}
 	}
 }
+
+func TestLongPinnedMemoryWaitKeepsResourceAgeAndAdvisory(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunRunning)
+	const node = "node-with-a-long-descriptive-host-name"
+	d := &stepmodel.NativeDiagnostic{Source: "pod", Cause: "node", Constraints: []string{"volume", "memory"}, VolumeCapacity: []stepmodel.VolumeCapacity{{Node: node, Resource: "memory", Request: "8Gi", Allocatable: "8769Mi"}}, ResourceWait: &stepmodel.ResourceWaitFact{Since: at().Add(-time.Hour), Resource: "memory", Request: 8 << 30}}
+	reason, _ := stepmodel.VolumeWait(d)
+	step := stepmodel.RunStep{Path: "build", Status: stepmodel.StepQueued, DisplayReason: reason, Diagnostic: d}
+	r.DisplayReason, r.Diagnostic = reason, d.Clone()
+	f.store.native.SeedRun(r)
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{step})
+	get, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.s.RunList(t.Context(), caller(), viewQuery{})
+	if err != nil || len(list.Runs) != 1 {
+		t.Fatal(err, list)
+	}
+	for _, view := range []apicontract.RunRecord{get, list.Runs[0]} {
+		if view.DisplayReason != "volume node memory busy" || !strings.Contains(view.Detail, "Waiting 1 h for 8.0 GiB memory.") || view.Advisory == "" {
+			t.Fatal("temporary pin lost waiting advice", view.DisplayReason, view.Detail, view.Advisory)
+		}
+	}
+	log := service.NativeLogMeta(get.Steps[0], logcontract.Meta{})
+	if log.Reason != reason || !strings.Contains(log.Detail, node) {
+		t.Fatal(log)
+	}
+}

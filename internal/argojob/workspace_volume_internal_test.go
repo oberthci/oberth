@@ -80,7 +80,7 @@ func TestWorkspacePlacementHookUsesNativeResourceSnapshot(t *testing.T) {
 func TestVolumeCapacityReasonKeepsLongNodeInDetail(t *testing.T) {
 	const node = "node-with-a-long-descriptive-host-name"
 	got, detail := stepmodel.VolumeWait(&stepmodel.NativeDiagnostic{Cause: "node", Source: "pod", VolumeCapacity: []stepmodel.VolumeCapacity{{Node: node, Resource: "memory", Request: "8Gi", Allocatable: "4Gi"}}})
-	if got != "volume node too small" || !strings.Contains(detail, node) {
+	if got != "volume node memory too small" || !strings.Contains(detail, node) {
 		t.Fatal(got, detail)
 	}
 }

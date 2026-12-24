@@ -88,8 +88,8 @@ Mount caches away from source and point tools there; branch code can poison them
 release claims, `volumeClaimTemplates` for per-run storage, and dependencies to order writers.
 Patch-only holds retain writable shared-cache claims until Pod exit. With ReadWriteOnce storage,
 other runs' Pods on other nodes can wait throughout the hold; release it or use per-run claims.
-Claims limit Pods to known nodes fitting every step and required selectors/affinity. None fit:
-"no node fits workspace steps"; lower requests or ask an administrator for a fitting node.
+Claim nodes fit each step and required selectors/affinity. "no node fits workspace steps" names
+step, node, request and allocatable; lower requests or ask an administrator for a fitting node.
 If a fitting node set holds all bound volumes, every Pod goes there, even without mounts. Each step
 is checked alone. Bound claims one step mounts need a common fitting node; a lone claim
 needs a fitting node. Otherwise: "bound volumes have no fitting node", naming claims/volumes/nodes.
@@ -98,11 +98,11 @@ steps may use different nodes. A local per-run claim can split a run: the first 
 observation fails step and run with "volumes bound to different nodes", naming volumes/nodes.
 Bound claims without healthy nodes: "workspace node inventory unavailable". Unreadable claims/PVs
 also refuse for that moment: push, rerun, resume, held commit, schedules and `oberth check`.
-Without bound claims, missing node data omits placement; so does offline validation. Allocatable is
-not free: waits name pinned node, request and allocatable. No reservation, scheduling, queue
-or retry. Snapshots exclude later nodes; replacements may leave none. Schedules keep node names from
-their last sync (startup/repo events). Resume/held commit ignore placement differences; terminal
-resume keeps its Workflow and placement.
+Without bound claims, missing node data omits placement; offline checks omit it. Allocatable is not
+free: waits name pinned node, request and allocatable. Proven shortages with no Oberth Pod to free
+room fail at once: "volume node <resource> unavailable". No reservation, scheduling, queue or retry.
+Snapshots omit later nodes; replacements may leave none. Schedules pin nodes at startup/repo sync.
+Resume/held commit keep placement; terminal resume keeps its Workflow and placement.
 ## Secrets and identity
 Declarations request authority; only an administrator grants it for an exact repo/file/step. Branch
 builds cannot select release accounts through YAML, account names or release parameters. A step

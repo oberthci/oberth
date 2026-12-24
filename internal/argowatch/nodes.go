@@ -26,7 +26,7 @@ func compactNode(node *core.Node) *core.Node {
 		}
 	}
 	return &core.Node{ObjectMeta: meta.ObjectMeta{Name: node.Name, UID: node.UID, Labels: maps.Clone(node.Labels)},
-		Spec: core.NodeSpec{Taints: boundedTaints(node.Spec.Taints)}, Status: core.NodeStatus{Conditions: conditions, Allocatable: resourceAllocatable(node.Status.Allocatable)}}
+		Spec: core.NodeSpec{Unschedulable: node.Spec.Unschedulable, Taints: boundedTaints(node.Spec.Taints)}, Status: core.NodeStatus{Conditions: conditions, Allocatable: resourceAllocatable(node.Status.Allocatable)}}
 }
 
 func podNodeIndex(obj any) ([]string, error) {

@@ -119,6 +119,7 @@ func (g *graph) workspaceBoundImpossible(w *wf.Workflow, nodes []*core.Node, bou
 			for _, b := range mounted {
 				f := b.finding
 				f.Path = n.path + aliases[n] + f.Path
+				f.Path += g.workspaceBoundShortfalls(nodes, mounted)
 				findings = append(findings, f)
 			}
 		}
