@@ -26,6 +26,34 @@ func (c *otherRunsVolumeCache) PodsOnNode(node string) []*core.Pod {
 
 func (c *otherRunsVolumeCache) UnassignedPods() []*core.Pod { return c.unassigned }
 
+// Binding becomes visible after the first cache read, whichever index is read first.
+type bindingVolumeCache struct{ *otherRunsVolumeCache }
+
+func (c *bindingVolumeCache) bind() {
+	if len(c.unassigned) == 0 {
+		return
+	}
+	peer := c.unassigned[0].DeepCopy()
+	peer.Spec.NodeName = "small"
+	c.occupants, c.unassigned = []*core.Pod{peer}, nil
+}
+
+func (c *bindingVolumeCache) PodsOnNode(node string) []*core.Pod {
+	pods := c.otherRunsVolumeCache.PodsOnNode(node)
+	c.bind()
+	return pods
+}
+
+func (c *bindingVolumeCache) UnassignedPods() []*core.Pod {
+	pods := c.otherRunsVolumeCache.UnassignedPods()
+	c.bind()
+	return pods
+}
+
+func TestPinnedVolumeObserverWaitsDuringBindingCacheRead(t *testing.T) {
+	checkOtherRunVolumeWait(t, "binding event")
+}
+
 func TestPinnedVolumeObserverWaitsForOtherOberthRun(t *testing.T) {
 	checkOtherRunVolumeWait(t, "running")
 }
@@ -62,9 +90,12 @@ func checkOtherRunVolumeWait(t *testing.T, mode string) {
 		occupancy.occupants = nil
 		c.Cache = unavailableVolumeCache{occupancy}
 	}
-	if mode == "binding" {
+	if mode == "binding" || mode == "binding event" {
 		peer.Spec.NodeName, peer.Status.Phase, peer.Status.Conditions = "", core.PodPending, nil
 		occupancy.occupants, occupancy.unassigned = nil, []*core.Pod{peer}
+	}
+	if mode == "binding event" {
+		c.Cache = &bindingVolumeCache{occupancy}
 	}
 	reports := 0
 	c.Reporter = &reportSpy{FinishedFunc: func(_ context.Context, _ string, _ argojob.Observation) error { reports++; return nil }}

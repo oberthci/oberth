@@ -33,11 +33,12 @@ func (e *Executor) workspaceVolumeOccupants(in *Projection) {
 			continue
 		}
 		name := nodes[0].Name
+		if len(seen) == 0 {
+			// Bindings only move from unassigned to assigned; read in that order.
+			in.VolumeNodePods = append(in.VolumeNodePods, cache.UnassignedPods()...)
+		}
 		in.VolumeNodePods = append(in.VolumeNodePods, cache.PodsOnNode(name)...)
 		seen[name] = true
-	}
-	if len(seen) > 0 {
-		in.VolumeNodePods = append(in.VolumeNodePods, cache.UnassignedPods()...)
 	}
 }
 
