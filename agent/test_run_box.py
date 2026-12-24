@@ -207,10 +207,9 @@ class RunBoxContract(unittest.TestCase):
         manifest = json.loads((AGENT / ".antigravity-plugin/plugin.json").read_text())
         self.assertEqual(manifest["$schema"],
                          "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json")
-        self.assertEqual(set(manifest), {"$schema", "name", "version", "description", "skills"})
-        self.assertEqual(manifest["skills"], "./skills/")
-        skill = AGENT / manifest["skills"] / "oberth/SKILL.md"
-        self.assertTrue(skill.is_file())
+        # agy loads skills/<name>/SKILL.md by convention; strict validation rejects a "skills" key.
+        self.assertEqual(set(manifest), {"$schema", "name", "version", "description"})
+        self.assertTrue((AGENT / "skills/oberth/SKILL.md").is_file())
         self.assertIn("All three plugin manifests are versioned together", (AGENT / "README.md").read_text())
 
     def test_shared_skill_and_install_line(self):
