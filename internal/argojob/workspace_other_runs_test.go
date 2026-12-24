@@ -90,7 +90,8 @@ func checkOtherRunVolumeWait(t *testing.T, mode string) {
 		occupancy.occupants = nil
 		c.Cache = unavailableVolumeCache{occupancy}
 	}
-	if mode == "binding" || mode == "binding event" {
+	switch mode {
+	case "binding", "binding event":
 		peer.Spec.NodeName, peer.Status.Phase, peer.Status.Conditions = "", core.PodPending, nil
 		occupancy.occupants, occupancy.unassigned = nil, []*core.Pod{peer}
 	}
