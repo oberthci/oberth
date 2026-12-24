@@ -57,7 +57,7 @@ For another path or starting directory, ask to run
 `/plugin configure oberth@oberthci`: set executable and uplink profile from join; leave runs blank
 for three. Codex: enable Custom status line in `/experimental`, restart and select Oberth runs
 in `/statusline`.
-agy (optional): set `statusLine.type` to `command`, `statusLine.command` to
+agy (optional): ask to set `statusLine.type` to `command`, `statusLine.command` to
 `OBERTH_PROFILE=<uplink> <absolute-oberth-path> statusline --limit 3` for run box rows.
 Claude Code: clear CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and
 CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1; start a new session and rediscover/attach.

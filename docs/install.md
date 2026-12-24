@@ -71,7 +71,7 @@ Removing the Argo release keeps them by resource policy; every run object depend
 definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
 release notes name as compatible. Install and upgrade refuse workflow definitions that would drop
 fields this version submits; after their owner upgrades them, run `oberth upgrade --dry-run`.
-See [v0.30.83 release notes](releases/v0.30.83.md) for server and client upgrade order.
+See [v0.30.84 release notes](releases/v0.30.84.md) for server and client upgrade order.
 ## Keep the recovery files
 Copy `~/.config/oberth/<profile>/`, archives, `backup.agekey` and `recovery` off-machine privately.
 Full backups encrypt five installation Secrets and bundled store data; log bodies/index are omitted.
@@ -88,9 +88,9 @@ JSON
 ```
 Options override defaults; blank is unset. A missing profile hides the box. Avoid checkout files.
 The box shows up to `runs` (0..10; blank: three). `/oberth-runs [--limit=N]` adds failure reasons.
-Neither plugin registers MCP. Use join's absolute bridge line with
-`claude mcp add --transport stdio oberth -- <line>`. Then restart and load the server CI skill.
-The installed setup skill includes CLI fallback when MCP Tasks are unavailable. Update:
+Claude Code, Codex and Antigravity plugins register no MCP server. Use join's absolute bridge line:
+`agy mcp add oberth -- <line>` or `claude mcp add --transport stdio oberth -- <line>`.
+Restart and load the server CI skill. Setup includes CLI fallback without MCP Tasks. Update:
 `claude plugin marketplace update oberthci`, `claude plugin update oberth@oberthci`, restart. Codex:
 `codex plugin marketplace add oberthci/oberth`, then `codex plugin add oberth@oberthci` (skill:
 `agent/.codex-plugin/plugin.json`). Register join's bridge line exactly with
