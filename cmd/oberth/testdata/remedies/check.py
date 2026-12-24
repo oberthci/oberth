@@ -40,8 +40,9 @@ def allowed_tools():
         "cat": "docs/operations.md:63 reads the generated public key using standard shell tools.",
         "rm": "docs/install.md:240 explicitly removes the retained local profile.",
         "ssh-keygen": "docs/operations.md:62 creates a browser key locally.",
-        "claude": "docs/install.md:88-94 requires that host for its Agent plugins recipe.",
-        "codex": "docs/install.md:102 requires that host for its Agent plugins recipe.",
+        "agy": "docs/install.md:92 requires that host for its Agent plugins recipe.",
+        "claude": "docs/install.md:85-94 requires that host for its Agent plugins recipe.",
+        "codex": "docs/install.md:95-97 requires that host for its Agent plugins recipe.",
         "oberth-release": "docs/releasing.md:111 builds the separate release executable.",
     }
 
