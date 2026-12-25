@@ -103,7 +103,7 @@ def name_rows(ref):
         rows.extend(policy.hits(pattern, kind.decode()+"/"+sha, history.public_metadata(raw, address).decode(errors="replace")))
     for tag in command(["git", "for-each-ref", "--format=%(refname)", "refs/tags"], binary=True, check=True).stdout.decode().splitlines():
         rows.extend(policy.hits(pattern, policy.mask(tag), tag))
-    return rows
+    return policy.resolve(rows)
 
 def tool_output(rule, result):
     lines = [line for line in result.stdout.splitlines() if not re.fullmatch(r"exit status \d+", line)]

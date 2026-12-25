@@ -2,6 +2,7 @@
 """Verify names, contributor identity and attribution in repository history."""
 import re
 import json
+from dataclasses import dataclass, field
 from itertools import groupby
 import subprocess
 import sys
@@ -223,32 +224,43 @@ def name_pattern(terms, indices):
     return re.compile("|".join(re.escape(t) for i, t in enumerate(terms, 1) if i in indices) or r"(?!)", re.I)
 
 
+@dataclass(frozen=True)
+class PendingName:
+    """Keep the original finding in order without displaying matched text."""
+    finding: str
+    text: str = field(repr=False)
+
+
 class NamePolicy:
     """One text/host/credit policy for current contents and historical additions."""
     def __init__(self, patterns, scope, allowed, finding, yaml):
         self.patterns, self.scope, self.allowed = patterns, scope, allowed
         self.finding, self.yaml = finding, yaml
-        self.published, self.known = None, {}
+        self.published = None
 
     def mask(self, name):
         return "/".join("[masked]" if "[masked]" in part else part for part in self.patterns[0].sub("[masked]", name).split("/"))
 
-    def public_line(self, text):
-        text = text.replace("\0", "").rstrip("\r\n")
-        if not self.published or not text: return False
-        if text not in self.known:
-            changes = names_lines(self.published, None, summary=False)
-            try:
-                self.known[text] = bool(sum(value.replace("\0", "").rstrip("\r\n") == text
-                                           for _, _, _, line, _, raw in changes if line > 0
-                                           for value in raw.decode(errors='replace').splitlines()))
-            finally:
-                changes.close()
-        return self.known[text]
+    def resolve(self, rows):
+        # Track only matching lines, never the whole published repository.
+        unseen = {row.text for row in rows if isinstance(row, PendingName)}
+        if not unseen:
+            return rows
+        # Consume the full stream even after the last match so Git and parse
+        # failures remain fatal. Deleted lines aren't evidence of publication.
+        for _, _, _, line, _, raw in names_lines(self.published, None, summary=False):
+            if line > 0 and unseen:
+                for value in raw.decode(errors="replace").splitlines():
+                    unseen.discard(value.replace("\0", ""))
+        return [row.finding if isinstance(row, PendingName) else row for row in rows
+                if not isinstance(row, PendingName) or row.text in unseen]
 
     def hits(self, pattern, place, value, offset=0, public=False):
-        return [self.finding("NAME", place, line) for line, text in enumerate(value.splitlines(), offset+1)
-                if pattern.search(text.replace("\0", "")) and not (public and self.public_line(text))]
+        for line, text in enumerate(value.splitlines(), offset+1):
+            text = text.replace("\0", "")
+            if pattern.search(text):
+                row = self.finding("NAME", place, line)
+                yield PendingName(row, text) if public and self.published and text else row
 
     def text(self, name, lines, rows, prefix=""):
         patterns, scope, allowed, finding = self.patterns, self.scope, self.allowed, self.finding

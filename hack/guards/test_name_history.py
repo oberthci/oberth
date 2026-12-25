@@ -130,6 +130,37 @@ class NameHistory(unittest.TestCase):
         for ref in ('', 'HEAD'):
             self.assertEqual([], test_run.GUARDS.names(ref))
 
+    def test_tree_and_additions_share_one_public_scan(self):
+        self.write('public.txt', 'fixture-screen-name old\nfixture-screen-name shared\n')
+        base = self.commit()
+        self.publish()
+        self.write('new.txt', 'fixture-screen-name new\nfixture-screen-name shared\n'
+                              'fixture-screen-name other\nfixture-screen-name new\n')
+        commit = self.commit()
+        expected = [f'{prefix}new.txt:{line}: [NAME]'
+                    for prefix in ('', f'commit/{commit}/') for line in (1, 3, 4)]
+        history = test_run.GUARDS.history
+        for ref in ('', 'HEAD'):
+            with patch.object(history, 'names_lines', wraps=history.names_lines) as scans:
+                self.assertEqual(expected, test_run.GUARDS.names(ref))
+            self.assertEqual(1, sum(call.args == (base, None) for call in scans.call_args_list))
+
+    def test_public_scan_checks_the_tail_after_matching_every_line(self):
+        self.write('public.txt', 'fixture-screen-name\n')
+        base = self.commit()
+        self.publish()
+        history = test_run.GUARDS.history
+        original = history.names_lines
+
+        def truncated(head, published, **kwargs):
+            yield from original(head, published, **kwargs)
+            if (head, published) == (base, None):
+                raise ValueError('incomplete history')
+
+        with patch.object(history, 'names_lines', truncated):
+            with self.assertRaises(test_run.GUARDS.NamesError):
+                test_run.GUARDS.names('HEAD')
+
     def test_public_substrings_are_not_whole_lines(self):
         for size in (0, 40000):
             with self.subTest(size=size):
