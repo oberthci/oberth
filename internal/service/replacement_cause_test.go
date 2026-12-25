@@ -20,20 +20,21 @@ func evictedAttempts() []stepmodel.NativeAttemptTiming {
 	}
 }
 
+func restartedAttempts(command bool) []stepmodel.NativeAttemptTiming {
+	attempts := evictedAttempts()
+	c := stepmodel.NativeContainerTiming{Name: "main", Restart: 1}
+	start := attempts[1].Containers[0].Started
+	if command {
+		c.CommandStarted = start
+	} else {
+		c.Started = start
+	}
+	attempts[0].Containers = append(attempts[0].Containers, c)
+	return attempts
+}
+
 func TestPodReplacedHeaderNamesStoredEviction(t *testing.T) {
 	t.Parallel()
-	restarted := func(command bool) []stepmodel.NativeAttemptTiming {
-		attempts := evictedAttempts()
-		c := stepmodel.NativeContainerTiming{Name: "main", Restart: 1}
-		start := attempts[1].Containers[0].Started
-		if command {
-			c.CommandStarted = start
-		} else {
-			c.Started = start
-		}
-		attempts[0].Containers = append(attempts[0].Containers, c)
-		return attempts
-	}
 	missing := evictedAttempts()
 	missing[0].Containers = nil
 	const cause = "evicted: disk pressure; restarted before main started"
@@ -44,8 +45,8 @@ func TestPodReplacedHeaderNamesStoredEviction(t *testing.T) {
 		{name: "evicted", reason: model.AssistancePodReplaced, uid: "own", attempts: evictedAttempts(), want: cause},
 		{name: "evicted-only", reason: model.AssistancePodReplaced, uid: "own", attempts: evictedAttempts()[:1], want: "evicted: disk pressure"},
 		{name: "main-started", reason: model.AssistancePodReplaced, uid: "own", attempts: append([]stepmodel.NativeAttemptTiming{{Evicted: true, EvictionResource: "disk_pressure", Containers: evictedAttempts()[1].Containers}}, evictedAttempts()[1]), want: "evicted: disk pressure"},
-		{name: "restart-started", reason: model.AssistancePodReplaced, uid: "own", attempts: restarted(false), want: "evicted: disk pressure"},
-		{name: "restart-command", reason: model.AssistancePodReplaced, uid: "own", attempts: restarted(true), want: "evicted: disk pressure"},
+		{name: "restart-started", reason: model.AssistancePodReplaced, uid: "own", attempts: restartedAttempts(false), want: "evicted: disk pressure"},
+		{name: "restart-command", reason: model.AssistancePodReplaced, uid: "own", attempts: restartedAttempts(true), want: "evicted: disk pressure"},
 		{name: "missing-main", reason: model.AssistancePodReplaced, uid: "own", attempts: missing, want: "evicted: disk pressure"},
 		{name: "not-evicted", reason: model.AssistancePodReplaced, uid: "own", attempts: evictedAttempts()[1:]},
 		{name: "foreign-workflow", reason: model.AssistancePodReplaced, uid: "foreign", attempts: evictedAttempts()},
@@ -75,25 +76,30 @@ func TestPodReplacedHeaderNamesStoredEviction(t *testing.T) {
 			if got.AssistanceHeader != want || got.AssistanceExclusion != frozen || got.Status != stepmodel.RunPassed {
 				t.Fatal("run get header differs", got.AssistanceHeader, got.AssistanceExclusion, "want", want)
 			}
-			page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: repository, Limit: 10})
-			if err != nil || len(page.Runs) != 1 {
-				t.Fatal(page, err)
-			}
-			listed := page.Runs[0]
-			wantCalls := 1
-			if tc.reason == model.AssistancePodReplaced {
-				wantCalls++
-			}
-			if reader.calls != wantCalls || listed.Timing != nil {
-				t.Fatalf("unexpected list timing reads or projection: %d, %v", reader.calls, listed.Timing)
-			}
-			if tc.want == "" {
-				want = model.AssistanceExclusion{}
-			}
-			if listed.AssistanceHeader != want || listed.AssistanceExclusion.Reason != "" {
-				t.Fatal("run list header differs", listed.AssistanceHeader, "want", want)
-			}
+			checkReplacementList(t, f, reader, want)
 		})
+	}
+}
+
+func checkReplacementList(t *testing.T, f *fixture, reader *timingReadFixture, want model.AssistanceExclusion) {
+	t.Helper()
+	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: repository, Limit: 10})
+	if err != nil || len(page.Runs) != 1 {
+		t.Fatal(page, err)
+	}
+	listed := page.Runs[0]
+	wantCalls := 1
+	if want.Reason == model.AssistancePodReplaced {
+		wantCalls++
+	}
+	if reader.calls != wantCalls || listed.Timing != nil {
+		t.Fatalf("unexpected list timing reads or projection: %d, %v", reader.calls, listed.Timing)
+	}
+	if want.Cause == "" {
+		want = model.AssistanceExclusion{}
+	}
+	if listed.AssistanceHeader != want || listed.AssistanceExclusion.Reason != "" {
+		t.Fatal("run list header differs", listed.AssistanceHeader, "want", want)
 	}
 }
 

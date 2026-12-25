@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -90,12 +91,8 @@ func TestPurgeCommandCompletesTransferredArchive(t *testing.T) {
 			archiveTestOK(t, err)
 			completed = state.CompletedAt
 		}
-		if completed.IsZero() || detail.LogUsage == nil || result.Usage == nil ||
-			!detail.LogUsage.PurgeCompleted || !result.Usage.PurgeCompleted ||
-			detail.LogUsage.PurgeTime == nil || result.Usage.PurgeTime == nil ||
-			!completed.Equal(*detail.LogUsage.PurgeTime) || !completed.Equal(*result.Usage.PurgeTime) {
-			t.Fatal("run and log purge times must match the first acknowledgement", completed, detail.LogUsage, result.Usage)
-		}
+		checkPurgeTime(t, completed, detail.LogUsage)
+		checkPurgeTime(t, completed, result.Usage)
 		archiveTestOK(t, svc.Shutdown(t.Context()))
 		if i == 0 {
 			select {
@@ -121,6 +118,13 @@ func TestPurgeCommandCompletesTransferredArchive(t *testing.T) {
 	}
 	if counts["logs.purge.begin"] != 1 || counts["logs.purge.finish"] != 1 {
 		t.Fatal("command replay duplicated audit", counts)
+	}
+}
+
+func checkPurgeTime(t *testing.T, completed time.Time, usage *logcontract.Usage) {
+	t.Helper()
+	if completed.IsZero() || usage == nil || !usage.PurgeCompleted || usage.PurgeTime == nil || !completed.Equal(*usage.PurgeTime) {
+		t.Fatal("purge time must match the first acknowledgement", completed, usage)
 	}
 }
 

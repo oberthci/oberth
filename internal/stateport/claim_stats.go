@@ -10,6 +10,17 @@ func NewClaimStats() model.ClaimStats {
 	return model.ClaimStats{LiveBySource: map[string]int{"push": 0, "run": 0, "explicit": 0}}
 }
 
+func claimSource(lock model.IssueLock) string {
+	switch {
+	case lock.RunLive:
+		return "run"
+	case lock.FromPush:
+		return "push"
+	default:
+		return "explicit"
+	}
+}
+
 // ObserveClaimStats consumes the same observed lock as issue list/get. Released
 // claims are excluded by callers before observation. Merged work needs no renewal.
 func ObserveClaimStats(out *model.ClaimStats, lock model.IssueLock, now time.Time, runEnd *time.Time) bool {
@@ -17,13 +28,7 @@ func ObserveClaimStats(out *model.ClaimStats, lock model.IssueLock, now time.Tim
 		return true
 	}
 	if lock.Live(now) {
-		source := "explicit"
-		if lock.RunLive {
-			source = "run"
-		} else if lock.FromPush {
-			source = "push"
-		}
-		out.LiveBySource[source]++
+		out.LiveBySource[claimSource(lock)]++
 		return true
 	}
 	end := lock.ExpiresAt

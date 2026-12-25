@@ -12,13 +12,15 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func TestParkedPushClaimStats(t *testing.T) {
+func TestParkedPushClaimStatsSurviveRenewal(t *testing.T) {
 	s := testStore(t)
 	atomicRepository(t, s)
 	now := s.options.Clock()
 	v := manualIssue(t, s)
 	b := claimBatch(v, "parked-base", "lane")
 	acceptClaim(t, s, b, fmt.Sprintf("#%d claimed for 60m", v.ID))
+	q := stateport.IssueLockRequest{ID: v.ID, Owner: b.Actor.Identity, Agent: b.ClaimAgent}
+	requireOK(t, s.ChangeIssueLock(t.Context(), stateport.Action{Actor: q.Owner}, q))
 	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: now.Add(-time.Hour), Until: now, Repositories: []string{v.Repo}})
 	requireOK(t, err)
 	if got.Claims == nil || got.Claims.LiveBySource["push"] != 1 {

@@ -24,21 +24,7 @@ func (s *Service) projectRecordTiming(ctx context.Context, r stateport.Run, reco
 	var paths []string
 	var selected []*stepmodel.RunStep
 	if options.full {
-		var carried []string
-		var plan nativebinding.ResumePlan
-		if json.Unmarshal(r.Origin.ResumePlan, &plan) == nil {
-			carried = plan.Carried
-		}
-		paths = make([]string, 0, len(v.Steps))
-		selected = make([]*stepmodel.RunStep, 0, len(v.Steps))
-		for i := range v.Steps {
-			step := &v.Steps[i]
-			if slices.Contains(carried, step.Path) {
-				continue
-			}
-			paths = append(paths, step.Path)
-			selected = append(selected, step)
-		}
+		paths, selected = pageTimingSteps(r.Origin.ResumePlan, v.Steps)
 	}
 	if replaced && !slices.Contains(paths, frozen.Step) {
 		paths = append(paths, frozen.Step)
@@ -57,6 +43,25 @@ func (s *Service) projectRecordTiming(ctx context.Context, r stateport.Run, reco
 	v.Timing = publicTiming(values.Workflow, uid)
 	projectStepTiming(values.Steps, uid, selected)
 	return nil
+}
+
+func pageTimingSteps(planJSON []byte, steps []stepmodel.RunStep) ([]string, []*stepmodel.RunStep) {
+	var carried []string
+	var plan nativebinding.ResumePlan
+	if json.Unmarshal(planJSON, &plan) == nil {
+		carried = plan.Carried
+	}
+	paths := make([]string, 0, len(steps))
+	selected := make([]*stepmodel.RunStep, 0, len(steps))
+	for i := range steps {
+		step := &steps[i]
+		if slices.Contains(carried, step.Path) {
+			continue
+		}
+		paths = append(paths, step.Path)
+		selected = append(selected, step)
+	}
+	return paths, selected
 }
 
 func publicTiming(value stepmodel.NativeTiming, uid string) *stepmodel.NativeTiming {
