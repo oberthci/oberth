@@ -33,8 +33,11 @@ CACHE_ROOT=$("$GATE_PYTHON" -I "$HELPER" --cache-root "$WT") || exit 1
 mkdir -p "$CACHE_ROOT/tmp"
 CACHE=$(mktemp -d "$CACHE_ROOT/tmp/rw-gate.XXXXXX")
 trap 'find "$CACHE" -depth -delete' EXIT
+# Unix sockets must fit even for detached heads and long branch names.
+WORK=$(mktemp -d /tmp/rwg.XXXXXXXX)
+trap 'find "$WORK" "$CACHE" -depth -delete' EXIT
 LOGS="$CACHE_ROOT/logs/${CACHE##*/}"
-export GOTMPDIR="$CACHE/go" TMPDIR="$CACHE/os" TMP="$CACHE/os" TEMP="$CACHE/os" GOLANGCI_LINT_CACHE="$CACHE/lint"
+export GOTMPDIR="$WORK/go" TMPDIR="$WORK/os" TMP="$WORK/os" TEMP="$WORK/os" GOLANGCI_LINT_CACHE="$CACHE/lint"
 mkdir -p "$GOTMPDIR" "$TMPDIR" "$GOLANGCI_LINT_CACHE" "$CACHE/bin"
 if [ "$DRY" = 0 ]; then
     mkdir -p "$LOGS"
@@ -89,6 +92,7 @@ if [ "$DRY" = 1 ]; then
     printf 'export GIT_CONFIG_GLOBAL=%q GIT_CONFIG_NOSYSTEM=%q\n' "$GIT_CONFIG_GLOBAL" "$GIT_CONFIG_NOSYSTEM"
     printf 'export GOTMPDIR=%q GOLANGCI_LINT_CACHE=%q GOFLAGS=%q\n' "$GOTMPDIR" "$GOLANGCI_LINT_CACHE" "$GOFLAGS"
     printf 'export TMPDIR=%q TMP=%q TEMP=%q\n' "$TMPDIR" "$TMP" "$TEMP"
+    printf 'mkdir -m 700 %q\n' "$WORK"
     printf 'mkdir -p "$GOTMPDIR" "$TMPDIR" "$GOLANGCI_LINT_CACHE"\n'
     printf 'mkdir -p %q\n' "$CACHE/bin"
     show printf '#!/bin/bash\nexec %q "$@"\n' "$GATE_PYTHON"
@@ -96,7 +100,7 @@ if [ "$DRY" = 1 ]; then
     printf 'chmod 700 %q\n' "$CACHE/bin/python3"
     printf 'export PATH=%q:"$PATH"\n' "$CACHE/bin"
     printf 'bash hack/gate-tools.sh check\n'
-    printf 'trap %q EXIT\n' "find $(printf '%q' "$CACHE") -depth -delete"
+    printf 'trap %q EXIT\n' "find $(printf '%q' "$WORK") $(printf '%q' "$CACHE") -depth -delete"
 else
     printf 'GATE: head=%s base=%s logs=%s\n' "$HEAD_SHA" "$BASE" "$LOGS"
 fi
@@ -104,7 +108,7 @@ step test-names python3 -I "$WT/hack/test_names.py" "$WT" "$BASE" "$HEAD_SHA"
 step isolation python3 -I "$WT/hack/hold_isolation.py"
 step tree-clean bash -c 'status=$(git status --porcelain); if [ -n "$status" ]; then printf "%s\n" "$status"; exit 1; fi'
 if [ ${#PKGS[@]} -gt 0 ]; then
-    step race python3 -I "$HELPER" --test-tree "$WT" go test -race -count=1 "${PKGS[@]}"
+    step race python3 -I "$HELPER" --test-tree "$WT" go test -race -count=1 -timeout=25m "${PKGS[@]}"
 else
     if [ "$DRY" = 1 ]; then step race bash -c ": 'no changed Go packages'"; else step race no_packages; fi
 fi

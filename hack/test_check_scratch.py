@@ -27,6 +27,7 @@ class ScratchGate(unittest.TestCase):
 
     def test_resolved_gotmpdir_and_all_temporary_dirs_are_outside_worktree(self):
         case, env, log = self.fixture()
+        case.git("switch", "--detach")
         probe = Path(case.tmp) / "temporary-paths.json"
         go = Path(env["GOLANGCI_LINT"]).parent / "go"
         go.write_text(f"#!{sys.executable}\nimport json, os, pathlib, sys, tempfile\n"
@@ -38,13 +39,16 @@ class ScratchGate(unittest.TestCase):
                       f"exec({go.read_text()!r})\n")
         result = case.gate(env=env)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        branch = case.git("branch", "--show-current").strip()
+        branch = "detached-" + case.git("rev-parse", "HEAD").strip()
         parent = case.home.resolve() / ".cache/rwg" / branch / "tmp"
         for key, value in json.loads(probe.read_text()).items():
             with self.subTest(key=key):
                 path = Path(value).resolve()
                 self.assertFalse(path.is_relative_to(case.repo.resolve()), value)
-                self.assertTrue(path.is_relative_to(parent), value)
+                if key in ("python-bin", "GOLANGCI_LINT_CACHE"):
+                    self.assertTrue(path.is_relative_to(parent), value)
+                else:
+                    self.assertLess(len(os.fsencode(value + "/hold-4294967295/state/hold.sock")), 104)
                 self.assertFalse(path.exists(), value)
         self.assertIn("PASS attribution", result.stdout)
         self.assertTrue(log.exists())
@@ -116,8 +120,7 @@ func TestGateTempDir(t *testing.T) {
                       f"exec({go.read_text()!r})\n")
         result = case.gate(env=env)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        branch = case.git("branch", "--show-current").strip()
-        self.assertTrue(Path(output.read_text()).is_relative_to(case.home.resolve() / ".cache/rwg" / branch / "tmp"))
+        self.assertFalse(Path(output.read_text()).exists())
 
     def test_dry_run_uses_external_scratch_and_cleans_metadata_temps(self):
         case, env, _ = self.fixture()
