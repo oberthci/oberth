@@ -40,7 +40,7 @@ destination_lock = os.open(destination, os.O_RDONLY)
 fcntl.flock(source_lock, fcntl.LOCK_SH)
 fcntl.flock(destination_lock, fcntl.LOCK_EX)
 if build:
-    # Allow for Go's one-hour touch interval and the 90-minute own-build deadline.
+    # Allow for Go's one-hour touch interval and the two-hour build deadline.
     # Consider both trees so an older concurrent run cannot roll back the seed.
     now = time.time()
     cutoff = max(newest_use(source, now), newest_use(destination, now)) - 3 * 60 * 60

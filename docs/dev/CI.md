@@ -5,9 +5,9 @@ Before the final build, run `bash hack/check.sh isolation` on a clean Linux comm
 eight race tests, skips fail, events and SHA recorded under the worktree Git directory.
 `make check` and `hack/rw-gate.sh` run it for every commit. Trusted overlays must match
 main's declared tooling exactly, recorded with its SHA. Product edits fail; Pod rights stay.
-The workflow deadline is 5400 seconds. Each test Pod has a 2700-second native
-budget for one live fix and rerun. Go tests stop after 25 minutes: seven leaves
-share one node, so a healthy leaf can take several times its solo duration.
+The 7200-second workflow deadline covers cold builds and test waves on a
+volume's node. Each test Pod has 2700 seconds for a live fix and rerun.
+Go tests stop after 25 minutes. Contention can slow a healthy test.
 
 Compile-go builds the product, test executables and combined controller oracle once.
 Its manifest binds source, flags, toolchain and file digests; shards take verified

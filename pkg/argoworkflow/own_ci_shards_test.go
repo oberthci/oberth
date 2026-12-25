@@ -94,8 +94,8 @@ func ciShardNames(t *testing.T) map[string]bool {
 func assertCIShardParent(t *testing.T, w *wf.Workflow) {
 	t.Helper()
 	assertCICriticalReservations(t, w)
-	if w.Spec.ActiveDeadlineSeconds == nil || *w.Spec.ActiveDeadlineSeconds != 5400 {
-		t.Fatal("workflow must retain its 90-minute deadline")
+	if w.Spec.ActiveDeadlineSeconds == nil || *w.Spec.ActiveDeadlineSeconds != 2*60*60 {
+		t.Fatal("cold builds must have a two-hour workflow deadline")
 	}
 	root := w.GetTemplateByName(w.Spec.Entrypoint)
 	if root.DAG.Target != "policy-names-pass lint-and-guards-pass store-check go-tests-pass-with-race cache-save" {

@@ -4,7 +4,8 @@ spec:
   entrypoint: build
   priority: 10
   podPriorityClassName: oberth-run-qualification
-  activeDeadlineSeconds: 5400
+  # Include cold compilation and multiple waves of tests on a volume's node.
+  activeDeadlineSeconds: 7200
   automountServiceAccountToken: false
   securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
   volumeClaimTemplates:

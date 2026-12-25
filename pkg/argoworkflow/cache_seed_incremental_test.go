@@ -196,6 +196,11 @@ func TestCacheSeedExpiresAfter48Hours(t *testing.T) {
 
 func TestOwnBuildCacheUsesNewestEntryAcrossIdleWeekend(t *testing.T) {
 	w := cacheSeedWorkflow(t, "build")
+	if w.Spec.ActiveDeadlineSeconds == nil {
+		t.Fatal("missing build deadline")
+	}
+	// A Go cache hit can be an hour older than the start of the build.
+	window := *w.Spec.ActiveDeadlineSeconds + 60*60
 	dir := cacheSeedFixture(t)
 	const latest = 1_700_000_000
 	writeIncrementalSeed(t, dir, "seed/build/00/old-a", strings.Repeat("x", 1<<20))
@@ -203,8 +208,8 @@ func TestOwnBuildCacheUsesNewestEntryAcrossIdleWeekend(t *testing.T) {
 	writeIncrementalSeed(t, dir, "seed/build/00/recent-d/tool", "executable")
 	writeIncrementalSeed(t, dir, "seed/build/00/stale-d/tool", "stale")
 	setIncrementalSeedAge(t, dir, "seed/build/existing", latest-1)
-	setIncrementalSeedAge(t, dir, "seed/build/00/old-a", latest-3*3600-1)
-	setIncrementalSeedAge(t, dir, "seed/build/00/boundary-a", latest-3*3600)
+	setIncrementalSeedAge(t, dir, "seed/build/00/old-a", latest-window-1)
+	setIncrementalSeedAge(t, dir, "seed/build/00/boundary-a", latest-window)
 	setIncrementalSeedAge(t, dir, "seed/build/00/recent-d/tool", latest-4*3600)
 	setIncrementalSeedAge(t, dir, "seed/build/00/recent-d", latest)
 	setIncrementalSeedAge(t, dir, "seed/build/00/stale-d/tool", latest)

@@ -147,8 +147,8 @@ Installation policy follows [C9 invariant 7](c9-install-and-upgrade.md#invariant
 4. Resource requests, limits, scratch, deadlines, parallelism and synchronization remain
    YAML-owned. Keep native workflow/publication locks where already authored. No server
    queue, CPU math, capacity gate or injected release lock. The build deadline is
-   5400 seconds, the release deadline 3600. Heavy Go steps request their full memory limit;
-   capacity uses requests and affinity. Publication uses a repository-scoped mutex.
+   7200 seconds and the release deadline is 3600. Go tests request 6Gi with an 8Gi limit.
+   Capacity uses requests and affinity. Publication uses a repository-scoped mutex.
    Oberth holds no lock sizes. The waiters-wake walk proves native wake-up after cancellation/failure.
 5. **Delta:** Release runs no tests. It builds the tagged commit at the default branch's
    head, which a passing build run tested. The release step checks those facts
