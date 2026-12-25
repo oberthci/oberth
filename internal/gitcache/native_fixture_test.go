@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 //nolint:gochecknoglobals // Fault injection processes load independent copies of one compiled library.
@@ -45,7 +47,7 @@ func TestNativeFixtureUsesInitialCompiler(t *testing.T) {
 	dir := t.TempDir()
 	compiler := filepath.Join(dir, "cc")
 	script := "#!/bin/sh\nwhile [ $# -gt 0 ]; do if [ \"$1\" = -o ]; then printf fixture > \"$2\"; exit; fi; shift; done\nexit 1\n"
-	if err := os.WriteFile(compiler, []byte(script), 0700); err != nil {
+	if err := testwait.WriteExecutable(compiler, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
