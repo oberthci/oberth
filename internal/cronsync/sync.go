@@ -65,6 +65,7 @@ func (c *Syncer) declarationAt(ctx context.Context, repo Repository, resolve fun
 	result, err := schedule.Parse(file.Bytes, c.config.Limits, c.config.Now())
 	return result, publicerr.Classify(err)
 }
+
 // syncAll reconciles every repository, each within its own RepositoryAttempt,
 // so a slow one uses up only its own time; a repository the pass no longer
 // reaches within ctx keeps its state rather than being recorded as failed.

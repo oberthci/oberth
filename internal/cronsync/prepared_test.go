@@ -22,6 +22,7 @@ func requestFixture(t *testing.T, f *fixture) cronsync.Preparation {
 	}
 	return cronsync.Preparation{Repository: f.repo, Entry: file.Entries[0], Revision: gitport.Ref{Name: "refs/heads/main", ObjectSHA: strings.Repeat("a", 40), CommitSHA: strings.Repeat("a", 40)}}
 }
+
 // A source-consuming admission becomes an active parent with its sealed spec;
 // when the entry's branch is gone the parent is suspended, its spec unchanged,
 // and the entry shows the existing branch refusal.
@@ -56,6 +57,7 @@ func TestScheduledSourceParentIsAdmittedAndSuspendsWithoutBranch(t *testing.T) {
 		t.Fatal("absent branch did not suspend the source schedule", status, err)
 	}
 }
+
 // A pin is authorised against its producer only at admission, so a schedule
 // that pins another repository's source is refused and never published.
 func TestScheduledPinnedSourceIsRefused(t *testing.T) {
