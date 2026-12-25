@@ -346,11 +346,13 @@ function stepHeaderClipped(line) {
 // A rail row keeps its whole name; a duration without room yields.
 function fitStepRail() {
  const rows = [...document.querySelectorAll(".run-workspace .steps .row")];
- for (const row of rows) row.classList.remove("without-duration", "name-floor");
+ for (const row of rows) row.classList.remove("without-duration", "compact-name", "name-floor");
  const tight = rows.filter(row => row.querySelector(".duration").getBoundingClientRect().left < row.querySelector(".step-label").getBoundingClientRect().right);
  for (const row of tight) row.classList.add("without-duration");
- const clipped = rows.filter(row => row.querySelector(".step-label").getBoundingClientRect().right > row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight));
- for (const row of clipped) row.classList.add("name-floor");
+ const clipped = row => row.querySelector(".step-label").getBoundingClientRect().right > row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+ const compact = rows.filter(clipped);
+ for (const row of compact) row.classList.add("compact-name");
+ for (const row of compact.filter(clipped)) row.classList.add("name-floor");
 }
 // A running duration grows in place, so the clock rechecks what still fits.
 function fitStepClocks() {

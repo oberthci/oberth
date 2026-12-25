@@ -25,9 +25,9 @@ export async function logPane(client) {
     const header=document.querySelector('.log-line'),name=header.querySelector('h2'),icon=header.querySelector('.step-icon'),status=header.querySelector('.step-status'),pod=header.querySelector('.step-pod');
     header.scrollIntoView({block:'center'});
     const rect=n=>n.getBoundingClientRect(),box=rect(header),nr=rect(name),ir=rect(icon),sr=rect(status),range=document.createRange();range.selectNodeContents(name);
-    const actions=[...document.querySelectorAll('.loghead button')].filter(n=>n.closest('.log-tools')||n.classList.contains('hold-release')).map(n=>{
+    const actions=[...document.querySelectorAll('.loghead button')].filter(n=>n.closest('.log-tools, .step-more')||n.classList.contains('hold-release')).map(n=>{
      const r=rect(n),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-     return {text:n.textContent,visible:n.checkVisibility(),width:r.width,inside:r.left>=box.left-.5&&r.right<=box.right+.5,hit:n===hit||n.contains(hit),enabled:!n.disabled};
+     return {text:n.textContent,moved:!!n.closest('.step-more'),visible:n.checkVisibility(),width:r.width,inside:r.left>=box.left-.5&&r.right<=box.right+.5,hit:n===hit||n.contains(hit),enabled:!n.disabled};
     });
     return {height:box.height,duration:header.querySelector('.duration')?.textContent,name:name.textContent,nameTitle:name.title,nameWidth:nr.width,needed:range.getBoundingClientRect().width,iconOverlap:ir.right>nr.left+.5||status.checkVisibility()&&nr.right>sr.left+.5,actions,pod:pod.title,podShown:pod.checkVisibility(),podWidth:rect(pod).width,podNeeds:pod.scrollWidth,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};
    })()`);
@@ -44,8 +44,8 @@ export async function logPane(client) {
      replace(screen.logHeader,stepHeader({...original,name},screen));await Promise.resolve();
      const line=document.querySelector('.log-line');line.scrollIntoView({block:'center'});
      const heading=line.querySelector('h2'),pod=line.querySelector('.step-pod'),box=line.getBoundingClientRect(),hr=heading.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(heading);
-     const actions=[...document.querySelectorAll('.loghead button')].filter(n=>(n.closest('.log-tools')||n.classList.contains('hold-release'))&&(n.checkVisibility()||n.matches('.log-tools button:first-child'))).map(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return n.checkVisibility()&&r.left>=box.left-.5&&r.right<=box.right+.5&&(hit===n||n.contains(hit));});
-     result.push({name,title:heading.title,shown:hr.width,needs:range.getBoundingClientRect().width,pod:pod.getBoundingClientRect().width,height:box.height,actions:actions.every(Boolean)});
+     const actions=[...document.querySelectorAll('.loghead button')].filter(n=>(n.closest('.log-tools, .step-more')||n.classList.contains('hold-release'))&&(n.checkVisibility()||n.matches('.log-tools button:first-child'))).map(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return n.checkVisibility()&&r.left>=box.left-.5&&r.right<=box.right+.5&&(hit===n||n.contains(hit));});
+     result.push({name,title:heading.title,shown:hr.width,needs:range.getBoundingClientRect().width,pod:pod.getBoundingClientRect().width,height:box.height,actions:actions.length===(screen.logStep.status==='held'?4:3)&&actions.every(Boolean)});
     }
     replace(screen.logHeader,stepHeader(original,screen));return result;
    })()`);

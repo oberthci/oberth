@@ -113,13 +113,15 @@ small, .muted { color: var(--muted); }
 .brand { display: inline-flex; align-items: center; gap: 8px; margin-right: 18px; white-space: nowrap; }
 .logo { display: inline-flex; align-items: center; }
 .logo svg { margin: 0 2px; fill: currentColor; }
-button, input, select { font: inherit; color: var(--fg); max-width: 100%; }
+button, input, select { font: inherit; text-rendering: inherit; color: var(--fg); max-width: 100%; }
 button { height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); color: var(--fg); box-shadow: var(--shadow-control); font-size: var(--text-sm); font-weight: var(--weight-strong); line-height: 1; cursor: pointer; }
 button:disabled { cursor: wait; }
 input, select { height: 32px; padding: 0 10px; border: 1px solid var(--edge); border-radius: var(--radius-control); background: var(--panel); min-width: 0; }
 input[type=checkbox] { height: auto; accent-color: var(--accent); }
 main, #signin { max-width: 1480px; margin: auto; padding: 16px max(18px, env(safe-area-inset-right, 0px)) max(72px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); }
 body {
+ /* Preserve fractional advances when the platform rounds hinted glyphs. */
+ text-rendering: geometricPrecision;
  --page-width: 1480px;
  --page-gutter: 18px;
  --page-left: max(var(--page-gutter), env(safe-area-inset-left, 0px));
