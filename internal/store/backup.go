@@ -15,11 +15,13 @@ import (
 type Backup struct {
 	// Progress observes completed page or row batches; configure it before use.
 	// The offline helper uses it to reset its idle watchdog while copying pages.
-	Progress   func()
-	path       string
-	snapshot   *snapshotConfig
-	syncFile   func(string) error
-	syncParent func(string) error
+	Progress func()
+	// IssueExport receives issue records only while inspecting a database backup.
+	IssueExport *IssueExport
+	path        string
+	snapshot    *snapshotConfig
+	syncFile    func(string) error
+	syncParent  func(string) error
 }
 
 // NewBackup binds an existing database path without opening or migrating it.
@@ -100,7 +102,7 @@ func (b *Backup) inspect(ctx context.Context, options stateport.Options, in io.R
 	}
 	defer func() { resultErr = errors.Join(resultErr, cleanup()) }()
 	return inspectArchiveTo(ctx, options, in, archiveInspection{database: file, space: guard, recorded: recorded, verify: func(ctx context.Context, options stateport.Options) (stateport.BackupReport, error) {
-		return verifyInspection(ctx, file, options)
+		return verifyInspection(ctx, file, options, b.IssueExport)
 	}})
 }
 

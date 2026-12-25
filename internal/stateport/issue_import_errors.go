@@ -47,7 +47,7 @@ func importMessages() [importProblemCount][2]string {
 		ImportID:        {"The issue number is outside the import range.", "Use an integer from 1 through 9223372036854775806, leaving room for the next native issue."},
 		ImportTitle:     {"The imported issue title is blank.", "Supply a nonblank title."},
 		ImportState:     {"The imported issue state is invalid.", "Use open or closed."},
-		ImportKind:      {"Only manual issues can be imported.", "Export CI issues as manual issues with their original selectors in a provenance sentence."},
+		ImportKind:      {"Import manual issues or milestones.", "Export CI issues as manual issues with their original selectors in a provenance sentence."},
 
 		ImportOccurrences: {"The imported occurrence count is invalid.", "Supply a positive integer occurrence count."},
 		ImportCreatedAt:   {"The imported issue creation time is missing.", "Supply a nonzero RFC3339 created_at timestamp."},

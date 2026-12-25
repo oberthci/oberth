@@ -118,6 +118,7 @@ func checkComposedImportedIssue(t *testing.T, f *composedFixture, want model.Iss
 	if err != nil {
 		t.Fatal(err)
 	}
+	want.Priority = want.Priority.Default()
 	expected, err := json.Marshal(want)
 	if err != nil {
 		t.Fatal(err)

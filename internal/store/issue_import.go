@@ -79,7 +79,19 @@ func (s *Store) publishImportedIssues(ctx context.Context, tx *sql.Tx, stage str
 	if err := s.insertStagedIssues(ctx, tx, stage, q); err != nil {
 		return err
 	}
-	for _, v := range q.Records {
+	for i, v := range q.Records {
+		if len(v.Milestones) > 0 {
+			if err := saveMemberships(ctx, tx, v.Issue(model.IssueImportSource{})); err != nil {
+				return stateport.ImportContext(err, q.Line(i), v.ID)
+			}
+		}
+	}
+	for i, v := range q.Records {
+		if len(v.Milestones) > 0 {
+			if err := checkIssueMilestone(ctx, tx, v.Issue(model.IssueImportSource{})); err != nil {
+				return stateport.ImportContext(err, q.Line(i), v.ID)
+			}
+		}
 		s.noteIssueWrite(v.ID)
 		s.noteChange(stateport.Change{Repository: v.Repo, Upstream: v.Upstream})
 	}

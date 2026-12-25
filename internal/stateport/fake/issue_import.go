@@ -33,11 +33,8 @@ func (f *Runs) ImportIssues(ctx context.Context, a stateport.Action, q stateport
 		if found {
 			return noRunChange{}
 		}
-		for i, v := range q.Records {
-			if err := m.saveAuthoredIssue(v.Issue(source)); err != nil {
-				return stateport.ImportContext(err, q.Line(i), v.ID)
-			}
-			m.issueID = max(m.issueID, v.ID)
+		if err := m.saveImportedIssues(q, source); err != nil {
+			return err
 		}
 		if q.DryRun {
 			return noRunChange{}
@@ -59,6 +56,23 @@ func (m *runMemory) closeImportedReleasedIssues(q stateport.IssueImport) error {
 	for _, v := range q.Records {
 		if err := m.closeLinkedReleasedIssue(m.issues[v.ID], "system"); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func (m *runMemory) saveImportedIssues(q stateport.IssueImport, source model.IssueImportSource) error {
+	for i, v := range q.Records {
+		if err := m.saveAuthoredIssue(v.Issue(source)); err != nil {
+			return stateport.ImportContext(err, q.Line(i), v.ID)
+		}
+		m.issueID = max(m.issueID, v.ID)
+	}
+	for i, v := range q.Records {
+		if len(v.Milestones) > 0 {
+			if err := m.checkMilestone(m.issues[v.ID]); err != nil {
+				return stateport.ImportContext(err, q.Line(i), v.ID)
+			}
 		}
 	}
 	return nil

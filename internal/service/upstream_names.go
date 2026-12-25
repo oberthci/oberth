@@ -156,6 +156,7 @@ func mappedIssueImport(batch stateport.IssueImport, upstream string) stateport.I
 			record.Repo = upstream + strings.TrimPrefix(record.Repo, record.Upstream)
 		}
 		record.Upstream = upstream
+		record.Global = false
 	}
 	return batch
 }

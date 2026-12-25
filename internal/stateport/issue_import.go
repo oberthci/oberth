@@ -34,7 +34,7 @@ func (q IssueImport) Validate() error {
 	}
 	ids := map[int64]bool{}
 	for i, v := range q.Records {
-		if err := model.ValidateIssueShortTitle(v.ShortTitle); err != nil {
+		if err := v.CheckWorkspace(); err != nil {
 			return ImportContext(err, q.Line(i), v.ID)
 		}
 		key := importedIssueProblem(v)
@@ -62,7 +62,7 @@ func importedIssueProblem(v model.IssueImportRecord) ImportProblemKey {
 	if key := importedTimeProblem(v); key != noImportProblem {
 		return key
 	}
-	if v.Repo != "" && !strings.HasPrefix(v.Repo, v.Upstream+"/") {
+	if !validImportScope(v) {
 		return ImportScope
 	}
 	for _, h := range v.History {
@@ -77,7 +77,7 @@ func importedMetadataProblem(v model.IssueImportRecord) ImportProblemKey {
 	switch {
 	case !v.State.Valid():
 		return ImportState
-	case v.Kind != model.IssueManual:
+	case v.Kind != model.IssueManual && v.Kind != model.IssueMilestone:
 		return ImportKind
 	case v.Occurrences <= 0:
 		return ImportOccurrences
@@ -154,3 +154,10 @@ const IssueImportFirstLine = 2
 
 // Line reports a record's physical line in the import file.
 func (q IssueImport) Line(index int) int { return IssueImportFirstLine + index }
+
+func validImportScope(v model.IssueImportRecord) bool {
+	if v.Global {
+		return v.Repo == "" && (v.Upstream == "" || v.Upstream == "global")
+	}
+	return v.Repo == "" || strings.HasPrefix(v.Repo, v.Upstream+"/")
+}

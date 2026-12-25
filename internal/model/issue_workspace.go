@@ -168,6 +168,10 @@ func (v Issue) outsideUpstream() bool {
 
 func (v Issue) NormalizeWorkspace() (Issue, error) {
 	v, errs := v.normalizeCode()
+	return v.normalizeMetadata(errs)
+}
+
+func (v Issue) normalizeMetadata(errs []error) (Issue, error) {
 	v.Priority = v.Priority.Default()
 	errs = append(errs, v.Priority.Validate())
 	var err error

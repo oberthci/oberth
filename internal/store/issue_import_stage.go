@@ -102,7 +102,7 @@ func (s *Store) stageImportedIssueBatch(ctx context.Context, stage string, batch
 		if err := model.CheckIssueBudget(issue); err != nil {
 			return stateport.ImportContext(err, stateport.IssueImportFirstLine+batch.start+i, v.ID)
 		}
-		values[i] = encode(issue.Content())
+		values[i] = encodeStoredIssue(issue.Content())
 	}
 	return s.observe(ctx, func(tx *sql.Tx) error {
 		for i, v := range batch.records {

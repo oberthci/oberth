@@ -27,7 +27,7 @@ type IssueImportHeader struct {
 	Count int `json:"count"`
 }
 
-// IssueImportRecord holds one manual issue from a JSON Lines import file.
+// IssueImportRecord holds one issue or milestone from a JSON Lines import file.
 // The imported issue preserves source attribution and history as text evidence.
 type IssueImportRecord struct {
 	ID         int64          `json:"id"`
@@ -47,13 +47,51 @@ type IssueImportRecord struct {
 	Branch     string         `json:"branch,omitempty"`
 
 	Occurrences int64 `json:"occurrences"`
+	// Omitted fields keep the semantic digest of earlier import files unchanged.
+	Priority   IssuePriority `json:"priority,omitempty"`
+	Labels     []string      `json:"labels,omitempty"`
+	Milestones []int64       `json:"milestones,omitempty"`
+	Due        string        `json:"due,omitempty"`
+	Global     bool          `json:"global,omitempty"`
 }
 
 func (v IssueImportRecord) Issue(source IssueImportSource) Issue {
-	return Issue{Priority: IssueMedium, ID: v.ID, Revision: 1, Upstream: v.Upstream, Title: v.Title, ShortTitle: v.ShortTitle, Body: v.Body,
+	return Issue{Priority: v.Priority.Default(), Labels: slices.Clone(v.Labels), Milestones: slices.Clone(v.Milestones), Due: v.Due,
+		ID: v.ID, Revision: 1, Upstream: v.Upstream, Title: v.Title, ShortTitle: v.ShortTitle, Body: v.Body,
 		State: v.State, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, ClosedAt: copyPointer(v.ClosedAt),
 		Author: v.Author, Closer: v.Closer, SourceClosedAt: copyPointer(v.ClosedAt), History: slices.Clone(v.History), Imported: &source,
 		Kind: v.Kind, Repo: v.Repo, Branch: v.Branch, Occurrences: v.Occurrences}
+}
+
+// ExportRecord keeps source text and attribution. A CI observation becomes a
+// manual copy so that new runs cannot overwrite the recovered record.
+func (v Issue) ExportRecord() IssueImportRecord {
+	kind := v.Kind
+	if kind == IssueCI {
+		kind = IssueManual
+	}
+	closer := v.Closer
+	if closer == "" {
+		closer = v.ClosedBy
+	}
+	return IssueImportRecord{
+		ID: v.ID, Upstream: v.Upstream, Global: v.Upstream == "" || v.Upstream == "global", Title: v.Title, ShortTitle: v.ShortTitle, Body: v.Body, State: v.State,
+		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, ClosedAt: copyPointer(v.ClosedAt),
+		Author: v.Author, Closer: closer, History: slices.Clone(v.History), Kind: kind, Repo: v.Repo, Branch: v.Branch, Occurrences: v.Occurrences,
+		Priority: v.Priority, Labels: slices.Clone(v.Labels), Milestones: slices.Clone(v.Milestones), Due: v.Due,
+	}
+}
+
+// CheckWorkspace validates metadata without rewriting source branch spelling.
+func (v IssueImportRecord) CheckWorkspace() error {
+	issue, err := v.Issue(IssueImportSource{}).normalizeMetadata(nil)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(issue.Labels, v.Labels) || !slices.Equal(issue.Milestones, v.Milestones) {
+		return workspaceInvalid("invalid import metadata", "Use sorted unique milestone numbers and normalized labels.")
+	}
+	return nil
 }
 
 // Defaults supplies omitted display metadata; explicitly supplied timestamps survive.

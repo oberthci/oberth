@@ -35,7 +35,7 @@ type inspectionReadFile struct {
 func (f *inspectionReadFile) Stat() (fs.FileInfo, error) { return f.info, nil }
 func (*inspectionReadFile) Close() error                 { return nil }
 
-func verifyInspection(ctx context.Context, file *os.File, options stateport.Options) (report stateport.BackupReport, resultErr error) {
+func verifyInspection(ctx context.Context, file *os.File, options stateport.Options, export *IssueExport) (report stateport.BackupReport, resultErr error) {
 	name, filesystem, err := vfs.New(inspectionFS{file: file})
 	if err != nil {
 		return report, databaseError(err)
@@ -57,7 +57,11 @@ func verifyInspection(ctx context.Context, file *os.File, options stateport.Opti
 	if err = restoreInspection(ctx, db, uri); err != nil {
 		return report, err
 	}
-	return verifyOpenDatabase(ctx, db, options)
+	report, err = verifyOpenDatabase(ctx, db, options)
+	if err == nil && export != nil {
+		err = export.write(ctx, db)
+	}
+	return report, err
 }
 
 func checkInspectionSize(ctx context.Context, uri string, limit int64) (resultErr error) {

@@ -30,11 +30,10 @@ func (s *Service) PrepareIssueImport(ctx context.Context, c apicontract.Caller, 
 			current = mappedIssueImport(batch, q.Upstream)
 		}
 		if first, err := s.requireUpstreams(ctx, names); err != nil {
-			line, id := 1, int64(0)
 			if q.Upstream == "" && first >= 0 {
-				line, id = batch.Line(first), batch.Records[first].ID
+				return stateport.IssueImportResult{}, importUpstreamError(batch, names[first], err)
 			}
-			return stateport.IssueImportResult{}, stateport.ImportContext(err, line, id)
+			return stateport.IssueImportResult{}, stateport.ImportContext(err, 1, 0)
 		}
 		return s.c.People.Issues.ImportIssues(ctx, stateport.Action{Actor: live.Identity, Caller: live.Clone()}, current)
 	}), nil
@@ -49,10 +48,22 @@ func importUpstreamNames(batch stateport.IssueImport, target string) ([]string, 
 	}
 	names := make([]string, 0, len(batch.Records))
 	for i, record := range batch.Records {
+		if record.Global {
+			continue
+		}
 		if reponame.ValidateUpstreamName(record.Upstream) != nil {
 			return nil, stateport.ImportProblem(stateport.ImportScope, batch.Line(i), record.ID, nil)
 		}
 		names = append(names, record.Upstream)
 	}
 	return names, nil
+}
+
+func importUpstreamError(batch stateport.IssueImport, name string, err error) error {
+	for i, record := range batch.Records {
+		if record.Upstream == name {
+			return stateport.ImportContext(err, batch.Line(i), record.ID)
+		}
+	}
+	return stateport.ImportContext(err, 1, 0)
 }
