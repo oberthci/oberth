@@ -22,6 +22,7 @@ import (
 )
 
 type installationSession struct {
+	issueFiles        *issueFiles
 	app               application
 	request           installationRequest
 	engine            *installer.Engine
@@ -97,8 +98,7 @@ func (a application) printBackupSchedule(ctx context.Context, r installationRequ
 		return err
 	}
 	if dir == "" {
-		_, err = io.WriteString(out, installer.BackupSchedule)
-		return err
+		return writeBackupSchedule(out, r, installer.BackupSchedule)
 	}
 	session, err := a.openInstallation(r)
 	if err != nil {
@@ -112,8 +112,7 @@ func (a application) printBackupSchedule(ctx context.Context, r installationRequ
 	if err != nil {
 		return err
 	}
-	_, err = io.WriteString(out, schedule)
-	return err
+	return writeBackupSchedule(out, r, schedule)
 }
 
 func (a application) openInstallation(r installationRequest) (installationSession, error) {

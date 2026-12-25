@@ -16,6 +16,10 @@ import (
 func (s installationSession) backup(ctx context.Context, out io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
+	if err := s.prepareIssueExport(); err != nil {
+		return err
+	}
+	defer s.issueFiles.cleanup()
 	source, err := s.snapshotSource()
 	if err != nil {
 		return err
@@ -48,11 +52,28 @@ func (s installationSession) backupResult(out io.Writer, archive installer.Archi
 		warning = publicerr.Classify(installationFailure(err))
 		s.app.failed(warning)
 	}
+	if err := s.publishIssueExport(archive.Path); err != nil {
+		return err
+	}
+	var issues *issueExportSummary
+	if s.issueFiles != nil {
+		issues = &s.issueFiles.summary
+	}
 	if s.request.text("output") == "json" {
 		return json.NewEncoder(out).Encode(struct {
 			installer.Archive
-			Warning *publicerr.Error `json:"warning,omitempty"`
-		}{archive, warning})
+			Warning *publicerr.Error    `json:"warning,omitempty"`
+			Issues  *issueExportSummary `json:"plaintext_issues,omitempty"`
+		}{archive, warning, issues})
+	}
+	return printBackupResult(out, archive, issues)
+}
+
+func printBackupResult(out io.Writer, archive installer.Archive, issues *issueExportSummary) error {
+	if issues != nil {
+		if _, err := fmt.Fprintf(out, "Plaintext issues: %d issues in %d files %s\n", issues.Count, issues.Files, issues.First); err != nil {
+			return err
+		}
 	}
 	if archive.DryRun {
 		_, err := fmt.Fprintln(out, "Planned backup: "+archive.Path)
@@ -62,7 +83,7 @@ func (s installationSession) backupResult(out io.Writer, archive installer.Archi
 		return err
 	}
 	for _, line := range []string{"SHA256: " + archive.SHA256, "Backup scope: " + archive.Report.BackupScope(), fmt.Sprintf("Database schema: %d", archive.Report.Schema), archive.StoreSnapshotHint, archive.LogHint} {
-		if err = writeWrapped(out, line); err != nil {
+		if err := writeWrapped(out, line); err != nil {
 			return err
 		}
 	}

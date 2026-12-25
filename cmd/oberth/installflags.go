@@ -107,6 +107,7 @@ func addArchiveFlags(f *flag.FlagSet, name string) {
 	case "backup":
 		f.Bool("allow-shared-directory", false, "Allow other installations' backups; prune only this installation's signed full archives.")
 		f.String("out", "", "New backup destination.")
+		f.Bool("export-issues", false, "Write separate plaintext issue files alongside the archive. Includes history in the backup.")
 		f.Bool("print-schedule", false, "Print an operator-applied CronJob and scoped backup permissions.")
 		f.Bool("in-cluster", false, "Use only the Pod's scoped backup ServiceAccount.")
 		f.String("namespace", "", "Server namespace of the backup ServiceAccount.")

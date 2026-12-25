@@ -102,11 +102,11 @@ disjoint positive issue numbers. Validate scope and the complete file before
 calling C7's [saved-issue contract](c7-durable-state.md#imported-manual-issues),
 which owns preservation, replay, number allocation and limits.
 
-Dry run validates the whole file and conflicts without writes. C7 commits one
-file at a time; there is no transaction over the entire export. Refusals name
-the physical line, issue number when known and correction. A lost reply is an
-unknown outcome; use C7's replay contract. There is no previous-database reader
-or CI-issue import path in the product.
+Dry run checks each file and its conflicts without writes. Each file commits separately.
+Name the bad line, known ID and remedy. Replay after a lost response. No prior database reader.
+An administrator's `issue export` writes plaintext from a verified snapshot, with CI issues
+as manual copies. Preserve milestones, labels, priority, due dates and explicit global scope.
+Only write plaintext alongside an encrypted backup on request.
 
 ### Run and step projections
 

@@ -77,12 +77,18 @@ func (a application) backupInCluster(ctx context.Context, r installationRequest,
 	if err != nil {
 		return err
 	}
-	limit, err := installationRequestedLimit(r)
+	options, limit, err := installationStateOptions(r)
 	if err != nil {
 		return err
 	}
 	config.Options.MaxBytes = limit
-	config.Options.WithHistory = r.enabled("with-history")
+	config.Options.WithHistory = options.WithHistory
+	session := installationSession{app: a, request: r, engine: accountBackupEngine(client, access, config)}
+	return session.runAccountBackup(ctx, out, config)
+}
+
+func (s installationSession) runAccountBackup(ctx context.Context, out io.Writer, config installer.BackupJobConfig) error {
+	r := s.request
 	dir, err := os.MkdirTemp("", "oberth-backup-check-*")
 	if err != nil {
 		return backupAccountProblem()
@@ -92,16 +98,21 @@ func (a application) backupInCluster(ctx context.Context, r installationRequest,
 	if err != nil {
 		return err
 	}
+	if err = s.prepareIssueExport(); err != nil {
+		return err
+	}
+	defer s.issueFiles.cleanup()
+	s.attachIssueExport(inspector)
 	httpClient, err := accountBackupHTTP(config.ServerCA)
 	if err != nil {
 		return err
 	}
 	defer httpClient.CloseIdleConnections()
-	engine := accountBackupEngine(client, access, config)
 	keep, _ := strconv.Atoi(r.text("keep"))
-	archive, err := engine.BackupAccount(ctx, config, installer.BackupConfig{Source: accountDatabase{client: client, config: config, http: httpClient, inspector: inspector, notes: a.diagnostic},
-		Path: r.text("out"), Directory: r.text("directory"), Keep: keep, Now: a.config.Time(), AllowSharedDirectory: r.enabled("allow-shared-directory")})
-	return (installationSession{app: a, request: r}).backupResult(out, archive, err)
+	database := accountDatabase{client: s.engine.Cluster.Client, config: config, http: httpClient, inspector: inspector, notes: s.app.diagnostic}
+	archive, err := s.engine.BackupAccount(ctx, config, installer.BackupConfig{Source: database,
+		Path: r.text("out"), Directory: r.text("directory"), Keep: keep, Now: s.app.config.Time(), AllowSharedDirectory: r.enabled("allow-shared-directory")})
+	return s.backupResult(out, archive, err)
 }
 
 func accountBackupHTTP(ca []byte) (*http.Client, error) {

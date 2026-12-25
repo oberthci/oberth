@@ -73,6 +73,8 @@ release notes name as compatible. Install and upgrade refuse workflow definition
 fields this version submits; after their owner upgrades them, run `oberth upgrade --dry-run`.
 See [v0.30.84 release notes](releases/v0.30.84.md) for server and client upgrade order.
 ## Keep the recovery files
+Losing `backup.agekey` loses access to the entire encrypted backup, including issues.
+Keep a separate [plaintext issue export](issue-import.md) in a private location.
 Copy `~/.config/oberth/<profile>/`, archives, `backup.agekey` and `recovery` off-machine privately.
 Full backups encrypt five installation Secrets and bundled store data; log bodies/index are omitted.
 Keep each backup's matching administrator private file, age identity and recovery material apart.
@@ -155,6 +157,9 @@ via v0.30.58 to this release; verify a fresh backup before discarding the origin
 For same-schema rollback, pause schedules and finish/cancel every child;
 verify collection before removing YAML declarations, then recreate schedules before resuming them.
 ## Back up
+Only `oberth backup --export-issues` also writes [plaintext issue files](issue-import.md).
+This includes history in the backup. Use `--print-schedule --export-issues` to opt in for Jobs.
+Protect the volume and rotate the plaintext files separately. The backup key cannot be recovered.
 `oberth backup --out <new-archive-file>` encrypts state, bundled store data and five installation
 Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator public login keys.
 `oberth-backup-signing`: age recipient; signs `<archive>.manifest.json`; checks data; SHA256 apart.

@@ -1,0 +1,122 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/oberthci/oberth/internal/reponame"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/store"
+)
+
+func exportIssues(s *flowSession, args []string) error {
+	flags := flowFlags("issue export")
+	if _, err := parseFlow(flags, args); err != nil {
+		return err
+	}
+	path := *flagValue[string](flags, "out")
+	upstream := *flagValue[string](flags, "upstream")
+	if path == "" || (upstream != "" && reponame.ValidateUpstreamName(upstream) != nil) {
+		return usageProblems{"Choose a new --out file and a valid upstream name."}
+	}
+	if err := s.connect(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 10*time.Minute)
+	defer cancel()
+	files, err := newIssueFiles(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer files.cleanup()
+	if err := s.readExport(ctx, files, upstream); err != nil {
+		return err
+	}
+	if err = files.publish(path); err != nil {
+		return err
+	}
+	s.last, err = json.Marshal(files.summary)
+	if err != nil {
+		return err
+	}
+	if files.summary.Count == 0 {
+		return s.fact("No matching issues. No files written.")
+	}
+	return s.fact("Exported %d issues in %d plaintext files starting at %s.", files.summary.Count, files.summary.Files, path)
+}
+
+type issueExportSummary struct {
+	Count int    `json:"count"`
+	Files int    `json:"files"`
+	First string `json:"first,omitempty"`
+}
+
+func (s *installationSession) prepareIssueExport() error {
+	if !s.request.enabled("export-issues") || s.request.enabled("dry-run") {
+		return nil
+	}
+	parent := s.request.text("directory")
+	if parent == "" {
+		parent = filepath.Dir(s.request.text("out"))
+	}
+	files, err := newIssueFiles(parent)
+	if err == nil {
+		s.issueFiles = files
+	}
+	return err
+}
+
+func (s installationSession) attachIssueExport(inspector *store.Backup) {
+	if s.issueFiles != nil {
+		inspector.IssueExport = &store.IssueExport{Write: s.issueFiles.addToBackup}
+	}
+}
+
+func (s installationSession) publishIssueExport(path string) error {
+	if s.issueFiles == nil {
+		return nil
+	}
+	if err := s.issueFiles.publish(path + ".issues.jsonl"); err != nil {
+		problem := installationProblem("Backup written but issue export failed.", "Keep the archive and run oberth issue export --out <new-file>.")
+		problem.Context = []string{"Backup: " + path}
+		return problem
+	}
+	return nil
+}
+
+func writeBackupSchedule(out io.Writer, r installationRequest, schedule string) error {
+	if r.enabled("export-issues") {
+		const marker = "                - --in-cluster\n"
+		before, after, ok := strings.Cut(schedule, marker)
+		if !ok {
+			return installationProblem("Cannot add issue export to the schedule.", "Check the backup CronJob template.")
+		}
+		schedule = before + marker + "                - --export-issues\n                # Store plaintext issue files on the backup volume.\n" + after
+	}
+	_, err := io.WriteString(out, schedule)
+	return err
+}
+
+func (s *flowSession) readExport(ctx context.Context, files *issueFiles, upstream string) error {
+	inspector, err := store.NewBackup(filepath.Join(files.stage, "inspect.sqlite"))
+	if err != nil {
+		return err
+	}
+	inspector.IssueExport = &store.IssueExport{Upstream: upstream, Write: files.add}
+	// The full snapshot carries native issue closure attribution in audit and events.
+	source := installationSnapshot{remote: s.remote, inspector: inspector, requestMaxBytes: new(int64)}
+	opts, err := liveInstallationState(ctx, s.remote)
+	if err != nil {
+		return err
+	}
+	opts.WithHistory = true
+	opts.MaxBytes = stateport.HardMaxBytes
+	if _, err = source.Snapshot(ctx, opts, io.Discard); err != nil {
+		return err
+	}
+	return nil
+}

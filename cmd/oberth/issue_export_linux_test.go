@@ -1,0 +1,87 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestIssueExportFreshInstallation(t *testing.T) {
+	binary := composeBinary(t)
+	path := filepath.Join(t.TempDir(), "copy.jsonl")
+	input, batch := composedIssueFile(t)
+	if !t.Run("source", func(t *testing.T) {
+		f := exportInstallation(t, binary)
+		composedIssueCommand(t, f, []string{"issue", "import", input})
+		seedExportWorkspace(t, f)
+		composedIssueCommand(t, f, []string{"issue", "export", "--out", path, "--upstream", "origin"})
+	}) {
+		return
+	}
+	t.Run("fresh", func(t *testing.T) {
+		f := exportInstallation(t, binary)
+		args := []string{"issue", "import", path}
+		composedIssueCommand(t, f, append(args, "--dry-run"))
+		checkComposedImportDryRun(t, f)
+		composedIssueCommand(t, f, args)
+		for _, want := range batch.Records {
+			checkComposedImportedIssue(t, f, want)
+		}
+		if !bytes.Contains(composedIssueCommand(t, f, args), []byte("already imported")) {
+			t.Fatal("replay failed")
+		}
+		composedIssueCommand(t, f, []string{"issue", "export", "--out", path + ".new"})
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := os.ReadFile(path + ".new")
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatal("fresh import changed exported data", err)
+		}
+		for _, value := range []string{`"due":"2027-01-30"`, `"labels":["blue"]`, `"milestones":[`, `"closer":"operator"`, `"branch":"refs/heads/topic"`} {
+			if !bytes.Contains(before, []byte(value)) {
+				t.Fatal("lost", value)
+			}
+		}
+		if bytes.Contains(before, []byte("excluded")) {
+			t.Fatal("scope included unrelated issue")
+		}
+	})
+}
+
+func exportInstallation(t *testing.T, binary string) *composedFixture {
+	t.Helper()
+	f := composeFixture(t, binary)
+	f.prepareCommit(t)
+	f.prepareAdministrator(t)
+	cancel, done := f.run(t)
+	t.Cleanup(cancel)
+	f.checkStarting(t, done)
+	f.waitStarted(t, done)
+	return f
+}
+
+func seedExportWorkspace(t *testing.T, f *composedFixture) {
+	t.Helper()
+	db := f.owners.c.store
+	action := stateport.Action{Actor: "operator"}
+	root, err := db.CreateIssue(t.Context(), action, model.Issue{Kind: model.IssueMilestone, Title: "Root", Due: "2027-01-30"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := db.CreateIssue(t.Context(), action, model.Issue{Kind: model.IssueManual, Title: "Native", Upstream: "origin", Repo: "origin/team/repo", Branch: "topic", Labels: []string{"blue"}, Milestones: []int64{root.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.CloseIssue(t.Context(), action, stateport.IssueClose{ID: child.ID, Revision: child.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.CreateIssue(t.Context(), action, model.Issue{Kind: model.IssueManual, Title: "excluded", Upstream: "other"}); err != nil {
+		t.Fatal(err)
+	}
+}

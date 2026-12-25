@@ -11,6 +11,9 @@ func flowFlags(name string) *flag.FlagSet {
 	switch name {
 	case "whoami":
 		f.String("profile", "", "Local profile; defaults to OBERTH_PROFILE, then current.")
+	case "issue export":
+		f.String("upstream", "", "Export only this upstream and required parent milestones.")
+		f.String("out", "issues.jsonl", "New plaintext file. Large exports add numbered parts.")
 	case "issue import":
 		f.Bool("dry-run", false, "Validate the entire file without writing.")
 		f.String("upstream", "", "Map every source upstream to this registered local upstream.")

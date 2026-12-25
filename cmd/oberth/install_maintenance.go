@@ -106,6 +106,7 @@ func (s installationSession) snapshotSource() (*installationSnapshot, error) {
 		remote.Close()
 		return nil, err
 	}
+	s.attachIssueExport(inspector)
 	return &installationSnapshot{remote: remote, inspector: inspector, requestMaxBytes: &s.requestMaxBytes, holdNotes: s.app.diagnostic}, nil
 }
 
@@ -133,7 +134,7 @@ func installationStateOptions(r installationRequest) (stateport.Options, int64, 
 			limit, _ = strconv.ParseInt(f.Value.String(), 10, 64)
 		}
 	})
-	options.WithHistory = r.enabled("with-history")
+	options.WithHistory = r.enabled("with-history") || r.enabled("export-issues")
 	options.MaxBytes = limit
 	// Consumers accept every archive the producer can make. A zero producer
 	// request keeps the server setting while local inspection uses the ceiling.
@@ -141,11 +142,6 @@ func installationStateOptions(r installationRequest) (stateport.Options, int64, 
 		options.MaxBytes = stateport.HardMaxBytes
 	}
 	return options, limit, options.Validate()
-}
-
-func installationRequestedLimit(r installationRequest) (int64, error) {
-	_, limit, err := installationStateOptions(r)
-	return limit, err
 }
 
 func (s installationSession) changeInstallation(ctx context.Context, in io.Reader, out io.Writer) error {

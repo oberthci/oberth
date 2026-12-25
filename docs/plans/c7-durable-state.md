@@ -97,13 +97,13 @@ records, with an imported mark and provenance. It creates no synthetic run,
 CI selector or CI reconciliation obligation. Native issues and imported manual
 issues share the same later read, edit and close paths.
 
-Commit each file's issues, receipt and audit in one transaction, or none. Refuse
-existing numbers and non-manual kinds. A receipt identifies the exact imported
-record set so a lost-reply retry confirms it without overwriting subsequent edits.
-Import may continue only the initial import series; it cannot write into an
-installation with native issues. Advance number allocation above the maximum
-imported number in the same transaction, so importing lower numbers later cannot
-move allocation backwards.
+Commit each file's manual issues, milestones, receipt and audit in one transaction.
+Reject conflicting IDs. Preserve membership links and validate them before commit.
+A receipt identifies the exact imported record set so a lost-reply retry confirms it
+without overwriting later edits. Advance number allocation above the maximum imported
+number in the same transaction. Lower numbers cannot move allocation backwards.
+The exporter puts parent milestones before the records that refer to them.
+Import all parts before native writes to avoid conflicts with unimported numbers.
 
 A file and its encoded request each fit 1 MiB; a record line and the complete
 public issue, including provenance and history, each fit 128 KiB. The complete
