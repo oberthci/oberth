@@ -94,6 +94,9 @@ func readClosedBy(ctx context.Context, tx *sql.Tx, v *model.Issue) error {
 	return nil
 }
 
+// CloseIssue samples the clock before the writer appends its audit row. The
+// newest close for this ID must be at or after the current closure, so an
+// older manual close cannot fill a later automatic closure.
 const issueCloserExpression = `coalesce(
  (SELECT json_extract(d.value,'$.actor') FROM events e CROSS JOIN json_each(e.value,'$.data') d
    WHERE e.repo=closing.scope AND e.kind IN ('issue.updated','issue.leased','issue.released') AND e.kind='issue.updated'
@@ -102,7 +105,7 @@ const issueCloserExpression = `coalesce(
    AND json_extract(e.value,'$.summary')='Released; issue closed' AND json_extract(d.value,'$.kind')='delivery'
    ORDER BY e.id DESC LIMIT 1),
  (SELECT actor FROM audit WHERE resource_type='issue' AND action='issue.close'
-   AND resource_id=closing.resource_id AND created_at=closing.audit_at ORDER BY id DESC LIMIT 1),'')`
+   AND resource_id=closing.resource_id AND created_at>=closing.audit_at ORDER BY id DESC LIMIT 1),'')`
 
 const issueNativeCloserQuery = `WITH closing(scope,issue_id,at,repo,upstream,resource_id,audit_at) AS (VALUES(?,?,?,?,?,?,?))
  SELECT ` + issueCloserExpression + ` FROM closing`
