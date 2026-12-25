@@ -321,7 +321,9 @@ func catalogueReason(reason string) bool {
 	switch reason {
 	case "", "waiting for a run slot", "waiting for a lock", "waiting for a node", "waiting for quota", "quota exceeded",
 		"image pull failed", "starting containers", "node disk pressure", "node memory pressure", "node process pressure",
-		stepmodel.ReasonHeld, stepmodel.ReasonHoldReleased, stepmodel.ReasonHoldExpired, stepmodel.ReasonResumedFailed, stepmodel.ReasonHoldUnfixed, "waiting to start", "not reached", "step failed", "Pod refused by the cluster", "workflow was deleted",
+		stepmodel.ReasonHeld, stepmodel.ReasonHoldReleased, stepmodel.ReasonHoldExpired, stepmodel.ReasonResumedFailed,
+		stepmodel.ReasonHoldUnfixed, stepmodel.ReasonWaitFailed, "waiting to start", "not reached", "step failed",
+		"Pod refused by the cluster", "workflow was deleted",
 		"native observation failed", "failed before starting", "out of memory", "step timed out", "source delivery failed",
 		"secret delivery failed", "delivery evidence unavailable", "init container failed", "node shut down", "Pod disrupted",
 		"Scratch volume full", "Platform volume full", "Container ephemeral storage limit", "Pod ephemeral storage limit",

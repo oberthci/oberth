@@ -8,6 +8,9 @@ type StepStatus string
 // ReasonHeld names a verified live hold in every public run and step projection.
 const ReasonHeld = "held for a fix"
 
+// ReasonWaitFailed identifies a failure to report the authored command's result.
+const ReasonWaitFailed = "wait container failed to report result"
+
 // The reasons of a run its held step ended (#2618), in the hold end's words.
 const (
 	ReasonHoldReleased  = "hold released"

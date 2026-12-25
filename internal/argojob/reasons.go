@@ -52,7 +52,7 @@ const (
 	reasonPassed               = "passed"
 	reasonRunning              = "running"
 	reasonExit                 = "exited with code %d"
-	reasonWaitFailed           = "wait container failed to report result"
+	reasonWaitFailed           = stepmodel.ReasonWaitFailed
 	reasonHoldReleased         = stepmodel.ReasonHoldReleased
 	reasonHoldExpired          = stepmodel.ReasonHoldExpired
 	reasonResumedFailed        = stepmodel.ReasonResumedFailed

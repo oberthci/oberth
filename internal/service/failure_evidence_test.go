@@ -59,6 +59,51 @@ func TestFailureEvidenceStaysInsideRunScope(t *testing.T) {
 	}
 }
 
+func TestWaitFailureReasonReachesPublicReaders(t *testing.T) {
+	const reason = "wait container failed to report result"
+	const raw = "private executor output"
+	f := setup(t)
+	r := f.seed(stepmodel.RunRunning)
+	step := stepmodel.RunStep{
+		Path: "build", Name: "build", Status: stepmodel.StepFailed, DisplayReason: reason,
+		Detail: raw, Diagnostic: &stepmodel.NativeDiagnostic{Source: "pod", Evidence: raw},
+	}
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{step})
+	finish := service.FinishedRun{RunID: r.ID, Status: stepmodel.RunFailed, Reason: reason, Detail: raw}
+	if err := f.s.Finished(t.Context(), finish); err != nil {
+		t.Fatal(err)
+	}
+	run, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil || len(run.Steps) != 1 {
+		t.Fatal("expected one failed step", err)
+	}
+	if run.DisplayReason != reason || run.Steps[0].DisplayReason != reason {
+		t.Errorf("run reason %q, step reason %q", run.DisplayReason, run.Steps[0].DisplayReason)
+	}
+	page, err := f.s.EventsSince(t.Context(), caller(), eventsInput{Kinds: []model.EventKind{model.EventRunFinished}})
+	if err != nil || len(page.Events) != 1 || page.Events[0].Summary != reason {
+		t.Errorf("finished event lost the wait failure: %+v, %v", page, err)
+	}
+	if strings.Contains(run.Detail+run.Steps[0].Detail, raw) {
+		t.Error("public failure detail contains private executor output")
+	}
+}
+
+func TestWaitFailureLogReasonRequiresExactMatch(t *testing.T) {
+	step := stepmodel.RunStep{
+		Status: stepmodel.StepFailed, DisplayReason: "wait container failed to report result",
+		Detail: "private executor output", Diagnostic: &stepmodel.NativeDiagnostic{Source: "pod", Evidence: "raw"},
+	}
+	meta := service.NativeLogMeta(step, logcontract.Meta{})
+	if meta.Reason != step.DisplayReason || meta.Detail != "" {
+		t.Errorf("expected only the public reporting failure, got %+v", meta)
+	}
+	step.DisplayReason += "!"
+	if got := service.NativeLogMeta(step, logcontract.Meta{}).Reason; got != "" {
+		t.Errorf("accepted a non-catalogue reason %q", got)
+	}
+}
+
 func TestFailureEvidenceLeavesLogMetadataUnchanged(t *testing.T) {
 	step := stepmodel.RunStep{DisplayReason: "out of memory", Diagnostic: &stepmodel.NativeDiagnostic{Cause: "oom", Source: "pod", Evidence: "captured failure evidence"}}
 	before := service.NativeLogMeta(step, logcontract.Meta{})
