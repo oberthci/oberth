@@ -195,6 +195,7 @@ func takePushedClaim(v *model.Issue, observed model.IssueLock, q stateport.Issue
 	} else {
 		before.Lock = nil
 		v.Lock = q.Lock(nil, now)
+		v.Lock.FromPush = true
 	}
 	v.LastWorker = nil
 	return before, renewed

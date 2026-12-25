@@ -87,8 +87,9 @@ type Obligation struct {
 
 // PurgeReceipt distinguishes durable pending and completed evidence removal.
 type PurgeReceipt struct {
-	RunID, ID string
-	Completed bool
+	RunID, ID   string
+	Completed   bool
+	CompletedAt time.Time // Zero for pending and legacy receipts.
 }
 
 type PublicationIntent struct {

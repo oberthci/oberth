@@ -126,8 +126,8 @@ body:has(main > .run-workspace) { --page-width: 1240px; }
 .step-icon.held::after { left: 6px; }
 .step-icon.other { color: var(--muted); }
 
-.run-workspace .steps .row.name-floor { column-gap: 4px; padding-inline: 4px 6px; }
-.run-workspace .steps .row.name-floor .step-label { gap: 3px; }
+.run-workspace .steps .row.compact-name { column-gap: 4px; padding-inline: 4px 6px; }
+.run-workspace .steps .row.compact-name .step-label { gap: 3px; }
 .run-workspace .steps .row.name-floor .step-name { font-size: var(--text-xs); }
 .step-label { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .step-label .step-name { min-width: 0; }

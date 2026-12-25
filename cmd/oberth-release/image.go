@@ -93,6 +93,7 @@ func baseFiles(base v1.Image, pin staticgit.Record) (map[string][]byte, error) {
 	}
 	return files, nil
 }
+
 // exportGit writes this machine's base Git, checked against its qualified pin,
 // into a new directory, so a build tests with exactly the Git it ships.
 func exportGit(o options, index v1.ImageIndex) error {

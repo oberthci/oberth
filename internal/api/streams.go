@@ -139,6 +139,7 @@ func (s *Server) copyStream(w http.ResponseWriter, source io.Reader) error {
 		}
 	}
 }
+
 func (s *Server) backup(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {
 	ctx, cancelObservation := s.observationContext(r.Context())
 	defer cancelObservation()
@@ -153,14 +154,7 @@ func (s *Server) backup(w http.ResponseWriter, r *http.Request, c apicontract.Ca
 		s.writeError(w, r, refusal("media"), 400)
 		return
 	}
-	raw, err := readBody(w, r, apicontract.AdminBytes)
-	var args apicontract.DatabaseBackupArgs
-	if err == nil {
-		err = decode(raw, &args, apicontract.AdminBytes)
-	}
-	if err == nil {
-		err = validateInput(args)
-	}
+	args, err := readBackupArgs(w, r)
 	if err != nil {
 		s.writeError(w, r, err, 400)
 		return
@@ -170,6 +164,24 @@ func (s *Server) backup(w http.ResponseWriter, r *http.Request, c apicontract.Ca
 		s.writeError(w, r, err, 0)
 		return
 	}
+	s.serveBackupStream(ctx, w, r, source)
+}
+
+func readBackupArgs(w http.ResponseWriter, r *http.Request) (apicontract.DatabaseBackupArgs, error) {
+	raw, err := readBody(w, r, apicontract.AdminBytes)
+	var args apicontract.DatabaseBackupArgs
+	if err == nil {
+		err = decode(raw, &args, apicontract.AdminBytes)
+	}
+	if err == nil {
+		err = validateInput(args)
+	}
+	return args, err
+}
+
+// Close the source on cancellation even while the first read is blocked.
+// Wait for one byte before committing the download headers.
+func (s *Server) serveBackupStream(ctx context.Context, w http.ResponseWriter, r *http.Request, source io.ReadCloser) {
 	ctx, cancel := context.WithCancel(ctx)
 	joined := make(chan struct{})
 	go func() { defer close(joined); <-ctx.Done(); _ = source.Close() }()

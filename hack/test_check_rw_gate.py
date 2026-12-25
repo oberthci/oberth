@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from check_go import LOCAL_RACE_TIMEOUT, race_flags
 from rw_gate import packages
 
 
@@ -184,7 +185,10 @@ class CoderGate(unittest.TestCase):
         result = self.gate("--dry-run")
         self.assertEqual(0, result.returncode, result.stderr)
         lines = result.stdout.splitlines()
-        self.assertIn(["python3", "-I", str(ROOT / "hack/rw_gate.py"), "--test-tree", str(self.repo), "go", "test", "-race", "-count=1", "./p"], [shlex.split(line) for line in lines])
+        flags = race_flags({"GOFLAGS": "-p=2 -buildvcs=false"})
+        self.assertIn(["env", "GOFLAGS=" + flags, "python3", "-I", str(ROOT / "hack/rw_gate.py"),
+                       "--test-tree", str(self.repo), "go", "test", "-race", "-count=1",
+                       "-timeout=" + LOCAL_RACE_TIMEOUT, "./p"], [shlex.split(line) for line in lines])
         for fragment in ("make lint", "go test ./internal/api -run Budget",
                          "-s agent -p test_guidance.py", "-s hack -p test_docs.py",
                          "hack/plans/parity.py --check", "hack/test_names.py", "--attribution", "GOTMPDIR=", "GOLANGCI_LINT_CACHE=",
@@ -289,17 +293,22 @@ class CoderGate(unittest.TestCase):
         calls = [json.loads(line) for line in log.read_text().splitlines()]
         self.assertEqual(10, len(calls))
         self.assertEqual(["-I", str(self.repo / "hack/test_names.py"), str(self.repo), self.base, self.git("rev-parse", "HEAD").strip()], calls[0][1])
-        self.assertEqual(["test", "-race", "-count=1", "./p"], calls[2][1])
+        self.assertEqual(["test", "-race", "-count=1", "-timeout=" + LOCAL_RACE_TIMEOUT, "./p"], calls[2][1])
         self.assertEqual([["run", "--config", ".golangci.yml", "./..."]],
                          [args for tool, args, *_ in calls if tool == "golangci-lint"])
-        for _, _, scratch, lint, flags in calls:
-            self.assertTrue(flags.startswith("-p=2 -buildvcs=false"), flags)
+        base = {"GOFLAGS": "-p=2 -buildvcs=false"}
+        for _, args, scratch, lint, flags in calls:
+            self.assertTrue(flags.startswith(base["GOFLAGS"]), flags)
+            if "-race" in args:
+                self.assertEqual(race_flags(base), flags)
+            else:
+                self.assertNotIn("-gcflags", flags)
             self.assertNotIn("-run", flags)
             self.assertNotIn("-skip", flags)
             branch = self.git("branch", "--show-current").strip()
-            self.assertTrue(Path(scratch).resolve().is_relative_to(self.home.resolve() / ".cache/rwg" / branch / "tmp"))
+            self.assertTrue(Path(lint).resolve().is_relative_to(self.home.resolve() / ".cache/rwg" / branch / "tmp"))
             self.assertFalse(Path(scratch).resolve().is_relative_to(self.repo.resolve()))
-            self.assertEqual(Path(scratch).parent, Path(lint).parent)
+            self.assertFalse(Path(lint).exists())
             self.assertFalse(Path(scratch).exists())
 
     def test_lint_override_must_match_existing_version_contract(self):
@@ -334,7 +343,7 @@ class CoderGate(unittest.TestCase):
         self.assertEqual(required, probe.read_text())
         calls = [json.loads(line) for line in log.read_text().splitlines()]
         race = next(args for tool, args, *_ in calls if tool == "go" and "-race" in args)
-        self.assertEqual(["test", "-race", "-count=1", "./internal/argojob", "./p"], race)
+        self.assertEqual(["test", "-race", "-count=1", "-timeout=" + LOCAL_RACE_TIMEOUT, "./internal/argojob", "./p"], race)
         note = "NOTE: macOS skips Linux-only native-helper and *_linux tests; required on Linux."
         self.assertEqual(1 if platform == "Darwin" else 0, result.stdout.count(note))
         preview = self.gate("--dry-run", env=env)

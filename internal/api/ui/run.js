@@ -46,13 +46,15 @@ function runHeader(run, actions) {
   summaryLine(runNextLine(run), "run-next")].filter(Boolean);
 }
 function runNotice(run) {
- if (run.status === "passed" && runAssistanceExcluded(run)) return summaryLine(["Cannot promote: needs an unassisted pass", replacementCause(run.assistance_header)].filter(Boolean).join(" · "), "run-notice");
+ const cause = replacementCause(run.assistance_header);
+ const notice = reason => summaryLine(cause ? [reason, cause].filter(Boolean).join(" · ") : reason, "run-notice");
+ if (run.status === "passed" && runAssistanceExcluded(run)) return notice("Cannot promote: needs an unassisted pass");
  const detail = (run.detail || "").split("\n");
  // A cancellation names who stopped the run, also when it killed a step. The detail keeps a name too long for the reason.
- if (run.status === "cancelled") return summaryLine(run.display_reason !== "run cancelled" && run.display_reason || detail.find(line => line.startsWith("Cancelled by ")) || run.display_reason, "run-notice");
- if (run.status === "failed" && ["hold released", "hold expired", "resumed step failed", "hold ended without a fix"].includes(run.display_reason)) return summaryLine(run.display_reason, "run-notice");
+ if (run.status === "cancelled") return notice(run.display_reason !== "run cancelled" && run.display_reason || detail.find(line => line.startsWith("Cancelled by ")) || run.display_reason);
+ if (run.status === "failed" && ["hold released", "hold expired", "resumed step failed", "hold ended without a fix"].includes(run.display_reason)) return notice(run.display_reason);
  const failedStep = run.failed > 0 || run.held || run.failure?.failed_step || run.failure?.failed_step_name || run.steps?.some(step => step.status === "failed" || step.status === "held");
- return run.status === "failed" && !failedStep ? summaryLine(run.display_reason || detail.find(line => line && line !== "Failure evidence:"), "run-notice") : null;
+ return run.status === "failed" && (!failedStep || cause) ? notice(run.display_reason || detail.find(line => line && line !== "Failure evidence:")) : null;
 }
 function updateSelectedStep(view, selected) {
  const changed = JSON.stringify(selected) !== JSON.stringify(view.logStep);
@@ -239,8 +241,9 @@ function stepHeader(step, view = {}) {
   !["hold cycle closed", "hold already released", "resume recorded"].includes(hold.reason) &&
   !ends.some(end => end.node_id === hold.node_id && end.pod_uid === hold.pod_uid &&
    end.hold_generation === hold.hold_generation) ? hold : null;
- const timing = latest ? null : step.native_timing?.attempts?.find(item => item.node_id === native?.node_id);
- const start = latest ? step.started_at : timing?.controller_node_started, finished = latest ? step.finished_at : timing?.controller_node_finished;
+ // Public timing omits node IDs. A picked retry cannot borrow the whole step's clock.
+ const picked = count > 1 && (!latest || view.logAttemptPicked);
+ const start = picked ? null : step.started_at, finished = picked ? null : step.finished_at;
  const heldAt = holdTime(live?.held_since);
  const waited = ends.reduce((sum, end) => {
   const since = holdTime(end.held_since), until = holdTime(end.at);
@@ -249,11 +252,10 @@ function stepHeader(step, view = {}) {
  const began = holdTime(start), runTime = heldAt != null && began != null && began + waited <= heldAt ? duration(began + waited, heldAt) : "";
  const timeline = live || ends.length ? holdTimeline(start, live, ends, Date.now(), finished,
   view.logHeader?.querySelector("[data-hold-history]")?.open) : null;
- const historical = timeline && !latest;
- const status = historical ? native?.status || step.status : step.status;
+ const status = picked && native?.status || step.status;
  const pod = native?.pod_name || step.logs?.find(log => log.node_id === native?.node_id)?.pod_name || (count <= 1 ? hold?.pod_name : null) || "unknown";
  const selection = count > 1 && step.attempts?.length ? h("select", {"aria-label": "Attempt", "data-key": "step-attempt", onchange: event => view.selectAttempt?.(Number(event.target.value))}, step.attempts.map((native, i) => h("option", {value: i, selected: i === attempt ? "" : null}, (i + 1) + " of " + count))) : count > 1 ? "All attempts" : count === 1 ? "1 of 1" : "-";
- const offset = step.started_at && view.run?.started_at ? "+" + duration(view.run.started_at, step.started_at) : "-";
+ const offset = start && view.run?.started_at ? "+" + duration(view.run.started_at, start) : "-";
  const tools = h("div", {class: "log-tools"});
  let release, unavailable = "", stepRefusal = "";
  if (view.run) {
@@ -285,8 +287,8 @@ function stepHeader(step, view = {}) {
   h("span", {class: "hold-short-status"}, "held")
  ];
  const line = h("div", {class: "log-line" + (liveStatus ? " with-hold-duration" : "")},
-  h("span", {class: "log-who"}, stepIcon(step), h("h2", {title: step.name}, step.name)),
-  h("span", {class: "step-status"}, liveStatus || [status === "skipped" ? "not run" : status, " ", historical ? "" : clock(step)]),
+  h("span", {class: "log-who"}, stepIcon(picked ? {status} : step), h("h2", {title: step.name}, step.name)),
+  h("span", {class: "step-status"}, liveStatus || [status === "skipped" ? "not run" : status, " ", picked ? "" : clock(step)]),
   h("span", {class: "step-start"}, h("span", {class: "fact-label"}, "started "), offset), h("span", {class: "step-attempt"}, h("span", {class: "fact-label"}, "attempt "), selection),
   h("span", {class: "step-pod", title: pod}, "pod ", pod), tools);
  Promise.resolve().then(() => { if (!line.isConnected) return; fitStepHeader(line); document.fonts.ready.then(() => fitStepHeader(line)); });
@@ -344,11 +346,13 @@ function stepHeaderClipped(line) {
 // A rail row keeps its whole name; a duration without room yields.
 function fitStepRail() {
  const rows = [...document.querySelectorAll(".run-workspace .steps .row")];
- for (const row of rows) row.classList.remove("without-duration", "name-floor");
+ for (const row of rows) row.classList.remove("without-duration", "compact-name", "name-floor");
  const tight = rows.filter(row => row.querySelector(".duration").getBoundingClientRect().left < row.querySelector(".step-label").getBoundingClientRect().right);
  for (const row of tight) row.classList.add("without-duration");
- const clipped = rows.filter(row => row.querySelector(".step-label").getBoundingClientRect().right > row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight));
- for (const row of clipped) row.classList.add("name-floor");
+ const clipped = row => row.querySelector(".step-label").getBoundingClientRect().right > row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+ const compact = rows.filter(clipped);
+ for (const row of compact) row.classList.add("compact-name");
+ for (const row of compact.filter(clipped)) row.classList.add("name-floor");
 }
 // A running duration grows in place, so the clock rechecks what still fits.
 function fitStepClocks() {

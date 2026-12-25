@@ -52,3 +52,20 @@ func purgeRetainedRecords(t *testing.T, s *Store) map[string]string {
 	t.Helper()
 	return purgefixture.RetainedArchiveRecords(t, s.readers)
 }
+
+func TestPurgeReceiptTimeAbsentForPendingAndLegacy(t *testing.T) {
+	t.Parallel()
+	f := newPurgeStateFixture(t, false)
+	f.transfer(t)
+	for _, completed := range []bool{false, true} {
+		if completed {
+			f.finish(t)
+			execute(t, f.db.writer, "UPDATE purge SET completed_at='' WHERE run_id='run'")
+		}
+		receipt, err := f.db.PurgeReceipt(t.Context(), "run")
+		requireOK(t, err)
+		if receipt.Completed != completed || !receipt.CompletedAt.IsZero() {
+			t.Fatal("unexpected receipt", receipt)
+		}
+	}
+}

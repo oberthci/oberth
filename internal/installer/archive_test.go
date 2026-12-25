@@ -24,6 +24,7 @@ func backupFixture(t *testing.T) (*statefake.Backup, stateport.Options) {
 	}
 	return source, options
 }
+
 // Covers: REQ-C9-004
 func TestBackupIsAgeAndDryRunCreatesNoFiles(t *testing.T) {
 	t.Parallel()

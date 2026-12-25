@@ -25,9 +25,9 @@ export async function logPane(client) {
     const header=document.querySelector('.log-line'),name=header.querySelector('h2'),icon=header.querySelector('.step-icon'),status=header.querySelector('.step-status'),pod=header.querySelector('.step-pod');
     header.scrollIntoView({block:'center'});
     const rect=n=>n.getBoundingClientRect(),box=rect(header),nr=rect(name),ir=rect(icon),sr=rect(status),range=document.createRange();range.selectNodeContents(name);
-    const actions=[...document.querySelectorAll('.loghead button')].filter(n=>n.closest('.log-tools')||n.classList.contains('hold-release')).map(n=>{
+    const actions=[...document.querySelectorAll('.loghead button')].filter(n=>n.closest('.log-tools, .step-more')||n.classList.contains('hold-release')).map(n=>{
      const r=rect(n),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-     return {text:n.textContent,visible:n.checkVisibility(),width:r.width,inside:r.left>=box.left-.5&&r.right<=box.right+.5,hit:n===hit||n.contains(hit),enabled:!n.disabled};
+     return {text:n.textContent,moved:!!n.closest('.step-more'),visible:n.checkVisibility(),width:r.width,inside:r.left>=box.left-.5&&r.right<=box.right+.5,hit:n===hit||n.contains(hit),enabled:!n.disabled};
     });
     return {height:box.height,duration:header.querySelector('.duration')?.textContent,name:name.textContent,nameTitle:name.title,nameWidth:nr.width,needed:range.getBoundingClientRect().width,iconOverlap:ir.right>nr.left+.5||status.checkVisibility()&&nr.right>sr.left+.5,actions,pod:pod.title,podShown:pod.checkVisibility(),podWidth:rect(pod).width,podNeeds:pod.scrollWidth,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};
    })()`);
@@ -44,8 +44,8 @@ export async function logPane(client) {
      replace(screen.logHeader,stepHeader({...original,name},screen));await Promise.resolve();
      const line=document.querySelector('.log-line');line.scrollIntoView({block:'center'});
      const heading=line.querySelector('h2'),pod=line.querySelector('.step-pod'),box=line.getBoundingClientRect(),hr=heading.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(heading);
-     const actions=[...document.querySelectorAll('.loghead button')].filter(n=>(n.closest('.log-tools')||n.classList.contains('hold-release'))&&(n.checkVisibility()||n.matches('.log-tools button:first-child'))).map(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return n.checkVisibility()&&r.left>=box.left-.5&&r.right<=box.right+.5&&(hit===n||n.contains(hit));});
-     result.push({name,title:heading.title,shown:hr.width,needs:range.getBoundingClientRect().width,pod:pod.getBoundingClientRect().width,height:box.height,actions:actions.every(Boolean)});
+     const actions=[...document.querySelectorAll('.loghead button')].filter(n=>(n.closest('.log-tools, .step-more')||n.classList.contains('hold-release'))&&(n.checkVisibility()||n.matches('.log-tools button:first-child'))).map(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return n.checkVisibility()&&r.left>=box.left-.5&&r.right<=box.right+.5&&(hit===n||n.contains(hit));});
+     result.push({name,title:heading.title,shown:hr.width,needs:range.getBoundingClientRect().width,pod:pod.getBoundingClientRect().width,height:box.height,actions:actions.length===(screen.logStep.status==='held'?4:3)&&actions.every(Boolean)});
     }
     replace(screen.logHeader,stepHeader(original,screen));return result;
    })()`);
@@ -56,6 +56,12 @@ export async function logPane(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await client.evaluate(`theme('dark');document.querySelector('.step-attempt select').value='0';document.querySelector('.step-attempt select').dispatchEvent(new Event('change'));`);
   await ready(client);
+  const attemptHeader=()=>client.evaluate(`({
+   status:document.querySelector('.log-line .step-status').textContent.trim(),
+   icon:document.querySelector('.log-line .step-icon').getAttribute('aria-label'),
+   rail:document.querySelector('.steps [aria-current="step"] .step-icon')?.getAttribute('aria-label'),
+   node:screen.logNode
+  })`);
   const picked=await client.evaluate(`(async()=>{
    const before=screen.logRegions.output.textContent;await screen.logReload();await screen.read();await screen.logReload();
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.logPaneCopied=text;}}});
@@ -65,6 +71,10 @@ export async function logPane(client) {
    document.querySelector('dialog.raw-log').close();return result;
   })()`);
   check(picked.before.includes('command attempt one')&&picked.text===picked.before&&picked.picked===0&&picked.node==='command-one'&&picked.copied===picked.text&&picked.raw.includes(picked.text)&&picked.size===null,'picked attempt did not survive reload or Raw/Copy '+JSON.stringify({state,picked}));
+  if(state==='passed'){
+   const header=await attemptHeader();
+   check(header.status==='failed'&&header.icon==='failed'&&header.rail==='passed','historical attempt borrowed the step result '+JSON.stringify(header));
+  }
   await client.evaluate(`document.querySelector('.log-controls button').click()`);
   await ready(client);
   const earlier=await client.evaluate(`({text:screen.logRegions.output.textContent,node:screen.logNode,picked:screen.logAttempt})`);
@@ -73,6 +83,14 @@ export async function logPane(client) {
   check(await client.evaluate('screen.logRegions.output.textContent')===earlier.text,'earlier output cursor did not survive reload');
   const reads=client.requests.filter(r=>r.path===`/api/runs/${id}/logs`&&new URL(r.url).searchParams.has('node_id')).map(r=>new URL(r.url).searchParams);
   sourceChecks.push({state,reads});
+  if(state==='passed'){
+   await client.evaluate(`const pick=document.querySelector('.step-attempt select');pick.value='1';pick.dispatchEvent(new Event('change'));`);
+   await ready(client);
+   await client.evaluate('screen.read()');
+   await ready(client);
+   const header=await attemptHeader();
+   check(header.node==='command-two'&&header.status==='passed'&&header.icon==='passed'&&header.rail==='passed','newest attempt lost its result after refresh '+JSON.stringify(header));
+  }
  }
  await logPaneLive(client.artifacts+'/live');
  for(const {state,reads} of sourceChecks) {

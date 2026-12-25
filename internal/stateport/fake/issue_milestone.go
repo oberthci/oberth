@@ -69,7 +69,7 @@ func (m *runMemory) milestoneTransition(v model.Issue, action string) error {
 func (m *runMemory) editIssue(ctx context.Context, v model.Issue, p model.IssuePatch, a stateport.Action) (model.Issue, error) {
 	now := m.now
 	v = v.Clone()
-	if p.ExpectedRevision != nil && *p.ExpectedRevision != v.Revision {
+	if !p.Matches(v) {
 		return v, runProblem(publicerr.Conflict)
 	}
 	observed := m.withIssueWork(ctx, v, stateport.IssueScope{Global: true}, now)

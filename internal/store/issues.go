@@ -287,7 +287,7 @@ type issueEdit struct {
 }
 
 func (s *Store) checkIssueEdit(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) error {
-	if edit.patch.ExpectedRevision != nil && *edit.patch.ExpectedRevision != issue.Revision {
+	if !edit.patch.Matches(issue) {
 		return refuse(issueChanged, nil)
 	}
 	if !edit.action.Caller.PushOnly() {

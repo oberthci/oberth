@@ -29,8 +29,10 @@ func (f *fixture) statusError(c *cronsync.Syncer, repo cronsync.Repository) stri
 // caller's shared bound.
 func TestFullPassGivesEachRepositoryItsOwnAttempt(t *testing.T) {
 	passes := map[string]func(*cronsync.Syncer, context.Context) error{
-		"unknown key": func(c *cronsync.Syncer, ctx context.Context) error { return c.RefsChanged(ctx, "origin/team/removed", nil) },
-		"startup":     func(c *cronsync.Syncer, ctx context.Context) error { return c.SyncAll(ctx) },
+		"unknown key": func(c *cronsync.Syncer, ctx context.Context) error {
+			return c.RefsChanged(ctx, "origin/team/removed", nil)
+		},
+		"startup": func(c *cronsync.Syncer, ctx context.Context) error { return c.SyncAll(ctx) },
 	}
 	for name, pass := range passes {
 		for _, attempt := range []time.Duration{time.Minute, 0} {

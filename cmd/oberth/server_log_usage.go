@@ -24,6 +24,9 @@ func (l serverLogs) Usage(ctx context.Context, r stateport.Run) (logcontract.Usa
 		return usage, err
 	}
 	usage.PurgePending, usage.PurgeCompleted = !receipt.Completed, receipt.Completed
+	if !receipt.CompletedAt.IsZero() {
+		usage.PurgeTime = &receipt.CompletedAt
+	}
 	return usage, nil
 }
 

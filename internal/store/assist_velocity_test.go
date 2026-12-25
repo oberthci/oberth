@@ -14,6 +14,8 @@ func TestAssistVelocityClaimsSnapshotAndScope(t *testing.T) {
 	s := testStore(t)
 	now := s.options.Clock()
 	repo := seedVelocityClaims(t, s, now)
+	parked := manualIssue(t, s)
+	acceptClaim(t, s, claimBatch(parked, "parked", "lane"), fmt.Sprintf("#%d claimed for 60m", parked.ID))
 	before := independentHead(t, s.readers)
 	for _, scope := range [][]string{{repo}, {}} {
 		got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: now.Add(-7 * 24 * time.Hour), Until: now, Repositories: scope})
@@ -27,7 +29,7 @@ func TestAssistVelocityClaimsSnapshotAndScope(t *testing.T) {
 			} `json:"claims"`
 		}
 		requireOK(t, json.Unmarshal(raw, &wire))
-		want := map[string]int{"push": 0, "run": 1, "explicit": 1}
+		want := map[string]int{"push": 1, "run": 1, "explicit": 1}
 		ended := 1
 		if len(scope) == 0 {
 			want = map[string]int{"push": 0, "run": 0, "explicit": 0}

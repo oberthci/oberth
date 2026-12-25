@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/api"
+	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
@@ -120,5 +121,34 @@ func TestAccountSnapshotRefusesOversizedTokenBeforeReview(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatal("a token at the cap was not reviewed", calls)
+	}
+}
+
+func TestBackupRejectsEmptyStreamBeforeDownload(t *testing.T) {
+	for _, route := range []struct{ path, token string }{
+		{"/api/backup/database", "projection-fixture"},
+		{"/api/admin/database-backup", "valid"},
+	} {
+		t.Run(route.path, func(t *testing.T) {
+			calls := 0
+			empty := func() (io.ReadCloser, error) {
+				calls++
+				return io.NopCloser(strings.NewReader("")), nil
+			}
+			f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
+				c.AccountBackup = accountSnapshotFunc(func(context.Context, string) (io.ReadCloser, error) { return empty() })
+				c.Streams = &fake.Streams{Archive: func(context.Context, apicontract.Caller, apicontract.DatabaseBackupArgs) (io.ReadCloser, error) {
+					return empty()
+				}}
+			})
+			r := httptest.NewRequest("POST", route.path, strings.NewReader("{}"))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Authorization", "Bearer "+route.token)
+			w := newStreamWriter()
+			f.server.Handler().ServeHTTP(w, modernRequest(r))
+			if calls != 1 || w.Code < 400 || w.Header().Get("Content-Disposition") != "" || w.Header().Get("Content-Type") == "application/octet-stream" {
+				t.Fatal("empty backup was not rejected before download", calls, w.Code, w.Header())
+			}
+		})
 	}
 }

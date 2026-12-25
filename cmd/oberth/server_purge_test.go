@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -64,6 +66,7 @@ func TestPurgeCommandCompletesTransferredArchive(t *testing.T) {
 	archiveTestOK(t, err)
 	steps, err := f.o.c.store.Steps(t.Context(), f.run.ID)
 	archiveTestOK(t, err)
+	var completed time.Time
 	changes := observeChanges(t, f.o.c.store)
 	for i := range 2 {
 		svc := failedMainLogService(t, logs)
@@ -75,6 +78,21 @@ func TestPurgeCommandCompletesTransferredArchive(t *testing.T) {
 			t.Fatal("command did not expose durable completion", receipt)
 		}
 		checkCompletedPurgeCommand(t, f, receipts)
+		get, err := svc.PrepareRunGet(t.Context(), caller, apicontract.RunGetArgs{ID: f.run.ID})
+		archiveTestOK(t, err)
+		detail, err := get(t.Context())
+		archiveTestOK(t, err)
+		read, err := svc.PrepareRunLogs(t.Context(), caller, apicontract.RunLogsArgs{ID: f.run.ID})
+		archiveTestOK(t, err)
+		result, err := read(t.Context())
+		archiveTestOK(t, err)
+		if i == 0 {
+			state, err := f.o.c.store.ArchiveState(t.Context(), f.run.ID)
+			archiveTestOK(t, err)
+			completed = state.CompletedAt
+		}
+		checkPurgeTime(t, completed, detail.LogUsage)
+		checkPurgeTime(t, completed, result.Usage)
 		archiveTestOK(t, svc.Shutdown(t.Context()))
 		if i == 0 {
 			select {
@@ -100,6 +118,13 @@ func TestPurgeCommandCompletesTransferredArchive(t *testing.T) {
 	}
 	if counts["logs.purge.begin"] != 1 || counts["logs.purge.finish"] != 1 {
 		t.Fatal("command replay duplicated audit", counts)
+	}
+}
+
+func checkPurgeTime(t *testing.T, completed time.Time, usage *logcontract.Usage) {
+	t.Helper()
+	if completed.IsZero() || usage == nil || !usage.PurgeCompleted || usage.PurgeTime == nil || !completed.Equal(*usage.PurgeTime) {
+		t.Fatal("purge time must match the first acknowledgement", completed, usage)
 	}
 }
 

@@ -93,7 +93,7 @@ func finishIssueWork(v model.Issue, now time.Time) model.Issue {
 }
 func (m *runMemory) renewIssueLease(session model.IssueSession, now time.Time, ref string) {
 	for id, v := range m.issues {
-		if v.Lock != nil && v.Lock.EndedAt == nil && v.Lock.HeldBy(session) && v.Lock.SessionRef == ref {
+		if v.Lock != nil && v.Lock.EndedAt == nil && now.Before(v.Lock.ExpiresAt) && v.Lock.HeldBy(session) && v.Lock.SessionRef == ref {
 			v = v.Clone()
 			v.Lock.ExpiresAt = now.Add(model.IssueLeaseDuration)
 			m.issues[id] = v

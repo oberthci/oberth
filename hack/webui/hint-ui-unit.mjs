@@ -32,3 +32,18 @@ test('a stored eviction stays on the notice line beside the replaced step',()=>{
  assert.equal(text(box.runNotice(run)),'Cannot promote: needs an unassisted pass · pod replaced · build (evicted: disk pressure; restarted before main started)');
  assert.equal(text(box.runNotice({...run,assistance_header:{...header,cause:undefined}})),'Cannot promote: needs an unassisted pass');
 });
+test('failed and cancelled notices keep their explanation beside a recorded eviction',()=>{
+ const assistance_header={reason:'pod replaced',step:'build',cause:'evicted: memory pressure'};
+ const cause='pod replaced · build (evicted: memory pressure)';
+ for(const [run,reason] of [
+  [{status:'failed',failed:1,display_reason:'build failed'},'build failed'],
+  [{status:'failed',failed:1},''],
+  [{status:'failed',display_reason:'hold released'},'hold released'],
+  [{status:'cancelled',display_reason:'run cancelled',detail:'Cancelled by operator'},'Cancelled by operator']
+ ]){
+  assert.equal(text(box.runNotice({...run,assistance_header})),[reason,cause].filter(Boolean).join(' · '));
+  const ordinary=box.runNotice({...run,assistance_header:{...assistance_header,cause:''}});
+  if(run.failed)assert.equal(ordinary,null);
+  else assert.equal(text(ordinary),reason);
+ }
+});

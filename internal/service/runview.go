@@ -67,7 +67,8 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	runStepDetails(steps)
 	// The complete projection determines live hold status and run facts once.
 	r.Steps = steps
-	record, err := s.record(ctx, a, r, runRecordOptions{detail: true, full: q.Full})
+	options := runRecordOptions{detail: true, full: q.Full}
+	record, err := s.record(ctx, a, r, options)
 	if err != nil {
 		return record, err
 	}
@@ -78,10 +79,10 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if r.Status == stepmodel.RunFailed {
 		record.Advisory = failedRunAdvice(r, record.HoldCounts, record.Next)
 	}
-	r.Steps = record.Steps
-	if err := s.projectRunGetTiming(ctx, r, &record.RunSummary, q.Full); err != nil {
+	if err := s.projectRecordTiming(ctx, r, &record, options); err != nil {
 		return record, err
 	}
+	r.Steps = record.Steps
 	usage, err := s.c.Logs.Usage(ctx, r)
 	if err != nil {
 		return record, err
@@ -165,8 +166,10 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 		record.AssistanceExclusion = r.Origin.AssistanceExclusion
 	}
 	nameRecordHolds(named, &record, unknown, hideSteps)
-	if err := s.nameReplacementCause(ctx, r, &record); err != nil {
-		return apicontract.RunRecord{}, err
+	if !options.detail {
+		if err := s.projectRecordTiming(ctx, r, &record, options); err != nil {
+			return apicontract.RunRecord{}, err
+		}
 	}
 	nameRootRecord(r, &record)
 	return record, nil

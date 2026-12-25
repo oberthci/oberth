@@ -147,10 +147,6 @@ function relativeAge(value, now = Date.now(), compact = false) {
  return new Date(value).toLocaleDateString("en-CA");
 }
 function fullTime(value) { return new Date(value).toString(); }
-function fullTimes(value) {
- return [["Created", value.created_at], ["Started", value.started_at], ["Finished", value.finished_at]]
-  .filter(([, at]) => at).map(([label, at]) => label + ": " + fullTime(at)).join("\n");
-}
 function duration(start, end, now = Date.now()) {
  if (!start) return "";
  const seconds = Math.max(0, Math.floor(((end ? new Date(end).getTime() : now) - new Date(start).getTime()) / 1000));

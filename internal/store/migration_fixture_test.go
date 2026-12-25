@@ -320,7 +320,25 @@ func decodeMigrationFixture(metadata []byte) (migrationFixture, error) {
 		}
 	}
 
+	if err := fixture.projectPurgeTime(); err != nil {
+		return fixture, err
+	}
 	return fixture, nil
+}
+
+// The frozen builders used one clock for the finish audit and the stored
+// timestamp. Their receipt JSON predates the completion time field.
+func (f *migrationFixture) projectPurgeTime() error {
+	if f.Purge == nil || !f.Purge.Completed || !f.Purge.CompletedAt.IsZero() {
+		return nil
+	}
+	for _, event := range f.Audit {
+		if event.Action == "logs.purge.finish" && event.ResourceType == "run" && event.ResourceID == f.Purge.RunID {
+			f.Purge.CompletedAt = event.CreatedAt
+			return nil
+		}
+	}
+	return fmt.Errorf("schema %d fixture has no purge completion audit", f.Schema)
 }
 
 func readMemberships(ctx context.Context, tx *sql.Tx, issue *model.Issue) error {

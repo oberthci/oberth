@@ -185,6 +185,13 @@ WHERE value<>'') OR EXISTS(SELECT 1 FROM publications WHERE status='pending')`).
 // PurgeReceipt returns the durable evidence-removal acknowledgement.
 func (s *Store) PurgeReceipt(ctx context.Context, runID string) (stateport.PurgeReceipt, error) {
 	result := stateport.PurgeReceipt{RunID: runID}
-	err := s.readers.QueryRowContext(ctx, `SELECT receipt,completed FROM purge WHERE run_id=?`, runID).Scan(&result.ID, &result.Completed)
-	return result, databaseError(err)
+	var completed string
+	err := s.readers.QueryRowContext(ctx, "SELECT receipt,completed,completed_at FROM purge WHERE run_id=?", runID).Scan(&result.ID, &result.Completed, &completed)
+	if err != nil {
+		return result, databaseError(err)
+	}
+	if result.Completed {
+		result.CompletedAt, err = archiveTime(completed)
+	}
+	return result, err
 }

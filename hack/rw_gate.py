@@ -2,6 +2,7 @@
 from pathlib import Path, PurePosixPath
 from collections import defaultdict
 import json
+import os
 import re
 import subprocess
 import sys
@@ -135,7 +136,18 @@ def test_litter(root, before=(), artifacts=None):
     return bool(created)
 
 
+def race_flags(base):
+    # sqlite carries a copy of sync.Map. Without instrumentation that copy ends up in the whole binary
+    # and the detector reports correct code, for example in encoding/json. The last matching flag wins.
+    policy = "-gcflags=modernc.org/...=-race=false -gcflags=modernc.org/sqlite="
+    flags = base.get("GOFLAGS", "")
+    return flags if policy in flags else flags + " " + policy
+
+
 def main():
+    if sys.argv[1:] == ["--race-flags"]:
+        print(race_flags(os.environ))
+        return 0
     if len(sys.argv) > 3 and sys.argv[1] == "--test-tree":
         root = Path(sys.argv[2])
         before = untracked_files(root)
@@ -155,7 +167,7 @@ def main():
         for package in packages(Path(sys.argv[2]), sys.argv[3]):
             print(package)
         return 0
-    print("usage: rw_gate.py --packages <worktree> <base> | --attribution <base> | --cache-root <worktree> | --test-tree <worktree> <command...>", file=sys.stderr)
+    print("usage: rw_gate.py --race-flags | --packages <worktree> <base> | --attribution <base> | --cache-root <worktree> | --test-tree <worktree> <command...>", file=sys.stderr)
     return 2
 
 
