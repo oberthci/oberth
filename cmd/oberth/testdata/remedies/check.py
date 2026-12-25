@@ -40,8 +40,9 @@ def allowed_tools():
         "cat": "docs/operations.md:63 reads the generated public key using standard shell tools.",
         "rm": "docs/install.md:240 explicitly removes the retained local profile.",
         "ssh-keygen": "docs/operations.md:62 creates a browser key locally.",
-        "claude": "docs/install.md:88-94 requires that host for its Agent plugins recipe.",
-        "codex": "docs/install.md:102 requires that host for its Agent plugins recipe.",
+        "agy": "docs/install.md#agent-plugins uses the Antigravity CLI to register the bridge.",
+        "claude": "docs/install.md#agent-plugins uses the Claude Code CLI to register the bridge.",
+        "codex": "docs/install.md#agent-plugins uses the Codex CLI to install the plugin.",
         "oberth-release": "docs/releasing.md:111 builds the separate release executable.",
     }
 
