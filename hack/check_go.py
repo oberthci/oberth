@@ -17,7 +17,7 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ci_artifacts
-from rw_gate import test_litter, untracked_files
+from rw_gate import race_flags, test_litter, untracked_files
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = "github.com/oberthci/oberth/cmd/oberth"
@@ -37,6 +37,7 @@ TEST_LIMIT_EXCEPTIONS = {
 # A leaf shares the node with up to seven others, so its tests take several times
 # their solo duration. This bound stops a hang; the 45-minute step deadline stays above it.
 LEAF_TIMEOUT = "25m"
+LOCAL_RACE_TIMEOUT = "30m"
 BROWSER_PACKAGES = (("cli", CLI), ("api", CLI.removesuffix("cmd/oberth") + "internal/api"),
                     ("service", CLI.removesuffix("cmd/oberth") + "internal/service"))
 
@@ -113,14 +114,6 @@ def inventory(paths):
             if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", test):
                 names.append(event["Package"] + " " + test)
     return sorted(names)
-
-
-def race_flags(base):
-    # sqlite carries a copy of sync.Map. Without instrumentation that copy ends up in the whole binary
-    # and the detector reports correct code, for example in encoding/json. The last matching flag wins.
-    policy = "-gcflags=modernc.org/...=-race=false -gcflags=modernc.org/sqlite="
-    flags = base.get("GOFLAGS", "")
-    return flags if policy in flags else flags + " " + policy
 
 
 def lane_environment(base, name):
@@ -235,7 +228,7 @@ def run_shards(runner, base, count, parallel, index=None):
     # Only the test executable embeds the fixture pin. Product builds keep caller overlays.
     env["GOFLAGS"] = fixture["GOFLAGS"]
     binary = fixture["binary"]
-    status, _, listing = runner.run("cli-list", [binary, "-test.timeout=" + ("30m" if index is None else LEAF_TIMEOUT), "-test.list=."],
+    status, _, listing = runner.run("cli-list", [binary, "-test.timeout=" + (LOCAL_RACE_TIMEOUT if index is None else LEAF_TIMEOUT), "-test.list=."],
                                     ci_artifacts.test_environment(env, ROOT / "cmd/oberth"), ROOT / "cmd/oberth", capture=True)
     if status:
         return status
@@ -248,7 +241,7 @@ def run_shards(runner, base, count, parallel, index=None):
     def shard(slot, selected):
         shard_env = ci_artifacts.test_environment(lane_environment(env, f"shard-{slot}"), ROOT / "cmd/oberth")
         return runner.run(f"cli-shard-{slot}", test_events(CLI, binary, shard_env) + [
-                          "-test.v=test2json", "-test.count=1", "-test.timeout=" + ("30m" if index is None else LEAF_TIMEOUT),
+                          "-test.v=test2json", "-test.count=1", "-test.timeout=" + (LOCAL_RACE_TIMEOUT if index is None else LEAF_TIMEOUT),
                           f"-test.parallel={parallel}", "-test.run=" + run_pattern(selected)],
                           shard_env, ROOT / "cmd/oberth")
 

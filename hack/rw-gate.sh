@@ -108,7 +108,9 @@ step test-names python3 -I "$WT/hack/test_names.py" "$WT" "$BASE" "$HEAD_SHA"
 step isolation python3 -I "$WT/hack/hold_isolation.py"
 step tree-clean bash -c 'status=$(git status --porcelain); if [ -n "$status" ]; then printf "%s\n" "$status"; exit 1; fi'
 if [ ${#PKGS[@]} -gt 0 ]; then
-    step race python3 -I "$HELPER" --test-tree "$WT" go test -race -count=1 -timeout=25m "${PKGS[@]}"
+    # Match the local runner's budget and instrument the same dependencies in nested builds.
+    RACE_FLAGS=$("$GATE_PYTHON" -I "$HELPER" --race-flags)
+    step race env "GOFLAGS=$RACE_FLAGS" python3 -I "$HELPER" --test-tree "$WT" go test -race -count=1 -timeout=30m "${PKGS[@]}"
 else
     if [ "$DRY" = 1 ]; then step race bash -c ": 'no changed Go packages'"; else step race no_packages; fi
 fi
