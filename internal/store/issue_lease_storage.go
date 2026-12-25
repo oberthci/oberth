@@ -19,15 +19,23 @@ func readIssueLease(ctx context.Context, tx *sql.Tx, v *model.Issue) error {
 	return decodeIssueLease(v, raw, released)
 }
 
+// Keep acquisition metadata in the lease row, outside the public lock.
+type storedIssueLease struct {
+	*model.IssueLock
+	FromPush bool `json:"from_push,omitempty"`
+}
+
 func decodeIssueLease(v *model.Issue, raw sql.NullString, released bool) error {
 	v.Lock, v.LastWorker = nil, nil
 	if !raw.Valid {
 		return nil
 	}
-	var lock *model.IssueLock
-	if err := json.Unmarshal([]byte(raw.String), &lock); err != nil || lock == nil {
+	var row storedIssueLease
+	if err := json.Unmarshal([]byte(raw.String), &row); err != nil || row.IssueLock == nil {
 		return undecodable(leaseRecord, err)
 	}
+	lock := row.IssueLock
+	lock.FromPush = row.FromPush
 	if v.State == model.IssueClosed && lock.EndedAt == nil {
 		end := lock.AcquiredAt
 		lock.EndedAt = &end
@@ -48,7 +56,7 @@ func (s *Store) saveIssueLease(ctx context.Context, tx *sql.Tx, issue model.Issu
 	if lock == nil {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?) ON CONFLICT(issue_id) DO UPDATE SET value=excluded.value,released=excluded.released,observed=excluded.observed`, issue.ID, encode(lock), released, observeIssueLease(issue.State, released))
+	_, err := tx.ExecContext(ctx, `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?) ON CONFLICT(issue_id) DO UPDATE SET value=excluded.value,released=excluded.released,observed=excluded.observed`, issue.ID, encode(storedIssueLease{lock, lock.FromPush}), released, observeIssueLease(issue.State, released))
 	if err != nil {
 		return databaseError(err)
 	}

@@ -103,6 +103,12 @@ func issueCASAndLock(t *testing.T, p *peopleFixture) {
 	if _, e = execute(ctx, update, e); e == nil {
 		t.Fatal("stale revision accepted")
 	}
+	update, e = p.f.s.PrepareIssueUpdate(ctx, workerCaller(), apicontract.IssueUpdateArgs{
+		ID: v.ID, ExpectedBodySHA256: strings.Repeat("0", 64), Body: new("stale"),
+	})
+	if _, e = execute(ctx, update, e); e == nil || publicerr.Classify(e).Code() != publicerr.Conflict {
+		t.Fatal("wrong body precondition should conflict", e)
+	}
 	p.f.offset.Add(int64(time.Hour + time.Minute))
 	read, e := p.f.s.PrepareIssueGet(ctx, workerCaller(), apicontract.IssueGetArgs{ID: v.ID})
 	got, e := execute(ctx, read, e)

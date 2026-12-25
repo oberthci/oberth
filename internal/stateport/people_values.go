@@ -112,10 +112,12 @@ func (q IssueLockRequest) Validate(a Action) error {
 }
 func (q IssueLockRequest) Lock(previous *model.IssueLock, now time.Time) *model.IssueLock {
 	acquired := now
+	fromPush := false
 	if previous != nil && previous.HeldBy(q.Session()) && previous.SessionRef == q.SessionRef {
 		acquired = previous.AcquiredAt
+		fromPush = previous.FromPush && previous.Live(now)
 	}
-	return &model.IssueLock{SessionRef: q.SessionRef, Repos: q.Repos, Branches: q.Branches, Agent: q.Session().Agent, Owner: q.Owner, Host: q.Display.Host, Vendor: q.Display.Vendor, Account: q.Display.Account, AcquiredAt: acquired, ExpiresAt: now.Add(model.IssueLeaseDuration)}
+	return &model.IssueLock{FromPush: fromPush, SessionRef: q.SessionRef, Repos: q.Repos, Branches: q.Branches, Agent: q.Session().Agent, Owner: q.Owner, Host: q.Display.Host, Vendor: q.Display.Vendor, Account: q.Display.Account, AcquiredAt: acquired, ExpiresAt: now.Add(model.IssueLeaseDuration)}
 }
 func (q IssueLockRequest) CheckHolder(lock *model.IssueLock, now time.Time) error {
 	if q.Takeover {

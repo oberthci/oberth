@@ -20,6 +20,8 @@ func ObserveClaimStats(out *model.ClaimStats, lock model.IssueLock, now time.Tim
 		source := "explicit"
 		if lock.RunLive {
 			source = "run"
+		} else if lock.FromPush {
+			source = "push"
 		}
 		out.LiveBySource[source]++
 		return true

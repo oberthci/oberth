@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/api/fake"
@@ -32,12 +33,15 @@ func TestIssueWorkspaceUpdateFlags(t *testing.T) {
 	update := &fake.Handler[apicontract.IssueUpdateArgs, apicontract.IssueResult]{}
 	b.IssueUpdate.Handler = update
 	app, _, diagnostic := fixture(t, b)
-	args := []string{"issue", "update", "8", "--expected-revision", "2", "--labels", "[]", "--milestones", "[]", "--due="}
+	args := []string{"issue", "update", "8", "--expected-revision", "2", "--expected-body-sha256", strings.Repeat("a", 64), "--labels", "[]", "--milestones", "[]", "--due="}
 	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
 	updates, _, _ := update.Observed()
 	q := updates[0]
+	if q.ExpectedBodySHA256 != strings.Repeat("a", 64) {
+		t.Fatal("body precondition lost", q)
+	}
 	if q.ID != 8 || q.ExpectedRevision == nil || *q.ExpectedRevision != 2 || q.Labels == nil || q.Milestones == nil || len(q.Milestones) != 0 || q.Due == nil || *q.Due != "" {
 		t.Fatal(q)
 	}

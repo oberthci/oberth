@@ -76,3 +76,16 @@ func TestClaimStatsCompletionMatching(t *testing.T) {
 		t.Fatal("missing completion time claimed a complete count")
 	}
 }
+
+func TestClaimStatsPreferRunThenAcquisitionSource(t *testing.T) {
+	now := time.Unix(1000, 0).UTC()
+	lock := model.IssueLock{ExpiresAt: now.Add(time.Hour)}
+	stats := NewClaimStats()
+	for _, source := range []string{"explicit", "push", "run"} {
+		lock.FromPush = source != "explicit"
+		lock.RunLive = source == "run"
+		if !ObserveClaimStats(&stats, lock, now, nil) || stats.LiveBySource[source] != 1 {
+			t.Fatal(source, stats)
+		}
+	}
+}

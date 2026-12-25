@@ -1214,6 +1214,11 @@
         "Position": 0
       },
       {
+        "Name": "expected_body_sha256",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "expected_revision",
         "Sensitive": false,
         "Position": 0

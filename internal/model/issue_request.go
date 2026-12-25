@@ -1,8 +1,11 @@
 package model
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 )
@@ -29,6 +32,18 @@ type IssuePatch struct {
 	Body               *string  `json:"body,omitempty"`
 
 	Upstream *string `json:"upstream,omitempty"`
+}
+
+// Matches checks both supplied preconditions against the same stored revision.
+func (v IssuePatch) Matches(issue Issue) bool {
+	if v.ExpectedRevision != nil && *v.ExpectedRevision != issue.Revision {
+		return false
+	}
+	if v.ExpectedBodySHA256 == "" {
+		return true
+	}
+	digest := sha256.Sum256([]byte(issue.Body))
+	return strings.EqualFold(v.ExpectedBodySHA256, hex.EncodeToString(digest[:]))
 }
 
 func (v IssuePatch) Clone() IssuePatch {

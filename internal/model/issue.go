@@ -122,6 +122,9 @@ func (v Issue) Clone() Issue {
 
 // IssueLock is an explicitly acquired coordination lock.
 type IssueLock struct {
+	// FromPush records how this lease was acquired, independently of any current run.
+	FromPush bool `json:"-"`
+
 	// AgentRun carries the newest visible run for the claimant session.
 	AgentRun *IssueLeaseRun `json:"-"`
 

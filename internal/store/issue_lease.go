@@ -221,7 +221,15 @@ func upstreamOf(repo string) string {
 
 func (s *Store) renewIssueLease(ctx context.Context, tx *sql.Tx, issue model.Issue) error {
 	session := issue.Lock.Session()
-	_, err := tx.ExecContext(ctx, `UPDATE issue_leases SET value=json_set(value,'$.expires_at',?) WHERE released=0 AND observed=1 AND json_extract(value,'$.ended_at') IS NULL AND agent=? AND host=? AND json_extract(value,'$.owner')=? AND issue_id!=? AND coalesce(json_extract(value,'$.lease_session'),'')=?`, issue.Lock.ExpiresAt.UTC().Format(time.RFC3339Nano), session.Agent, session.Host, session.Owner, issue.ID, issue.Lock.SessionRef)
+	// Only extend unexpired base leases. Covering runs keep their own claims live.
+	// Strip the UTC suffix so a whole second sorts before its fractional part.
+	renewed := strings.TrimSuffix(issue.Lock.RenewedAt().UTC().Format(time.RFC3339Nano), "Z")
+	_, err := tx.ExecContext(ctx, `UPDATE issue_leases SET value=json_set(value,'$.expires_at',?)
+WHERE released=0 AND observed=1 AND json_extract(value,'$.ended_at') IS NULL
+AND agent=? AND host=? AND json_extract(value,'$.owner')=? AND issue_id!=?
+AND coalesce(json_extract(value,'$.lease_session'),'')=?
+AND rtrim(json_extract(value,'$.expires_at'),'Z')>?`,
+		issue.Lock.ExpiresAt.UTC().Format(time.RFC3339Nano), session.Agent, session.Host, session.Owner, issue.ID, issue.Lock.SessionRef, renewed)
 	return databaseError(err)
 }
 

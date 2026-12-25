@@ -274,7 +274,12 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 	if e != nil {
 		return nil, e
 	}
-	p := model.IssuePatch{Priority: issuePriority(q.Priority), Repo: q.Repo, Branch: q.Branch, Labels: q.Labels, Milestones: q.Milestones, AddMilestones: q.AddMilestones, RemoveMilestones: q.RemoveMilestones, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream}
+	p := model.IssuePatch{
+		ID: q.ID, ExpectedRevision: q.ExpectedRevision, ExpectedBodySHA256: q.ExpectedBodySHA256,
+		Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream,
+		Priority: issuePriority(q.Priority), Repo: q.Repo, Branch: q.Branch, Labels: q.Labels,
+		Milestones: q.Milestones, AddMilestones: q.AddMilestones, RemoveMilestones: q.RemoveMilestones, Due: q.Due,
+	}
 	p = p.Clone()
 	return bounded(func(ctx context.Context) (apicontract.IssueResult, error) {
 		if p.Upstream != nil && *p.Upstream != "global" {

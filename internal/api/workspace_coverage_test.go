@@ -145,10 +145,9 @@ func checkWorkspaceInputs(t *testing.T) {
 	for _, tool := range listTools(t, r, admin()) {
 		schemas[tool.Name] = tool.InputSchema["properties"].(apicontract.Schema)
 	}
-	// Patch fields are authored or CAS selectors. The body hash is an internal
-	// store compare-and-swap, never a public authored field.
+	// Each patch field, including edit preconditions, must reach the store.
 	for _, name := range ownWorkspaceFields(reflect.TypeFor[model.IssuePatch]()) {
-		if name != "expected_body_sha256" && schemas["issue_update"][name] == nil {
+		if schemas["issue_update"][name] == nil {
 			t.Errorf("authored patch field lacks MCP write: %s", name)
 		}
 	}

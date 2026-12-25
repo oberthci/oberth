@@ -107,12 +107,13 @@ type IssueUpdateArgs struct {
 	RemoveMilestones []int64  `json:"remove_milestones,omitempty" desc:"Drop these IDs from memberships." maxItems:"4096" sensitive:"false" position:"0"`
 	Due              *string  `json:"due,omitempty" desc:"Due YYYY-MM-DD; blank clears it." sensitive:"false" position:"0"`
 
-	Body             *string `json:"body,omitempty" desc:"Issue body kept in full." sensitive:"false" position:"0"`
-	ExpectedRevision *int64  `json:"expected_revision,omitempty" desc:"Match rev; omit for any." min:"1" sensitive:"false" position:"0"`
-	ID               int64   `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	ShortTitle       *string `json:"short_title,omitempty" desc:"One line; max 60; blank clears." sensitive:"false" position:"0"`
-	Title            *string `json:"title,omitempty" desc:"Set a new issue title." sensitive:"false" position:"0"`
-	Upstream         *string `json:"upstream,omitempty" desc:"The upstream for this issue." sensitive:"false" position:"0"`
+	Body               *string `json:"body,omitempty" desc:"Issue body kept in full." sensitive:"false" position:"0"`
+	ExpectedBodySHA256 string  `json:"expected_body_sha256,omitempty" desc:"Match the current body SHA-256 (hex)." sensitive:"false" position:"0"`
+	ExpectedRevision   *int64  `json:"expected_revision,omitempty" desc:"Match rev; omit for any." min:"1" sensitive:"false" position:"0"`
+	ID                 int64   `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
+	ShortTitle         *string `json:"short_title,omitempty" desc:"One line; max 60; blank clears." sensitive:"false" position:"0"`
+	Title              *string `json:"title,omitempty" desc:"Set a new issue title." sensitive:"false" position:"0"`
+	Upstream           *string `json:"upstream,omitempty" desc:"The upstream for this issue." sensitive:"false" position:"0"`
 
 	Reason string `json:"reason,omitempty" desc:"Why we did the edit." sensitive:"false" position:"0"`
 }

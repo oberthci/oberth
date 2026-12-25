@@ -41,6 +41,11 @@ func TestIssueLockShowsOnlyACoveringRun(t *testing.T) {
 	requireLockRun(t, lock(3, "helper-a"), model.IssueLock{Agent: "helper-a"}, "label lost or another label's run attached")
 
 	now = now.Add(model.IssueLeaseDuration)
+	lock(1, "lane")
+	expired, err := f.Issue(t.Context(), 2)
+	if err != nil || expired.Lock == nil || expired.Lock.Live(now) {
+		t.Fatal("expired sibling revived by session renewal", expired.Lock, err)
+	}
 	f.SeedRun(stateport.Run{
 		RunSummary: stepmodel.RunSummary{ID: "other-run", Repo: repo, Ref: "refs/heads/fix/3-work", CreatedAt: now, Status: stepmodel.RunRunning},
 		Origin:     model.RunOrigin{RunCause: model.RunCause{Actor: "other", Trigger: model.TriggerBranch}},
