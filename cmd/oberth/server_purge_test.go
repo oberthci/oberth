@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -64,6 +65,7 @@ func TestPurgeCommandCompletesTransferredArchive(t *testing.T) {
 	archiveTestOK(t, err)
 	steps, err := f.o.c.store.Steps(t.Context(), f.run.ID)
 	archiveTestOK(t, err)
+	var completed time.Time
 	changes := observeChanges(t, f.o.c.store)
 	for i := range 2 {
 		svc := failedMainLogService(t, logs)
@@ -75,6 +77,25 @@ func TestPurgeCommandCompletesTransferredArchive(t *testing.T) {
 			t.Fatal("command did not expose durable completion", receipt)
 		}
 		checkCompletedPurgeCommand(t, f, receipts)
+		get, err := svc.PrepareRunGet(t.Context(), caller, apicontract.RunGetArgs{ID: f.run.ID})
+		archiveTestOK(t, err)
+		detail, err := get(t.Context())
+		archiveTestOK(t, err)
+		read, err := svc.PrepareRunLogs(t.Context(), caller, apicontract.RunLogsArgs{ID: f.run.ID})
+		archiveTestOK(t, err)
+		result, err := read(t.Context())
+		archiveTestOK(t, err)
+		if i == 0 {
+			state, err := f.o.c.store.ArchiveState(t.Context(), f.run.ID)
+			archiveTestOK(t, err)
+			completed = state.CompletedAt
+		}
+		if completed.IsZero() || detail.LogUsage == nil || result.Usage == nil ||
+			!detail.LogUsage.PurgeCompleted || !result.Usage.PurgeCompleted ||
+			detail.LogUsage.PurgeTime == nil || result.Usage.PurgeTime == nil ||
+			!completed.Equal(*detail.LogUsage.PurgeTime) || !completed.Equal(*result.Usage.PurgeTime) {
+			t.Fatal("run and log purge times must match the first acknowledgement", completed, detail.LogUsage, result.Usage)
+		}
 		archiveTestOK(t, svc.Shutdown(t.Context()))
 		if i == 0 {
 			select {

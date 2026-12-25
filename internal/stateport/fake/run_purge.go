@@ -87,6 +87,7 @@ func (f *Runs) FinishPurge(ctx context.Context, a stateport.Action, id, receipt 
 			return err
 		}
 		p.Completed = true
+		p.CompletedAt = m.now.UTC()
 		m.purges[id] = p
 		m.record(a.Actor, "logs.purge.finish", id, a.Reason)
 		return nil
