@@ -86,6 +86,10 @@ func authorFailureForAdvice(r stateport.Run, failureTiming bool) bool {
 // Delegated release reruns need additional live grants and audit. Advice uses
 // the ordinary side-effect-free policy and stays read-only when those are unknown.
 func (s *Service) adviceRerun(ctx context.Context, a actor.Actor, r stateport.Run) bool {
+	// Only a resumed pass offers rerun advice.
+	if r.Status == stepmodel.RunPassed && !r.Origin.Resumed() {
+		return false
+	}
 	if r.Status != stepmodel.RunPassed && (r.Failure == nil || r.Failure.Class != stepmodel.FailureInfrastructure) {
 		return false
 	}

@@ -108,10 +108,14 @@ func (f *evictionFixture) assertPassedOnce(t *testing.T) {
 	steps, err := f.store.Steps(t.Context(), f.prepared.View().RunID)
 	compositionOK(t, err)
 	for _, step := range steps {
-		if step.Path == "build" && (step.Status != stepmodel.StepPassed || step.AttemptCount != 1) {
-			t.Fatal("replaced step must pass once", step)
+		if step.Path == "build" {
+			if step.Status != stepmodel.StepPassed || step.AttemptCount != 1 {
+				t.Fatal("replaced step must pass once", step)
+			}
+			return
 		}
 	}
+	t.Fatal("missing build step")
 }
 
 func (f *evictionFixture) assertStoredEviction(t *testing.T) {
@@ -122,10 +126,17 @@ func (f *evictionFixture) assertStoredEviction(t *testing.T) {
 	if len(attempts) != 2 || !attempts[0].Evicted || attempts[0].EvictionResource != "disk_pressure" || attempts[0].PodUID != "build-pod-one" || attempts[1].PodUID != "build-pod-two" || attempts[1].Evicted {
 		t.Fatal("stored timing lost the eviction cause", attempts)
 	}
+	found := false
 	for _, c := range attempts[0].Containers {
-		if c.Name == "main" && (c.Started != nil || c.CommandStarted != nil) {
-			t.Fatal("evicted main must never have started", c)
+		if c.Name == "main" {
+			found = true
+			if c.Started != nil || c.CommandStarted != nil {
+				t.Fatal("evicted main must never have started", c)
+			}
 		}
+	}
+	if !found {
+		t.Fatal("missing main container")
 	}
 }
 

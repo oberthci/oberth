@@ -112,3 +112,25 @@ func TestNativeTimingRecoveryKeepsAlreadyAcceptedBreak(t *testing.T) {
 		t.Fatal("recovery replaced the current accepted prefix", value)
 	}
 }
+
+func TestRecoveryKeepsEvictionEvidence(t *testing.T) {
+	e, tr, _, _ := timingFixture(t)
+	owner := e.timings.owners[tr.binding.Workflow.Name]
+	old := stepmodel.NativeTiming{WorkflowUID: tr.binding.Workflow.UID, Process: "previous", Attempts: []stepmodel.NativeAttemptTiming{{NodeID: "n", PodUID: "p"}}}
+	current := old.Clone()
+	current.Process = owner.workflow.Process
+	a := &current.Attempts[0]
+	a.Evicted = true
+	a.EvictionResource = "disk_pressure"
+	a.AssignedNode = "node"
+	owner.steps["build"] = current
+	owner.restore(old, map[string]stepmodel.NativeTiming{"build": old})
+	got := owner.steps["build"].Attempts[0]
+	if !got.Evicted || got.AssignedNode != "node" || got.EvictionResource != "disk_pressure" {
+		t.Fatalf("restore dropped accepted fields: evicted=%t node=%q pressure=%q", got.Evicted, got.AssignedNode, got.EvictionResource)
+	}
+	merged := mergeTimingAttempts([]stepmodel.NativeAttemptTiming{got}, old.Attempts)
+	if !merged[0].Evicted || merged[0].AssignedNode != "node" || merged[0].EvictionResource != "disk_pressure" {
+		t.Fatal("sparse observation erased eviction evidence", merged)
+	}
+}

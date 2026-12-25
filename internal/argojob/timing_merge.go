@@ -18,6 +18,13 @@ func mergeTimingAttempts(old, current []stepmodel.NativeAttemptTiming) []stepmod
 			continue
 		}
 		a := &old[index]
+		if next.AssignedNode != "" {
+			a.AssignedNode = next.AssignedNode
+		}
+		a.Evicted = a.Evicted || next.Evicted
+		if next.EvictionResource != "" {
+			a.EvictionResource = next.EvictionResource
+		}
 		if a.QueuedObserved == nil {
 			a.QueuedObserved = next.QueuedObserved
 			a.QueuedSource = next.QueuedSource
