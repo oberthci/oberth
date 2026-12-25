@@ -3,7 +3,7 @@
  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
  --duration-press: 160ms;
  --duration-response: 0ms;
- --bar: 44px; --head: 38px; --row: 37px; --run-bar-width: 7px; --run-bar-gap: 2px;
+ --bar: 44px; --row: 37px;
  color-scheme: light;
 
  --fg2: light-dark(#2f3548, #dde1ec);
@@ -26,7 +26,6 @@
  --running: light-dark(#7a4d00, #f0ce7a);
  --assist: light-dark(#7a4d00, #f0ce7a);
  --merged: light-dark(#006a96, #88cee8);
- --other-status: light-dark(#475066, #b4bdd2);
  --state-fill: light-dark(#f0f2f7, #303647);
  --shadow: rgb(34 42 65 / .08);
  --window-edge: light-dark(#e2e5ed, #373e50);
@@ -35,7 +34,6 @@
  --strip-dim: light-dark(#475066, #b4bdd2);
  --row-hover: light-dark(#f0edfa, #2c3043);
  --selected: light-dark(#eae3f8, #3d3456);
- --selected-mark: light-dark(#6630c4, #c6a9ff);
  --fill-passed: light-dark(#e7f4ed, #213a32);
  --fill-failed: light-dark(#fcebef, #402b38);
  --fill-running: light-dark(#faf1d9, #3b3528);
@@ -47,7 +45,6 @@
  --history-failed: light-dark(#911d33, #e0707f);
  --history-running: light-dark(#946a18, #c2a35a);
  --history-other: light-dark(#7c719b, #9299ae);
- --scroll: light-dark(#8992a6, #707e9b);
  --tbg: light-dark(#191d28, #191d28);
  --issue-label-fill: light-dark(color-mix(in srgb, currentColor 5%, var(--panel)), color-mix(in srgb, currentColor 8%, var(--panel)));
  --issue-label-border: light-dark(color-mix(in srgb, currentColor 20%, transparent), var(--line));

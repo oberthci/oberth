@@ -1,13 +1,10 @@
 package api
 
 import (
-	"bufio"
 	"context"
 	"mime"
 	"net/http"
 	"time"
-
-	"github.com/oberthci/oberth/internal/apicontract"
 )
 
 // accountToken takes only a bearer token without a client certificate. A
@@ -38,14 +35,7 @@ func (s *Server) accountBackup(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, refusal("media"), 400)
 		return
 	}
-	raw, err := readBody(w, r, apicontract.AdminBytes)
-	var args apicontract.DatabaseBackupArgs
-	if err == nil {
-		err = decode(raw, &args, apicontract.AdminBytes)
-	}
-	if err == nil {
-		err = validateInput(args)
-	}
+	args, err := readBackupArgs(w, r)
 	if err != nil {
 		s.writeError(w, r, refusal("input"), 400)
 		return
@@ -59,15 +49,5 @@ func (s *Server) accountBackup(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, err, 0)
 		return
 	}
-	joined := make(chan struct{})
-	go func() { defer close(joined); <-ctx.Done(); _ = source.Close() }()
-	defer func() { cancel(); <-joined }()
-	buffer := bufio.NewReader(source)
-	if _, err := buffer.Peek(1); err != nil {
-		s.writeError(w, r, err, 0)
-		return
-	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", `attachment; filename="oberth-database-backup.tar"`)
-	_ = s.copyStream(w, buffer)
+	s.serveBackupStream(ctx, w, r, source)
 }

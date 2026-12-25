@@ -124,10 +124,9 @@ type PromoteResult struct {
 }
 
 type Receipt struct {
-	ID              string `json:"id"`
-	State           string `json:"state,omitempty"`
-	RestartRequired bool   `json:"restart_required,omitempty"`
-	Warning         string `json:"warning,omitempty"`
+	ID      string `json:"id"`
+	State   string `json:"state,omitempty"`
+	Warning string `json:"warning,omitempty"`
 }
 type HoldPage struct {
 	Holds               []model.LiveHold `json:"holds"`

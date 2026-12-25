@@ -17,7 +17,7 @@ func TestCPUAdvisoryRendersOnRunPage(t *testing.T) {
 	source := uiRequest(f, "/assets/list-filter.js").Body.String() + "\n" + uiRequest(f, "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});
  const params=v=>new URLSearchParams(v).toString();
- const state=()=>null,refName=v=>v,fullTimes=()=>'',time=()=>'';
+ const state=()=>null,refName=v=>v,time=()=>'';
  const ResizeObserver=class{observe(){}};
  ` + source + `
  runFacts=()=>null;
