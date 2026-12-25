@@ -56,6 +56,12 @@ export async function logPane(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await client.evaluate(`theme('dark');document.querySelector('.step-attempt select').value='0';document.querySelector('.step-attempt select').dispatchEvent(new Event('change'));`);
   await ready(client);
+  const attemptHeader=()=>client.evaluate(`({
+   status:document.querySelector('.log-line .step-status').textContent.trim(),
+   icon:document.querySelector('.log-line .step-icon').getAttribute('aria-label'),
+   rail:document.querySelector('.steps [aria-current="step"] .step-icon')?.getAttribute('aria-label'),
+   node:screen.logNode
+  })`);
   const picked=await client.evaluate(`(async()=>{
    const before=screen.logRegions.output.textContent;await screen.logReload();await screen.read();await screen.logReload();
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.logPaneCopied=text;}}});
@@ -65,6 +71,10 @@ export async function logPane(client) {
    document.querySelector('dialog.raw-log').close();return result;
   })()`);
   check(picked.before.includes('command attempt one')&&picked.text===picked.before&&picked.picked===0&&picked.node==='command-one'&&picked.copied===picked.text&&picked.raw.includes(picked.text)&&picked.size===null,'picked attempt did not survive reload or Raw/Copy '+JSON.stringify({state,picked}));
+  if(state==='passed'){
+   const header=await attemptHeader();
+   check(header.status==='failed'&&header.icon==='failed'&&header.rail==='passed','historical attempt borrowed the step result '+JSON.stringify(header));
+  }
   await client.evaluate(`document.querySelector('.log-controls button').click()`);
   await ready(client);
   const earlier=await client.evaluate(`({text:screen.logRegions.output.textContent,node:screen.logNode,picked:screen.logAttempt})`);
@@ -73,6 +83,14 @@ export async function logPane(client) {
   check(await client.evaluate('screen.logRegions.output.textContent')===earlier.text,'earlier output cursor did not survive reload');
   const reads=client.requests.filter(r=>r.path===`/api/runs/${id}/logs`&&new URL(r.url).searchParams.has('node_id')).map(r=>new URL(r.url).searchParams);
   sourceChecks.push({state,reads});
+  if(state==='passed'){
+   await client.evaluate(`const pick=document.querySelector('.step-attempt select');pick.value='1';pick.dispatchEvent(new Event('change'));`);
+   await ready(client);
+   await client.evaluate('screen.read()');
+   await ready(client);
+   const header=await attemptHeader();
+   check(header.node==='command-two'&&header.status==='passed'&&header.icon==='passed'&&header.rail==='passed','newest attempt lost its result after refresh '+JSON.stringify(header));
+  }
  }
  await logPaneLive(client.artifacts+'/live');
  for(const {state,reads} of sourceChecks) {
