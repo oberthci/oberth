@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -177,7 +178,8 @@ func TestGateDeadlineReleasesReceiveAndRevokesLateSource(t *testing.T) {
 	var releaseOnce sync.Once
 	stop := func() { releaseOnce.Do(func() { close(release) }) }
 	defer stop()
-	calls, metrics, logs := 0, 0, 0
+	calls := 0
+	var metrics, logs atomic.Int32
 	cfg.PreReceive = func(ctx context.Context, _ gitcache.ReceiveEvent, s *gitcache.ReceiveSource) error {
 		calls++
 		if calls == 1 {
@@ -189,14 +191,16 @@ func TestGateDeadlineReleasesReceiveAndRevokesLateSource(t *testing.T) {
 	}
 	cfg.AdmissionMetric = func(reason string) {
 		checkAdmissionObserverReason(t, reason, "callback")
-		metrics++
+		metrics.Add(1)
 	}
 	cfg.Log = func(reason, id string) {
-		if reason == gitcache.ReasonForgeWait {
+		switch reason {
+		case gitcache.ReasonForgeWait, "receive-pack":
+			// Cancellation may also stop native Git. Only admission owns the deadline.
 			return
 		}
 		checkAdmissionObserverReason(t, reason, id)
-		logs++
+		logs.Add(1)
 	}
 	c := reviewNew(t, cfg)
 	if err := c.Init(t.Context(), gittest.Repository); err != nil {
@@ -221,7 +225,7 @@ func TestGateDeadlineReleasesReceiveAndRevokesLateSource(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("deadline waited for callback")
 	}
-	checkAdmissionObservations(t, metrics, logs, diagnostics.String())
+	checkAdmissionObservations(t, int(metrics.Load()), int(logs.Load()), diagnostics.String())
 	if _,
 		err := source.ReadFile(t.Context(),
 		gitport.Revision{Repository: gittest.Repository,
