@@ -66,15 +66,16 @@ func (l *IssueLock) CheckHolder(session IssueSession, now time.Time) error {
 }
 func (l IssueLock) Conflict(now time.Time) error {
 	minutes := max(0, int(l.ExpiresAt.Sub(now).Minutes()+0.999))
-	reason := fmt.Sprintf("held by %s for %dm", l.Agent, minutes)
+	holder := IssueWorkerLabel(&l)
+	reason := fmt.Sprintf("held by %s for %dm", holder, minutes)
 	if l.RunLive && minutes == 0 {
-		reason = "held by " + l.Agent + " (run)"
+		reason = "held by " + holder + " (run)"
 	}
 	if publicerr.CheckMessage(reason, 40) != nil {
 		reason = "Issue work lease held."
 	}
 	p := publicerr.New(publicerr.Conflict, reason, "Wait for the lease to expire, or ask an administrator to take over with a reason.", nil)
-	p.Detail = fmt.Sprintf("Holder: %s@%s. Next: issue_get to read the lease and linked run; then issue_lock to renew or claim it.", l.Agent, l.Host)
+	p.Detail = fmt.Sprintf("Holder: %s. Next: issue_get to read the lease and linked run, then issue_lock to renew or claim it.", holder)
 	return p
 }
 

@@ -2,13 +2,17 @@ package model
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func TestIssueWorkerDisplayPreservesSession(t *testing.T) {
 	for _, tc := range []struct{ owner, agent, host, wantAgent, wantHost string }{
 		{"dev-box-agy", "", "", "agy", "dev-box"},
+		{"dev-box-agy", "dev-box-agy", "dev-box", "agy", "dev-box"},
 		{"dev-box-codex", "dev-box-codex", "dev-box", "codex", "dev-box"},
 		{"dev-box-claude", "claude", "dev-box", "claude", "dev-box"},
 		{"dev-box-agy", "helper-a", "dev-box", "helper-a", "dev-box"},
@@ -31,6 +35,42 @@ func TestIssueWorkerDisplayPreservesSession(t *testing.T) {
 			!(IssueFilter{Agent: want}).MatchesAgent(&lock, "") || !lock.HeldBy(session) {
 			t.Errorf("%+v shows %q on %q, want %q with unchanged session", session, v.Agent, v.Host, want)
 		}
+	}
+}
+
+func TestIssueConflictUsesWorkerDisplayWithoutChangingHolder(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct{ owner, agent, host, want string }{
+		{"dev-box-agy", "dev-box-agy", "dev-box", "agy@dev-box"},
+		{"dev-box-claude", "", "", "claude@dev-box"},
+		{"dev-box-codex", "codex", "dev-box", "codex@dev-box"},
+		{"dev-box-agy", "helper", "dev-box", "helper@dev-box"},
+		{"human", "human", "", "human"},
+	} {
+		lock := IssueLock{Owner: tc.owner, Agent: tc.agent, Host: tc.host, ExpiresAt: now.Add(time.Hour)}
+		session := lock.Session()
+		for _, suffix := range []string{" for 60m", " (run)"} {
+			err := lock.CheckHolder(IssueSession{Owner: "other"}, now)
+			if err == nil {
+				t.Fatal("foreign session accepted")
+			}
+			p := publicerr.Classify(err)
+			if p.Reason() != "held by "+tc.want+suffix || !strings.HasPrefix(p.Detail, "Holder: "+tc.want+". Next: issue_get") {
+				t.Errorf("conflict for %q: %v", tc.want, err)
+			}
+			if err := lock.CheckHolder(session, now); err != nil || lock.Session() != session {
+				t.Fatal("display changed the holder", err)
+			}
+			lock.ExpiresAt, lock.RunLive = now, true
+		}
+	}
+}
+
+func TestLongIssueConflictKeepsFullHolderInDetail(t *testing.T) {
+	lock := IssueLock{Owner: "worker", Agent: "codex", Host: strings.Repeat("x", 40), RunLive: true}
+	p := publicerr.Classify(lock.Conflict(time.Time{}))
+	if p.Reason() != "Issue work lease held." || !strings.Contains(p.Detail, "codex@"+lock.Host) {
+		t.Fatal(p)
 	}
 }
 
