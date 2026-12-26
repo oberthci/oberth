@@ -179,7 +179,7 @@ func TestMountedAuthorityReloadsAndNamesService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"oberth.local", "oberth", "oberth." + f.config.Namespace + ".svc", "oberth." + f.config.Namespace + ".svc.cluster.local"} {
+	for _, name := range []string{"oberth.local", "oberth", "oberth." + f.config.Namespace + ".svc", "oberth." + f.config.Namespace + ".svc.cluster.local", "localhost", "127.0.0.1", "::1"} {
 		if err = first.Leaf.VerifyHostname(name); err != nil {
 			t.Fatal("service name omitted", err)
 		}

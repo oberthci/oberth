@@ -119,7 +119,7 @@ func serve(ctx context.Context, cfg serverConfig, deps serverDependencies, diagn
 }
 func readMounts(cfg serverConfig, deps serverDependencies) (*serverIdentity, administrator, error) {
 	u, _ := url.Parse(cfg.Public.URL)
-	names := []string{u.Hostname(), "oberth", "oberth." + cfg.Namespace + ".svc", "oberth." + cfg.Namespace + ".svc.cluster.local"}
+	names := []string{u.Hostname(), "oberth", "oberth." + cfg.Namespace + ".svc", "oberth." + cfg.Namespace + ".svc.cluster.local", "localhost", "127.0.0.1", "::1"}
 	identity, err := mountedIdentity(cfg.Files.CACertificate, cfg.Files.CAPrivateKey, names, deps.clock.Now)
 	if err != nil {
 		return nil, administrator{}, err
