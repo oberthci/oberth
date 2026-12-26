@@ -71,7 +71,7 @@ Removing the Argo release keeps them by resource policy; every run object depend
 definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
 release notes name as compatible. Install and upgrade refuse workflow definitions that would drop
 fields this version submits; after their owner upgrades them, run `oberth upgrade --dry-run`.
-See [v0.30.85 release notes](releases/v0.30.85.md) for server and client upgrade order.
+See [v0.30.86 release notes](releases/v0.30.86.md) for server and client upgrade order.
 ## Keep the recovery files
 Losing `backup.agekey` loses access to the entire encrypted backup, including issues.
 Keep a separate [plaintext issue export](issue-import.md) in a private location.

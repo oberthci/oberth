@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "oberth",
-  "version": "0.30.85",
+  "version": "0.30.86",
   "description": "Connect to Oberth with the verified CLI and the joined uplink profile."
 }
