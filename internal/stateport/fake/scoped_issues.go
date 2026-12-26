@@ -133,7 +133,7 @@ func addIssueSuggestions(suggestions model.IssueSuggestionSet, v model.Issue) {
 	if worker != nil {
 		label = model.IssueWorkerLabel(worker)
 	}
-	suggestions.Add(v.View, v.Repo, v.Labels, label, v.RunAgent)
+	suggestions.Add(v.View, v.Repo, v.Labels, label, model.IssueRunLabel(v.RunAgent))
 }
 
 func (m *runMemory) countIssueFacets(facets map[int64]model.IssueMilestoneCount, v model.Issue, q model.IssueFilter, selected bool) {

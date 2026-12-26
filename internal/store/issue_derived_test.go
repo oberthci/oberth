@@ -58,6 +58,30 @@ func TestIssueDerivedLiveRunScopeAndAuthority(t *testing.T) {
 	}
 }
 
+func TestIssueWorkerDisplayForRunWithoutClaim(t *testing.T) {
+	s := testStore(t)
+	run, _ := accepted(t, s, "issue-agent")
+	a := stateport.Action{Actor: "operator"}
+	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "run work", Upstream: "origin", Repo: run.Repo, Branch: "topic"})
+	requireOK(t, err)
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET ref='refs/heads/topic',origin=json_set(origin,'$.actor','dev-box-agy') WHERE id=?`, run.ID)
+	requireOK(t, err)
+	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
+	before := independentHead(t, s.readers)
+	for _, filter := range []string{"", "AGY@DEV-BOX", "dev-box-agy"} {
+		page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{Workspace: true, View: "in-progress", Agent: filter, Limit: 20})
+		requireOK(t, err)
+		if page.Total != 1 || len(page.Issues) != 1 || !slices.Equal(page.Suggestions.Agents, []string{"agy@dev-box"}) {
+			t.Fatalf("filter %q got %d issues and suggestions %v", filter, page.Total, page.Suggestions.Agents)
+		}
+		row := page.Issues[0]
+		if row.Agent != "agy" || row.Host != "dev-box" || row.RunAgent != "dev-box-agy" || row.Lock != nil {
+			t.Fatalf("run label or authority changed: %+v", row)
+		}
+	}
+	checkDerivedReadOnly(t, s, issue.ID, before)
+}
+
 func TestIssueLiveRunsUseExistingIndex(t *testing.T) {
 	s := testStore(t)
 	plan := boundQueryPlan(t, s, issueRunningQuery, []any{encode([]string{"origin/team/repo"})})

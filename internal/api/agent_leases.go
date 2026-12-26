@@ -416,6 +416,7 @@ func visibleBookedClaim(q apicontract.AgentRosterQuery, lease stateport.AgentLea
 func bookedClaimAgent(row model.OnlineAgent, lease stateport.AgentLeaseObservation, label string) model.OnlineAgent {
 	if row.Agent != label {
 		row.Agent, row.Issues = label, nil
+		row.LabelIsOwner = label == lease.Label.Owner
 	}
 	row.StartedAt, row.LastSeen, row.LastAction = lease.Started, lease.Action.At, &lease.Action
 	return row
@@ -438,7 +439,8 @@ func bookedAgent(v stateport.AgentLeaseObservation, q apicontract.AgentRosterQue
 		return model.OnlineAgent{}, false
 	}
 	row := model.OnlineAgent{State: "connected", Agent: v.Label.Agent, Host: v.Label.Host, Vendor: v.Vendor,
-		Issues: issues, StartedAt: v.Started, LastSeen: v.Action.At, LastAction: &v.Action}
+		LabelIsOwner: v.Label.Agent == v.Label.Owner,
+		Issues:       issues, StartedAt: v.Started, LastSeen: v.Action.At, LastAction: &v.Action}
 	row.ObserveExpiry(v.ExpiresAt.Sub(q.Now).Seconds())
 	return row, true
 }

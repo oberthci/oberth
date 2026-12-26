@@ -39,7 +39,18 @@ type OnlineAgent struct {
 	// share one bridge keep their own labels but share its connection (#2614).
 	SessionRefs       []string `json:"-"`
 	NextExpirySeconds float64  `json:"-"`
+	LabelIsOwner      bool     `json:"-"`
 }
+
+// workerDisplay runs after roster grouping, so equal display names never merge owners.
+func (a OnlineAgent) workerDisplay() (string, string) {
+	if a.LabelIsOwner {
+		return uplinkDisplay(a.Agent, a.Host)
+	}
+	return a.Agent, a.Host
+}
+
+func (a OnlineAgent) WorkerLabel() string { return workerLabel(a.workerDisplay()) }
 
 // ObserveExpiry retains the earliest future end among observations in the row.
 func (a *OnlineAgent) ObserveExpiry(seconds float64) {
@@ -83,6 +94,7 @@ func IssueAgents(work map[int64]IssueLock, now time.Time) map[string]OnlineAgent
 		if !found || lock.AcquiredAt.After(work[previous].AcquiredAt) {
 			display[key] = id
 			row.State, row.Agent, row.Host, row.Vendor = "gone", session.AgentLabel(), lock.Host, lock.Vendor
+			row.LabelIsOwner = row.Agent == session.Owner
 			if row.Vendor == "" {
 				row.Vendor = "other"
 			}
@@ -107,6 +119,7 @@ func OnlineAgents(agents map[string]OnlineAgent, includeRows bool) AgentsOnline 
 	out := AgentsOnline{Count: len(agents), ByVendor: map[string]int{}}
 	for _, row := range agents {
 		if includeRows {
+			row.Agent, row.Host = row.workerDisplay()
 			out.Rows = append(out.Rows, row)
 		}
 		out.ByVendor[row.Vendor]++

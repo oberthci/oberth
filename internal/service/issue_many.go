@@ -47,7 +47,7 @@ func finishIssueMany(out apicontract.IssueManyResult, rows []model.Issue, now ti
 			continue
 		}
 		rows[i].View = rows[i].WorkspaceView(now)
-		rows[i].ObserveIdleTime()
+		rows[i].ObserveWorker()
 		raw, err := json.Marshal(rows[i])
 		if err != nil {
 			return out, err

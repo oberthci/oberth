@@ -103,17 +103,21 @@ func issueHolder(issue map[string]any) string {
 	if !current {
 		lock, _ = issue["last_worker"].(map[string]any)
 	}
-	if lock == nil {
+	worker := issue
+	if publicText(worker["agent"]) == "" {
+		worker = lock
+	}
+	if worker == nil {
 		return "-"
 	}
-	holder := publicText(lock["agent"])
+	holder := publicText(worker["agent"])
 	if holder == "" {
-		holder = publicText(lock["owner"])
+		holder = publicText(worker["owner"])
 	}
-	if host := publicText(lock["host"]); host != "" {
+	if host := publicText(worker["host"]); host != "" {
 		holder += "@" + host
 	}
-	if !current || lock["ended_at"] != nil {
+	if lock != nil && (!current || lock["ended_at"] != nil) && publicText(issue["view"]) != "in-progress" {
 		holder = "was " + holder
 	}
 	return holder
