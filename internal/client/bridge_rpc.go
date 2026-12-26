@@ -12,7 +12,7 @@ import (
 )
 
 func (b *bridge) handle(ctx context.Context, req rpcRequest, hostInfo json.RawMessage) {
-	if b.config.Channel {
+	if b.config.Channel && !isListen(req) {
 		b.channelTool(ctx, req)
 		return
 	}

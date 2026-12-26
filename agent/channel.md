@@ -18,8 +18,10 @@ claude --dangerously-load-development-channels plugin:<name>@<marketplace>
 The [channel reference](https://code.claude.com/docs/en/channels-reference) describes host setup and
 delivery limits.
 
-One watch follows your own identity. Every start begins at the current end and sends only
-open holds on your runs. A diagnostic names skipped history. A saved cursor adds one summary
+One watch follows your own identity. Discovery starts it on tool listing or subscription.
+The initialize handshake starts it on the initialized notification.
+Every start begins at the current end and sends only open holds on your runs.
+A diagnostic names skipped history. A saved cursor adds one summary
 of older facts with a channel_catch_up command. Ended holds and finished runs stay in history.
 With a channel, start no wait. Push is a hint; the event list is the record. Avoid `/fork`
 and `claude --continue`. Hosts can drop notifications after either or while idle.
