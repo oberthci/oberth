@@ -80,23 +80,40 @@ func observedRunPod(w *wf.Workflow, p *core.Pod) bool {
 }
 
 // A scheduler condition that predates a release cannot prove permanent shortage.
-// Missing timestamps are ambiguous and keep the released waiting behavior.
+// Without a finish time for every container the peer may still free space.
 func podReleasedBefore(p *core.Pod, verdict meta.Time) bool {
-	if verdict.IsZero() {
+	if verdict.IsZero() || p.DeletionTimestamp != nil && !p.DeletionTimestamp.Before(&verdict) {
 		return false
 	}
-	var end meta.Time
-	if p.DeletionTimestamp != nil {
-		end = *p.DeletionTimestamp
+
+	pending := podContainerNames(&p.Spec)
+	if len(pending) == 0 {
+		return false
 	}
 	for _, statuses := range [][]core.ContainerStatus{p.Status.ContainerStatuses, p.Status.InitContainerStatuses, p.Status.EphemeralContainerStatuses} {
-		for _, s := range statuses {
-			if s.State.Terminated != nil && end.Before(&s.State.Terminated.FinishedAt) {
-				end = s.State.Terminated.FinishedAt
+		for _, status := range statuses {
+			end := status.State.Terminated
+			if status.Name == "" || !pending[status.Name] || end == nil || end.FinishedAt.IsZero() || !end.FinishedAt.Before(&verdict) {
+				return false
 			}
+			delete(pending, status.Name)
 		}
 	}
-	return !end.IsZero() && end.Before(&verdict)
+	return len(pending) == 0
+}
+
+func podContainerNames(spec *core.PodSpec) map[string]bool {
+	names := map[string]bool{}
+	for _, c := range spec.Containers {
+		names[c.Name] = true
+	}
+	for _, c := range spec.InitContainers {
+		names[c.Name] = true
+	}
+	for _, c := range spec.EphemeralContainers {
+		names[c.Name] = true
+	}
+	return names
 }
 
 // Aggregate shortages are attributable only when every other counted node was

@@ -48,12 +48,13 @@ func pinnedOccupantProjection(occupant string) argojob.Projection {
 		switch occupant {
 		case "pending assigned":
 			peer.Status.Phase = core.PodPending
-		case "finished":
+		case "finished", "failed":
 			peer.Status.Phase = core.PodSucceeded
-			peer.Status.ContainerStatuses = []core.ContainerStatus{{State: core.ContainerState{Terminated: &core.ContainerStateTerminated{FinishedAt: meta.NewTime(time.Unix(99, 0))}}}}
-		case "failed":
-			peer.Status.Phase = core.PodFailed
-			peer.Status.ContainerStatuses = []core.ContainerStatus{{State: core.ContainerState{Terminated: &core.ContainerStateTerminated{FinishedAt: meta.NewTime(time.Unix(99, 0))}}}}
+			if occupant == "failed" {
+				peer.Status.Phase = core.PodFailed
+			}
+			peer.Spec.Containers = []core.Container{{Name: "main"}}
+			peer.Status.ContainerStatuses = []core.ContainerStatus{finishedPeerContainer("main", 99)}
 		case "other node":
 			peer.Spec.NodeName = "large"
 		case "foreign owner":
