@@ -49,7 +49,7 @@ func (c *Cache) importSnapshot(ctx context.Context, t fetchTarget, in snapshotIm
 	if err := c.importSnapshotObjects(ctx, t, in); err != nil {
 		return nil, err
 	}
-	commit.change = mirrorChange{before: before, after: in.refs, repository: t.repo}
+	commit.change = mirrorChange{before: before, after: in.refs, repository: t.repo, defaultBranch: t.remote.DefaultBranch}
 	return c.commitSnapshot(ctx, t, in, commit)
 }
 

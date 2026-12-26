@@ -54,11 +54,11 @@ func (c *Cache) trackingAt(ctx context.Context, p, prefix string, limit int) (ma
 	return refs, nil
 }
 
-// A tracking ref is the last upstream-owned value. Public changes that diverge
-// from it belong to accepted local pushes and are never overwritten by refresh.
+// A public ref different from the last tracked value belongs to a local
+// push. Only the configured default can follow a proven forge fast-forward.
 type mirrorChange struct {
-	before, after map[string]string
-	repository    string
+	before, after             map[string]string
+	repository, defaultBranch string
 }
 
 func (c *Cache) mirror(ctx context.Context, p string, change mirrorChange) ([]RefUpdate, error) {
@@ -86,6 +86,43 @@ func (c *Cache) mirrorGeneration(ctx context.Context, p string, change mirrorCha
 	if err != nil {
 		return nil, err
 	}
+	advance, err := c.acceptedDefaultAdvance(ctx, p, change, public[change.defaultBranch])
+	if err != nil {
+		return nil, err
+	}
+	native, updates := c.mirrorUpdates(change, public)
+	if err = markReconciliation(p, updates); err != nil {
+		return nil, err
+	}
+	// Recovery replays marked names from tracking. Until the transaction
+	// commits, tracking may predate the accepted head. Never replay it over
+	// that head. A later refresh can prove the fast-forward again.
+	if advance != nil {
+		native = append(native, *advance)
+		updates = append(updates, *advance)
+	}
+	if err = c.mirrorRefTransaction(ctx, p, native); err != nil {
+		return nil, err
+	}
+	return updates, nil
+}
+
+func (c *Cache) acceptedDefaultAdvance(ctx context.Context, p string, change mirrorChange, local string) (*RefUpdate, error) {
+	ref := change.defaultBranch
+	next := change.after[ref]
+	if local == "" || local == change.before[ref] || next == "" || local == next {
+		return nil, nil
+	}
+	// A previous refresh may already have tracked next without moving the
+	// public ref. Compare the actual public tip to the imported snapshot.
+	ok, err := c.ancestor(ctx, p, local, next)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return &RefUpdate{Ref: ref, OldSHA: local, NewSHA: next}, nil
+}
+
+func (c *Cache) mirrorUpdates(change mirrorChange, public map[string]string) (native, updates []RefUpdate) {
 	names := make(map[string]bool)
 	for name := range change.before {
 		names[name] = true
@@ -93,7 +130,6 @@ func (c *Cache) mirrorGeneration(ctx context.Context, p string, change mirrorCha
 	for name := range change.after {
 		names[name] = true
 	}
-	var native, updates []RefUpdate
 	for name := range names {
 		old, next := change.before[name], change.after[name]
 		if old == next {
@@ -117,13 +153,7 @@ func (c *Cache) mirrorGeneration(ctx context.Context, p string, change mirrorCha
 		}
 		native = append(native, update)
 	}
-	if err = markReconciliation(p, updates); err != nil {
-		return nil, err
-	}
-	if err = c.mirrorRefTransaction(ctx, p, native); err != nil {
-		return nil, err
-	}
-	return updates, nil
+	return native, updates
 }
 
 func (c *Cache) seedTracking(ctx context.Context, p, repo string) error {

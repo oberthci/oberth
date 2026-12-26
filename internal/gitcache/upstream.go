@@ -135,7 +135,8 @@ func parseRemoteRef(data []byte, ref string) (gitport.Ref, error) {
 }
 
 // Fetch refreshes stale forge refs and notifies their readers after releasing
-// the repository lock. Accepted local heads are preserved.
+// the repository lock. Accepted local heads stay put unless a forge default
+// branch contains and advances its local tip.
 func (c *Cache) Fetch(ctx context.Context, repo string) error {
 	return c.refresh(ctx, repo, false)
 }
