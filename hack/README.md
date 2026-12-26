@@ -74,8 +74,8 @@ The Go build cache can be shared. Browser artifacts stay private. `TMPDIR` uses
 a short private `/tmp/oc.*` tree so browser Unix socket names fit the platform
 limit, independently of a long build scratch path.
 Lint analysis persists outside check scratch under
-`CHECK_CACHE_DIR/lint/<Go version>/<lint version>`; `CHECK_CACHE_DIR` defaults to
-`$(go env GOCACHE)/oberth-check`. Trusted worktrees share this cache. An explicit
+`CHECK_CACHE_DIR/lint/<Go version>/<lint version>/<checkout hash>`; `CHECK_CACHE_DIR` defaults to
+`$(go env GOCACHE)/oberth-check`. A checkout reuses its own analysis cache. An explicit
 `GOLANGCI_LINT_CACHE` is retained. Temporary lint files still use `GOTMPDIR`.
 `check-clock` prints stage and package wall times at the end;
 command shard times are separate entries for the same package and must not be

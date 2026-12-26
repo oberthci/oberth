@@ -710,7 +710,7 @@ class CheckSpeed(unittest.TestCase):
                 self.assertEqual(product, event["OBERTH_CLI"], "Python owner uses the current shared CLI")
         self.assertFalse(Path(product).exists(), "product survived check cleanup")
 
-    def test_lint_cache_survives_worktrees_and_tracks_tool_versions(self):
+    def test_lint_cache_tracks_checkout_and_tool_versions(self):
         directory, env = self.fixture()
         env.pop("GOLANGCI_LINT_CACHE", None)
         env["CHECK_CACHE_DIR"] = str(directory / "trusted-cache")
@@ -728,12 +728,14 @@ class CheckSpeed(unittest.TestCase):
         directory, env = self.fixture()
         env.pop("GOLANGCI_LINT_CACHE", None)
         env["CHECK_CACHE_DIR"] = cache_root
-        self.assertEqual(first, lint(), "trusted worktrees did not share the analysis cache")
+        second = lint()
+        self.assertNotEqual(first, second, "another checkout reused cached source paths")
+        self.assertEqual(second, lint())
         self.assertTrue(marker.exists())
         env["PROBE_GO_VERSION"] = "go1.27.0"
         (directory / "hack/gate-pins").write_text("GO_VERSION=1.27.0\nLINT_VERSION=v2.8.0\n")
         newer_go = lint()
-        self.assertNotEqual(first, newer_go)
+        self.assertNotEqual(second, newer_go)
         env["PROBE_LINT_VERSION"] = "2.9.0"
         (directory / "hack/gate-pins").write_text("GO_VERSION=1.27.0\nLINT_VERSION=v2.9.0\n")
         self.assertNotEqual(newer_go, lint())

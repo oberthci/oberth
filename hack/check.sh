@@ -78,12 +78,15 @@ workflow_checks() {
     checks_finish
 }
 lint() {
-    local pin tool
+    local pin tool checkout
     pin=$LINT_VERSION
     tool=${GOLANGCI_LINT:-$PWD/hack/lint-tool.sh}
     local cache=${CHECK_LINT_CACHE:-}
     if [[ -z $cache ]]; then
-        cache="${CHECK_CACHE_DIR:-$(go env GOCACHE)/oberth-check}/lint/$(go env GOVERSION)/$pin"
+        # Cached diagnostics include absolute source paths. Reuse them only
+        # inside the same physical checkout, even across trusted worktrees.
+        checkout=$(pwd -P | git hash-object --stdin)
+        cache="${CHECK_CACHE_DIR:-$(go env GOCACHE)/oberth-check}/lint/$(go env GOVERSION)/$pin/$checkout"
     fi
     mkdir -p "$cache"
     run env GOLANGCI_LINT_CACHE="$cache" "$tool" run --config .golangci.yml ./...
