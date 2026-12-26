@@ -126,7 +126,7 @@ type PublicationListArgs struct {
 type RunResumeArgs struct {
 	Flake          bool   `json:"flake,omitempty" desc:"Record that this unchanged live resume retries a known flake." sensitive:"false" position:"0"`
 	Agent          string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
-	FromStep       string `json:"from_step,omitempty" desc:"An armed upstream plan path." sensitive:"false" position:"0"`
+	FromStep       string `json:"from_step,omitempty" desc:"Earliest affected producer from run_hold_list from_steps. Keep step on the failed hold." sensitive:"false" position:"0"`
 	Patch          string `json:"patch,omitempty" desc:"Diff; omit to rerun. Max 1 MiB JSON-RPC request, with escaping." sensitive:"true" position:"0"`
 	Note           string `json:"note,omitempty" desc:"Max 200 characters; step log for all repository readers." sensitive:"false" position:"0"`
 	ID             string `json:"id,omitempty" required:"true" desc:"Select the run to resume." sensitive:"false" position:"1"`

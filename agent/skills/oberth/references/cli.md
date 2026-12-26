@@ -22,23 +22,23 @@ reattach on timeout. Never poll or sleep. Exit 1: failed/cancelled run.
 Claim, fix, test and resume each hold inside its window:
 `oberth run hold claim <run> <step> --hold-generation <generation>`.
 `oberth run hold list <run>` shows actionable, detail and remedy, including blocked holds.
-Use steps exactly as listed; held waits need resume readiness.
+Use steps exactly as listed.
 Failure: `oberth log <run> <step> --tail --pattern <pattern>`.
 `oberth log <run> <step> --follow` waits.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
-Reuse assisted push consent; review the current step, argv and timeout:
+Reuse assisted push consent; review the current step, argv and timeout.
 `oberth run hold exec <run> --step <step> --argv '["pwd"]'`.
 `oberth run hold exec <run> --stdin`: 65536 bytes/60s max; MCP string; older helpers refuse.
 Mv a sibling temporary file over source; keep mounts/identity. Outputs can change.
 Never print secrets, credential files or the environment during assistance.
 Resume:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
-Repeat: fresh hold list for pod_uid/hold_generation. Failure reholds run and Pod.
+Repeat with fresh hold list pod_uid and hold_generation.
+Bad inputs? Choose --from-step from the listed producers or push a fresh build.
 Holds deny/undo Git writes; status/diff/log/show are allowed.
-Source holds serialize exec; patch reads refuse during exec. Exec stops its group;
-Git rollback stops that exec's processes and refuses.
-Or commit a descendant, push without a run with a park-on-push key; add its full SHA
-after the run ID on resume. Keep the branch; omit patch and upstream retry options.
+One exec at a time blocks patch reads. Exit or Git rollback stops its group.
+Or commit a descendant, push without a run with a park-on-push key and resume with its SHA.
+Keep the branch; omit patch and upstream retry options.
 Capture/resume stop held processes, undo exec Git edits, restore the index,
 remove stale .git/index.lock. Other .git edits refuse resume.
 exit_code 1: failed/refused. Lost reply: unknown; never replay exec.

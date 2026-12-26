@@ -77,7 +77,7 @@ func checkStepResumeOffer(t *testing.T, err error, q HoldResumeRequest) {
 	}
 	// The offered call has no patch argument; the message must ask for it, or
 	// the step reruns on the unpatched tree that the refusal left as it was.
-	if !strings.Contains(wire.Remedy.Message, "same patch") || len(wire.Remedy.Message) > 120 {
+	if !strings.Contains(wire.Remedy.Message, "same patch") || !strings.Contains(wire.Remedy.Message, "fresh build") || len(wire.Remedy.Message) > 120 {
 		t.Fatal("step-only resume does not ask for the patch again", wire.Remedy.Message)
 	}
 }

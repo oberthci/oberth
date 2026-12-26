@@ -111,7 +111,8 @@ type LiveHold struct {
 	Remedy              string       `json:"remedy,omitempty"`
 	TTLPaused           bool         `json:"ttl_paused,omitempty"`
 
-	RerunFrom map[string]bool `json:"-"` // Passed steps the dispatch planner accepts for this hold.
+	FromSteps []string        `json:"from_steps,omitempty"` // Live hold list only, never persisted in a notice.
+	RerunFrom map[string]bool `json:"-"`                    // Passed steps the dispatch planner accepts for this hold.
 }
 
 // BoundTo identifies a verified helper reply for this run, independent of resume readiness.

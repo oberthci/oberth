@@ -150,3 +150,21 @@ func holdSummaryBinding(run string, steps []stepmodel.RunStep, hold model.LiveHo
 	}
 	return heldStepBinding(run, hold)
 }
+
+// Keep planner choices on their exact live target. The sealed plan bounds
+// the paths and the planner refuses a second running Pod. Run detail keeps
+// its paged per-step flags instead of repeating all paths on every page.
+func listUpstreamSteps(run string, rows []model.LiveHold) {
+	for i := range rows {
+		h := &rows[i]
+		if !h.Actionable || !heldStepBinding(run, *h) {
+			continue
+		}
+		for path, allowed := range h.RerunFrom {
+			if allowed && path != "" {
+				h.FromSteps = append(h.FromSteps, path)
+			}
+		}
+		slices.Sort(h.FromSteps)
+	}
+}

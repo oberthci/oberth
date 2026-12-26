@@ -74,3 +74,23 @@ func checkOtherHoldAnswers(t *testing.T, transport string, other bool) {
 		}
 	}
 }
+
+func TestHoldListShowsProducerSelectorsOnMCPAndCLI(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	f.observe(t)
+	rows, err := f.observed.LiveHolds(t.Context(), f.run)
+	if err != nil || len(rows) != 1 || !rows[0].Actionable {
+		t.Fatal(rows, err)
+	}
+	h := rows[0]
+	h.RerunFrom = map[string]bool{"compile.gen": true, "other-step": false}
+	useNativeHoldPort(t, f, func() []model.LiveHold { return []model.LiveHold{h} }, func() {})
+	raw := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
+	if !strings.Contains(string(raw), `"from_steps":["compile.gen"]`) {
+		t.Fatal(string(raw))
+	}
+	out, diag, code := runAgreementCLI(t, f, []string{"run", "hold", "list", f.run.ID})
+	if code != 0 || !strings.Contains(out, "from steps[0]") || !strings.Contains(out, "compile.gen") || strings.Contains(out, "other-step") {
+		t.Fatal(out, diag)
+	}
+}

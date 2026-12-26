@@ -276,10 +276,11 @@ func (s *Service) readRunHoldList(ctx context.Context, current actor.Actor, r st
 		rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: r.StepNames().StepPath(step.Step), Reason: step.Reason}})
 	}
 	rows, err = s.failedHoldRows(ctx, r, rows)
-	rows = namedHolds(r, rows)
 	if err != nil {
 		return apicontract.HoldPage{}, err
 	}
+	rows = namedHolds(r, rows)
+	listUpstreamSteps(r.ID, rows)
 	ends, cursor, historyErr := s.readHoldEnds(ctx, r, after)
 	if historyErr != nil {
 		s.c.OnError(historyErr)

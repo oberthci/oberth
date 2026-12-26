@@ -20,7 +20,7 @@ Binary files use the same path and size checks.
 Unsupported files or bounds refuse whole patches.
 Never truncate or bypass a refusal. Apply and verify at base_commit C in a clean checkout.
 Show the complete patch to the person for review before committing, including additions,
-deletions and executable-bit changes. Make ONE fix commit F; push with -o oberth.run=1 for
-fresh unassisted RF, with no overlay, cycles or resumed origin.
-Return to SKILL.md to observe and promote RF.
+deletions and executable-bit changes. Make ONE fix commit F and push with
+-o oberth.run=1 -o oberth.assist=0 for fresh unassisted RF.
+See SKILL.md for RF.
 Oberth never commits, schedules, queues or retries this loop on its own.

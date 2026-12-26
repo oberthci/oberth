@@ -44,6 +44,15 @@ oberth run hold list <run>
 oberth run resume <run> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
 oberth run wait <run>
 ```
+If a passing step may have produced bad input, inspect its logs before retrying.
+Keep `--step` on the held failure. Add `--from-step gen` only if the matching live hold lists
+`gen` in `from_steps`. Choose the earliest affected producer. Argo retries it and its dependants
+in fresh Pods with the combined patch. Unrelated passes stay. Check again after siblings finish.
+If the needed step remains unavailable, admission changed or the deadline is too close, preserve
+the reviewed changes locally and release the superseded hold. With push consent, commit and
+request a fresh build with `-o oberth.run=1 -o oberth.assist=0`. Never rerun only the consumer
+against known bad inputs.
+
 Commit in your checkout on the original branch, then push without a run using a park-on-push key
 (`git push oberth HEAD:refs/heads/<run-branch>`). Resume with the full descendant SHA.
 `oberth run resume <run> <commit> --step <step> --pod-uid <pod> --hold-generation <generation>`.
