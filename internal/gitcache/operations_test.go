@@ -159,15 +159,33 @@ func TestFetchPreservesAcceptedPublicRefOwnership(t *testing.T) {
 	if err != nil || head.ObjectSHA != next {
 		t.Fatalf("refresh %+v %v", head, err)
 	}
+	// An accepted tip already contained in the forge is safe to advance.
 	f.Git(t, f.Store(), "update-ref", "refs/heads/main", f.Commit)
 	f.Write(t, "later", []byte("later"))
-	f.CommitFile(t, "later")
+	later := f.CommitFile(t, "later")
 	f.Git(t, f.Work, "push", f.Bare, "main")
 	if err = c.ForceFetch(t.Context(), gittest.Repository); err != nil {
 		t.Fatal(err)
 	}
 	head, err = c.ResolveRef(t.Context(), gittest.Repository, "refs/heads/main")
-	if err != nil || head.ObjectSHA != f.Commit {
+	if err != nil || head.ObjectSHA != later {
+		t.Fatalf("published tip stayed behind: %+v %v", head, err)
+	}
+
+	// An independent local commit still belongs to the pusher.
+	f.Write(t, "local", []byte("local"))
+	local := f.CommitFile(t, "private local change")
+	f.Git(t, f.Store(), "fetch", f.Work, local)
+	f.Git(t, f.Store(), "update-ref", "refs/heads/main", local)
+	f.Git(t, f.Work, "checkout", "--detach", later)
+	f.Write(t, "other", []byte("independent"))
+	other := f.CommitFile(t, "independent forge change")
+	f.Git(t, f.Work, "push", f.Bare, other+":refs/heads/main")
+	if err = c.ForceFetch(t.Context(), gittest.Repository); err != nil {
+		t.Fatal(err)
+	}
+	head, err = c.ResolveRef(t.Context(), gittest.Repository, "refs/heads/main")
+	if err != nil || head.ObjectSHA != local {
 		t.Fatalf("overwrote local ownership: %+v %v", head, err)
 	}
 }
