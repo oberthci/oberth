@@ -207,3 +207,75 @@ func bridgeUnbookedReply(t *testing.T, request string) (int, bridgeBoundaryReply
 	}
 	return resp.StatusCode, reply
 }
+
+func TestBridgeAgentFiltersKeepTheCallerLease(t *testing.T) {
+	const other = "invented-child-lease"
+	for _, tc := range []struct{ tool, agent, explicit, wantLabel, wantToken string }{
+		{"issue_list", "agy@dev-box", "", "root", fake.BridgeLeaseToken},
+		{"issue_list", "agy", "", "root", fake.BridgeLeaseToken},
+		{"run_list", "agy", "", "root", fake.BridgeLeaseToken},
+		{"run_list", "other@dev-box", "", "root", fake.BridgeLeaseToken},
+		{"issue_list", "other@dev-box", "agy", "agy", other},
+		{"issue_lock", "agy", "", "agy", other},
+	} {
+		t.Run(tc.tool+"/"+tc.agent, func(t *testing.T) {
+			calls := 0
+			transport := roundTrip(func(req *http.Request) (*http.Response, error) {
+				calls++
+				checkBridgeCaller(t, req, tc.agent, bridgeLease{label: tc.wantLabel, token: tc.wantToken})
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{}`)), Request: req}, nil
+			})
+			remote, err := New(Config{Options: Options{URL: "https://fixture.example"}, Transport: transport})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(remote.Close)
+			remote.bookAgent, remote.bridgeAgent = true, "root"
+			remote.bridgeLeases.set("", bridgeLease{token: fake.BridgeLeaseToken, label: "root"})
+			remote.bridgeLeases.set("agy", bridgeLease{token: other, label: "agy", child: true})
+			meta := apicontract.ClientMetadata()
+			if tc.explicit != "" {
+				meta[apicontract.ClientAgentMeta], _ = json.Marshal(tc.explicit)
+			}
+			args := map[string]any{"agent": tc.agent}
+			if tc.tool == "issue_lock" {
+				args["id"] = 1
+			}
+			params, err := json.Marshal(map[string]any{"name": tc.tool, "arguments": args, "_meta": meta})
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := remote.sendBridgeRPC(t.Context(), rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: "tools/call", Params: params}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			if calls != 1 {
+				t.Fatalf("one tool call made %d requests", calls)
+			}
+		})
+	}
+}
+
+func checkBridgeCaller(t *testing.T, req *http.Request, agent string, want bridgeLease) {
+	t.Helper()
+	var wire rpcRequest
+	if err := json.NewDecoder(req.Body).Decode(&wire); err != nil {
+		t.Error(err)
+		return
+	}
+	var params struct{ Arguments struct{ Agent string } }
+	if err := json.Unmarshal(wire.Params, &params); err != nil {
+		t.Error(err)
+		return
+	}
+	if wire.Method != "tools/call" || params.Arguments.Agent != agent {
+		t.Errorf("got %s with agent %q, want tools/call with %q", wire.Method, params.Arguments.Agent, agent)
+	}
+	if got := string(wire.Metadata().Meta[apicontract.ClientAgentMeta]); got != `"`+want.label+`"` {
+		t.Errorf("got caller %s, want %q", got, want.label)
+	}
+	if req.Header.Get(apicontract.AgentLeaseHeader) != want.token {
+		t.Error("selected the wrong lease")
+	}
+}

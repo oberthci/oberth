@@ -91,15 +91,19 @@ func (l *bridgeLeases) drop(root bridgeLease) {
 	}
 }
 
-// Request metadata selects a child first. A tool call can supply its agent argument.
+// Explicit metadata wins. On known read tools, agent is a search filter.
+// Unknown tools keep their label for forwarding to a newer server.
 func bridgeLeaseLabel(req rpcRequest) (string, error) {
 	raw := req.Metadata().Meta[apicontract.ClientAgentMeta]
 	if raw == nil && req.Method == "tools/call" {
 		var params struct {
+			Name      string
 			Arguments struct{ Agent json.RawMessage }
 		}
 		_ = json.Unmarshal(req.Params, &params)
-		raw = params.Arguments.Agent
+		if d, known := toolDefinition(params.Name); !known || d.Mutation {
+			raw = params.Arguments.Agent
+		}
 	}
 	var label string
 	if raw != nil && (json.Unmarshal(raw, &label) != nil || !(model.IssueSession{Agent: label}).Valid()) {
