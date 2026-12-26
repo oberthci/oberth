@@ -55,7 +55,12 @@ func TestStaticEntrypointsRunTheSameChecks(t *testing.T) {
 		t.Run(entry, func(t *testing.T) {
 			dir := workflowFixture(t)
 			log := filepath.Join(dir, "static.log")
-			writeFixtureCommand(t, filepath.Join(dir, "bin/git"), "echo diff >> \"$STATIC_LOG\"\n")
+			writeFixtureCommand(t, filepath.Join(dir, "bin/git"), `case "$*" in
+'diff --name-only main HEAD -- Makefile hack .oberth') echo diff >> "$STATIC_LOG";;
+'hash-object --stdin') exec "$REAL_GIT" "$@";;
+*) exit 97;;
+esac
+`)
 			writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `case "$*" in
 'env GOCACHE') printf '%s\n' "$PWD/.cache/go";;
 'env GOVERSION') printf 'go1.26.10\n';;
@@ -82,6 +87,7 @@ case "$*" in
 			command.Dir = dir
 			command.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"),
 				"STATIC_LOG="+log, "OBERTH_SECRETS_DIR="+delivery, "BUILD_DEFAULT_REF=main",
+				"REAL_GIT="+fixtureExecutable(t, "git"), "GOLANGCI_LINT_CACHE=", "CHECK_CACHE_DIR=",
 				"GOLANGCI_LINT="+filepath.Join(dir, "hack/lint-tool.sh"))
 			if output, err := command.CombinedOutput(); err != nil {
 				t.Fatal("static entry point failed", err, string(output))
