@@ -80,7 +80,9 @@ download() {
         for attempt in 1 2 3 4; do
             (( remaining > 0 )) || fail "$timeout"
             status=0
-            reply=$(curl --proto '=https' --fail --silent --connect-timeout 30 --max-time "$remaining" \
+            # A cache may have seen a 404 before this version became public.
+            reply=$(curl --proto '=https' --fail --silent --header 'Cache-Control: no-cache' \
+                --connect-timeout 30 --max-time "$remaining" \
                 --speed-limit 1 --speed-time 30 --max-filesize "$2" --max-redirs 0 \
                 --write-out '%{http_code} %{redirect_url}' --output "$clean/$1" "$address" 2>/dev/null) || status=$?
             remaining=$((deadline - SECONDS))
@@ -92,7 +94,8 @@ download() {
                 *) break ;;
             esac
         done
-        (( status == 0 )) || fail 'Release download failed; check the release address and version.'
+        (( status == 0 )) || fail 'Release download failed.' 'Check the release address and version.' \
+            "File: $1 (HTTP ${reply%% *}, curl $status)"
         [[ ${reply%% *} = 3* ]] || return 0
         address=${reply#* }
         hops=$((hops + 1))
