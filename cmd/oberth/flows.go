@@ -262,7 +262,7 @@ func flowMessages() map[string][2]string {
 		"release":            {"Release run or publication failed.", "Read the release run logs and publication receipt before trying again."},
 		"release_used":       {"Release failed; its version is used.", "An administrator can rerun it to keep the version, or release the next version."},
 		"release_unrun":      {"The release tag already exists, but it has no release run.", "Its version is used; release the next version."},
-		"release_head":       {"The checkout is not at the default-branch head.", "Check out the tested default-branch commit, then retry the release."},
+		"release_head":       {"The checkout and Oberth mirror differ.", "Compare both commits with the upstream default branch and reconcile the stale ref before retrying."},
 		"release_tag":        {"The release tag points to another commit.", "Use a new tag; an existing release tag is never moved."},
 		"release_checks":     {"Release checks refused the proposed tag.", "Apply the printed remedies, then rerun the same oberth release command."},
 		"green":              {"The default branch does not have a passing run.", "Wait for the main run to pass before releasing."},

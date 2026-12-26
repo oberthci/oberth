@@ -257,7 +257,9 @@ func (s *flowSession) releaseHead(repo string) (string, error) {
 		return "", err
 	}
 	if head != sha {
-		return "", flowError("release_head", nil)
+		problem := flowError("release_head", nil)
+		problem.Context = []string{"Default ref: refs/heads/" + branch, "Checkout: " + head, "Oberth mirror: " + sha}
+		return "", problem
 	}
 	return sha, s.releaseGreen(repo, sha)
 }

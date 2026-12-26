@@ -59,3 +59,42 @@ func TestReleaseFromADetachedCheckoutReadsEitherDefaultBranchForm(t *testing.T) 
 		})
 	}
 }
+
+func TestReleaseExplainsRestoredMirrorBehindDeliveredMain(t *testing.T) {
+	dir, restored := detachedAtMain(t)
+	git := func(args ...string) string {
+		value, err := runGit(t.Context(), dir, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(value)
+	}
+	git("switch", "main")
+	git("commit", "--allow-empty", "-m", "delivered")
+	fresh := git("rev-parse", "HEAD")
+	forge := filepath.Join(t.TempDir(), "forge.git")
+	git("clone", "--bare", dir, forge)
+	git("remote", "add", "origin", forge)
+	head := git("ls-remote", "origin", "refs/heads/main")
+	if !strings.HasPrefix(head, fresh) || fresh == restored {
+		t.Fatal("fixture setup failed")
+	}
+	app, _, diagnostic := fixture(t, passingRelease("refs/heads/main", fresh))
+	app.directory = dir
+	app.git = func(ctx context.Context, args []string) (string, error) {
+		if args[0] == "push" || args[0] == "tag" {
+			t.Fatal("unexpected Git write during refused release")
+		}
+		return runGit(ctx, dir, args...)
+	}
+	result := app.run(t.Context(), []string{"release", "v1.0.0"})
+	if result != 1 {
+		t.Fatalf("expected release refusal, got %d: %s", result, diagnostic.String())
+	}
+	text := strings.Join(strings.Fields(diagnostic.String()), " ")
+	for _, want := range []string{"Default ref: refs/heads/main", "Checkout: " + fresh, "Oberth mirror: " + restored, "upstream default branch"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing evidence %q in %q", want, text)
+		}
+	}
+}
