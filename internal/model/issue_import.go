@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"slices"
 	"time"
 )
@@ -48,18 +49,21 @@ type IssueImportRecord struct {
 
 	Occurrences int64 `json:"occurrences"`
 	// Omitted fields keep the semantic digest of earlier import files unchanged.
-	Priority   IssuePriority `json:"priority,omitempty"`
-	Labels     []string      `json:"labels,omitempty"`
-	Milestones []int64       `json:"milestones,omitempty"`
-	Due        string        `json:"due,omitempty"`
-	Global     bool          `json:"global,omitempty"`
+	Priority       IssuePriority `json:"priority,omitempty"`
+	Labels         []string      `json:"labels,omitempty"`
+	Milestones     []int64       `json:"milestones,omitempty"`
+	Due            string        `json:"due,omitempty"`
+	Global         bool          `json:"global,omitempty"`
+	ReopenedAt     *time.Time    `json:"reopened_at,omitempty"`
+	SourceClosedAt *time.Time    `json:"source_closed_at,omitempty"`
 }
 
 func (v IssueImportRecord) Issue(source IssueImportSource) Issue {
 	return Issue{Priority: v.Priority.Default(), Labels: slices.Clone(v.Labels), Milestones: slices.Clone(v.Milestones), Due: v.Due,
 		ID: v.ID, Revision: 1, Upstream: v.Upstream, Title: v.Title, ShortTitle: v.ShortTitle, Body: v.Body,
 		State: v.State, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, ClosedAt: copyPointer(v.ClosedAt),
-		Author: v.Author, Closer: v.Closer, SourceClosedAt: copyPointer(v.ClosedAt), History: slices.Clone(v.History), Imported: &source,
+		ReopenedAt: copyPointer(v.ReopenedAt), SourceClosedAt: copyPointer(cmp.Or(v.SourceClosedAt, v.ClosedAt)),
+		Author: v.Author, Closer: v.Closer, History: slices.Clone(v.History), Imported: &source,
 		Kind: v.Kind, Repo: v.Repo, Branch: v.Branch, Occurrences: v.Occurrences}
 }
 
@@ -77,6 +81,7 @@ func (v Issue) ExportRecord() IssueImportRecord {
 	return IssueImportRecord{
 		ID: v.ID, Upstream: v.Upstream, Global: v.Upstream == "" || v.Upstream == "global", Title: v.Title, ShortTitle: v.ShortTitle, Body: v.Body, State: v.State,
 		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, ClosedAt: copyPointer(v.ClosedAt),
+		ReopenedAt: copyPointer(v.ReopenedAt), SourceClosedAt: copyPointer(cmp.Or(v.SourceClosedAt, v.ClosedAt)),
 		Author: v.Author, Closer: closer, History: slices.Clone(v.History), Kind: kind, Repo: v.Repo, Branch: v.Branch, Occurrences: v.Occurrences,
 		Priority: v.Priority, Labels: slices.Clone(v.Labels), Milestones: slices.Clone(v.Milestones), Due: v.Due,
 	}
@@ -109,8 +114,10 @@ func (v *IssueImportRecord) Defaults() {
 		return
 	}
 	v.UpdatedAt = v.CreatedAt
-	if v.ClosedAt != nil && v.ClosedAt.After(v.UpdatedAt) {
-		v.UpdatedAt = *v.ClosedAt
+	for _, at := range []*time.Time{v.ClosedAt, v.ReopenedAt, v.SourceClosedAt} {
+		if at != nil && at.After(v.UpdatedAt) {
+			v.UpdatedAt = *at
+		}
 	}
 	for _, h := range v.History {
 		if h.At.After(v.UpdatedAt) {

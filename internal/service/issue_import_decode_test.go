@@ -25,6 +25,8 @@ func TestIssueImportStrictJSONAndValidation(t *testing.T) {
 		"exhausted ID":         strings.Replace(base, `"id":1`, `"id":9223372036854775807`, 1),
 		"invalid state":        strings.Replace(base, `"state":"open"`, `"state":"invalid"`, 1),
 		"missing close time":   strings.Replace(base, `"state":"open"`, `"state":"closed"`, 1),
+		"zero reopen time":     strings.Replace(base, `"closed_at":null`, `"reopened_at":"0001-01-01T00:00:00Z"`, 1),
+		"zero source closure":  strings.Replace(base, `"closed_at":null`, `"source_closed_at":"0001-01-01T00:00:00Z"`, 1),
 		"null creation":        strings.Replace(base, `"2020-01-01T00:00:00+02:00"`, `null`, 1),
 		"invalid history kind": strings.Replace(base, `"history":[]`, `"history":[{"kind":"grant","at":"2020-01-01T00:00:00Z","author":"a"}]`, 1),
 		"invalid history time": strings.Replace(base, `"history":[]`, `"history":[{"kind":"comment","at":null,"author":"a"}]`, 1),

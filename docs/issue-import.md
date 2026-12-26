@@ -35,6 +35,8 @@ Each UTF-8 JSON Lines file starts with the exact positive count. Each record req
 `id` in 1–9223372036854775806, nonblank `title`, `state` (`open` or `closed`) and nonzero RFC3339
 `created_at`. Closed issues need `closed_at`. Open issues omit it or use null. `short_title` takes
 up to 60 characters on one line. `body`, `author` and `closer` preserve text and attribution.
+After a reopening, `reopened_at` records when the issue reopened and `source_closed_at`
+preserves the original closure even if the current `closed_at` changes or becomes null.
 Register source names with `repo add --upstream <name>` or map all with `--upstream <local>`.
 Keep the mapping on replay. Map empty or global sources unless marked `global: true`.
 Omitted `kind` and `occurrences` default to `manual` and 1. `updated_at` defaults to the latest

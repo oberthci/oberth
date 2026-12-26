@@ -89,6 +89,7 @@ func TestIssueImportSourceCloserSurvivesLocalTransitions(t *testing.T) {
 			if err != nil || opened.Issue.ClosedAt != nil || opened.Issue.Closer != source.Closer {
 				t.Fatal(opened, err)
 			}
+			checkExportTransition(t, real, *opened.Issue)
 			closeCall, err := p.f.s.PrepareIssueClose(t.Context(), adminCaller(), apicontract.IssueCloseArgs{ID: 42})
 			closed, err := execute(t.Context(), closeCall, err)
 			if err != nil {
@@ -98,6 +99,7 @@ func TestIssueImportSourceCloserSurvivesLocalTransitions(t *testing.T) {
 			if v.Closer != source.Closer || v.SourceClosedAt == nil || !v.SourceClosedAt.Equal(*source.ClosedAt) || v.ClosedAt.Equal(*v.SourceClosedAt) {
 				t.Fatal("source closing attribution changed", v)
 			}
+			checkExportTransition(t, real, *v)
 		})
 	}
 }

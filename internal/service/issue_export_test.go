@@ -18,6 +18,27 @@ func TestIssueExportImportWorkspace(t *testing.T) {
 	}
 }
 
+func checkExportTransition(t *testing.T, real bool, issue model.Issue) {
+	t.Helper()
+	fresh := issueUpstreamPeople(t, real)
+	if _, err := importCall(t, fresh, importArgs(t, issue.ExportRecord())); err != nil {
+		t.Fatal(err)
+	}
+	get, err := fresh.f.s.PrepareIssueGet(t.Context(), adminCaller(), apicontract.IssueGetArgs{ID: issue.ID})
+	got, err := execute(t.Context(), get, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SourceClosedAt == nil || !issue.SourceClosedAt.Equal(*got.SourceClosedAt) ||
+		got.ReopenedAt == nil || !issue.ReopenedAt.Equal(*got.ReopenedAt) || got.Closer != issue.Closer {
+		t.Error("lost original closure or local reopening after export", issue.State)
+	}
+	if got.State != issue.State || (got.ClosedAt == nil) != (issue.ClosedAt == nil) ||
+		got.ClosedAt != nil && !got.ClosedAt.Equal(*issue.ClosedAt) {
+		t.Error("current closure changed after export", issue.State)
+	}
+}
+
 func checkExportWorkspace(t *testing.T, p *peopleFixture) {
 	t.Helper()
 	root, child := importRecord(21), importRecord(96)

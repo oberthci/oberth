@@ -14,6 +14,8 @@ func TestIssueImportDefaultsUsesLatestSourceTime(t *testing.T) {
 		want   time.Time
 	}{
 		{"creation only", IssueImportRecord{CreatedAt: created}, created},
+		{"reopened latest", IssueImportRecord{CreatedAt: created, SourceClosedAt: &closed, ReopenedAt: &latest}, latest},
+		{"source closure latest", IssueImportRecord{CreatedAt: created, SourceClosedAt: &latest}, latest},
 		{"closure latest", IssueImportRecord{CreatedAt: created, ClosedAt: &closed, History: []IssueHistory{{At: created}}}, closed},
 		{"history unordered", IssueImportRecord{CreatedAt: created, ClosedAt: &closed, History: []IssueHistory{{At: latest}, {At: closed}}}, latest},
 		{"creation latest", IssueImportRecord{CreatedAt: latest, ClosedAt: &closed, History: []IssueHistory{{At: created}}}, latest},

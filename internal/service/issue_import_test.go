@@ -142,6 +142,9 @@ func assertImportedProjection(t *testing.T, got model.Issue, want model.IssueImp
 		t.Fatal(err)
 	}
 	want.Priority = want.Priority.Default()
+	if want.SourceClosedAt == nil {
+		want.SourceClosedAt = want.ClosedAt
+	}
 	expected, err := json.Marshal(want)
 	if err != nil {
 		t.Fatal(err)

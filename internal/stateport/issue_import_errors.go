@@ -28,6 +28,7 @@ const (
 	ImportCreatedAt
 	ImportUpdatedAt
 	ImportClosedAt
+	ImportTransitionTime
 	ImportScope
 	ImportOccurrences
 	ImportHistory
@@ -49,13 +50,14 @@ func importMessages() [importProblemCount][2]string {
 		ImportState:     {"The imported issue state is invalid.", "Use open or closed."},
 		ImportKind:      {"Import manual issues or milestones.", "Export CI issues as manual issues with their original selectors in a provenance sentence."},
 
-		ImportOccurrences: {"The imported occurrence count is invalid.", "Supply a positive integer occurrence count."},
-		ImportCreatedAt:   {"The imported issue creation time is missing.", "Supply a nonzero RFC3339 created_at timestamp."},
-		ImportUpdatedAt:   {"The imported issue update time is missing.", "Supply a nonzero RFC3339 updated_at timestamp or omit it to derive it from source times."},
-		ImportClosedAt:    {"The imported issue closing time does not match its state.", "Supply a nonzero closed_at for closed issues; omit it for open issues."},
-		ImportScope:       {"The imported upstream or repository scope is invalid.", "Use a registered 1..53-character upstream, or map with --upstream <local>; keep the repository in its upstream."},
-		ImportHistory:     {"The imported history entry is invalid.", "Use comment, append or state entries with a timestamp; only state entries carry open or closed."},
-		ImportConflict:    {"An issue number in this file already exists in the installation.", "Numbers cannot be kept here; use an issue-free installation or replay the exact original file with the same --upstream."},
+		ImportOccurrences:    {"The imported occurrence count is invalid.", "Supply a positive integer occurrence count."},
+		ImportCreatedAt:      {"The imported issue creation time is missing.", "Supply a nonzero RFC3339 created_at timestamp."},
+		ImportUpdatedAt:      {"The imported issue update time is missing.", "Supply a nonzero RFC3339 updated_at timestamp or omit it to derive it from source times."},
+		ImportClosedAt:       {"The imported issue closing time does not match its state.", "Supply a nonzero closed_at for closed issues; omit it for open issues."},
+		ImportTransitionTime: {"The issue transition time is invalid.", "Supply nonzero RFC3339 timestamps for reopened_at and source_closed_at or omit them."},
+		ImportScope:          {"The imported upstream or repository scope is invalid.", "Use a registered 1..53-character upstream, or map with --upstream <local>; keep the repository in its upstream."},
+		ImportHistory:        {"The imported history entry is invalid.", "Use comment, append or state entries with a timestamp; only state entries carry open or closed."},
+		ImportConflict:       {"An issue number in this file already exists in the installation.", "Numbers cannot be kept here; use an issue-free installation or replay the exact original file with the same --upstream."},
 	}
 }
 

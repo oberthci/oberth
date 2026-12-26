@@ -98,6 +98,9 @@ func importedTimeProblem(v model.IssueImportRecord) ImportProblemKey {
 	if v.ClosedAt != nil && v.ClosedAt.IsZero() {
 		return ImportClosedAt
 	}
+	if v.ReopenedAt != nil && v.ReopenedAt.IsZero() || v.SourceClosedAt != nil && v.SourceClosedAt.IsZero() {
+		return ImportTransitionTime
+	}
 	return noImportProblem
 }
 
