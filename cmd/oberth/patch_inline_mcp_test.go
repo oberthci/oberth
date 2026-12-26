@@ -168,25 +168,8 @@ func inlinePatchMCP(t *testing.T, f *productionChain) (func(string, any) json.Ra
 
 func inlinePatchMCPProfile(t *testing.T, f *productionChain) client.BridgeConfig {
 	t.Helper()
-	caller := f.status.pusher()
-	caller.Actor.Kind, caller.Actor.Admin = "agent", false
-	caller.CredentialID = "hold-uplink"
-	app, _, _ := fixtureAgentLeases(t, f.status.svc.Bindings(), caller, f.status.owner.c.store)
-	base := t.TempDir()
-	// TempDir permissions depend on umask; installed profile roots are private.
-	if err := os.Chmod(base, 0700); err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(base, "test")
-	if err := os.Mkdir(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	for name, body := range map[string]string{"installation.json": `{"server_url":"https://127.0.0.1","uplink":true}`, "token": "valid"} {
-		if err := client.WritePrivate(filepath.Join(dir, name), []byte(body)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return client.BridgeConfig{Config: app.config, Base: base, Profile: "test"}
+	app := assistApplication(t, f)
+	return client.BridgeConfig{Config: app.config, Base: app.base, Profile: "pinned"}
 }
 
 func TestInlinePatchRejectsRunSecrets(t *testing.T) {

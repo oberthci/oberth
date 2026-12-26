@@ -26,9 +26,9 @@ func TestChannelReplyClaimsOnlyTheNotifiedHold(t *testing.T) {
 	if raw := p.frame(); !bytes.Contains(raw, []byte(`"isError":false`)) {
 		t.Fatal(string(raw))
 	}
-	for _, bad := range []string{"agent", "planted", "argv", "expect_s", "patch"} {
+	for i, bad := range []string{"agent", "planted", "argv", "expect_s", "patch"} {
 		args[bad] = "bad"
-		p.tool(4, "channel_reply", args, nil)
+		p.tool(4+i, "channel_reply", args, nil)
 		if raw := p.frame(); !bytes.Contains(raw, []byte(`"code":-32602`)) {
 			t.Fatal(bad, string(raw))
 		}

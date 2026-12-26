@@ -44,35 +44,29 @@ oberth run hold list <run>
 oberth run resume <run> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
 oberth run wait <run>
 ```
-If a passing step may have produced bad input, inspect its logs before retrying.
-Keep `--step` on the held failure. Add `--from-step gen` only if the matching live hold lists
-`gen` in `from_steps`. Choose the earliest affected producer. Argo retries it and its dependants
-in fresh Pods with the combined patch. Unrelated passes stay. Check again after siblings finish.
-If the needed step remains unavailable, admission changed or the deadline is too close, preserve
-the reviewed changes locally and release the superseded hold. With push consent, commit and
-request a fresh build with `-o oberth.run=1 -o oberth.assist=0`. Never rerun only the consumer
-against known bad inputs.
-
+Suspect bad inputs? Check producer logs. Keep `--step` on the held failure. Add `--from-step gen`
+if `gen` is the earliest affected producer in `from_steps`. Argo retries it and dependants
+in fresh Pods. If unavailable after siblings finish, save fixes locally and release the old hold.
+With consent, push a fresh build. Never reuse bad inputs. Deadlines and cancellation win.
 Commit in your checkout on the original branch, then push without a run using a park-on-push key
 (`git push oberth HEAD:refs/heads/<run-branch>`). Resume with the full descendant SHA.
 `oberth run resume <run> <commit> --step <step> --pod-uid <pod> --hold-generation <generation>`.
 The held step sees the fix at HEAD. Omit patch and from_step.
 `Next hold:` skips seen generations. Use `--follow`. Notice: 300s (assist.notice_ttl_seconds);
 claim/exec/patch/resume opens for 1800s; a claim estimate ends it sooner. Holds print resume.
-Use the claim answer's end. Hold lists are observer snapshots; a pre-claim probe can publish the
-old window after the answer. A fresh successful observation refreshes it; there is no lag bound.
+Use the claim answer's end. Hold lists can lag until the next successful probe, with no lag bound.
 Exec skips sibling waits; stdin: 65536 bytes/60s. Old helpers refuse before recording inspection.
 For read-only source, mv a sibling temporary file. Operators fix `pods/exec` refusals.
 `oberth run hold release <run> --step <step> --category outside-container`. Uses Pod/run slots.
 Fixable hold + listener pauses starts. Active steps finish. Pass/`go-on` continues; other ends stop.
-H=min(notice+assist, 4h). Pod/init: N+H; command N, no late start. Deadlines/cancellation win.
-Timeout holds: patch-only (no exec); explicit resume resets N.
+Pod/init N+min(notice+assist, 4h). Command N. Timeout holds are patch-only. Resume resets N.
 Capture/resume stop held processes including exec, restore the delivered Git index and clear stale
 .git/index.lock. Other .git edits refuse resume. Fix live in the held step for workspace repairs,
 resume to verify, then commit the fix and push unassisted. At the last hold before final resume,
 use run_patch for the complete combined patch. Check sha256 against the final run_get patch_digest.
 Show the complete patch to the person for review before committing. Verify at base_commit.
-Make ONE fix commit; fresh CI: -o oberth.run=1. An assisted run is never promotion evidence.
+Make ONE fix commit. Use -o oberth.run=1 -o oberth.assist=0 for fresh CI.
+An assisted run is never promotion evidence.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence. assist_count
 counts attempted interventions, including no-exec resume and unknown dispatch. Refusals without
 rerun dispatch count zero. Binary files use the same path and size checks. Never print secrets,

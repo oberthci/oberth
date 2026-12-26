@@ -20,12 +20,10 @@ repo add <forge-url>`. Admin stays selected; choose the joined profile for tools
 `installation.json`, without live checks; older fields may be blank. `oberth commit status <ref>`
 shows CI; `oberth renew` renews within its permitted period.
 ## Connect the tools
-MCP connects tools over stdio. Register join's absolute command verbatim:
-`<absolute-oberth-path> mcp --profile <uplink-profile>`. Admin profiles are refused.
-Never substitute a bare name or checkout file. Profile HTTPS pins need no CA edits or key paths.
-Use CLI until tools connect; missing profile selection gives setup guidance.
-The server, enrollment, CLI and tools bridge speak MCP 2026-07-28. The bridge negotiates any
-initialize version with its server protocol. Blocking waits last at most 600 seconds.
+Use the absolute command from join, `<absolute-oberth-path> mcp --profile <uplink-profile>`.
+Never substitute a bare name or checkout file. Admin profiles are refused. Use CLI until connected.
+Profile HTTPS pins need no CA edits or key paths. The stdio bridge negotiates MCP 2026-07-28.
+Blocking waits last at most 600 seconds.
 Codex users set `mcp_servers.oberth.tool_timeout_sec = 900`.
 For pushes, use the [narrow sandbox permissions and command](../agent/README.md).
 
@@ -33,19 +31,16 @@ For pushes, use the [narrow sandbox permissions and command](../agent/README.md)
 | --- | --- | --- | --- |
 | Claude Code (interactive) | Skill approval | Tasks | Optional CI notices and hold replies |
 | Codex | Resource read if no approval UI | Negotiated waits | Use MCP waits |
-| Antigravity (agy) | Approval or resource read | Negotiated waits | Use MCP waits |
-| Other MCP hosts | Approval or resource read | Negotiated waits | If supported |
+| Antigravity (agy), Other MCP hosts | Approval or resource read | Negotiated waits | If supported |
 
-Use available host approval; otherwise read and follow the resource. Recovery never restarts CI.
-For negotiated waits, retain Task handles, honor pollIntervalMs and follow capability refusals.
+Follow host approval or the resource. Keep Task handles and honor pollIntervalMs and refusals.
 [Agent plugins](install.md#agent-plugins): setup and run display; [CI facts](../agent/channel.md).
 Use `--priority` on issue create/update/list: high, medium, low or backlog; lists accept comma sets.
 REST: POST `/api/issues` or `/api/issues/update` (ID in body); GET `/api/issues?priority=high`.
 ## Run many agents
 The tools bridge books a 15m lease as `OBERTH_AGENT` (1–24 ASCII letters, digits, dots, hyphens,
 underscores; first a letter or digit; default: uplink identity). `OBERTH_ISSUE` links an issue.
-Tools and channels renew on calls. CLI and Git book and end leases. An uplink holds 128.
-Sub-leases use `io.oberth/agent` metadata or a call's `agent`. Leases inherit uplink scope.
+128 per uplink. Calls renew. CLI/Git end on exit. Subleases use `io.oberth/agent` or `agent`.
 See [lease exceptions](security.md#agent-leases). Use scoped keys. Sessions sharing a profile and
 label each need an `OBERTH_AGENT_SESSION` (16–64 ASCII letters, digits, `_` or `-`). A second
 session waits with `run_wait` when the channel says "Another channel is using this uplink profile."
