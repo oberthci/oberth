@@ -8,23 +8,24 @@ claude mcp add oberth-channel -- /absolute/path/to/oberth channel --profile work
 claude --dangerously-load-development-channels server:oberth-channel
 ```
 
-Restart Claude Code with that flag; an already running session needs a restart for pushes. Tools
-work without a restart. Accept the development-channel prompt. Organization
-policy must allow channels. During the preview this requires an interactive session, without `-p`. A
-plugin wrapping the same executable and profile uses this launch variant:
+Restart Claude Code with that flag and accept the prompt. Tools work without a restart.
+Channels need an interactive session without `-p` and organization approval.
+For a plugin wrapping the same executable and profile, use this launch command.
 ```sh
 claude --dangerously-load-development-channels plugin:<name>@<marketplace>
 ```
-The [channel reference](https://code.claude.com/docs/en/channels-reference) describes host setup and
-delivery limits.
+See the [channel reference](https://code.claude.com/docs/en/channels-reference) for limits.
 
 One watch follows your own identity. Discovery starts it on tool listing or subscription.
 The initialize handshake starts it on the initialized notification.
 Every start begins at the current end and sends only open holds on your runs.
 A diagnostic names skipped history. A saved cursor adds one summary
 of older facts with a channel_catch_up command. Ended holds and finished runs stay in history.
-With a channel, start no wait. Push is a hint; the event list is the record. Avoid `/fork`
-and `claude --continue`. Hosts can drop notifications after either or while idle.
+With a channel, start no wait. Push is a hint; the event list is the record.
+Hosts can lose notifications while idle, after `/fork` or after this command. Avoid both.
+```sh
+claude --continue
+```
 Use `channel_catch_up {"event_id":8}` after a sequence gap or missed push. Each push text contains
 fixed words and IDs, for example `Run invented-run held; event 8`.
 The step attribute carries the plan step selector for held and hold-ended notices.
