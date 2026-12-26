@@ -16,14 +16,6 @@ func TestRerunFromOfferSchemaAndOmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range listTools(t, registry, admin()) {
-		if tool.Name == "run_hold_list" {
-			fields := tool.OutputSchema["properties"].(apicontract.Schema)
-			row := fields["holds"].(apicontract.Schema)["items"].(apicontract.Schema)["properties"].(apicontract.Schema)
-			raw, _ := json.Marshal(row["from_steps"])
-			if !strings.Contains(string(raw), `"type":"array"`) || !strings.Contains(string(raw), `"type":"string"`) {
-				t.Fatal(string(raw))
-			}
-		}
 		if tool.Name != "run_get" && tool.Name != "run_list" {
 			continue
 		}
@@ -46,4 +38,25 @@ func TestRerunFromOfferSchemaAndOmission(t *testing.T) {
 			t.Fatal(string(raw))
 		}
 	}
+}
+
+func TestHoldListSchemaNamesProducerChoices(t *testing.T) {
+	registry, err := api.Builtin(setup(t, nil).bindings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range listTools(t, registry, admin()) {
+		if tool.Name != "run_hold_list" {
+			continue
+		}
+		fields := tool.OutputSchema["properties"].(apicontract.Schema)
+		row := fields["holds"].(apicontract.Schema)["items"].(apicontract.Schema)["properties"].(apicontract.Schema)
+		raw, _ := json.Marshal(row["from_steps"])
+		if !strings.Contains(string(raw), `"type":"array"`) || !strings.Contains(string(raw), `"type":"string"`) {
+			t.Fatal(string(raw))
+		}
+
+		return
+	}
+	t.Fatal("missing run_hold_list")
 }

@@ -17,49 +17,40 @@ import (
 // acceptChannel runs on the stdio reader, so repeated initialization cannot
 // create concurrent watches. Only the two local channel tools accept calls.
 func (b *bridge) acceptChannel(req rpcRequest) bool {
+	if len(req.ID) == 0 {
+		if req.Method == "notifications/initialized" {
+			b.startChannel("initialize")
+		}
+		return req.Method != "notifications/cancelled"
+	}
 	switch req.Method {
 	case "initialize", "server/discover":
 		b.initializeChannel(req)
-	case "notifications/initialized":
-		if len(req.ID) == 0 {
-			b.startChannel()
-		}
 	case listenMethod:
-		if len(req.ID) == 0 {
-			return true
-		}
 		if b.channelInit == "server/discover" && isListen(req) {
-			b.startChannel()
+			b.startChannel("server/discover")
 			return false
 		}
 		b.rpcError(req.ID, -32602, failure("bridge_input", nil))
-	case "tools/call", "notifications/cancelled":
+	case "tools/call":
 		return false
 	case "tools/list":
-		if len(req.ID) == 0 {
-			return true
-		}
 		b.rpcResult(req, map[string]any{"tools": channelTools()})
-		if b.channelInit == "server/discover" {
-			b.startChannel()
-		}
+		b.startChannel("server/discover")
 	case "ping":
-		if len(req.ID) != 0 {
-			b.rpcResult(req, map[string]any{})
-		}
+		b.rpcResult(req, map[string]any{})
 	default:
-		if len(req.ID) != 0 {
-			data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32601, "message": "Method not found."}})
-			_ = b.emit(b.ctx, data)
-		}
+		b.channelMethodMissing(req)
 	}
 	return true
 }
 
+func (b *bridge) channelMethodMissing(req rpcRequest) {
+	data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32601, "message": "Method not found."}})
+	_ = b.emit(b.ctx, data)
+}
+
 func (b *bridge) initializeChannel(req rpcRequest) {
-	if len(req.ID) == 0 {
-		return
-	}
 	if b.channelInit == "" {
 		b.channelInit = req.Method
 		var init struct{ ClientInfo json.RawMessage }
@@ -89,8 +80,8 @@ func (b *bridge) initializeChannel(req rpcRequest) {
 
 // A discovery-only host does not send notifications/initialized. Wait
 // for its first tools listing or subscription before delivering notices.
-func (b *bridge) startChannel() {
-	if b.channelInit == "" || b.channelStarted {
+func (b *bridge) startChannel(handshake string) {
+	if b.channelInit != handshake || b.channelStarted {
 		return
 	}
 	b.channelStarted = true
