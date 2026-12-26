@@ -24,7 +24,7 @@ func (s *Service) PrepareRunHoldClaim(ctx context.Context, c apicontract.Caller,
 		if r.actor.Identity != r.run.Origin.Actor {
 			return nil, refuse(forbidden)
 		}
-		if q.ID != r.run.ID || q.PodUID == "" || strings.TrimSpace(q.Note) == "" || q.Agent != "" || q.Planted || q.ExpectS != nil {
+		if !channelClaim(r.run.ID, q) {
 			return nil, bad("claim")
 		}
 	}
@@ -40,6 +40,11 @@ func (s *Service) PrepareRunHoldClaim(ctx context.Context, c apicontract.Caller,
 	return bounded(func(ctx context.Context) (apicontract.RunHoldClaimResult, error) {
 		return s.claimHold(holdCallerContext(ctx, c), r, q)
 	}), nil
+}
+
+// Channel replies cannot change deadlines, labels or test statistics.
+func channelClaim(run string, q apicontract.RunHoldClaimArgs) bool {
+	return q.ID == run && q.PodUID != "" && strings.TrimSpace(q.Note) != "" && q.Agent == "" && !q.Planted && q.ExpectS == nil
 }
 
 func validHoldClaim(q apicontract.RunHoldClaimArgs) bool {

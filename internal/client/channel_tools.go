@@ -50,17 +50,23 @@ func (b *bridge) channelTool(ctx context.Context, req rpcRequest) {
 		b.rpcError(req.ID, -32602, failure("bridge_input", nil))
 		return
 	}
-	if params.Name == "channel_reply" {
+	switch params.Name {
+	case "channel_reply":
+		if b.client.channelInfo.Load() == nil || len(params.Arguments) != 5 {
+			b.rpcError(req.ID, -32602, failure("bridge_input", nil))
+			return
+		}
 		b.channelReply(ctx, req, params.Arguments)
-		return
+	case "channel_catch_up":
+		b.channelCatchUpRequest(ctx, req, params.Arguments)
+	default:
+		b.channelMethodMissing(req)
 	}
-	if params.Name != "channel_catch_up" {
-		data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32601, "message": "Method not found."}})
-		_ = b.emit(ctx, data)
-		return
-	}
+}
+
+func (b *bridge) channelCatchUpRequest(ctx context.Context, req rpcRequest, args map[string]json.RawMessage) {
 	var after *int64
-	if len(params.Arguments) != 1 || json.Unmarshal(params.Arguments["event_id"], &after) != nil || after == nil || *after < 0 {
+	if len(args) != 1 || json.Unmarshal(args["event_id"], &after) != nil || after == nil || *after < 0 {
 		b.rpcError(req.ID, -32602, failure("bridge_input", nil))
 		return
 	}
@@ -80,8 +86,7 @@ func (b *bridge) channelTool(ctx context.Context, req rpcRequest) {
 // Host metadata, tool names and optional claim controls never cross this boundary.
 func (b *bridge) channelReply(ctx context.Context, req rpcRequest, args map[string]json.RawMessage) {
 	var q apicontract.RunHoldClaimArgs
-	if b.client.channelInfo.Load() == nil || len(args) != 5 ||
-		json.Unmarshal(args["id"], &q.ID) != nil || q.ID == "" ||
+	if json.Unmarshal(args["id"], &q.ID) != nil || q.ID == "" ||
 		json.Unmarshal(args["step"], &q.Step) != nil || q.Step == "" ||
 		json.Unmarshal(args["pod_uid"], &q.PodUID) != nil || q.PodUID == "" ||
 		json.Unmarshal(args["hold_generation"], &q.HoldGeneration) != nil || q.HoldGeneration < 1 ||

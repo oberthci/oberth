@@ -39,7 +39,11 @@ func TestHoldListShowsOnlyLiveProducerChoices(t *testing.T) {
 		if err = json.Unmarshal(data, &row); err != nil {
 			t.Fatal(err)
 		}
-		if scene == "live" && !slices.Equal(row.Choices, []string{"build.gen", "setup"}) || scene != "live" && row.Choices != nil {
+		var want []string
+		if scene == "live" {
+			want = []string{"build.gen", "setup"}
+		}
+		if !slices.Equal(row.Choices, want) {
 			t.Fatal(scene, "incorrect upstream choices", string(data))
 		}
 	}

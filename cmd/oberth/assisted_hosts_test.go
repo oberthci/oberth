@@ -144,14 +144,27 @@ func TestChannelReplySurvivesRebookingAndRecordsOneNote(t *testing.T) {
 	if result.End.IsZero() {
 		t.Fatal("missing acknowledgement")
 	}
-	leases, err := db.LiveAgentLeases(t.Context(), fake.NewClock().Now())
+	if helper.execs != 0 || helper.reruns != 0 {
+		t.Fatal("reply dispatched the held step")
+	}
+	checkChannelClaimAudit(t, f)
+	checkChannelClaimNote(t, f, q)
+}
+
+func checkChannelClaimAudit(t *testing.T, f *productionChain) {
+	t.Helper()
+	leases, err := f.status.owner.c.store.LiveAgentLeases(t.Context(), fake.NewClock().Now())
 	if err != nil || len(leases) != 1 || leases[0].Source != "channel" {
 		t.Fatal("reply lost the channel lease", err)
 	}
 	rows := holdLeaseRows(t, f)
-	if len(rows) != 1 || rows[0].operation != "claim" || rows[0].lease.ID != leases[0].ID || helper.execs != 0 || helper.reruns != 0 {
+	if len(rows) != 1 || rows[0].operation != "claim" || rows[0].lease.ID != leases[0].ID {
 		t.Fatal(rows)
 	}
+}
+
+func checkChannelClaimNote(t *testing.T, f *productionChain, q apicontract.RunHoldClaimArgs) {
+	t.Helper()
 	call, err := f.status.svc.PrepareRunHoldList(t.Context(), f.status.pusher(), apicontract.RunHoldListArgs{ID: q.ID})
 	if err != nil {
 		t.Fatal(err)

@@ -9,7 +9,12 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-func TestChannelDiscoveryStartsOneWatchAfterListing(t *testing.T) {
+func TestChannelDiscoveryStartsOneWatch(t *testing.T) {
+	t.Run("list first", func(t *testing.T) { checkChannelDiscovery(t, true) })
+	t.Run("subscribe first", func(t *testing.T) { checkChannelDiscovery(t, false) })
+}
+
+func checkChannelDiscovery(t *testing.T, listFirst bool) {
 	synctest.Test(t, func(t *testing.T) {
 		b := fake.Bindings()
 		handler, reads, entered := channelHandshakeHandler(t)
@@ -24,15 +29,16 @@ func TestChannelDiscoveryStartsOneWatchAfterListing(t *testing.T) {
 		if data := p.frame(); !bytes.Contains(data, []byte(`"supportedVersions":["`+apicontract.ProtocolVersion+`"]`)) || !bytes.Contains(data, []byte(`"claude/channel":{}`)) || reads.Load() != 0 {
 			t.Fatal("channel discovery failed", string(data))
 		}
-		assertChannelToolListing(t, p)
-		if data := p.frame(); !bytes.Contains(data, []byte(`"method":"notifications/claude/channel"`)) {
+		if listFirst {
+			assertChannelToolListing(t, p)
+		}
+		p.listen("listen", map[string]any{"toolsListChanged": true})
+		// The subscription acknowledgment and first notice can arrive in either order.
+		data := bytes.Join([][]byte{p.frame(), p.frame()}, nil)
+		if !bytes.Contains(data, []byte(`"method":"notifications/claude/channel"`)) || !bytes.Contains(data, []byte("notifications/subscriptions/acknowledged")) {
 			t.Fatal(string(data))
 		}
 		<-entered
-		p.listen("listen", map[string]any{"toolsListChanged": true})
-		if ack := p.frame(); !bytes.Contains(ack, []byte("notifications/subscriptions/acknowledged")) {
-			t.Fatal(string(ack))
-		}
 		p.hostSend(nil, "notifications/cancelled", map[string]any{"requestId": "listen"})
 		p.hostSend("again", "server/discover", meta)
 		_ = p.frame()
