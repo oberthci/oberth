@@ -10,6 +10,24 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+func TestIssueWorkerDisplayOnBooking(t *testing.T) {
+	lease := stateport.AgentLeaseObservation{AgentLease: stateport.AgentLease{
+		Key: "lease", Label: model.IssueSession{Owner: "dev-box-agy", Agent: "dev-box-agy", Host: "dev-box"},
+	}}
+	raw, ok := bookedAgent(lease, apicontract.AgentRosterQuery{})
+	if !ok || raw.Agent != lease.Label.Owner || raw.WorkerLabel() != "agy@dev-box" {
+		t.Fatal("booking changed identity or filter label", raw)
+	}
+	helper := bookedClaimAgent(raw, lease, "test-codex")
+	if helper.WorkerLabel() != "test-codex@dev-box" {
+		t.Fatal("helper lost its explicit label", helper)
+	}
+	rows := model.OnlineAgents(map[string]model.OnlineAgent{lease.Key: raw}, true).Rows
+	if len(rows) != 1 || rows[0].Agent != "agy" || rows[0].Host != "dev-box" {
+		t.Fatal("incorrect visible booking", rows)
+	}
+}
+
 // A live claim counts its agent once, in the scope of the reader (#2647).
 func TestRosterClaimsWithoutALiveLease(t *testing.T) {
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)

@@ -26,7 +26,7 @@ func (s *Service) issueAgentFilter(ctx context.Context, q *apicontract.AgentRost
 	f.LiveAgents = make(map[int64][]string, len(q.Filter.Rows))
 	for id, rows := range q.Filter.Rows {
 		for _, row := range rows {
-			f.LiveAgents[id] = append(f.LiveAgents[id], model.IssueWorkerLabel(&model.IssueLock{Agent: row.Agent, Host: row.Host}))
+			f.LiveAgents[id] = append(f.LiveAgents[id], row.WorkerLabel())
 		}
 	}
 	return nil

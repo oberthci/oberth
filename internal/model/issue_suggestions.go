@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"maps"
 	"slices"
+	"strings"
 )
 
 type IssueSuggestions struct {
@@ -51,10 +52,39 @@ func (s IssueSuggestionSet) Values() IssueSuggestions {
 	}
 }
 
+// uplinkDisplay interprets the host-agent naming convention only for owner
+// fallbacks. A supplied host wins. Never use the result as a session key.
+func uplinkDisplay(owner, host string) (string, string) {
+	i := strings.LastIndexByte(owner, '-')
+	if i <= 0 || host != "" && host != owner[:i] {
+		return owner, host
+	}
+	switch agent := owner[i+1:]; agent {
+	case "agy", "claude", "codex":
+		if issueHostPattern.MatchString(owner[:i]) {
+			return agent, owner[:i]
+		}
+	}
+	return owner, host
+}
+
+// IssueRunLabel formats a run actor for issue suggestions and filtering.
+func IssueRunLabel(actor string) string { return workerLabel(uplinkDisplay(actor, "")) }
+
+func (lock *IssueLock) workerDisplay() (string, string) {
+	if lock.Agent != "" && lock.Agent != lock.Owner {
+		return lock.Agent, lock.Host
+	}
+	return uplinkDisplay(lock.Owner, lock.Host)
+}
+
 func IssueWorkerLabel(lock *IssueLock) string {
-	name := lock.Session().AgentLabel()
-	if lock.Host != "" {
-		return name + "@" + lock.Host
+	return workerLabel(lock.workerDisplay())
+}
+
+func workerLabel(name, host string) string {
+	if host != "" {
+		return name + "@" + host
 	}
 	return name
 }

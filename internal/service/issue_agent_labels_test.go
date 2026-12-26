@@ -44,6 +44,38 @@ func helperLabelPage(t *testing.T) apicontract.IssuePage {
 	return page
 }
 
+func TestIssueWorkerDisplayOnClaimReads(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		p := issueUpstreamPeople(t, real)
+		issue := createTask(t, p, "origin", "Book an uplink")
+		c := workerCaller()
+		c.Actor.Identity = "dev-box-codex"
+		c.PassiveRead = true
+		p.f.store.Actors[c.Actor.Fingerprint] = c.Actor
+		leaseClaim(t, p, c, apicontract.IssueLockArgs{ID: issue.ID, Host: "dev-box"})
+		call, err := p.f.s.PrepareIssueList(t.Context(), c, apicontract.IssueListArgs{Workspace: true, Agent: "codex@dev-box"})
+		page, err := execute(t.Context(), call, err)
+		if err != nil || len(page.Issues) != 1 || len(page.Suggestions.Agents) != 1 || page.Suggestions.Agents[0] != "codex@dev-box" {
+			t.Fatalf("store=%t list error %v, suggestions %v", real, err, page.Suggestions.Agents)
+		}
+		many, err := p.f.s.PrepareIssueGetMany(t.Context(), c, apicontract.IssueGetManyArgs{IDs: []int64{issue.ID}})
+		got, err := execute(t.Context(), many, err)
+		if err != nil || len(got.Issues) != 1 || got.Issues[0].Issue == nil {
+			t.Fatal("bulk read", err, got)
+		}
+		for _, v := range []model.Issue{page.Issues[0], leaseRead(t, p, c, issue.ID), *got.Issues[0].Issue} {
+			checkClaimDisplay(t, v, c.Actor.Identity)
+		}
+	}
+}
+
+func checkClaimDisplay(t *testing.T, v model.Issue, owner string) {
+	t.Helper()
+	if v.Agent != "codex" || v.Host != "dev-box" || v.Lock == nil || v.Lock.Owner != owner || v.Lock.Agent != owner {
+		t.Fatalf("agent %q host %q, lock %+v", v.Agent, v.Host, v.Lock)
+	}
+}
+
 func TestIssueAgentAcrossHosts(t *testing.T) {
 	for _, real := range []bool{false, true} {
 		for _, label := range []string{"helper-a", ""} {

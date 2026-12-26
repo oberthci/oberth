@@ -33,6 +33,21 @@ func TestIssueListLeadsWithCountsAndContinuesBothWays(t *testing.T) {
 	}
 }
 
+func TestIssueWorkerDisplayInTable(t *testing.T) {
+	issue := map[string]any{"view": "in-progress", "agent": "agy", "host": "dev-box"}
+	if got := issueHolder(issue); got != "agy@dev-box" {
+		t.Fatal("run-only agent", got)
+	}
+	issue["last_worker"] = map[string]any{"owner": "dev-box-agy"}
+	if got := issueHolder(issue); got != "agy@dev-box" {
+		t.Fatal("a prior claim hid the active run", got)
+	}
+	issue["view"] = "idle"
+	if got := issueHolder(issue); got != "was agy@dev-box" {
+		t.Fatal("last worker", got)
+	}
+}
+
 func TestIssueListTextShowsMilestoneProgress(t *testing.T) {
 	b := fake.Bindings()
 	long := strings.Repeat("a long milestone title ", 5) + "end"

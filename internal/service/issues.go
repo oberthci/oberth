@@ -90,7 +90,7 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			s.observeDelivery(ctx, a, rows)
 			v = rows[0]
 			v.View = v.WorkspaceView(now)
-			v.ObserveIdleTime()
+			v.ObserveWorker()
 			if q.Activity == "all" {
 				s.observeIssueMilestone(ctx, a, &v)
 			}

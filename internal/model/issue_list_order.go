@@ -114,12 +114,12 @@ func (f IssueFilter) MatchesAgent(lock *IssueLock, runAgent string, liveAgents .
 		return true
 	}
 	part := strings.ToLower(strings.TrimSpace(f.Agent))
-	if lock != nil {
-		if strings.Contains(strings.ToLower(IssueWorkerLabel(lock)), part) {
-			return true
-		}
+	matches := func(name string) bool { return strings.Contains(strings.ToLower(name), part) }
+	if lock != nil && (matches(IssueWorkerLabel(lock)) || matches(lock.Session().AgentLabel())) {
+		return true
 	}
-	return runAgent != "" && strings.Contains(strings.ToLower(runAgent), part) || slices.ContainsFunc(liveAgents, func(name string) bool { return strings.Contains(strings.ToLower(name), part) })
+	return runAgent != "" && (matches(runAgent) || matches(IssueRunLabel(runAgent))) ||
+		slices.ContainsFunc(liveAgents, matches)
 }
 
 // ObserveListWork derives row display fields from the same worker as the view.
@@ -128,32 +128,26 @@ func (v *Issue) ObserveListWork() {
 		v.ClosedBy = v.Closer
 	}
 
+	v.ObserveWorker()
+	if lock := v.Lock; lock != nil && v.View == IssueViewInProgress {
+		v.LeaseExpiresAt = new(lock.ExpiresAt)
+		v.LeaseSeconds = int64(max(0, lock.ExpiresAt.Sub(lock.AcquiredAt)) / time.Second)
+	}
+}
+
+// ObserveWorker projects the same agent and idle time on list rows and details.
+// The actor of an active run takes precedence over an earlier claim.
+func (v *Issue) ObserveWorker() {
 	lock := v.Lock
 	if lock == nil && v.View != IssueViewInProgress {
 		lock = v.LastWorker
 	}
 	if lock == nil {
-		v.Agent = v.RunAgent
+		v.Agent, v.Host = uplinkDisplay(v.RunAgent, "")
 		return
 	}
-	v.Agent, v.Host = lock.Session().AgentLabel(), lock.Host
-	if v.View == IssueViewInProgress && v.Lock != nil {
-		v.LeaseExpiresAt = new(lock.ExpiresAt)
-		v.LeaseSeconds = int64(max(0, lock.ExpiresAt.Sub(lock.AcquiredAt)) / time.Second)
-	}
-	v.ObserveIdleTime()
-}
-
-// ObserveIdleTime projects the last end of work on both list rows and details.
-func (v *Issue) ObserveIdleTime() {
+	v.Agent, v.Host = lock.workerDisplay()
 	if v.View != IssueViewIdle {
-		return
-	}
-	lock := v.LastWorker
-	if v.Lock != nil {
-		lock = v.Lock
-	}
-	if lock == nil {
 		return
 	}
 	end := lock.WorkEndedAt()

@@ -10,6 +10,19 @@ test('removed detail helpers have no surviving definitions or styles',async()=>{
  for(const file of ['issues.js','milestones.js'])assert.doesNotMatch(await source(file),/function (lockLine|milestoneTitle|milestoneName)\(/);
  assert.doesNotMatch(await source('issues.css'),/\.milestone-parent/);
 });
+test('issue rows and details use the displayed worker without inventing a lease', async () => {
+ const box = await context();
+ box.vendorGlyph = () => h('svg');
+ const now = Date.parse('2026-12-20T10:00:00Z');
+ const issue = {agent:'agy',host:'dev-box',view:'in-progress',last_worker:{owner:'old'}};
+ assert.equal(box.issueListAgent(issue).textContent,'agy@dev-box');
+ assert.equal(box.holder(box.workspaceIssue(issue),now).textContent,'agy@dev-box');
+ issue.lock = {owner:'dev-box-agy',agent:'dev-box-agy',host:'dev-box',seconds_left:60};
+ const detail = box.holder(box.workspaceIssue(issue),now);
+ assert.equal(walk(detail).find(node => node.attrs.class==='holder-name').textContent,'agy@dev-box');
+ assert.equal(issue.lock.agent,'dev-box-agy');
+});
+
 test('Idle rows and detail show the server work times', async () => {
  const box = await context();
  const now = Date.parse('2026-12-20T10:00:00Z');

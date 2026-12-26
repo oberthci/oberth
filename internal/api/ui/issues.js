@@ -26,9 +26,14 @@ function issueHolderLive(issue, now) {
  return !!lock && !lock.ended_at && (lock.run_live || lock.seconds_left > 0 || Date.parse(lock.expires_at) > now);
 }
 function holder(issue, now, end) {
+ if (!issue.lock && issue.view === "in-progress" && issue.agent) {
+  const label = issueAgentLabel(issue);
+  return h("span", {class: "agent holder", title: label}, label);
+ }
  const lock = issue.lock || issue.last_worker;
  if (!lock) return h("span", {class: "agent holder none"}, "—");
- const name = lock.agent || lock.owner || lock.host || "—", label = name + (lock.host && (lock.agent || lock.owner) ? "@" + lock.host : "");
+ const {agent, host, owner} = issue.agent ? issue : lock;
+ const name = agent || owner || host || "—", suffix = host && (agent || owner) ? "@" + host : "", label = name + suffix;
  const live = issueHolderLive(issue, now);
  const leftMS = Math.max(0, end === undefined ? Date.parse(lock.expires_at) - now : end - performance.now());
  const left = lock.run_id && lock.run_live ? "live run" : leftMS > 0 ? countdownText("holder", leftMS) : "";
@@ -36,7 +41,7 @@ function holder(issue, now, end) {
  const title = [live ? label : "was " + label + ", " + age, lock.account, ...(live ? ["unverified", lock.run_id, lock.run_state] : [])].filter(Boolean).join(" · ");
  const cell = h("span", {class: "agent holder" + (live ? "" : " muted"), title: live && left ? title + " · " + left : title}, vendorGlyph(lock.vendor || "other"),
   h("span", {class: "holder-name"}, (live ? "" : "was ") + name,
-   lock.host && (lock.agent || lock.owner) ? h("span", {class: "holder-host"}, "@" + lock.host) : null),
+   suffix ? h("span", {class: "holder-host"}, suffix) : null),
   h("span", {class: "holder-age muted", "data-countdown": end, "data-countdown-kind": end === undefined ? null : "holder", "data-holder-title": end === undefined ? null : title}, live ? (left ? " · " + left : "") : ", " + age));
  return cell;
 }

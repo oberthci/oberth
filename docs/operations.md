@@ -109,6 +109,9 @@ Omit `--release` to claim. Receipts name claim/refusal. Issue answers warn at â‰
 `issue.leased`/`issue.released` record leases. `issue.updated` records edits. Ended claims are Idle.
 Untouched work shows as Not started. Backlog priority is reserved for explicitly requested work.
 `oberth issue list --view in-progress` shows the agent (or owner) with `@host` when available.
+Issue views and agent filters display owners named `host-agy`, `host-claude` or `host-codex`
+as `agent@host` even for a run without a claim. A distinct label or conflicting host takes
+precedence. This display convention leaves the registered owner and audit history unchanged.
 ## Grants and secrets
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.
