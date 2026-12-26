@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	core "k8s.io/api/core/v1"
 )
@@ -98,9 +97,12 @@ func (g *graph) workspaceStepAliases() map[*node]string {
 // Claims without a node binding pin nothing, and steps may use different nodes,
 // so a bound volume reachable from several nodes does not join their steps.
 // The run-wide placement still holds every step to nodes that fit the largest.
-func (g *graph) workspaceBoundImpossible(w *wf.Workflow, nodes []*core.Node, bound []workspaceBinding) []admissioncontract.Finding {
+func (g *graph) workspaceBoundImpossible(requirements workspaceRequirements, nodes []*core.Node, bound []workspaceBinding) []admissioncontract.Finding {
 	var findings []admissioncontract.Finding
 	var aliases map[*node]string
+	// Capacity is run-wide. A node needs only one explanation, even when
+	// several claims or steps pin the run to it.
+	explained := map[string]bool{}
 	for _, n := range g.nodes {
 		if !g.inventory.reachable[n] {
 			continue
@@ -112,16 +114,20 @@ func (g *graph) workspaceBoundImpossible(w *wf.Workflow, nodes []*core.Node, bou
 				mounted = append(mounted, b)
 			}
 		}
-		if len(mounted) > 0 && len(g.workspaceCandidates(w, nodes, workspaceBindingSpecs(mounted)...)) == 0 {
-			if aliases == nil {
-				aliases = g.workspaceStepAliases()
+		specs := workspaceBindingSpecs(mounted)
+		if len(specs) == 0 || len(requirements.candidates(nodes, specs...)) > 0 {
+			continue
+		}
+		if aliases == nil {
+			aliases = g.workspaceStepAliases()
+		}
+		for i, b := range mounted {
+			f := b.finding
+			f.Path = n.path + aliases[n] + f.Path
+			if i == 0 {
+				f.Path += g.workspaceBoundShortfalls(nodes, specs, explained)
 			}
-			for _, b := range mounted {
-				f := b.finding
-				f.Path = n.path + aliases[n] + f.Path
-				f.Path += g.workspaceBoundShortfalls(nodes, mounted)
-				findings = append(findings, f)
-			}
+			findings = append(findings, f)
 		}
 	}
 	return findings

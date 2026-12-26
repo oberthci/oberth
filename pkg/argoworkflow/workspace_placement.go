@@ -23,9 +23,11 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 	if hooks.PlacementNodes != nil {
 		nodes = hooks.PlacementNodes()
 	}
+	var requirements workspaceRequirements
 	var terms []core.NodeSelectorTerm
 	if len(nodes) > 0 {
-		terms = g.workspaceCandidates(w, nodes)
+		requirements = workspaceRequirements{requests: g.workspaceRequests(), constraints: g.workspaceConstraints(w)}
+		terms = requirements.candidates(nodes)
 		if len(terms) == 0 {
 			return g.workspaceCapacityRefusal(nodes)
 		}
@@ -41,9 +43,9 @@ func (g *graph) workspacePlacement(w *wf.Workflow, hooks admissioncontract.Prepa
 		return nil // Missing evidence cannot establish that no node fits.
 	}
 	if len(bound) > 0 {
-		if pinned := g.workspaceCandidates(w, nodes, workspaceBindingSpecs(bound)...); len(pinned) > 0 {
+		if pinned := requirements.candidates(nodes, workspaceBindingSpecs(bound)...); len(pinned) > 0 {
 			terms = pinned
-		} else if findings := g.workspaceBoundImpossible(w, nodes, bound); len(findings) > 0 {
+		} else if findings := g.workspaceBoundImpossible(requirements, nodes, bound); len(findings) > 0 {
 			return &AdmissionError{Findings: findings}
 		}
 		// Otherwise each step has a fitting node for its own bound claims. Kubernetes
@@ -80,13 +82,19 @@ func applyWorkspacePlacement(w *wf.Workflow, terms []core.NodeSelectorTerm) erro
 	return err
 }
 
-func (g *graph) workspaceCandidates(w *wf.Workflow, nodes []*core.Node, volumes ...core.PodSpec) []core.NodeSelectorTerm {
-	largest := g.workspaceRequests()
-	specs := append(g.workspaceConstraints(w), volumes...)
+// Only the mounted volumes vary between steps. Collect the run-wide requests
+// and constraints once, including when many steps share a pinned cache.
+type workspaceRequirements struct {
+	requests    core.ResourceList
+	constraints []core.PodSpec
+}
+
+func (r workspaceRequirements) candidates(nodes []*core.Node, volumes ...core.PodSpec) []core.NodeSelectorTerm {
+	specs := append(r.constraints, volumes...)
 	terms := []core.NodeSelectorTerm{}
 	for _, n := range nodes {
 		fits := true
-		for name, request := range largest {
+		for name, request := range r.requests {
 			if request.Cmp(n.Status.Allocatable[name]) > 0 {
 				fits = false
 			}

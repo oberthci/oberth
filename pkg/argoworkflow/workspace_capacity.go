@@ -44,17 +44,25 @@ func (g *graph) workspaceCapacityRefusal(nodes []*core.Node) error {
 	return &AdmissionError{Findings: findings}
 }
 
-func (g *graph) workspaceBoundShortfalls(nodes []*core.Node, bound []workspaceBinding) string {
+func (g *graph) workspaceBoundShortfalls(nodes []*core.Node, specs []core.PodSpec, explained map[string]bool) string {
 	var pinned []*core.Node
-	specs := workspaceBindingSpecs(bound)
 	for _, node := range nodes {
+		if explained[node.Name] {
+			continue
+		}
 		if _, ok := workspaceNodeTerm(specs, node); ok {
+			explained[node.Name] = true
 			pinned = append(pinned, node)
 		}
 	}
-	var detail string
-	for _, f := range g.workspaceCapacityFindings(pinned) {
-		detail += " (" + f.Path + ")"
+	if len(pinned) == 0 {
+		return ""
 	}
-	return detail
+	var detail strings.Builder
+	for _, f := range g.workspaceCapacityFindings(pinned) {
+		detail.WriteString(" (")
+		detail.WriteString(f.Path)
+		detail.WriteByte(')')
+	}
+	return detail.String()
 }
