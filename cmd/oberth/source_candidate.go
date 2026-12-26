@@ -81,8 +81,8 @@ func (s *sourceSession) fillCandidate(ctx context.Context) error {
 		s.prefixChanged = true
 		return io.ErrUnexpectedEOF
 	}
-	if c.life != nil && c.life.Err() != nil {
-		err = c.lifeCause()
+	if cause := c.lifeCause(); cause != nil {
+		err = cause
 	}
 	if c.skip > 0 {
 		if c.eof || err != nil {

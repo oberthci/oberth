@@ -349,11 +349,10 @@ func (s *sourceSession) fill(ctx context.Context) error {
 			return nil
 		case chunk := <-s.pending:
 			s.pending = nil
-			read += len(chunk.body)
-			s.appendChunk(chunk)
-			if s.prefixChanged {
-				return io.ErrUnexpectedEOF
+			if err := s.acceptChunk(chunk); err != nil {
+				return err
 			}
+			read += len(chunk.body)
 			switch {
 			case errors.Is(chunk.err, io.ErrNoProgress):
 				s.eof = s.final
@@ -366,6 +365,18 @@ func (s *sourceSession) fill(ctx context.Context) error {
 				return nil
 			}
 		}
+	}
+	return nil
+}
+
+func (s *sourceSession) acceptChunk(chunk sourceChunk) error {
+	// Closing a timed-out transport can unblock Read with bytes and EOF.
+	if err := s.lifeCause(); err != nil {
+		return err
+	}
+	s.appendChunk(chunk)
+	if s.prefixChanged {
+		return io.ErrUnexpectedEOF
 	}
 	return nil
 }

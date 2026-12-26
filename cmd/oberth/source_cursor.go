@@ -169,8 +169,8 @@ func (s *sourceSession) readAvailable(ctx context.Context, read sourceRead, open
 }
 
 func (s *sourceSession) readFailure(ctx context.Context, read sourceRead, open func(context.Context, bool) (io.ReadCloser, error), err error) error {
-	if s.life != nil && s.life.Err() != nil && !s.prefixChanged {
-		return liveLogFailure(s.lifeCause())
+	if cause := s.lifeCause(); cause != nil && !s.prefixChanged {
+		return liveLogFailure(cause)
 	}
 	if !errors.Is(err, io.ErrUnexpectedEOF) {
 		return liveLogFailure(err)
@@ -242,5 +242,8 @@ func (s *sourceSession) replyMeta(read sourceRead, meta runlog.Meta) runlog.Meta
 func (s *sourceSession) liveEOF() bool { return s.native && s.eof && !s.final }
 
 func (s *sourceSession) lifeCause() error {
+	if s.life == nil {
+		return nil
+	}
 	return context.Cause(s.life)
 }

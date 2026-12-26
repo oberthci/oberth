@@ -15,7 +15,7 @@ import (
 )
 
 func TestRunningTailReadsRealEnd(t *testing.T) {
-	for _, mode := range []string{"delayed", "chunks", "slow-chunks", "busy", "fragment", "stalled", "broken", "expired"} {
+	for _, mode := range []string{"delayed", "chunks", "slow-chunks", "busy", "fragment", "stalled", "timeout-eof", "broken", "expired"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newRunningTailStateFixture(t)
 			synctest.Test(t, func(t *testing.T) { checkRunningTailEnd(t, f, mode) })
@@ -160,8 +160,8 @@ func TestTailSourceResetKeepsFiniteRead(t *testing.T) {
 
 func checkTailEndOutput(t *testing.T, f *runningTailFixture, mode string, code int) {
 	t.Helper()
-	if mode == "stalled" {
-		if code != 1 || !strings.Contains(f.diagnostic.String(), "Live log read timed out.") || strings.Contains(f.out.String(), "old line") {
+	if mode == "stalled" || mode == "timeout-eof" {
+		if code != 1 || !strings.Contains(f.diagnostic.String(), "Live log read timed out.") || strings.Contains(f.out.String(), "old line") || strings.Contains(f.out.String(), "unverified") {
 			t.Fatal(code, f.out.String(), f.diagnostic.String())
 		}
 	} else if code != 0 || !strings.Contains(f.out.String(), "delivery-098\ndelivery-099\ndelivery-100\n") || strings.Contains(f.out.String(), "delivery-097") {
@@ -176,6 +176,10 @@ type tailEndDelivery struct {
 }
 
 func (d tailEndDelivery) reader(closed func()) io.ReadCloser {
+	if d.mode == "timeout-eof" {
+		// This transport only returns EOF (and trailing bytes) after Close.
+		return &tailEndReader{ReadCloser: &closeReleasedSource{closed: make(chan struct{})}, close: closed}
+	}
 	reader, writer := io.Pipe()
 	done := make(chan struct{})
 	go func() {
