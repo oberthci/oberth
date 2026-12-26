@@ -43,7 +43,7 @@ func checkOtherHoldAnswers(t *testing.T, transport string, other bool) {
 		args any
 		cli  []string
 	}{
-		{"run_hold_claim", apicontract.RunHoldClaimArgs{ID: f.run.ID, Step: step, HoldGeneration: h.Generation}, []string{"run", "hold", "claim", f.run.ID, step, "--hold-generation", fmt.Sprint(h.Generation)}},
+		{"run_hold_claim", apicontract.RunHoldClaimArgs{ID: f.run.ID, Step: step, PodUID: h.PodUID, HoldGeneration: h.Generation}, []string{"run", "hold", "claim", f.run.ID, step, "--pod-uid", h.PodUID, "--hold-generation", fmt.Sprint(h.Generation)}},
 		{"run_hold_exec", apicontract.RunHoldExecArgs{ID: f.run.ID, Step: step, Argv: []string{"true"}}, []string{"run", "hold", "exec", f.run.ID, "--step", step, "--argv", `["true"]`}},
 		{"run_patch", apicontract.RunPatchArgs{ID: f.run.ID, Step: step}, []string{"run", "patch", f.run.ID, "--step", step}},
 		{"run_resume", apicontract.RunResumeArgs{ID: f.run.ID, Step: step, PodUID: h.PodUID, HoldGeneration: h.Generation}, []string{"run", "resume", f.run.ID, "--step", step, "--pod-uid", h.PodUID, "--hold-generation", fmt.Sprint(h.Generation)}},

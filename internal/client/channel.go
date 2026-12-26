@@ -192,6 +192,7 @@ func channelFact(e model.AgentEvent) channelNotice {
 		command = channelHeldMeta(meta, data)
 		if command == "run_hold_claim" {
 			arguments["step"], arguments["hold_generation"] = meta["step"], data.Generation
+			arguments["pod_uid"] = meta["pod_uid"]
 		}
 	case "run.hold_ended":
 		channelHoldMeta(meta, data)
@@ -238,7 +239,7 @@ func channelHeldMeta(meta map[string]string, h channelHold) string {
 		meta["availability_unknown"], meta["actionable"] = "true", "false"
 		return "run_get"
 	}
-	if h.Actionable && h.Generation > 0 && meta["step"] != "" {
+	if h.Actionable && h.Generation > 0 && meta["step"] != "" && meta["pod_uid"] != "" {
 		return "run_hold_claim"
 	}
 	return "run_hold_list"

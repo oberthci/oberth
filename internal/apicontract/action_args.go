@@ -59,6 +59,7 @@ type RunHoldReleaseArgs struct {
 }
 
 type RunHoldClaimArgs struct {
+	PodUID         string `json:"pod_uid,omitempty" desc:"Use the listed Pod UID to refuse a replacement." sensitive:"false" position:"0"`
 	Planted        bool   `json:"planted,omitempty" desc:"Mark this generation as a deliberate test failure." sensitive:"false" position:"0"`
 	Agent          string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
 	ID             string `json:"id,omitempty" required:"true" desc:"Run ID or 8+ hex prefix." sensitive:"false" position:"1"`

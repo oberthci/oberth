@@ -81,6 +81,9 @@ func checkHoldClaim(h model.LiveHold, q apicontract.RunHoldClaimArgs) error {
 	if h.Generation != q.HoldGeneration {
 		return publicerr.New(publicerr.Conflict, "hold generation changed", model.HoldRetryRemedy, nil)
 	}
+	if q.PodUID != "" && q.PodUID != h.PodUID {
+		return publicerr.New(publicerr.Conflict, "hold pod changed", model.HoldRetryRemedy, nil)
+	}
 	if h.State != "held" || h.AvailabilityUnknown {
 		return publicerr.New(publicerr.Conflict, "hold is not available", model.HoldRetryRemedy, nil)
 	}

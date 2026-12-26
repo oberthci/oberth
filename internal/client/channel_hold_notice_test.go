@@ -32,7 +32,7 @@ func TestChannelSkipsRecordedResume(t *testing.T) {
 // The notice of a hold holds what the claim and the first command need.
 func TestChannelHeldNoticeCarriesTheClaim(t *testing.T) {
 	for name, tc := range map[string]struct{ data, next string }{
-		"open":      {`"actionable":true`, `run_hold_claim {"hold_generation":1,"id":"invented-run","step":"check"}`},
+		"open":      {`"actionable":true`, `run_hold_claim {"hold_generation":1,"id":"invented-run","pod_uid":"pod-1","step":"check"}`},
 		"blocked":   {`"actionable":false,"reason":"secret step follows"`, `run_hold_list {"id":"invented-run"}`},
 		"unknown":   {`"availability_unknown":true`, `run_get {"id":"invented-run"}`},
 		"not ready": {`"actionable":false`, `run_hold_list {"id":"invented-run"}`},
@@ -75,8 +75,18 @@ func TestChannelHeldAgainSaysTheResult(t *testing.T) {
 	data := json.RawMessage(`{"step":"check","node_id":"node","pod_uid":"pod-1","hold_generation":2,"actionable":true}`)
 	fact := channelFact(model.AgentEvent{ID: 9, Kind: "run.held", RunID: "invented-run", Data: data})
 	want := map[string]string{"run": "invented-run", "step": "check", "repo": "", "ref": "", "kind": "run.held", "event_id": "9", "hold_generation": "2", "pod_uid": "pod-1", "result": "resumed, failed",
-		"next_command": `run_hold_claim {"hold_generation":2,"id":"invented-run","step":"check"}`}
+		"next_command": `run_hold_claim {"hold_generation":2,"id":"invented-run","pod_uid":"pod-1","step":"check"}`}
 	if fact.Content != "Run invented-run step check failed after the resume and is held again; event 9" || !maps.Equal(fact.Meta, want) {
 		t.Fatal(fact)
+	}
+}
+
+func TestChannelNeedsThePodBeforeSuggestingAClaim(t *testing.T) {
+	for _, pod := range []string{"", "unknown pod"} {
+		data, _ := json.Marshal(model.HeldNotice{Step: "build", Generation: 1, PodUID: pod, Actionable: true})
+		fact := channelFact(model.AgentEvent{ID: 5, RunID: "invented-run", Kind: "run.held", Data: data})
+		if fact.Meta["next_command"] != `run_hold_list {"id":"invented-run"}` {
+			t.Fatal(fact)
+		}
 	}
 }

@@ -132,7 +132,7 @@ func checkChannelRealMetadata(t *testing.T, meta map[string]string, f *heldStatu
 	if meta["repo"] != f.run.Repo || meta["ref"] != f.run.Ref {
 		t.Fatal("run source missing", meta)
 	}
-	claim := `run_hold_claim {"hold_generation":1,"id":"` + f.run.ID + `","step":"build"}`
+	claim := `run_hold_claim {"hold_generation":1,"id":"` + f.run.ID + `","pod_uid":"` + meta["pod_uid"] + `","step":"build"}`
 	if fact == "held" && (meta["step"] != "build" || meta["pod_uid"] == "" || meta["hold_generation"] != "1" || meta["open_by"] != f.owner.c.clock.Now().Add(30*time.Minute).UTC().Format(time.RFC3339) || meta["next_command"] != claim) {
 		t.Fatal("hold facts missing", meta)
 	}

@@ -20,7 +20,7 @@ Without Tasks or channels, start one host background command for the next hold o
 Host pushes completion; immediately background the printed next wait with its keys;
 reattach on timeout. Never poll or sleep. Exit 1: failed/cancelled run.
 Claim, fix, test and resume each hold inside its window:
-`oberth run hold claim <run> <step> --hold-generation <generation>`.
+`oberth run hold claim <run> <step> --pod-uid <pod> --hold-generation <generation>`.
 `oberth run hold list <run>` shows actionable, detail and remedy, including blocked holds.
 Use steps exactly as listed.
 Failure: `oberth log <run> <step> --tail --pattern <pattern>`.
@@ -33,12 +33,14 @@ Mv a sibling temporary file over source; keep mounts/identity. Outputs can chang
 Never print secrets, credential files or the environment during assistance.
 Resume:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
-Repeat with fresh hold list pod_uid and hold_generation.
-Bad inputs? Choose --from-step from the listed producers or push a fresh build.
+Repeat with fresh hold list IDs and hold_generation.
+Bad inputs? If gen is listed,
+`oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation 1 --from-step gen`.
+Else push a fresh build.
 Holds deny/undo Git writes; status/diff/log/show are allowed.
-One exec at a time blocks patch reads. Exit or Git rollback stops its group.
-Or commit a descendant, push without a run with a park-on-push key and resume with its SHA.
-Keep the branch; omit patch and upstream retry options.
+Exec blocks patch reads. Exit or Git rollback stops its group.
+Or commit a descendant, push without a run with a park-on-push key, then resume by SHA.
+Keep the branch. Omit patch and upstream retry.
 Capture/resume stop held processes, undo exec Git edits, restore the index,
 remove stale .git/index.lock. Other .git edits refuse resume.
 exit_code 1: failed/refused. Lost reply: unknown; never replay exec.
