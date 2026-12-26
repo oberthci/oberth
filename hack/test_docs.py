@@ -544,7 +544,7 @@ class DocumentationCommands(unittest.TestCase):
         self.assertGreater(messages, 5, "message extraction lost the guide quotations")
 
     def test_channel_catalogue_stays_separate_from_server_tools(self):
-        self.assertEqual(set(self.channel_tools), {"channel_catch_up"})
+        self.assertEqual(set(self.channel_tools), {"channel_catch_up", "channel_reply"})
         self.assertFalse(set(self.channel_tools) & set(self.tools))
         example = '`channel_catch_up {"event_id":8}`'
         combined = self.tools | self.channel_tools

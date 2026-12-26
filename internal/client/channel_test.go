@@ -238,7 +238,7 @@ func TestChannelDocumentationCatalogue(t *testing.T) {
 	if os.Getenv("OBERTH_DOCS_CATALOGUE") != "1" {
 		return
 	}
-	data, err := json.Marshal(map[string]any{"tools": []any{channelToolDefinition()}})
+	data, err := json.Marshal(map[string]any{"tools": channelTools()})
 	if err != nil {
 		t.Fatal(err)
 	}

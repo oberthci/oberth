@@ -31,8 +31,9 @@ For pushes, use the [narrow sandbox permissions and command](../agent/README.md)
 
 | Host | Handshake | Waits | Channel |
 | --- | --- | --- | --- |
-| Claude Code (interactive) | Skill approval | Tasks | Optional preview |
-| Codex | Resource read if no approval UI | Negotiated waits | Walk pending |
+| Claude Code (interactive) | Skill approval | Tasks | Optional CI notices and hold replies |
+| Codex | Resource read if no approval UI | Negotiated waits | Use MCP waits |
+| Antigravity (agy) | Approval or resource read | Negotiated waits | Use MCP waits |
 | Other MCP hosts | Approval or resource read | Negotiated waits | If supported |
 
 Use available host approval; otherwise read and follow the resource. Recovery never restarts CI.
@@ -43,7 +44,7 @@ REST: POST `/api/issues` or `/api/issues/update` (ID in body); GET `/api/issues?
 ## Run many agents
 The tools bridge books a 15m lease as `OBERTH_AGENT` (1–24 ASCII letters, digits, dots, hyphens,
 underscores; first a letter or digit; default: uplink identity). `OBERTH_ISSUE` links an issue.
-Tools renew on calls, the channel on reads; CLI and Git book and end leases. An uplink holds 128.
+Tools and channels renew on calls. CLI and Git book and end leases. An uplink holds 128.
 Sub-leases use `io.oberth/agent` metadata or a call's `agent`. Leases inherit uplink scope.
 See [lease exceptions](security.md#agent-leases). Use scoped keys. Sessions sharing a profile and
 label each need an `OBERTH_AGENT_SESSION` (16–64 ASCII letters, digits, `_` or `-`). A second
