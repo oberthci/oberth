@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -14,7 +15,7 @@ func TestRerunFromOffersMatchNativePlanner(t *testing.T) {
 		t.Run(scene, func(t *testing.T) {
 			w, plan, h, want := rerunFromScene(scene)
 			before := w.DeepCopy()
-			got := rerunFromSteps(t.Context(), w, fromStepInput{plan: plan, hold: h})
+			got := new(rerunOffers).steps(t.Context(), w, fromStepInput{plan: plan, hold: h})
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("offers %v, want %v", got, want)
 			}
@@ -139,5 +140,27 @@ func TestRerunOffersReplanOnlyForAnotherWorkflowOrHold(t *testing.T) {
 	w.ResourceVersion = "2"
 	if got := offers.steps(t.Context(), w, in); len(got) != 3 {
 		t.Fatal("another Workflow version reused old offers", got)
+	}
+}
+
+func TestRerunOffersContinueAnInterruptedScan(t *testing.T) {
+	w, plan, h := upstreamGraph()
+	in := fromStepInput{plan: plan, hold: h}
+	var o rerunOffers
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if got := o.steps(ctx, w, in); got != nil {
+		t.Fatal(got)
+	}
+	// Simulate an observation cut after the first successful plan.
+	o.allowed["setup"] = true
+	o.next = 1
+	o.advance(ctx, w, in)
+	if o.next != 1 || len(o.allowed) != 1 {
+		t.Fatal("cancelled scan consumed work", o)
+	}
+	got := o.steps(t.Context(), w, in)
+	if o.next != len(plan.Entries) || len(got) != 3 || !got["setup"] || !got["gen"] || !got["build"] {
+		t.Fatal("incomplete second observation", o)
 	}
 }

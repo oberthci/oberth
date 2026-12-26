@@ -15,6 +15,7 @@ type rerunOffers struct {
 	version string
 	hold    model.HeldNotice
 	allowed map[string]bool
+	next    int
 }
 
 func (o *rerunOffers) steps(ctx context.Context, w *wf.Workflow, in fromStepInput) map[string]bool {
@@ -23,40 +24,40 @@ func (o *rerunOffers) steps(ctx context.Context, w *wf.Workflow, in fromStepInpu
 	}
 	key := model.HeldNotice{NodeID: in.hold.NodeID, PodUID: in.hold.PodUID, Generation: in.hold.Generation}
 	if w.ResourceVersion == "" || o.version != w.ResourceVersion || o.hold != key {
-		allowed := rerunFromSteps(ctx, w, in)
-		if ctx.Err() != nil {
-			return nil
-		}
-		*o = rerunOffers{version: w.ResourceVersion, hold: key, allowed: allowed}
+		*o = rerunOffers{version: w.ResourceVersion, hold: key, allowed: map[string]bool{}}
+	}
+	if o.next < len(in.plan.Entries) {
+		o.advance(ctx, w, in)
+	}
+	if ctx.Err() != nil {
+		return nil
 	}
 	return maps.Clone(o.allowed)
 }
 
-// rerunFromSteps offers a step only when the dispatch planner accepts it. The
-// native ancestors only bound how many steps are planned, and the time limit
-// keeps a chain of hundreds from delaying the observer; it then offers fewer.
-func rerunFromSteps(ctx context.Context, w *wf.Workflow, in fromStepInput) map[string]bool {
+// Only the dispatch planner decides eligibility. Keep the next unexamined
+// entry across observation budgets, never across a Workflow or hold change.
+func (o *rerunOffers) advance(ctx context.Context, w *wf.Workflow, in fromStepInput) {
 	ctx, cancel := context.WithTimeout(ctx, holdDiscoveryBudget)
 	defer cancel()
-	allowed := map[string]bool{}
 	upstream := upstreamPaths(w, in.hold.NodeID)
-	for _, entry := range in.plan.Entries {
-		if ctx.Err() != nil {
-			break
-		}
-		if !upstream[entry.Path] {
+	entries := in.plan.Entries
+	for ; o.next < len(entries) && ctx.Err() == nil; o.next++ {
+		path := entries[o.next].Path
+		if !upstream[path] {
 			continue
 		}
-		in.from = entry.Path
+		in.from = in.plan.StepSelector(path)
 		_, _, err := planFromStep(ctx, w, in)
-		if err != nil && publicerr.Classify(err).Reason() == reasonResumeFinish {
-			return allowed // Another running attempt refuses every step alike.
-		}
 		if err == nil {
-			allowed[entry.Path] = true
+			o.allowed[path] = true
+		} else if ctx.Err() != nil {
+			return
+		} else if publicerr.Classify(err).Reason() == reasonResumeFinish {
+			o.next = len(entries) // A running sibling blocks every step in this version.
+			return
 		}
 	}
-	return allowed
 }
 
 func upstreamPaths(w *wf.Workflow, id string) map[string]bool {
