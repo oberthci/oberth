@@ -63,7 +63,7 @@ a passed test alone is not delivery. object_sha accepted; commit_sha tested.
 ## Fix-resume
 Open in time with run_hold_claim; diagnose, patch, test there, then resume.
 Operators fix pods/exec refusals. Exec skips sibling waits.
-Bound waits; native decides. MCP Tasks: after_task.
+Bad inputs? See run_hold_list for from_step choices.
 Claim/exec/resume: omit agent to use the lease label, or match it.
 Files from earlier steps can be fixed here.
 Capture/resume stops held processes, exec too, restores the Git index and clears

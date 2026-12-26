@@ -146,6 +146,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "pod_uid",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "planted",
         "Sensitive": false,
         "Position": 0
