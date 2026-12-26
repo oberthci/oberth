@@ -22,10 +22,11 @@ Commit outside the hold.
 Source holds: one exec at a time; patch reads refuse during exec.
 Git rollback also stops processes started by that exec and returns a refusal.
 `oberth run hold exec 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
-A zero inspection exit_code never resumes the original command.
+0 inspection exit_code never resumes the original command.
 Never replay an exec if unsure. Resolve uncertain resume by exact generation/operation receipt.
 `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
-Claim and resume with pod_uid and hold_generation from a fresh hold list.
+Omit agent or match the lease label.
+Claim and resume with fresh hold list pod_uid/hold_generation.
 Commit, push without a run with a park-on-push key, then resume with
 `"commit":"<full-sha>"`. Use a descendant on the original branch.
 Omit patch and from_step.
@@ -34,10 +35,10 @@ Omit patch and from_step.
 Bad input? Read producer logs. Keep step on the failure.
 Add `"from_step":"gen"` for the earliest affected armed upstream plan path in run_hold_list
 from_steps.
-Argo uses fresh Pods and the combined patch for it and dependants. All unrelated passes stay.
+Path and dependants use fresh Pods and combined patch. All unrelated passes stay.
 Cleanup waits up to 5s. Paused: repeat from_step/pod_uid/hold_generation.
-Recheck after siblings finish. If unsafe, save fixes and push a fresh build with consent.
-Remember no retry starts on its own.
+Recheck when siblings end. If unsafe, save fixes and push a fresh build with consent.
+Note no retry starts on its own.
 
 Patch-only excludes exec. Use run_resume.patch. Do not abandon before resume.
 Abandon only when the fix needs a change outside the container. Then release with
