@@ -89,13 +89,20 @@ func (s installationSession) publishIssueExport(path string) error {
 }
 
 func writeBackupSchedule(out io.Writer, r installationRequest, schedule string) error {
+	var extra string
+	if r.enabled("with-history") {
+		extra += "                - --with-history\n"
+	}
 	if r.enabled("export-issues") {
+		extra += "                - --export-issues\n                # Store plaintext issue files on the backup volume.\n"
+	}
+	if extra != "" {
 		const marker = "                - --in-cluster\n"
 		before, after, ok := strings.Cut(schedule, marker)
 		if !ok {
-			return installationProblem("Cannot add issue export to the schedule.", "Check the backup CronJob template.")
+			return installationProblem("Cannot set scheduled backup options.", "Check the backup CronJob template.")
 		}
-		schedule = before + marker + "                - --export-issues\n                # Store plaintext issue files on the backup volume.\n" + after
+		schedule = before + marker + extra + after
 	}
 	_, err := io.WriteString(out, schedule)
 	return err

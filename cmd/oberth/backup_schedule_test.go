@@ -161,3 +161,34 @@ func checkBackupProjection(t *testing.T, pod corev1.PodSpec) {
 		t.Fatal("backup Pod does not use its bounded native projection")
 	}
 }
+
+func TestBackupScheduleRespectsScope(t *testing.T) {
+	for _, arg := range []string{"--with-history", "--database-only"} {
+		t.Run(arg, func(t *testing.T) {
+			app, out, diagnostic := fixture(t, fake.Bindings())
+			app.base = filepath.Join(t.TempDir(), "absent")
+			code := app.run(t.Context(), []string{"backup", "--print-schedule", arg})
+			if arg == "--database-only" {
+				if code == 0 || out.Len() != 0 || diagnostic.Len() == 0 {
+					t.Fatal("printed an unusable database-only schedule")
+				}
+				return
+			}
+			if code != 0 {
+				t.Fatal(code, diagnostic)
+			}
+			var job batchv1.CronJob
+			decodeBackupObject(t, backupScheduleObjects(t, out.Bytes())["CronJob"], &job)
+			args := job.Spec.JobTemplate.Spec.Template.Spec.Containers[0].Args
+			flags := installationFlags("backup")
+			if _, err := installationArgs(installationCommand{name: "backup"}, flags, args[1:]); err != nil {
+				t.Fatal(err)
+			}
+			req := installationRequest{name: "backup", flags: flags}
+			opts, _, err := installationStateOptions(req)
+			if err != nil || !opts.WithHistory || req.enabled("export-issues") {
+				t.Fatal("wrong scheduled backup scope", args, err)
+			}
+		})
+	}
+}

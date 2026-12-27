@@ -193,6 +193,10 @@ func databaseOnlyRetention(flags *flag.FlagSet) error {
 	if only, _ := strconv.ParseBool(flags.Lookup("database-only").Value.String()); !only {
 		return nil
 	}
+	schedule, _ := strconv.ParseBool(flags.Lookup("print-schedule").Value.String())
+	if schedule {
+		return publicerr.New(publicerr.InvalidInput, "Schedules need full backups.", "Drop --database-only or run a one-time database backup without --print-schedule.", nil)
+	}
 	retained := flags.Lookup("directory").Value.String() != ""
 	flags.Visit(func(f *flag.Flag) { retained = retained || f.Name == "keep" })
 	if retained {
