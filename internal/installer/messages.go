@@ -283,7 +283,7 @@ func backupProblems(catalogue map[string]Problem) map[string]Problem {
 		"backup-directory-sync": {Reason: "Backup is published, but its directory could not be synced.", Remedy: "Keep the backup at the shown path and check the storage; do not retry there."},
 		"backup-release":        {Reason: "Backup needs an Oberth-applied release.", Remedy: "Run oberth upgrade to review and re-apply the saved installation settings, then retry the backup."},
 		"backup-limit":          {Reason: "The database archive exceeds its selected bound.", Remedy: "Use a positive logical limit up to 4 GiB, with enough staging space."},
-		"backup-retention":      {Reason: "Backup is published, but older copies could not be removed.", Remedy: "Keep the completed archive; check directory permissions and remove older copies by hand."},
+		"backup-retention":      {Reason: "Backup saved. Retention stopped.", Remedy: "Keep the new archive and verify older backups and directory permissions before pruning."},
 		"restore-input":         {Reason: "Installation restore input is incomplete or incompatible.", Remedy: "Use --yes, a fresh cluster, URL and profile, a compatible signed release, and the saved private recovery files."},
 		"restore-occupied":      {Reason: "Restore target is already in use.", Remedy: "Use a fresh cluster and new profile; preserve the existing installation and its volume."},
 		"restore-database":      {Reason: "Database restore did not finish.", Remedy: "The server remains stopped. Preserve its volume; inspect storage and retry in a fresh target."},

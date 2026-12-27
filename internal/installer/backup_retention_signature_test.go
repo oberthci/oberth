@@ -2,11 +2,12 @@ package installer
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -31,7 +32,9 @@ func TestRetentionRequiresVerifiedFullManifestForThisInstallation(t *testing.T) 
 			if err != nil || len(names) != map[bool]int{true: 1, false: 0}[mode == "signed-full"] {
 				t.Fatal("retention counted an unverified or partial manifest", mode, names, err)
 			}
-			if err = pruneBackups(root, names, 1); err != nil {
+			c.Path, c.Keep = filepath.Join(dir, "current.age"), 1
+			writeRetentionProof(t, c, c.Path, "signed-full")
+			if err = c.pruneVerifiedBackups(t.Context(), root, names); err != nil {
 				t.Fatal(err)
 			}
 			_, err = os.Stat(path)
@@ -44,13 +47,14 @@ func TestRetentionRequiresVerifiedFullManifestForThisInstallation(t *testing.T) 
 
 func writeRetentionProof(t *testing.T, c BackupConfig, path, mode string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte("archive-fixture"), 0600); err != nil {
+	data := []byte("age-encryption.org/v1\narchive-fixture")
+	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if mode == "missing" {
 		return
 	}
-	origin := backupOrigin{InstallationID: c.installationID(), Full: mode != "signed-partial", Name: filepath.Base(path), SHA256: strings.Repeat("a", 64)}
+	origin := backupOrigin{InstallationID: c.installationID(), Full: mode != "signed-partial", Name: filepath.Base(path), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))}
 	if mode == "wrong-name" {
 		origin.Name = "another.age"
 	}

@@ -48,18 +48,61 @@ func (c BackupConfig) directoryBackup(ctx context.Context) (Archive, error) {
 	if err != nil || c.DryRun {
 		return archive, err
 	}
-	if err = c.pruneVerifiedBackups(root, names); err != nil {
+	if err = c.pruneVerifiedBackups(ctx, root, names); err != nil {
 		return archive, backupFailure("backup-retention", err, c.Path)
 	}
 	return archive, backupDirectorySyncFailure(dir.Sync(), c.Path)
 }
 
-func (c BackupConfig) pruneVerifiedBackups(root *os.Root, names []string) error {
-	proof, ok := retainedOrigin(root, filepath.Base(c.Path))
-	if !ok || proof.Origin.InstallationID != c.installationID() {
-		return backupOriginProblem()
+// A signed sidecar proves which bytes were published, not which bytes
+// survived. Verify every copy we would rely on before the first removal.
+func (c BackupConfig) pruneVerifiedBackups(ctx context.Context, root *os.Root, names []string) error {
+	slices.Sort(names)
+	slices.Reverse(names)
+	keep := min(c.Keep-1, len(names))
+	survivors := append([]string{filepath.Base(c.Path)}, names[:keep]...)
+	for _, name := range survivors {
+		if err := c.verifyRetainedArchive(ctx, root, name); err != nil {
+			return err
+		}
 	}
-	return pruneBackups(root, names, c.Keep)
+	for _, name := range names[keep:] {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		proof, ok := retainedOrigin(root, name)
+		if !ok || proof.Origin.InstallationID != c.installationID() {
+			return retentionProblem()
+		}
+		if err := root.Remove(name); err != nil {
+			return err
+		}
+		if err := removeRetainedOrigin(root, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c BackupConfig) verifyRetainedArchive(ctx context.Context, root *os.Root, name string) error {
+	proof, ok := retainedOrigin(root, name)
+	if !ok || proof.Origin.InstallationID != c.installationID() {
+		return retentionProblem()
+	}
+	file, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return retentionProblem()
+	}
+	defer file.Close()
+	before, err := file.Stat()
+	if err != nil || !before.Mode().IsRegular() || verifyWrittenArchive(ctx, file, proof.Origin.SHA256) != nil {
+		return retentionProblem()
+	}
+	after, err := root.Lstat(name)
+	if err != nil || !os.SameFile(before, after) || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+		return retentionProblem()
+	}
+	return nil
 }
 
 func (c BackupConfig) retentionInput() error {
@@ -104,20 +147,6 @@ func (c BackupConfig) retainedArchives(root *os.Root) ([]string, error) {
 		names = append(names, entry.Name())
 	}
 	return names, nil
-}
-
-func pruneBackups(root *os.Root, names []string, keep int) error {
-	slices.Sort(names)
-	slices.Reverse(names)
-	for _, name := range names[min(keep-1, len(names)):] {
-		if err := root.Remove(name); err != nil {
-			return err
-		}
-		if err := removeRetainedOrigin(root, name); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func removeRetainedOrigin(root *os.Root, archive string) error {

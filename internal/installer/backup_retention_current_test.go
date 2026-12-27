@@ -40,7 +40,7 @@ func checkCurrentManifestPrerequisite(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 	writeRetentionProof(t, c, current, mode)
-	err = c.pruneVerifiedBackups(root, names)
+	err = c.pruneVerifiedBackups(t.Context(), root, names)
 	valid := mode == "signed-full"
 	if (err == nil) != valid {
 		t.Fatal("retention ignored the just-completed archive's manifest prerequisite", mode, err)
