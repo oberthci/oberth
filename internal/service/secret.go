@@ -23,6 +23,10 @@ func (s *Service) PrepareSecretPut(ctx context.Context, c apicontract.Caller, q 
 	if err != nil {
 		return nil, err
 	}
+	restore := apicontract.RestoreScope(ctx)
+	if restore != nil && q.Repo != repo.Canonical {
+		return nil, secretRestoreProblem()
+	}
 	q.Repo = repo.Canonical
 	if _, err := grantInput(apicontract.AccessAllowArgs{Repo: q.Repo, Workflow: q.Workflow, Step: q.Step, Secret: q.Secret}); err != nil {
 		return nil, err
@@ -43,11 +47,12 @@ func (s *Service) PrepareSecretPut(ctx context.Context, c apicontract.Caller, q 
 		if err != nil {
 			return apicontract.Receipt{}, err
 		}
-		return s.writeSecret(ctx, live, q, value)
+		return s.writeSecret(ctx, live, apicontract.SecretPutBody{SecretPutArgs: q, Value: value, Restore: restore})
 	}), nil
 }
 
-func (s *Service) writeSecret(ctx context.Context, a actor.Actor, q apicontract.SecretPutArgs, value []byte) (apicontract.Receipt, error) {
+func (s *Service) writeSecret(ctx context.Context, a actor.Actor, body apicontract.SecretPutBody) (apicontract.Receipt, error) {
+	q := body.SecretPutArgs
 	release, err := s.acquire(ctx, secretKey(q.Repo))
 	if err != nil {
 		return apicontract.Receipt{}, err
@@ -68,11 +73,16 @@ func (s *Service) writeSecret(ctx context.Context, a actor.Actor, q apicontract.
 	if err != nil {
 		return apicontract.Receipt{}, bad("grant")
 	}
+	if body.Restore != nil {
+		if err := s.checkSecretRestore(ctx, body, accounts); err != nil {
+			return apicontract.Receipt{}, err
+		}
+	}
 	if err := s.secretAudit(ctx, a, "secret.put.requested", secretAuditSelectors{SecretPutArgs: q}); err != nil {
 		return apicontract.Receipt{}, err
 	}
 	for _, account := range accounts {
-		if err := s.c.People.SecretWriter.Put(ctx, account, q.Secret, value); err != nil {
+		if err := s.c.People.SecretWriter.Put(ctx, account, q.Secret, body.Value); err != nil {
 			var public *publicerr.Error
 			if errors.As(err, &public) {
 				return apicontract.Receipt{}, public
@@ -87,13 +97,18 @@ func secretKey(repo string) string {
 	return "secret:" + repo
 }
 
+func (s *Service) secretAccounts(g stateport.GrantChange) ([]string, error) {
+	release := slices.Contains(s.c.People.ReleaseRoutes.Files(g.Repository), g.File)
+	return grantAccounts(g, release)
+}
+
 // Unconditioned CI values are available to either approved principal. Conditioned
 // values exist only in the default-only account's policy scope.
-func (s *Service) secretAccounts(g stateport.GrantChange) ([]string, error) {
+func grantAccounts(g stateport.GrantChange, release bool) ([]string, error) {
 	kinds := []identityname.Kind{identityname.StepCI, identityname.StepCIDefault}
 	if g.DefaultBranchOnly {
 		kinds = []identityname.Kind{identityname.StepCIDefault}
-	} else if slices.Contains(s.c.People.ReleaseRoutes.Files(g.Repository), g.File) {
+	} else if release {
 		kinds = []identityname.Kind{identityname.Step}
 	}
 	var accounts []string

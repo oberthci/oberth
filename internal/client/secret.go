@@ -23,7 +23,7 @@ func (c *Client) PutSecret(ctx context.Context, args apicontract.SecretPutArgs, 
 	if value == nil {
 		value = []byte{}
 	}
-	body, err := json.Marshal(apicontract.SecretPutBody{SecretPutArgs: args, Value: value})
+	body, err := json.Marshal(apicontract.SecretPutBody{SecretPutArgs: args, Value: value, Restore: apicontract.RestoreScope(ctx)})
 	if err != nil {
 		return receipt, failure("reply", err)
 	}

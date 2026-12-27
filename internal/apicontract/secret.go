@@ -16,7 +16,8 @@ type SecretPutArgs struct {
 // It is not part of the tool argument schema or any result.
 type SecretPutBody struct {
 	SecretPutArgs
-	Value []byte `json:"value"`
+	Restore *SecretScope `json:"restore,omitempty"`
+	Value   []byte       `json:"value"`
 }
 
 type secretValueKey struct{}
@@ -30,4 +31,25 @@ func WithSecretValue(ctx context.Context, value []byte) context.Context {
 func SecretValue(ctx context.Context) ([]byte, bool) {
 	value, ok := ctx.Value(secretValueKey{}).([]byte)
 	return value, ok
+}
+
+// SecretScope pins the principal set required by a create-only restore.
+type SecretScope struct {
+	Tier              string `json:"tier"`
+	DefaultBranchOnly bool   `json:"default_branch_only"`
+}
+
+type restoreScopeKey struct{}
+
+// WithRestoreScope adds a precondition to a private write. It grants no access.
+func WithRestoreScope(ctx context.Context, scope SecretScope) context.Context {
+	return context.WithValue(ctx, restoreScopeKey{}, scope)
+}
+
+func RestoreScope(ctx context.Context) *SecretScope {
+	scope, ok := ctx.Value(restoreScopeKey{}).(SecretScope)
+	if !ok {
+		return nil
+	}
+	return &scope
 }

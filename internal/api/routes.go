@@ -239,6 +239,9 @@ func (s *Server) action(name string) endpoint {
 			}
 			raw, _ = json.Marshal(body.SecretPutArgs)
 			ctx = apicontract.WithSecretValue(ctx, body.Value)
+			if body.Restore != nil {
+				ctx = apicontract.WithRestoreScope(ctx, *body.Restore)
+			}
 		}
 		value, err := s.config.Registry.Invoke(ctx, c, name, raw)
 		err = s.auditAgentRead(ctx, c, value, err)
