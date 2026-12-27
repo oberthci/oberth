@@ -71,7 +71,7 @@ Removing the Argo release keeps them by resource policy; every run object depend
 definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
 release notes name as compatible. Install and upgrade refuse workflow definitions that would drop
 fields this version submits; after their owner upgrades them, run `oberth upgrade --dry-run`.
-See [v0.30.87 release notes](releases/v0.30.87.md) for server and client upgrade order.
+See [v0.30.88 release notes](releases/v0.30.88.md) for server and client upgrade order.
 ## Keep the recovery files
 Losing `backup.agekey` loses access to the entire encrypted backup, including issues.
 Keep a separate [plaintext issue export](issue-import.md) in a private location.
@@ -157,6 +157,7 @@ via v0.30.58 to this release; verify a fresh backup before discarding the origin
 For same-schema rollback, pause schedules and finish/cancel every child;
 verify collection before removing YAML declarations, then recreate schedules before resuming them.
 ## Back up
+[Portable copy](releases/v0.30.88.md#portable-recovery) with `oberth backup --password-from-stdin`.
 Only `oberth backup --export-issues` also writes [plaintext issue files](issue-import.md).
 This includes history in the backup. Use `--print-schedule --export-issues` to opt in for Jobs.
 Protect the volume and rotate the plaintext files separately. The backup key cannot be recovered.
