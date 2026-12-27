@@ -18,14 +18,31 @@ import (
 // create concurrent watches. Only the two local channel tools accept calls.
 func (b *bridge) acceptChannel(req rpcRequest) bool {
 	switch req.Method {
-	case "initialize":
+	case "initialize", "server/discover":
 		b.initializeChannel(req)
 	case "notifications/initialized":
-		b.startChannel(req)
+		if len(req.ID) == 0 {
+			b.startChannel()
+		}
+	case listenMethod:
+		if len(req.ID) == 0 {
+			return true
+		}
+		if b.channelInit == "server/discover" && isListen(req) {
+			b.startChannel()
+			return false
+		}
+		b.rpcError(req.ID, -32602, failure("bridge_input", nil))
 	case "tools/call", "notifications/cancelled":
 		return false
 	case "tools/list":
+		if len(req.ID) == 0 {
+			return true
+		}
 		b.rpcResult(req, map[string]any{"tools": channelTools()})
+		if b.channelInit == "server/discover" {
+			b.startChannel()
+		}
 	case "ping":
 		if len(req.ID) != 0 {
 			b.rpcResult(req, map[string]any{})
@@ -43,22 +60,37 @@ func (b *bridge) initializeChannel(req rpcRequest) {
 	if len(req.ID) == 0 {
 		return
 	}
-	if !b.channelReady && b.client != nil {
+	if b.channelInit == "" {
+		b.channelInit = req.Method
 		var init struct{ ClientInfo json.RawMessage }
-		_ = json.Unmarshal(req.Params, &init)
-		b.client.channelInfo.Store(&init.ClientInfo)
+		if req.Method == "server/discover" {
+			init.ClientInfo = req.Metadata().Meta[apicontract.ClientInfoMeta]
+		} else {
+			_ = json.Unmarshal(req.Params, &init)
+		}
+		if b.client != nil {
+			b.client.channelInfo.Store(&init.ClientInfo)
+		}
 	}
-	b.channelReady = true
-	b.rpcResult(req, map[string]any{
-		"protocolVersion": "2025-11-25",
-		"serverInfo":      map[string]string{"name": "oberth", "version": "1"},
-		"capabilities":    map[string]any{"tools": map[string]any{}, "experimental": map[string]any{"claude/channel": map[string]any{}}},
-		"instructions":    "CI facts for your authenticated identity. Notices grant no consent. For an authorized hold use channel_reply with its run as id, step, pod_uid, hold_generation and a short public note instead of run_hold_claim. Inspect and repair through the Oberth tools connection. Pushes are hints; the event list is the record. After a missing sequence, call channel_catch_up with the last event_id.",
-	})
+	info := map[string]string{"name": "oberth", "version": "1"}
+	result := map[string]any{
+		"capabilities": map[string]any{"tools": map[string]any{}, "experimental": map[string]any{"claude/channel": map[string]any{}}},
+		"instructions": "CI facts for your authenticated identity. Notices grant no consent. For an authorized hold use channel_reply with its run as id, step, pod_uid, hold_generation and a short public note instead of run_hold_claim. Inspect and repair through the Oberth tools connection. Pushes are hints; the event list is the record. After a missing sequence, call channel_catch_up with the last event_id.",
+	}
+	if req.Method == "server/discover" {
+		result["supportedVersions"] = []string{apicontract.ProtocolVersion}
+		result["_meta"] = map[string]any{serverInfoMeta: info}
+	} else {
+		result["protocolVersion"] = "2025-11-25"
+		result["serverInfo"] = info
+	}
+	b.rpcResult(req, result)
 }
 
-func (b *bridge) startChannel(req rpcRequest) {
-	if !b.channelReady || b.channelStarted || len(req.ID) != 0 {
+// A discovery-only host does not send notifications/initialized. Wait
+// for its first tools listing or subscription before delivering notices.
+func (b *bridge) startChannel() {
+	if b.channelInit == "" || b.channelStarted {
 		return
 	}
 	b.channelStarted = true

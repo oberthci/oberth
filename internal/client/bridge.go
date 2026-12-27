@@ -47,7 +47,7 @@ type bridge struct {
 	protocol       bridgeProtocol
 	polls          taskPolls
 	changes        hostChanges
-	channelReady   bool
+	channelInit    string
 	channelStarted bool
 	channelDisk    *channelDisk
 	channelErr     error
