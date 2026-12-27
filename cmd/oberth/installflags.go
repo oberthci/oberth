@@ -94,7 +94,8 @@ func installationFlags(name string) *flag.FlagSet {
 }
 
 func addArchiveFlags(f *flag.FlagSet, name string) {
-	if name == "backup" || name == "restore" || name == "backup verify" {
+	switch name {
+	case "backup", "restore", "backup verify":
 		f.Bool("password-from-stdin", false, "Use a portable backup and read one password line from a pipe or file.")
 	}
 	if name == "backup" || name == "restore" {

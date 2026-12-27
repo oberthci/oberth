@@ -2,12 +2,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"encoding/base64"
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
@@ -134,6 +134,38 @@ func TestPortableWorkflowSecretRecovery(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Exercise the private HTTP request directly so the CLI preflight cannot
+// hide a lost restore precondition in the client or route.
+func TestPortableRestoreThroughPrivateRoute(t *testing.T) {
+	f, backend := portableSecretInstallation(t, composeBinary(t))
+	remote := f.administratorClient(t)
+	v := portableTestSecret()
+	v.Target.Repo = gittest.Repository
+	grant := apicontract.AccessAllowArgs{Repo: v.Target.Repo, Workflow: v.Target.Workflow, Step: v.Target.Step, Secret: v.Target.Secret}
+	if err := remote.Invoke(t.Context(), "access_allow", grant, &apicontract.Grant{}); err != nil {
+		t.Fatal(err)
+	}
+	apply := func(scope apicontract.SecretScope, wantSuccess bool) {
+		t.Helper()
+		ctx := apicontract.WithRestoreScope(t.Context(), scope)
+		if _, err := remote.PutSecret(ctx, v.Target, v.Value); (err == nil) != wantSuccess {
+			t.Fatal("private route restore precondition", scope, err)
+		}
+	}
+	before := len(backend.Resources)
+	apply(apicontract.SecretScope{Tier: "release"}, false)
+	apply(apicontract.SecretScope{Tier: "ci", DefaultBranchOnly: true}, false)
+	if len(backend.Resources) != before {
+		t.Fatal("wrote with incorrect scope")
+	}
+	apply(v.Scope, true)
+	v.Value = []byte("changed")
+	apply(v.Scope, false)
+	if len(backend.Resources) != before+2 {
+		t.Fatal("incorrect account count")
+	}
 }
 
 func seedPortableSecrets(t *testing.T, f *composedFixture, grants []apicontract.AccessAllowArgs) map[string]string {

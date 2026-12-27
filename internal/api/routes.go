@@ -238,10 +238,7 @@ func (s *Server) action(name string) endpoint {
 				return
 			}
 			raw, _ = json.Marshal(body.SecretPutArgs)
-			ctx = apicontract.WithSecretValue(ctx, body.Value)
-			if body.Restore != nil {
-				ctx = apicontract.WithRestoreScope(ctx, *body.Restore)
-			}
+			ctx = withSecretBody(ctx, body)
 		}
 		value, err := s.config.Registry.Invoke(ctx, c, name, raw)
 		err = s.auditAgentRead(ctx, c, value, err)
@@ -255,6 +252,15 @@ func (s *Server) action(name string) endpoint {
 		s.writeJSON(w, r, jsonReply{200, value, apicontract.ResponseBytes})
 	}
 }
+
+func withSecretBody(ctx context.Context, body apicontract.SecretPutBody) context.Context {
+	ctx = apicontract.WithSecretValue(ctx, body.Value)
+	if body.Restore != nil {
+		return apicontract.WithRestoreScope(ctx, *body.Restore)
+	}
+	return ctx
+}
+
 func (s *Server) admin(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {
 	action := r.PathValue("action")
 	if action == "database-backup" {
