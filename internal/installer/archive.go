@@ -77,10 +77,10 @@ func Backup(ctx context.Context, c BackupConfig) (archive Archive, err error) {
 		archive.DryRun = true
 		return archive, ctx.Err()
 	}
-	return c.write(ctx, recipient)
+	return c.stageBackup(ctx, func(file *os.File) (Archive, error) { return c.writeSnapshot(ctx, file, recipient) })
 }
 
-func (c BackupConfig) write(ctx context.Context, recipient age.Recipient) (archive Archive, err error) {
+func (c BackupConfig) stageBackup(ctx context.Context, write func(*os.File) (Archive, error)) (archive Archive, err error) {
 	file, err := os.CreateTemp(filepath.Dir(c.Path), ".oberth-backup-incomplete-*")
 	if err != nil {
 		return archive, backupFailure("backup-staging", err, c.Path)
@@ -96,7 +96,7 @@ func (c BackupConfig) write(ctx context.Context, recipient age.Recipient) (archi
 	if statErr != nil {
 		return archive, backupFailure("backup-staging", statErr, c.Path)
 	}
-	archive, err = c.writeSnapshot(ctx, file, recipient)
+	archive, err = write(file)
 	if err == nil {
 		err = verifyWrittenArchive(ctx, file, archive.SHA256)
 	}
