@@ -59,7 +59,10 @@ func (c BackupConfig) directoryBackup(ctx context.Context) (Archive, error) {
 func (c BackupConfig) pruneVerifiedBackups(ctx context.Context, root *os.Root, names []string) error {
 	slices.Sort(names)
 	slices.Reverse(names)
-	keep := min(c.Keep-1, len(names))
+	if len(names) < c.Keep {
+		return nil
+	}
+	keep := c.Keep - 1
 	survivors := append([]string{filepath.Base(c.Path)}, names[:keep]...)
 	for _, name := range survivors {
 		if err := c.verifyRetainedArchive(ctx, root, name); err != nil {
@@ -72,6 +75,10 @@ func (c BackupConfig) pruneVerifiedBackups(ctx context.Context, root *os.Root, n
 		}
 		proof, ok := retainedOrigin(root, name)
 		if !ok || proof.Origin.InstallationID != c.installationID() {
+			return retentionProblem()
+		}
+		info, err := root.Lstat(name)
+		if err != nil || !info.Mode().IsRegular() {
 			return retentionProblem()
 		}
 		if err := root.Remove(name); err != nil {
