@@ -20,6 +20,14 @@ func (s *Service) PrepareRunHoldClaim(ctx context.Context, c apicontract.Caller,
 	if err != nil {
 		return nil, err
 	}
+	if c.AgentLease.Source == "channel" {
+		if r.actor.Identity != r.run.Origin.Actor {
+			return nil, refuse(forbidden)
+		}
+		if q.ID != r.run.ID || q.PodUID == "" || strings.TrimSpace(q.Note) == "" || q.Agent != "" || q.Planted || q.ExpectS != nil {
+			return nil, bad("claim")
+		}
+	}
 	if c, err = holdAgentCaller(c, q.Agent); err != nil {
 		return nil, err
 	}

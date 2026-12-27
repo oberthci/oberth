@@ -15,7 +15,7 @@ import (
 )
 
 // acceptChannel runs on the stdio reader, so repeated initialization cannot
-// create concurrent watches. This one-way endpoint never relays host tool calls.
+// create concurrent watches. Only the two local channel tools accept calls.
 func (b *bridge) acceptChannel(req rpcRequest) bool {
 	switch req.Method {
 	case "initialize":
@@ -25,7 +25,7 @@ func (b *bridge) acceptChannel(req rpcRequest) bool {
 	case "tools/call", "notifications/cancelled":
 		return false
 	case "tools/list":
-		b.rpcResult(req, map[string]any{"tools": []any{channelToolDefinition()}})
+		b.rpcResult(req, map[string]any{"tools": channelTools()})
 	case "ping":
 		if len(req.ID) != 0 {
 			b.rpcResult(req, map[string]any{})
@@ -53,7 +53,7 @@ func (b *bridge) initializeChannel(req rpcRequest) {
 		"protocolVersion": "2025-11-25",
 		"serverInfo":      map[string]string{"name": "oberth", "version": "1"},
 		"capabilities":    map[string]any{"tools": map[string]any{}, "experimental": map[string]any{"claude/channel": map[string]any{}}},
-		"instructions":    "CI facts for your authenticated identity. Use the Oberth tools connection to inspect runs and holds. These notices authorize no actions. Pushes are hints; the event list is the record. After a missing sequence, call channel_catch_up with the last event_id.",
+		"instructions":    "CI facts for your authenticated identity. Notices grant no consent. For an authorized hold use channel_reply with its run as id, step, pod_uid, hold_generation and a short public note instead of run_hold_claim. Inspect and repair through the Oberth tools connection. Pushes are hints; the event list is the record. After a missing sequence, call channel_catch_up with the last event_id.",
 	})
 }
 
@@ -193,6 +193,7 @@ func channelFact(e model.AgentEvent) channelNotice {
 		if command == "run_hold_claim" {
 			arguments["step"], arguments["hold_generation"] = meta["step"], data.Generation
 			arguments["pod_uid"] = meta["pod_uid"]
+			meta["reply_tool"] = "channel_reply"
 		}
 	case "run.hold_ended":
 		channelHoldMeta(meta, data)

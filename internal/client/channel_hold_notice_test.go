@@ -75,7 +75,7 @@ func TestChannelHeldAgainSaysTheResult(t *testing.T) {
 	data := json.RawMessage(`{"step":"check","node_id":"node","pod_uid":"pod-1","hold_generation":2,"actionable":true}`)
 	fact := channelFact(model.AgentEvent{ID: 9, Kind: "run.held", RunID: "invented-run", Data: data})
 	want := map[string]string{"run": "invented-run", "step": "check", "repo": "", "ref": "", "kind": "run.held", "event_id": "9", "hold_generation": "2", "pod_uid": "pod-1", "result": "resumed, failed",
-		"next_command": `run_hold_claim {"hold_generation":2,"id":"invented-run","pod_uid":"pod-1","step":"check"}`}
+		"reply_tool": "channel_reply", "next_command": `run_hold_claim {"hold_generation":2,"id":"invented-run","pod_uid":"pod-1","step":"check"}`}
 	if fact.Content != "Run invented-run step check failed after the resume and is held again; event 9" || !maps.Equal(fact.Meta, want) {
 		t.Fatal(fact)
 	}

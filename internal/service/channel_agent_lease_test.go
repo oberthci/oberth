@@ -122,6 +122,10 @@ func (p channelLeaseProbe) call(t *testing.T, token, method string) *httptest.Re
 		params["name"] = "events_wait"
 		params["arguments"] = apicontract.EventsWaitArgs{Own: true, Snapshot: true, Kinds: model.CIFactKinds()}
 	}
+	return p.request(token, method, params)
+}
+
+func (p channelLeaseProbe) request(token, method string, params map[string]any) *httptest.ResponseRecorder {
 	wire := apicontract.MCPRequest{JSONRPC: "2.0", Method: method}
 	if method != apicontract.SessionEndMethod {
 		wire.ID = json.RawMessage(`1`)
@@ -132,4 +136,57 @@ func (p channelLeaseProbe) call(t *testing.T, token, method string) *httptest.Re
 	request.Header = wire.Headers()
 	request.Header.Set("Content-Type", "application/json")
 	return sendLeaseRequest(p.handler, token, request)
+}
+
+func TestChannelLeaseCannotDriveOtherTools(t *testing.T) {
+	_, handler, _ := agentBookingAPI(t)
+	label, err := client.LocalIssueSession("worker-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := channelLeaseProbe{handler: handler, label: label}
+	booked := probe.call(t, apicontract.AgentLeaseRegister, "server/discover")
+	token := booked.Header().Get(apicontract.AgentLeaseHeader)
+	if token == "" {
+		t.Fatal(booked.Code)
+	}
+	for _, name := range []string{"run_hold_exec", "run_hold_release", "run_hold_list", "run_patch", "run_resume", "run_cancel"} {
+		reply := probe.request(token, "tools/call", map[string]any{"_meta": apicontract.ClientMetadata(), "name": name, "arguments": map[string]any{}})
+		if reply.Code != http.StatusForbidden {
+			t.Errorf("%s reached normal tool handling with status %d", name, reply.Code)
+		}
+	}
+}
+
+func TestChannelClaimRequiresOwnerAndExactTarget(t *testing.T) {
+	f := heldFixture(t)
+	owner := holdWorker()
+	owner.AgentLease.Source = "channel"
+	h := fixtureHold(runID)
+	valid := apicontract.RunHoldClaimArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation, Note: "checking generator"}
+	if _, err := f.s.PrepareRunHoldClaim(t.Context(), owner, valid); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []string{"owner", "id", "pod", "note", "agent", "estimate", "planted"} {
+		c, q := owner, valid
+		switch change {
+		case "owner":
+			c.Actor.Identity = "other"
+		case "id":
+			q.ID = runID[:10]
+		case "pod":
+			q.PodUID = ""
+		case "note":
+			q.Note = " "
+		case "agent":
+			q.Agent = c.Agent
+		case "estimate":
+			q.ExpectS = new(int64(10))
+		case "planted":
+			q.Planted = true
+		}
+		if _, err := f.s.PrepareRunHoldClaim(t.Context(), c, q); err == nil {
+			t.Error("allowed change to", change)
+		}
+	}
 }

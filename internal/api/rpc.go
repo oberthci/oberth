@@ -164,7 +164,17 @@ func (s *Server) admitAgentRPC(w http.ResponseWriter, r *http.Request, req rpcRe
 }
 
 func (s *Server) leaseAllowsRPC(req rpcRequest, source string) bool {
-	return source != "channel" || sessionEnding(req) || req.Method == "tools/call" && s.rpcOperation(req) == "events_wait"
+	if source != "channel" || sessionEnding(req) {
+		return true
+	}
+	if req.Method != "tools/call" {
+		return false
+	}
+	switch s.rpcOperation(req) {
+	case "events_wait", "run_hold_claim":
+		return true
+	}
+	return false
 }
 
 func (s *Server) endOrRenewAgentLease(ctx context.Context, req rpcRequest, c apicontract.Caller) error {

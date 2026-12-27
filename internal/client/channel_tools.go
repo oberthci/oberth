@@ -3,12 +3,37 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 )
 
-func channelToolDefinition() any {
+func channelTools() []any {
+	return []any{channelCatchUpTool(), channelReplyTool()}
+}
+
+func channelReplyTool() any {
+	return map[string]any{
+		"name":        "channel_reply",
+		"description": "Claim your notified hold with a short public work note. Opens the hold and returns its end. Never include secrets. If uncertain, inspect run_hold_list before acting again.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id":              map[string]any{"type": "string", "description": "Full run ID from the notice."},
+				"step":            map[string]any{"type": "string"},
+				"pod_uid":         map[string]any{"type": "string"},
+				"hold_generation": map[string]any{"type": "integer", "minimum": 1},
+				"note":            map[string]any{"type": "string", "minLength": 1, "maxLength": 80},
+			},
+			"required":             []string{"id", "step", "pod_uid", "hold_generation", "note"},
+			"additionalProperties": false,
+		},
+		"annotations": map[string]bool{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false},
+	}
+}
+
+func channelCatchUpTool() any {
 	return map[string]any{
 		"name": "channel_catch_up", "description": "Recover retained CI facts after the last received event_id. Pushes are hints; this event list is the record.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"event_id": map[string]any{"type": "integer", "minimum": 0}}, "required": []string{"event_id"}, "additionalProperties": false},
@@ -21,7 +46,15 @@ func (b *bridge) channelTool(ctx context.Context, req rpcRequest) {
 		Name      string
 		Arguments map[string]json.RawMessage
 	}
-	if json.Unmarshal(req.Params, &params) != nil || params.Name != "channel_catch_up" {
+	if json.Unmarshal(req.Params, &params) != nil {
+		b.rpcError(req.ID, -32602, failure("bridge_input", nil))
+		return
+	}
+	if params.Name == "channel_reply" {
+		b.channelReply(ctx, req, params.Arguments)
+		return
+	}
+	if params.Name != "channel_catch_up" {
 		data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32601, "message": "Method not found."}})
 		_ = b.emit(ctx, data)
 		return
@@ -41,6 +74,25 @@ func (b *bridge) channelTool(ctx context.Context, req rpcRequest) {
 	}
 	text, _ := json.Marshal(result)
 	b.rpcResult(req, map[string]any{"content": []map[string]string{{"type": "text", "text": string(text)}}, "isError": false})
+}
+
+// Use the normal claim transport, including its uncertain-mutation handling.
+// Host metadata, tool names and optional claim controls never cross this boundary.
+func (b *bridge) channelReply(ctx context.Context, req rpcRequest, args map[string]json.RawMessage) {
+	var q apicontract.RunHoldClaimArgs
+	if b.client.channelInfo.Load() == nil || len(args) != 5 ||
+		json.Unmarshal(args["id"], &q.ID) != nil || q.ID == "" ||
+		json.Unmarshal(args["step"], &q.Step) != nil || q.Step == "" ||
+		json.Unmarshal(args["pod_uid"], &q.PodUID) != nil || q.PodUID == "" ||
+		json.Unmarshal(args["hold_generation"], &q.HoldGeneration) != nil || q.HoldGeneration < 1 ||
+		json.Unmarshal(args["note"], &q.Note) != nil || strings.TrimSpace(q.Note) == "" {
+		b.rpcError(req.ID, -32602, failure("bridge_input", nil))
+		return
+	}
+	d, _ := toolDefinition("run_hold_claim")
+	req.Params = nil
+	data, _ := json.Marshal(q)
+	b.forwardTool(ctx, req, bridgeTool{definition: d, arguments: data})
 }
 
 type channelHistory struct {

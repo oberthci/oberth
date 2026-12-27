@@ -189,7 +189,7 @@ func assertChannelToolListing(t *testing.T, p *bridgePeer) {
 	var listing struct {
 		Result struct{ Tools []struct{ Name string } }
 	}
-	if err := json.Unmarshal(p.frame(), &listing); err != nil || len(listing.Result.Tools) != 1 || listing.Result.Tools[0].Name != "channel_catch_up" {
+	if err := json.Unmarshal(p.frame(), &listing); err != nil || len(listing.Result.Tools) != 2 || listing.Result.Tools[0].Name != "channel_catch_up" || listing.Result.Tools[1].Name != "channel_reply" {
 		t.Fatal("channel offers another tool", listing, err)
 	}
 }
