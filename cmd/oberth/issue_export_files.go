@@ -20,6 +20,7 @@ import (
 // and all later parts succeeded. Existing destinations are never replaced.
 type issueFiles struct {
 	stage          string
+	writePart      func(string) error
 	writeErr       error
 	summary        issueExportSummary
 	records        bytes.Buffer
@@ -87,7 +88,11 @@ func (f *issueFiles) flush() error {
 	if err := checkExportFile(file.String()); err != nil {
 		return err
 	}
-	if err := client.WritePrivate(f.part(f.summary.Files+1), file.Bytes()); err != nil {
+	if f.writePart != nil {
+		if err := f.writePart(file.String()); err != nil {
+			return err
+		}
+	} else if err := client.WritePrivate(f.part(f.summary.Files+1), file.Bytes()); err != nil {
 		return exportFileError(err)
 	}
 	f.summary.Files++
@@ -153,18 +158,23 @@ func (f *issueFiles) rollback(path string, first int) error {
 // Validate the exact output with the same decoder, replay identity and issue
 // budget as the receiving installation. A failure leaves every part private.
 func checkExportFile(data string) error {
+	_, err := decodeExportFile(data)
+	return err
+}
+
+func decodeExportFile(data string) (stateport.IssueImport, error) {
 	batch, err := service.DecodeIssueImport(apicontract.IssueImportArgs{JSONL: data})
 	if err != nil {
-		return err
+		return batch, err
 	}
 	source, err := batch.Source()
 	if err != nil {
-		return err
+		return batch, err
 	}
 	for i, record := range batch.Records {
 		if err := model.CheckIssueBudget(record.Issue(source)); err != nil {
-			return stateport.ImportContext(err, batch.Line(i), record.ID)
+			return batch, stateport.ImportContext(err, batch.Line(i), record.ID)
 		}
 	}
-	return nil
+	return batch, nil
 }

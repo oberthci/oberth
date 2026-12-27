@@ -192,3 +192,41 @@ func TestBackupScheduleRespectsScope(t *testing.T) {
 		})
 	}
 }
+
+func TestBackupScheduleCombinedScopeAndPin(t *testing.T) {
+	const placeholder = "REPLACE_WITH_PINNED_OBERTH_IMAGE"
+	image := "registry.example.test/server@sha256:" + strings.Repeat("a", 64)
+	for _, pin := range []string{placeholder, image} {
+		schedule := strings.Replace(installer.BackupSchedule, placeholder, pin, 1)
+		flags := installationFlags("backup")
+		if err := flags.Parse([]string{"--print-schedule", "--with-history", "--export-issues"}); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if err := writeBackupSchedule(&out, installationRequest{name: "backup", flags: flags}, schedule); err != nil {
+			t.Fatal(err)
+		}
+		objects := backupScheduleObjects(t, out.Bytes())
+		checkBackupScheduleAuthority(t, objects)
+		var job batchv1.CronJob
+		decodeBackupObject(t, objects["CronJob"], &job)
+		pod := job.Spec.JobTemplate.Spec.Template.Spec
+		checkBackupPodSecurity(t, pod)
+		checkBackupScheduleVolumes(t, pod)
+		container := pod.Containers[0]
+		want := []string{"backup", "--in-cluster", "--with-history", "--export-issues", "--namespace", "$(SERVER_NAMESPACE)", "--directory", "/backups", "--keep", "7"}
+		if container.Image != pin || !reflect.DeepEqual(container.Args, want) {
+			t.Fatal("scope or image changed", container.Args)
+		}
+	}
+}
+
+func TestBackupScheduleRefusesIgnoredOptions(t *testing.T) {
+	for _, option := range []string{"--in-cluster", "--keep=2", "--directory=test", "--out=a", "--max-database-bytes=1"} {
+		app, out, _ := fixture(t, fake.Bindings())
+		app.base = filepath.Join(t.TempDir(), "absent")
+		if code := app.run(t.Context(), []string{"backup", "--print-schedule", option}); code == 0 || out.Len() != 0 {
+			t.Fatal("silently ignored", option)
+		}
+	}
+}

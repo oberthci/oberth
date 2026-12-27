@@ -36,6 +36,9 @@ type installationSession struct {
 }
 
 func (a application) runInstaller(ctx context.Context, r installationRequest, in io.Reader, out io.Writer) error {
+	if portableRequested(r) {
+		return a.runPortable(ctx, r, in, out)
+	}
 	if handled, err := a.runLocalInstaller(ctx, r, in, out); handled {
 		return err
 	}
@@ -93,6 +96,9 @@ func (a application) runLocalInstaller(ctx context.Context, r installationReques
 // printBackupSchedule pins the selected installation's running server image;
 // without a selected installation it prints the example offline.
 func (a application) printBackupSchedule(ctx context.Context, r installationRequest, out io.Writer) error {
+	if err := checkScheduleOptions(r); err != nil {
+		return err
+	}
 	_, dir, err := a.selectedInstallation(r)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

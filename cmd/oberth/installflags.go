@@ -19,9 +19,9 @@ func installationCommands() []installationCommand {
 		{"install capacity", "Review frozen capacity evidence offline from standard input.", 0, 0},
 		{"upgrade", "Upgrade Oberth using a signed release.", 0, 0},
 		{"rollback", "Roll back the installation to its prior release.", 0, 0},
-		{"backup", "Back up database, store data and installation Secrets.", 0, 0},
-		{"backup verify", "Verify backup origin and decrypt contents offline.", 0, 0},
-		{"restore", "Review or restore an encrypted installation backup.", 0, 0},
+		{"backup", "Back up an installation or export portable issues and secrets.", 0, 0},
+		{"backup verify", "Verify and decrypt a backup offline.", 0, 0},
+		{"restore", "Review or restore an encrypted backup.", 0, 0},
 		{"unseal", "Unseal the installation's secret store.", 0, 0},
 		{"secret put", "Store a secret value from standard input.", 1, 1},
 		{"secretstore exec", "Run a step command with its admitted secrets.", 1, math.MaxInt},
@@ -94,6 +94,13 @@ func installationFlags(name string) *flag.FlagSet {
 }
 
 func addArchiveFlags(f *flag.FlagSet, name string) {
+	if name == "backup" || name == "restore" || name == "backup verify" {
+		f.Bool("password-from-stdin", false, "Use a portable backup and read one password line from a pipe or file.")
+	}
+	if name == "backup" || name == "restore" {
+		f.String("only", "", "Select issues or secrets from a portable backup.")
+	}
+
 	if name == "backup" || name == "upgrade" {
 		f.Bool("with-history", false, "Include run history in the backup.")
 	}
@@ -105,6 +112,9 @@ func addArchiveFlags(f *flag.FlagSet, name string) {
 	}
 	switch name {
 	case "backup":
+		f.Bool("portable", false, "Save issues and workflow secrets with a password.")
+		f.String("store-token-file", "", "Private read token for approved workflow secret paths.")
+		f.String("ca-file", "", "Store CA certificate for an explicit --config.")
 		f.Bool("allow-shared-directory", false, "Allow other installations' backups; prune only this installation's signed full archives.")
 		f.String("out", "", "New backup destination.")
 		f.Bool("export-issues", false, "Write separate plaintext issue files alongside the archive. Includes history in the backup.")
@@ -116,14 +126,15 @@ func addArchiveFlags(f *flag.FlagSet, name string) {
 		f.Bool("dry-run", false, "Print the planned destination without creating a backup.")
 		f.Bool("database-only", false, "Explicitly exclude store data and installation Secrets.")
 	case "restore", "backup verify":
-		f.String("from", "", "Encrypted installation backup to inspect.")
+		f.String("from", "", "Encrypted backup to inspect.")
 		f.String("identity-file", "", "Private age identity file; defaults to the selected profile.")
 		f.String("sha256", "", "Independently saved archive SHA-256; alternative to a trusted signing profile.")
 		f.String("backup-profile", "", "Original operator profile holding the trusted backup public key.")
 	}
 	if name == "restore" {
-		f.Bool("dry-run", false, "Review contents and integrity offline.")
-		f.Bool("yes", false, "Restore into a fresh cluster and profile.")
+		f.Bool("dry-run", false, "Review contents and integrity offline. Use --detail to see portable grant selectors.")
+		f.Bool("yes", false, "Apply to a fresh target.")
+		f.Bool("accept-unverified-source", false, "Import portable data without an independently saved digest.")
 		f.String("context", "", "Explicit fresh-cluster Kubernetes context.")
 		f.String("url", "", "Public URL on the fresh cluster.")
 		f.String("admin-key-file", "", "Separate saved administrator private file.")

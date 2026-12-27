@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"io"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
@@ -88,6 +90,21 @@ func (s installationSession) publishIssueExport(path string) error {
 	return nil
 }
 
+func checkScheduleOptions(r installationRequest) error {
+	var conflict bool
+	r.flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "profile", "detail", "print-schedule", "export-issues", "with-history":
+		default:
+			conflict = true
+		}
+	})
+	if conflict {
+		return installationProblem("Option does not apply to a schedule.", "Use --with-history or --export-issues for scope and edit other settings in the printed CronJob.")
+	}
+	return nil
+}
+
 func writeBackupSchedule(out io.Writer, r installationRequest, schedule string) error {
 	var extra string
 	if r.enabled("with-history") {
@@ -109,14 +126,18 @@ func writeBackupSchedule(out io.Writer, r installationRequest, schedule string) 
 }
 
 func (s *flowSession) readExport(ctx context.Context, files *issueFiles, upstream string) error {
-	inspector, err := store.NewBackup(filepath.Join(files.stage, "inspect.sqlite"))
+	return readIssueSnapshot(ctx, s.remote, files.stage, &store.IssueExport{Upstream: upstream, Write: files.add})
+}
+
+func readIssueSnapshot(ctx context.Context, remote *client.Client, stage string, export *store.IssueExport) error {
+	inspector, err := store.NewBackup(filepath.Join(stage, "inspect.sqlite"))
 	if err != nil {
 		return err
 	}
-	inspector.IssueExport = &store.IssueExport{Upstream: upstream, Write: files.add}
+	inspector.IssueExport = export
 	// The full snapshot carries native issue closure attribution in audit and events.
-	source := installationSnapshot{remote: s.remote, inspector: inspector, requestMaxBytes: new(int64)}
-	opts, err := liveInstallationState(ctx, s.remote)
+	source := installationSnapshot{remote: remote, inspector: inspector, requestMaxBytes: new(int64)}
+	opts, err := liveInstallationState(ctx, remote)
 	if err != nil {
 		return err
 	}
