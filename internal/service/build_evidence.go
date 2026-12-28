@@ -109,7 +109,7 @@ func (s buildEvidence) eligibleBuild(ctx context.Context, row stateport.Run, new
 func irrelevantBuild(row stateport.Run) bool {
 	return row.Release || row.Origin.Resumed() ||
 		!row.HasAdmission && row.Origin.Trigger != model.TriggerBranch ||
-		row.Origin.RequestedFile != "" && row.Origin.RequestedFile != workflowpolicy.BuildFile
+		requestedOptionalWorkflow(row.Origin.RequestedFile)
 }
 
 func buildInputsKnown(r stateport.Run) bool {
@@ -201,7 +201,11 @@ func (s buildEvidence) buildEvidenceRun(ctx context.Context, row stateport.Run) 
 	return row, nil
 }
 
+// List projections preserve the request but omit the selected admission file.
+func requestedOptionalWorkflow(file string) bool {
+	return file != "" && file != workflowpolicy.BuildFile
+}
+
 func optionalWorkflow(r stateport.Run) bool {
-	return r.Origin.RequestedFile != "" && r.Origin.RequestedFile != workflowpolicy.BuildFile ||
-		r.HasAdmission && r.Admission.SelectedFile != workflowpolicy.BuildFile
+	return requestedOptionalWorkflow(r.Origin.RequestedFile) || r.HasAdmission && r.Admission.SelectedFile != workflowpolicy.BuildFile
 }

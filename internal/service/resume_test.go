@@ -86,10 +86,24 @@ func TestPassedResumeRerunsAsOrdinary(t *testing.T) {
 	}
 }
 
+func TestResumeOptionalWorkflowPromotionAdvice(t *testing.T) {
+	f := setup(t)
+	r := f.resumed(stepmodel.RunPassed, runID)
+	r.Origin.RequestedFile = ".oberth/demo.yaml"
+	r.HasAdmission, r.Admission.SelectedFile = true, r.Origin.RequestedFile
+	f.store.native.SeedRun(r)
+	_, err := f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
+	if err == nil || !strings.Contains(err.Error(), ".oberth/build.yaml") || strings.Contains(publicerr.Classify(err).Detail, "run_rerun") {
+		t.Fatal("resumed optional file cannot produce the required build", err)
+	}
+}
+
 func TestResumePromotionRemedyAndFinishedData(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
-	f.resumed(stepmodel.RunRunning, runID)
+	r := f.resumed(stepmodel.RunRunning, runID)
+	r.HasAdmission, r.Admission.SelectedFile = true, ".oberth/build.yaml"
+	f.store.native.SeedRun(r)
 	if err := f.s.Finished(t.Context(), service.FinishedRun{RunID: resumedID, Status: stepmodel.RunPassed}); err != nil {
 		t.Fatal(err)
 	}

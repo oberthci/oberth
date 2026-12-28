@@ -250,7 +250,7 @@ func (s *Service) startPromotionRun(ctx context.Context, p model.Promotion, reas
 }
 
 func promotionRunEvidence(r stateport.Run) error {
-	if r.Origin.HasAssistance() && !optionalWorkflow(r) {
+	if r.Origin.HasAssistance() && !requestedOptionalWorkflow(r.Origin.RequestedFile) {
 		cause := r.Origin.AssistanceExclusion
 		if cause.Reason == "" {
 			cause.Reason = reasonAssistedRun
