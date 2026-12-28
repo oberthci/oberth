@@ -269,6 +269,7 @@ func promotionRunEvidence(r stateport.Run) error {
 	problem := refuse(promotionEvidence)
 	if r.ID != "" && r.Status != "" && r.Status != stepmodel.RunPassed {
 		diagnostic := publicerr.New(publicerr.Forbidden, "Newest run "+string(r.Status)+".", problem.Remedy(), nil)
+		diagnostic.Context = problem.Context
 		diagnostic.Detail = "Run: " + r.ID + "\nStatus: " + string(r.Status) + "\n" + problem.Detail
 		return diagnostic
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
 const (
@@ -180,6 +181,7 @@ func refuse(p problem) *publicerr.Error {
 		err.Detail = "Next: publication_list for this repository; confirm the receipt before treating a release as published."
 	}
 	if p == promotionEvidence {
+		err.Context = []string{"Required workflow: " + workflowpolicy.BuildFile}
 		err.Detail = "Next: run_list for this repository and exact commit; pass fresh unassisted branch CI before calling promote."
 	}
 	return err

@@ -37,6 +37,8 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 		}, "git push oberth HEAD -o oberth.run=1"},
 		{"unknown", stepmodel.RunFailed, nil, "oberth log " + runID},
 		{"passed branch", stepmodel.RunPassed, nil, "oberth promote " + head},
+		{"passed optional file", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.RequestedFile = ".oberth/demo.yaml" }, "oberth log " + runID},
+		{"passed explicit build", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.RequestedFile = ".oberth/build.yaml" }, "oberth promote " + head},
 		{"passed default", stepmodel.RunPassed, func(r *stateport.Run) { r.Ref = "refs/heads/main" }, "oberth log " + runID},
 		{"passed schedule", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Trigger = model.TriggerSchedule; r.Origin.ScheduleEntry = "nightly" }, "oberth log " + runID},
 		{"passed tag", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Trigger = model.TriggerTag }, "oberth log " + runID},
@@ -123,6 +125,25 @@ func requireCommitNext(t *testing.T, f *fixture, a actor.Actor, got apicontract.
 	status, err := execute(t.Context(), call, err)
 	if err != nil || status.ID != got.ID || !reflect.DeepEqual(status.Next, got.Next) {
 		t.Fatalf("commit status next=%+v, run get next=%+v: %v", status.Next, got.Next, err)
+	}
+}
+
+func TestOptionalWorkflowNeedsDefaultBuildForPromotion(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunPassed)
+	nextSnapshot(&r)
+	r.Origin.RequestedFile = ".oberth/demo.yaml"
+	f.store.native.SeedRun(r)
+	c := apicontract.Caller{Actor: caller()}
+	call, err := f.s.Service.PrepareWait(t.Context(), c, apicontract.WaitArgs{Repo: repository, SHA: head})
+	result, err := execute(t.Context(), call, err)
+	if err != nil || result.Run == nil {
+		t.Fatal("commit wait", err)
+	}
+	requireNextAdvice(t, *result.Run, "oberth log "+runID)
+	_, err = f.s.PreparePromote(t.Context(), c, apicontract.PromoteArgs{Repo: repository, SHA: head})
+	if err == nil || !strings.Contains(err.Error(), ".oberth/build.yaml") {
+		t.Fatalf("promotion refusal must name the required file: %v", err)
 	}
 }
 

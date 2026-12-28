@@ -110,7 +110,7 @@ func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) *ste
 }
 
 func nextPromotion(r stateport.Run) bool {
-	return nextBranch(r) && r.Origin.Trigger == model.TriggerBranch && r.Origin.ScheduleEntry == "" && !r.Release && r.CommitSHA != nil
+	return nextBranch(r) && r.Origin.Trigger == model.TriggerBranch && r.Origin.ScheduleEntry == "" && r.CommitSHA != nil && !irrelevantBuild(r)
 }
 
 // A frozen default-branch snapshot distinguishes branch work without a forge read.
