@@ -62,6 +62,8 @@ Never interpolate parameters into shell program text. The example passes stamped
 through `env` as `TRIGGER`; it is not a branch-name parameter and never becomes shell source.
 ## Ordering, retries and deadlines
 Use Argo steps, DAG dependencies, retries and `activeDeadlineSeconds`. Semaphores are refused.
+A parameterized step `activeDeadlineSeconds` runs under Argo without a hold. Other eligible steps
+can still be held. Use a literal number of seconds to allow a hold on that step.
 Use resource requests and affinity for capacity; use repository mutexes for exclusive access.
 Use literal `upstream/org/repo/lock` for your repository, e.g. `forge/team/app/publish`.
 Namespaces must be omitted, including in defaults and shared/inline templates; names stay unchanged.

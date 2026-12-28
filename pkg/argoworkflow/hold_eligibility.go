@@ -95,6 +95,10 @@ func (g *graph) holdModeRefusal(e admissioncontract.PlanEntry, patchOnly bool) a
 	if reason := holdShapeRefusal(t); reason != "" {
 		return admissioncontract.HoldRefusal(reason)
 	}
+	// Argo resolves parameters per invocation, after the helper would need its budget.
+	if t.ActiveDeadlineSeconds != nil && holdTemplateTag.MatchString(t.ActiveDeadlineSeconds.String()) {
+		return "has unresolved step limit"
+	}
 	r := t.RetryStrategy
 	if r == nil {
 		r = g.workflow.Spec.RetryStrategy

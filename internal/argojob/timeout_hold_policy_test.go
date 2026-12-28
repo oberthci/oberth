@@ -15,6 +15,7 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/publicerr"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 )
@@ -123,10 +124,14 @@ func TestTimeoutHoldOnTimeStartup(t *testing.T) {
 func TestTimeoutHoldInvalidNativeBudget(t *testing.T) {
 	for _, raw := range []string{"0", "-1", "bad", "1.5", "{{inputs.parameters.n}}", "2147483647", "9223372036854775807"} {
 		t.Run(raw, func(t *testing.T) {
-			leaf := &wf.Template{ActiveDeadlineSeconds: new(intstr.FromString(raw)), Container: &core.Container{Command: []string{"true"}}}
+			leaf := &wf.Template{Name: "compile", ActiveDeadlineSeconds: new(intstr.FromString(raw)), Container: &core.Container{Command: []string{"true"}}}
 			err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: leaf}, nativebinding.Preparation{Assist: true, HelperImage: "helper", HoldTTL: time.Minute, HoldNoticeTTL: time.Minute}, admissioncontract.PlanEntry{HoldEligible: true})
 			if err == nil {
 				t.Fatal("malformed or overflowing native budget accepted", raw)
+			}
+			problem := publicerr.Classify(err)
+			if !strings.Contains(problem.Reason(), "activeDeadlineSeconds") || !strings.Contains(strings.Join(problem.Context, " "), "compile") || strings.Contains(problem.Remedy(), "inspection") {
+				t.Fatal("deadline refusal should identify the step and field", problem, problem.Context)
 			}
 			if leaf.Container.Command[0] != "true" {
 				t.Fatal("invalid budget wrapped the command")

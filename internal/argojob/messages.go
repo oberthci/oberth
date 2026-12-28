@@ -139,6 +139,12 @@ func holdStatusError(cause error) error {
 	}
 	return unavailable(cause)
 }
+func holdDeadlineProblem(template string) error {
+	problem := publicerr.New(publicerr.InvalidInput, "Invalid activeDeadlineSeconds for hold", "Use positive whole seconds with room for the hold window, or disable assistance for this push.", nil)
+	problem.Context = []string{"Template " + template}
+	return problem
+}
+
 func limited() error { return publicerr.New(publicerr.InvalidInput, limitReason, limitRemedy, nil) }
 
 const (

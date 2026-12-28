@@ -75,3 +75,38 @@ func TestHoldFinalRetryAncestorsStayRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestStepDeadlineParameterOnlyDisablesThatHold(t *testing.T) {
+	w := holdInvocationWorkflow("dag")
+	sibling := w.Spec.Templates[0].DeepCopy()
+	sibling.Name = "literal"
+	sibling.ActiveDeadlineSeconds = new(intstr.FromInt(120))
+	w.Spec.Templates = append(w.Spec.Templates, *sibling)
+	dag := w.Spec.Templates[1].DAG
+	dag.Tasks = append(dag.Tasks, wf.DAGTask{Name: "check", Template: "literal"})
+	main := &w.Spec.Templates[0]
+	main.Inputs.Parameters = append(main.Inputs.Parameters, wf.Parameter{Name: "limit", Default: wf.AnyStringPtr("60")})
+	main.ActiveDeadlineSeconds = new(intstr.FromString("{{inputs.parameters.limit}}"))
+	p, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := p.View().Plan.Entries
+	if len(entries) != 2 {
+		t.Fatal(entries)
+	}
+	for _, e := range entries {
+		switch e.Path {
+		case "build":
+			if e.HoldEligible || e.HoldRefusal != "has unresolved step limit" {
+				t.Fatalf("unresolved deadline: %+v", e)
+			}
+		case "check":
+			if !e.HoldEligible {
+				t.Fatalf("literal deadline: %+v", e)
+			}
+		default:
+			t.Fatalf("unexpected step %q", e.Path)
+		}
+	}
+}

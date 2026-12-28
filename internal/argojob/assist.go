@@ -142,7 +142,7 @@ func configureHoldDeadline(t *wf.Template, main *core.Container, p nativebinding
 	window := min(p.HoldNoticeTTL+p.HoldTTL, admissioncontract.MaxHoldTTL)
 	seconds := int64(budget/time.Second) + int64(window/time.Second)
 	if err != nil || budget <= 0 || seconds > math.MaxInt32 {
-		return limited()
+		return holdDeadlineProblem(t.Name)
 	}
 	main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_DEADLINE_SECONDS", Value: t.ActiveDeadlineSeconds.String()})
 	t.ActiveDeadlineSeconds = new(intstr.FromInt32(int32(seconds)))
