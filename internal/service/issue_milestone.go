@@ -63,6 +63,22 @@ func (s *Service) workspaceUpstream(ctx context.Context, a actor.Actor, issue mo
 	return s.issueUpstream(ctx, a, issue.Upstream)
 }
 
+func issueUpdatePatch(q apicontract.IssueUpdateArgs) (model.IssuePatch, error) {
+	p := model.IssuePatch{
+		ID: q.ID, ExpectedRevision: q.ExpectedRevision,
+		Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream,
+		Priority: issuePriority(q.Priority), Repo: q.Repo, Branch: q.Branch, Labels: q.Labels,
+		Milestones: q.Milestones, AddMilestones: q.AddMilestones, RemoveMilestones: q.RemoveMilestones, Due: q.Due,
+	}
+	if q.ExpectedBodySHA256 != nil {
+		if *q.ExpectedBodySHA256 == "" {
+			return model.IssuePatch{}, bad("expected_body_sha256")
+		}
+		p.ExpectedBodySHA256 = *q.ExpectedBodySHA256
+	}
+	return p.Clone(), nil
+}
+
 func (s *Service) issueCodePatch(ctx context.Context, a actor.Actor, issue model.Issue, q apicontract.IssueUpdateArgs) (apicontract.IssueUpdateArgs, error) {
 	q, err := s.issueCodeRepository(ctx, a, issue, q)
 	if err != nil {

@@ -233,15 +233,20 @@ func TestPortableInterruptedImportAndLaterConflict(t *testing.T) {
 		if err != nil || len(page.Issues) != 0 {
 			t.Fatal("wrote an earlier part before checking conflicts", err)
 		}
-		// A conflict introduced after preflight must not mask completed parts.
-		err = a.importIssueParts(t.Context(), remote)
-		if err == nil || !strings.Contains(err.Error(), "part 2 of 2") || strings.Contains(err.Error(), stateport.NoIssuesImported) {
-			t.Fatal("missing partial restore outcome", err)
-		}
-		if _, err = f.owners.c.store.Issue(t.Context(), 1); err != nil {
-			t.Fatal("first part should have committed", err)
-		}
+		assertLateImportConflict(t, f, remote, a)
 	})
+}
+
+func assertLateImportConflict(t *testing.T, f *composedFixture, remote *client.Client, a portableArchive) {
+	t.Helper()
+	// A conflict introduced after preflight must not mask completed parts.
+	err := a.importIssueParts(t.Context(), remote)
+	if err == nil || !strings.Contains(err.Error(), "part 2 of 2") || strings.Contains(err.Error(), stateport.NoIssuesImported) {
+		t.Fatal("missing partial restore outcome", err)
+	}
+	if _, err = f.owners.c.store.Issue(t.Context(), 1); err != nil {
+		t.Fatal("first part should have committed", err)
+	}
 }
 
 func TestPortableReplayChecksEditedParentsBeforeImport(t *testing.T) {

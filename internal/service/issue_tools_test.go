@@ -103,16 +103,7 @@ func issueCASAndLock(t *testing.T, p *peopleFixture) {
 	if _, e = execute(ctx, update, e); e == nil {
 		t.Fatal("stale revision accepted")
 	}
-	blank := apicontract.IssueUpdateArgs{ID: v.ID, ExpectedBodySHA256: new(""), Body: new("stale")}
-	if _, e = p.f.s.PrepareIssueUpdate(ctx, workerCaller(), blank); e == nil || publicerr.Classify(e).Code() != publicerr.InvalidInput {
-		t.Fatal("blank body guard accepted", e)
-	}
-	update, e = p.f.s.PrepareIssueUpdate(ctx, workerCaller(), apicontract.IssueUpdateArgs{
-		ID: v.ID, ExpectedBodySHA256: new(strings.Repeat("0", 64)), Body: new("stale"),
-	})
-	if _, e = execute(ctx, update, e); e == nil || publicerr.Classify(e).Code() != publicerr.Conflict {
-		t.Fatal("wrong body precondition should conflict", e)
-	}
+	assertIssueBodyGuards(t, p, v.ID)
 	p.f.offset.Add(int64(time.Hour + time.Minute))
 	read, e := p.f.s.PrepareIssueGet(ctx, workerCaller(), apicontract.IssueGetArgs{ID: v.ID})
 	got, e := execute(ctx, read, e)
@@ -121,6 +112,21 @@ func issueCASAndLock(t *testing.T, p *peopleFixture) {
 	}
 	issueManualLifecycle(t, p, v.ID)
 }
+func assertIssueBodyGuards(t *testing.T, p *peopleFixture, id int64) {
+	t.Helper()
+	ctx := t.Context()
+	blank := apicontract.IssueUpdateArgs{ID: id, ExpectedBodySHA256: new(""), Body: new("stale")}
+	if _, e := p.f.s.PrepareIssueUpdate(ctx, workerCaller(), blank); e == nil || publicerr.Classify(e).Code() != publicerr.InvalidInput {
+		t.Fatal("blank body guard accepted", e)
+	}
+	update, e := p.f.s.PrepareIssueUpdate(ctx, workerCaller(), apicontract.IssueUpdateArgs{
+		ID: id, ExpectedBodySHA256: new(strings.Repeat("0", 64)), Body: new("stale"),
+	})
+	if _, e := execute(ctx, update, e); e == nil || publicerr.Classify(e).Code() != publicerr.Conflict {
+		t.Fatal("wrong body precondition should conflict", e)
+	}
+}
+
 func issueManualLifecycle(t *testing.T, p *peopleFixture, id int64) {
 	ctx := t.Context()
 	closeCall, e := p.f.s.PrepareIssueClose(ctx, workerCaller(), apicontract.IssueCloseArgs{ID: id})

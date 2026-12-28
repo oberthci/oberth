@@ -23,7 +23,7 @@ func portableRequested(r installationRequest) bool {
 	return false
 }
 
-func checkPortableFlags(r installationRequest) error {
+func validPortableOptions(r installationRequest) bool {
 	allowed := " password-from-stdin detail output "
 	switch r.name {
 	case "backup":
@@ -39,7 +39,11 @@ func checkPortableFlags(r installationRequest) error {
 			conflict = true
 		}
 	})
-	if conflict || !validPortableSelection(r.text("only")) {
+	return !conflict && validPortableSelection(r.text("only"))
+}
+
+func checkPortableFlags(r installationRequest) error {
+	if !validPortableOptions(r) {
 		return installationProblem("Invalid portable backup options.", "Use --only issues or --only secrets if needed and omit installation and scheduling options.")
 	}
 	if r.name == "backup" {
