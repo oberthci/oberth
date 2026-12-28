@@ -19,7 +19,7 @@ func installationCommands() []installationCommand {
 		{"install capacity", "Review frozen capacity evidence offline from standard input.", 0, 0},
 		{"upgrade", "Upgrade Oberth using a signed release.", 0, 0},
 		{"rollback", "Roll back the installation to its prior release.", 0, 0},
-		{"backup", "Back up an installation or export portable issues and secrets.", 0, 0},
+		{"backup", "Back up database, store data and installation Secrets. Use --portable for issues and workflow secrets.", 0, 0},
 		{"backup verify", "Verify and decrypt a backup offline.", 0, 0},
 		{"restore", "Review or restore an encrypted backup.", 0, 0},
 		{"unseal", "Unseal the installation's secret store.", 0, 0},
