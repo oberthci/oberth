@@ -121,11 +121,20 @@ func TestTimeoutHoldOnTimeStartup(t *testing.T) {
 	}
 }
 
+func TestTimeoutHoldInvalidInlineDeadline(t *testing.T) {
+	key := `spec.templates["main"].dag.tasks[compile]`
+	leaf := nativeLeaf{key: key, template: &wf.Template{ActiveDeadlineSeconds: new(intstr.FromInt32(0)), Container: &core.Container{Command: []string{"true"}}}}
+	err := wrapHold(t.Context(), leaf, nativebinding.Preparation{HelperImage: "helper"})
+	if err == nil || !strings.Contains(err.Error(), key) {
+		t.Fatal("invalid deadline must identify the inline task", err)
+	}
+}
+
 func TestTimeoutHoldInvalidNativeBudget(t *testing.T) {
 	for _, raw := range []string{"0", "-1", "bad", "1.5", "{{inputs.parameters.n}}", "2147483647", "9223372036854775807"} {
 		t.Run(raw, func(t *testing.T) {
 			leaf := &wf.Template{Name: "compile", ActiveDeadlineSeconds: new(intstr.FromString(raw)), Container: &core.Container{Command: []string{"true"}}}
-			err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: leaf}, nativebinding.Preparation{Assist: true, HelperImage: "helper", HoldTTL: time.Minute, HoldNoticeTTL: time.Minute}, admissioncontract.PlanEntry{HoldEligible: true})
+			err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: leaf, key: leaf.Name}, nativebinding.Preparation{Assist: true, HelperImage: "helper", HoldTTL: time.Minute, HoldNoticeTTL: time.Minute}, admissioncontract.PlanEntry{HoldEligible: true})
 			if err == nil {
 				t.Fatal("malformed or overflowing native budget accepted", raw)
 			}

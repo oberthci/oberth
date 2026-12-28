@@ -54,7 +54,7 @@ func wrapHold(ctx context.Context, leaf nativeLeaf, p nativebinding.Preparation)
 	if reason != "" {
 		return limited()
 	}
-	if err := configureHoldDeadline(t, main, p); err != nil {
+	if err := configureHoldDeadline(leaf, main, p); err != nil {
 		return err
 	}
 	main.Command = append([]string{holdBinary, "run", "--"}, main.Command...)
@@ -134,7 +134,8 @@ func configureHoldSourceTiming(t *wf.Template, patch *core.PodSpec) {
 	}
 }
 
-func configureHoldDeadline(t *wf.Template, main *core.Container, p nativebinding.Preparation) error {
+func configureHoldDeadline(leaf nativeLeaf, main *core.Container, p nativebinding.Preparation) error {
+	t := leaf.template
 	if t.ActiveDeadlineSeconds == nil {
 		return nil
 	}
@@ -142,7 +143,7 @@ func configureHoldDeadline(t *wf.Template, main *core.Container, p nativebinding
 	window := min(p.HoldNoticeTTL+p.HoldTTL, admissioncontract.MaxHoldTTL)
 	seconds := int64(budget/time.Second) + int64(window/time.Second)
 	if err != nil || budget <= 0 || seconds > math.MaxInt32 {
-		return holdDeadlineProblem(t.Name)
+		return holdDeadlineProblem(leaf.key)
 	}
 	main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_DEADLINE_SECONDS", Value: t.ActiveDeadlineSeconds.String()})
 	t.ActiveDeadlineSeconds = new(intstr.FromInt32(int32(seconds)))
