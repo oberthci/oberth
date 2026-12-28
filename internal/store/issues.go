@@ -232,7 +232,7 @@ func (s *Store) ChangeIssueLock(ctx context.Context, action stateport.Action, re
 			}
 			issue.Release(now)
 		} else {
-			issue.Lock = request.Lock(issue.Lock, now)
+			issue.Lock = request.Lock(&lock, now)
 			issue.LastWorker = nil
 			if err = s.renewIssueLease(ctx, tx, issue); err != nil {
 				return err

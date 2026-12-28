@@ -34,14 +34,20 @@ func TestIssueLockShowsOnlyACoveringRun(t *testing.T) {
 		}
 		return *got.Lock
 	}
-	lock(1, "lane")
+	initial := lock(1, "lane")
+	initial.FromPush = true
+	issue := f.data.issues[1]
+	issue.Lock = &initial
+	f.SeedIssue(issue)
 	f.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: "covering", Repo: repo, Ref: "refs/heads/fix/1-work", CreatedAt: now, Status: stepmodel.RunRunning}, Origin: model.RunOrigin{RunCause: model.RunCause{Actor: "operator", Trigger: model.TriggerBranch}}})
 	requireLockRun(t, lock(1, "lane"), model.IssueLock{RunLive: true, RunID: "covering", Agent: "lane"}, "covering run not shown")
 	requireLockRun(t, lock(2, "lane"), model.IssueLock{Agent: "lane"}, "unrelated run of the session shown on its lock")
 	requireLockRun(t, lock(3, "helper-a"), model.IssueLock{Agent: "helper-a"}, "label lost or another label's run attached")
 
 	now = now.Add(model.IssueLeaseDuration)
-	lock(1, "lane")
+	if renewed := lock(1, "lane"); !renewed.FromPush || !renewed.AcquiredAt.Equal(initial.AcquiredAt) {
+		t.Fatal("run-backed lease lost acquisition source", renewed)
+	}
 	requireExpiredSibling(t, f, 2, now)
 	f.SeedRun(stateport.Run{
 		RunSummary: stepmodel.RunSummary{ID: "other-run", Repo: repo, Ref: "refs/heads/fix/3-work", CreatedAt: now, Status: stepmodel.RunRunning},

@@ -28,6 +28,24 @@ func TestParkedPushClaimStatsSurviveRenewal(t *testing.T) {
 	}
 }
 
+func TestExplicitClaimAfterPushExpiryStartsANewLease(t *testing.T) {
+	s := testStore(t)
+	atomicRepository(t, s)
+	now := s.options.Clock()
+	s.options.Clock = func() time.Time { return now }
+	v := manualIssue(t, s)
+	b := claimBatch(v, "first", "lane")
+	acceptClaim(t, s, b, fmt.Sprintf("#%d claimed for 60m", v.ID))
+	now = now.Add(model.IssueLeaseDuration)
+	q := stateport.IssueLockRequest{ID: v.ID, Owner: b.Actor.Identity, Agent: b.ClaimAgent}
+	requireOK(t, s.ChangeIssueLock(t.Context(), stateport.Action{Actor: q.Owner}, q))
+	got, err := s.Issue(t.Context(), v.ID)
+	requireOK(t, err)
+	if got.Lock == nil || got.Lock.FromPush || !got.Lock.AcquiredAt.Equal(now) {
+		t.Fatal("expired push carried forward", got.Lock)
+	}
+}
+
 func TestNewClaimDoesNotRenewExpiredSibling(t *testing.T) {
 	s := testStore(t)
 	now := s.options.Clock()

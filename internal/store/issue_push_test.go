@@ -266,7 +266,14 @@ func TestPushClaimRunLivenessAndMergedEnd(t *testing.T) {
 	if got.Lock == nil || !got.Lock.Live(now) || !got.Lock.RunLive {
 		t.Fatal("queued run did not keep push claim", got)
 	}
-	// The same delivered promotion evidence that ends the claim ends the claim.
+	q := stateport.IssueLockRequest{ID: v.ID, Owner: b.Actor.Identity, Agent: b.ClaimAgent}
+	requireOK(t, s.ChangeIssueLock(t.Context(), stateport.Action{Actor: q.Owner}, q))
+	renewed, err := s.Issue(t.Context(), v.ID)
+	requireOK(t, err)
+	if renewed.Lock == nil || !renewed.Lock.FromPush || !renewed.Lock.AcquiredAt.Equal(got.Lock.AcquiredAt) {
+		t.Fatal("run-backed renewal changed the original push claim", renewed.Lock)
+	}
+	// A delivered promotion ends even the renewed claim.
 	p := model.Promotion{ID: "merged", Repo: v.Repo, SourceRef: b.Received[0].Ref, TargetRef: "refs/heads/main", ResultSHA: "merged-result", Status: model.PromotionPassed}
 	seedIssuePromotion(t, s, p)
 	seedIssuePublication(t, s, model.Publication{ID: "merged-pub", Repo: p.Repo, PromotionID: p.ID, Ref: p.TargetRef, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered})

@@ -205,7 +205,7 @@ func (f *Runs) ChangeIssueLock(ctx context.Context, a stateport.Action, q statep
 			}
 			v.Release(f.clock())
 		} else {
-			v.Lock = q.Lock(v.Lock, f.clock())
+			v.Lock = q.Lock(observed.Lock, f.clock())
 			v.LastWorker = nil
 			m.renewIssueLease(q.Session(), f.clock(), q.SessionRef)
 		}
