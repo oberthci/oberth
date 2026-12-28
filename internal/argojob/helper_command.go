@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 )
@@ -15,6 +16,7 @@ import (
 // private descriptor. Its own exit status alone cannot distinguish delivery
 // failure from the same exit status returned by the user's command.
 type commandStart struct {
+	startTime       time.Time
 	reader, writer  *os.File
 	ready, readDone chan struct{}
 	launched        atomic.Bool
@@ -38,9 +40,15 @@ func (r holdRuntime) authoredCommand(argv []string) (*exec.Cmd, *commandStart, e
 	return cmd, receipt, nil
 }
 
-func (s *commandStart) parentStarted() {
+// Start the duration clock before a fast child can run. The timeout still
+// waits for the user command's launch acknowledgement.
+func (s *commandStart) start(cmd *exec.Cmd, now time.Time) error {
+	s.startTime = now
+	if err := cmd.Start(); err != nil {
+		return err
+	}
 	if s.writer == nil {
-		return
+		return nil
 	}
 	_ = s.writer.Close()
 	go func() {
@@ -51,6 +59,7 @@ func (s *commandStart) parentStarted() {
 			close(s.ready)
 		}
 	}()
+	return nil
 }
 
 func (s *commandStart) awaitLaunch(done <-chan error) (error, bool) {

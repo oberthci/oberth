@@ -29,7 +29,7 @@ func (r holdRuntime) startupDeadline() (time.Time, error) {
 func (r holdRuntime) commandResult(ctx context.Context, cmd *exec.Cmd, receipt *commandStart) <-chan holdCommandResult {
 	result := make(chan holdCommandResult, 1)
 	done := make(chan error, 1)
-	started := r.now()
+	started := receipt.startTime
 	go func() { err := cmd.Wait(); receipt.finished(); done <- err }()
 	go func() {
 		if err, running := receipt.awaitLaunch(done); !running {

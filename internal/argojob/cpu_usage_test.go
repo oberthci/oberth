@@ -120,6 +120,27 @@ func checkWrapperCPUResult(t *testing.T, root string, tc cpuWrapperCase) {
 	}
 }
 
+// A fast child can emit output before the parent starts its wait loop.
+func TestCommandDurationIncludesOutputBeforeWaiter(t *testing.T) {
+	r, clock := testHoldCommandRuntime(t)
+	cmd, receipt, err := r.authoredCommand([]string{"sh", "-c", "printf x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer receipt.close()
+	log := &timeoutHoldLog{lines: make(chan string, 1)}
+	cmd.Stdout = log
+	if err := receipt.start(cmd, r.now()); err != nil {
+		t.Fatal(err)
+	}
+	log.await(t, "x")
+	clock.advance(10 * time.Second)
+	result := <-r.commandResult(t.Context(), cmd, receipt)
+	if result.code != 0 || result.duration != 10*time.Second {
+		t.Fatal("lost early command time", result.code, result.duration)
+	}
+}
+
 func TestCPUWrapperCountsOriginalAndResumedCommands(t *testing.T) {
 	for _, resumeStat := range []string{"usage_usec 460000000", "unavailable"} {
 		t.Run(resumeStat, func(t *testing.T) { checkResumedCPU(t, resumeStat) })

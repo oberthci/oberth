@@ -166,12 +166,11 @@ func (o *holdOwner) startAuthored(ctx context.Context, request holdRequest) {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = o.runtime.streams.In, o.runtime.streams.Out, o.runtime.streams.Err
 	cpuPath := o.runtime.cpuStatPath
 	cpuStart, cpuKnown := readCPUStat(cpuPath)
-	if err := cmd.Start(); err != nil {
+	if err := receipt.start(cmd, o.runtime.now()); err != nil {
 		receipt.close()
 		o.completed <- holdCommandResult{request: request, code: 127, infrastructure: true}
 		return
 	}
-	receipt.parentStarted()
 	o.active = cmd
 	done := make(chan struct{})
 	o.activeDone = done

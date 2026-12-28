@@ -122,11 +122,10 @@ func TestTimeoutDeliveryFailedWrapperClosesReceipt(t *testing.T) {
 	}
 	defer receipt.close()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
+	if err := receipt.start(cmd, r.now()); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }()
-	receipt.parentStarted()
 	select {
 	case result := <-r.commandResult(t.Context(), cmd, receipt):
 		if result.code != 42 || receipt.started() {

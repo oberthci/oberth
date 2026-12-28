@@ -227,10 +227,9 @@ func (r holdRuntime) runOriginal(ctx context.Context, argv []string, streams Hol
 	if r.commandTimeout > 0 && r.canceled(ctx) {
 		return holdCommandResult{code: 143}, true, false
 	}
-	if err := cmd.Start(); err != nil {
+	if err := receipt.start(cmd, r.now()); err != nil {
 		return holdCommandResult{code: holdDiagnostic(streams.Err, 127, err)}, false, false
 	}
-	receipt.parentStarted()
 	result, canceled := r.waitOriginal(ctx, cmd, receipt)
 	return result, canceled, receipt.started()
 }
