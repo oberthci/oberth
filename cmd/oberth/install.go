@@ -197,9 +197,7 @@ func databaseOnlyRetention(flags *flag.FlagSet) error {
 	if schedule {
 		return publicerr.New(publicerr.InvalidInput, "Schedules need full backups.", "Drop --database-only or run a one-time database backup without --print-schedule.", nil)
 	}
-	retained := flags.Lookup("directory").Value.String() != ""
-	flags.Visit(func(f *flag.Flag) { retained = retained || f.Name == "keep" })
-	if retained {
+	if flags.Lookup("directory").Value.String() != "" || flagProvided(flags, "keep") {
 		return installer.DatabaseOnlyRetentionProblem()
 	}
 	return nil

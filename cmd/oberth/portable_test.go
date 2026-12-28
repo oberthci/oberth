@@ -46,6 +46,9 @@ func TestPortableModeRefusesMixedAuthorityBeforeInput(t *testing.T) {
 		{"backup", "--database-only"},
 		{"backup", "--with-history"},
 		{"backup", "--only", "branches"},
+		{"backup", "--only", ""},
+		{"restore", "--from", "file", "--dry-run", "--only="},
+		{"restore", "--from", "file", "--yes", "--profile", "new", "--sha256", "digest", "--only", ""},
 		{"backup", "verify", "--from", "file", "--identity-file", "identity"},
 		{"restore", "--from", "file", "--yes", "--profile", "new"},
 		{"restore", "--from", "file", "--yes", "--profile", "new", "--accept-unverified-source", "--sha256", "bad"},
@@ -56,6 +59,15 @@ func TestPortableModeRefusesMixedAuthorityBeforeInput(t *testing.T) {
 		app.in = in
 		if code := app.run(t.Context(), append(args, "--password-from-stdin")); code == 0 || out.Len() != 0 || in.Len() != len("private") {
 			t.Fatal("mixed options reached private input", args)
+		}
+	}
+}
+
+func TestBlankComponentCannotSelectInstallationBackup(t *testing.T) {
+	for _, args := range [][]string{{"backup", "--only="}, {"backup", "--only=", "--dry-run"}, {"restore", "--only", "", "--from", "file"}} {
+		app, out, diagnostic := fixture(t, fake.Bindings())
+		if app.run(t.Context(), args) == 0 || out.Len() != 0 || !strings.Contains(diagnostic.String(), "Invalid portable backup options.") {
+			t.Fatalf("blank selector did not stop at option validation: %v %s", args, diagnostic)
 		}
 	}
 }

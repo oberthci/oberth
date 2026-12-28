@@ -17,7 +17,7 @@ import (
 func portableRequested(r installationRequest) bool {
 	switch r.name {
 	case "backup", "backup verify", "restore":
-		return r.enabled("portable") || r.enabled("password-from-stdin") || r.text("only") != "" ||
+		return r.enabled("portable") || r.enabled("password-from-stdin") || flagProvided(r.flags, "only") ||
 			r.text("store-token-file") != "" || r.enabled("accept-unverified-source") || r.text("ca-file") != ""
 	}
 	return false
@@ -35,7 +35,7 @@ func checkPortableFlags(r installationRequest) error {
 	}
 	var conflict bool
 	r.flags.Visit(func(f *flag.Flag) {
-		if !strings.Contains(allowed, " "+f.Name+" ") {
+		if !strings.Contains(allowed, " "+f.Name+" ") || f.Name == "only" && f.Value.String() == "" {
 			conflict = true
 		}
 	})

@@ -50,6 +50,13 @@ func flagValue[T any](f *flag.FlagSet, name string) *T {
 	return &value
 }
 
+// flagProvided distinguishes an omitted option from an explicit empty value.
+func flagProvided(flags *flag.FlagSet, name string) bool {
+	provided := false
+	flags.Visit(func(f *flag.Flag) { provided = provided || f.Name == name })
+	return provided
+}
+
 func validFlowArgs(name string, args []string) bool {
 	for _, row := range flowCommands() {
 		if row.name == name {
