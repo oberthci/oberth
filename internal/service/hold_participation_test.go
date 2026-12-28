@@ -323,7 +323,7 @@ func TestHoldDeliveryTimeIsTheAnswerTime(t *testing.T) {
 
 func TestClaimRejectsReplacementPodAtSameGeneration(t *testing.T) {
 	f := heldFixture(t)
-	q := apicontract.RunHoldClaimArgs{ID: runID, Step: "build", HoldGeneration: 1, PodUID: "old-pod", Note: "checking generator"}
+	q := apicontract.RunHoldClaimArgs{ID: runID, Step: "build", HoldGeneration: 1, PodUID: new("old-pod"), Note: "checking generator"}
 	call, err := f.s.PrepareRunHoldClaim(t.Context(), holdWorker(), q)
 	_, err = execute(t.Context(), call, err)
 	if err == nil || publicerr.Classify(err).Reason() != "hold pod changed" {
@@ -333,7 +333,7 @@ func TestClaimRejectsReplacementPodAtSameGeneration(t *testing.T) {
 	if len(page.Holds) != 1 || len(page.Holds[0].Participants) != 0 {
 		t.Fatal("participant added to replacement", page)
 	}
-	q.PodUID = page.Holds[0].PodUID
+	q.PodUID = new(page.Holds[0].PodUID)
 	call, err = f.s.PrepareRunHoldClaim(t.Context(), holdWorker(), q)
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)

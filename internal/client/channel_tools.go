@@ -88,7 +88,7 @@ func (b *bridge) channelReply(ctx context.Context, req rpcRequest, args map[stri
 	var q apicontract.RunHoldClaimArgs
 	if json.Unmarshal(args["id"], &q.ID) != nil || q.ID == "" ||
 		json.Unmarshal(args["step"], &q.Step) != nil || q.Step == "" ||
-		json.Unmarshal(args["pod_uid"], &q.PodUID) != nil || q.PodUID == "" ||
+		json.Unmarshal(args["pod_uid"], &q.PodUID) != nil || q.PodUID == nil || *q.PodUID == "" ||
 		json.Unmarshal(args["hold_generation"], &q.HoldGeneration) != nil || q.HoldGeneration < 1 ||
 		json.Unmarshal(args["note"], &q.Note) != nil || strings.TrimSpace(q.Note) == "" {
 		b.rpcError(req.ID, -32602, failure("bridge_input", nil))

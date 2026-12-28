@@ -20,6 +20,12 @@ func (s *Service) PrepareRunHoldClaim(ctx context.Context, c apicontract.Caller,
 	if err != nil {
 		return nil, err
 	}
+	if q.PodUID != nil {
+		if *q.PodUID == "" {
+			return nil, bad("pod_uid")
+		}
+		q.PodUID = new(*q.PodUID)
+	}
 	if c.AgentLease.Source == "channel" {
 		if r.actor.Identity != r.run.Origin.Actor {
 			return nil, refuse(forbidden)
@@ -44,7 +50,7 @@ func (s *Service) PrepareRunHoldClaim(ctx context.Context, c apicontract.Caller,
 
 // Channel replies cannot change deadlines, labels or test statistics.
 func channelClaim(run string, q apicontract.RunHoldClaimArgs) bool {
-	return q.ID == run && q.PodUID != "" && strings.TrimSpace(q.Note) != "" && q.Agent == "" && !q.Planted && q.ExpectS == nil
+	return q.ID == run && q.PodUID != nil && strings.TrimSpace(q.Note) != "" && q.Agent == "" && !q.Planted && q.ExpectS == nil
 }
 
 func validHoldClaim(q apicontract.RunHoldClaimArgs) bool {
@@ -94,7 +100,7 @@ func checkHoldClaim(h model.LiveHold, q apicontract.RunHoldClaimArgs) error {
 	if h.Generation != q.HoldGeneration {
 		return publicerr.New(publicerr.Conflict, "hold generation changed", model.HoldRetryRemedy, nil)
 	}
-	if q.PodUID != "" && q.PodUID != h.PodUID {
+	if q.PodUID != nil && *q.PodUID != h.PodUID {
 		return publicerr.New(publicerr.Conflict, "hold pod changed", model.HoldRetryRemedy, nil)
 	}
 	if h.State != "held" || h.AvailabilityUnknown {

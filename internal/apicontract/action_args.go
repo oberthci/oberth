@@ -59,14 +59,14 @@ type RunHoldReleaseArgs struct {
 }
 
 type RunHoldClaimArgs struct {
-	PodUID         string `json:"pod_uid,omitempty" desc:"Use the listed Pod UID to refuse a replacement." sensitive:"false" position:"0"`
-	Planted        bool   `json:"planted,omitempty" desc:"Mark this generation as a deliberate test failure." sensitive:"false" position:"0"`
-	Agent          string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
-	ID             string `json:"id,omitempty" required:"true" desc:"Run ID or 8+ hex prefix." sensitive:"false" position:"1"`
-	Step           string `json:"step,omitempty" required:"true" desc:"Use exact listed held step." sensitive:"false" position:"2"`
-	HoldGeneration int64  `json:"hold_generation,omitempty" required:"true" min:"1" desc:"Use the generation from run_hold_list." sensitive:"false" position:"0"`
-	ExpectS        *int64 `json:"expect_s,omitempty" min:"0" desc:"Expected work seconds. Sets the hold end within its limits." sensitive:"false" position:"0"`
-	Note           string `json:"note,omitempty" desc:"One line, max 80 chars; display only." sensitive:"false" position:"0"`
+	PodUID         *string `json:"pod_uid,omitempty" desc:"Use the listed Pod UID to refuse a replacement." sensitive:"false" position:"0"`
+	Planted        bool    `json:"planted,omitempty" desc:"Mark this generation as a deliberate test failure." sensitive:"false" position:"0"`
+	Agent          string  `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
+	ID             string  `json:"id,omitempty" required:"true" desc:"Run ID or 8+ hex prefix." sensitive:"false" position:"1"`
+	Step           string  `json:"step,omitempty" required:"true" desc:"Use exact listed held step." sensitive:"false" position:"2"`
+	HoldGeneration int64   `json:"hold_generation,omitempty" required:"true" min:"1" desc:"Use the generation from run_hold_list." sensitive:"false" position:"0"`
+	ExpectS        *int64  `json:"expect_s,omitempty" min:"0" desc:"Expected work seconds. Sets the hold end within its limits." sensitive:"false" position:"0"`
+	Note           string  `json:"note,omitempty" desc:"One line, max 80 chars; display only." sensitive:"false" position:"0"`
 }
 
 type RunHoldClaimResult struct {

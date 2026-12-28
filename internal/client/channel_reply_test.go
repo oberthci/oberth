@@ -38,7 +38,7 @@ func TestChannelReplyClaimsOnlyTheNotifiedHold(t *testing.T) {
 		delete(args, bad)
 	}
 	inputs, _, _ := claims.Observed()
-	if len(inputs) != 1 || inputs[0].PodUID != "pod-1" || inputs[0].Note != "checking producer" || inputs[0].Step != "build" || inputs[0].HoldGeneration != 1 || inputs[0].ID != "invented-run" {
+	if len(inputs) != 1 || inputs[0].PodUID == nil || *inputs[0].PodUID != "pod-1" || inputs[0].Note != "checking producer" || inputs[0].Step != "build" || inputs[0].HoldGeneration != 1 || inputs[0].ID != "invented-run" {
 		t.Fatal(inputs)
 	}
 }

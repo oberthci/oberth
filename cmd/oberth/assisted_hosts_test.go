@@ -102,7 +102,8 @@ func checkAssistedHost(t *testing.T, host string) {
 		t.Fatal("missing hold", page)
 	}
 	h := page.Holds[0]
-	p.tool(t, "run_hold_claim", apicontract.RunHoldClaimArgs{ID: id, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation}, false)
+	p.tool(t, "run_hold_claim", map[string]any{"id": id, "step": h.Step, "pod_uid": "", "hold_generation": h.Generation}, true)
+	p.tool(t, "run_hold_claim", apicontract.RunHoldClaimArgs{ID: id, Step: h.Step, PodUID: new(h.PodUID), HoldGeneration: h.Generation}, false)
 	p.tool(t, "run_hold_exec", apicontract.RunHoldExecArgs{ID: id, Step: h.Step, Argv: []string{"true"}}, false)
 	data := p.tool(t, "run_patch", apicontract.RunPatchArgs{ID: id, Step: h.Step}, false)
 	digest := checkInlineMCPPatch(t, data, *f.status.run.CommitSHA, h.Generation)
@@ -132,13 +133,13 @@ func TestChannelReplySurvivesRebookingAndRecordsOneNote(t *testing.T) {
 	}
 	m := notice.Params.Meta
 	p := assistPeer{in: in, out: out, sequence: 1}
-	q := apicontract.RunHoldClaimArgs{ID: m["run"], Step: m["step"], PodUID: "stale", HoldGeneration: h.Generation, Note: "checking generator"}
+	q := apicontract.RunHoldClaimArgs{ID: m["run"], Step: m["step"], PodUID: new("stale"), HoldGeneration: h.Generation, Note: "checking generator"}
 	if raw := p.tool(t, "channel_reply", q, true); !strings.Contains(string(raw), "hold pod changed") {
 		t.Fatal(string(raw))
 	}
 	db := f.status.owner.c.store
 	endAgentLeases(t, db)
-	q.PodUID = m["pod_uid"]
+	q.PodUID = new(m["pod_uid"])
 	var result apicontract.RunHoldClaimResult
 	decodeInlineMCP(t, p.tool(t, "channel_reply", q, false), &result)
 	if result.End.IsZero() {

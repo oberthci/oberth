@@ -163,7 +163,7 @@ func TestChannelClaimRequiresOwnerAndExactTarget(t *testing.T) {
 	owner := holdWorker()
 	owner.AgentLease.Source = "channel"
 	h := fixtureHold(runID)
-	valid := apicontract.RunHoldClaimArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation, Note: "checking generator"}
+	valid := apicontract.RunHoldClaimArgs{ID: runID, Step: h.Step, PodUID: new(h.PodUID), HoldGeneration: h.Generation, Note: "checking generator"}
 	if _, err := f.s.PrepareRunHoldClaim(t.Context(), owner, valid); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestChannelClaimRequiresOwnerAndExactTarget(t *testing.T) {
 		case "id":
 			q.ID = runID[:10]
 		case "pod":
-			q.PodUID = ""
+			q.PodUID = nil
 		case "note":
 			q.Note = " "
 		case "agent":
