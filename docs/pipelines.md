@@ -60,8 +60,8 @@ including a repo's own older commits, with
 Keep parameters out of shell source. Use env or separate arguments and quote variables.
 The example sets `TRIGGER` in `env` from `oberth-trigger`, which identifies the trigger type.
 ## Ordering, retries and deadlines
-Use Argo steps, DAG dependencies and retries. Semaphores are refused. For holds, set
-`activeDeadlineSeconds` to literal seconds. A parameterized limit disables holds on that step only.
+Use Argo steps, DAG dependencies and retries. Semaphores are refused. For holds, omit the step
+`activeDeadlineSeconds` or use literal seconds. A parameterized limit disables holds on that step.
 Use resource requests and affinity for capacity; use repository mutexes for exclusive access.
 Use literal `upstream/org/repo/lock` for your repository, e.g. `forge/team/app/publish`.
 Namespaces must be omitted, including in defaults and shared/inline templates; names stay unchanged.
