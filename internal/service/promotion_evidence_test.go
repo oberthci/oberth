@@ -97,12 +97,41 @@ func TestPromoteNonPassingRunDiagnostic(t *testing.T) {
 			want := "Newest run " + string(status) + "."
 			if status == stepmodel.RunCancelled {
 				want = "Cancelled build evidence incomplete."
+			} else if !strings.Contains(fmt.Sprint(err), ".oberth/build.yaml") {
+				t.Fatal("refusal lost the required workflow", err)
 			}
 			if call != nil || !errors.As(err, &refusal) || refusal.Code() != publicerr.Forbidden || refusal.Reason() != want || publicerr.CheckMessage(refusal.Reason(), 40) != nil {
 				t.Fatal("non-passing evidence lost specific refusal", err)
 			}
 			if !strings.Contains(refusal.Detail, "Run: "+r.ID) || !strings.Contains(refusal.Detail, "Status: "+string(status)) {
 				t.Fatal("refusal lost judged run or status", refusal)
+			}
+		})
+	}
+}
+
+func TestPromotionRerunNeedsBuildWorkflow(t *testing.T) {
+	for _, tc := range []struct {
+		name, file                string
+		assisted, excluded, rerun bool
+	}{
+		{"assisted optional", ".oberth/demo.yaml", true, false, false},
+		{"excluded optional", ".oberth/demo.yaml", false, true, false},
+		{"assisted build", ".oberth/build.yaml", true, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			r := promotionAdmission(f.seed(stepmodel.RunPassed))
+			r.Origin.RequestedFile, r.Admission.SelectedFile = tc.file, tc.file
+			r.Origin.Assisted, r.Origin.HoldExcluded = tc.assisted, tc.excluded
+			f.store.native.SeedRun(r)
+			call, err := f.s.PreparePromote(t.Context(), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
+			var problem *publicerr.Error
+			if call != nil || !errors.As(err, &problem) || problem.Code() != publicerr.Forbidden {
+				t.Fatal("expected promotion refusal", err)
+			}
+			if strings.Contains(problem.Detail, "run_rerun") != tc.rerun || !tc.rerun && !strings.Contains(problem.Error(), ".oberth/build.yaml") {
+				t.Fatal("promotion advice cannot produce a default build", problem, problem.Detail)
 			}
 		})
 	}
