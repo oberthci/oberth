@@ -139,7 +139,7 @@ func (q IssueImport) Source() (model.IssueImportSource, error) {
 func (q IssueImport) Result() IssueImportResult {
 	r := IssueImportResult{Count: len(q.Records), SHA256: q.FileSHA256, DryRun: q.DryRun}
 	if q.DryRun {
-		r.Outcome = "No issues imported."
+		r.Outcome = NoIssuesImported
 	}
 	for _, v := range q.Records {
 		r.HistoryEntries += len(v.History)

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/api/fake"
@@ -232,5 +233,56 @@ func TestPortableInterruptedImportAndLaterConflict(t *testing.T) {
 		if err != nil || len(page.Issues) != 0 {
 			t.Fatal("wrote an earlier part before checking conflicts", err)
 		}
+		// A conflict introduced after preflight must not mask completed parts.
+		err = a.importIssueParts(t.Context(), remote)
+		if err == nil || !strings.Contains(err.Error(), "part 2 of 2") || strings.Contains(err.Error(), stateport.NoIssuesImported) {
+			t.Fatal("missing partial restore outcome", err)
+		}
+		if _, err = f.owners.c.store.Issue(t.Context(), 1); err != nil {
+			t.Fatal("first part should have committed", err)
+		}
 	})
+}
+
+func TestPortableReplayChecksEditedParentsBeforeImport(t *testing.T) {
+	f := exportInstallation(t, composeBinary(t))
+	ctx := t.Context()
+	remote := f.administratorClient(t)
+	db := f.owners.c.store
+	h := portableTestHeader()
+	h.Parts, h.Issues, h.Only = 4, 4, "issues"
+	part := func(id int64, parents ...int64) string {
+		return portableIssuePart(t, model.IssueImportRecord{ID: id, Upstream: "origin", Title: "Goal", State: model.IssueOpen, CreatedAt: h.Created, Kind: model.IssueMilestone, Author: "source", Milestones: parents})
+	}
+	a := portableArchive{header: h, parts: []string{part(5), part(4), part(3, 5), part(2, 4)}}
+	if err := a.validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range a.parts[:2] {
+		if err := importPortableIssues(ctx, remote, root, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit := func(revision int64, parents []int64) {
+		t.Helper()
+		_, err := db.UpdateIssue(ctx, stateport.Action{Actor: "operator"}, model.IssuePatch{ID: 4, ExpectedRevision: &revision, Milestones: parents})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit(1, []int64{5})
+	if err := a.apply(ctx, remote); err == nil || !strings.Contains(err.Error(), "milestone") {
+		t.Fatalf("expected destination conflict: %v", err)
+	}
+	if _, err := db.Issue(ctx, 3); err == nil {
+		t.Fatal("committed earlier part before detecting edited destination milestone")
+	}
+	edit(2, []int64{})
+	if err := a.apply(ctx, remote); err != nil {
+		t.Fatal(err)
+	}
+	child, err := db.Issue(ctx, 2)
+	if err != nil || len(child.Milestones) != 1 || child.Milestones[0] != 4 {
+		t.Fatal("valid replay lost parent", err)
+	}
 }

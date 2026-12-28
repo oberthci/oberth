@@ -71,6 +71,9 @@ func ImportProblem(key ImportProblemKey, line int, id int64, cause error) error 
 	return ImportContext(publicerr.New(code, m[0], m[1], cause), line, id)
 }
 
+// NoIssuesImported describes a single refused import transaction.
+const NoIssuesImported = "No issues imported."
+
 // ImportContext marks a known refusal before application or after rollback.
 func ImportContext(err error, line int, id int64) error {
 	if err == nil {
@@ -85,6 +88,8 @@ func ImportContext(err error, line int, id int64) error {
 		}
 		p.Context = append(p.Context, where)
 	}
-	p.Context = append(p.Context, "No issues imported.")
+	if !slices.Contains(p.Context, NoIssuesImported) {
+		p.Context = append(p.Context, NoIssuesImported)
+	}
 	return p
 }
