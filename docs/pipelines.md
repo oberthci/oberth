@@ -57,13 +57,11 @@ its default history) arrive under `/work/sources/<name>` without `.git`. Admins 
 including a repo's own older commits, with
 `oberth access allow --kind source-pin <consumer> <producer>`; refused pushes print the exact pair.
 ## Pass refs as data
-Refs can contain shell syntax. Pass parameters through env or separate arguments; quote variables.
-Never interpolate parameters into shell program text. The example passes stamped `oberth-trigger`
-through `env` as `TRIGGER`; it is not a branch-name parameter and never becomes shell source.
+Keep parameters out of shell source. Use env or separate arguments and quote variables.
+The example sets `TRIGGER` in `env` from `oberth-trigger`, which identifies the trigger type.
 ## Ordering, retries and deadlines
-Use Argo steps, DAG dependencies, retries and `activeDeadlineSeconds`. Semaphores are refused.
-A parameterized step `activeDeadlineSeconds` runs under Argo without a hold. Other eligible steps
-can still be held. Use a literal number of seconds to allow a hold on that step.
+Use Argo steps, DAG dependencies and retries. Semaphores are refused. For holds, set
+`activeDeadlineSeconds` to literal seconds. A parameterized limit disables holds on that step only.
 Use resource requests and affinity for capacity; use repository mutexes for exclusive access.
 Use literal `upstream/org/repo/lock` for your repository, e.g. `forge/team/app/publish`.
 Namespaces must be omitted, including in defaults and shared/inline templates; names stay unchanged.
