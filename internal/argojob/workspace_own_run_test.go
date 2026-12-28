@@ -81,6 +81,30 @@ func assertExternalPinnedFailure(t *testing.T, out argojob.Observation) {
 	}
 }
 
+func TestPinnedVolumePostFilterEvidence(t *testing.T) {
+	recorded := recordedUnschedulablePod(t)
+	_, tail, ok := strings.Cut(recorded.Status.Conditions[0].Message, ". ")
+	if !ok {
+		t.Fatal("missing post-filter evidence")
+	}
+	in := busyPinnedMemory()
+	reason := &in.Pods[0].Status.Conditions[0].Message
+	*reason += ". " + tail
+	assertExternalPinnedFailure(t, project(t, in))
+	*reason = strings.Replace(*reason, ". no new claims", ", 1 node(s) had untolerated taint. no new claims", 1)
+	reviewAssertWaits(t, in)
+}
+
+func TestPinnedVolumeWaitsForSchedulerNomination(t *testing.T) {
+	in := busyPinnedMemory()
+	pod := in.Pods[0]
+	pod.Spec.PreemptionPolicy = new(core.PreemptLowerPriority)
+	pod.Status.NominatedNodeName = in.Nodes[0].Name
+	reviewAssertWaits(t, in)
+	pod.Status.NominatedNodeName = ""
+	assertExternalPinnedFailure(t, project(t, in))
+}
+
 func TestPinnedVolumeNeedsSchedulerAndSingleNodeEvidence(t *testing.T) {
 	for _, evidence := range []string{"no insufficiency", "multiple volume nodes", "missing allocatable", "unknown requested resource"} {
 		t.Run(evidence, func(t *testing.T) {

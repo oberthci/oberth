@@ -44,7 +44,10 @@ func (e *Executor) workspaceVolumeOccupants(in *Projection) {
 
 func externalPinnedShortage(in projectionInput, p *core.Pod, n *core.Node, resource string) bool {
 	condition := unschedulableCondition(p)
-	return !in.volumePodsUnknown && !n.Spec.Unschedulable && shortageOnVolumeNode(condition.Message, resource) && !runOnNode(in, n.Name, condition.LastTransitionTime)
+	if in.volumePodsUnknown || n.Spec.Unschedulable || p.Status.NominatedNodeName != "" {
+		return false
+	}
+	return shortageOnVolumeNode(condition.Message, resource) && !runOnNode(in, n.Name, condition.LastTransitionTime)
 }
 
 func runOnNode(in projectionInput, node string, verdict meta.Time) bool {
@@ -120,6 +123,7 @@ func podContainerNames(spec *core.PodSpec) map[string]bool {
 // excluded by volume affinity or placement node names. Ignore preemption.
 func shortageOnVolumeNode(message, resource string) bool {
 	message, _, _ = strings.Cut(message, ". preemption:")
+	message, _, _ = strings.Cut(message, ". no new claims to deallocate, preemption:")
 	count, reasons, ok := strings.Cut(strings.TrimPrefix(message, "0/"), " nodes are available: ")
 	if !ok || !strings.HasPrefix(message, "0/") {
 		return false

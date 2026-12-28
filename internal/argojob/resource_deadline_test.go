@@ -158,7 +158,8 @@ func TestSchedulingDeadlineUsesEffectivePodRequests(t *testing.T) {
 	}
 }
 
-func TestSchedulingDeadlineRecordedPodEvents(t *testing.T) {
+func recordedUnschedulablePod(t *testing.T) core.Pod {
+	t.Helper()
 	raw, err := os.ReadFile("testdata/unschedulable-pod-events.json")
 	if err != nil {
 		t.Fatal(err)
@@ -173,11 +174,16 @@ func TestSchedulingDeadlineRecordedPodEvents(t *testing.T) {
 	if fixture.Pod.Status.Conditions[0].Message != fixture.Events[0].Message || fixture.Events[0].Reason != "FailedScheduling" || fixture.Pod.Status.Conditions[0].Reason != "Unschedulable" {
 		t.Fatal("fixture lost real scheduler evidence")
 	}
+	return fixture.Pod
+}
+
+func TestSchedulingDeadlineRecordedPodEvents(t *testing.T) {
+	pod := recordedUnschedulablePod(t)
 	in := schedulingDeadlineInput("")
-	in.Pods[0].Status = *fixture.Pod.Status.DeepCopy()
+	in.Pods[0].Status = pod.Status
 	out := project(t, in)
 	step := out.Steps[0]
-	if step.DisplayReason != "Timed out waiting for a node" || !step.Diagnostic.ResourceWait.Since.Equal(time.Unix(100, 0)) || step.Detail != fixture.Events[0].Message {
+	if step.DisplayReason != "Timed out waiting for a node" || !step.Diagnostic.ResourceWait.Since.Equal(time.Unix(100, 0)) || step.Detail != pod.Status.Conditions[0].Message {
 		t.Fatal("recorded scheduler evidence lost", step)
 	}
 }
