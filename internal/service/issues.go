@@ -275,10 +275,16 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 		return nil, e
 	}
 	p := model.IssuePatch{
-		ID: q.ID, ExpectedRevision: q.ExpectedRevision, ExpectedBodySHA256: q.ExpectedBodySHA256,
+		ID: q.ID, ExpectedRevision: q.ExpectedRevision,
 		Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream,
 		Priority: issuePriority(q.Priority), Repo: q.Repo, Branch: q.Branch, Labels: q.Labels,
 		Milestones: q.Milestones, AddMilestones: q.AddMilestones, RemoveMilestones: q.RemoveMilestones, Due: q.Due,
+	}
+	if q.ExpectedBodySHA256 != nil {
+		if *q.ExpectedBodySHA256 == "" {
+			return nil, bad("expected_body_sha256")
+		}
+		p.ExpectedBodySHA256 = *q.ExpectedBodySHA256
 	}
 	p = p.Clone()
 	return bounded(func(ctx context.Context) (apicontract.IssueResult, error) {

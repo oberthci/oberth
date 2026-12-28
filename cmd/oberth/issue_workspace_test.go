@@ -39,7 +39,7 @@ func TestIssueWorkspaceUpdateFlags(t *testing.T) {
 	}
 	updates, _, _ := update.Observed()
 	q := updates[0]
-	if q.ExpectedBodySHA256 != strings.Repeat("a", 64) {
+	if q.ExpectedBodySHA256 == nil || *q.ExpectedBodySHA256 != strings.Repeat("a", 64) {
 		t.Fatal("body precondition lost", q)
 	}
 	if q.ID != 8 || q.ExpectedRevision == nil || *q.ExpectedRevision != 2 || q.Labels == nil || q.Milestones == nil || len(q.Milestones) != 0 || q.Due == nil || *q.Due != "" {
