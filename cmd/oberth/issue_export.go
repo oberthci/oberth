@@ -22,7 +22,7 @@ func exportIssues(s *flowSession, args []string) error {
 	}
 	path := *flagValue[string](flags, "out")
 	upstream := *flagValue[string](flags, "upstream")
-	if path == "" || (upstream != "" && reponame.ValidateUpstreamName(upstream) != nil) {
+	if path == "" || flagProvided(flags, "upstream") && reponame.ValidateUpstreamName(upstream) != nil {
 		return usageProblems{"Choose a new --out file and a valid upstream name."}
 	}
 	if err := s.connect(); err != nil {

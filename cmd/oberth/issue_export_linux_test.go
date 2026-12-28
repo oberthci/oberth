@@ -85,3 +85,37 @@ func seedExportWorkspace(t *testing.T, f *composedFixture) {
 		t.Fatal(err)
 	}
 }
+
+func TestIssueExportDistinguishesOmittedAndBlankUpstream(t *testing.T) {
+	f := exportInstallation(t, composeBinary(t))
+	seedExportWorkspace(t, f)
+	app := portableApp(t, f)
+	app.env = func(k string) string {
+		if k == "OBERTH_URL" {
+			return f.config.Public.URL
+		}
+		return ""
+	}
+	for _, tc := range []struct {
+		flags       []string
+		refuse, all bool
+	}{
+		{nil, false, true},
+		{[]string{"--upstream", "origin"}, false, false},
+		{[]string{"--upstream", ""}, true, false},
+		{[]string{"--upstream="}, true, false},
+	} {
+		var output, diagnostic bytes.Buffer
+		app.out, app.diagnostic = &output, &diagnostic
+		path := filepath.Join(t.TempDir(), "copy.jsonl")
+		code := app.run(t.Context(), append([]string{"issue", "export", "--out", path}, tc.flags...))
+		raw, err := os.ReadFile(path)
+		if tc.refuse {
+			if code == 0 || !os.IsNotExist(err) || !bytes.Contains(diagnostic.Bytes(), []byte("valid upstream name")) {
+				t.Fatalf("blank upstream exported issues: %v %v", code, err)
+			}
+		} else if code != 0 || err != nil || bytes.Contains(raw, []byte("excluded")) != tc.all {
+			t.Fatalf("unexpected scope for %v: %v %s", tc.flags, err, diagnostic.String())
+		}
+	}
+}
