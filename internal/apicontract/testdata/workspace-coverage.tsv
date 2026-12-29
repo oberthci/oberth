@@ -39,3 +39,6 @@ work facts	Issue	agent host lease_expires_at lease_seconds worked_seconds idle_s
 suggestions	IssueSuggestions	labels agents repos	issue_list	-	issue list	-	authorized list suggestions
 milestone	IssueMilestoneRow	id title short_title parent state due	issue_list	-	issue list	-	visible milestone metadata
 milestone	IssueMilestoneCount	count done total	issue_list	-	issue list	-	filtered count and unfiltered progress
+review	ReviewPage	reviews more_reviews	issue_get	-	issue get	-	linked reviews
+review	Review	repo sha run_id verdict text issue_id	issue_get	review_record	issue get	review record	authored review
+review	Review	reviewer recorded_at	issue_get	-	issue get	-	authenticated identity and server clock

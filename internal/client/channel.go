@@ -309,6 +309,8 @@ func channelContent(e model.AgentEvent) string {
 		text, id = "Promotion %s finished", e.PromotionID
 	case "publication.failed":
 		text, id = "Publication for run %s failed", e.RunID
+	case "review.recorded":
+		text, id = "Review recorded for run %s", e.RunID
 	case "release.published":
 		text, id = "Release for run %s published", e.RunID
 	default:

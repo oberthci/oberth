@@ -1,5 +1,5 @@
 # Recovery
-MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
+Compare `oberth system status` with MCP server identity on mismatch.
 On snapshot_needed read run/hold state; history partial. Partial pages are never drained.
 At terminal drain until holds_drained or incomplete history. At the 24h default,
 read state and reattach. Deadlines and cancellation end only their observation.
@@ -30,3 +30,5 @@ Assign:
 `issue_update {"id":2,"milestones":[1]}`; [] clears, due empty clears. kind is create-only. Issue
 work: issue_lock, issue_get, issue_update repo, branch and expected_revision, push, promote,
 release, issue_close.
+
+Other uplink: review_record repo sha run_id verdict (ok/changes) text [issue_id]. See run_get.

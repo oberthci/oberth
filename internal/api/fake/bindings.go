@@ -19,6 +19,7 @@ func Bindings() apicontract.Bindings {
 }
 
 func bindRun(b *apicontract.Bindings) {
+	b.ReviewRecord.Handler = &Handler[apicontract.ReviewRecordArgs, stepmodel.Review]{}
 	b.RunNext.Handler = &Handler[apicontract.RunNextArgs, apicontract.RunDecision]{Value: apicontract.RunDecision{RunID: strings.Repeat("a", 32), FixSHA: strings.Repeat("b", 40), ResumedFrom: strings.Repeat("c", 32), Revision: 1}}
 	b.RunCheck.Handler = &Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{Findings: []apicontract.Finding{}, Checks: []apicontract.Check{}}}
 	b.RunGet.Handler = &Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{}}

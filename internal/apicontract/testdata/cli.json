@@ -1,5 +1,44 @@
 [
   {
+    "Name": "review_record",
+    "Summary": "Record a review for another uplink's commit.",
+    "Command": "review record",
+    "CommandFlow": false,
+    "Arguments": [
+      {
+        "Name": "repo",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "sha",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "run_id",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "verdict",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "text",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "issue_id",
+        "Sensitive": false,
+        "Position": 0
+      }
+    ],
+    "SensitiveResult": null
+  },
+  {
     "Name": "run_next",
     "Summary": "Decide whether to request a fresh full run.",
     "Command": "run next",

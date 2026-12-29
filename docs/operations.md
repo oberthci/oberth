@@ -172,16 +172,16 @@ oberth schedule trigger --repo <repo> --entry <entry>
 accepted work stays. The list does not predict the next occurrence. Argo owns firing/overlap.
 `oberth lock status`: holders. Set `activeDeadlineSeconds`: unrecorded runs wait until expiry.
 ## Events and cursors
-`oberth events wait --after-id <cursor>` observes authorized durable events; `oberth audit` gives
-administrator action receipts. Progress observations are not audit records. `--repos`, `--run-ids`,
-`--refs-glob` and `--kinds` take JSON arrays, even for one item; `--own` is a boolean. Start at 0:
+Another uplink runs `oberth review record --repo R --sha SHA --run-id ID --verdict ok --text NOTE`.
+Use full IDs, `ok` or `changes`, 1–240 characters and optional `--issue-id N` in the same repo.
+`run_get` and `commit_status` show the latest 20 reviews. `issue_get` shows linked reviews.
+`more_reviews` signals older records. Reviews persist. The pusher gets `review.recorded`.
+`oberth audit` shows admin receipts. Progress is advisory. `--own` is boolean. Filters take arrays.
 `oberth events wait --after-id 0 --repos '["<repo>"]' --kinds '["run.updated"]'
---refs-glob '["refs/heads/*"]' --json`
-Scope applies before output; a glob's star never crosses a slash. Save the JSON `next_after_id` for
-the next `--after-id`, even on an empty page or timeout. Do not derive it from visible events. Drain
-more pages before waiting, skip handled IDs, and resume after the saved cursor on reconnect. After a
-gap, reread current run/repository state and resume from the returned cursor. `run.updated` asks
-observers to reread progress; it authorizes no action. Incomplete history is no permanent snapshot.
+--refs-glob '["refs/heads/*"]' --json` also accepts `--run-ids`. Stars never cross slashes.
+Save JSON `next_after_id` for `--after-id` even on empty pages or timeout. Drain before waiting.
+Skip handled IDs. Resume at the saved cursor. On gaps reread state and use the returned cursor.
+`run.updated` asks observers to reread progress. Events grant no authority.
 ## Retention and publication
 Sealed patches last 24h after finish across collection/loss/restart, even without resume dispatch.
 Local Git: full source history incl. deleted files/secrets until wall-clock expiry, no byte cap.

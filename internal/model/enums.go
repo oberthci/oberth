@@ -43,6 +43,7 @@ func (v PromotionStatus) Valid() bool {
 type EventKind string
 
 const (
+	EventReviewRecorded    EventKind = "review.recorded"
 	EventIssueLeased       EventKind = "issue.leased"
 	EventIssueReleased     EventKind = "issue.released"
 	EventIssueUpdated      EventKind = "issue.updated"
@@ -58,7 +59,7 @@ const (
 
 func (v EventKind) Valid() bool {
 	switch v {
-	case EventRunHoldEnded, EventIssueLeased, EventIssueReleased, EventIssueUpdated, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventPublicationFailed, EventRunUpdated:
+	case EventRunHoldEnded, EventIssueLeased, EventIssueReleased, EventIssueUpdated, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventReviewRecorded, EventPublicationFailed, EventRunUpdated:
 		return true
 	}
 	return false

@@ -31,6 +31,7 @@ func (v IssueState) Valid() bool { return v == IssueOpen || v == IssueClosed }
 // Issue is the public issue record. View, Lock, Delivery and Activity are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
+	stepmodel.ReviewPage
 	Priority IssuePriority       `json:"priority"`
 	RunAgent string              `json:"-"`
 	RunID    string              `json:"-"`
@@ -85,6 +86,7 @@ type Issue struct {
 }
 
 func (v Issue) Clone() Issue {
+	v.Reviews = slices.Clone(v.Reviews)
 	v.Next = v.Next.Clone()
 	v.LeaseExpiresAt = copyPointer(v.LeaseExpiresAt)
 	v.IdleSince = copyPointer(v.IdleSince)

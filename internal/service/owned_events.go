@@ -50,6 +50,9 @@ func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model
 	case model.EventPublicationFailed:
 		e.Summary = "Publication for run " + e.RunID + " failed"
 		e.NextCommand = stepmodel.NextCall("publication_list", map[string]any{"repo": e.Repo})
+	case model.EventReviewRecorded:
+		e.Summary = "Review recorded for run " + e.RunID
+		e.NextCommand = stepmodel.NextCall("run_get", map[string]any{"id": e.RunID})
 	case model.EventReleasePublished:
 		e.Summary = "Release for run " + e.RunID + " published"
 		e.NextCommand = stepmodel.NextCall("publication_list", map[string]any{"repo": e.Repo})

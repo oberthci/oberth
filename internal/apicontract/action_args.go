@@ -2,6 +2,15 @@ package apicontract
 
 import "time"
 
+type ReviewRecordArgs struct {
+	Repo    string `json:"repo,omitempty" desc:"Repository of the reviewed run." format:"repo" required:"true" sensitive:"false" position:"0"`
+	SHA     string `json:"sha,omitempty" desc:"Full SHA of tested commit." required:"true" sensitive:"false" position:"0"`
+	RunID   string `json:"run_id,omitempty" desc:"Full ID of reviewed run." required:"true" sensitive:"false" position:"0"`
+	Verdict string `json:"verdict,omitempty" desc:"Record either ok or changes." required:"true" sensitive:"false" position:"0"`
+	Text    string `json:"text,omitempty" desc:"Review note, 1 to 240 characters." required:"true" sensitive:"false" position:"0"`
+	IssueID *int64 `json:"issue_id,omitempty" desc:"Link an issue in this repo." min:"1" sensitive:"false" position:"0"`
+}
+
 type PromoteArgs struct {
 	Branch string `json:"branch,omitempty" desc:"Optionally name the fresh default target branch; omission selects the repository default." sensitive:"false" position:"0"`
 	Repo   string `json:"repo,omitempty" desc:"Visible repo: name or upstream/org/name." format:"repo" sensitive:"false" position:"0"`

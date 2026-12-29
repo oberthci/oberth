@@ -3,7 +3,7 @@ package apicontract
 type AccessAllowArgs struct {
 	Identity string `json:"identity,omitempty" desc:"Uplink receiving this exact repo release delegation." sensitive:"false" position:"0"`
 
-	Producer string `json:"producer,omitempty" desc:"Producer repo whose exact commits the consumer may pin." sensitive:"false" position:"0"`
+	Producer string `json:"producer,omitempty" desc:"Producer repo for pinned commits." sensitive:"false" position:"0"`
 
 	DefaultBranchOnly bool   `json:"default_branch_only,omitempty" desc:"Restrict a stored secret or projected identity to default-branch runs with fresh forge proof." sensitive:"false" position:"0"`
 	Audience          string `json:"audience,omitempty" desc:"Projected identity token audience approved for this workflow step." sensitive:"false" position:"0"`
@@ -38,7 +38,7 @@ type AccessRevokeArgs struct {
 	GrantID  string `json:"grant_id,omitempty" desc:"Revoke the exact saved grant ID from access list; omit kind and tuple selectors." sensitive:"false" position:"0"`
 	Identity string `json:"identity,omitempty" desc:"Uplink receiving this exact repo release delegation." sensitive:"false" position:"0"`
 
-	Producer string `json:"producer,omitempty" desc:"Producer repo whose exact commits the consumer may pin." sensitive:"false" position:"0"`
+	Producer string `json:"producer,omitempty" desc:"Producer repo for pinned commits." sensitive:"false" position:"0"`
 
 	Audience string `json:"audience,omitempty" desc:"Projected identity token audience approved for this workflow step." sensitive:"false" position:"0"`
 	Claim    string `json:"claim,omitempty" desc:"Literal approved volume claim for this repo and tier." sensitive:"false" position:"0"`
@@ -56,7 +56,7 @@ type AdminAccessListArgs struct {
 
 type AdminAuditRecordArgs struct {
 	Action  string            `json:"action,omitempty" desc:"Lifecycle operation or repair action." required:"true" sensitive:"false" position:"1"`
-	Details map[string]string `json:"details,omitempty" desc:"Supply only public scalar lifecycle receipt facts; credentials and raw dependency errors do not belong here." sensitive:"false" position:"0"`
+	Details map[string]string `json:"details,omitempty" desc:"Public scalar receipt facts only. Omit credentials and raw errors." sensitive:"false" position:"0"`
 	Reason  string            `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
@@ -74,14 +74,14 @@ type AdminVersionArgs struct {
 }
 
 type ClientRenewArgs struct {
-	CSR    string `json:"csr,omitempty" desc:"Certificate request made with the matching local private key." required:"true" sensitive:"false" position:"1"`
+	CSR    string `json:"csr,omitempty" desc:"CSR from the matching local key." required:"true" sensitive:"false" position:"1"`
 	TTL    string `json:"ttl,omitempty" desc:"Requested credential lifetime within issuer policy." sensitive:"false" position:"0"`
 	Reason string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
 type RepoAddArgs struct {
-	DedicatedKey  bool   `json:"dedicated_key,omitempty" desc:"Generate a server-owned SSH deploy key for this repository only." sensitive:"false" position:"0"`
-	DefaultBranch string `json:"default_branch,omitempty" desc:"Name the default branch for the repository mapping; omission uses the configured default." sensitive:"false" position:"0"`
+	DedicatedKey  bool   `json:"dedicated_key,omitempty" desc:"Generate a repo-specific SSH deploy key." sensitive:"false" position:"0"`
+	DefaultBranch string `json:"default_branch,omitempty" desc:"Override the configured default branch." sensitive:"false" position:"0"`
 	Repo          string `json:"repo,omitempty" desc:"Visible repo: name or upstream/org/name." required:"true" format:"repo" sensitive:"false" position:"0"`
 	Upstream      string `json:"upstream,omitempty" desc:"Registered upstream owning the repository or issue." required:"true" sensitive:"false" position:"0"`
 	Reason        string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
@@ -101,9 +101,9 @@ type RepoKeyRotateArgs RepoKeyShowArgs
 type RepoKeyRemoveArgs RepoKeyShowArgs
 
 type RepoListArgs struct {
-	NamesOnly  bool   `json:"names_only,omitempty" desc:"Read repository names and archive state without Git facts or latest runs." sensitive:"false" position:"0"`
+	NamesOnly  bool   `json:"names_only,omitempty" desc:"Only repo names and archive state." sensitive:"false" position:"0"`
 	Repo       string `json:"repo,omitempty" desc:"Read facts for one visible repository." format:"repo" sensitive:"false" position:"0"`
-	Archived   string `json:"archived,omitempty" desc:"Choose whether archived repository mappings are excluded, included or selected alone." sensitive:"false" position:"0"`
+	Archived   string `json:"archived,omitempty" desc:"Exclude, include or select only archives." sensitive:"false" position:"0"`
 	RecentRuns bool   `json:"recent_runs,omitempty" desc:"Add each repository's last 20 runs on any ref, oldest first, with status, ref and time." sensitive:"false" position:"0"`
 }
 
@@ -122,18 +122,18 @@ type RepoVerifyArgs struct {
 }
 
 type UplinkAddArgs struct {
-	Admin        bool     `json:"admin,omitempty" desc:"Request administrator authority only when the authenticated operator may grant it." sensitive:"false" position:"0"`
-	BearerDigest string   `json:"bearer_digest,omitempty" desc:"Activate the SHA256 digest of a bearer already generated and retained by the caller." sensitive:"false" position:"0"`
-	CSR          string   `json:"csr,omitempty" desc:"Certificate request made with the matching local private key." sensitive:"false" position:"0"`
+	Admin        bool     `json:"admin,omitempty" desc:"Request admin access if authorized." sensitive:"false" position:"0"`
+	BearerDigest string   `json:"bearer_digest,omitempty" desc:"SHA256 digest of caller-held bearer token." sensitive:"false" position:"0"`
+	CSR          string   `json:"csr,omitempty" desc:"CSR from the matching local key." sensitive:"false" position:"0"`
 	Identity     string   `json:"identity,omitempty" desc:"Approved uplink identity, not a file path." required:"true" sensitive:"false" position:"0"`
 	Scope        []string `json:"scope,omitempty" desc:"Required upstreams or repos; [\":push\",\"upstream/org/repo\"] allows only push and CI reads; [\"*\"] grants all." maxItems:"128" sensitive:"false" position:"0"`
-	SshPublicKey string   `json:"ssh_public_key,omitempty" desc:"Supply a public SSH key for Git pushes; omit it for a browser-only bearer." sensitive:"false" position:"0"`
+	SshPublicKey string   `json:"ssh_public_key,omitempty" desc:"SSH public key for Git. Omit for browser only." sensitive:"false" position:"0"`
 	TTL          string   `json:"ttl,omitempty" desc:"Requested credential lifetime within issuer policy." sensitive:"false" position:"0"`
 	Reason       string   `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
 type UplinkCertArgs struct {
-	CSR         string `json:"csr,omitempty" desc:"Certificate request made with the matching local private key." required:"true" sensitive:"false" position:"0"`
+	CSR         string `json:"csr,omitempty" desc:"CSR from the matching local key." required:"true" sensitive:"false" position:"0"`
 	Fingerprint string `json:"fingerprint,omitempty" desc:"Exact registered SSH key fingerprint." sensitive:"false" position:"0"`
 	Identity    string `json:"identity,omitempty" desc:"Approved uplink identity, not a file path." required:"true" sensitive:"false" position:"0"`
 	TTL         string `json:"ttl,omitempty" desc:"Requested credential lifetime within issuer policy." sensitive:"false" position:"0"`
@@ -141,11 +141,11 @@ type UplinkCertArgs struct {
 }
 
 type UplinkInviteArgs struct {
-	Expires      string   `json:"expires,omitempty" desc:"Select the requested expiry within the configured policy lifetime." sensitive:"false" position:"0"`
+	Expires      string   `json:"expires,omitempty" desc:"Expiry within the policy lifetime." sensitive:"false" position:"0"`
 	Identity     string   `json:"identity,omitempty" desc:"Approved uplink identity, not a file path." required:"true" sensitive:"false" position:"0"`
 	Scope        []string `json:"scope,omitempty" desc:"Required upstreams or repos; [\":push\",\"upstream/org/repo\"] allows only push and CI reads; [\"*\"] grants all." sensitive:"false" position:"0"`
-	SecretDigest string   `json:"secret_digest,omitempty" desc:"Supply the digest of the random invitation secret generated and retained locally." required:"true" sensitive:"false" position:"0"`
-	ServerURL    string   `json:"server_url,omitempty" desc:"Bind the invitation to the public HTTPS MCP endpoint the recipient will use." required:"true" sensitive:"false" position:"0"`
+	SecretDigest string   `json:"secret_digest,omitempty" desc:"Digest of locally generated invitation secret." required:"true" sensitive:"false" position:"0"`
+	ServerURL    string   `json:"server_url,omitempty" desc:"Public HTTPS MCP endpoint for recipient." required:"true" sensitive:"false" position:"0"`
 	Reason       string   `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
@@ -161,7 +161,7 @@ type UplinkRevokeArgs struct {
 type UplinkRotateArgs struct {
 	Fingerprint            string `json:"fingerprint,omitempty" desc:"Exact registered SSH key fingerprint." required:"true" sensitive:"false" position:"0"`
 	Identity               string `json:"identity,omitempty" desc:"Approved uplink identity, not a file path." required:"true" sensitive:"false" position:"0"`
-	ReplacementFingerprint string `json:"replacement_fingerprint,omitempty" desc:"Select an already registered replacement key with the same approved identity and scope." required:"true" sensitive:"false" position:"0"`
+	ReplacementFingerprint string `json:"replacement_fingerprint,omitempty" desc:"Registered replacement key with matching identity and scope." required:"true" sensitive:"false" position:"0"`
 	Reason                 string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
@@ -173,13 +173,13 @@ type UplinkScopeArgs struct {
 }
 
 type UpstreamAddArgs struct {
-	BaseURL                 string `json:"base_url,omitempty" desc:"Supply the upstream repository namespace URL; local paths and command strings are not accepted." required:"true" sensitive:"false" position:"0"`
+	BaseURL                 string `json:"base_url,omitempty" desc:"Upstream namespace URL. Paths and commands refused." required:"true" sensitive:"false" position:"0"`
 	CheckRepo               string `json:"check_repo,omitempty" desc:"Probe this repository with the configured upstream identity." sensitive:"false" position:"0"`
-	DedicatedKey            bool   `json:"dedicated_key,omitempty" desc:"Use a dedicated upstream identity instead of the shared server identity." sensitive:"false" position:"0"`
-	ExpectedHostFingerprint string `json:"expected_host_fingerprint,omitempty" desc:"Confirm the expected remote host key before accepting the upstream binding." sensitive:"false" position:"0"`
+	DedicatedKey            bool   `json:"dedicated_key,omitempty" desc:"Use a dedicated upstream identity." sensitive:"false" position:"0"`
+	ExpectedHostFingerprint string `json:"expected_host_fingerprint,omitempty" desc:"Confirm the expected upstream host key." sensitive:"false" position:"0"`
 	Name                    string `json:"name,omitempty" desc:"Registered upstream or public identity name." required:"true" sensitive:"false" position:"0"`
-	NoWait                  bool   `json:"no_wait,omitempty" desc:"Return after registration instead of waiting for an upstream probe." sensitive:"false" position:"0"`
-	Repin                   bool   `json:"repin,omitempty" desc:"Explicitly replace the stored host-key pin after verifying the new fingerprint." sensitive:"false" position:"0"`
+	NoWait                  bool   `json:"no_wait,omitempty" desc:"Skip waiting for the upstream probe." sensitive:"false" position:"0"`
+	Repin                   bool   `json:"repin,omitempty" desc:"Replace host pin after fingerprint verification." sensitive:"false" position:"0"`
 	Reason                  string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
