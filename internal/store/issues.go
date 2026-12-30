@@ -46,7 +46,7 @@ func (s *Store) CreateIssue(ctx context.Context, action stateport.Action, issue 
 			return err
 		}
 		action.ObserveIssue(issue)
-		return nil
+		return s.writeEvents(ctx, tx, action.IssueAssignment("", issue))
 	}, action.Events...)
 	return issue, err
 }
@@ -164,6 +164,9 @@ func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (mo
 		return issue, err
 	}
 	action.ObserveIssueChange(previous, issue)
+	if err := s.writeEvents(ctx, tx, action.IssueAssignment(previous.Owner, issue)); err != nil {
+		return issue, err
+	}
 	return s.saveEditedIssue(ctx, tx, issue, edit)
 }
 

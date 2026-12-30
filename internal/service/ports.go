@@ -124,6 +124,7 @@ type Logs interface {
 	Purge(context.Context, stateport.Run) error
 }
 type eventQuery struct {
+	agent                   string
 	After                   int64
 	Limit                   int
 	Repos, RunIDs, RefsGlob []string

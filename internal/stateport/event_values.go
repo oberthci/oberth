@@ -17,15 +17,18 @@ type EventWrite struct {
 
 // Events uses indexed endpoint seeks and ascending exclusive cursor scans.
 type EventFilter struct {
-	InitialHistory bool
-	Repositories   []string
-	Upstreams      []string
-	After, Through int64
-	Limit          int
-	Actor          string
-	RunIDs         []string
-	Kinds          []model.EventKind
-	RefsGlob       []string
+	// Assignment targets use the authenticated uplink or its agent label
+	// inside the same repository/upstream scope, even on non-own reads.
+	Recipient, Agent string
+	InitialHistory   bool
+	Repositories     []string
+	Upstreams        []string
+	After, Through   int64
+	Limit            int
+	Actor            string
+	RunIDs           []string
+	Kinds            []model.EventKind
+	RefsGlob         []string
 	// Dedupe selects one immutable journal identity before decoding.
 	Dedupe string
 	// HeldStep and AtOrBefore bound repeat guidance to earlier same-step notices.

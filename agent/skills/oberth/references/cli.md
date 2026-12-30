@@ -34,7 +34,7 @@ Mv a sibling temporary file over source; keep mounts/identity. Outputs can chang
 Never print secrets, credentials or environment.
 Resume:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
-Refresh hold IDs and hold_generation.
+Use fresh hold list IDs and hold_generation.
 Bad inputs? If gen is listed,
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation 1 --from-step gen`.
 Else push a fresh build.
@@ -45,7 +45,7 @@ Keep the branch. Omit patch and upstream retry.
 Capture/resume stop held processes, undo exec Git edits, restore the index,
 remove stale .git/index.lock. Other .git edits refuse resume.
 exit_code 1: failed/refused. Lost reply: unknown; never replay exec.
-A zero exit proves no fix and never resumes the command.
+A zero inspection exit never resumes the original command or proves a fix.
 Do not abandon before resuming.
 Release never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.

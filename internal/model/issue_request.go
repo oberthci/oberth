@@ -31,6 +31,7 @@ type IssuePatch struct {
 	Title              *string  `json:"title,omitempty"`
 	Body               *string  `json:"body,omitempty"`
 
+	Owner    *string `json:"owner,omitempty"`
 	Upstream *string `json:"upstream,omitempty"`
 }
 
@@ -51,6 +52,7 @@ func (v IssuePatch) Clone() IssuePatch {
 	v.Repo = copyPointer(v.Repo)
 	v.Branch = copyPointer(v.Branch)
 	v.Title = copyPointer(v.Title)
+	v.Owner = copyPointer(v.Owner)
 	v.ShortTitle = copyPointer(v.ShortTitle)
 	v.Body = copyPointer(v.Body)
 	v.Upstream = copyPointer(v.Upstream)
@@ -100,6 +102,7 @@ type IssueFilter struct {
 	Milestone          int64    `json:"milestone,omitempty"`
 	Label              string   `json:"-"`
 	Labels             []string `json:"label,omitempty"`
+	Owner              string   `json:"owner,omitempty"`
 	Agent              string   `json:"agent,omitempty"`
 	Repo               string   `json:"repo,omitempty"`
 
@@ -114,6 +117,8 @@ type IssueFilter struct {
 	// LiveAgents contains authorized live lease labels for this read only.
 	LiveAgents map[int64][]string `json:"-"`
 }
+
+func (f IssueFilter) MatchesOwner(owner string) bool { return f.Owner == "" || f.Owner == owner }
 
 // MilestoneIDs selects existing scopes; an empty selection means every scope.
 func (f IssueFilter) MilestoneIDs() []int64 {

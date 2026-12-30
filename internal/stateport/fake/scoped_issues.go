@@ -77,6 +77,8 @@ func (m *runMemory) issuePage(set []model.Issue, q model.IssueFilter, now time.T
 	page.Counts.CountSelectedPriority("", 0)
 	suggestions := model.NewIssueSuggestionSet()
 	priorityFilter := q.ForPriorityCounts()
+	allOwners := q
+	allOwners.Owner = ""
 	for _, v := range set {
 		if v.Kind == model.IssueMilestone {
 			page.MilestoneCounts[v.ID] = model.IssueMilestoneCount{}
@@ -90,12 +92,19 @@ func (m *runMemory) issuePage(set []model.Issue, q model.IssueFilter, now time.T
 		inView := issueSelected(v, q)
 		priority := q.IncludesViewPriority(v.View, v.Priority)
 		addIssueSuggestions(suggestions, v)
-		m.countIssueFacets(page.MilestoneCounts, v, q, inView && priority)
-		if !m.issueInSet(v, q) {
+		matches := inView && priority
+		m.countIssueFacets(page.MilestoneCounts, v, q, matches)
+		if !m.issueInSet(v, allOwners) {
+			continue
+		}
+		if matches {
+			page.Counts.CountOwner(v.Owner)
+		}
+		if !q.MatchesOwner(v.Owner) {
 			continue
 		}
 		addIssueFacetCounts(&page.Counts, v, q, priorityFilter)
-		if priority && inView {
+		if matches {
 			keys = append(keys, v.ListOrder())
 			selected[v.ID] = v
 		}

@@ -10,10 +10,9 @@ Schema 17 → 16: restore pre-upgrade backup before starting the older server. S
 for the database lifetime, including after schedule pruning; runs, receipts and immutable audit
 details share digests; unreferenced blobs keep consuming disk without reference accounting.
 ## Git during upgrades
-`git-ssh` waits ≤75s only on initial connection refusal. Ctrl-C stops; DNS/key/pin errors skip wait.
-"Not ready": wait/retry. Lost push reply, parked too: compare refs via `git ls-remote oberth` before
-retry. Refs prove no CI. Native SSH/HTTPS use Git errors without wait. After loss,
-"Everything up-to-date" proves nothing. Retry refused connections/fetch when ready.
+`git-ssh` waits ≤75s only on initial refusal. Ctrl-C stops. DNS/key/pin and native SSH/HTTPS skip
+wait. Retry refused connections/fetch when ready. Lost push reply, even parked? Compare refs with
+`git ls-remote oberth` first. Neither refs nor "Everything up-to-date" prove CI ran.
 ## Read a failure
 Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use unique push/list
 hex prefixes (8+ chars) or full scheduled IDs. See trigger, schedule, rerun source, actor and assist
@@ -89,13 +88,14 @@ mkdir -m 700 <private-directory>
 oberth uplink add --identity browser-reader --scope '["<upstream>"]' \
   --bearer-file <private-directory>/browser.token --ttl 1h --reason 'Browser access'
 ```
-Private bearer files refuse overwrite. Keep bearer/key out of Git, reports and chat. Transfer
-privately. Paste only in this installation's Sign in form, never a URL or argument. Storage and
-auth headers stay on this origin. Sign out; use trusted shared-machine profiles. Public shell has
-no run data. Reads obey scope. Actions need state/authority. TTL: 1h. Revoke:
-`oberth uplink revoke browser-reader --reason 'End browser access'`. Copied data stays. Issue bodies
-are plain text. Admins close with `oberth issue close <id> --reason '<why>'`. Views use claims, live
-runs and priority. End a claim with `oberth issue lock <id> --release`.
+Bearer files refuse overwrite. Transfer privately, keeping bearer/key out of Git, reports and
+chat. Paste only in this Sign in form, never a URL or argument. Storage/auth stay on this origin.
+Use trusted profiles and sign out. The public shell has no runs. Read scope and action checks apply.
+TTL 1h. `oberth uplink revoke browser-reader --reason 'End browser access'`. Copied data stays.
+Issue bodies are plain text. Admins close with `oberth issue close <id> --reason '<why>'`.
+Views use claims, live runs and priority. End claims with `oberth issue lock <id> --release`.
+`oberth issue update <id> --owner <name>` assigns an uplink or agent label. Clear with `--owner=`.
+`oberth issue list --owner <name> --json` returns the exact matches and `counts.owners` facet.
 ## Issue work leases
 `OBERTH_AGENT` defaults to the owner. Push: `-o oberth.agent=lane`. Call metadata, then `agent`,
 selects the label and child lease, including on issue tools. Labels grant no access. Each [booked

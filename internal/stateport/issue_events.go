@@ -25,6 +25,26 @@ func (a Action) ObserveIssueChange(before, after model.Issue) {
 	}
 }
 
+// IssueAssignment routes assignment changes and notes using the owner at
+// commit time. Only the issue ID and scope travel with the notification.
+func (a Action) IssueAssignment(previous string, v model.Issue) []EventWrite {
+	if v.Owner == "" {
+		return nil
+	}
+	for _, w := range a.Events {
+		e := w.Event
+		if e.Kind != string(model.EventIssueUpdated) {
+			continue
+		}
+		if v.Owner == previous && !slices.ContainsFunc(IssueEventActivity(e), func(row model.IssueActivity) bool { return row.Kind == "note" }) {
+			return nil
+		}
+		notice := model.AgentEvent{Kind: string(model.EventIssueAssigned), Owner: v.Owner, At: e.At, IssueID: v.ID, Upstream: v.Upstream, Repo: v.Repo, Summary: "Assigned issue updated"}
+		return []EventWrite{{Event: notice, Dedupe: w.Dedupe + ":assigned"}}
+	}
+	return nil
+}
+
 func leaseKind(kind string) bool {
 	return kind == string(model.EventIssueLeased) || kind == string(model.EventIssueReleased)
 }

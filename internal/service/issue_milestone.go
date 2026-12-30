@@ -37,6 +37,9 @@ func (s *Service) newWorkspaceIssue(ctx context.Context, a actor.Actor, q apicon
 	if kind != model.IssueManual && kind != model.IssueMilestone {
 		return model.Issue{}, bad("kind")
 	}
+	if err := validateOwner(q.Owner); err != nil {
+		return model.Issue{}, err
+	}
 	v := model.Issue{Kind: kind, Title: q.Title, ShortTitle: q.ShortTitle, Body: *q.Body, Upstream: q.Upstream, Branch: q.Branch}
 	if q.Repo != "" {
 		repo, err := s.resolveRepo(ctx, a, q.Repo)
@@ -48,7 +51,7 @@ func (s *Service) newWorkspaceIssue(ctx context.Context, a actor.Actor, q apicon
 			v.Upstream, _, _ = strings.Cut(repo.Canonical, "/")
 		}
 	}
-	p := model.IssuePatch{Priority: issuePriority(q.Priority), Labels: q.Labels, Milestones: q.Milestones, Due: q.Due}
+	p := model.IssuePatch{Owner: &q.Owner, Priority: issuePriority(q.Priority), Labels: q.Labels, Milestones: q.Milestones, Due: q.Due}
 	v, err := p.ApplyWorkspace(v)
 	if err == nil {
 		err = validateIssueBranch(v)
@@ -63,12 +66,24 @@ func (s *Service) workspaceUpstream(ctx context.Context, a actor.Actor, issue mo
 	return s.issueUpstream(ctx, a, issue.Upstream)
 }
 
+func validateOwner(owner string) error {
+	if owner != "" && publicIdentity(owner, nil) != nil {
+		return bad("owner")
+	}
+	return nil
+}
+
 func issueUpdatePatch(q apicontract.IssueUpdateArgs) (model.IssuePatch, error) {
+	if q.Owner != nil {
+		if err := validateOwner(*q.Owner); err != nil {
+			return model.IssuePatch{}, err
+		}
+	}
 	p := model.IssuePatch{
 		ID: q.ID, ExpectedRevision: q.ExpectedRevision,
 		Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream,
 		Priority: issuePriority(q.Priority), Repo: q.Repo, Branch: q.Branch, Labels: q.Labels,
-		Milestones: q.Milestones, AddMilestones: q.AddMilestones, RemoveMilestones: q.RemoveMilestones, Due: q.Due,
+		Owner: q.Owner, Milestones: q.Milestones, AddMilestones: q.AddMilestones, RemoveMilestones: q.RemoveMilestones, Due: q.Due,
 	}
 	if q.ExpectedBodySHA256 != nil {
 		if *q.ExpectedBodySHA256 == "" {

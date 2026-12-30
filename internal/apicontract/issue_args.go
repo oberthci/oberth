@@ -30,6 +30,8 @@ type IssueCreateArgs struct {
 	Title      string  `json:"title,omitempty" desc:"Issue title for allowed callers." required:"true" sensitive:"false" position:"1"`
 	Upstream   string  `json:"upstream,omitempty" desc:"Upstream that owns this issue." sensitive:"false" position:"0"`
 	Reason     string  `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
+
+	Owner string `json:"owner,omitempty" desc:"Uplink name or agent label." sensitive:"false" position:"0"`
 }
 
 type IssueDeleteArgs struct {
@@ -72,6 +74,8 @@ type IssueListArgs struct {
 	Query              string   `json:"query,omitempty" desc:"All words in ID, titles, body, repo or labels." sensitive:"false" position:"0"`
 	Repo               string   `json:"repo,omitempty" desc:"Visible repo name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	State              string   `json:"state,omitempty" desc:"Issue state; use service defaults." sensitive:"false" position:"0"`
+
+	Owner string `json:"owner,omitempty" desc:"Match the intended owner exactly." sensitive:"false" position:"0"`
 }
 
 type IssueLockArgs struct {
@@ -116,4 +120,6 @@ type IssueUpdateArgs struct {
 	Upstream           *string `json:"upstream,omitempty" desc:"The upstream for this issue." sensitive:"false" position:"0"`
 
 	Reason string `json:"reason,omitempty" desc:"Why we did the edit." sensitive:"false" position:"0"`
+
+	Owner *string `json:"owner,omitempty" desc:"Uplink or label. Blank clears." sensitive:"false" position:"0"`
 }

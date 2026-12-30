@@ -75,6 +75,11 @@ func pushEventQuery(a actor.Actor, q eventQuery) (eventQuery, error) {
 	if !q.Own {
 		return q, pushEventRefusal()
 	}
+	// Channel readers also request issue assignments. A push-only key keeps
+	// its original CI-only scope on this combined subscription.
+	if slices.EqualFunc(q.Kinds, model.ChannelKinds(), func(k model.EventKind, name string) bool { return string(k) == name }) {
+		q.Kinds = q.Kinds[:len(q.Kinds)-1]
+	}
 	allowed := model.CIFactKinds()
 	for _, kind := range q.Kinds {
 		if !slices.Contains(allowed, string(kind)) {
@@ -93,13 +98,20 @@ func pushEventRefusal() error {
 	return publicerr.New(publicerr.Forbidden, "Event watch requires owned CI facts.", "Use events_wait with own:true and CI fact kinds, or run_wait for your run.", nil)
 }
 
-func (s *Service) eventsSince(ctx context.Context, a actor.Actor, q eventQuery) (model.EventPage, error) {
+func (q eventQuery) filter(a actor.Actor) stateport.EventFilter {
 	scope := q.repositories
 	f := stateport.EventFilter{Repositories: scope, Upstreams: issueEventUpstreams(a, q), After: q.After, Limit: pageLimit(q.Limit, model.MaxEventPage), RunIDs: q.RunIDs, Kinds: q.Kinds, RefsGlob: q.RefsGlob}
 	if q.Own {
 		f.Actor = a.Identity
 	}
-	page, err := s.sharedEvents(ctx, a, f, q)
+	if !a.PushOnly() {
+		f.Recipient, f.Agent = a.Identity, q.agent
+	}
+	return f
+}
+
+func (s *Service) eventsSince(ctx context.Context, a actor.Actor, q eventQuery) (model.EventPage, error) {
+	page, err := s.sharedEvents(ctx, a, q.filter(a), q)
 	if err != nil {
 		return page, err
 	}
@@ -230,7 +242,7 @@ func (s *Service) syncStatus(ctx context.Context, a actor.Actor) ([]Lock, error)
 }
 
 func issueEventUpstreams(a actor.Actor, q eventQuery) []string {
-	if len(q.Repos) > 0 || len(q.RunIDs) > 0 || q.Own {
+	if len(q.Repos) > 0 || len(q.RunIDs) > 0 || q.Own && (a.PushOnly() || len(q.Kinds) > 0 && !slices.Contains(q.Kinds, model.EventIssueAssigned)) {
 		return nil
 	}
 	upstreams := []string{}

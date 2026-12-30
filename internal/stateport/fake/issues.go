@@ -139,7 +139,7 @@ func (f *Runs) CreateIssue(ctx context.Context, a stateport.Action, v model.Issu
 			return err
 		}
 		m.record(a.Actor, "issue.create", v.Repo, a.Reason)
-		return nil
+		return m.appendEvents(a.IssueAssignment("", v))
 	})
 	return v, err
 }
@@ -176,7 +176,7 @@ func (f *Runs) UpdateIssue(ctx context.Context, a stateport.Action, p model.Issu
 		}
 		out = v.Clone()
 		m.record(a.Actor, "issue.update", v.Repo, a.Reason)
-		return nil
+		return m.appendEvents(a.IssueAssignment(previous.Owner, v))
 	})
 	return out, err
 }
@@ -280,7 +280,7 @@ func (m *runMemory) issueInSet(v model.Issue, q model.IssueFilter) bool {
 	if lock == nil {
 		lock = v.LastWorker
 	}
-	return m.inWorkspace(v, q) && q.MatchesLabels(v.Labels) && q.MatchesAgent(lock, v.RunAgent, q.LiveAgents[v.ID]...) &&
+	return q.MatchesOwner(v.Owner) && m.inWorkspace(v, q) && q.MatchesLabels(v.Labels) && q.MatchesAgent(lock, v.RunAgent, q.LiveAgents[v.ID]...) &&
 		(q.Repo == "" || q.Repo == v.Repo) && q.IncludesKind(v.Kind) &&
 		model.ListWordsMatch(q.Query, fmt.Sprintf("#%d", v.ID), v.Title, v.ShortTitle, v.Body, v.Repo, strings.Join(v.Labels, " "))
 }

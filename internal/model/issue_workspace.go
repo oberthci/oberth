@@ -128,6 +128,9 @@ func (v IssuePatch) applyFields(issue Issue) Issue {
 	if v.ShortTitle != nil {
 		issue.ShortTitle = *v.ShortTitle
 	}
+	if v.Owner != nil {
+		issue.Owner = *v.Owner
+	}
 	return issue
 }
 

@@ -18,7 +18,7 @@ import (
 type issueFact struct {
 	id, revision                int64
 	upstream, repo, state       string
-	kind                        string
+	kind, owner                 string
 	priority                    model.IssuePriority
 	branch, delivery, updatedAt string
 	closedAt                    string
@@ -48,6 +48,7 @@ type issueFacts struct {
 
 const issueFactColumns = `SELECT id, revision, upstream, repo, state, priority, ok,
  CASE WHEN ok THEN json_extract(value,'$.kind') END,
+ CASE WHEN ok THEN json_extract(value,'$.owner') END,
  CASE WHEN ok THEN julianday(json_extract(value,'$.updated_at')) END,
  CASE WHEN ok THEN json_extract(value,'$.branch') END,
  CASE WHEN ok THEN json_extract(value,'$.updated_at') END,
@@ -86,9 +87,9 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 	for rows.Next() {
 		var f issueFact
 		var ok bool
-		var kind, branch, updated, releasedIn, labels, closed, title, shortTitle any
+		var kind, branch, updated, releasedIn, labels, closed, title, shortTitle, owner any
 		var memberships string
-		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &f.priority, &ok, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &memberships, &labels, &closed, &title, &shortTitle); err != nil {
+		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &f.priority, &ok, &kind, &owner, &f.updated, &branch, &updated, &f.floor, &releasedIn, &memberships, &labels, &closed, &title, &shortTitle); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(memberships), &f.milestones); err != nil {
@@ -99,6 +100,7 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 		}
 		f.malformed = !ok
 		f.kind, _ = kind.(string)
+		f.owner, _ = owner.(string)
 		f.branch, _ = branch.(string)
 		f.updatedAt, _ = updated.(string)
 		f.releasedIn, _ = releasedIn.(string)
@@ -251,7 +253,7 @@ func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 	if worker, ok := l.locks[v.id]; ok {
 		lock = &worker
 	}
-	if !f.MatchesAgent(lock, l.running[v.id].actor, f.LiveAgents[v.id]...) {
+	if !f.MatchesOwner(v.owner) || !f.MatchesAgent(lock, l.running[v.id].actor, f.LiveAgents[v.id]...) {
 		return false, true
 	}
 	return l.matchesMembership(v)

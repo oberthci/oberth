@@ -125,7 +125,7 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		}
 		q.Repo = r.Canonical
 	}
-	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Labels: slices.Clone(q.Labels), Agent: q.Agent, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
+	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Labels: slices.Clone(q.Labels), Agent: q.Agent, Owner: q.Owner, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
 	f.WebPriorityDefaults = c.WebIssuePriorities
 	f.MilestoneState, f.MatchingMilestones = q.MilestoneState, q.Workspace && q.MatchingMilestones && q.WorkspaceMilestone == 0
 	f.MilestoneQuery, f.MilestoneLimit, f.MilestoneBefore, f.MilestoneAfter = q.MilestoneQuery, q.MilestoneLimit, q.MilestoneBefore, q.MilestoneAfter
@@ -448,7 +448,7 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 
 func issueSelectors(f model.IssueFilter) error {
 	var errs []error
-	errs = append(errs, issuePagingSelectors(f), issueViewSelector(f), f.ValidatePriority())
+	errs = append(errs, issuePagingSelectors(f), issueViewSelector(f), f.ValidatePriority(), validateOwner(f.Owner))
 	if f.WorkspaceMilestone < 0 || f.WorkspaceMilestone > 0 && !f.Workspace {
 		errs = append(errs, bad("workspace_milestone"))
 	}

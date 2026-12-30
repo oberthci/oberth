@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -152,6 +153,20 @@ func eventSnapshotBounds(ctx context.Context, tx *sql.Tx, filter stateport.Event
 }
 
 func eventQuery(f stateport.EventFilter, through int64) (string, []any) {
+	query, args := eventRows(f, through)
+	// An assigned issue has no run. Merge targeted notifications with the
+	// indexed run-owner query before applying the shared cursor page limit.
+	if f.Actor != "" && f.Recipient != "" && len(f.RunIDs) == 0 && (len(f.Kinds) == 0 || slices.Contains(f.Kinds, model.EventIssueAssigned)) {
+		f.Actor = ""
+		f.Kinds = []model.EventKind{model.EventIssueAssigned}
+		assigned, values := eventRows(f, through)
+		query += " UNION ALL " + assigned
+		args = append(args, values...)
+	}
+	return query + " ORDER BY 1 LIMIT ?", append(args, eventScanLimit(f))
+}
+
+func eventRows(f stateport.EventFilter, through int64) (string, []any) {
 	predicate, args := scopePredicate("e.repo", f.ScopeKeys())
 	from := `events e`
 	if f.Actor != "" {
@@ -165,6 +180,9 @@ JOIN repositories p ON p.id=r.repo_id AND p.canonical=e.repo`
 		}
 		predicate += ` AND json_extract(r.origin,'$.actor')=?`
 		args = append(args, f.Actor)
+	} else {
+		predicate += ` AND (e.kind!='issue.assigned' OR json_extract(e.value,'$.owner') IN (?,?))`
+		args = append(args, f.Recipient, f.Agent)
 	}
 	if len(f.RunIDs) > 0 {
 		selection, values := scopePredicate("json_extract(e.value,'$.run_id')", f.RunIDs)
@@ -192,8 +210,8 @@ JOIN repositories p ON p.id=r.repo_id AND p.canonical=e.repo`
 		predicate += " AND e.at<=?"
 		args = append(args, f.AtOrBefore.UTC().Format(timestampFormat))
 	}
-	query := `SELECT e.id,e.value FROM ` + from + ` WHERE ` + predicate + ` AND e.id>? AND e.id<=? ORDER BY e.id LIMIT ?`
-	return query, append(args, f.After, through, eventScanLimit(f))
+	query := `SELECT e.id,e.value FROM ` + from + ` WHERE ` + predicate + ` AND e.id>? AND e.id<=?`
+	return query, append(args, f.After, through)
 }
 
 func eventScanLimit(f stateport.EventFilter) int {

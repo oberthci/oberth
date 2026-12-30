@@ -9,7 +9,7 @@ import (
 )
 
 func TestEventKindsMatchContractGolden(t *testing.T) {
-	kinds := []EventKind{EventRunHoldEnded, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventPublicationFailed, EventRunUpdated, EventIssueUpdated, EventIssueLeased, EventIssueReleased}
+	kinds := []EventKind{EventRunHoldEnded, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventPublicationFailed, EventRunUpdated, EventIssueAssigned, EventIssueUpdated, EventIssueLeased, EventIssueReleased}
 	raw, err := json.Marshal(kinds)
 	if err != nil {
 		t.Fatal(err)
