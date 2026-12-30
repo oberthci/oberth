@@ -30,6 +30,7 @@ type issueFact struct {
 	labels                      []string
 	title, shortTitle           string
 	labelsKnown                 bool
+	awaitingVerification        bool
 }
 
 // issueFacts is an in-process cache of every issue's facts, ordered by ID; it
@@ -57,7 +58,8 @@ const issueFactColumns = `SELECT id, revision, upstream, repo, state, priority, 
  CASE WHEN ok THEN coalesce(json_extract(value,'$.labels'),'[]') END,
  CASE WHEN ok THEN json_extract(value,'$.closed_at') END,
  CASE WHEN ok THEN json_extract(value,'$.title') END,
- CASE WHEN ok THEN json_extract(value,'$.short_title') END
+ CASE WHEN ok THEN json_extract(value,'$.short_title') END,
+ CASE WHEN ok THEN json_extract(value,'$.awaiting_verification') IS NOT NULL ELSE 0 END
 FROM (SELECT id, revision, upstream, repo, state, priority, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
 
@@ -88,7 +90,7 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 		var ok bool
 		var kind, branch, updated, releasedIn, labels, closed, title, shortTitle any
 		var memberships string
-		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &f.priority, &ok, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &memberships, &labels, &closed, &title, &shortTitle); err != nil {
+		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &f.priority, &ok, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &memberships, &labels, &closed, &title, &shortTitle, &f.awaitingVerification); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(memberships), &f.milestones); err != nil {
@@ -244,7 +246,7 @@ func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 	if (f.Label != "" || len(f.Labels) != 0) && !v.labelsKnown {
 		return false, false
 	}
-	if !f.MatchesLabels(v.labels) {
+	if f.AwaitingVerification && !v.awaitingVerification || !f.MatchesLabels(v.labels) {
 		return false, true
 	}
 	var lock *model.IssueLock
@@ -297,7 +299,7 @@ func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueF
 			continue
 		}
 		f.delivery = "none"
-		if f.state == "closed" && f.releasedIn != "" {
+		if f.awaitingVerification || f.state == "closed" && f.releasedIn != "" {
 			f.delivery = "released"
 		} else if f.floor.Valid {
 			d := deliveryDate{}

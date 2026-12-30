@@ -37,7 +37,7 @@ func (s *Service) newWorkspaceIssue(ctx context.Context, a actor.Actor, q apicon
 	if kind != model.IssueManual && kind != model.IssueMilestone {
 		return model.Issue{}, bad("kind")
 	}
-	v := model.Issue{Kind: kind, Title: q.Title, ShortTitle: q.ShortTitle, Body: *q.Body, Upstream: q.Upstream, Branch: q.Branch}
+	v := model.Issue{VerifyLive: q.VerifyLive, Kind: kind, Title: q.Title, ShortTitle: q.ShortTitle, Body: *q.Body, Upstream: q.Upstream, Branch: q.Branch}
 	if q.Repo != "" {
 		repo, err := s.resolveRepo(ctx, a, q.Repo)
 		if err != nil {
@@ -65,7 +65,7 @@ func (s *Service) workspaceUpstream(ctx context.Context, a actor.Actor, issue mo
 
 func issueUpdatePatch(q apicontract.IssueUpdateArgs) (model.IssuePatch, error) {
 	p := model.IssuePatch{
-		ID: q.ID, ExpectedRevision: q.ExpectedRevision,
+		VerifyLive: q.VerifyLive, ID: q.ID, ExpectedRevision: q.ExpectedRevision,
 		Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream,
 		Priority: issuePriority(q.Priority), Repo: q.Repo, Branch: q.Branch, Labels: q.Labels,
 		Milestones: q.Milestones, AddMilestones: q.AddMilestones, RemoveMilestones: q.RemoveMilestones, Due: q.Due,

@@ -17,12 +17,12 @@ verified joined CLI references/cli.md.
 Blocking waits: default 240 s, max 600 s. On timeout, follow the tool answer.
 run_wait: pass back after_holds and hold_end_cursor. Tasks pass after_task instead.
 Held Tasks also accept hold_end_cursor from run_hold_list.
-Push fix/<id>-slug claims open issues you may edit. With upstream access, it fills a manual issue's
-empty repo from the push in that upstream. Writes/fix pushes renew 1h; live runs keep it.
-Close/release/delete/merge ends it; reads never renew.
-Browse: select issue.updated with events_wait; refresh issue_list or issue_get.
-Continue next_after_id; keep filters or start new history. Deadlines end waiting, not ID-page
-eligibility. Gaps need state and incomplete-history reporting.
+Push fix/<id>-slug claims editable open issues and fills blank manual repos in scope.
+Writes/fix pushes renew 1h. Live runs keep it. Close/release/delete/merge ends it.
+On events_wait issue.updated refresh issue_list or issue_get.
+Keep filters and next_after_id across timeouts. On gaps read state and report incomplete history.
+Set verify_live to defer closure. issue_list awaiting_verification. Use issue_append with
+text and verification confirm/reject. Pusher only rejects.
 Batches:
 `issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`.
 Long titles: short_title, max 60 chars.

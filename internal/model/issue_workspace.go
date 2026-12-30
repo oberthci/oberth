@@ -99,6 +99,9 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	if err := v.validateWorkspace(); err != nil {
 		return issue, err
 	}
+	if issue.AwaitingVerification != nil && v.changesVerification() {
+		return issue, issue.VerificationPending()
+	}
 	issue, err := v.applyCode(issue)
 	if err != nil {
 		return issue, err
@@ -121,7 +124,14 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	return issue.NormalizeWorkspace()
 }
 
+func (v IssuePatch) changesVerification() bool {
+	return v.VerifyLive != nil && !*v.VerifyLive || v.Repo != nil || v.Branch != nil || v.Upstream != nil
+}
+
 func (v IssuePatch) applyFields(issue Issue) Issue {
+	if v.VerifyLive != nil {
+		issue.VerifyLive = *v.VerifyLive
+	}
 	if v.Priority != nil {
 		issue.Priority = *v.Priority
 	}
@@ -172,6 +182,9 @@ func (v Issue) NormalizeWorkspace() (Issue, error) {
 }
 
 func (v Issue) normalizeMetadata(errs []error) (Issue, error) {
+	if v.VerifyLive && v.Kind != IssueManual {
+		errs = append(errs, workspaceInvalid("verification needs a manual issue", "Set verify_live only on a manual issue."))
+	}
 	v.Priority = v.Priority.Default()
 	errs = append(errs, v.Priority.Validate())
 	var err error

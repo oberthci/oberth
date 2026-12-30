@@ -1,5 +1,8 @@
 Entity	Model	Fields	MCP read	MCP write	CLI read	CLI write	Ownership
 issue	Issue	id revision created_at updated_at closed_at reopened_at	issue_get	-	issue get	-	service timestamps and revision; import can preserve source timestamps
+issue	Issue	verify_live	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored manual issue verification switch
+verification	IssueVerification	sha pusher	issue_get	-	issue get	-	source commit and authenticated pusher
+issue	Issue	awaiting_verification	issue_get	-	issue get	-	delivered fix awaiting a verification note
 issue	Issue	priority kind title short_title body upstream repo	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored; kind is create-only
 milestone	Issue	due	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored milestone date, no scheduling
 nesting	Issue	milestones	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored member/parent link; one level of milestone nesting

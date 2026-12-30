@@ -15,7 +15,9 @@ import (
 // Upstream pointing to empty or global requests an installation-wide issue;
 // the service checks authority for that move before changing durable state.
 type IssuePatch struct {
-	Priority *IssuePriority `json:"priority,omitempty"`
+	VerifyLive   *bool          `json:"verify_live,omitempty"`
+	Verification string         `json:"-"`
+	Priority     *IssuePriority `json:"priority,omitempty"`
 
 	Repo               *string  `json:"repo,omitempty"`
 	Branch             *string  `json:"branch,omitempty"`
@@ -47,6 +49,7 @@ func (v IssuePatch) Matches(issue Issue) bool {
 }
 
 func (v IssuePatch) Clone() IssuePatch {
+	v.VerifyLive = copyPointer(v.VerifyLive)
 	v.ExpectedRevision = copyPointer(v.ExpectedRevision)
 	v.Repo = copyPointer(v.Repo)
 	v.Branch = copyPointer(v.Branch)
@@ -84,6 +87,8 @@ func (v IssuePatch) Validate() error {
 // derived issue list. Before and After are issue IDs that anchor the page
 // in the selected order. Empty selectors and zero limits use service defaults.
 type IssueFilter struct {
+	AwaitingVerification bool `json:"awaiting_verification,omitempty"`
+
 	MatchingMilestones bool   `json:"-"`
 	MilestoneState     string `json:"milestone_state,omitempty"`
 	MilestoneQuery     string `json:"milestone_query,omitempty"`

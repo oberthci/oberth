@@ -36,6 +36,10 @@ type Issue struct {
 	RunID    string              `json:"-"`
 	RunLive  bool                `json:"-"`
 	Next     *stepmodel.NextStep `json:"next,omitempty"`
+
+	VerifyLive           bool               `json:"verify_live,omitempty"`
+	AwaitingVerification *IssueVerification `json:"awaiting_verification,omitempty"`
+
 	// ReleasedIn records the release accepted by an explicit code link.
 	ReleasedIn     string     `json:"released_in,omitempty"`
 	Agent          string     `json:"agent,omitempty"`
@@ -86,6 +90,7 @@ type Issue struct {
 
 func (v Issue) Clone() Issue {
 	v.Next = v.Next.Clone()
+	v.AwaitingVerification = copyPointer(v.AwaitingVerification)
 	v.LeaseExpiresAt = copyPointer(v.LeaseExpiresAt)
 	v.IdleSince = copyPointer(v.IdleSince)
 	v.MilestoneSummary = copyPointer(v.MilestoneSummary)

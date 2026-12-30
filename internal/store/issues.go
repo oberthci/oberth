@@ -117,7 +117,7 @@ func (s *Store) UpdateIssue(ctx context.Context, action stateport.Action, patch 
 		return model.Issue{}, err
 	}
 	var issue model.Issue
-	err := s.change(ctx, mutation{action.Actor, "issue.update", "issue", formatID(patch.ID), map[string]string{"reason": action.Reason}}, func(tx *sql.Tx) error {
+	err := s.change(ctx, mutation{action.Actor, patch.EditAction(), "issue", formatID(patch.ID), map[string]string{"reason": action.Reason}}, func(tx *sql.Tx) error {
 		var err error
 		issue, err = s.updateIssue(ctx, tx, issueEdit{action, patch})
 		return err
@@ -155,9 +155,14 @@ func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (mo
 	if encode(issue) == before {
 		return s.saveUnchangedIssue(ctx, tx, issue, edit)
 	}
-	issue, err = finishIssueEdit(issue, now)
+	issue, err = finishIssueEdit(issue, now, edit)
 	if err != nil {
 		return issue, err
+	}
+	if patch.Verification == "confirm" {
+		if err := s.releaseIssueLease(ctx, tx, &issue, action); err != nil {
+			return issue, err
+		}
 	}
 	action.RenewLease(&issue, now)
 	if err := s.renewEditedIssue(ctx, tx, issue, action); err != nil {
@@ -180,12 +185,12 @@ func (s *Store) saveEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Iss
 }
 
 func (s *Store) saveUnchangedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) (model.Issue, error) {
-	state := issue.State
+	revision := issue.Revision
 	if edit.patch.Repo != nil || edit.patch.Branch != nil {
 		if err := s.closeExplicitlyLinkedIssue(ctx, tx, &issue, edit.action); err != nil {
 			return issue, err
 		}
-		if issue.State != state {
+		if issue.Revision != revision {
 			return issue, nil
 		}
 	}
@@ -255,6 +260,9 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		}
 		previous := issue.Clone()
 		now := s.options.Clock().UTC()
+		if err := issue.VerificationPending(); err != nil {
+			return err
+		}
 		if issue.State != model.IssueClosed {
 			work, err := s.issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
 			if err != nil {
@@ -395,7 +403,10 @@ func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, reques
 	}, action.Events...)
 }
 
-func finishIssueEdit(issue model.Issue, now time.Time) (model.Issue, error) {
+func finishIssueEdit(issue model.Issue, now time.Time, edit issueEdit) (model.Issue, error) {
+	if err := issue.VerifyRelease(edit.patch.Verification, edit.action.Actor, now); err != nil {
+		return issue, err
+	}
 	if issue.Title == "" {
 		return issue, refuse(invalid, nil)
 	}

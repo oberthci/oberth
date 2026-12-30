@@ -92,6 +92,14 @@ func (m *runMemory) editIssue(ctx context.Context, v model.Issue, p model.IssueP
 	if v.Title == "" {
 		return v, runProblem(publicerr.InvalidInput)
 	}
+	if err := v.VerifyRelease(p.Verification, a.Actor, now); err != nil {
+		return v, err
+	}
+	if p.Verification == "confirm" && v.Release(now) {
+		if err := m.appendEvents(a.LeaseEvent(v, model.EventIssueReleased)); err != nil {
+			return v, err
+		}
+	}
 	return m.finishIssueEdit(v, p, a)
 }
 

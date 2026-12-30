@@ -3,15 +3,13 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"fmt"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
 // A delivered receipt or passed promotion can complete release evidence, in
-// either arrival order. Close covered issues before committing that evidence.
+// either arrival order. Record delivery before committing that evidence.
 func (s *Store) closeReleasedIssues(ctx context.Context, tx *sql.Tx, m mutation) error {
 	var query string
 	switch m.resource {
@@ -38,24 +36,29 @@ func (s *Store) closeRepoReleasedIssues(ctx context.Context, tx *sql.Tx, repo, a
 	if err != nil {
 		return 0, err
 	}
-	for i, id := range ids {
-		issue, err := readIssue(ctx, tx, id)
+	for i, fix := range ids {
+		issue, err := readIssue(ctx, tx, fix.id)
 		if err != nil {
 			return i, err
 		}
-		if err = s.closeReleasedIssue(ctx, tx, issue, actor); err != nil {
+		if err = s.closeReleasedIssue(ctx, tx, issue, issueRelease{actor, fix.sha}); err != nil {
 			return i, err
 		}
 	}
 	return len(ids), nil
 }
 
-// Guard both extractions with one validation of the saved issue.
-const releasedIssueCandidate = `CASE WHEN json_valid(value) THEN json_extract(value,'$.kind')='manual' AND coalesce(json_extract(value,'$.branch'),'')!='' END`
+// Guard the extractions with one validation of the saved issue.
+const releasedIssueCandidate = `CASE WHEN json_valid(value) THEN json_extract(value,'$.kind')='manual' AND coalesce(json_extract(value,'$.branch'),'')!='' AND json_extract(value,'$.awaiting_verification') IS NULL END`
 
 const releasedIssueIDsQuery = `SELECT id FROM issues WHERE repo=? AND state='open' AND ` + releasedIssueCandidate
 
-func releasedIssueIDs(ctx context.Context, tx *sql.Tx, repo string) ([]int64, error) {
+type releasedFix struct {
+	id  int64
+	sha string
+}
+
+func releasedIssueIDs(ctx context.Context, tx *sql.Tx, repo string) ([]releasedFix, error) {
 	rows, err := tx.QueryContext(ctx, releasedIssueIDsQuery, repo)
 	if err != nil {
 		return nil, databaseError(err)
@@ -82,35 +85,32 @@ func releasedIssueIDs(ctx context.Context, tx *sql.Tx, repo string) ([]int64, er
 	}
 	dates := deliveryDates(evidence.promotions, evidence.receipts)
 
-	out := []int64{}
+	out := []releasedFix{}
 	for _, fact := range facts {
-		if fact.floor.Valid && dates[repo][fact.branch].after(fact.floor.Float64, false) == "released" {
-			out = append(out, fact.id)
+		date := dates[repo][fact.branch]
+		if fact.floor.Valid && date.after(fact.floor.Float64, false) == "released" {
+			out = append(out, releasedFix{fact.id, date.releasedSHA})
 		}
 	}
 	return out, nil
 }
 
-func (s *Store) closeReleasedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, actor string) error {
-	previous := issue.Clone()
-	now := s.options.Clock().UTC()
-	issue.State, issue.ClosedAt, issue.UpdatedAt = model.IssueClosed, &now, now
-	issue.Revision++
-	released := issue.Release(now)
+type issueRelease struct{ actor, sha string }
+
+func (s *Store) closeReleasedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, release issueRelease) error {
+	fix := model.IssueVerification{SHA: release.sha}
+	if issue.VerifyLive {
+		err := tx.QueryRowContext(ctx, `SELECT json_extract(origin,'$.actor') FROM runs INDEXED BY run_commit
+ WHERE repo_id=(SELECT id FROM repositories WHERE canonical=?) AND json_extract(summary,'$.commit_sha')=? AND ref=?
+ AND json_extract(origin,'$.trigger')='branch' AND coalesce(json_extract(origin,'$.rerun_of'),'')=''
+ ORDER BY sequence LIMIT 1`, issue.Repo, release.sha, issue.Branch).Scan(&fix.Pusher)
+		if err != nil && err != sql.ErrNoRows {
+			return databaseError(err)
+		}
+	}
+	events := stateport.ReleaseIssue(&issue, fix, release.actor, s.options.Clock().UTC())
 	if err := s.saveIssue(ctx, tx, &issue, false); err != nil {
 		return err
-	}
-	activity := []model.IssueActivity{{Time: now, Kind: "delivery", Summary: "Released; issue closed", Status: "released", Actor: actor, ReleaseTag: issue.ReleasedIn}}
-	data, err := json.Marshal(activity)
-	if err != nil {
-		return err
-	}
-	event := stateport.EventWrite{Dedupe: fmt.Sprintf("issue-release:%d:%d", issue.ID, issue.Revision), Event: model.AgentEvent{Kind: string(model.EventIssueUpdated), At: now, IssueID: issue.ID, Repo: issue.Repo, Upstream: issue.Upstream, Summary: "Released; issue closed", Data: data}}
-	events := []stateport.EventWrite{event}
-	if released {
-		lease := stateport.Action{Actor: actor, Events: (stateport.Action{Events: events}).LeaseEvent(issue, model.EventIssueReleased)}
-		lease.ObserveIssueChange(previous, issue)
-		events = append(events, lease.Events...)
 	}
 	return s.writeEvents(ctx, tx, events)
 }
@@ -119,7 +119,7 @@ func (s *Store) closeReleasedIssue(ctx context.Context, tx *sql.Tx, issue model.
 // plan would walk the issues once per repository.
 const releasedIssueReposQuery = `SELECT DISTINCT i.repo FROM issues i CROSS JOIN repositories r ON r.canonical=i.repo WHERE i.state='open' AND ` + releasedIssueCandidate + ` AND EXISTS (SELECT 1 FROM publications p WHERE p.repo_id=r.id AND p.status='delivered' AND json_extract(p.value,'$.release') IS NOT NULL)`
 
-// Existing release evidence receives the same transactional closure on open.
+// Apply the same delivery transition when opening an existing store.
 // A repository without newly covered open issues writes nothing.
 func (s *Store) reconcileReleasedIssues(ctx context.Context) error {
 	rows, err := s.readers.QueryContext(ctx, releasedIssueReposQuery)
