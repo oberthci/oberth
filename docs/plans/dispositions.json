@@ -9391,7 +9391,7 @@
   },
   "spec_sha256": {
     "docs/plans/c1-transport-and-tool-registry.md": "d629156168cc39b0231710c0e02ea9a5f0947cec6a28588b3a89eaccbdd59c5a",
-    "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
+    "docs/plans/c10-schedules.md": "0ce575be40d350521aec199c8f0a395d873d75484268af19f804c2e3a5c2affa",
     "docs/plans/c11-cli-and-server-composition.md": "3fdb76e2f0625358b96c6a929a071962b2300a95736bd54f86171c4121747466",
     "docs/plans/c12-agent-client.md": "63a13c5c6cf6c6f54280c2d585ba0755e29d04e34f3e3161edc57f0ad9611c24",
     "docs/plans/c13-own-pipelines.md": "6c71de9059d871e1c6303ba693d1cc9b9dd131385b953cf2906fda264e163053",

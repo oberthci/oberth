@@ -35,6 +35,8 @@ func colorsAdmission(t *testing.T) (*admissioncontract.PreparedAdmission, *wf.Wo
 	compositionOK(t, err)
 	live := &wf.Workflow{}
 	compositionOK(t, json.Unmarshal(raw, live))
+	// This recorded branch run predates the empty schedule parameter.
+	live.Spec.Arguments.Parameters = slices.Insert(live.Spec.Arguments.Parameters, 0, wf.Parameter{Name: "oberth-schedule", Value: wf.AnyStringPtr("")})
 	// The captured helper spec predates the notice setting; keep its other fields.
 	for i := range live.Spec.Templates {
 		template := &live.Spec.Templates[i]
@@ -113,7 +115,8 @@ func TestColorsLiveSpecAfterSubmission(t *testing.T) {
 		change      func(*wf.WorkflowSpec)
 	}{
 		{"default env", "spec.templateDefaults.container.env[5].value", func(s *wf.WorkflowSpec) { s.TemplateDefaults.Container.Env[5].Value = "tampered" }},
-		{"argument", "spec.arguments.parameters[2].value", func(s *wf.WorkflowSpec) { s.Arguments.Parameters[2].Value = wf.AnyStringPtr("tampered") }},
+		{"schedule", "spec.arguments.parameters[0].value", func(s *wf.WorkflowSpec) { s.Arguments.Parameters[0].Value = wf.AnyStringPtr("nightly") }},
+		{"argument", "spec.arguments.parameters[3].value", func(s *wf.WorkflowSpec) { s.Arguments.Parameters[3].Value = wf.AnyStringPtr("tampered") }},
 		{"image", "spec.templates[1].container.image", func(s *wf.WorkflowSpec) { s.Templates[1].Container.Image = "other:1" }},
 		{"source", "spec.templates[1].inputs.artifacts[0].plugin.key", func(s *wf.WorkflowSpec) { s.Templates[1].Inputs.Artifacts[0].Plugin.Key = "other" }},
 		{"pod patch", "spec.podSpecPatch", func(s *wf.WorkflowSpec) { s.PodSpecPatch = "{}" }},

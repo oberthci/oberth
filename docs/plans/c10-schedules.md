@@ -35,8 +35,7 @@ unproven orphans gain no authority. Preserve schedule_entry through rerun and
 observation. A schedule consumes its own repository's source as a push of its branch;
 tag changes re-admit it. Children load via locator `scheduled`, Keep on acceptance and
 fail with the push reason if refused. Pins refuse: `scheduled source is not supported`.
-Manual triggers use the admitted file at the current branch head with ordinary admission.
-Force skips only explicit user pause.
+Manual triggers recheck the selected file at branch head. Force bypasses only user pause.
 
 **Delta:** C1/C2/C11 expose scoped schedule_list and /api/schedules with collection envelopes;
 admin pause/resume commit intent before projection; trigger replies retain the

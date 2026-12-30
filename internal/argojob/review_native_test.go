@@ -101,8 +101,13 @@ func TestReviewDormantWorkflowBytes(t *testing.T) {
 		if !reflect.DeepEqual(workflow.Spec.TTLStrategy, &wf.TTLStrategy{SecondsAfterCompletion: new(int32(86400))}) {
 			t.Fatal("unarmed Workflow lacks its debug retention", workflow.Spec.TTLStrategy)
 		}
-		// Only the new retention default is excluded from the existing byte pin.
+		params := workflow.Spec.Arguments.Parameters
+		if len(params) == 0 || !reflect.DeepEqual(params[0], wf.Parameter{Name: "oberth-schedule", Value: wf.AnyStringPtr("")}) {
+			t.Fatal("unarmed workflow lacks the empty schedule name")
+		}
+		// Check both additions above and keep the original byte pin for everything else.
 		workflow.Spec.TTLStrategy = nil
+		workflow.Spec.Arguments.Parameters = params[1:]
 		raw, err := json.Marshal(workflow)
 		compositionOK(t, err)
 		got := fmt.Sprintf("%x", sha256.Sum256(raw))

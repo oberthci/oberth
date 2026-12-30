@@ -17,16 +17,14 @@ verified joined CLI references/cli.md.
 Blocking waits: default 240 s, max 600 s. On timeout, follow the tool answer.
 run_wait: pass back after_holds and hold_end_cursor. Tasks pass after_task instead.
 Held Tasks also accept hold_end_cursor from run_hold_list.
-Push fix/<id>-slug claims open issues you may edit. With upstream access, it fills a manual issue's
-empty repo from the push in that upstream. Writes/fix pushes renew 1h; live runs keep it.
-Close/release/delete/merge ends it; reads never renew.
-Browse: select issue.updated with events_wait; refresh issue_list or issue_get.
-Continue next_after_id; keep filters or start new history. Deadlines end waiting, not ID-page
-eligibility. Gaps need state and incomplete-history reporting.
-Batches:
+Schedules take a CI `file`. Elsewhere `oberth-schedule` is empty.
+Push fix/<id>-slug to claim editable open issues. Upstream access lets the push fill a
+manual issue's blank repo there. Writes/fix pushes renew 1h. Live runs keep it.
+Reads never renew. Close/release/delete/merge ends it.
+On issue.updated (events_wait), refresh issue_list or issue_get.
+Keep next_after_id filters. Deadlines preserve ID pages. Check state and report gaps.
 `issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`.
-Long titles: short_title, max 60 chars.
-Assign:
+For long titles use short_title ≤60.
 `issue_update {"id":2,"milestones":[1]}`; [] clears, due empty clears. kind is create-only. Issue
 work: issue_lock, issue_get, issue_update repo, branch and expected_revision, push, promote,
 release, issue_close.

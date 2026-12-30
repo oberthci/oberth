@@ -16,22 +16,21 @@ Maintenance needs explicit authorization for its target and changes after review
 :push: Git/existing reads; get/append own live claims.
 Own events; list/exec/resume/patch/release own holds; cancel own runs; else ask operator.
 Read:
-[display](references/display.md) before the first run fact.
-[fix](references/fix-resume.md) only on a held notice.
+[display](references/display.md) once before reporting the first run fact.
+[fix](references/fix-resume.md) only before handling a held notice.
 [patch](references/patch.md) before final resume/commit.
 [retry](references/retry.md) only when the next line names run_resume or oberth.resume=1.
 [holds](references/hold-details.md) for stale passes, counts, deadlines,
 arming/input refusals, lost receipts.
 [recovery](references/observe.md) only for gaps, claims/renewal, deadlines, cancellation,
 lost replies, restarts/upgrades, host/protocol faults, notices, event/issue reads and priority.
-Reuse evidence and references.
+Reuse evidence; no reference needs rereading.
 With consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
 No oberth.run/oberth.resume: parked and creates no run.
 Held-step assistance is enabled for eligible branch runs by default; oberth.assist=0 opts out.
-A hold may follow failed retries.
-Get the exact run ID from the receipt.
-Schedules take a CI `file`. Other triggers get an empty `oberth-schedule`.
+A hold can follow authored retries if the last one fails.
+After pushing, resolve the receipt to its exact run ID.
 With a channel, start no wait. Its cursor survives outages.
 Handle holds, resume, then wait until=held again until terminal.
 If you leave a hold, wait until=finished.
