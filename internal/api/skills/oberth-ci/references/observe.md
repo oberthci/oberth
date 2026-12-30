@@ -17,6 +17,7 @@ Blocking waits: default 240 s, max 600 s. On timeout, follow the tool answer.
 run_wait: pass back after_holds and hold_end_cursor. Tasks pass after_task instead.
 Held Tasks also accept hold_end_cursor from run_hold_list.
 Set/filter owner by uplink or label. Assignment and notes send issue.assigned.
+A non-pusher can reproduce a passed branch run with run_rerun.
 Push fix/<id>-slug claims open issues you may edit. With upstream access, it fills a manual issue's
 empty repo from the push in that upstream. Writes/fix pushes renew 1h; live runs keep it.
 Close/release/delete/merge ends it; reads never renew.

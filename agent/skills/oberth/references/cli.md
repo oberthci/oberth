@@ -4,7 +4,6 @@ JSON refusals: stdout.
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
 Old client? Run `sh fetch-oberth --force`.
-Reviewers can rerun a passed branch SHA they did not push.
 
 Reuse setup's verified CLI/profile.
 An assisted push is consent for exec and resume in that run.
@@ -16,7 +15,7 @@ Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep claims.
 OBERTH_AGENT sets oberth.agent; close, release, deletion or merge ends claims.
 Assistance is on for eligible branch runs by default; -o oberth.assist=0 opts out.
 Without oberth.run/oberth.resume, pushes park. Follow `next:` with the exact receipt run ID.
-Without Tasks or channels, background one wait for next hold or run end:
+Without Tasks or channels, start one host background command for the next hold or run end:
 `oberth run wait <run> --until held --after-holds '[]'`.
 Host pushes completion; immediately background the printed next wait with its keys;
 reattach on timeout. Never poll or sleep. Exit 1: failed/cancelled run.
@@ -31,10 +30,10 @@ Reuse assisted push consent; review the current step, argv and timeout.
 `oberth run hold exec <run> --step <step> --argv '["pwd"]'`.
 `oberth run hold exec <run> --stdin`: 65536 bytes/60s max; MCP string; older helpers refuse.
 Mv a sibling temporary file over source; keep mounts/identity. Outputs can change.
-Never print secrets, credentials or environment.
+Never print secrets, credential files or the environment during assistance.
 Resume:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
-Use fresh hold list IDs and hold_generation.
+Repeat with fresh hold list IDs and hold_generation.
 Bad inputs? If gen is listed,
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation 1 --from-step gen`.
 Else push a fresh build.
