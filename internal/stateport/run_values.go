@@ -55,6 +55,8 @@ type RunFilter struct {
 	// SkipResumed leaves out resumed runs: selection by commit or ref never
 	// picks one; only its own ID names it.
 	SkipResumed bool
+	// SkipReruns selects original actors for a commit.
+	SkipReruns bool
 }
 
 // RunUpdate carries a verdict and its originating catalogue reason.

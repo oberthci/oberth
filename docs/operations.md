@@ -32,9 +32,9 @@ log bodies are evicted above the 2 GiB budget; indexes and trim receipts remain.
 durable fences stay. Timing expires 30 days after finish during daily maintenance. Even on success,
 check publication if a tag has not reached the forge. [Retention](install.md#review-and-install).
 ## Wait, retry and assist
-[Run advice](dev/LANES.md#failed-run-advice). `oberth run rerun <run>`. Follow push `next:` (≤24h).
-`--timeout-s`: 600s + 30s. MCP repeats. Work stays on timeout (exit 0); failure/refusal exit 1.
-Interrupt wins. Repeat from hold list; save/review each patch page.
+[Run advice](dev/LANES.md#failed-run-advice). Follow push `next:` (≤24h). `oberth run rerun <run>`
+lets a non-pusher reproduce a passed branch head. `--timeout-s` 600s + 30s. MCP repeats. Timeout
+keeps work (exit 0), failure/refusal exits 1. Interrupt wins. Repeat hold list. Save/review pages.
 ```sh
 oberth run wait <run>
 oberth log <run> '<step>'

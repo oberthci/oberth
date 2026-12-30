@@ -278,8 +278,8 @@ func commitCandidate(r stateport.Run, scope []string, prefix string) bool {
 	return strings.HasPrefix(r.ObjectSHA, prefix) || r.CommitSHA != nil && strings.HasPrefix(*r.CommitSHA, prefix)
 }
 
-func skippedResumed(r stateport.Run, q stateport.RunFilter) bool {
-	return q.SkipResumed && r.Origin.Resumed()
+func skippedRun(r stateport.Run, q stateport.RunFilter) bool {
+	return q.SkipResumed && r.Origin.Resumed() || q.SkipReruns && r.Origin.RerunOf != ""
 }
 
 func pageRuns(rows []stateport.Run, q stateport.RunFilter, cursor int64) []stateport.Run {
@@ -319,7 +319,7 @@ func runMetadata(r stateport.Run, q stateport.RunFilter) bool {
 	if q.HoldFinishedSince != nil && !r.WithinHoldWindow(*q.HoldFinishedSince) {
 		return false
 	}
-	if q.Actor != "" && r.Origin.Actor != q.Actor || q.Trigger != "" && r.Origin.Trigger != q.Trigger || skippedResumed(r, q) || !runWindow(r, q) {
+	if q.Actor != "" && r.Origin.Actor != q.Actor || q.Trigger != "" && r.Origin.Trigger != q.Trigger || skippedRun(r, q) || !runWindow(r, q) {
 		return false
 	}
 	return true
