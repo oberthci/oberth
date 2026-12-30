@@ -63,6 +63,9 @@ func mergeStep(row projected, old stepmodel.RunStep, raw map[string]stateport.No
 		row.step = old
 	} else if sameLatestAttempt(attempts, old.Attempts) {
 		retainNativeDetail(current, old, raw)
+		if row.step.Report == nil {
+			row.step.Report = old.Report
+		}
 		row = mergeCurrentDiagnosis(row, old)
 	}
 	if current.StartedAt == nil || old.StartedAt != nil && old.StartedAt.Before(*current.StartedAt) {
@@ -71,7 +74,7 @@ func mergeStep(row projected, old stepmodel.RunStep, raw map[string]stateport.No
 	row.step.Attempts, row.step.AttemptCount, row.step.Logs = attempts, len(attempts), mergeStepLogs(current, old, latest)
 	if unobservedFreshAttempt(attempts, current, old) {
 		row.step.Detail, row.step.DisplayReason, row.step.FailureClass = "", "", ""
-		row.step.Diagnostic, row.step.FinishedAt = nil, nil
+		row.step.Diagnostic, row.step.FinishedAt, row.step.Report = nil, nil, nil
 	}
 	if len(attempts) > 0 {
 		row.step.Status = attempts[len(attempts)-1].Status

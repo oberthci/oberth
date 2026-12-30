@@ -8,6 +8,27 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
+func TestReportOnlyOnFullRunGet(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunPassed)
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepPassed, Report: &stepmodel.StepReport{Parameter: "journey", Value: "whole report"}}})
+	for _, view := range []string{"summary", "full", "steps"} {
+		call, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: r.ID, View: view})
+		got, err := execute(t.Context(), call, err)
+		if err != nil || len(got.Steps) != 1 {
+			t.Fatal(err, got.Steps)
+		}
+		report := got.Steps[0].Report
+		if view == "full" {
+			if report == nil || report.Parameter != "journey" || report.Value != "whole report" {
+				t.Fatal(report)
+			}
+		} else if report != nil {
+			t.Fatal("compact view retained report", view)
+		}
+	}
+}
+
 func TestRunGetSummaryKeepsNonPassingAndRetriedStepReferences(t *testing.T) {
 	t.Parallel()
 	f := setup(t)

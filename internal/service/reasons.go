@@ -275,17 +275,7 @@ func (s *Service) boundViewWithHolds(ctx context.Context, a actor.Actor, r state
 		v.Detail = strings.TrimSpace(v.Detail + "\n" + nativeWaitingDetail(r))
 	}
 	projectHoldSummary(&v, r.Steps, live)
-	for i := range v.Steps {
-		for _, e := range r.Admission.Plan.Entries {
-			if e.Path != v.Steps[i].Path {
-				continue
-			}
-			v.Steps[i] = stateport.WithheldStepReason(v.Steps[i], e.CredentialReason)
-			if e.HoldArmed && e.HoldPatchOnly != "" {
-				v.Steps[i].Detail = strings.TrimSpace(v.Steps[i].Detail + "\narmed: patch-only")
-			}
-		}
-	}
+	qualifyRunSteps(&v, r, options.full)
 	if err := s.publicCancellation(ctx, r, &v); err != nil {
 		return stepmodel.RunSummary{}, err
 	}
@@ -306,6 +296,23 @@ func (s *Service) boundViewWithHolds(ctx context.Context, a actor.Actor, r state
 	v.Next = runNext(r, v, live, permissions)
 	v.Detail = patchAvailabilityDetail(v.Detail, permissions.savedPatchReason)
 	return v, nil
+}
+
+func qualifyRunSteps(v *stepmodel.RunSummary, r stateport.Run, full bool) {
+	for i := range v.Steps {
+		if !full {
+			v.Steps[i].Report = nil
+		}
+		for _, e := range r.Admission.Plan.Entries {
+			if e.Path != v.Steps[i].Path {
+				continue
+			}
+			v.Steps[i] = stateport.WithheldStepReason(v.Steps[i], e.CredentialReason)
+			if e.HoldArmed && e.HoldPatchOnly != "" {
+				v.Steps[i].Detail = strings.TrimSpace(v.Steps[i].Detail + "\narmed: patch-only")
+			}
+		}
+	}
 }
 
 func evidenceReason(v *stepmodel.RunSummary, o model.RunOrigin) {

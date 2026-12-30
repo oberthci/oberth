@@ -13,6 +13,7 @@ func TestSavedNativeProjectionSurvivesReopen(t *testing.T) {
 	s := testStore(t)
 	r, _ := accepted(t, s, "native-reopen")
 	steps := []stepmodel.RunStep{{Path: "build", Name: "Compile", Status: stepmodel.StepFailed, DisplayReason: "exited with code 7", Detail: "full native diagnostic", AttemptCount: 1, Attempts: []stepmodel.StepAttempt{{NodeID: "node", PodName: "pod", Status: stepmodel.StepFailed}}, Logs: []stepmodel.LogSelector{{NodeID: "node", PodName: "pod", Container: "main"}}}}
+	steps[0].Report = &stepmodel.StepReport{Parameter: "journey", Value: "checksums"}
 	requireOK(t, s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: steps}))
 	requireOK(t, s.Close())
 	reopened, err := Open(t.Context(), s.path, s.options)

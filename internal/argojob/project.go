@@ -97,6 +97,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 		out.Steps = append(out.Steps, rows[i].step)
 	}
 	out.Steps = stateport.PlanSteps(plan, out.Steps)
+	boundReports(out.Steps)
 	finishProjection(&out, w, rows, in.CancellationAccepted)
 	out.Diagnostic = observationDiagnostic(out, w)
 	captureFailureEvidence(&out, in)
@@ -173,6 +174,7 @@ func plannedPaths(in projectionInput) []string {
 	return slices.Sorted(maps.Keys(known))
 }
 func projectAttempt(row *projected, in projectionInput, n wf.NodeStatus) {
+	row.step.Report = stepReport(in.entry.ReportParameter, n)
 	a := projectedAttempt(in, n)
 	attempt := a.Attempt
 	p := boundPod(in.w, n, in.pods)

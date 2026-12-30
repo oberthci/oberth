@@ -8,18 +8,15 @@ Prepare a starter before connecting:
 oberth init
 oberth validate .oberth/build.yaml
 ```
-Replace the starter's success message with tests; it fetches no source. `init` refuses overwrites.
-`--force` allows overwrites; `--release` only selects `.oberth/release.yaml`, adding no publication.
-`validate` connects to no server: it runs push admission with placeholders, reporting refusals in
-file/field order. “Not checked offline:” lists unverified live facts and check commands;
-needs alone exit 0, refusals exit 1. `-o json` returns `refusals` and `needs`. Never define reserved
-parameters. After [connecting](../README.md#first-green-build), use `check` for live verification:
+Replace the starter's success message with tests. It fetches no source. `init` needs `--force` to
+overwrite. `--release` selects `.oberth/release.yaml` without publishing.
+Offline `validate` uses placeholders. `-o json` lists `refusals` (exit 1) and `needs` (live checks,
+alone exit 0). After [connecting](../README.md#first-green-build), check edits with live grants.
 ```sh
 oberth check --local .oberth/build.yaml
 ```
-This uses server repository context and grants. Bare `oberth check` checks the server-resolved
-revision, ignoring local edits. Neither starts a run or proves images/source are fetchable. See
-[releasing](releasing.md#release-your-project) for release selection.
+Bare `oberth check` uses the server revision. Neither starts work or proves images or source
+fetchable. See [release selection](releasing.md#release-your-project).
 Run an optional committed workflow explicitly:
 ```sh
 git push oberth HEAD:refs/heads/walk -o oberth.run=1 -o oberth.file=.oberth/walk-vm.yaml
@@ -37,25 +34,25 @@ issues. Offline `validate` treats only `.oberth/release.yaml` as a release; othe
 | [Pinned source](examples/pin.yaml) | `.oberth/build.yaml` | Another repository's exact commit |
 | [Release](examples/release.yaml) | `.oberth/release.yaml` | Named secret delivery |
 
-Replace fixture images and pinned repository/commit values with your own, and configure required
-grants before pushing. The examples supply no images, repositories, claims or credentials. Build
-images need `sh`, `git`, `tar` and standard file tools; the release image also needs `oberth`.
-Replace the archive command with your tests or publisher. Scratch archives are not uploaded.
+Supply images, pins, claims, credentials and grants. Build images need `sh`, `git`, `tar` and file
+tools. Release also needs `oberth`. Replace the archive command with your tests or publisher.
 ## Source is explicit and private to each step
-A source-consuming step declares an input artifact (`source` in the examples): plugin `oberth`,
-key `{{workflow.parameters.oberth-source}}`, configuration `{"version":1,"kind":"main"}`,
-path `/work/src`, mode `0755`. Oberth supplies the key; never define reserved `oberth-*` parameters.
-`main` is the primary repo at its admitted commit, not the default branch.
-`/work/src` working directories need this input unless an authored volume supplies it.
-Symbolic links and submodule entries are not delivered. Later branch changes cannot alter source.
-Each step has a private copy, pins included. Committed files are read-only; writes stay in that Pod.
-Undeclared outputs disappear. The build archive uses temporary `emptyDir` storage. Git's
-`safe.directory=/work/src` trusts the owner without changing permissions. Oberth adds it for
-main-source steps, retaining your settings. Pins receive no hook.
-Explicit per-command configuration is portable. Pins (kind `pin`, full producer repo and commit on
-its default history) arrive under `/work/sources/<name>` without `.git`. Admins allow each pair,
-including a repo's own older commits, with
-`oberth access allow --kind source-pin <consumer> <producer>`; refused pushes print the exact pair.
+Declare an input artifact with plugin `oberth`, key `{{workflow.parameters.oberth-source}}`,
+configuration `{"version":1,"kind":"main"}`, path `/work/src`, mode `0755`. Oberth supplies reserved
+`oberth-*` parameters. Working in `/work/src` requires this input or an authored volume.
+Each step gets its own read-only copy of the admitted commit without symlinks or submodules.
+Git adds `safe.directory=/work/src` for main source, preserving prior settings. Pins get no hook.
+Pins (kind `pin`, full repo and commit on its default history) arrive under `/work/sources/<name>`
+without `.git`. Admins allow each pair, even within a repo. Refusals name the pair.
+`oberth access allow --kind source-pin <consumer> <producer>`
+Undeclared outputs and scratch archives disappear. Print to logs until eviction or purge, pass
+`outputs.parameters` to later steps or upload with a granted secret. `validate` warns when an
+output artifact lacks a destination. Oberth supplies no artifact repository.
+For public text in a secret-free workflow, declare an output parameter with `valueFrom.path`.
+For parameter `journey`, set `oberth.ci/report: journey` in the leaf template's
+`metadata.annotations`. Read `steps[].report.value` in `run_get` view `full` for the run's lifetime.
+The latest attempt gets 64 KiB per step, 256 KiB per run in plan order. Excess returns a reason
+instead of partial text. Use base64 for byte-exact files. Treat report content as untrusted.
 ## Pass refs as data
 Keep parameters out of shell source. Use env or separate arguments and quote variables.
 The example sets `TRIGGER` in `env` from `oberth-trigger`, which identifies the trigger type.

@@ -50,16 +50,23 @@ func Prepare(ctx context.Context, request admissioncontract.PrepareRequest, poli
 	if err := g.checkResourceIdentity(identity); err != nil {
 		return nil, err
 	}
-	if err := g.bindSources(hooks); err != nil {
+	if err := g.preparePlan(hooks); err != nil {
 		return nil, err
 	}
-	g.holdPlan = g.eligibleHoldPlan(admissioncontract.AssistEnabled)
-	g.repairTimeWarning(hooks)
 	if err := g.transform(wf, r, identity, hooks); err != nil {
 		return nil, err
 	}
 	return g.finish(wf, r, identity, hooks)
 }
+func (g *graph) preparePlan(hooks admissioncontract.PrepareHooks) error {
+	if err := g.bindSources(hooks); err != nil {
+		return err
+	}
+	g.holdPlan = g.eligibleHoldPlan(admissioncontract.AssistEnabled)
+	g.repairTimeWarning(hooks)
+	return g.reportScope()
+}
+
 func prepareDocument(r admissioncontract.PrepareRequest) (*wfv1.Workflow, error) {
 	if err := validateRequest(r); err != nil {
 		return nil, err
