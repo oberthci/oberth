@@ -1,5 +1,5 @@
 # Recovery
-Compare `oberth system status` with MCP server identity on mismatch.
+MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 On snapshot_needed read run/hold state; history partial. Partial pages are never drained.
 At terminal drain until holds_drained or incomplete history. At the 24h default,
 read state and reattach. Deadlines and cancellation end only their observation.
@@ -31,4 +31,4 @@ Assign:
 work: issue_lock, issue_get, issue_update repo, branch and expected_revision, push, promote,
 release, issue_close.
 
-Other uplink: review_record repo sha run_id verdict (ok/changes) text [issue_id]. See run_get.
+Other uplink only: review_record repo sha run_id verdict (ok/changes) text [issue_id].
