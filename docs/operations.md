@@ -114,6 +114,7 @@ Untouched work shows as Not started. Backlog priority is reserved for explicitly
 `oberth issue list --view in-progress` shows `agent@host` when known. Issue views and filters
 also read `host-agy`, `host-claude` and `host-codex` this way. Explicit labels and hosts win.
 ## Grants and secrets
+An administrator installs each `WorkflowTemplate` in the pipeline namespace. Oberth only reads it.
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.
 DNS uses the caller's deadline; each TCP connect has a 1 s timeout within a 10 s retry window.

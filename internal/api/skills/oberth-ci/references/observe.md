@@ -1,4 +1,5 @@
 # Recovery
+Missing templateRef? Check its name. An administrator installs the WorkflowTemplate.
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 On snapshot_needed read run/hold state; history partial. Partial pages are never drained.
 At terminal drain until holds_drained or incomplete history. At the 24h default,
