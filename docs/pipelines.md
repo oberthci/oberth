@@ -40,8 +40,9 @@ tools. Release also needs `oberth`. Replace the archive command with your tests 
 Declare an input artifact with plugin `oberth`, key `{{workflow.parameters.oberth-source}}`,
 configuration `{"version":1,"kind":"main"}`, path `/work/src`, mode `0755`. Oberth supplies reserved
 `oberth-*` parameters. Working in `/work/src` requires this input or an authored volume.
-Each step gets its own read-only copy of the admitted commit without symlinks or submodules.
-Git adds `safe.directory=/work/src` for main source, preserving prior settings. Pins get no hook.
+Each step gets a private copy of the admitted commit. Writes stay in the Pod.
+Symbolic links and submodule entries are not delivered.
+Oberth adds Git's `safe.directory=/work/src` for main source, preserving settings. Pins get no hook.
 Pins (kind `pin`, full repo and commit on its default history) arrive under `/work/sources/<name>`
 without `.git`. Admins allow each pair, even within a repo. Refusals name the pair.
 `oberth access allow --kind source-pin <consumer> <producer>`
