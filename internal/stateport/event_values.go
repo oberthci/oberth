@@ -91,6 +91,8 @@ func (f EventFilter) selectsNotice(e model.AgentEvent) bool {
 // Action binds attribution and observation events to one durable fact.
 // Events commit with the fact; callers own their kinds and payloads.
 type Action struct {
+	// RequireReview applies only when preparing a new promotion.
+	RequireReview bool
 	// IssueHead is the live ref observed for an explicit link. Nil is an
 	// internal write; an empty observation cannot accept historical delivery.
 	IssueHead    *ReceivedRef

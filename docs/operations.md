@@ -176,12 +176,12 @@ Another uplink runs `oberth review record --repo R --sha SHA --run-id ID --verdi
 Use full IDs, `ok` or `changes`, 1–240 characters and optional `--issue-id N` in the same repo.
 `run_get` and `commit_status` show the latest 20 reviews. `issue_get` shows linked reviews.
 `more_reviews` signals older records. Reviews persist. The pusher gets `review.recorded`.
+With [review enabled](releasing.md#agent-promotion), an incomplete diff needs an independent ok.
 `oberth audit` shows admin receipts. Progress is advisory. `--own` is boolean. Filters take arrays.
 `oberth events wait --after-id 0 --repos '["<repo>"]' --kinds '["run.updated"]'
 --refs-glob '["refs/heads/*"]' --json` also accepts `--run-ids`. Stars never cross slashes.
-Save JSON `next_after_id` for `--after-id` even on empty pages or timeout. Drain before waiting.
-Skip handled IDs. Resume at the saved cursor. On gaps reread state and use the returned cursor.
-`run.updated` asks observers to reread progress. Events grant no authority.
+Save `next_after_id` for `--after-id` even on timeout/empty. Drain first. Skip handled IDs.
+On gaps reread state and use its cursor. `run.updated` prompts a read. Events grant no authority.
 ## Retention and publication
 Sealed patches last 24h after finish across collection/loss/restart, even without resume dispatch.
 Local Git: full source history incl. deleted files/secrets until wall-clock expiry, no byte cap.

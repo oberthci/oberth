@@ -21,6 +21,29 @@ CREATE INDEX review_commit ON reviews(repo,sha,id DESC);
 CREATE INDEX review_issue ON reviews(repo,issue_id,id DESC) WHERE issue_id>0;
 `
 
+// A rerun belongs to its requester, not the pusher.
+const commitPushers = `SELECT json_extract(origin,'$.actor') FROM runs
+ WHERE json_extract(summary,'$.commit_sha')=? AND repo_id=(SELECT id FROM repositories WHERE canonical=?)
+ AND coalesce(json_extract(origin,'$.rerun_of'),'')=''`
+
+// Check in the promotion write transaction. Later pushes can disqualify a
+// reviewer, and a later verdict by that reviewer replaces their earlier one.
+func requireReview(ctx context.Context, tx *sql.Tx, repo, sha string) error {
+	var approved bool
+	err := tx.QueryRowContext(ctx, `WITH latest AS (
+      SELECT max(id) AS id FROM reviews WHERE repo=? AND sha=? GROUP BY json_extract(value,'$.reviewer')
+    ) SELECT EXISTS(SELECT 1 FROM latest JOIN reviews USING(id)
+      WHERE json_extract(value,'$.verdict')='ok' AND json_extract(value,'$.reviewer')!=''
+      AND json_extract(value,'$.reviewer') NOT IN (`+commitPushers+`))`, repo, sha, sha, repo).Scan(&approved)
+	if err != nil {
+		return databaseError(err)
+	}
+	if !approved {
+		return stateport.MissingReviewError()
+	}
+	return nil
+}
+
 func (s *Store) RecordReview(ctx context.Context, a stateport.Action, v stepmodel.Review) error {
 	return s.change(ctx, mutation{a.Actor, "review.record", "run", v.RunID, v.Verdict}, func(tx *sql.Tx) error {
 		if v.IssueID != 0 {
@@ -34,9 +57,7 @@ func (s *Store) RecordReview(ctx context.Context, a stateport.Action, v stepmode
 		}
 		// Another push or a rerun of the same commit cannot confer review authority.
 		var pushed bool
-		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM runs
-   WHERE json_extract(summary,'$.commit_sha')=? AND repo_id=(SELECT id FROM repositories WHERE canonical=?)
-   AND json_extract(origin,'$.actor')=? AND coalesce(json_extract(origin,'$.rerun_of'),'')='')`, v.SHA, v.Repo, a.Actor).Scan(&pushed)
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS(`+commitPushers+` AND json_extract(origin,'$.actor')=?)`, v.SHA, v.Repo, a.Actor).Scan(&pushed)
 		if err != nil {
 			return databaseError(err)
 		}
