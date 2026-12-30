@@ -33,6 +33,8 @@ func TestPassedExcludedRunRerunRequiresExplicitExecution(t *testing.T) {
 			}
 			return apicontract.Receipt{ID: "fresh-run"}, nil
 		}
+		_, err := f.s.PrepareRunRerun(t.Context(), workerCaller(), apicontract.RunRerunArgs{ID: r.ID, ReviewOnly: true})
+		requireCode(t, err, publicerr.InvalidTransition)
 		call, err := f.s.PrepareRunRerun(t.Context(), workerCaller(), apicontract.RunRerunArgs{ID: r.ID})
 		if err != nil || call == nil || starts != 0 {
 			t.Fatal("excluded pass was refused or started before execution", err, starts)

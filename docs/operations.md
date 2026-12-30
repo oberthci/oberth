@@ -31,9 +31,10 @@ log bodies are evicted above the 2 GiB budget; indexes and trim receipts remain.
 durable fences stay. Timing expires 30 days after finish during daily maintenance. Even on success,
 check publication if a tag has not reached the forge. [Retention](install.md#review-and-install).
 ## Wait, retry and assist
-[Run advice](dev/LANES.md#failed-run-advice). Follow push `next:` (≤24h). `oberth run rerun <run>`
-lets a non-pusher reproduce a passed branch head. `--timeout-s` 600s + 30s. MCP repeats. Timeout
-keeps work (exit 0), failure/refusal exits 1. Interrupt wins. Repeat hold list. Save/review pages.
+Reruns count by default. Non-pushers may use `oberth run rerun <run> --review-only` on clean passed
+branch heads. `run_get` shows `review_only`. Promotion and release skip these runs even on failure.
+[Advice](dev/LANES.md#failed-run-advice). Use `next:` (≤24h). `--timeout-s` 600s+30s. MCP repeats.
+Timeout keeps work (exit 0), failure/refusal exits 1. Interrupt wins. Repeat hold list. Save pages.
 ```sh
 oberth run wait <run>
 oberth log <run> '<step>'
@@ -173,10 +174,9 @@ accepted work stays. The list does not predict the next occurrence. Argo owns fi
 `oberth lock status`: holders. Set `activeDeadlineSeconds`: unrecorded runs wait until expiry.
 ## Events and cursors
 Another uplink runs `oberth review record --repo R --sha SHA --run-id ID --verdict ok --text NOTE`.
-Use full IDs, `ok` or `changes`, 1–240 characters and optional `--issue-id N` in the same repo.
-`run_get` and `commit_status` show the latest 20 reviews. `issue_get` shows linked reviews.
-`more_reviews` flags older records. Pushers (even parked) cannot review or confirm that repo/SHA.
-`review.recorded` notifies the pusher. See [promotion checks](releasing.md#agent-promotion).
+Full IDs, `ok` or `changes`, 1–240 chars, optional same-repo `--issue-id N`. Links in `issue_get`.
+`run_get` and `commit_status` show 20 latest reviews and `more_reviews`. `review.recorded` alerts
+pushers. They cannot [review](releasing.md#agent-promotion) or confirm that SHA, even if parked.
 `oberth audit` shows admin receipts. Progress is advisory. `--own` is boolean. Filters take arrays.
 `oberth events wait --after-id 0 --repos '["<repo>"]' --kinds '["run.updated"]'
 --refs-glob '["refs/heads/*"]' --json` also accepts `--run-ids`. Stars never cross slashes.

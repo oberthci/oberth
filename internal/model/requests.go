@@ -22,6 +22,7 @@ type CIRequest struct {
 	AssistDefault        bool        `json:"assist_default,omitempty"`
 	ResumeFallback       string      `json:"resume_fallback,omitempty"`
 	ResumeFallbackDetail string      `json:"resume_fallback_detail,omitempty"`
+	ReviewOnly           bool        `json:"review_only,omitempty"`
 	RequestedFile        string      `json:"requested_file,omitempty"`
 }
 

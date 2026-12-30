@@ -105,9 +105,10 @@ type RunPurgeArgs struct {
 }
 
 type RunRerunArgs struct {
-	Assist *bool  `json:"assist,omitempty" desc:"Override the installation assist default for eligible non-default branch runs." sensitive:"false" position:"0"`
-	ID     string `json:"id,omitempty" desc:"Run ID or 8+ hex prefix." required:"true" sensitive:"false" position:"1"`
-	Reason string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
+	ReviewOnly bool   `json:"review_only,omitempty" desc:"Non-pusher reproducing a clean passed branch build. Exclude from promotion and release evidence." sensitive:"false" position:"0"`
+	Assist     *bool  `json:"assist,omitempty" desc:"Override the installation assist default for eligible non-default branch runs." sensitive:"false" position:"0"`
+	ID         string `json:"id,omitempty" desc:"Run ID or 8+ hex prefix." required:"true" sensitive:"false" position:"1"`
+	Reason     string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
 }
 
 type RunWaitArgs struct {

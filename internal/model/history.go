@@ -11,7 +11,7 @@ import (
 
 // RunCause is what started a run, as recorded at acceptance: the trigger, the
 // identity that caused it, the schedule entry of a scheduled run, the run it
-// reruns and whether assistance was available at admission. Run views show it unchanged.
+// reruns, its review-only intent and assist settings. Run views show it unchanged.
 type RunCause struct {
 	MoreMentionedIssues bool       `json:"more_mentioned_issues,omitempty"`
 	Actor               string     `json:"actor"`
@@ -21,6 +21,7 @@ type RunCause struct {
 	// AssistDefault identifies an armed installation-default offer.
 	AssistDefault bool   `json:"assist_default,omitempty"`
 	RerunOf       string `json:"rerun_of"`
+	ReviewOnly    bool   `json:"review_only,omitempty"`
 }
 
 // WorkflowCreateResult retains native dispatch evidence independently of terminal settlement.

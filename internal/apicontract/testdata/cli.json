@@ -646,6 +646,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "review_only",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "assist",
         "Sensitive": false,
         "Position": 0

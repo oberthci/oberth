@@ -20,7 +20,7 @@ Use a passed unassisted run for the exact commit. Uplinks need `uplinks_may_prom
 at preparation. A later `changes` verdict cannot stop that promotion. An incomplete diff needs `ok`.
 `{"require_review":1,"review_paths":["src/*"]}`. Up to 32 repo-relative globs match across folders.
 Invalid policy warns admins and requires branch CI without review. Others cannot promote.
-Active or failed builds including reviewer reruns block. Skip only neutral cancellations with
+Active or failed builds block unless review-only. Skip only neutral cancellations with
 matching build-file, template and defaults versions. Missing or unknown evidence blocks. Limit 400.
 Direct default-branch pushes refuse. Blocked cancellations name run/status. Assist refusals say why.
 ## Maintainer release preparation
@@ -28,7 +28,7 @@ Direct default-branch pushes refuse. Blocked cancellations name run/status. Assi
 - `version`: never reused, above passed/in-flight releases in MAJOR.MINOR; rc.1 < rc.2 < base < r1.
 - `release-tested-commit`: the tag's peeled commit, for lightweight and annotated tags.
 - `release-default-commit`: the exact default head used by the server's Git ancestry check.
-- `release-build-status`: `passed` from the latest admitted `.oberth/build.yaml` run on that commit.
+- `release-build-status`: `passed` on latest `.oberth/build.yaml` for that SHA, except review-only.
 Missing, active, failed or assisted builds refuse; rebuild before pushing. Releases and admin reruns
 need fresh forge ancestry. Reruns retain facts, check floors and refuse identity/assistance changes.
 `oberth run rerun <run-id>` by an admin enters release with fresh facts for CI-only suffix tags
