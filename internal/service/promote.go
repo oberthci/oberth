@@ -31,11 +31,12 @@ type promotionPolicy struct {
 	AllowWithoutBranchCI bool     `yaml:"allow_without_branch_ci"`
 }
 type promotionDecision struct {
-	policy promotionPolicy
-	caller actor.Actor
-	repo   stateport.Repository
-	head   gitport.Ref
-	source stateport.Run
+	invalidPolicy bool
+	policy        promotionPolicy
+	caller        actor.Actor
+	repo          stateport.Repository
+	head          gitport.Ref
+	source        stateport.Run
 }
 
 // promotionPolicy reads the fresh default-branch policy. A policy file that
@@ -84,11 +85,12 @@ func (s *Service) decidePromotion(ctx context.Context, a actor.Actor, q apicontr
 		return d, archivedRepository(r.Canonical)
 	}
 	ctx = s.promotionContext(ctx, r.Canonical, q.SHA, "policy read")
-	head, policy, err := s.callerPolicy(ctx, a, r.Canonical, q.SHA)
+	snapshot := s.promotionSnapshot(ctx, r.Canonical)
+	head, policy, err := snapshot.caller(a, r.Canonical, q.SHA)
 	if err != nil {
 		return d, s.promotionGitFailure(ctx, err, options)
 	}
-	d.head, d.policy = head, policy
+	d.head, d.policy, d.invalidPolicy = head, policy, snapshot.invalid
 	if q.Branch != "" && q.Branch != head.Name && q.Branch != strings.TrimPrefix(head.Name, "refs/heads/") {
 		return d, bad("branch")
 	}
@@ -97,13 +99,6 @@ func (s *Service) decidePromotion(ctx context.Context, a actor.Actor, q apicontr
 	}
 	d.source, err = s.promotionSource(ctx, r.Canonical, q.SHA, policy.AllowWithoutBranchCI)
 	return d, err
-}
-
-// callerPolicy decides whether the caller may promote under the fresh policy.
-// An administrator promotes under the zero policy when the file is invalid,
-// branch CI required, so the tested commit that corrects it can land.
-func (s *Service) callerPolicy(ctx context.Context, a actor.Actor, repo, sha string) (gitport.Ref, promotionPolicy, error) {
-	return s.promotionSnapshot(ctx, repo).caller(a, repo, sha)
 }
 
 type promotionPolicySnapshot struct {
@@ -118,6 +113,8 @@ func (s *Service) promotionSnapshot(ctx context.Context, repo string) promotionP
 	return promotionPolicySnapshot{head, policy, invalid, err}
 }
 
+// An administrator can land a tested correction under the zero policy.
+// Report the fallback on creation so it cannot silently waive review.
 func (p promotionPolicySnapshot) caller(a actor.Actor, repo, sha string) (gitport.Ref, promotionPolicy, error) {
 	switch {
 	case p.err != nil:
@@ -200,7 +197,11 @@ func (s *Service) startPromotion(ctx context.Context, d promotionDecision, optio
 	if !isMissing(err) {
 		return apicontract.PromoteResult{}, err
 	}
-	return s.createPromotion(ctx, d, options)
+	out, err := s.createPromotion(ctx, d, options)
+	if d.invalidPolicy {
+		out.Warning = apicontract.InvalidPromotionPolicyWarning
+	}
+	return out, err
 }
 func (s *Service) replayPromotion(ctx context.Context, p model.Promotion, reason string) (apicontract.PromoteResult, error) {
 	if p.Status == model.PromotionPending {

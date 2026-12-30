@@ -23,7 +23,19 @@ func (f *Runs) RecordReview(ctx context.Context, a stateport.Action, v stepmodel
 	})
 }
 
+func (f *Runs) PushedCommit(ctx context.Context, repo, sha, who string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.before(ctx, "PushedCommit", false); err != nil {
+		return false, err
+	}
+	return f.data.pushed(repo, sha, who), nil
+}
+
 func (m *runMemory) pushed(repo, sha, who string) bool {
+	if m.pushers[commitActor{repo, sha, who}] {
+		return true
+	}
 	for _, r := range m.runs {
 		if r.Repo == repo && r.CommitSHA != nil && *r.CommitSHA == sha && r.Origin.Actor == who && r.Origin.RerunOf == "" {
 			return true

@@ -71,7 +71,8 @@ func backupTables(number int) map[string]bool {
 		tables["run_issue_mentions"] = false // History: accepted commit links.
 	}
 	if number >= 36 {
-		tables["reviews"] = false // History follows promotion receipts.
+		tables["commit_pushers"] = true // Essential: verification authority survives with issues.
+		tables["reviews"] = false       // History follows promotion receipts.
 	}
 	return tables
 }

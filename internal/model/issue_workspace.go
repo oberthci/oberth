@@ -99,8 +99,10 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	if err := v.validateWorkspace(); err != nil {
 		return issue, err
 	}
-	if issue.AwaitingVerification != nil && v.changesVerification() {
-		return issue, issue.VerificationPending()
+	if v.changesVerification(issue) {
+		if err := issue.CheckManualClosure(); err != nil {
+			return issue, err
+		}
 	}
 	issue, err := v.applyCode(issue)
 	if err != nil {
@@ -124,8 +126,9 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	return issue.NormalizeWorkspace()
 }
 
-func (v IssuePatch) changesVerification() bool {
-	return v.VerifyLive != nil && !*v.VerifyLive || v.Repo != nil || v.Branch != nil || v.Upstream != nil
+func (v IssuePatch) changesVerification(issue Issue) bool {
+	relinks := v.Repo != nil || v.Branch != nil || v.Upstream != nil
+	return v.VerifyLive != nil && !*v.VerifyLive || issue.AwaitingVerification != nil && relinks
 }
 
 func (v IssuePatch) applyFields(issue Issue) Issue {

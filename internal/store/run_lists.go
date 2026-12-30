@@ -299,7 +299,6 @@ func runPredicateFor(f stateport.RunFilter, table string) (string, []any) {
 		{"json_extract(" + table + ".summary,'$.commit_sha')", f.CommitSHA, f.CommitSHA != ""},
 		{table + ".ref", f.Ref, f.Ref != ""},
 		{"json_extract(" + table + ".origin,'$.actor')", f.Actor, f.Actor != ""},
-		{"coalesce(json_extract(" + table + ".origin,'$.rerun_of'),'')", "", f.SkipReruns},
 		{"json_extract(" + table + ".origin,'$.trigger')", f.Trigger, f.Trigger != ""},
 	} {
 		if v.present {

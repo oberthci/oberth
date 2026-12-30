@@ -97,10 +97,10 @@ Views use claims, live runs and priority. End claims with `oberth issue lock <id
 `oberth issue update <id> --owner <name>` assigns an uplink or agent label. Clear with `--owner=`.
 `oberth issue list --owner <name> --json` returns the exact matches and `counts.owners` facet.
 ## Issue work leases
-Set `verify_live` on manual issue create/update to wait for verification on release (default off).
-`issue.updated` announces delivery. See fix and pusher in `issue_list awaiting_verification=true`.
-`issue_append` uses `text` and `verification` `confirm` (close) or `reject` (reopen). Only another
-uplink can confirm a known pusher’s fix. `OBERTH_AGENT` defaults to the owner. Metadata then `agent`
+`verify_live` on a manual issue (default off) bars close, delete and disabling it while open.
+On delivery `issue.updated` signals the fix in `issue_list awaiting_verification=true`.
+Use `issue_append` with `text` and `verification`. Only a non-pusher may `confirm` to close.
+`reject` keeps the check for the next fix. `OBERTH_AGENT` defaults to owner. Metadata then `agent`
 sets the label, never authority. [Bridges](agents.md#run-many-agents) show one row per claim label
 or one idle row. Push `fix/<n>[-<n>...]-slug` to claim editable issues (`-o oberth.agent=lane`).
 Merged/deleted refs relink. Upstream access fills a manual issue’s empty repo on push.
@@ -175,8 +175,8 @@ accepted work stays. The list does not predict the next occurrence. Argo owns fi
 Another uplink runs `oberth review record --repo R --sha SHA --run-id ID --verdict ok --text NOTE`.
 Use full IDs, `ok` or `changes`, 1–240 characters and optional `--issue-id N` in the same repo.
 `run_get` and `commit_status` show the latest 20 reviews. `issue_get` shows linked reviews.
-`more_reviews` signals older records. Reviews persist. The pusher gets `review.recorded`.
-With [review enabled](releasing.md#agent-promotion), an incomplete diff needs an independent ok.
+`more_reviews` flags older records. Pushers (even parked) cannot review or confirm that repo/SHA.
+`review.recorded` notifies the pusher. See [promotion checks](releasing.md#agent-promotion).
 `oberth audit` shows admin receipts. Progress is advisory. `--own` is boolean. Filters take arrays.
 `oberth events wait --after-id 0 --repos '["<repo>"]' --kinds '["run.updated"]'
 --refs-glob '["refs/heads/*"]' --json` also accepts `--run-ids`. Stars never cross slashes.

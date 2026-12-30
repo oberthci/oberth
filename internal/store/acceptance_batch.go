@@ -304,6 +304,15 @@ func (s *Store) storeReceive(ctx context.Context, tx *sql.Tx, repoID int64, batc
 	if err != nil {
 		return nil, err
 	}
+	for _, r := range batch.Received {
+		if r.ObjectSHA == "" {
+			continue
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO commit_pushers(repo_id,sha,actor) VALUES(?,?,?) ON CONFLICT DO NOTHING", repoID, r.PushedSHA(), batch.Actor.Identity)
+		if err != nil {
+			return nil, databaseError(err)
+		}
+	}
 	body, err := captureReceivedHeads(ctx, tx, repoID, batch)
 	if err != nil {
 		return nil, err

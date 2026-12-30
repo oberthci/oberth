@@ -25,6 +25,14 @@ type CIRequest struct {
 	RequestedFile        string      `json:"requested_file,omitempty"`
 }
 
+// PushedSHA prefers the peeled commit. A parked ref may only have its object ID.
+func (v CIRequest) PushedSHA() string {
+	if v.CommitSHA != nil && *v.CommitSHA != "" {
+		return *v.CommitSHA
+	}
+	return v.ObjectSHA
+}
+
 func (v CIRequest) Clone() CIRequest {
 	v.CommitSHA = copyPointer(v.CommitSHA)
 	v.Assist = copyPointer(v.Assist)

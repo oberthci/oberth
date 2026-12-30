@@ -147,6 +147,9 @@ func checkRejectedRelease(t *testing.T, name string) {
 	if after := workspaceRead(t, p, filter); after.Total != 0 || len(after.Issues) != 0 {
 		t.Fatal(after)
 	}
+	closeCall, err := p.f.s.PrepareIssueClose(t.Context(), workerCaller(), apicontract.IssueCloseArgs{ID: v.ID})
+	_, err = execute(t.Context(), closeCall, err)
+	requireCode(t, err, publicerr.InvalidTransition)
 	stale, err := p.f.s.PrepareIssueAppend(t.Context(), adminCaller(), apicontract.IssueAppendArgs{ID: v.ID, Verification: "confirm", Text: "Stale"})
 	if _, err = execute(t.Context(), stale, err); err == nil {
 		t.Fatal("confirmed rejected fix")

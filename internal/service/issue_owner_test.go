@@ -54,6 +54,9 @@ func checkOwnerList(t *testing.T, m *leaseMCP, id int64) {
 func ownerNotices(t *testing.T, p *peopleFixture, c apicontract.Caller, own bool) []model.AgentEvent {
 	t.Helper()
 	q := apicontract.EventsWaitArgs{Kinds: []string{"issue.assigned"}, Snapshot: true, AfterID: new(int64), Own: own}
+	if own {
+		q.Kinds = nil // The channel lets the server select supported owned events.
+	}
 	call, err := p.f.s.PrepareEventsWait(t.Context(), c, q)
 	out, err := execute(t.Context(), call, err)
 	if err != nil {

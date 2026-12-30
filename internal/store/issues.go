@@ -146,7 +146,7 @@ func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (mo
 	if encode(issue) == before {
 		return s.saveUnchangedIssue(ctx, tx, issue, edit)
 	}
-	issue, err = finishIssueEdit(issue, now, edit)
+	issue, err = edit.finish(ctx, tx, issue, now)
 	if err != nil {
 		return issue, err
 	}
@@ -267,7 +267,7 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		}
 		previous := issue.Clone()
 		now := s.options.Clock().UTC()
-		if err := issue.VerificationPending(); err != nil {
+		if err := issue.CheckManualClosure(); err != nil {
 			return err
 		}
 		if issue.State != model.IssueClosed {
@@ -381,6 +381,9 @@ func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, reques
 		if err := action.CheckIssueDeletion(issue); err != nil {
 			return err
 		}
+		if err := issue.CheckManualClosure(); err != nil {
+			return err
+		}
 		if issue.Kind == model.IssueCI {
 			return refuse(transition, nil)
 		}
@@ -410,8 +413,16 @@ func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, reques
 	}, action.Events...)
 }
 
-func finishIssueEdit(issue model.Issue, now time.Time, edit issueEdit) (model.Issue, error) {
-	if err := issue.VerifyRelease(edit.patch.Verification, edit.action.Actor, now); err != nil {
+func (edit issueEdit) finish(ctx context.Context, tx *sql.Tx, issue model.Issue, now time.Time) (model.Issue, error) {
+	var pushed bool
+	if fix := issue.AwaitingVerification; fix != nil && edit.patch.Verification == "confirm" {
+		var err error
+		pushed, err = (commitActor{issue.Repo, fix.SHA, edit.action.Actor}).pushed(ctx, tx)
+		if err != nil {
+			return issue, err
+		}
+	}
+	if err := issue.VerifyRelease(edit.patch.Verification, edit.action.Actor, now, pushed); err != nil {
 		return issue, err
 	}
 	if issue.Title == "" {

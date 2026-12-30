@@ -32,7 +32,9 @@ type runReceipt struct {
 	IDs     []string
 	Heads   map[string][]string
 }
+type commitActor struct{ repo, sha, actor string }
 type runMemory struct {
+	pushers         map[commitActor]bool
 	reviews         []stepmodel.Review
 	now             time.Time
 	upstreams       map[string]stateport.Upstream
@@ -62,12 +64,13 @@ type runMemory struct {
 }
 
 func NewRuns(clock func() time.Time) *Runs {
-	return &Runs{clock: clock, data: runMemory{upstreams: map[string]stateport.Upstream{}, grants: map[string]stateport.GrantChange{}, issues: map[int64]model.Issue{}, ciSequences: map[string]int64{}, ciCounted: map[string]bool{}, runs: map[string]stateport.Run{}, runMentions: map[string]runIssueMentions{}, receipts: map[string]runReceipt{}, receivedHeads: map[string]receivedEvidence{}, deletedBranches: map[string]bool{},
+	return &Runs{clock: clock, data: runMemory{pushers: map[commitActor]bool{}, upstreams: map[string]stateport.Upstream{}, grants: map[string]stateport.GrantChange{}, issues: map[int64]model.Issue{}, ciSequences: map[string]int64{}, ciCounted: map[string]bool{}, runs: map[string]stateport.Run{}, runMentions: map[string]runIssueMentions{}, receipts: map[string]runReceipt{}, receivedHeads: map[string]receivedEvidence{}, deletedBranches: map[string]bool{},
 		repos: map[string]stateport.Repository{}, obligations: map[string]stateport.Obligation{}, promotions: map[string]model.Promotion{},
 		native: map[string]nativeEvidence{}, pruned: map[string]int64{}, purges: map[string]stateport.PurgeReceipt{}, publications: map[string]model.Publication{}, dedupe: map[string]model.AgentEvent{}}}
 }
 
 func (m runMemory) clone() runMemory {
+	m.pushers = maps.Clone(m.pushers)
 	m.reviews = slices.Clone(m.reviews)
 	m.upstreams = maps.Clone(m.upstreams)
 	m.native = maps.Clone(m.native)

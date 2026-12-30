@@ -33,9 +33,6 @@ func CIFactKinds() []string {
 	return []string{string(EventRunHeld), string(EventRunHoldEnded), string(EventRunFinished), string(EventPromotionFinished), string(EventPublicationFailed), string(EventReleasePublished), string(EventReviewRecorded)}
 }
 
-// ChannelKinds also selects targeted issue notifications.
-func ChannelKinds() []string { return append(CIFactKinds(), string(EventIssueAssigned)) }
-
 // CIFactIdentifier bounds display identifiers in CI fact text and metadata.
 func CIFactIdentifier(id string, maxBytes int) string {
 	if id == "" || len(id) > maxBytes {

@@ -92,7 +92,7 @@ func (m *runMemory) editIssue(ctx context.Context, v model.Issue, p model.IssueP
 	if v.Title == "" {
 		return v, runProblem(publicerr.InvalidInput)
 	}
-	if err := v.VerifyRelease(p.Verification, a.Actor, now); err != nil {
+	if err := m.verifyRelease(&v, p.Verification, a.Actor); err != nil {
 		return v, err
 	}
 	if p.Verification == "confirm" && v.Release(now) {
@@ -101,6 +101,12 @@ func (m *runMemory) editIssue(ctx context.Context, v model.Issue, p model.IssueP
 		}
 	}
 	return m.finishIssueEdit(v, p, a)
+}
+
+func (m *runMemory) verifyRelease(v *model.Issue, verdict, actor string) error {
+	fix := v.AwaitingVerification
+	pushed := verdict == "confirm" && fix != nil && m.pushed(v.Repo, fix.SHA, actor)
+	return v.VerifyRelease(verdict, actor, m.now, pushed)
 }
 
 func (m *runMemory) finishIssueEdit(v model.Issue, p model.IssuePatch, a stateport.Action) (model.Issue, error) {

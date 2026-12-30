@@ -104,8 +104,8 @@ func channelHandshakeHandler(t *testing.T) (*fake.Handler[apicontract.EventsWait
 
 func checkChannelWatchArgs(t *testing.T, q apicontract.EventsWaitArgs) {
 	t.Helper()
-	if !q.Own || q.TimeoutS != 600 || strings.Join(q.Kinds, ",") != strings.Join(model.ChannelKinds(), ",") {
-		t.Error("watch is not scoped to the caller channel facts", q)
+	if !q.Own || q.TimeoutS != 600 || len(q.Kinds) != 0 {
+		t.Error("watch must request server-selected owned facts", q)
 	}
 }
 

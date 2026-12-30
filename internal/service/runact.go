@@ -205,12 +205,11 @@ func (s *Service) checkRerun(ctx context.Context, a actor.Actor, r stateport.Run
 		return refuse(active)
 	}
 	if reviewableBranch(r) {
-		f := stateport.RunFilter{Repositories: []string{r.Repo}, CommitSHA: *r.CommitSHA, Actor: a.Identity, SkipReruns: true, Limit: 1}
-		rows, err := s.c.Runs.Runs(ctx, f)
+		pushed, err := s.c.Runs.PushedCommit(ctx, r.Repo, *r.CommitSHA, a.Identity)
 		if err != nil {
 			return err
 		}
-		if len(rows) == 0 {
+		if !pushed {
 			return nil
 		}
 	}

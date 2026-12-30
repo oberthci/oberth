@@ -34,8 +34,12 @@ func TestHandoffPusherBoundaries(t *testing.T) {
 		if err = s.CloseIssue(t.Context(), a, stateport.IssueClose{ID: v.ID, Revision: open.Revision}); err == nil {
 			t.Fatal("pusher closed rejected fix")
 		}
+		_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, VerifyLive: new(false)})
+		requireCode(t, err, publicerr.InvalidTransition)
 	})
 	t.Run("before release", testBeforeRelease)
+	t.Run("verification after restore", verifyRestoredFix)
+	t.Run("parked before upgrade", verifyParkedMigration)
 	t.Run("pending deletion", func(t *testing.T) {
 		s, v := liveFix(t, true)
 		if err := s.DeleteIssue(t.Context(), stateport.Action{Actor: "operator"}, stateport.IssueClose{ID: v.ID, Revision: v.Revision}); err == nil {
@@ -47,6 +51,46 @@ func TestHandoffPusherBoundaries(t *testing.T) {
 		_, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "parker"}, model.IssuePatch{ID: v.ID, Body: new("tested"), Verification: "confirm"})
 		requireCode(t, err, publicerr.Forbidden)
 	})
+}
+
+func verifyRestoredFix(t *testing.T) {
+	s, v := liveFix(t, true)
+	restored, _ := scopeRoundTrip(t, s, false)
+	q := model.IssuePatch{ID: v.ID, Body: new("tested"), Verification: "confirm"}
+	_, err := restored.UpdateIssue(t.Context(), stateport.Action{Actor: "parker"}, q)
+	requireCode(t, err, publicerr.Forbidden)
+	a := stateport.Action{Actor: "verifier"}
+	closed, err := restored.UpdateIssue(t.Context(), a, q)
+	requireOK(t, err)
+	if closed.State != model.IssueClosed || closed.ClosedBy != a.Actor {
+		t.Fatal(closed)
+	}
+	_, err = restored.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, VerifyLive: new(false)})
+	requireOK(t, err)
+}
+
+func verifyParkedMigration(t *testing.T) {
+	path, fixture := migrationFixturePath(t, 35)
+	db := pool(path, "rw", testOptions(), 1)
+	sha := strings.Repeat("c", 40)
+	who := actor.Actor{Identity: "parker", AuthMethod: "cert"}
+	receipt := receiveBinding{Repository: fixture.Repository.Canonical, Actor: who, Received: []model.CIRequest{
+		{ObjectSHA: sha, Ref: "refs/heads/topic"},
+		{ObjectSHA: strings.Repeat("d", 40), CommitSHA: &sha, Ref: "refs/tags/demo"},
+	}}
+	_, err := db.ExecContext(t.Context(), "INSERT INTO receives VALUES(?,?,?)", "park", fixture.Repository.ID, []byte(encode(receipt)))
+	requireOK(t, err)
+	requireOK(t, db.Close())
+	s, err := Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, s.Close()) })
+	for _, repo := range []string{receipt.Repository, "origin/other/repo"} {
+		ok, err := s.PushedCommit(t.Context(), repo, sha, who.Identity)
+		requireOK(t, err)
+		if ok != (repo == receipt.Repository) {
+			t.Fatal("wrong pusher after upgrade", repo, ok)
+		}
+	}
 }
 
 func testBeforeRelease(t *testing.T) {

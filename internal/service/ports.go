@@ -34,6 +34,7 @@ type TimingStore interface {
 }
 
 type RunStore interface {
+	PushedCommit(context.Context, string, string, string) (bool, error)
 	RecordReview(context.Context, stateport.Action, stepmodel.Review) error
 	Reviews(context.Context, string, string, int64) (stepmodel.ReviewPage, error)
 	ReceivedHeads(context.Context, stateport.ReceivedRef) ([]string, error)

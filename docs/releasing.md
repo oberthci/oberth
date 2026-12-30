@@ -16,13 +16,13 @@ Tags need the same commit; confirm the run and [receipt](operations.md#retention
 ## Agent promotion
 Use a passed unassisted run for the exact commit. Uplinks need `uplinks_may_promote: true` in
 `.oberth/promotion.yaml`; `allow_without_branch_ci: true` permits fresh CI without branch evidence.
-With `{"require_review":1}` (default 0), one non-pusher's latest verdict on the exact source SHA
-must be `ok`. To scope by changed paths in the prepared result, use
-`{"require_review":1,"review_paths":["src/*"]}`. Up to 32 repo-relative globs match across folders.
-Only cancellations with no failed steps or adverse retained evidence may be skipped, within the
-newest admission's build-file, shared-template and defaults versions. Missing/unknown evidence,
-newer failures and active builds block. Scan limit: 400. Direct default-branch pushes refuse.
-Blocked cancellations name run/status; assistance refusals retain their cause.
+`{"require_review":1}` (default 0) needs one non-pusher’s latest `ok` on the exact source SHA
+at preparation. A later `changes` verdict cannot stop that promotion. An incomplete diff needs `ok`.
+Scope by prepared paths with `"review_paths":["src/*"]` (up to 32 repo globs across folders).
+Invalid policy warns admins and requires branch CI without review. Others cannot promote.
+Active or failed builds including reviewer reruns block. Skip only neutral cancellations with
+matching build-file, template and defaults versions. Missing or unknown evidence blocks. Limit 400.
+Direct default-branch pushes refuse. Blocked cancellations name run/status. Assist refusals say why.
 ## Maintainer release preparation
 `vX.Y.Z`, packaging `-rN` and prerelease `-rc.N` release (N ≥ 1; no leading zeros or suffix mixes):
 - `version`: never reused, above passed/in-flight releases in MAJOR.MINOR; rc.1 < rc.2 < base < r1.

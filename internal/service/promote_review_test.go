@@ -53,7 +53,7 @@ func TestPromotionRequiresIndependentReview(t *testing.T) {
 	}
 	call, err = preparePromotion(t, f, caller(), head)
 	out, err := execute(t.Context(), call, err)
-	if err != nil || out.TestedRunID != runID || out.CommitSHA != head {
+	if err != nil || out.TestedRunID != runID || out.CommitSHA != head || out.Warning != "" {
 		t.Fatal(out, err)
 	}
 }

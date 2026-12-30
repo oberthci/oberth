@@ -33,7 +33,7 @@ func TestChannelNoticeRejectsHostileTextForEveryEventKind(t *testing.T) {
 			event.IssueID = 12
 			event.Kind, event.RunID, event.PromotionID = kind, "invented-run", "invented-promotion"
 			fact := channelFact(event)
-			if (fact.Content != "") != slices.Contains(model.ChannelKinds(), kind) {
+			if (fact.Content != "") != slices.Contains(append(model.CIFactKinds(), string(model.EventIssueAssigned)), kind) {
 				t.Fatal("wrong fact coverage", fact)
 			}
 			raw, err := json.Marshal(fact)

@@ -75,11 +75,6 @@ func pushEventQuery(a actor.Actor, q eventQuery) (eventQuery, error) {
 	if !q.Own {
 		return q, pushEventRefusal()
 	}
-	// Channel readers also request issue assignments. A push-only key keeps
-	// its original CI-only scope on this combined subscription.
-	if slices.EqualFunc(q.Kinds, model.ChannelKinds(), func(k model.EventKind, name string) bool { return string(k) == name }) {
-		q.Kinds = q.Kinds[:len(q.Kinds)-1]
-	}
 	allowed := model.CIFactKinds()
 	for _, kind := range q.Kinds {
 		if !slices.Contains(allowed, string(kind)) {

@@ -107,8 +107,10 @@ func (b *bridge) watchChannel() error {
 	if err := b.startChannelAtEnd(); err != nil {
 		return err
 	}
+	// Let each server select the owned events it supports. channelFact
+	// limits the vocabulary on both live and history reads.
 	for {
-		args := apicontract.EventsWaitArgs{Own: true, ChannelHoldReceipts: disk.receipts, Kinds: model.ChannelKinds(), TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
+		args := apicontract.EventsWaitArgs{Own: true, ChannelHoldReceipts: disk.receipts, TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
 		var page apicontract.EventResult
 		err := b.channelRead(func() error { var err error; page, err = b.client.ReadEvents(b.backgroundCtx, args); return err })
 		if err != nil {

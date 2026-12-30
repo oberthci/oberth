@@ -85,6 +85,7 @@ func (m *runMemory) recordReceived(b stateport.BatchAcceptance) (map[string][]st
 		}
 		key := r.Repo + "\x00" + r.Ref
 		if r.ObjectSHA != "" {
+			m.pushers[commitActor{b.Repository, r.PushedSHA(), b.Actor.Identity}] = true
 			delete(m.deletedBranches, key)
 		} else {
 			m.deletedBranches[key] = true
