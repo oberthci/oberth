@@ -31,6 +31,8 @@ Archive guards give up after 24 hours of failed collection. [TTL](../charts/ober
 log bodies are evicted above the 2 GiB budget; indexes and trim receipts remain. All bodies count;
 durable fences stay. Timing expires 30 days after finish during daily maintenance. Even on success,
 check publication if a tag has not reached the forge. [Retention](install.md#review-and-install).
+After a failed push check refs and runs before retrying. Match `receive-<id>` in the server
+log to the private Git detail.
 ## Wait, retry and assist
 [Run advice](dev/LANES.md#failed-run-advice). `oberth run rerun <run>`. Follow push `next:` (≤24h).
 `--timeout-s`: 600s + 30s. MCP repeats. Work stays on timeout (exit 0); failure/refusal exit 1.
