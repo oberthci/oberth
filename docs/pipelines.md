@@ -38,8 +38,8 @@ file tools. The release image also needs `oberth`. Replace the archive command w
 publisher. Scratch archives stay local.
 ## Share a template
 An administrator installs the `WorkflowTemplate` in the pipeline namespace. Oberth only reads it.
-Use literal names in `templateRef: {name: checks, template: lint}`. On `template_missing`, check
-the name and namespace. Keep steps that need grants in the repository workflow.
+Use literal names in `templateRef: {name: checks, template: lint}`. On "shared template is missing",
+check the name and namespace. Keep steps that need grants in the repository workflow.
 ## Source is explicit and private to each step
 A source-consuming step declares an input artifact (`source` in the examples): plugin `oberth`,
 key `{{workflow.parameters.oberth-source}}`, configuration `{"version":1,"kind":"main"}`,
