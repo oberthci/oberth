@@ -24,7 +24,7 @@ func (g *graph) stampedParameters(r admissioncontract.PrepareRequest) []stampedP
 	return []stampedParameter{
 		{"oberth-ref", r.Ref, "refs/heads/unverified", parent},
 		{"oberth-sha", r.CommitSHA, strings.Repeat("0", 40), parent},
-		{"oberth-schedule", r.ScheduleEntry, "", r.ScheduleEntry != ""},
+		{"oberth-schedule", r.ScheduleEntry, "", true},
 		{"oberth-secretstore-address", g.policy.SecretstoreAddress, "https://secretstore.invalid", g.policy.SecretstoreAddress != "" || g.offlineValidation},
 		{"oberth-source", locator, strings.Repeat("0", 32), g.inventory.usesSource},
 		{"oberth-trigger", string(r.Trigger), "branch", true},

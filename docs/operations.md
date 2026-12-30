@@ -152,12 +152,12 @@ oberth secretstore setup --config <server-config> \
 The administrator profile lacks them; a projected Kubernetes login token is not an operator token.
 `check` reads rules; `setup` writes static roles/policies only for reviewed repair.
 ## Schedules and the one run cap
-`.oberth/schedule.yaml` on the default branch contains a `schedules` list. Each entry has a unique
-`name`, numeric five-field `cron`, optional `branch` and `timezone`, and Argo `concurrencyPolicy`.
-UTC is default; named shortcuts and seconds refuse. Each entry selects its branch's build pipeline,
-never a release, with a push's grants and its own source as last admitted. A branch on the forge is
-found too; push others: `git push oberth <branch>`. Put `{{...}}` only in `spec.templates`; keep
-other `spec` fields literal: Pod metadata, arguments, volumes and `templateDefaults`. A branch
+Each entry in the `schedules` list of the default branch's `.oberth/schedule.yaml` needs a unique
+`name` and numeric five-field `cron`. Options include `branch`, `file`, `timezone` (UTC) and Argo
+`concurrencyPolicy`. Set `file: .oberth/demo.yaml` to replace `.oberth/build.yaml` on that branch.
+Release files refuse. Push grants apply. Argo uses the last admitted source. A manual trigger uses
+that file at branch head. Push branches absent from the forge with `git push oberth <branch>`.
+Use `{{...}}` only in `spec.templates`. Keep other fields and `templateDefaults` literal. A branch
 cannot contain `{{`. Pushed runs have neither restriction. Preparation refuses before publishing and
 names the field. Literal-field refusal: `"schedule field must be literal"`: "Move the expression
 into a template; schedules need literal spec-level fields." Dynamic-branch refusal: `"schedule ref

@@ -23,6 +23,24 @@ func requestFixture(t *testing.T, f *fixture) cronsync.Preparation {
 	return cronsync.Preparation{Repository: f.repo, Entry: file.Entries[0], Revision: gitport.Ref{Name: "refs/heads/main", ObjectSHA: strings.Repeat("a", 40), CommitSHA: strings.Repeat("a", 40)}}
 }
 
+func TestManualTriggerBindsFileToParent(t *testing.T) {
+	f := newFixture(t)
+	v := prepared(requestFixture(t, f))
+	v.ScheduleFileSet, v.SelectedFile, v.Digest = true, ".oberth/demo.yaml", "parent"
+	status := cronsync.Status{Entry: v.ScheduleEntry, Branch: v.Ref, AdmissionDigest: v.Digest}
+	if file, err := status.AdmittedFile(f.repo.Qualified, v); err != nil || file != v.SelectedFile {
+		t.Fatal(file, err)
+	}
+	for _, field := range []*string{&v.Repository, &v.ScheduleEntry, &v.Ref, &v.Digest} {
+		before := *field
+		*field += "-changed"
+		if file, err := status.AdmittedFile(f.repo.Qualified, v); err == nil || file != "" {
+			t.Fatal("wrong parent supplied a file", before)
+		}
+		*field = before
+	}
+}
+
 // A source-consuming admission becomes an active parent with its sealed spec;
 // when the entry's branch is gone the parent is suspended, its spec unchanged,
 // and the entry shows the existing branch refusal.
@@ -46,7 +64,7 @@ func TestScheduledSourceParentIsAdmittedAndSuspendsWithoutBranch(t *testing.T) {
 	f.sync()
 	status, err := f.c.Status(t.Context(), f.repo, "nightly")
 	admitted := f.object(f.repo, "nightly")
-	if err != nil || status.Error != "" || admitted.Spec.Suspend || !reflect.DeepEqual(admitted.Spec.WorkflowSpec, sealed.View().Workflow.Spec) {
+	if err != nil || status.Error != "" || status.AdmissionDigest != sealed.View().Digest || admitted.Spec.Suspend || !reflect.DeepEqual(admitted.Spec.WorkflowSpec, sealed.View().Workflow.Spec) {
 		t.Fatal("source schedule was not admitted", status, err)
 	}
 	f.put(f.repo, "schedules: [{name: nightly, cron: '0 3 * * *', branch: absent}]")

@@ -24,11 +24,11 @@ Run an optional committed workflow explicitly:
 ```sh
 git push oberth HEAD:refs/heads/walk -o oberth.run=1 -o oberth.file=.oberth/walk-vm.yaml
 ```
-Clean repo-relative paths use CI admission, exact file/step grants, source retention and capability
-checks. Missing files refuse the push. Reruns retain the file; nothing selects it automatically.
-Tags and release route files refuse this option: releases require admin tags. Selected-file runs
-never publish their branch to the forge, replace `build.yaml` promotion evidence or clear its CI
-issues. Offline `validate` treats only `.oberth/release.yaml` as a release; other files are CI.
+A schedule entry can also set `file: .oberth/walk-vm.yaml`. Reruns keep the file. Use a clean
+repo-relative path. CI checks file and step grants, checks capabilities and retains source. Missing
+files, tags and release files refuse selection. Offline `validate` recognizes only
+`.oberth/release.yaml` as a release. Optional workflows never publish a branch, replace build
+evidence for promotion or change build issues.
 
 | File | Copy to | Shows |
 | --- | --- | --- |
@@ -57,8 +57,9 @@ its default history) arrive under `/work/sources/<name>` without `.git`. Admins 
 including a repo's own older commits, with
 `oberth access allow --kind source-pin <consumer> <producer>`; refused pushes print the exact pair.
 ## Pass refs as data
-Keep parameters out of shell source. Use env or separate arguments and quote variables.
-The example sets `TRIGGER` in `env` from `oberth-trigger`, which identifies the trigger type.
+Pass `oberth-trigger` and `oberth-schedule` via env or arguments. Quote variables in shell.
+`{{workflow.parameters.oberth-schedule}}` is the schedule entry name or empty for other triggers.
+Triggers cannot override parameters. Commit different defaults or use separate files.
 ## Ordering, retries and deadlines
 Use Argo steps, DAG dependencies and retries. Semaphores are refused. For holds, omit the step
 `activeDeadlineSeconds` or use literal seconds. A parameterized limit disables holds on that step.
@@ -174,7 +175,6 @@ placeholders. These plan budgets do not limit native fan-out or refuse admission
 server reserves at least 1,856 MiB of source-delivery scratch, separate from step storage. Pushes
 allow 256 refs and a 1 GiB pack by default (`server.runtime.receive_max_input_bytes`).
 ## CI issues
-Failing default-branch pushes and schedules open or update CI issues; a newer pass closes them.
-Other branches and tags open none. A passing promotion run, or a delivered fast-forward's tested
-run, counts as the default branch; a failed one changes nothing. Assisted, cancelled, restart-cut or
+Default-branch pushes and schedules using `build.yaml` open CI issues on failure. A newer pass,
+passing promotion or delivered fast-forward closes them. Assisted, cancelled, restart-cut and
 evicted runs are no evidence. Never change stored run state. Owners close manual issues.

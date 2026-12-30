@@ -235,7 +235,7 @@ func (g *graph) finalGraph(wf *wfv1.Workflow) *graph {
 	return final
 }
 func preparedView(r admissioncontract.PrepareRequest, wf *wfv1.Workflow, e admissioncontract.IdentityEvidence, g *graph) admissioncontract.PreparedView {
-	return admissioncontract.PreparedView{Workflow: wf, Repository: r.Repository, RunID: r.RunID, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Trigger: r.Trigger, ScheduleEntry: r.ScheduleEntry, SelectedFile: r.SelectedFile, FileBlob: r.FileBlob, SourceReceipt: r.SourceReceipt, SourceBindings: g.bindings, Defaults: r.Defaults, Templates: g.snapshots, Identity: e, Grants: r.Grants, Findings: g.findings}
+	return admissioncontract.PreparedView{Workflow: wf, Repository: r.Repository, RunID: r.RunID, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Trigger: r.Trigger, ScheduleEntry: r.ScheduleEntry, ScheduleFileSet: r.ScheduleFileSet, SelectedFile: r.SelectedFile, FileBlob: r.FileBlob, SourceReceipt: r.SourceReceipt, SourceBindings: g.bindings, Defaults: r.Defaults, Templates: g.snapshots, Identity: e, Grants: r.Grants, Findings: g.findings}
 }
 func (g *graph) validateBindings(r admissioncontract.PrepareRequest) error {
 	declarations := g.inventory.boundInputs()

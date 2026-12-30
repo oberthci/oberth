@@ -93,6 +93,25 @@ func TestCIIssuesCoverOnlyDefaultBranchAndSchedules(t *testing.T) {
 	}
 }
 
+func TestOptionalScheduleDoesNotMoveBuildIssues(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	red := seedRedMainBase(f)
+	finishCI(t, f, red.ID, stepmodel.RunFailed)
+	for i, status := range []stepmodel.RunStatus{stepmodel.RunFailed, stepmodel.RunPassed} {
+		id := []string{"abcdef01000000000000000000000041", "abcdef01000000000000000000000042"}[i]
+		r := ciRun(id, red.Ref, head, model.TriggerSchedule)
+		r.Origin.ScheduleEntry = "nightly"
+		r.Origin.RequestedFile = ".oberth/demo.yaml"
+		r.Admission.SelectedFile = r.Origin.RequestedFile
+		f.store.native.SeedRun(r)
+		finishCI(t, f, r.ID, status)
+		if rows := ciIssues(t, f); len(rows) != 1 || rows[0].State != model.IssueOpen || rows[0].CIWorkID != red.ID {
+			t.Fatal("a selected schedule changed the default branch issue", rows)
+		}
+	}
+}
+
 func TestBranchPassLeavesDefaultBranchIssueOpen(t *testing.T) {
 	t.Parallel()
 	f := setup(t)

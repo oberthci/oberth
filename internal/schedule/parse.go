@@ -23,6 +23,7 @@ type Entry struct {
 	Name              string `yaml:"name"`
 	Cron              string `yaml:"cron"`
 	Branch            string `yaml:"branch,omitempty"`
+	File              string `yaml:"file,omitempty"`
 	Timezone          string `yaml:"timezone,omitempty"`
 	ConcurrencyPolicy string `yaml:"concurrencyPolicy,omitempty"`
 	expression        string

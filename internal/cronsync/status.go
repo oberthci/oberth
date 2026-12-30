@@ -11,6 +11,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/schedule"
@@ -21,6 +22,7 @@ type Status struct {
 	Entry             string
 	Cron              string
 	Branch            string
+	AdmissionDigest   string
 	Timezone          string
 	Name              string
 	UserPaused        bool
@@ -31,6 +33,15 @@ type Status struct {
 	Conditions        wfv1.Conditions
 	LastScheduledTime *metav1.Time
 	Next              time.Time
+}
+
+// AdmittedFile binds the retained selection to this parent. A digest alone
+// indexes admissions across all repositories and schedule entries.
+func (s Status) AdmittedFile(repo string, v admissioncontract.PreparedView) (string, error) {
+	if v.Repository != repo || v.ScheduleEntry != s.Entry || v.Ref != s.Branch || v.Digest != s.AdmissionDigest {
+		return "", NotAdmitted(s)
+	}
+	return v.ScheduleFile(), nil
 }
 
 // Status reads native facts without repair or firing authority.
@@ -133,7 +144,9 @@ func (c *Syncer) projectNative(ctx context.Context, repo Repository, result *Sta
 	result.Timezone = object.Spec.Timezone
 	result.UserPaused = paused
 	if object.Spec.WorkflowMetadata != nil {
-		result.Branch = object.Spec.WorkflowMetadata.Annotations[nativebinding.RefAnnotation]
+		annotations := object.Spec.WorkflowMetadata.Annotations
+		result.Branch = annotations[nativebinding.RefAnnotation]
+		result.AdmissionDigest = annotations[nativebinding.AdmissionAnnotation]
 	}
 	result.LastScheduledTime = object.Status.LastScheduledTime.DeepCopy()
 	result.Conditions = slices.Clone(object.Status.Conditions)
