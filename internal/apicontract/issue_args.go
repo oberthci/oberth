@@ -74,7 +74,7 @@ type IssueListArgs struct {
 	After              int64    `json:"after,omitempty" desc:"Use the newer page cursor." min:"0" sensitive:"false" position:"0"`
 	Before             int64    `json:"before,omitempty" desc:"Use the older page cursor." min:"0" sensitive:"false" position:"0"`
 	Kind               string   `json:"kind,omitempty" desc:"manual/ci/milestone; milestones need explicit kind." sensitive:"false" position:"0"`
-	Limit              int      `json:"limit,omitempty" desc:"Page size, default 50. Use cursors." min:"1" max:"50" sensitive:"false" position:"0"`
+	Limit              int      `json:"limit,omitempty" desc:"Page size (default 50); use the returned cursors." min:"1" max:"50" sensitive:"false" position:"0"`
 	Query              string   `json:"query,omitempty" desc:"All words in ID, titles, body, repo or labels." sensitive:"false" position:"0"`
 	Repo               string   `json:"repo,omitempty" desc:"Repo name or full path." format:"repo" sensitive:"false" position:"0"`
 	State              string   `json:"state,omitempty" desc:"Issue state; use service defaults." sensitive:"false" position:"0"`
