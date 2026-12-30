@@ -18,7 +18,7 @@ Use a passed unassisted run for the exact commit. Uplinks need `uplinks_may_prom
 `.oberth/promotion.yaml`; `allow_without_branch_ci: true` permits fresh CI without branch evidence.
 `{"require_review":1}` (default 0) needs one non-pusher’s latest `ok` on the exact source SHA
 at preparation. A later `changes` verdict cannot stop that promotion. An incomplete diff needs `ok`.
-Scope by prepared paths with `"review_paths":["src/*"]` (up to 32 repo globs across folders).
+`{"require_review":1,"review_paths":["src/*"]}`. Up to 32 repo-relative globs match across folders.
 Invalid policy warns admins and requires branch CI without review. Others cannot promote.
 Active or failed builds including reviewer reruns block. Skip only neutral cancellations with
 matching build-file, template and defaults versions. Missing or unknown evidence blocks. Limit 400.

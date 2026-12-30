@@ -30,4 +30,5 @@ short_title holds 60 chars.
 work: issue_lock, issue_get, issue_update repo, branch and expected_revision, push, promote,
 release, issue_close.
 
-Non-pushers only (parked counts). review_record repo sha run_id verdict (ok/changes) text [issue_id].
+No self-review, even if parked.
+review_record repo sha run_id verdict (ok/changes) text [issue_id].

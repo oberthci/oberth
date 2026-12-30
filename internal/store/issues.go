@@ -381,9 +381,6 @@ func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, reques
 		if err := action.CheckIssueDeletion(issue); err != nil {
 			return err
 		}
-		if err := issue.CheckManualClosure(); err != nil {
-			return err
-		}
 		if issue.Kind == model.IssueCI {
 			return refuse(transition, nil)
 		}

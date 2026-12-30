@@ -316,10 +316,12 @@ func (m *runMemory) saveIssue(v model.Issue) error {
 }
 
 func (m *runMemory) checkIssueTransition(ctx context.Context, v model.Issue, a stateport.Action, action string) error {
-	if (action == "CloseIssue" || action == "DeleteIssue") && v.State != model.IssueClosed {
+	if action == "CloseIssue" {
 		if err := v.CheckManualClosure(); err != nil {
 			return err
 		}
+	}
+	if (action == "CloseIssue" || action == "DeleteIssue") && v.State != model.IssueClosed {
 		observed := m.withIssueWork(ctx, v, stateport.IssueScope{Global: true}, m.now)
 		if err := a.CheckWorkHolder(observed.Lock, m.now); err != nil {
 			return err

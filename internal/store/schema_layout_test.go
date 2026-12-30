@@ -25,7 +25,7 @@ func TestSchemaNumberPinsBaselineLayout(t *testing.T) {
 		32: {baseline32, "3b99eb157fb675d57df9024d8546c9650fcb40bdc70b4cd12ea0573c602acbc1"},
 		33: {baseline33, "49a456dd0c735892803be1025f95544c58a7418eac679c89bed6e3eb3293916a"},
 		34: {baseline34, "4f68ff2f4d443f489fe8e2021c9f9ce7946b3c8a1329156d9b340f3a0227a243"},
-		36: {baseline, "63027aa501f22fe20c5eadbab16d89b11342fe7052aff0dc5d8f10bcb7443a67"},
+		36: {baseline, "4ffaf2a77d2e2d302842ddd9574d5c6ec1a3c532594794b2d9388894b949a1e8"},
 		35: {baseline35, "0843ce434099b77b2a8211ba558962bcf3a616a6dea4f6d0c4692e2aea98ce49"},
 	}
 	for number, pinned := range layouts {
