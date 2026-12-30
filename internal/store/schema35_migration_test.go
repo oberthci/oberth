@@ -12,7 +12,7 @@ func TestSchema35AddsProofReadIndexesWithoutChangingRecords(t *testing.T) {
 	requireOK(t, source.Close())
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
-	requireOK(t, checkSchema(t.Context(), s.readers, 35))
+	requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 	assertMigrationPreservedRows(t, s.readers, before)
 	assertMigrationRecords(t, s, fixture)
 	fresh := testStore(t)

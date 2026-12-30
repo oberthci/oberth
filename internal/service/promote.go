@@ -25,10 +25,13 @@ type promotionStart struct {
 }
 
 type promotionPolicy struct {
-	UplinksMayPromote    bool `yaml:"uplinks_may_promote"`
-	AllowWithoutBranchCI bool `yaml:"allow_without_branch_ci"`
+	RequireReview        int      `yaml:"require_review"`
+	ReviewPaths          []string `yaml:"review_paths"`
+	UplinksMayPromote    bool     `yaml:"uplinks_may_promote"`
+	AllowWithoutBranchCI bool     `yaml:"allow_without_branch_ci"`
 }
 type promotionDecision struct {
+	policy promotionPolicy
 	caller actor.Actor
 	repo   stateport.Repository
 	head   gitport.Ref
@@ -36,8 +39,8 @@ type promotionDecision struct {
 }
 
 // promotionPolicy reads the fresh default-branch policy. A policy file that
-// does not decode reports invalid with the zero policy, the most restrictive
-// one: no field of such a file is ever read, so it can never widen promotion.
+// does not decode reports invalid with the zero policy. Only administrators
+// can land a tested correction under that policy.
 func (s *Service) promotionPolicy(ctx context.Context, repo string) (gitport.Ref, promotionPolicy, bool, error) {
 	return decodePromotionPolicy(s.c.Source.DefaultFile(ctx, repo, ".oberth/promotion.yaml"))
 }
@@ -61,7 +64,7 @@ func decodePromotionPolicy(head gitport.Ref, file gitport.File, err error) (gitp
 	var policy promotionPolicy
 	decoder := yaml.NewDecoder(bytes.NewReader(file.Bytes))
 	decoder.KnownFields(true)
-	if decoder.Decode(&policy) != nil {
+	if decoder.Decode(&policy) != nil || !policy.validReview() {
 		return head, promotionPolicy{}, true, nil
 	}
 	var extra any
@@ -85,7 +88,7 @@ func (s *Service) decidePromotion(ctx context.Context, a actor.Actor, q apicontr
 	if err != nil {
 		return d, s.promotionGitFailure(ctx, err, options)
 	}
-	d.head = head
+	d.head, d.policy = head, policy
 	if q.Branch != "" && q.Branch != head.Name && q.Branch != strings.TrimPrefix(head.Name, "refs/heads/") {
 		return d, bad("branch")
 	}
@@ -221,7 +224,8 @@ func (s *Service) createPromotion(ctx context.Context, d promotionDecision, opti
 		return apicontract.PromoteResult{}, refuse(promotionEvidence)
 	}
 	p := model.Promotion{MentionedIssueIDs: mentions, Commits: prepared.Commits, RevertedCommits: prepared.RevertedCommits, ID: id, Repo: d.repo.Canonical, SourceRunID: source.ID, SourceSHA: *source.CommitSHA, SourceRef: source.Ref, TargetRef: d.head.Name, BaseSHA: d.head.ObjectSHA, ResultSHA: result.CommitSHA, PredecessorID: options.predecessor, Actor: d.caller.Identity, Caller: d.caller, Successors: options.successors, Revision: 1, Status: model.PromotionPending}
-	if err := s.c.Promotions.PreparePromotion(ctx, stateport.Action{Actor: d.caller.Identity, Reason: options.reason}, p); err != nil {
+	a := stateport.Action{Actor: d.caller.Identity, Reason: options.reason, RequireReview: d.policy.needsReview(ctx, s.c.MovingGit, p)}
+	if err := s.c.Promotions.PreparePromotion(ctx, a, p); err != nil {
 		return apicontract.PromoteResult{}, err
 	}
 	if result.CommitSHA == *source.CommitSHA && source.Status == stepmodel.RunPassed && !source.Origin.HasAssistance() {

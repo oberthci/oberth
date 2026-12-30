@@ -9,7 +9,7 @@ import (
 )
 
 func TestEventKindsMatchContractGolden(t *testing.T) {
-	kinds := []EventKind{EventRunHoldEnded, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventPublicationFailed, EventRunUpdated, EventIssueUpdated, EventIssueLeased, EventIssueReleased}
+	kinds := []EventKind{EventRunHoldEnded, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventReviewRecorded, EventPublicationFailed, EventRunUpdated, EventIssueAssigned, EventIssueUpdated, EventIssueLeased, EventIssueReleased}
 	raw, err := json.Marshal(kinds)
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +37,7 @@ func TestEventKindsMatchContractGolden(t *testing.T) {
 }
 
 func TestCIFactKindsAreIndependent(t *testing.T) {
-	want := []string{"run.held", "run.hold_ended", "run.finished", "promotion.finished", "publication.failed", "release.published"}
+	want := []string{"run.held", "run.hold_ended", "run.finished", "promotion.finished", "publication.failed", "release.published", "review.recorded"}
 	first := CIFactKinds()
 	if !slices.Equal(first, want) {
 		t.Fatal("CI fact kinds differ", first)

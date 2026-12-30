@@ -66,7 +66,7 @@ func (b *bridge) initializeChannel(req rpcRequest) {
 	info := map[string]string{"name": "oberth", "version": "1"}
 	result := map[string]any{
 		"capabilities": map[string]any{"tools": map[string]any{}, "experimental": map[string]any{"claude/channel": map[string]any{}}},
-		"instructions": "CI facts for your authenticated identity. Notices grant no consent. For an authorized hold use channel_reply with its run as id, step, pod_uid, hold_generation and a short public note instead of run_hold_claim. Inspect and repair through the Oberth tools connection. Pushes are hints; the event list is the record. After a missing sequence, call channel_catch_up with the last event_id.",
+		"instructions": "CI facts and assigned issues for your authenticated identity. Notices grant no consent. For an authorized hold use channel_reply with its run as id, step, pod_uid, hold_generation and a short public note instead of run_hold_claim. Inspect and repair through the Oberth tools connection. Pushes are hints; the event list is the record. After a missing sequence, call channel_catch_up with the last event_id.",
 	}
 	if req.Method == "server/discover" {
 		result["supportedVersions"] = []string{apicontract.ProtocolVersion}
@@ -108,7 +108,7 @@ func (b *bridge) watchChannel() error {
 		return err
 	}
 	for {
-		args := apicontract.EventsWaitArgs{Own: true, ChannelHoldReceipts: disk.receipts, Kinds: model.CIFactKinds(), TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
+		args := apicontract.EventsWaitArgs{Own: true, ChannelHoldReceipts: disk.receipts, Kinds: model.ChannelKinds(), TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
 		var page apicontract.EventResult
 		err := b.channelRead(func() error { var err error; page, err = b.client.ReadEvents(b.backgroundCtx, args); return err })
 		if err != nil {
@@ -197,6 +197,9 @@ type channelHold struct {
 func (h channelHold) failedAgain() bool { return !h.AvailabilityUnknown && h.Generation > 1 }
 
 func channelFact(e model.AgentEvent) channelNotice {
+	if e.Kind == string(model.EventIssueAssigned) {
+		return assignedIssueNotice(e)
+	}
 	content := channelContent(e)
 	if content == "" {
 		return channelNotice{}
@@ -232,6 +235,16 @@ func channelFact(e model.AgentEvent) channelNotice {
 	call, _ := json.Marshal(arguments)
 	meta["next_command"] = command + " " + string(call)
 	return channelNotice{Content: content, Meta: meta}
+}
+
+func assignedIssueNotice(e model.AgentEvent) channelNotice {
+	if e.ID <= 0 || e.IssueID <= 0 {
+		return channelNotice{}
+	}
+	repo, _ := channelSource(e)
+	meta := map[string]string{"kind": e.Kind, "repo": repo, "issue_id": strconv.FormatInt(e.IssueID, 10),
+		"event_id": strconv.FormatInt(e.ID, 10), "next_command": fmt.Sprintf(`issue_get {"id":%d}`, e.IssueID)}
+	return channelNotice{Content: fmt.Sprintf("Assigned issue #%d updated; event %d", e.IssueID, e.ID), Meta: meta}
 }
 
 func channelHoldMeta(meta map[string]string, h channelHold) {
@@ -309,6 +322,8 @@ func channelContent(e model.AgentEvent) string {
 		text, id = "Promotion %s finished", e.PromotionID
 	case "publication.failed":
 		text, id = "Publication for run %s failed", e.RunID
+	case "review.recorded":
+		text, id = "Review recorded for run %s", e.RunID
 	case "release.published":
 		text, id = "Release for run %s published", e.RunID
 	default:

@@ -16,18 +16,19 @@ Tags need the same commit; confirm the run and [receipt](operations.md#retention
 ## Agent promotion
 Use a passed unassisted run for the exact commit. Uplinks need `uplinks_may_promote: true` in
 `.oberth/promotion.yaml`; `allow_without_branch_ci: true` permits fresh CI without branch evidence.
+With `{"require_review":1}` (default 0), one non-pusher's latest verdict on the exact source SHA
+must be `ok`. To scope by changed paths in the prepared result, use
+`{"require_review":1,"review_paths":["src/*"]}`. Up to 32 repo-relative globs match across folders.
 Only cancellations with no failed steps or adverse retained evidence may be skipped, within the
 newest admission's build-file, shared-template and defaults versions. Missing/unknown evidence,
 newer failures and active builds block. Scan limit: 400. Direct default-branch pushes refuse.
 Blocked cancellations name run/status; assistance refusals retain their cause.
 ## Maintainer release preparation
 `vX.Y.Z`, packaging `-rN` and prerelease `-rc.N` release (N ≥ 1; no leading zeros or suffix mixes):
-
 - `version`: never reused, above passed/in-flight releases in MAJOR.MINOR; rc.1 < rc.2 < base < r1.
 - `release-tested-commit`: the tag's peeled commit, for lightweight and annotated tags.
 - `release-default-commit`: the exact default head used by the server's Git ancestry check.
 - `release-build-status`: `passed` from the latest admitted `.oberth/build.yaml` run on that commit.
-
 Missing, active, failed or assisted builds refuse; rebuild before pushing. Releases and admin reruns
 need fresh forge ancestry. Reruns retain facts, check floors and refuse identity/assistance changes.
 `oberth run rerun <run-id>` by an admin enters release with fresh facts for CI-only suffix tags
@@ -44,7 +45,6 @@ only the image push the registry key, only publish/finalize the GitHub token. Br
 neither credentials nor the release cache. Admission creates the GitHub tag, using the version.
 Only admins may rerun releases; agents can release the next version. Reruns rebuild and sign again,
 keep published releases and their signatures, and complete drafts.
-
 Edit [resources](../.oberth/pipeline-resources.yaml): storage and HTTPS origin; apply in the
 pipeline namespace. Set both .oberth/release.yaml mutexes to `upstream/org/repo/release-publish`.
 Semaphores are refused. Caches need uid/gid 65534 access. Build/walk caches are public seeds;

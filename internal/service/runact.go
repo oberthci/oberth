@@ -97,11 +97,8 @@ func (s *Service) prepareRerun(ctx context.Context, a actor.Actor, q runAction) 
 	if err != nil {
 		return nil, err
 	}
-	if !rerunnable(r) {
-		if r.Status == stepmodel.RunPassed && r.Origin.Trigger != model.TriggerPromotion {
-			return nil, publicerr.New(publicerr.InvalidTransition, "The run is already evidence.", "Select a failed, cancelled or evidence-excluded run.", nil)
-		}
-		return nil, refuse(active)
+	if err := s.checkRerun(ctx, a, r); err != nil {
+		return nil, err
 	}
 	delegated := delegatedReleaseRerun(a, r)
 	if err := s.rerunPolicy(ctx, a, r, q.Reason); err != nil {
@@ -197,6 +194,33 @@ func (s *Service) prepareCheck(ctx context.Context, a actor.Actor, q CheckReques
 }
 
 func releaseLike(r stateport.Run) bool { return r.Release || strings.HasPrefix(r.Ref, "refs/tags/") }
+
+// Reproduction is an explicit action, never retry advice. Check all pushes
+// by this identity for the commit, even if the selected run was a rerun.
+func (s *Service) checkRerun(ctx context.Context, a actor.Actor, r stateport.Run) error {
+	if rerunnable(r) {
+		return nil
+	}
+	if r.Status != stepmodel.RunPassed || r.Origin.Trigger == model.TriggerPromotion {
+		return refuse(active)
+	}
+	if reviewableBranch(r) {
+		f := stateport.RunFilter{Repositories: []string{r.Repo}, CommitSHA: *r.CommitSHA, Actor: a.Identity, SkipReruns: true, Limit: 1}
+		rows, err := s.c.Runs.Runs(ctx, f)
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+	}
+	return publicerr.New(publicerr.InvalidTransition, "The run is already evidence.", "Select a failed, cancelled or evidence-excluded run.", nil)
+}
+
+func reviewableBranch(r stateport.Run) bool {
+	return r.Origin.Trigger == model.TriggerBranch && !r.Release && strings.HasPrefix(r.Ref, "refs/heads/") &&
+		r.CommitSHA != nil && *r.CommitSHA != "" && r.Origin.Actor != "" && !optionalWorkflow(r)
+}
 
 func rerunnable(r stateport.Run) bool {
 	if !terminal(r.Status) || r.Origin.Trigger == model.TriggerPromotion {

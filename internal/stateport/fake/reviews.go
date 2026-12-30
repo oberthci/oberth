@@ -1,0 +1,66 @@
+package fake
+
+import (
+	"context"
+	"slices"
+
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+func (f *Runs) RecordReview(ctx context.Context, a stateport.Action, v stepmodel.Review) error {
+	return f.movingChange(ctx, "RecordReview", a.Events, func(m *runMemory) error {
+		if v.IssueID != 0 && m.issues[v.IssueID].Repo != v.Repo {
+			return runProblem(publicerr.NotFound)
+		}
+		if m.pushed(v.Repo, v.SHA, a.Actor) {
+			return stateport.SelfReviewError()
+		}
+		m.reviews = append(m.reviews, v)
+		m.record(a.Actor, "review.record", v.RunID, v.Verdict)
+		return nil
+	})
+}
+
+func (m *runMemory) pushed(repo, sha, who string) bool {
+	for _, r := range m.runs {
+		if r.Repo == repo && r.CommitSHA != nil && *r.CommitSHA == sha && r.Origin.Actor == who && r.Origin.RerunOf == "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *runMemory) approved(repo, sha string) bool {
+	seen := map[string]bool{}
+	for _, v := range slices.Backward(m.reviews) {
+		if v.Repo != repo || v.SHA != sha || v.Reviewer == "" || seen[v.Reviewer] {
+			continue
+		}
+		seen[v.Reviewer] = true
+		if v.Verdict == "ok" && !m.pushed(repo, sha, v.Reviewer) {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *Runs) Reviews(ctx context.Context, repo, sha string, issue int64) (stepmodel.ReviewPage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var page stepmodel.ReviewPage
+	if err := f.before(ctx, "Reviews", false); err != nil {
+		return page, err
+	}
+	for _, v := range slices.Backward(f.data.reviews) {
+		if v.Repo == repo && (issue > 0 && v.IssueID == issue || issue == 0 && v.SHA == sha) {
+			if len(page.Reviews) == stepmodel.ReviewLimit {
+				page.MoreReviews = true
+				break
+			}
+			page.Reviews = append(page.Reviews, v)
+		}
+	}
+	return page, nil
+}

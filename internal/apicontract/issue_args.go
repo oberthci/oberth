@@ -1,6 +1,8 @@
 package apicontract
 
 type IssueAppendArgs struct {
+	Verification string `json:"verification,omitempty" desc:"Confirm or reject with this note." sensitive:"false" position:"0"`
+
 	Agent string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
 	Host  string `json:"host,omitempty" desc:"Unverified lease host; 40 ASCII max" sensitive:"false" position:"0"`
 
@@ -17,6 +19,8 @@ type IssueCloseArgs struct {
 }
 
 type IssueCreateArgs struct {
+	VerifyLive bool `json:"verify_live,omitempty" desc:"Verify the fix after release." sensitive:"false" position:"0"`
+
 	Priority   *string  `json:"priority,omitempty" desc:"high, medium, low or backlog; default medium." sensitive:"false" position:"0"`
 	Labels     []string `json:"labels,omitempty" desc:"Replace labels; six, 20 chars each." maxItems:"6" sensitive:"false" position:"0"`
 	Milestones []int64  `json:"milestones,omitempty" desc:"IDs; milestones allow at most one parent." maxItems:"4096" sensitive:"false" position:"0"`
@@ -24,12 +28,14 @@ type IssueCreateArgs struct {
 
 	Branch     string  `json:"branch,omitempty" desc:"Repository branch of manual issue." sensitive:"false" position:"0"`
 	Kind       string  `json:"kind,omitempty" desc:"manual by default, or milestone." sensitive:"false" position:"0"`
-	Repo       string  `json:"repo,omitempty" desc:"Visible repository for manual issues." format:"repo" sensitive:"false" position:"0"`
+	Repo       string  `json:"repo,omitempty" desc:"Repo for a manual issue." format:"repo" sensitive:"false" position:"0"`
 	Body       *string `json:"body,omitempty" desc:"Issue body, kept in full." required:"true" sensitive:"false" position:"2"`
 	ShortTitle string  `json:"short_title,omitempty" desc:"One line; max 60; blank clears." sensitive:"false" position:"0"`
 	Title      string  `json:"title,omitempty" desc:"Issue title for allowed callers." required:"true" sensitive:"false" position:"1"`
 	Upstream   string  `json:"upstream,omitempty" desc:"Upstream that owns this issue." sensitive:"false" position:"0"`
 	Reason     string  `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
+
+	Owner string `json:"owner,omitempty" desc:"Uplink name or agent label." sensitive:"false" position:"0"`
 }
 
 type IssueDeleteArgs struct {
@@ -49,7 +55,9 @@ type IssueGetManyArgs struct {
 }
 
 type IssueListArgs struct {
-	MatchingMilestones bool     `json:"matching_milestones,omitempty" desc:"Show only panel milestones with matching issues." sensitive:"false" position:"0"`
+	AwaitingVerification bool `json:"awaiting_verification,omitempty" desc:"Only fixes awaiting live checks." sensitive:"false" position:"0"`
+
+	MatchingMilestones bool     `json:"matching_milestones,omitempty" desc:"Only milestones with matching issues." sensitive:"false" position:"0"`
 	MilestoneState     string   `json:"milestone_state,omitempty" desc:"Panel state: open or closed." sensitive:"false" position:"0"`
 	MilestoneQuery     string   `json:"milestone_query,omitempty" desc:"Match milestone names in panel." sensitive:"false" position:"0"`
 	MilestoneLimit     int      `json:"milestone_limit,omitempty" desc:"Panel size; use 20 normally." min:"1" max:"50" sensitive:"false" position:"0"`
@@ -59,7 +67,7 @@ type IssueListArgs struct {
 	Milestones         []int64  `json:"milestones,omitempty" desc:"Milestone IDs and their children together." maxItems:"4096" sensitive:"false" position:"0"`
 	View               string   `json:"view,omitempty" desc:"open (default), in-progress, idle, backlog or closed." sensitive:"false" position:"0"`
 	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"Read progress for this milestone." min:"0" sensitive:"false" position:"0"`
-	Workspace          bool     `json:"workspace,omitempty" desc:"Include the milestone panel and its counts." sensitive:"false" position:"0"`
+	Workspace          bool     `json:"workspace,omitempty" desc:"Include milestone panel and counts." sensitive:"false" position:"0"`
 	Unassigned         bool     `json:"unassigned,omitempty" desc:"Issues with no milestone set." sensitive:"false" position:"0"`
 	Upstreams          []string `json:"upstreams,omitempty" desc:"Upstreams; absent authorized, [] none." maxItems:"32" sensitive:"false" position:"0"`
 	Milestone          int64    `json:"milestone,omitempty" desc:"Milestone and all its children." min:"0" sensitive:"false" position:"0"`
@@ -70,8 +78,10 @@ type IssueListArgs struct {
 	Kind               string   `json:"kind,omitempty" desc:"manual/ci/milestone; milestones need explicit kind." sensitive:"false" position:"0"`
 	Limit              int      `json:"limit,omitempty" desc:"Page size (default 50); use the returned cursors." min:"1" max:"50" sensitive:"false" position:"0"`
 	Query              string   `json:"query,omitempty" desc:"All words in ID, titles, body, repo or labels." sensitive:"false" position:"0"`
-	Repo               string   `json:"repo,omitempty" desc:"Visible repo name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	Repo               string   `json:"repo,omitempty" desc:"Repo name or full path." format:"repo" sensitive:"false" position:"0"`
 	State              string   `json:"state,omitempty" desc:"Issue state; use service defaults." sensitive:"false" position:"0"`
+
+	Owner string `json:"owner,omitempty" desc:"Match the intended owner exactly." sensitive:"false" position:"0"`
 }
 
 type IssueLockArgs struct {
@@ -93,6 +103,8 @@ type IssueReopenArgs struct {
 }
 
 type IssueUpdateArgs struct {
+	VerifyLive *bool `json:"verify_live,omitempty" desc:"Verify the fix after release." sensitive:"false" position:"0"`
+
 	Priority *string `json:"priority,omitempty" desc:"high, medium, low or backlog; omitted preserves." sensitive:"false" position:"0"`
 	Vendor   string  `json:"vendor,omitempty" desc:"claude chatgpt gemini or other" sensitive:"false" position:"0"`
 
@@ -116,4 +128,6 @@ type IssueUpdateArgs struct {
 	Upstream           *string `json:"upstream,omitempty" desc:"The upstream for this issue." sensitive:"false" position:"0"`
 
 	Reason string `json:"reason,omitempty" desc:"Why we did the edit." sensitive:"false" position:"0"`
+
+	Owner *string `json:"owner,omitempty" desc:"Uplink or label. Blank clears." sensitive:"false" position:"0"`
 }

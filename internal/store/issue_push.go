@@ -137,6 +137,9 @@ func (s *Store) pushedLinkEnded(ctx context.Context, tx *sql.Tx, b preparedBatch
 }
 
 func pushIssueRefusal(v model.Issue) string {
+	if v.AwaitingVerification != nil {
+		return "awaiting verification"
+	}
 	if v.State != model.IssueOpen {
 		return "closed"
 	}

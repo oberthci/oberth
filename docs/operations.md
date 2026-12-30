@@ -10,10 +10,9 @@ Schema 17 → 16: restore pre-upgrade backup before starting the older server. S
 for the database lifetime, including after schedule pruning; runs, receipts and immutable audit
 details share digests; unreferenced blobs keep consuming disk without reference accounting.
 ## Git during upgrades
-`git-ssh` waits ≤75s only on initial connection refusal. Ctrl-C stops; DNS/key/pin errors skip wait.
-"Not ready": wait/retry. Lost push reply, parked too: compare refs via `git ls-remote oberth` before
-retry. Refs prove no CI. Native SSH/HTTPS use Git errors without wait. After loss,
-"Everything up-to-date" proves nothing. Retry refused connections/fetch when ready.
+`git-ssh` waits ≤75s only on initial refusal. Ctrl-C stops. DNS/key/pin and native SSH/HTTPS skip
+wait. Retry refused connections/fetch when ready. Lost push reply, even parked? Compare refs with
+`git ls-remote oberth` first. Neither refs nor "Everything up-to-date" prove CI ran.
 ## Read a failure
 Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use unique push/list
 hex prefixes (8+ chars) or full scheduled IDs. See trigger, schedule, rerun source, actor and assist
@@ -32,9 +31,9 @@ log bodies are evicted above the 2 GiB budget; indexes and trim receipts remain.
 durable fences stay. Timing expires 30 days after finish during daily maintenance. Even on success,
 check publication if a tag has not reached the forge. [Retention](install.md#review-and-install).
 ## Wait, retry and assist
-[Run advice](dev/LANES.md#failed-run-advice). `oberth run rerun <run>`. Follow push `next:` (≤24h).
-`--timeout-s`: 600s + 30s. MCP repeats. Work stays on timeout (exit 0); failure/refusal exit 1.
-Interrupt wins. Repeat from hold list; save/review each patch page.
+[Run advice](dev/LANES.md#failed-run-advice). Follow push `next:` (≤24h). `oberth run rerun <run>`
+lets a non-pusher reproduce a passed branch head. `--timeout-s` 600s + 30s. MCP repeats. Timeout
+keeps work (exit 0), failure/refusal exits 1. Interrupt wins. Repeat hold list. Save/review pages.
 ```sh
 oberth run wait <run>
 oberth log <run> '<step>'
@@ -89,30 +88,31 @@ mkdir -m 700 <private-directory>
 oberth uplink add --identity browser-reader --scope '["<upstream>"]' \
   --bearer-file <private-directory>/browser.token --ttl 1h --reason 'Browser access'
 ```
-Private bearer files refuse overwrite. Keep bearer/key out of Git, reports and chat. Transfer
-privately. Paste only in this installation's Sign in form, never a URL or argument. Storage and
-auth headers stay on this origin. Sign out; use trusted shared-machine profiles. Public shell has
-no run data. Reads obey scope. Actions need state/authority. TTL: 1h. Revoke:
-`oberth uplink revoke browser-reader --reason 'End browser access'`. Copied data stays. Issue bodies
-are plain text. Admins close with `oberth issue close <id> --reason '<why>'`. Views use claims, live
-runs and priority. End a claim with `oberth issue lock <id> --release`.
+Bearer files refuse overwrite. Transfer privately, keeping bearer/key out of Git, reports and
+chat. Paste only in this Sign in form, never a URL or argument. Storage/auth stay on this origin.
+Use trusted profiles and sign out. The public shell has no runs. Read scope and action checks apply.
+TTL 1h. `oberth uplink revoke browser-reader --reason 'End browser access'`. Copied data stays.
+Issue bodies are plain text. Admins close with `oberth issue close <id> --reason '<why>'`.
+Views use claims, live runs and priority. End claims with `oberth issue lock <id> --release`.
+`oberth issue update <id> --owner <name>` assigns an uplink or agent label. Clear with `--owner=`.
+`oberth issue list --owner <name> --json` returns the exact matches and `counts.owners` facet.
 ## Issue work leases
-`OBERTH_AGENT` defaults to the owner. Push: `-o oberth.agent=lane`. Call metadata, then `agent`,
-selects the label and child lease, including on issue tools. Labels grant no access. Each [booked
-bridge](agents.md#run-many-agents) shows one row per live claim label or one if idle. A push of
-`fix/<n>[-<n>...]-slug` claims open editable issues. Merged/deleted refs relink without takeover.
-With upstream access, manual issues there get pushed repo if unset. Holder writes/fix pushes renew
-1h; queued/running/held/lock-waiting runs keep claims live. 8 scoped `--repos`/`--branches`
-mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat. Close, release,
-deletion or proven `fix/` merge by leading ID (slug optional) ends the claim. New work gets a new
-claim. Issue sessions survive restarts and expire after 60–61m idle. EOF/INT/TERM/HUP asks to close.
-Only holders close or delete claimed issues. Admins need reasons. [Appends label
-authors](dev/LANES.md#notes). Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`.
-Omit `--release` to claim. Receipts name claim/refusal. Issue answers warn at ≤15m or ended.
-`issue.leased`/`issue.released` record leases. `issue.updated` records edits. Ended claims are Idle.
-Untouched work shows as Not started. Backlog priority is reserved for explicitly requested work.
-`oberth issue list --view in-progress` shows `agent@host` when known. Issue views and filters
-also read `host-agy`, `host-claude` and `host-codex` this way. Explicit labels and hosts win.
+Set `verify_live` on manual issue create/update to wait for verification on release (default off).
+`issue.updated` announces delivery. See fix and pusher in `issue_list awaiting_verification=true`.
+`issue_append` uses `text` and `verification` `confirm` (close) or `reject` (reopen). Only another
+uplink can confirm a known pusher’s fix. `OBERTH_AGENT` defaults to the owner. Metadata then `agent`
+sets the label, never authority. [Bridges](agents.md#run-many-agents) show one row per claim label
+or one idle row. Push `fix/<n>[-<n>...]-slug` to claim editable issues (`-o oberth.agent=lane`).
+Merged/deleted refs relink. Upstream access fills a manual issue’s empty repo on push.
+Holder writes/fix pushes renew 1h. Queued/running/held/lock-waiting runs keep claims live.
+8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew. No heartbeat.
+Close, release, deletion or proven `fix/` merge by leading ID ends a claim. Reclaim for new work.
+Sessions survive restarts, expire after 60–61m idle and request close on EOF/INT/TERM/HUP.
+Only holders close or delete claimed issues. [Notes](dev/LANES.md#notes) label authors. Admins use
+`oberth issue lock <id> --takeover --release --reason '<why>'`. Omit `--release` to claim.
+Claims/refusals get receipts. Warnings at ≤15m or ended. See `issue.leased` and `issue.released`.
+Ended claims are Idle. Untouched issues show Not started. Backlog is explicit. Issue views/filters
+read `host-agy`, `host-claude` and `host-codex` as `agent@host` unless labels and hosts are set.
 ## Grants and secrets
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.
@@ -172,16 +172,16 @@ oberth schedule trigger --repo <repo> --entry <entry>
 accepted work stays. The list does not predict the next occurrence. Argo owns firing/overlap.
 `oberth lock status`: holders. Set `activeDeadlineSeconds`: unrecorded runs wait until expiry.
 ## Events and cursors
-`oberth events wait --after-id <cursor>` observes authorized durable events; `oberth audit` gives
-administrator action receipts. Progress observations are not audit records. `--repos`, `--run-ids`,
-`--refs-glob` and `--kinds` take JSON arrays, even for one item; `--own` is a boolean. Start at 0:
+Another uplink runs `oberth review record --repo R --sha SHA --run-id ID --verdict ok --text NOTE`.
+Use full IDs, `ok` or `changes`, 1–240 characters and optional `--issue-id N` in the same repo.
+`run_get` and `commit_status` show the latest 20 reviews. `issue_get` shows linked reviews.
+`more_reviews` signals older records. Reviews persist. The pusher gets `review.recorded`.
+With [review enabled](releasing.md#agent-promotion), an incomplete diff needs an independent ok.
+`oberth audit` shows admin receipts. Progress is advisory. `--own` is boolean. Filters take arrays.
 `oberth events wait --after-id 0 --repos '["<repo>"]' --kinds '["run.updated"]'
---refs-glob '["refs/heads/*"]' --json`
-Scope applies before output; a glob's star never crosses a slash. Save the JSON `next_after_id` for
-the next `--after-id`, even on an empty page or timeout. Do not derive it from visible events. Drain
-more pages before waiting, skip handled IDs, and resume after the saved cursor on reconnect. After a
-gap, reread current run/repository state and resume from the returned cursor. `run.updated` asks
-observers to reread progress; it authorizes no action. Incomplete history is no permanent snapshot.
+--refs-glob '["refs/heads/*"]' --json` also accepts `--run-ids`. Stars never cross slashes.
+Save `next_after_id` for `--after-id` even on timeout/empty. Drain first. Skip handled IDs.
+On gaps reread state and use its cursor. `run.updated` prompts a read. Events grant no authority.
 ## Retention and publication
 Sealed patches last 24h after finish across collection/loss/restart, even without resume dispatch.
 Local Git: full source history incl. deleted files/secrets until wall-clock expiry, no byte cap.

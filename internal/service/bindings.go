@@ -20,6 +20,7 @@ func (s *Service) Bindings() apicontract.Bindings {
 
 func (s *Service) bindRunsTools() apicontract.RunsTools {
 	return apicontract.RunsTools{
+		ReviewRecord:   bindTool(s.PrepareReviewRecord),
 		RunNext:        bindTool(s.PrepareRunNext),
 		RunCancel:      bindTool(s.PrepareRunCancel),
 		RunCheck:       bindTool(s.PrepareRunCheck),

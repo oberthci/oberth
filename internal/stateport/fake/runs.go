@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // Runs is an in-memory implementation of the service's durable run/query ports.
@@ -32,6 +33,7 @@ type runReceipt struct {
 	Heads   map[string][]string
 }
 type runMemory struct {
+	reviews         []stepmodel.Review
 	now             time.Time
 	upstreams       map[string]stateport.Upstream
 	grants          map[string]stateport.GrantChange
@@ -66,6 +68,7 @@ func NewRuns(clock func() time.Time) *Runs {
 }
 
 func (m runMemory) clone() runMemory {
+	m.reviews = slices.Clone(m.reviews)
 	m.upstreams = maps.Clone(m.upstreams)
 	m.native = maps.Clone(m.native)
 	m.grants = maps.Clone(m.grants)
