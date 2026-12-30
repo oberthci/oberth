@@ -11,9 +11,9 @@ for the database lifetime, including after schedule pruning; runs, receipts and 
 details share digests; unreferenced blobs keep consuming disk without reference accounting.
 ## Git during upgrades
 `git-ssh` waits ≤75s only on initial connection refusal. Ctrl-C stops; DNS/key/pin errors skip wait.
-"Not ready": wait/retry. Lost push reply, parked too: compare refs via `git ls-remote oberth` before
-retry. Refs prove no CI. Native SSH/HTTPS use Git errors without wait. After loss,
-"Everything up-to-date" proves nothing. Retry refused connections/fetch when ready.
+Native SSH/HTTPS skip the wait. Retry fetch/connect when ready. Lost push reply, even parked?
+Check `git ls-remote oberth` and runs before retry. Refs and "Everything up-to-date" prove no CI.
+The operator can match `receive-<id>` to the private Git log.
 ## Read a failure
 Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use unique push/list
 hex prefixes (8+ chars) or full scheduled IDs. See trigger, schedule, rerun source, actor and assist
@@ -31,8 +31,6 @@ Archive guards give up after 24 hours of failed collection. [TTL](../charts/ober
 log bodies are evicted above the 2 GiB budget; indexes and trim receipts remain. All bodies count;
 durable fences stay. Timing expires 30 days after finish during daily maintenance. Even on success,
 check publication if a tag has not reached the forge. [Retention](install.md#review-and-install).
-After a failed push check refs and runs before retrying. Match `receive-<id>` in the server
-log to the private Git detail.
 ## Wait, retry and assist
 [Run advice](dev/LANES.md#failed-run-advice). `oberth run rerun <run>`. Follow push `next:` (≤24h).
 `--timeout-s`: 600s + 30s. MCP repeats. Work stays on timeout (exit 0); failure/refusal exit 1.
