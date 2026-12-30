@@ -1153,6 +1153,21 @@
     "SensitiveResult": null
   },
   {
+    "Name": "issue_timeline",
+    "Summary": "Read a milestone timeline.",
+    "Command": "issue timeline",
+    "CommandFlow": false,
+    "Arguments": [
+      {
+        "Name": "id",
+        "Sensitive": false,
+        "Position": 1,
+        "Positional": true
+      }
+    ],
+    "SensitiveResult": null
+  },
+  {
     "Name": "issue_update",
     "Summary": "Update an issue at its expected revision.",
     "Command": "issue update",

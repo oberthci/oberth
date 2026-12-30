@@ -84,6 +84,7 @@ func (v IssuePatch) Validate() error {
 // derived issue list. Before and After are issue IDs that anchor the page
 // in the selected order. Empty selectors and zero limits use service defaults.
 type IssueFilter struct {
+	IncludeMilestones  bool   `json:"-"` // Include the bands and their members in one timeline snapshot.
 	MatchingMilestones bool   `json:"-"`
 	MilestoneState     string `json:"milestone_state,omitempty"`
 	MilestoneQuery     string `json:"milestone_query,omitempty"`

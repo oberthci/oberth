@@ -43,17 +43,18 @@ func (s *Service) bindRunsTools() apicontract.RunsTools {
 
 func (s *Service) bindIssuesTools() apicontract.IssuesTools {
 	return apicontract.IssuesTools{
-		IssueImport:  bindTool(s.PrepareIssueImport),
-		IssueAppend:  bindTool(s.PrepareIssueAppend),
-		IssueClose:   bindTool(s.PrepareIssueClose),
-		IssueCreate:  bindTool(s.PrepareIssueCreate),
-		IssueDelete:  bindTool(s.PrepareIssueDelete),
-		IssueGet:     bindTool(s.PrepareIssueGet),
-		IssueGetMany: bindTool(s.PrepareIssueGetMany),
-		IssueList:    bindTool(s.PrepareIssueList),
-		IssueLock:    bindTool(s.PrepareIssueLock),
-		IssueReopen:  bindTool(s.PrepareIssueReopen),
-		IssueUpdate:  bindTool(s.PrepareIssueUpdate),
+		IssueImport:   bindTool(s.PrepareIssueImport),
+		IssueAppend:   bindTool(s.PrepareIssueAppend),
+		IssueClose:    bindTool(s.PrepareIssueClose),
+		IssueCreate:   bindTool(s.PrepareIssueCreate),
+		IssueDelete:   bindTool(s.PrepareIssueDelete),
+		IssueGet:      bindTool(s.PrepareIssueGet),
+		IssueGetMany:  bindTool(s.PrepareIssueGetMany),
+		IssueList:     bindTool(s.PrepareIssueList),
+		IssueLock:     bindTool(s.PrepareIssueLock),
+		IssueReopen:   bindTool(s.PrepareIssueReopen),
+		IssueTimeline: bindTool(s.PrepareIssueTimeline),
+		IssueUpdate:   bindTool(s.PrepareIssueUpdate),
 	}
 }
 

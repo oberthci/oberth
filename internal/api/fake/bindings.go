@@ -106,6 +106,7 @@ func bindIssue(b *apicontract.Bindings) {
 	b.IssueList.Handler = &Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: issues}
 	b.IssueLock.Handler = &Handler[apicontract.IssueLockArgs, model.IssueLock]{Value: model.IssueLock{}}
 	b.IssueReopen.Handler = &Handler[apicontract.IssueReopenArgs, apicontract.IssueResult]{Value: apicontract.IssueResult{}}
+	b.IssueTimeline.Handler = &Handler[apicontract.IssueTimelineArgs, apicontract.IssueTimeline]{Value: apicontract.IssueTimeline{Bands: []apicontract.TimelineSpan{}, Lanes: []apicontract.TimelineLane{}}}
 	b.IssueUpdate.Handler = &Handler[apicontract.IssueUpdateArgs, apicontract.IssueResult]{Value: apicontract.IssueResult{}}
 }
 

@@ -100,7 +100,7 @@ func TestToolRegistryAndDecodeContract(t *testing.T) {
 	}
 	request(f, "POST", "/mcp", []byte(`{"jsonrpc":"2.0","id":1,"method":"server/discover"}`))
 	tools := listTools(t, r, admin())
-	if len(tools) != 80 {
+	if len(tools) != 81 {
 		t.Fatalf("incomplete inventory: %d", len(tools))
 	}
 	for _, tool := range tools {
@@ -270,7 +270,7 @@ func TestAuthenticationTemporaryFailureAndDrain(t *testing.T) {
 	}
 }
 func TestPublicReadRouteInventory(t *testing.T) {
-	for _, route := range []string{"/api/runs", "/api/runs/counts", "/api/runs/12345678", "/api/runs/12345678/logs", "/api/runs/12345678/containers", "/api/runs/12345678/containerlog?node_id=node&container=main", "/api/repos", "/api/issues", "/api/issues/1", "/api/grants", "/api/audit", "/api/schedules", "/api/status", "/api/uplinks", "/metrics"} {
+	for _, route := range []string{"/api/runs", "/api/runs/counts", "/api/runs/12345678", "/api/runs/12345678/logs", "/api/runs/12345678/containers", "/api/runs/12345678/containerlog?node_id=node&container=main", "/api/repos", "/api/issues", "/api/issues/1", "/api/issues/1/timeline", "/api/grants", "/api/audit", "/api/schedules", "/api/status", "/api/uplinks", "/metrics"} {
 		t.Run(route, func(t *testing.T) {
 			f := setup(t, nil)
 			assertSuccess(t, request(f, "GET", route, nil))

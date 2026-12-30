@@ -72,6 +72,8 @@ function milestoneRail(state, filter, turn) {
  const milestones = state.page.milestones || [], page = state.page;
  const scope = {offset: page.milestones_offset, total: page.milestones_total, next_after: page.milestone_next_after, next_before: page.milestone_next_before};
  const archived = state.query.values("milestones").includes("closed");
+ const selected = state.query.values("milestone");
+ const plan = selected.length === 1 && milestones.find(item => item.due && String(item.id) === selected[0]);
  let parent = null;
  const entries = milestones.map((item, index) => {
   // A branch sign belongs to the current on-page parent in server order.
@@ -87,6 +89,6 @@ function milestoneRail(state, filter, turn) {
  if (page.unassigned_count > 0) entries.push(railButton(state, "milestone", "none", "none", "Issues without a milestone", filter,
   h("span", {class: "ell muted no-milestone"}, "No milestone"), h("span"), h("span"), facetCount(page.unassigned_count)));
  return [sectionHeading("Milestones", {open: "open", "in-progress": "in prog."}[state.query.view] || state.query.view), ...entries,
-  h("div", {class: "foot"}, h("span", {}, "Click to filter · again to clear", page.milestones_omitted > 0 ? " · " + countText(page.milestones_omitted, "milestone") + " left out" : ""), h("a", {class: "acc milestone-archive", href: listURL("issues", changeQualifier(state.raw, "milestones", archived ? [] : ["closed"]).trim()), "data-key": "archive"}, archived ? "Active" : "Archived")),
+  h("div", {class: "foot"}, plan ? h("a", {class: "acc", href: "/issues/" + plan.id + "?" + new URLSearchParams({tab: "timeline", q: state.raw})}, "Timeline #" + plan.id) : h("span", {}, "Click to filter · again to clear", page.milestones_omitted > 0 ? " · " + countText(page.milestones_omitted, "milestone") + " left out" : ""), h("a", {class: "acc milestone-archive", href: listURL("issues", changeQualifier(state.raw, "milestones", archived ? [] : ["closed"]).trim()), "data-key": "archive"}, archived ? "Active" : "Archived")),
   scope.next_after || scope.next_before ? listPager(scope, milestones.length, turn, "Milestone pages", "milestone_") : null];
 }

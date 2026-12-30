@@ -51,6 +51,8 @@ type Issue struct {
 	Delivery   string          `json:"delivery,omitempty"`
 	Activity   []IssueActivity `json:"activity,omitempty"`
 	Agents     *AgentsOnline   `json:"agents,omitempty"`
+	// Owner routes notifications independently of the current worker.
+	Owner string `json:"owner,omitempty"`
 	// Author is the native creator or immutable source attribution on imported issues.
 	// Closer and SourceClosedAt are immutable source attribution.
 	SourceClosedAt         *time.Time             `json:"source_closed_at,omitempty"`

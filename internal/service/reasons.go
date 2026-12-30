@@ -111,6 +111,8 @@ const (
 	holdStepMissing
 	holdNotRequested
 	terminalResumeRequired
+	timelineUndated
+	timelineTooLarge
 )
 
 type diagnostic struct {
@@ -161,6 +163,8 @@ func diagnostics() []diagnostic {
 		{publicerr.InvalidInput, "No hold matches the selected step.", "List the run's active holds and use a step name exactly as listed."},
 		{publicerr.InvalidTransition, "assistance not requested", "Start a new run with -o oberth.assist=1 before using hold actions."},
 		{publicerr.InvalidTransition, "failed run needs terminal resume", "Use the fix commit; omit step, from_step, pod UID, generation and note."},
+		{publicerr.InvalidInput, "A dated milestone is required.", "Select a milestone with a due date."},
+		{publicerr.InvalidInput, "The timeline exceeds 200 items.", "Open a child milestone or page through issue_list."},
 	}
 }
 func issueReadAlone(id int64) *publicerr.Error {

@@ -92,7 +92,9 @@ function issuePainter(region, signal) {
    const focused = inside && active.href;
    // Selected text and a control in use stay until the person is done. A link gets its focus back.
    if (range?.intersectsNode(previous) || (inside && !focused)) { pending = next; continue; }
+   const scroll = previous.querySelector(".timeline-scroll");
    previous.replaceWith(node);
+   if (scroll) node.querySelector(".timeline-scroll")?.scrollTo(scroll.scrollLeft, scroll.scrollTop);
    if (focused) [...node.querySelectorAll("a")].find(link => link.href === focused)?.focus({preventScroll: true});
    shown[index] = node;
   }
@@ -107,9 +109,10 @@ function issuePainter(region, signal) {
 function issueScreen(view, id) {
  const signal = view.controller.signal, region = h("div", {class: "issue"});
  const painter = issuePainter(region, signal);
- let issueIDs = new Set([Number(id)]), repo, branch;
+ let issueIDs = new Set([Number(id)]), repo, branch, timeline;
  view.filter = {};
  view.eventsChanged = (events, gap) => gap || events.some(event => issueIDs.has(event.issue_id) ||
+  (timeline && event.kind?.startsWith("issue.")) ||
   (branch && event.repo === repo && event.ref && refName(event.ref) === branch));
  main.append(h("a", {class: "back", href: issueBackURL()}, "< Issues"), region);
  let memberships;
@@ -122,7 +125,11 @@ function issueScreen(view, id) {
   issueIDs = new Set([issue.id, ...(issue.milestones || [])]);
   repo = issue.repo;
   branch = issue.branch ? refName(issue.branch) : null;
-  const now = Date.now(), query = new URLSearchParams(location.search), tab = ["description", "activity"].includes(query.get("tab")) ? query.get("tab") : "description";
+  const now = Date.now(), query = new URLSearchParams(location.search);
+  const views = [["description", "Description"], ["activity", "Activity"]];
+  if (issue.kind === "milestone" && issue.due) views.push(["timeline", "Timeline"]);
+  const tab = views.find(([key]) => key === query.get("tab"))?.[0] || "description";
+  timeline = tab === "timeline";
   const observed = performance.now(), end = issueLeaseCountdown(issue, now, observed);
   if (!expiry || JSON.stringify(previous?.milestones) !== JSON.stringify(issue.milestones)) memberships = await Promise.all((issue.milestones || []).map((id, index) => issue.milestone_summary?.id === id ? {...issue.milestone_summary, milestone_summary: issue.milestone_summary} : index < 20 ? readWorkspaceIssue(id, signal).catch(() => ({id})) : {id}));
   if (signal.aborted) return;
@@ -136,16 +143,21 @@ function issueScreen(view, id) {
   const code = issue.code || {}, codeValue = h("span", {class: "issue-code"},
    h("span", {class: "code-repo", title: code.repo || issuePlace(issue)}, shortIssueRepo(code.repo || issuePlace(issue))),
    code.branch ? [" · ", h("a", {href: issueRunURL(code.repo, code.branch), title: code.branch}, refName(code.branch))] : null);
-  const tabs = viewTabs([["description", "Description"], ["activity", "Activity"]], tab,
+  const tabs = viewTabs(views, tab,
    key => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: key}));
   const body = h("div", {class: "issue-tab-body"});
   if (tab === "description") body.append(h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
-  else body.append(issueActivity(issue, query));
+  else if (timeline) {
+   const plan = await get("/api/issues/" + issue.id + "/timeline", signal);
+   if (signal.aborted) return;
+   body.append(milestoneTimeline(plan));
+   setPageExpiry(view, "timeline", observed + plan.refresh_seconds * 1000, () => read(true));
+  } else body.append(issueActivity(issue, query));
   const heading = "#" + issue.id + " " + issue.title;
   document.title = [heading, "oberth"].join(" · ");
   painter.paint([h("div", {class: "issue-head"}, h("h1", {title: issue.title}, heading)),
    h("div", {class: "issue-list list-panel"}, tabs, body),
-    pageSide("This issue", [pageFact("Priority", issuePriority(view, issue)), pageFact("Status", workChip(issue.view, statusGlossary[issue.view])),
+    timeline ? h("div", {hidden: ""}) : pageSide("This issue", [pageFact("Priority", issuePriority(view, issue)), pageFact("Status", workChip(issue.view, statusGlossary[issue.view])),
      issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", h("span", {class: "short-title"}, issue.short_title)) : null,
      pageFact("Agent", issueAgentFact(issue, now, issue.lock?.run_id && issue.lock.run_live ? undefined : end)), ...issueBookingFacts(issue), ...milestoneFacts,
      issue.milestone_summary_reason ? h("p", {class:"fact-reason"}, issue.milestone_summary_reason) : null,

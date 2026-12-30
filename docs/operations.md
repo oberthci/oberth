@@ -106,13 +106,13 @@ With upstream access, manual issues there get pushed repo if unset. Holder write
 mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat. Close, release,
 deletion or proven `fix/` merge by leading ID (slug optional) ends the claim. New work gets a new
 claim. Issue sessions survive restarts and expire after 60–61m idle. EOF/INT/TERM/HUP asks to close.
-Only holders close or delete claimed issues. Admins need reasons. [Appends label
-authors](dev/LANES.md#notes). Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`.
-Omit `--release` to claim. Receipts name claim/refusal. Issue answers warn at ≤15m or ended.
-`issue.leased`/`issue.released` record leases. `issue.updated` records edits. Ended claims are Idle.
-Untouched work shows as Not started. Backlog priority is reserved for explicitly requested work.
-`oberth issue list --view in-progress` shows `agent@host` when known. Issue views and filters
-also read `host-agy`, `host-claude` and `host-codex` this way. Explicit labels and hosts win.
+Only holders close/delete claimed issues. [Appends label authors](dev/LANES.md#notes). Admins use
+`oberth issue lock <id> --takeover --release --reason '<why>'`. Omit `--release` to claim.
+Receipts name claim/refusal. Replies warn at ≤15m or ended. `issue.leased`/`issue.released` track
+leases, `issue.updated` edits. Ended claims are Idle, untouched work Not started. Backlog is opt-in.
+`oberth issue list --view in-progress` shows `agent@host`. Views/filters infer it from `host-agy`,
+`host-claude` or `host-codex` unless explicit.
+Open Timeline on a dated milestone or GET `/api/issues/{id}/timeline` for owner lanes by UTC day.
 ## Grants and secrets
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.

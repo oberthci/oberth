@@ -23,6 +23,7 @@ Close/release/delete/merge ends it; reads never renew.
 Browse: select issue.updated with events_wait; refresh issue_list or issue_get.
 Continue next_after_id; keep filters or start new history. Deadlines end waiting, not ID-page
 eligibility. Gaps need state and incomplete-history reporting.
+Read a dated plan and overdue work by owner with `issue_timeline {"id":2}`.
 Batches:
 `issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`.
 Long titles: short_title, max 60 chars.

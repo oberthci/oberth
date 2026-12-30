@@ -30,7 +30,7 @@ func TestRealTransportBindingsCompile(t *testing.T) {
 run_next run_cancel run_check run_get run_hold_release run_hold_claim run_hold_exec run_hold_stats run_hold_list
 run_patch run_list run_logs run_purge run_resume run_rerun run_wait commit_status commit_wait
 issue_import issue_append issue_close issue_create issue_delete issue_get issue_get_many
-issue_list issue_lock issue_reopen issue_update
+issue_list issue_lock issue_reopen issue_timeline issue_update
 secret_put access_allow access_dismiss access_list access_revoke
 workflow_capability_get workflow_capability_grant workflow_capability_revoke
 promote promote_retry promote_status promotion_list publication_abandon publish_retry

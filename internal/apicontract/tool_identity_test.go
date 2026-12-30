@@ -38,6 +38,7 @@ const toolIdentityTable = `| Tool | Uplink | Scoped uplink | Admin | Scoped admi
 | issue_list | yes | yes | yes | yes | no | no |
 | issue_lock | yes | yes | yes | yes | no | no |
 | issue_reopen | yes | yes | yes | yes | no | no |
+| issue_timeline | yes | yes | yes | yes | no | no |
 | issue_update | yes | yes | yes | yes | no | no |
 | promote | yes | yes | yes | yes | no | no |
 | promote_retry | yes | yes | yes | yes | no | no |

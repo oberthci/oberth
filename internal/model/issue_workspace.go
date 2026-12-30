@@ -250,7 +250,7 @@ func (v IssuePatch) ChangesMilestone(issue Issue) bool {
 
 // IncludesKind keeps milestones out of ordinary issue lists and counts.
 func (v IssueFilter) IncludesKind(kind IssueKind) bool {
-	return v.Kind == "" && kind != IssueMilestone || v.Kind == kind
+	return v.Kind == "" && (v.IncludeMilestones || kind != IssueMilestone) || v.Kind == kind
 }
 
 // NormalizeMilestones returns a stable set for replacement and atomic edits.
