@@ -1,4 +1,9 @@
 # Release a tested commit
+## Rehearse without a tag
+Commit `.oberth/rehearse.yaml` as a [CI workflow](pipelines.md). Reuse your release test scripts.
+Use test inputs for tag values. Omit signing, publishing, release grants and dependent steps.
+Push a new branch or commit. Follow the receipt’s run. This cannot replace a passing build.
+`git push oberth HEAD:refs/heads/rehearse -o oberth.run=1 -o oberth.file=.oberth/rehearse.yaml`
 ## Release your project
 Put your publisher in `.oberth/release.yaml`; provision [grants](pipelines.md#secrets-and-identity).
 As administrator, promote a full commit ID from any directory with `--repo`.
@@ -78,7 +83,6 @@ Only that step reads it, using `_json_key` and a mode-0600 Docker config on memo
 `/run/private`; the config is deleted on exit. Rotate by storing a new key, verify a release, then
 revoke the old key in IAM; to stop pushes, revoke its step grant and the key. An existing tag with
 the same digest passes; a different digest refuses. The other release secrets are:
-
 - `oberth/data/release/signing` (step `release-files-signed`): the pinned private
   `$RELEASE_WORK/release.key`.
 - `oberth/data/release/github-token` (steps `release-published-immutable` and
@@ -91,12 +95,10 @@ oberth secret put --repo '<repo>' --file .oberth/release.yaml --step release-pub
 oberth secret put --repo '<repo>' --file .oberth/release.yaml --step latest-advanced-monotonic \
   oberth/data/release/github-token < <github-token-file>
 ```
-Missing grants print remedies; creating objects grants none. `secretstore exec` delivers granted
-files below `OBERTH_SECRETS_DIR` without exporting values. Check local YAML against live grants with
-[check](pipelines.md#start-with-a-complete-file). The VM install walk,
-[walk-vm.yaml](../.oberth/walk-vm.yaml), uses [file selection](pipelines.md). Its objects are in
-[walk setup](../.oberth/resources/walk-vm.yaml), with its VM capability and SSH exception.
-
+Creating objects grants nothing. Follow refusal remedies. `secretstore exec` delivers files under
+`OBERTH_SECRETS_DIR` without exporting values. [Check](pipelines.md#start-with-a-complete-file)
+grants for local YAML. [VM walk](../.oberth/walk-vm.yaml) uses [file selection](pipelines.md).
+Its [setup](../.oberth/resources/walk-vm.yaml) includes the VM capability and SSH exception.
 ## First release by hand
 Use Linux amd64, Go **go1.26.10**, Python 3, curl, Git, make, grep and `sha256sum` in a clean tree.
 The registry recipe also needs GNU `stat`, shell `test` and `find`. Keep work private. Allow 12 GiB
@@ -187,11 +189,9 @@ python3 -c 'import pathlib,sys; [pathlib.Path(p).unlink() for p in sys.argv[1:]]
   "$RELEASE_WORK/release.key" "$OBERTH_SECRETS_DIR/oberth/data/release/signing"
 ```
 ## Release accounts
-Exact repo/file/step grants select deterministic release accounts for admitted release tags.
-Branches and ordinary tags use CI accounts; YAML cannot choose release authority. Renames need new
-grants. See [grant operations](operations.md#grants-and-secrets) and the
-[release account-name rule](../internal/identityname/name.go).
-
+Release tags need exact repo/file/step [grants](operations.md#grants-and-secrets). Renames need
+new grants. See the [release account-name rule](../internal/identityname/name.go).
+Branches and ordinary tags use CI accounts regardless of YAML.
 ## Verify downloaded bytes
 Release files are the assets of `https://github.com/oberthci/oberth/releases/tag/<version>`.
 `oberth-release <operation> --help` lists flags. Build from the trusted committed pin. Put the
@@ -199,7 +199,6 @@ checksum list, bundle, record and release files in a clean directory, then run:
 ```sh
 oberth-release verify --dir <download-directory> --version <version>
 ```
-
 Only the pinned key and signed digests decide trust. Versioned objects are create-only; the
 [fetcher](../agent/skills/oberth/fetch-oberth) and installer verify before changing local state.
 Clean verification checks public images and CLI version before issuing the `latest` receipt.

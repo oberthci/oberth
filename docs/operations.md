@@ -183,6 +183,7 @@ more pages before waiting, skip handled IDs, and resume after the saved cursor o
 gap, reread current run/repository state and resume from the returned cursor. `run.updated` asks
 observers to reread progress; it authorizes no action. Incomplete history is no permanent snapshot.
 ## Retention and publication
+[Branch rehearsals](releasing.md#rehearse-without-a-tag) use CI grants and give no release evidence.
 Sealed patches last 24h after finish across collection/loss/restart, even without resume dispatch.
 Local Git: full source history incl. deleted files/secrets until wall-clock expiry, no byte cap.
 Reads check current authority/secrets and stop at expiry. Hourly Git GC, 10-min patch sweep.
