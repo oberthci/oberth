@@ -92,9 +92,9 @@ function issuePainter(region, signal) {
    const focused = inside && active.href;
    // Selected text and a control in use stay until the person is done. A link gets its focus back.
    if (range?.intersectsNode(previous) || (inside && !focused)) { pending = next; continue; }
-   const scroll = previous.querySelector(".timeline-scroll");
+   const {scrollLeft, scrollTop} = previous.querySelector(".timeline-scroll") || {};
    previous.replaceWith(node);
-   if (scroll) node.querySelector(".timeline-scroll")?.scrollTo(scroll.scrollLeft, scroll.scrollTop);
+   if (scrollLeft || scrollTop) node.querySelector(".timeline-scroll")?.scrollTo(scrollLeft, scrollTop);
    if (focused) [...node.querySelectorAll("a")].find(link => link.href === focused)?.focus({preventScroll: true});
    shown[index] = node;
   }

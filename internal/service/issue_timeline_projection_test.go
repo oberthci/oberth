@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 )
 
@@ -28,11 +29,16 @@ func TestTimelineHandoff(t *testing.T) {
 	if got.RefreshSeconds != 900 || got.Today != "2027-01-10" || got.Bands[1].ID != 2 || got.Bands[1].Start != got.Bands[2].Start || len(got.Lanes) != 2 {
 		t.Fatal(got)
 	}
-	first := got.Lanes[0]
+	checkTimelineOwners(t, got.Lanes)
+}
+
+func checkTimelineOwners(t *testing.T, lanes []apicontract.TimelineLane) {
+	t.Helper()
+	first := lanes[0]
 	if first.Owner != "author" || len(first.Issues) != 1 || first.Issues[0].State != "claimed" || first.Issues[0].Milestone != 4 || !first.Issues[0].Overdue {
 		t.Fatal(first)
 	}
-	rest := got.Lanes[1]
+	rest := lanes[1]
 	if rest.Owner != "" || len(rest.Issues) != 4 {
 		t.Fatal(rest)
 	}

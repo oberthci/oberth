@@ -92,6 +92,7 @@ async function checkMilestoneTimeline(client) {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:designWebInjection(fixture)+`;
  {
   const native=window.fetch, plan=${JSON.stringify(plan)};
+  window.renameTimelineIssue=()=>{plan.lanes[0].issues[0].title+=' revised';};
   window.fetch=async (path,options)=>{
    const url=new URL(path,location.href);
    if(url.pathname==='/api/issues/501')return Response.json(plan.parent);
@@ -109,7 +110,8 @@ async function checkMilestoneTimeline(client) {
     const bars=[...box.querySelectorAll('.timeline-bar')], name=rows[0].querySelector('.timeline-name');
     box.scrollLeft=0;
     const left=name.getBoundingClientRect().left;
-    const aligned=bars[0].getBoundingClientRect().right<=box.querySelector('.timeline-due').getBoundingClientRect().right;
+    const firstDue=Math.min(...[...rows[0].querySelectorAll('.timeline-due')].map(line=>line.getBoundingClientRect().right));
+    const gap=firstDue-bars[0].getBoundingClientRect().right, aligned=gap>=0&&gap<8;
     box.scrollLeft=500;
     return {
      lanes:rows.map(row=>[row.querySelector('strong').textContent,...[...row.querySelectorAll('a')].map(a=>a.pathname)]),
@@ -120,6 +122,14 @@ async function checkMilestoneTimeline(client) {
      sticky:box.scrollLeft>0&&name.getBoundingClientRect().left===left&&document.documentElement.scrollWidth<=innerWidth
     };
    })()`);
+   const kept=await client.evaluate(`(async()=>{
+    const grid=()=>document.querySelector('.timeline-scroll');
+    const before=grid(), left=before.scrollLeft;
+    renameTimelineIssue();
+    await screen.read();
+    return before!==grid()&&grid().scrollLeft===left;
+   })()`);
+   check(kept,'timeline lost horizontal position after a live update');
    const expected=lanes.map(lane=>[lane.owner||'Unassigned',...lane.issues.map(i=>'/issues/'+i.id)]);
    check(JSON.stringify(facts.lanes)===JSON.stringify(expected),'timeline owner assignment '+JSON.stringify(facts));
    check(facts.days===35&&facts.weeks===5&&facts.lines===5&&facts.aligned&&facts.sticky,'timeline grid and sticky owners '+JSON.stringify(facts));
