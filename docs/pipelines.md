@@ -40,7 +40,7 @@ An inherited `activeDeadlineSeconds` in `spec.templateDefaults` sets a Pod limit
 deadlines and `timeout` off `dag` and `steps`. With no resource templates or schedules you can put
 the source plugin alone in defaults. On each leaf set `inputs.artifacts` to
 `[{name: source, path: /work/src, mode: 0755}]`. Resource templates refuse source inputs.
-Repeat inherited list entries named by a `defaults_decode` refusal, including their mount paths.
+When a list changes on decode, repeat the missing inherited entries, including mount paths.
 ## Source is explicit and private to each step
 Declare an input artifact with plugin `oberth`, key `{{workflow.parameters.oberth-source}}`,
 configuration `{"version":1,"kind":"main"}`, path `/work/src`, mode `0755`. Oberth supplies reserved
