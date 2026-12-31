@@ -4,7 +4,7 @@ On snapshot_needed read run/hold state. Partial pages are never drained.
 At terminal drain until holds_drained or incomplete history. At the 24h default,
 read state and reattach. Expiry/cancel ends only that watch.
 Restart? Reuse handle or reattach.
-Lost reply? Read durable state before retrying.
+Lost reply? read durable state before repeating an action.
 
 Approve the originating server's complete manifest with host skill approval;
 otherwise read its resources. On hash or size mismatch or bad frontmatter stop and recheck.
@@ -17,7 +17,7 @@ Blocking waits: default 240 s, max 600 s. On timeout, follow the tool answer.
 run_wait: pass back after_holds and hold_end_cursor. Tasks pass after_task instead.
 Held Tasks also accept hold_end_cursor from run_hold_list.
 issue.assigned on assign/note.
-run_rerun review_only=true adds no build evidence.
+run_rerun review_only=true isn't evidence.
 Push fix/<id>-slug claims editable issues, sets blank repos in scope.
 Writes/fix pushes renew 1h. Live runs keep it. Close/release/delete/merge ends it.
 events_wait issue.updated? refresh issue_list or issue_get.
