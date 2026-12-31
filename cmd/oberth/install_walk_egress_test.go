@@ -122,15 +122,21 @@ func assertWalkSSHPeers(t *testing.T, policy networkingv1.NetworkPolicy, cidr st
 				continue
 			}
 			count++
-			if len(rule.To) != 1 || peer.IPBlock != nil || peer.PodSelector != nil || len(ns.MatchLabels) != 1 || len(ns.MatchExpressions) != 0 || len(rule.Ports) != 1 {
-				t.Fatal("walk SSH exception changed its destination or ports", rule)
-			}
-			assertWalkSSHPort(t, rule.Ports[0])
+			assertWalkSSHDestination(t, rule, peer)
 		}
 	}
 	if count != 1 {
 		t.Fatal("walk namespace has no unique explicit SSH rule", count)
 	}
+}
+
+func assertWalkSSHDestination(t *testing.T, rule networkingv1.NetworkPolicyEgressRule, peer networkingv1.NetworkPolicyPeer) {
+	t.Helper()
+	ns := peer.NamespaceSelector
+	if len(rule.To) != 1 || peer.IPBlock != nil || peer.PodSelector != nil || len(ns.MatchLabels) != 1 || len(ns.MatchExpressions) != 0 || len(rule.Ports) != 1 {
+		t.Fatal("walk SSH exception changed its destination or ports", rule)
+	}
+	assertWalkSSHPort(t, rule.Ports[0])
 }
 
 func assertWalkSSHPort(t *testing.T, port networkingv1.NetworkPolicyPort) {

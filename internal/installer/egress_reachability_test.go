@@ -207,12 +207,7 @@ func TestExplicitEgressCanNarrowInternetAndAllowInternalUDP(t *testing.T) {
 	}}
 	var network networkingv1.NetworkPolicy
 	decodeObject(t, object(t, rendered(t, values), "NetworkPolicy", "oberth-egress"), &network)
-	guest := networkTarget{namespace: "oberth-walk", ip: "10.42.0.13"}
-	other := networkTarget{namespace: "another", ip: "10.42.0.14"}
-	if !policyAllows(network, guest, corev1.ProtocolTCP, 22) || policyAllows(network, other, corev1.ProtocolTCP, 22) ||
-		policyAllows(network, guest, corev1.ProtocolUDP, 22) || policyAllows(network, guest, corev1.ProtocolTCP, 23) {
-		t.Fatal("VM exception must select only the requested namespace and TCP port")
-	}
+	assertGuestEgress(t, network)
 	if !policyAllows(network, networkTarget{ip: "93.184.216.34"}, corev1.ProtocolTCP, 443) || policyAllows(network, networkTarget{ip: "93.184.216.34"}, corev1.ProtocolTCP, 80) || policyAllows(network, networkTarget{ip: "93.184.216.34"}, corev1.ProtocolUDP, 443) {
 		t.Fatal("explicit internet destinations were widened")
 	}
@@ -227,5 +222,15 @@ func TestExplicitEgressCanNarrowInternetAndAllowInternalUDP(t *testing.T) {
 		if obj["kind"] == "NetworkPolicy" && obj["metadata"].(map[string]any)["name"] == "oberth-egress" {
 			t.Fatal("opting out retained the egress policy")
 		}
+	}
+}
+
+func assertGuestEgress(t *testing.T, network networkingv1.NetworkPolicy) {
+	t.Helper()
+	guest := networkTarget{namespace: "oberth-walk", ip: "10.42.0.13"}
+	other := networkTarget{namespace: "another", ip: "10.42.0.14"}
+	if !policyAllows(network, guest, corev1.ProtocolTCP, 22) || policyAllows(network, other, corev1.ProtocolTCP, 22) ||
+		policyAllows(network, guest, corev1.ProtocolUDP, 22) || policyAllows(network, guest, corev1.ProtocolTCP, 23) {
+		t.Fatal("VM exception must select only the requested namespace and TCP port")
 	}
 }

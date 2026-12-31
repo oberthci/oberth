@@ -80,24 +80,29 @@ func (s *Service) prepareCancel(ctx context.Context, a actor.Actor, q runAction)
 		}
 		effectErr := s.c.Exec.Cancel(ctx, r, o.Value == stateport.ObligationTerminate)
 		latest, readErr := s.c.Runs.Run(ctx, r.ID)
-		out := apicontract.Receipt{ID: r.ID, State: string(latest.Status)}
-		if o.Value == stateport.ObligationStop && latest.Status == stepmodel.RunRunning {
-			out.Warning = reasonEscalate
-		}
-		if releaseLike(r) {
-			out.Warning = reasonPartial
-		}
-		if ns := r.Admission.ResourceNamespace; o.Value == stateport.ObligationTerminate && ns != "" {
-			if out.Warning != "" {
-				out.Warning += "\n"
-			}
-			out.Warning += "Check for leftover resources in namespace " + ns + "."
-			if r.Origin.WorkflowName != "" {
-				out.Warning += "\nWorkflow: " + r.Origin.WorkflowName
-			}
-		}
+		out := cancellationReceipt(r, o.Value, latest.Status)
 		return out, errors.Join(effectErr, readErr)
 	}), nil
+}
+
+func cancellationReceipt(r stateport.Run, mode string, status stepmodel.RunStatus) apicontract.Receipt {
+	out := apicontract.Receipt{ID: r.ID, State: string(status)}
+	if mode == stateport.ObligationStop && status == stepmodel.RunRunning {
+		out.Warning = reasonEscalate
+	}
+	if releaseLike(r) {
+		out.Warning = reasonPartial
+	}
+	if ns := r.Admission.ResourceNamespace; mode == stateport.ObligationTerminate && ns != "" {
+		if out.Warning != "" {
+			out.Warning += "\n"
+		}
+		out.Warning += "Check for leftover resources in namespace " + ns + "."
+		if r.Origin.WorkflowName != "" {
+			out.Warning += "\nWorkflow: " + r.Origin.WorkflowName
+		}
+	}
+	return out
 }
 
 func (s *Service) prepareRerun(ctx context.Context, a actor.Actor, q apicontract.RunRerunArgs) (func(context.Context) (apicontract.Receipt, error), error) {

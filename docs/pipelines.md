@@ -136,48 +136,32 @@ Use the administrator profile for that command. The command prints:
 - Grant refused: `Secret access not granted; secret not stored.`
   The error gives the reason and remedy; no storage request follows.
 
-A lost reply leaves the outcome unknown; inspect the grant and stored state before retrying. Static
-store rules let the server write values; each step reads only its own prefix. Inspect and revoke
-through [grant operations](operations.md#grants-and-secrets).
+Lost reply? Check [grants](operations.md#grants-and-secrets) and stored state before retrying.
+Store rules let the server write values. Steps can read only their own prefixes.
 ## Kubernetes resources and virtual machines
-Ordinary containers need no capability grant. A resource beyond `cpu`, `memory`, `ephemeral-storage`
-and `hugepages-*` (e.g. `devices.kubevirt.io/kvm`) is a host device: it needs the `--kind device`
-exact grant for its named step. Resource templates need an administrator-approved capability:
-namespace, executor account, kind and allowed actions. Copy [resource.yaml](examples/resource.yaml)
-to `.oberth/build.yaml` and [resource-capability.json](examples/resource-capability.json) to
-`resource-capability.json`. The build makes a ConfigMap in `build-resources`; its capability allows
-only `create` there with account `resource-writer`. The cluster administrator creates that namespace
-and the separate account in the pipeline namespace with ConfigMap RBAC for `build-resources`.
-Granting creates neither namespace, account nor RBAC. As Oberth administrator, approve and inspect:
+Resources beyond CPU, memory, ephemeral storage and huge pages (e.g. `devices.kubevirt.io/kvm`)
+need exact `--kind device` grants per step. Resource templates need a capability. Copy
+[resource.yaml](examples/resource.yaml) to `.oberth/build.yaml`. Save
+[resource-capability.json](examples/resource-capability.json) for the administrator. It permits
+`resource-writer` to create ConfigMaps in `build-resources`. First create the target namespace,
+pipeline executor account and RBAC. As Oberth administrator run
 ```sh
 oberth workflow capability grant --repo <repo> \
   --capability "$(cat resource-capability.json)" --reason 'Create build notes'
 oberth workflow capability get <repo> --json
 ```
-Admission selects the account; do not author `serviceAccountName`. After the example, the cluster
-administrator deletes the generated `build-note-` ConfigMap. Owner references cannot clean up across
-namespaces; use exit handlers there. A capability over a Pod-creating kind (Pod, Job, virtual
-machine) runs any Pod in that namespace, bounded only by its Pod Security and the account's RBAC;
-Oberth's own namespaces are never a target. Never bypass refusals with branch infrastructure keys.
+Oberth sets `serviceAccountName`. Remove the generated `build-note-` ConfigMap after the example.
+A capability over a Pod-creating kind (Pod, Job, virtual machine) runs any Pod in that namespace,
+bounded only by its Pod Security and the account's RBAC.
+Oberth namespaces are excluded. Never bypass refusals with branch infrastructure keys.
 ## VM network and cleanup
-To reach VM Pods across namespaces, ask the installation administrator for an egress rule.
-The [VM walk](../.oberth/resources/walk-vm.yaml) uses
-`--egress-allow '[{"namespace":"oberth-walk","port":22,"protocol":"TCP"}]'`.
-This replaces the saved list. Keep required entries. Every pipeline can reach that port on
-all Pods in the named namespace, subject to ingress policy. Use a dedicated namespace.
-A branch cancel asks Argo to stop and run exit handlers. Repeating `oberth run cancel <run>`
-requests Terminate and skips them. Tag and promotion cancellations terminate immediately.
-`--force` confirms the request. Cross-namespace objects can survive. For a terminated resource
-workflow, read the namespace and workflow name in the warning. Ask the operator to compare
-objects with the admitted manifests and check ownership before deleting individual leftovers.
-The walk gives the VMI, Job and claim the workflow name. Use the host cluster and set
-`WF` to that exact name. Inspect first, then delete only confirmed leftovers in this order.
-```sh
-kubectl -n oberth-walk get vmi,job,pvc -o wide
-kubectl -n oberth-walk delete vmi "${WF:?}"
-kubectl -n oberth-walk delete job "${WF:?}"
-kubectl -n oberth-walk delete pvc "${WF:?}"
-```
+For VM Pods request `--egress-allow '[{"namespace":"oberth-walk","port":22,"protocol":"TCP"}]'`.
+All runs share this access to namespace Pods, subject to ingress rules. Retain other needed entries.
+Owner references cannot cross namespaces. Use exit handlers. A repeated branch cancel skips them,
+as does the first tag or promotion cancel. `--force` confirms. Read the workflow and namespace
+in the termination warning. The walk names its VMI, Job and claim after the workflow. Inspect with
+`kubectl -n oberth-walk get vmi,job,pvc`. Check UIDs. Use `kubectl -n oberth-walk delete vmi NAME`
+for the exact workflow name, then repeat for its Job and PVC if present.
 ## Build tags and release tags
 Ordinary tags select `.oberth/build.yaml`; semantic versions such as `v0.1.0` select
 `.oberth/release.yaml` from default history. Ambiguity refuses. Follow the
