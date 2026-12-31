@@ -105,6 +105,7 @@ func checkLiveFirstLink(t *testing.T, p *peopleFixture) {
 	t.Helper()
 	early := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Check new tag", Repo: repository, VerifyLive: true})
 	seedWorkspacePromotion(t, p, "released", true)
+	checkUnresolvedLiveLink(t, p, early)
 	p.f.offset.Add(int64(time.Hour))
 	p.f.git.Resolve = func(_ context.Context, _ string, ref string) (gitport.Ref, error) {
 		sha := strings.Repeat("b", 40)
@@ -125,6 +126,39 @@ func checkLiveFirstLink(t *testing.T, p *peopleFixture) {
 	result, err := link(early.ID)
 	if err != nil || result.Issue.State != model.IssueOpen || result.Issue.ReleasedIn == "" || result.Issue.AwaitingVerification == nil || result.Issue.AwaitingVerification.Pusher != caller().Identity {
 		t.Fatal(result, err)
+	}
+}
+
+// The same issue must still be linkable once the cache recovers.
+func checkUnresolvedLiveLink(t *testing.T, p *peopleFixture, early model.Issue) {
+	t.Helper()
+	link := func(id int64, branch string) (apicontract.IssueResult, error) {
+		q := apicontract.IssueUpdateArgs{ID: id, Branch: &branch}
+		call, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), q)
+		return execute(t.Context(), call, err)
+	}
+	p.f.git.Resolve = func(context.Context, string, string) (gitport.Ref, error) {
+		return gitport.Ref{}, &gitport.UnavailableError{}
+	}
+	plain := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Ordinary", Repo: repository})
+	got, err := link(plain.ID, "released")
+	if err != nil || got.Issue.Branch != "refs/heads/released" || got.Issue.State != model.IssueOpen {
+		t.Fatal("ordinary link needs no proof of release", got, err)
+	}
+	_, err = link(early.ID, "released")
+	requireCode(t, err, publicerr.InvalidTransition)
+	p.f.git.Resolve = func(_ context.Context, _ string, ref string) (gitport.Ref, error) {
+		sha := strings.Repeat("c", 40)
+		return gitport.Ref{Name: ref, ObjectSHA: sha, CommitSHA: sha}, nil
+	}
+	for _, branch := range []string{"released", "unreceived"} {
+		_, err = link(early.ID, branch)
+		requireCode(t, err, publicerr.InvalidTransition)
+	}
+	call, err := p.f.s.PrepareIssueGet(t.Context(), adminCaller(), apicontract.IssueGetArgs{ID: early.ID})
+	v, err := execute(t.Context(), call, err)
+	if err != nil || v.Revision != early.Revision || v.Branch != "" || v.AwaitingVerification != nil {
+		t.Fatal("unresolved head pinned a live check", v, err)
 	}
 }
 
