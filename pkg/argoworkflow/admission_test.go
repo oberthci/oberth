@@ -334,3 +334,31 @@ func TestAdmissionErrorsKeepTheirDeterministicCause(t *testing.T) {
 		t.Fatal("public refusal changed")
 	}
 }
+
+func TestDecodeNamesRepeatedYAMLKeys(t *testing.T) {
+	t.Parallel()
+	const base = `apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+spec:
+  entrypoint: first
+  templates:
+    - name: first
+      container: &common {image: example.test/app:1}
+    - name: second
+      container: `
+	for _, input := range []string{
+		"{image: example.test/app:1, image: hidden-value}",
+		"{<<: *common, image: hidden-value}",
+	} {
+		_, err := Decode([]byte(base + input))
+		f := admissionFindings(t, err)[0]
+		if f.Code != "duplicate_key" || !strings.Contains(f.Path, "image") ||
+			!strings.Contains(f.Remedy, "<<") || strings.Contains(f.Path, "hidden-value") {
+			t.Errorf("missing key or merge advice: %+v, %v", f, err)
+		}
+	}
+	w, err := Decode([]byte(base + "{<<: *common, command: [echo]}"))
+	if err != nil || w.Spec.Templates[1].Container.Image != "example.test/app:1" {
+		t.Fatal("merge of disjoint keys failed", err)
+	}
+}

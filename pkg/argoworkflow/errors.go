@@ -122,6 +122,7 @@ func literalMessages() map[string]message {
 		"workload_kind":         {"resource grant includes an Argo workload kind", "Remove Argo API kinds from this resource grant."},
 		"namespace_policy":      {"protected namespaces are not configured", "Configure the server, Argo and pipeline namespaces before granting resource access."},
 		"protected_namespace":   {"resource grant targets a protected namespace", "Grant a deployment namespace outside the server, Argo and pipeline namespaces."},
+		"duplicate_key":         {"duplicate YAML key", "Define the key once. A YAML merge (<<) can only add keys."},
 		"document":              {"one strict native Workflow is required", "Correct the YAML fields and provide exactly one argoproj.io/v1alpha1 Workflow."},
 		"depth":                 {"document or template nesting exceeds 64 levels", "Reduce document, inline and shared template nesting to at most 64 levels."},
 		"release_parameter":     {"release parameter belongs to the server", "Remove this argument or global output; a verified release supplies its value."},

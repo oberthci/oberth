@@ -1,7 +1,6 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Workflow
-metadata:
-  generateName: release-
+metadata: {generateName: release-}
 spec:
   priority: 30
   podPriorityClassName: oberth-run-release
@@ -14,13 +13,9 @@ spec:
           oberth.ci/secret-paths: release/signing-key
       inputs:
         artifacts:
-          - name: source
-            path: /work/src
-            mode: 0755
-            plugin:
-              name: oberth
-              key: '{{workflow.parameters.oberth-source}}'
-              configuration: '{"version":1,"kind":"main"}'
+          - {name: source, path: /work/src, mode: 0755,
+             plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}',
+                      configuration: '{"version":1,"kind":"main"}'}}
       container:
         image: example.test/team/release:1
         workingDir: /work/src

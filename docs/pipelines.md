@@ -22,42 +22,43 @@ repo-relative path. CI checks file and step grants, checks capabilities and reta
 files, tags and release files refuse selection. Offline `validate` recognizes only
 `.oberth/release.yaml` as a release. Optional workflows never publish a branch, replace build
 evidence for promotion or change build issues.
-
-| File | Copy to | Shows |
-| --- | --- | --- |
-| [Build](examples/build.yaml) | `.oberth/build.yaml` | Source and a quoted stamped parameter |
-| [Cache](examples/cache.yaml) | `.oberth/build.yaml` | An explicitly granted existing claim |
-| [Pinned source](examples/pin.yaml) | `.oberth/build.yaml` | Another repository's exact commit |
-| [Release](examples/release.yaml) | `.oberth/release.yaml` | Named secret delivery |
-
-Supply images, pins, claims, credentials and grants. Build images need `sh`, `git`, `tar` and file
-tools. Release also needs `oberth`. Replace the archive command with your tests or publisher.
+Start `.oberth/build.yaml` from [build](examples/build.yaml), [cache](examples/cache.yaml) or
+[pin](examples/pin.yaml). Use [release](examples/release.yaml) for `.oberth/release.yaml`.
+Set images, pins, claims and grants. Build needs `sh`, `git`, `tar` and file tools. Release needs
+`oberth` too. Replace the archive command with your tests or publisher.
+## Structure a multi-step pipeline
+Copy [multi-step.yaml](examples/multi-step.yaml) and commit [check-file.sh](examples/check-file.sh)
+and [report.sh](examples/report.sh) under `docs/examples/`. Source files arrive read-only. Commit
+scripts as executable (Git mode 100755). Choose an image with `sh` and `wc`.
+Literal `withItems` calls one check twice. Pass each item via `inputs.parameters` as an argument.
+The `onExit` template reports the final status. Reuse an anchor like `&source` inside a valid field.
+Extra top-level keys fail. A YAML merge key `<<` can add fields only. Define each key once.
+`templateDefaults` shares the image and directory. Merge `env` by name and `volumeMounts` by path.
+Keep inherited entries. Default `retryStrategy` reaches `steps` and `dag` too. Keep `timeout`,
+explicit `activeDeadlineSeconds` and source paths on leaves. Resource templates refuse source.
+Manifest parameters require base64, as in `{{=sprig.b64enc(inputs.parameters['data'])}}`.
 ## Share a template
 An administrator installs the `WorkflowTemplate` in the pipeline namespace. Oberth only reads it.
 Use literal names in `templateRef: {name: checks, template: lint}`. On "shared template is missing",
 check the name and namespace. Keep steps that need grants in the repository workflow.
 ## Source is explicit and private to each step
-Declare an input artifact with plugin `oberth`, key `{{workflow.parameters.oberth-source}}`,
-configuration `{"version":1,"kind":"main"}`, path `/work/src`, mode `0755`. Oberth supplies reserved
-`oberth-*` parameters. Working in `/work/src` requires this input or an authored volume.
-Each step gets a private copy of the admitted commit. Writes stay in the Pod.
-Symbolic links and submodule entries are not delivered.
-Oberth adds Git's `safe.directory=/work/src` for main source, preserving settings. Pins get no hook.
-Pins (kind `pin`, full repo and commit on its default history) arrive under `/work/sources/<name>`
-without `.git`. Admins allow each pair, even within a repo. Refusals name the pair.
-`oberth access allow --kind source-pin <consumer> <producer>`
-Undeclared outputs and scratch archives disappear. Print to logs until eviction or purge, pass
-`outputs.parameters` to later steps or upload with a granted secret. `validate` warns when an
-output artifact lacks a destination. Oberth supplies no artifact repository.
-For public text in a secret-free workflow, declare an output parameter with `valueFrom.path`.
-For parameter `journey`, set `oberth.ci/report: journey` in the leaf template's
-`metadata.annotations`. Read `steps[].report.value` in `run_get` view `full` for the run's lifetime.
-The latest attempt gets 64 KiB per step, 256 KiB per run in plan order. Excess returns a reason
-instead of partial text. Use base64 for byte-exact files. Treat report content as untrusted.
+Use plugin `oberth`, key `{{workflow.parameters.oberth-source}}`, configuration
+`{"version":1,"kind":"main"}`, path `/work/src`, mode `0755`. Oberth reserves `oberth-*` values.
+Working in `/work/src` needs this input or a volume. Each Pod gets the admitted commit without
+symlinks or submodules. Writes stay local. Oberth adds Git's `safe.directory=/work/src` to existing
+settings for main source only. Pins (`pin`, full repo and commit on its default history) arrive at
+`/work/sources/<name>` without `.git`. Refusals name the pair, even within a repo. Admins run
+`oberth access allow --kind source-pin <consumer> <producer>`.
+Scratch files disappear. Log until eviction or purge, pass `outputs.parameters` or upload with a
+granted secret. Oberth has no artifact repository. `validate` warns about missing destinations.
+For public text in a secret-free workflow, declare output parameter `journey` with `valueFrom.path`
+and set `oberth.ci/report: journey` in leaf `metadata.annotations`. Read `steps[].report.value` in
+`run_get` view `full` for the run's lifetime. The latest attempt gets 64 KiB per step, 256 KiB per
+run in plan order. Excess returns a reason. Use base64 for exact bytes. Treat reports as untrusted.
 ## Pass refs as data
-Pass `oberth-trigger` and `oberth-schedule` via env or arguments. Quote variables in shell.
-`{{workflow.parameters.oberth-schedule}}` is the schedule entry name or empty for other triggers.
-Triggers cannot override parameters. Commit different defaults or use separate files.
+Pass `oberth-trigger` and `oberth-schedule` via env or arguments. Quote shell variables.
+Both exist on every run. Only schedules set the entry name and supply `oberth-ref` and `oberth-sha`.
+The entry is empty otherwise. Triggers cannot override parameters. Commit defaults or split files.
 ## Ordering, retries and deadlines
 Use Argo steps, DAG dependencies and retries. Semaphores are refused. For holds, omit the step
 `activeDeadlineSeconds` or use literal seconds. A parameterized limit disables holds on that step.
@@ -70,7 +71,6 @@ Memory limits are bounds; check OOM/eviction. `oberth lock status`: holders, wai
 The single run cap is Argo `parallelism`; [CPU sizing](../hack/capacity/README.md#node-tuning).
 [Native priority classes](../hack/README.md#native-ordering) are advisory: any repository may choose
 one; they never preempt. `podPriorityClassName: oberth-run-<tier>` resolves per installation.
-
 Holds end as **released**, **expired**, **cancelled**, **resumed, passed**, **resumed, failed** or
 **failed** (hold lost). **Resumed** awaits a result. A claim, exec, patch or resume opens a hold;
 **opened** counts add log looks. Notice applies before opening, then assist or a claim's estimate.
@@ -79,22 +79,18 @@ Only server waits pause idle time within the 4h cap from the first failure. Nati
 Both windows extend only the armed Pod, which keeps its CPU. Allow the longest step deadline, both
 windows and late starts. Offline `validate` uses 5m/30m; live `check`, server windows. Advice only.
 ## Cache and outputs
-Even existing claims such as `build-cache` need an administrator grant. Copy the refusal's command:
-```sh
-oberth access allow --kind pvc --tier ci 'forge/team/app' 'build-cache'
-```
+Existing claims need an admin grant. Copy the refusal's command, for example
+`oberth access allow --kind pvc --tier ci 'forge/team/app' 'build-cache'`.
 Mount caches away from source and point tools there; branch code can poison them. Use separate
 release claims, `volumeClaimTemplates` for per-run storage, and dependencies to order writers.
 Patch-only holds retain writable shared-cache claims until Pod exit. With ReadWriteOnce storage,
 other runs' Pods on other nodes can wait throughout the hold; release it or use per-run claims.
-Claim nodes fit each step and required selectors/affinity. "no node fits workspace steps" names
-step, node, request and allocatable; lower requests or ask an administrator for a fitting node.
-If a fitting node set holds all bound volumes, every Pod goes there, even without mounts. Each step
-is checked alone. Bound claims one step mounts need a common fitting node; a lone claim
-needs a fitting node. Otherwise: "bound volumes have no fitting node", naming claims/volumes/nodes.
-Correct bindings or use a common fitting node. Unpinned claims and per-run templates pin nothing;
-steps may use different nodes. A local per-run claim can split a run: the first unschedulable
-observation fails step and run with "volumes bound to different nodes", naming volumes/nodes.
+Check each step's requests, selectors and affinity. For "no node fits workspace steps", compare
+the named node, request and allocatable. Reduce requests or find a fitting node. Bound volumes
+mounted together must fit a common node. "bound volumes have no fitting node" names the claims,
+volumes and nodes to rebind. When all bound volumes fit together, even unmounted Pods follow them.
+Unpinned claims and per-run templates allow different nodes. If local per-run claims split a run,
+the first unschedulable report fails it with "volumes bound to different nodes" and the names.
 Bound claims without healthy nodes: "workspace node inventory unavailable". Unreadable claims/PVs
 also refuse for that moment: push, rerun, resume, held commit, schedules and `oberth check`.
 Without bound claims, missing node data omits placement; offline checks omit it. Allocatable is not

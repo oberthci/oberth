@@ -16,6 +16,7 @@ Refs and "Everything up-to-date" cannot prove CI. Operators trace `receive-<id>`
 On 35→36 holds keep deadlines and workflow. Older branch runs lack `oberth-schedule`. Held commits
 and terminal resume refuse reuse. Push resume runs full CI. In-place retry uses the stored spec.
 ## Read a failure
+For duplicate keys check [YAML merges](pipelines.md#structure-a-multi-step-pipeline) first.
 Use `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use unique push/list
 hex prefixes (8+) or full scheduled IDs. See trigger, schedule, rerun source, actor and assist.
 Check Pod, exit code, step headers and wrench. Running and Fix-resume exclude recovered steps.

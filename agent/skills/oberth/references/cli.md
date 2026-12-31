@@ -4,8 +4,7 @@ JSON refusals: stdout.
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
 Old CLI? `sh fetch-oberth --force`.
-
-Reuse setup's verified CLI/profile.
+Reuse verified CLI/profile. `init` links YAML.
 An assisted push is consent for exec and resume in that run.
 Ask again before commit, push or promote; reuse consent for the same action.
 

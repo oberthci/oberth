@@ -45,6 +45,9 @@ func initialize(s *flowSession, args []string) error {
 	if err := s.fact("wrote .oberth/%s (1 step)", name); err != nil {
 		return err
 	}
+	if err := s.fact("See https://github.com/oberthci/oberth/blob/main/docs/examples/multi-step.yaml"); err != nil {
+		return err
+	}
 	return s.authorNext(".oberth/" + name)
 }
 func starterWorkflow() string {

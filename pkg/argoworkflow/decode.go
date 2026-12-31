@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"regexp"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	yamlv3 "go.yaml.in/yaml/v3"
@@ -60,8 +61,16 @@ func oneDocument(document []byte) ([]byte, error) {
 	return raw, nil
 }
 
+// The strict YAML decoder reports explicit duplicates and merge overrides alike.
+// Keep the decoder's quoted key and line number, never the surrounding values.
+var repeatedYAMLKey = regexp.MustCompile(`(?m)^  (line [0-9]+: key "[[:print:]]{1,80}") already set in map$`)
+
 func documentError(err error) error {
-	return &AdmissionError{Findings: []admissioncontract.Finding{finding("document", "document")}, Detail: err.Error(), cause: err}
+	f := finding("document", "document")
+	if match := repeatedYAMLKey.FindStringSubmatch(err.Error()); match != nil {
+		f = finding(match[1], "duplicate_key")
+	}
+	return &AdmissionError{Findings: []admissioncontract.Finding{f}, Detail: err.Error(), cause: err}
 }
 
 func expandedDepth(raw []byte) error {
