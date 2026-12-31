@@ -65,8 +65,20 @@ func TestFailedReleaseNamesAdministratorForRerun(t *testing.T) {
 		t.Fatal("the printed rerun command does not run", exit, out, diagnostic)
 	}
 	inputs, _, calls := b.RunRerun.Handler.(*fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt]).Observed()
-	if calls != 1 || inputs[0].ID != "release-run" {
+	if calls != 1 || inputs[0].ID != "release-run" || inputs[0].ReviewOnly {
 		t.Fatal("the printed rerun command did not rerun the release run", inputs)
+	}
+}
+
+func TestReviewOnlyRerunFlag(t *testing.T) {
+	b := fake.Bindings()
+	cli, _, diagnostic := fixture(t, b)
+	if exit := cli.run(t.Context(), []string{"run", "rerun", "abcdef12", "--review-only"}); exit != 0 {
+		t.Fatal(exit, diagnostic.String())
+	}
+	inputs, _, calls := b.RunRerun.Handler.(*fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt]).Observed()
+	if calls != 1 || inputs[0].ID != "abcdef12" || !inputs[0].ReviewOnly {
+		t.Fatal("missing independent reproduction request", inputs)
 	}
 }
 

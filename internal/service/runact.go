@@ -17,7 +17,6 @@ type runAction struct {
 	ID, Reason, What string
 	SupersededBy     string
 	Force            bool
-	Assist           *bool
 }
 
 func (s *Service) prepareAction(ctx context.Context, a actor.Actor, q runAction, name string) (actor.Actor, stateport.Run, error) {
@@ -92,16 +91,13 @@ func (s *Service) prepareCancel(ctx context.Context, a actor.Actor, q runAction)
 	}), nil
 }
 
-func (s *Service) prepareRerun(ctx context.Context, a actor.Actor, q runAction) (func(context.Context) (apicontract.Receipt, error), error) {
-	a, r, err := s.prepareAction(ctx, a, q, "run_rerun")
+func (s *Service) prepareRerun(ctx context.Context, a actor.Actor, q apicontract.RunRerunArgs) (func(context.Context) (apicontract.Receipt, error), error) {
+	a, r, err := s.prepareAction(ctx, a, runAction{ID: q.ID}, "run_rerun")
 	if err != nil {
 		return nil, err
 	}
-	if !rerunnable(r) {
-		if r.Status == stepmodel.RunPassed && r.Origin.Trigger != model.TriggerPromotion {
-			return nil, publicerr.New(publicerr.InvalidTransition, "The run is already evidence.", "Select a failed, cancelled or evidence-excluded run.", nil)
-		}
-		return nil, refuse(active)
+	if err := s.checkRerun(ctx, a, r, q.ReviewOnly); err != nil {
+		return nil, err
 	}
 	delegated := delegatedReleaseRerun(a, r)
 	if err := s.rerunPolicy(ctx, a, r, q.Reason); err != nil {
@@ -117,7 +113,7 @@ func (s *Service) prepareRerun(ctx context.Context, a actor.Actor, q runAction) 
 	if r.Origin.Resumed() {
 		q.Assist = new(r.Origin.AssistRequested)
 	}
-	request := StartRequest{Request: model.CIRequest{ReceiveID: "rerun:" + s.c.NewID(), Repo: r.Repo, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Actor: a, Trigger: r.Origin.Trigger, ScheduleEntry: r.Origin.ScheduleEntry, Assist: q.Assist}, RerunOf: r.ID, Reason: q.Reason}
+	request := StartRequest{Request: model.CIRequest{ReceiveID: "rerun:" + s.c.NewID(), Repo: r.Repo, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Actor: a, Trigger: r.Origin.Trigger, ScheduleEntry: r.Origin.ScheduleEntry, Assist: q.Assist, ReviewOnly: q.ReviewOnly}, RerunOf: r.ID, Reason: q.Reason}
 	return bounded(func(ctx context.Context) (apicontract.Receipt, error) {
 		if delegated {
 			return s.startDelegatedRerun(ctx, request)
@@ -197,6 +193,42 @@ func (s *Service) prepareCheck(ctx context.Context, a actor.Actor, q CheckReques
 }
 
 func releaseLike(r stateport.Run) bool { return r.Release || strings.HasPrefix(r.Ref, "refs/tags/") }
+
+// Reproduction is an explicit action, never retry advice. Check all pushes
+// by this identity for the commit, even if the selected run was a rerun.
+func (s *Service) checkRerun(ctx context.Context, a actor.Actor, r stateport.Run, reviewOnly bool) error {
+	if rerunnable(r) {
+		if reviewOnly {
+			return reviewOnlyRefusal()
+		}
+		return nil
+	}
+	if r.Status != stepmodel.RunPassed || r.Origin.Trigger == model.TriggerPromotion {
+		return refuse(active)
+	}
+	if reviewableBranch(r) && (!reviewOnly || r.HasAdmission) {
+		pushed, err := s.c.Runs.PushedCommit(ctx, r.Repo, *r.CommitSHA, a.Identity)
+		if err != nil {
+			return err
+		}
+		if !pushed {
+			return nil
+		}
+	}
+	if reviewOnly {
+		return reviewOnlyRefusal()
+	}
+	return publicerr.New(publicerr.InvalidTransition, "The run is already evidence.", "Select a failed, cancelled or evidence-excluded run.", nil)
+}
+
+func reviewOnlyRefusal() error {
+	return publicerr.New(publicerr.InvalidTransition, "Review-only rerun unavailable.", "Select a clean passed branch build you did not push, or omit review_only.", nil)
+}
+
+func reviewableBranch(r stateport.Run) bool {
+	return r.Origin.Trigger == model.TriggerBranch && !r.Release && strings.HasPrefix(r.Ref, "refs/heads/") &&
+		r.CommitSHA != nil && *r.CommitSHA != "" && r.Origin.Actor != "" && !optionalWorkflow(r)
+}
 
 func rerunnable(r stateport.Run) bool {
 	if !terminal(r.Status) || r.Origin.Trigger == model.TriggerPromotion {

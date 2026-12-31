@@ -76,8 +76,7 @@ func (s *Service) PrepareRunCancel(ctx context.Context, c apicontract.Caller, q 
 	return call, err
 }
 func (s *Service) PrepareRunRerun(ctx context.Context, c apicontract.Caller, q apicontract.RunRerunArgs) (apicontract.Call[apicontract.Receipt], error) {
-	call, err := s.prepareRerun(ctx, c.Actor, runAction{ID: q.ID, Assist: q.Assist, Reason: q.Reason})
-	return call, err
+	return s.prepareRerun(ctx, c.Actor, q)
 }
 func (s *Service) PrepareRunPurge(ctx context.Context, c apicontract.Caller, q apicontract.RunPurgeArgs) (apicontract.Call[apicontract.Receipt], error) {
 	call, err := s.preparePurge(ctx, c.Actor, runAction{ID: q.ID, What: q.What, Reason: q.Reason})
@@ -122,6 +121,7 @@ func (s *Service) PrepareEventsWait(ctx context.Context, c apicontract.Caller, q
 	timeout := time.Duration(seconds) * time.Second
 
 	input := eventsInput(q)
+	input.agent = c.Agent
 	input.RunIDs = q.RunIDs
 	input.Timeout = timeout
 	call, err := s.prepareEventsWait(ctx, c.Actor, input)

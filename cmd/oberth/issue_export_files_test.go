@@ -9,9 +9,28 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 )
+
+func TestIssueExportImportNotice(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		var files issueFiles
+		if err := files.addToBackup(model.IssueImportRecord{VerifyLive: enabled}); err != nil || files.writeErr != nil {
+			t.Fatal(err, files.writeErr)
+		}
+		raw, err := json.Marshal(files.summary)
+		if err != nil || strings.Contains(string(raw), "import_notice") != enabled {
+			t.Fatal("wrong notice in export summary", string(raw), err)
+		}
+		var out strings.Builder
+		err = printBackupResult(&out, installer.Archive{DryRun: true}, &files.summary)
+		if err != nil || strings.Contains(out.String(), "verify_live require schema 36") != enabled {
+			t.Fatal("wrong notice in backup", out.String(), err)
+		}
+	}
+}
 
 func TestIssueExportSplitsEscapedRequests(t *testing.T) {
 	dir := t.TempDir()

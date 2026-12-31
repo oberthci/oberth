@@ -3,7 +3,6 @@ A pipeline is an Argo Workflow: `.oberth/build.yaml` runs CI; `.oberth/release.y
 See the [admission boundary](security.md#the-six-things-oberth-protects) and
 [source delivery](#source-is-explicit-and-private-to-each-step).
 ## Start with a complete file
-Prepare a starter before connecting:
 ```sh
 oberth init
 oberth validate .oberth/build.yaml
@@ -13,13 +12,10 @@ Replace the starter's success message with tests; it fetches no source. `init` r
 `validate` connects to no server: it runs push admission with placeholders, reporting refusals in
 file/field order. “Not checked offline:” lists unverified live facts and check commands;
 needs alone exit 0, refusals exit 1. `-o json` returns `refusals` and `needs`. Never define reserved
-parameters. After [connecting](../README.md#first-green-build), use `check` for live verification:
-```sh
-oberth check --local .oberth/build.yaml
-```
-This uses server repository context and grants. Bare `oberth check` checks the server-resolved
-revision, ignoring local edits. Neither starts a run or proves images/source are fetchable. See
-[releasing](releasing.md#release-your-project) for release selection.
+parameters. Once [connected](../README.md#first-green-build), check local edits with server grants
+using `oberth check --local .oberth/build.yaml`. Bare `oberth check` inspects the server revision.
+Neither starts a run or tests whether images and source can be fetched.
+See [release selection](releasing.md#release-your-project).
 Run an optional committed workflow explicitly:
 ```sh
 git push oberth HEAD:refs/heads/walk -o oberth.run=1 -o oberth.file=.oberth/walk-vm.yaml
@@ -37,10 +33,13 @@ issues. Offline `validate` treats only `.oberth/release.yaml` as a release; othe
 | [Pinned source](examples/pin.yaml) | `.oberth/build.yaml` | Another repository's exact commit |
 | [Release](examples/release.yaml) | `.oberth/release.yaml` | Named secret delivery |
 
-Replace fixture images and pinned repository/commit values with your own, and configure required
-grants before pushing. The examples supply no images, repositories, claims or credentials. Build
-images need `sh`, `git`, `tar` and standard file tools; the release image also needs `oberth`.
-Replace the archive command with your tests or publisher. Scratch archives are not uploaded.
+Supply images, pins, claims, credentials and grants. Images need `sh`, `git`, `tar` and standard
+file tools. The release image also needs `oberth`. Replace the archive command with tests or a
+publisher. Scratch archives stay local.
+## Share a template
+An administrator installs the `WorkflowTemplate` in the pipeline namespace. Oberth only reads it.
+Use literal names in `templateRef: {name: checks, template: lint}`. On "shared template is missing",
+check the name and namespace. Keep steps that need grants in the repository workflow.
 ## Source is explicit and private to each step
 A source-consuming step declares an input artifact (`source` in the examples): plugin `oberth`,
 key `{{workflow.parameters.oberth-source}}`, configuration `{"version":1,"kind":"main"}`,

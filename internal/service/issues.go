@@ -125,10 +125,11 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		}
 		q.Repo = r.Canonical
 	}
-	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Labels: slices.Clone(q.Labels), Agent: q.Agent, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
+	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Labels: slices.Clone(q.Labels), Agent: q.Agent, Owner: q.Owner, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
 	f.WebPriorityDefaults = c.WebIssuePriorities
 	f.MilestoneState, f.MatchingMilestones = q.MilestoneState, q.Workspace && q.MatchingMilestones && q.WorkspaceMilestone == 0
 	f.MilestoneQuery, f.MilestoneLimit, f.MilestoneBefore, f.MilestoneAfter = q.MilestoneQuery, q.MilestoneLimit, q.MilestoneBefore, q.MilestoneAfter
+	f.AwaitingVerification = q.AwaitingVerification
 	f.Unassigned = q.Unassigned
 	f.Workspace, f.WorkspaceMilestone = q.Workspace, q.WorkspaceMilestone
 	if f.Limit == 0 {
@@ -294,6 +295,9 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 }
 func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, q apicontract.IssueAppendArgs) (apicontract.Call[apicontract.IssueResult], error) {
 	q.Agent, q.Host = agentIssueLabel(c, q.Agent, q.Host)
+	if q.Verification != "" && strings.TrimSpace(q.Text) == "" {
+		return nil, bad("text")
+	}
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_append")
 	e = errors.Join(e, issueSessionError(q.Agent, q.Host))
 	if e != nil {
@@ -310,6 +314,9 @@ func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, 
 		}
 		session := model.IssueSession{Owner: a.Identity, Agent: q.Agent, Host: q.Host}
 		header := issueNoteHeader(session)
+		if q.Verification != "" {
+			header += " " + a.Identity + " verification " + q.Verification
+		}
 		if session.Host == "" && v.Lock != nil && v.Lock.Host != "" {
 			session.Host = c.Host
 		}
@@ -317,7 +324,7 @@ func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, 
 		fact := s.issueSessionAction(a, session, q.Reason, v.Repo)
 		fact.LeaseSession = c.LeaseSession
 		fact.Events[0].Event.Data, _ = json.Marshal([]model.IssueActivity{{Time: fact.Events[0].Event.At, Kind: "note", Summary: model.IssueActivityText(q.Text), Actor: a.Identity}})
-		v, err = s.c.People.Issues.UpdateIssue(ctx, fact, model.IssuePatch{ID: q.ID, ExpectedRevision: &v.Revision, Body: &body})
+		v, err = s.c.People.Issues.UpdateIssue(ctx, fact, model.IssuePatch{ID: q.ID, ExpectedRevision: &v.Revision, Body: &body, Verification: q.Verification})
 		out := issueResult(v, a, s.c.Now())
 		out.AppendedBytes = len(q.Text)
 		return out, err
@@ -448,7 +455,7 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 
 func issueSelectors(f model.IssueFilter) error {
 	var errs []error
-	errs = append(errs, issuePagingSelectors(f), issueViewSelector(f), f.ValidatePriority())
+	errs = append(errs, issuePagingSelectors(f), issueViewSelector(f), f.ValidatePriority(), validateOwner(f.Owner))
 	if f.WorkspaceMilestone < 0 || f.WorkspaceMilestone > 0 && !f.Workspace {
 		errs = append(errs, bad("workspace_milestone"))
 	}

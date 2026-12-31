@@ -101,7 +101,7 @@ func literalMessages() map[string]message {
 		"secret_count":          {"more than 32 secret paths are declared", "Reduce the declared secret paths to at most 32."},
 		"pin_count":             {"more than four source pins are declared", "Reduce unique pinned source destinations to at most four."},
 		"kind_count":            {"more than 32 resource kinds are granted", "Reduce the resource capability to at most 32 kinds."},
-		"template_missing":      {"shared template is missing", "Create this namespaced template or correct the templateRef name."},
+		"template_missing":      {"shared template is missing", "Check the templateRef name or ask an administrator to install the WorkflowTemplate in the pipeline namespace."},
 		"template_yaml":         {"shared template YAML is invalid", "Correct the named shared template YAML and retry."},
 		"template_permission":   {"shared template read is not allowed", "Ask the operator to allow template reads in the configured namespace."},
 		"certificate":           {"template certificate is not trusted", "Configure the correct CA, name and certificate lifetime for the template reader."},

@@ -26,6 +26,9 @@ func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot, p nextP
 		return next
 	case !terminal(r.Status):
 		return nextLive(r, live)
+	case r.Origin.ReviewOnly:
+		// A suggested ordinary retry would silently change the evidence policy.
+		return nextReadCommand(r)
 	case r.Status == stepmodel.RunFailed:
 		return nextFailure(r, p)
 	case r.Status == stepmodel.RunPassed:

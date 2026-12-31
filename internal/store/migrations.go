@@ -43,6 +43,10 @@ func currentSchema() schemaDefinition {
 			return databaseError(err)
 		}},
 		33: {baseline: baseline33, apply: migrateIssueViews},
+		35: {baseline: baseline35, apply: func(ctx context.Context, tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, reviewSchema+backfillPushers)
+			return databaseError(err)
+		}},
 		34: {baseline: baseline34, apply: func(ctx context.Context, tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, proofLogSchema)
 			return databaseError(err)

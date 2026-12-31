@@ -72,6 +72,17 @@ func TestOwnerDropsOptionalActionFields(t *testing.T) {
 	}
 }
 
+func TestReviewOnlyRerunRequest(t *testing.T) {
+	f := setup(t, nil)
+	assertSuccess(t, rpc(f, "run_rerun", map[string]any{"id": "12345678"}))
+	assertSuccess(t, rpc(f, "run_rerun", map[string]any{"id": "12345678", "review_only": true}))
+	h := f.bindings.RunRerun.Handler.(*fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt])
+	inputs, _, calls := h.Observed()
+	if calls != 2 || inputs[0].ReviewOnly || !inputs[1].ReviewOnly {
+		t.Fatal("review-only must be explicit", inputs)
+	}
+}
+
 func assertDroppedFieldSchema(t *testing.T, r *api.Registry, tool, key string) {
 	t.Helper()
 	for _, m := range listTools(t, r, admin()) {

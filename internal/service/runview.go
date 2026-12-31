@@ -90,6 +90,9 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if err = s.runRecordIssues(ctx, a, r, &record); err != nil {
 		return record, err
 	}
+	if err = s.runReviews(ctx, &record.RunSummary); err != nil {
+		return record, err
+	}
 	record.UnarmedSteps = unarmedSteps(r)
 	record.LogUsage = &usage
 	if !q.Full {
@@ -209,7 +212,11 @@ func (s *Service) prepareStatus(ctx context.Context, a actor.Actor, q runQuery) 
 			if err != nil {
 				return stepmodel.RunSummary{}, err
 			}
-			return s.statusView(ctx, a, r)
+			view, err := s.statusView(ctx, a, r)
+			if err == nil {
+				err = s.runReviews(ctx, &view)
+			}
+			return view, err
 		})
 	}), nil
 }
