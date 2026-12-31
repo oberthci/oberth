@@ -61,6 +61,13 @@ func observeIssueListAgents(ctx context.Context, q apicontract.AgentRosterQuery,
 }
 
 func (s *Service) issueDetailResult(ctx context.Context, c apicontract.Caller, v model.Issue, now time.Time) (model.Issue, error) {
+	if v.Repo != "" && c.Actor.CanTouchRepository(v.Repo) {
+		var err error
+		v.ReviewPage, err = s.c.Runs.Reviews(ctx, v.Repo, "", v.ID)
+		if err != nil {
+			return v, err
+		}
+	}
 	var bookings []model.OnlineAgent
 	if roster := apicontract.ReadAgentRoster(ctx); roster != nil {
 		q := apicontract.AgentRosterQuery{Scope: issueReadScope(c.Actor), Issue: v.ID, Now: now}

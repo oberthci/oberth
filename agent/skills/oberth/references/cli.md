@@ -3,25 +3,26 @@ JSON refusals: stdout.
 
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
-Old client? Run `sh fetch-oberth --force`.
+Old CLI? `sh fetch-oberth --force`.
 
 Reuse setup's verified CLI/profile.
 An assisted push is consent for exec and resume in that run.
 Ask again before commit, push or promote; reuse consent for the same action.
 
+Rehearse CI-only scripts on a branch via oberth.file.
 Live repair:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 -o oberth.assist=1`.
 Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep claims.
 OBERTH_AGENT sets oberth.agent; close, release, deletion or merge ends claims.
-Assistance is on for eligible branch runs by default; -o oberth.assist=0 opts out.
-Without oberth.run/oberth.resume, pushes park. Follow `next:` with the exact receipt run ID.
-Without Tasks or channels, start one host background command for the next hold or run end:
+Eligible branch runs default to assistance. -o oberth.assist=0 opts out.
+Pushes park without oberth.run/oberth.resume. Follow `next:` with the receipt run ID.
+Without Tasks or channels, background one wait for the next hold or run end:
 `oberth run wait <run> --until held --after-holds '[]'`.
-Host pushes completion; immediately background the printed next wait with its keys;
-reattach on timeout. Never poll or sleep. Exit 1: failed/cancelled run.
+Host pushes completion. Then immediately background the next wait with its keys.
+Reattach on timeout. Never poll or sleep. Exit 1: failed/cancelled run.
 Claim, fix, test and resume each hold inside its window:
 `oberth run hold claim <run> <step> --pod-uid <pod> --hold-generation <generation>`.
-`oberth run hold list <run>` shows actionable, detail and remedy, including blocked holds.
+`oberth run hold list <run>` shows actionable, detail and remedy even if blocked.
 Use steps exactly as listed.
 Failure: `oberth log <run> <step> --tail --pattern <pattern>`.
 `oberth log <run> <step> --follow` waits.
@@ -77,6 +78,6 @@ Refusals without rerun dispatch count zero. Binary files use the same path and s
 Use a passed unassisted run for the exact commit.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence.
 Resumed runs never promote; zero assist_count alone is insufficient.
-Uplink promotion requires uplinks_may_promote: true in default-branch
-.oberth/promotion.yaml. Ask an administrator to promote the refused commit or enable that policy.
-Use printed command; never bypass policy. Confirm publication.
+Uplinks need uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
+Review gates need a non-pusher's ok on this SHA.
+On refusal ask an administrator. Never bypass policy. Confirm publication.

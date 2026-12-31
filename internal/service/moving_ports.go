@@ -35,6 +35,7 @@ type PromotionStore interface {
 
 // MovingGit owns single-source preparation and exact fenced publication/read-back.
 type MovingGit interface {
+	SourceChanges(context.Context, gitport.Revision, string, int) (map[string]bool, error)
 	RemoteRef(context.Context, string, string) (gitport.Ref, error)
 	PreparePromotion(context.Context, gitport.PromotionRequest) (gitport.Promotion, error)
 	Publish(context.Context, model.Publication) (gitport.PublicationReceipt, error)

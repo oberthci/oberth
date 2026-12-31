@@ -43,8 +43,10 @@ func (v PromotionStatus) Valid() bool {
 type EventKind string
 
 const (
+	EventReviewRecorded    EventKind = "review.recorded"
 	EventIssueLeased       EventKind = "issue.leased"
 	EventIssueReleased     EventKind = "issue.released"
+	EventIssueAssigned     EventKind = "issue.assigned"
 	EventIssueUpdated      EventKind = "issue.updated"
 	EventRunFinished       EventKind = "run.finished"
 	EventRunHoldEnded      EventKind = "run.hold_ended"
@@ -58,7 +60,7 @@ const (
 
 func (v EventKind) Valid() bool {
 	switch v {
-	case EventRunHoldEnded, EventIssueLeased, EventIssueReleased, EventIssueUpdated, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventPublicationFailed, EventRunUpdated:
+	case EventRunHoldEnded, EventIssueLeased, EventIssueReleased, EventIssueAssigned, EventIssueUpdated, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventReviewRecorded, EventPublicationFailed, EventRunUpdated:
 		return true
 	}
 	return false
@@ -66,5 +68,5 @@ func (v EventKind) Valid() bool {
 
 // Global permits only the observation vocabulary of installation-wide facts.
 func (v EventKind) Global() bool {
-	return v == EventIssueUpdated || v == EventIssueLeased || v == EventIssueReleased
+	return v == EventIssueAssigned || v == EventIssueUpdated || v == EventIssueLeased || v == EventIssueReleased
 }

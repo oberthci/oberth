@@ -17,15 +17,18 @@ type EventWrite struct {
 
 // Events uses indexed endpoint seeks and ascending exclusive cursor scans.
 type EventFilter struct {
-	InitialHistory bool
-	Repositories   []string
-	Upstreams      []string
-	After, Through int64
-	Limit          int
-	Actor          string
-	RunIDs         []string
-	Kinds          []model.EventKind
-	RefsGlob       []string
+	// Assignment targets use the authenticated uplink or its agent label
+	// inside the same repository/upstream scope, even on non-own reads.
+	Recipient, Agent string
+	InitialHistory   bool
+	Repositories     []string
+	Upstreams        []string
+	After, Through   int64
+	Limit            int
+	Actor            string
+	RunIDs           []string
+	Kinds            []model.EventKind
+	RefsGlob         []string
 	// Dedupe selects one immutable journal identity before decoding.
 	Dedupe string
 	// HeldStep and AtOrBefore bound repeat guidance to earlier same-step notices.
@@ -91,6 +94,8 @@ func (f EventFilter) selectsNotice(e model.AgentEvent) bool {
 // Action binds attribution and observation events to one durable fact.
 // Events commit with the fact; callers own their kinds and payloads.
 type Action struct {
+	// RequireReview applies only when preparing a new promotion.
+	RequireReview bool
 	// IssueHead is the live ref observed for an explicit link. Nil is an
 	// internal write; an empty observation cannot accept historical delivery.
 	IssueHead    *ReceivedRef
@@ -122,8 +127,12 @@ func (a Action) AllowsIssueUpstream(upstream string) bool {
 	return len(a.Caller.Scope) == 0 || slices.Contains(a.Caller.Scope, upstream)
 }
 
+func (a Action) installationAdmin() bool {
+	return a.Actor != "" && a.Actor == a.Caller.Identity && a.Caller.Admin && len(a.Caller.Scope) == 0
+}
+
 func (a Action) AllowsIssueMove() bool {
-	return a.Caller.Identity == "" || a.Actor == a.Caller.Identity && a.Caller.Admin && len(a.Caller.Scope) == 0
+	return a.Caller.Identity == "" || a.installationAdmin()
 }
 
 const (

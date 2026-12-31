@@ -69,6 +69,7 @@ const toolIdentityTable = `| Tool | Uplink | Scoped uplink | Admin | Scoped admi
 | run_next | yes | yes | yes | yes | no | no |
 | run_patch | yes | yes | yes | yes | yes | no |
 | run_purge | no | no | yes | no | no | no |
+| review_record | yes | yes | yes | yes | no | no |
 | run_rerun | yes | yes | yes | yes | no | no |
 | run_resume | yes | yes | yes | yes | yes | no |
 | run_wait | yes | yes | yes | yes | yes | no |

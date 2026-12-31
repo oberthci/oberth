@@ -182,17 +182,25 @@ func orderIDs(keys []model.IssueListOrder) []int64 {
 func (l issueList) pageOrder(counts *model.IssueCounts) ([]model.IssueListOrder, error) {
 	keys := []model.IssueListOrder{}
 	priority := l.filter.ForPriorityCounts()
+	allOwners := l
+	allOwners.filter.Owner = ""
 	if counts != nil {
 		counts.CountIssue(model.IssueViewOpen, 0)
 		counts.CountSelectedPriority("", 0)
 	}
 	for i := range l.facts {
 		v := &l.facts[i]
-		listed, known := l.lists(v, l.in)
+		listed, known := allOwners.lists(v, l.in)
 		if !known {
 			return nil, undecodable(issueRecord, nil)
 		}
 		if !listed {
+			continue
+		}
+		if counts != nil && l.matchesSelection(v) {
+			counts.CountOwner(v.owner)
+		}
+		if !l.filter.MatchesOwner(v.owner) {
 			continue
 		}
 		view := l.views[v.id]

@@ -6,6 +6,7 @@ import (
 
 // RunsTools declares the runs service operations.
 type RunsTools struct {
+	ReviewRecord   Binding[ReviewRecordArgs, stepmodel.Review]   `tool:"review_record" command:"review record" summary:"Record a review for another uplink's commit." desc:"Record ok or changes for another pusher's exact commit and run. Read back with run_get." mutation:"true" check:"run_get"`
 	RunNext        Binding[RunNextArgs, RunDecision]             `tool:"run_next" command:"run next" summary:"Decide whether to request a fresh full run." desc:"Read an unresolved fresh-run decision after a resumed pass. Accepting submits nothing; explicitly call run_rerun once. Reuse consent."`
 	RunCancel      Binding[RunCancelArgs, Receipt]               `tool:"run_cancel" access:"push" summary:"Cancel a run." desc:"Cancel the authorized run with an audit reason; retain its finished observer." mutation:"true" check:"run_get"`
 	RunCheck       Binding[RunCheckArgs, RunCheckResult]         `tool:"run_check" command:"check" flow:"true" summary:"Check pipeline files before pushing." desc:"Check authored pipeline files before pushing; returns findings without submitting work."`

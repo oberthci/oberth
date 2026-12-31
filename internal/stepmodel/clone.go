@@ -37,6 +37,7 @@ func (s RunStep) Clone() RunStep {
 }
 
 func (r RunSummary) Clone() RunSummary {
+	r.Reviews = slices.Clone(r.Reviews)
 	r.Next = r.Next.Clone()
 	r.Diagnostic = r.Diagnostic.Clone()
 	r.AssistSteps = slices.Clone(r.AssistSteps)
