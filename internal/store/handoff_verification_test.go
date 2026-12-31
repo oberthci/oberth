@@ -19,7 +19,7 @@ func TestLiveFixRejectsStaleFirstLink(t *testing.T) {
 	s, released := liveFix(t, true)
 	later := s.options.Clock().Add(time.Hour)
 	s.options.Clock = func() time.Time { return later }
-	a := liveActor("operator")
+	a := liveActor("independent")
 	v, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "verify mine", Upstream: "origin", VerifyLive: true})
 	requireOK(t, err)
 	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Repo: &released.Repo, Branch: &released.Branch})
@@ -114,6 +114,18 @@ func TestLiveFixOptInAuthority(t *testing.T) {
 	}
 }
 
+func TestLiveFixConfirmationIsNotWaived(t *testing.T) {
+	s, v := liveFix(t, true)
+	a := liveActor("independent")
+	_, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Body: new("tested"), Verification: "confirm"})
+	requireOK(t, err)
+	var records int
+	err = s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit WHERE actor=? AND action='issue.close' AND resource_id=? AND json_extract(details,'$.verification') IS NOT 'waived'`, a.Actor, formatID(v.ID)).Scan(&records)
+	if err != nil || records != 1 {
+		t.Fatal("confirmation must remain distinct from waiver", records, err)
+	}
+}
+
 func TestLiveFixAdminDisposition(t *testing.T) {
 	for _, stage := range []string{"abandoned", "released", "unknown"} {
 		t.Run(stage, func(t *testing.T) {
@@ -153,7 +165,7 @@ func checkAdministrativeClose(t *testing.T, s *Store, v model.Issue) {
 		t.Fatal("wrong administrative closure", closed)
 	}
 	var reasons int
-	err = s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit WHERE actor=? AND action='issue.close' AND resource_id=? AND json_extract(details,'$.reason')=? AND json_extract(details,'$.verification')='waived' `, a.Actor, formatID(v.ID), a.Reason).Scan(&reasons)
+	err = s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit WHERE actor=? AND action='issue.close' AND resource_id=? AND json_extract(details,'$.reason')=? AND json_extract(details,'$.verification')='waived'`, a.Actor, formatID(v.ID), a.Reason).Scan(&reasons)
 	if err != nil || reasons != 1 {
 		t.Fatal("expected one audited override", reasons, err)
 	}

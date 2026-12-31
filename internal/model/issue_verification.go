@@ -19,7 +19,21 @@ func (v Issue) VerificationLinkPinned() bool {
 	return v.VerifyLive && v.Branch != ""
 }
 
-// CheckManualClosure also guards deletion and clearing the opt-in. Reject
+// LinkRelease considers the first delivery of the linked head. Republishing
+// an old commit does not turn it into a new fix for a live check.
+func (v *Issue) LinkRelease(promotions []Promotion, publications []Publication, head string) (bool, error) {
+	first, found := FirstIssueRelease(promotions, publications, *v, head)
+	if !found {
+		return false, nil
+	}
+	if v.VerifyLive && (!first.Time.After(v.CreatedAt) || v.ReopenedAt != nil && !first.Time.After(*v.ReopenedAt)) {
+		return false, publicerr.New(publicerr.InvalidTransition, "Release predates the live check.", "Link a fresh branch or a fix first released after the issue opened or reopened.", nil)
+	}
+	v.ReleasedIn = first.ReleaseTag
+	return true, nil
+}
+
+// CheckManualClosure also guards deletion. Reject
 // resets delivery, but the next fix still needs independent confirmation.
 func (v Issue) CheckManualClosure() error {
 	if v.AwaitingVerification != nil {

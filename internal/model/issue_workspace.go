@@ -129,7 +129,10 @@ func (v IssuePatch) checkVerificationChange(issue Issue) error {
 	if relinks && issue.VerificationLinkPinned() {
 		return publicerr.New(publicerr.InvalidTransition, "Live verification pins the code link.", "Omit repo, branch and upstream to keep the original link.", nil)
 	}
-	if v.VerifyLive != nil && !*v.VerifyLive || relinks && issue.AwaitingVerification != nil {
+	if issue.VerifyLive && v.VerifyLive != nil && !*v.VerifyLive {
+		return publicerr.New(publicerr.InvalidTransition, "Live verification cannot be removed.", "Omit verify_live to preserve the check across reopening.", nil)
+	}
+	if relinks && issue.AwaitingVerification != nil {
 		return issue.CheckManualClosure()
 	}
 	return nil

@@ -66,7 +66,7 @@ func verifyRestoredFix(t *testing.T) {
 		t.Fatal(closed)
 	}
 	_, err = restored.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, VerifyLive: new(false)})
-	requireOK(t, err)
+	requireCode(t, err, publicerr.InvalidTransition)
 }
 
 func verifyParkedMigration(t *testing.T) {

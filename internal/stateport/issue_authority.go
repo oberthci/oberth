@@ -31,6 +31,16 @@ func (a Action) CheckIssueClose(v model.Issue) error {
 	return nil
 }
 
+// IssueCloseDetails distinguishes an administrative waiver from confirmation.
+// The issue_append verification path never issues a waiver.
+func (a Action) IssueCloseDetails(v model.Issue) map[string]string {
+	details := map[string]string{"reason": a.Reason}
+	if v.VerifyLive && v.State == model.IssueOpen {
+		details["verification"] = "waived"
+	}
+	return details
+}
+
 func (a Action) CheckIssueDeletion(v model.Issue) error {
 	if a.Caller.Identity == "" || a.Caller.Admin || v.Imported == nil && v.Author == a.Caller.Identity {
 		return v.CheckManualClosure()

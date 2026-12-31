@@ -18,7 +18,14 @@ func TestIssueExportFreshInstallation(t *testing.T) {
 		f := exportInstallation(t, binary)
 		composedIssueCommand(t, f, []string{"issue", "import", input})
 		seedExportWorkspace(t, f)
-		composedIssueCommand(t, f, []string{"issue", "export", "--out", path, "--upstream", "origin"})
+		_, err := f.owners.c.store.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "verify", Upstream: "origin", VerifyLive: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := composedIssueCommand(t, f, []string{"issue", "export", "--out", path, "--upstream", "origin"})
+		if !bytes.Contains(out, []byte("schema 36")) {
+			t.Fatal("missing verification import notice", string(out))
+		}
 	}) {
 		return
 	}
@@ -43,7 +50,7 @@ func TestIssueExportFreshInstallation(t *testing.T) {
 		if err != nil || !bytes.Equal(before, after) {
 			t.Fatal("fresh import changed exported data", err)
 		}
-		for _, value := range []string{`"due":"2027-01-30"`, `"labels":["blue"]`, `"milestones":[`, `"closer":"operator"`, `"branch":"refs/heads/topic"`} {
+		for _, value := range []string{`"verify_live":true`, `"due":"2027-01-30"`, `"labels":["blue"]`, `"milestones":[`, `"closer":"operator"`, `"branch":"refs/heads/topic"`} {
 			if !bytes.Contains(before, []byte(value)) {
 				t.Fatal("lost", value)
 			}

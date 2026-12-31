@@ -69,6 +69,9 @@ func (f *issueFiles) add(v model.IssueImportRecord) error {
 	f.encoded += len(encoded)
 	f.count++
 	f.summary.Count++
+	if v.VerifyLive {
+		f.summary.ImportNotice = "Issues with verify_live require schema 36 or newer."
+	}
 	return nil
 }
 

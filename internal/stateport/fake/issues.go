@@ -248,7 +248,11 @@ func (f *Runs) issueState(ctx context.Context, a stateport.Action, q stateport.I
 				return err
 			}
 		}
-		m.record(a.Actor, action, v.Repo, a.Reason)
+		if action == "CloseIssue" {
+			m.recordDetails(a.Actor, action, v.Repo, a.IssueCloseDetails(v))
+		} else {
+			m.record(a.Actor, action, v.Repo, a.Reason)
+		}
 		return nil
 	})
 }

@@ -32,7 +32,8 @@ CREATE INDEX review_issue ON reviews(repo,issue_id,id DESC) WHERE issue_id>0;
 // even when SQLite flattens the query. Leave unreadable history untouched.
 const backfillPushers = `
 WITH receipts AS (
- SELECT repo_id,CASE WHEN json_valid(CAST(binding AS TEXT)) THEN CAST(binding AS TEXT) END AS body FROM receives
+ SELECT repo_id,CASE WHEN json_valid(CAST(binding AS TEXT)) THEN CAST(binding AS TEXT) END AS body
+ FROM receives JOIN repositories ON repositories.id=receives.repo_id
 ), refs AS (
  SELECT repo_id,json_extract(body,'$.Actor.identity') AS who,CASE WHEN j.type='object' THEN j.value END AS item
  FROM receipts,json_each(body,'$.Received') j

@@ -292,7 +292,7 @@ func (m *runMemory) releasedIssueSource(v model.Issue) string {
 			if at.Before(latest) || at.Equal(latest) && p.SourceSHA <= sha {
 				continue
 			}
-			_, found := model.IssueReleaseTag(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)), v, p.ResultSHA)
+			_, found := model.FirstIssueRelease(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)), v, p.ResultSHA)
 			if found {
 				latest, sha = at, p.SourceSHA
 			}
@@ -331,11 +331,10 @@ func (m *runMemory) closeExplicitlyLinkedIssue(v model.Issue, action stateport.A
 	if head == "" || !action.MatchesIssueHead(v, head) {
 		return nil
 	}
-	tag, found := model.IssueReleaseTag(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)), v, head)
-	if !found {
-		return nil
+	found, err := v.LinkRelease(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)), head)
+	if err != nil || !found {
+		return err
 	}
-	v.ReleasedIn = tag
 	return m.closeReleasedIssue(v, "system", head)
 }
 

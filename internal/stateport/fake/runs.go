@@ -176,7 +176,11 @@ func (f *Runs) Audits() []model.AuditAction {
 	return slices.Clone(f.data.audits)
 }
 func (m *runMemory) record(actor, name, id, reason string) {
-	m.audits = append(m.audits, model.AuditAction{ID: int64(len(m.audits) + 1), Actor: actor, Action: name, ResourceID: id, ResourceType: "run", CreatedAt: m.now, Details: jsonValue(map[string]any{"reason": reason})})
+	m.recordDetails(actor, name, id, map[string]string{"reason": reason})
+}
+
+func (m *runMemory) recordDetails(actor, name, id string, details map[string]string) {
+	m.audits = append(m.audits, model.AuditAction{ID: int64(len(m.audits) + 1), Actor: actor, Action: name, ResourceID: id, ResourceType: "run", CreatedAt: m.now, Details: jsonValue(details)})
 }
 
 func (f *Runs) before(ctx context.Context, operation string, write bool) error {

@@ -97,11 +97,11 @@ Plain text issues. End claims with `oberth issue lock <id> --release`. Set an up
 `oberth issue update <id> --owner <name>`. Clear via `--owner=`. For `counts.owners` use
 `oberth issue list --owner <name> --json`. Views use claims, live runs and priority.
 ## Issue work leases
-Manual `verify_live` defaults off. Creator or admin enables it. Open issues then bar delete/unset.
-`issue.updated` signals delivery. See `issue_list awaiting_verification=true`. Use `issue_append`
-with `text` and `verification`. Branch pushers can only `reject`. A tag alone allows `confirm`.
-`reject` keeps the check. Unknown pusher bars `confirm`. To abandon, an unscoped admin may use
-`oberth issue close <id> --reason '<why>'` for audited closure without confirmation.
+Manual `verify_live` defaults off. Creator or admin enables it permanently. No deletion while open.
+First release must follow opening or reopening. On `issue.updated` see `issue_list` with
+`awaiting_verification=true`. Use `issue_append` with `text` and `verification`. Only `reject` for
+branch pushers. A tag alone allows `confirm`. Unknown pusher bars it. Unscoped admins can waive via
+`oberth issue close <id> --reason '<why>'`. The audit records `verification` as `waived`.
 `OBERTH_AGENT` defaults to owner. Metadata then `agent` labels [bridges](agents.md#run-many-agents)
 with one row per claim label or one idle row. Push `fix/<n>[-<n>...]-slug` (`-o oberth.agent=lane`).
 Upstream access fills empty repos. Merged/deleted refs relink unless `verify_live` pins the branch.

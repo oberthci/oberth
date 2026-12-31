@@ -21,10 +21,10 @@ run_rerun review_only=true isn't evidence.
 Push fix/<id>-slug claims editable issues, sets blank repos in scope.
 Writes/fix pushes renew 1h. Live runs keep it. Close/release/delete/merge ends it.
 events_wait issue.updated? refresh issue_list or issue_get.
-Keep filters and next_after_id on timeout. Gaps? Reread, report gaps.
-Creator/admin sets verify_live. Pins link. No delete/unset on open.
+Keep filters and next_after_id on timeout. Reread and report gaps.
+Creator/admin sets verify_live permanently. Pin fresh link. No open delete.
 issue_list awaiting_verification. issue_append text and verification confirm/reject.
-Branch pushers only reject. Unknown bars confirm. Unscoped admin issue_close needs reason.
+Branch pusher or unknown? Reject only. Unscoped admin issue_close needs reason.
 `issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`.
 short_title max 60.
 `issue_update {"id":2,"milestones":[1]}`; [] clears, due empty clears. kind is create-only. Issue
