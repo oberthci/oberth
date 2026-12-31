@@ -84,6 +84,10 @@ func checkDefaultsDecodeScope(t *testing.T, kind, scope string) {
 	found := false
 	for _, f := range admission.Findings {
 		if f.Code == "defaults_decode" && f.Path == want && strings.Contains(f.Remedy, "inherited") {
+			key := map[string]string{"mounts": "/cache", "env": "BASE"}[kind]
+			if !strings.Contains(f.Remedy, key) {
+				t.Fatal("missing inherited list key", f)
+			}
 			found = true
 		}
 	}
@@ -127,7 +131,13 @@ func TestDefaultsDecodeChecksEveryTemplateList(t *testing.T) {
 				}
 				return
 			}
-			if len(g.findings) != 1 || g.findings[0].Code != "defaults_decode" || g.findings[0].Path != path {
+			key := "cache"
+			if kind == "ports" {
+				key = "80"
+			} else if kind == "script" {
+				key = "BASE"
+			}
+			if len(g.findings) != 1 || g.findings[0].Code != "defaults_decode" || g.findings[0].Path != path || !strings.Contains(g.findings[0].Remedy, key) {
 				t.Fatalf("%s drift missed: %+v", kind, g.findings)
 			}
 		})

@@ -16,12 +16,12 @@ import (
 )
 
 type node struct {
-	isDefault        bool
-	key, scope, path string
-	template         *wfv1.Template
-	calls            []*call
-	inlineDepth      int
-	referenceDepth   int
+	isDefault          bool
+	key, scope, path   string
+	authored, template *wfv1.Template
+	calls              []*call
+	inlineDepth        int
+	referenceDepth     int
 }
 type call struct {
 	readFailed         bool
@@ -141,7 +141,7 @@ func (g *graph) addScope(scope string, spec wfv1.WorkflowSpec, where string) {
 			g.refuse(p, "native")
 			continue
 		}
-		n := &node{key: key, scope: scope, path: p, template: t, referenceDepth: g.scopes[scope].depth}
+		n := &node{key: key, scope: scope, path: p, authored: &spec.Templates[i], template: t, referenceDepth: g.scopes[scope].depth}
 		g.byKey[key] = n
 		g.nodes = append(g.nodes, n)
 		g.scopes[scope].nodes = append(g.scopes[scope].nodes, n)
@@ -233,7 +233,7 @@ func (g *graph) inline(parent *node, c *call) {
 		return
 	}
 	g.checkDefaultsDecode(c.inline, t, c.path+".inline")
-	n := &node{key: c.path, scope: scope, path: c.path + ".inline", template: t, inlineDepth: depth, referenceDepth: g.scopes[scope].depth}
+	n := &node{key: c.path, scope: scope, path: c.path + ".inline", authored: c.inline, template: t, inlineDepth: depth, referenceDepth: g.scopes[scope].depth}
 	c.target = n
 	g.byKey[n.key] = n
 	g.nodes = append(g.nodes, n)

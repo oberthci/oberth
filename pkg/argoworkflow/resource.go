@@ -44,6 +44,8 @@ func (g *graph) resourceStops(n *node) bool {
 	case g.policy.Release:
 		g.refuse(n.path+".resource", "release_resource")
 		return true
+	case n.inheritedSource(""):
+		g.refuse(n.path+".resource", "defaults_resource")
 	case !g.resourceShape(n):
 		g.refuse(n.path+".resource", "capability")
 	}

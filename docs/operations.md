@@ -152,6 +152,7 @@ oberth secretstore setup --config <server-config> \
 `--config`: store address/audience; `--ca-file`: CA; `--token-file`: private OpenBao operator token.
 The administrator profile lacks them; a projected Kubernetes login token is not an operator token.
 `check` reads rules; `setup` writes static roles/policies only for reviewed repair.
+Use `templateDefaults.activeDeadlineSeconds` for Pod deadlines. Keep `timeout` on individual leaves.
 ## Schedules and the one run cap
 Each entry in the `schedules` list of the default branch's `.oberth/schedule.yaml` needs a unique
 `name` and numeric five-field `cron`. Options include `branch`, `file`, `timezone` (UTC) and Argo

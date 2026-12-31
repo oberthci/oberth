@@ -46,7 +46,10 @@ func nativeMessages() map[string]message {
 	return map[string]message{
 		"workspace_volumes":  {"bound volumes have no fitting node", "Use bound volumes on a common node that fits every step, or ask an administrator to correct their bindings."},
 		"workspace_capacity": {"no node fits workspace steps", "Lower step requests or ask an administrator for a node that fits all steps."},
-		"defaults_decode":    {"template defaults change a list during native decode", "Name every inherited entry of this list in the template, or move templateDefaults into each template."},
+		"defaults_timeout":   {"templateDefaults timeout on %s", "Set timeout on individual leaf templates."},
+		"defaults_path":      {"templateDefaults source path on %s", "Set the source path and mode only on steps that mount the source."},
+		"defaults_resource":  {"templateDefaults source on resource", "Move the source input to the templates that mount it. Resource templates cannot take artifacts."},
+		"defaults_decode":    {"templateDefaults list changes on decode", "Name every inherited entry of this list in the template, or move templateDefaults into each template."},
 		"native_more":        {"more native faults remain", "The 20 faults listed are a sample; fix them and validate again to see the rest."},
 		"native_work":        {"native validation exceeds its work limit", "Reduce independent validation scopes and references to at most 65,536 inspection operations."},
 		"native":             {"native Workflow schema validation failed", "Correct the native template, input or invocation described in the detail."},

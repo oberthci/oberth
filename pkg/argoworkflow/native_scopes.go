@@ -114,7 +114,7 @@ func nativeScopeWorkflow(wf *wfv1.Workflow, group []*node) (*wfv1.Workflow, bool
 	names := map[string]bool{}
 	for _, n := range group {
 		if n.inlineDepth == 0 {
-			candidate.Spec.Templates = append(candidate.Spec.Templates, *n.template.DeepCopy())
+			candidate.Spec.Templates = append(candidate.Spec.Templates, validationTemplate(n))
 			names[n.template.Name] = true
 		}
 	}
@@ -125,6 +125,16 @@ func nativeScopeWorkflow(wf *wfv1.Workflow, group []*node) (*wfv1.Workflow, bool
 		candidate.Spec.Entrypoint = ""
 	}
 	return &candidate, ignore
+}
+
+// Argo applies a default deadline when creating a Pod. Its validator rejects
+// that field on orchestration templates. Keep explicit limits visible to it.
+func validationTemplate(n *node) wfv1.Template {
+	t := n.template.DeepCopy()
+	if n.authored != nil && n.authored.ActiveDeadlineSeconds == nil && (t.DAG != nil || t.Steps != nil) {
+		t.ActiveDeadlineSeconds = nil
+	}
+	return *t
 }
 
 func nativeWorkAllowed(groups [][]*node, wf *wfv1.Workflow) bool {
