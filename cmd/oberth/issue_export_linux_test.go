@@ -17,15 +17,7 @@ func TestIssueExportFreshInstallation(t *testing.T) {
 	if !t.Run("source", func(t *testing.T) {
 		f := exportInstallation(t, binary)
 		composedIssueCommand(t, f, []string{"issue", "import", input})
-		seedExportWorkspace(t, f)
-		_, err := f.owners.c.store.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "verify", Upstream: "origin", VerifyLive: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := composedIssueCommand(t, f, []string{"issue", "export", "--out", path, "--upstream", "origin"})
-		if !bytes.Contains(out, []byte("schema 36")) {
-			t.Fatal("missing verification import notice", string(out))
-		}
+		exportLiveWorkspace(t, f, path)
 	}) {
 		return
 	}
@@ -59,6 +51,19 @@ func TestIssueExportFreshInstallation(t *testing.T) {
 			t.Fatal("scope included unrelated issue")
 		}
 	})
+}
+
+func exportLiveWorkspace(t *testing.T, f *composedFixture, path string) {
+	t.Helper()
+	seedExportWorkspace(t, f)
+	_, err := f.owners.c.store.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "verify", Upstream: "origin", VerifyLive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := composedIssueCommand(t, f, []string{"issue", "export", "--out", path, "--upstream", "origin"})
+	if !bytes.Contains(out, []byte("schema 36")) {
+		t.Fatal("missing verification import notice", string(out))
+	}
 }
 
 func exportInstallation(t *testing.T, binary string) *composedFixture {

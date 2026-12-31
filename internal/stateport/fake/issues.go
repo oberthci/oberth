@@ -243,16 +243,14 @@ func (f *Runs) issueState(ctx context.Context, a stateport.Action, q stateport.I
 			}
 			a.ObserveIssueChange(previous, v)
 			delete(m.issues, v.ID)
-		} else {
-			if err := m.transitionIssue(v, a, action); err != nil {
-				return err
-			}
+		} else if err := m.transitionIssue(v, a, action); err != nil {
+			return err
 		}
 		if action == "CloseIssue" {
 			m.recordDetails(a.Actor, action, v.Repo, a.IssueCloseDetails(v))
-		} else {
-			m.record(a.Actor, action, v.Repo, a.Reason)
+			return nil
 		}
+		m.record(a.Actor, action, v.Repo, a.Reason)
 		return nil
 	})
 }

@@ -271,7 +271,7 @@ func (m *runMemory) closeReleasedIssues(repo, actor string) error {
 }
 
 func (m *runMemory) closeLinkedReleasedIssue(v model.Issue, actor string) error {
-	if v.AwaitingVerification != nil || v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo == "" || v.Branch == "" {
+	if !v.CanLinkRelease() {
 		return nil
 	}
 	if m.issueDeliveryFor(stateport.IssueBranch{IssueID: v.ID, Repo: v.Repo, Ref: v.Branch}, 0) != "released" {
@@ -320,7 +320,7 @@ func (m *runMemory) closeReleasedIssue(v model.Issue, actor, sha string) error {
 }
 
 func (m *runMemory) closeExplicitlyLinkedIssue(v model.Issue, action stateport.Action) error {
-	if v.AwaitingVerification != nil || v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo == "" || v.Branch == "" {
+	if !v.CanLinkRelease() {
 		return nil
 	}
 	key := v.Repo + "\x00" + v.Branch

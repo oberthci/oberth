@@ -19,6 +19,11 @@ func (v Issue) VerificationLinkPinned() bool {
 	return v.VerifyLive && v.Branch != ""
 }
 
+// CanLinkRelease selects open manual issues with a code link and no pending check.
+func (v Issue) CanLinkRelease() bool {
+	return v.State == IssueOpen && v.Kind == IssueManual && v.Repo != "" && v.Branch != "" && v.AwaitingVerification == nil
+}
+
 // LinkRelease considers the first delivery of the linked head. Republishing
 // an old commit does not turn it into a new fix for a live check.
 func (v *Issue) LinkRelease(promotions []Promotion, publications []Publication, head string) (bool, error) {

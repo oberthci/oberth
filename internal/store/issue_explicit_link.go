@@ -10,7 +10,7 @@ import (
 
 // An ordinary explicit link may accept an earlier release. A live check may not.
 func (s *Store) closeExplicitlyLinkedIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, action stateport.Action) error {
-	if issue.AwaitingVerification != nil || issue.State != model.IssueOpen || issue.Kind != model.IssueManual || issue.Repo == "" || issue.Branch == "" {
+	if !issue.CanLinkRelease() {
 		return nil
 	}
 	var head string
