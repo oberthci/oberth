@@ -8,7 +8,7 @@ An assisted push is consent for exec and resume in that run.
 Consent does not bind a previously displayed Pod UID.
 Ask again before commit, push or promote; release needs exact consent.
 Reuse that action's consent.
-15m stdio leases renew/rebook on calls. OBERTH_ISSUE links an issue.
+Calls renew/rebook 15m stdio leases. OBERTH_ISSUE links issues.
 Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.
@@ -19,11 +19,10 @@ Read:
 [fix](references/fix-resume.md) only before handling a held notice.
 [patch](references/patch.md) before final resume/commit.
 [retry](references/retry.md) only when the next line names run_resume or oberth.resume=1.
-[holds](references/hold-details.md) for stale passes, counts, deadlines,
-arming/input refusals, lost receipts.
-[recovery](references/observe.md) only for gaps, claims/renewal, deadlines, cancellation,
-lost replies, restarts/upgrades, host/protocol faults, notices, event/issue reads and priority.
-Reuse evidence; no reference needs rereading.
+[holds](references/hold-details.md) for stale passes, counts, deadlines, refusals or lost receipts.
+[recovery](references/observe.md) only for gaps, claims, deadlines, cancellation, lost replies,
+restarts/upgrades, protocol faults, notices, events or issues.
+Once read, no reference needs rereading.
 With consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
 No oberth.run/oberth.resume: parked and creates no run.
@@ -39,7 +38,7 @@ Coverage includes all retained notices, even released holds; notices grant no in
 Decline, no answer, release and TTL never cancel finished observation.
 If cancelled, show who cancelled and stop without fixing code or rerunning.
 No commit_status/run_get per notice.
-Follow the server's next line; advice never starts a retry.
+Follow the server's next line. No auto-retry.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence.
 Otherwise read failure.retry_hint.action:
 rerun: run_rerun once per code change, with consent, if next names it.
@@ -54,7 +53,8 @@ With exact-SHA/destination consent:
 `promote {"repo":"origin/team/widget","sha":"1111111111111111111111111111111111111111"}`.
 Uplinks need uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
 Refused? Ask an administrator.
-Review gates need a non-pusher's ok on this SHA.
+Review gates need a non-pusher's ok, even parked.
+review_record repo sha run_id verdict (ok/changes) text [issue_id].
 Never bypass it through a direct default-branch push.
 Use a passed unassisted run for the exact commit. Observe promote_status;
 keep run observers independent. Check publication_list delivery;

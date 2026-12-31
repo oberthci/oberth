@@ -213,6 +213,15 @@ func TestSkillExamplesUseRegisteredToolsAndArguments(t *testing.T) {
 	}
 }
 
+func TestSkillKeepsIssueHandoffAndReviewerRerun(t *testing.T) {
+	f := setup(t, nil)
+	uri := strings.TrimSuffix(skillManifest(t, f).URI, "SKILL.md") + "references/observe.md"
+	text := strings.Join(strings.Fields(readSkillText(t, f, uri)), " ")
+	requireGuidance(t, text,
+		"issue_lock, issue_get, issue_update repo branch expected_revision, push, promote, release, issue_close",
+		"Non-pushers can run_rerun clean passed branches", "review_only=true isn't evidence")
+}
+
 func TestSkillExplainsHowAuthoredRetriesAndHoldsCombine(t *testing.T) {
 	f := setup(t, nil)
 	text := readSkillText(t, f, skillManifest(t, f).URI)

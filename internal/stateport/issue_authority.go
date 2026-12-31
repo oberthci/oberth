@@ -19,6 +19,20 @@ func (a Action) CheckVerificationOptIn(v model.Issue, p model.IssuePatch) error 
 	return publicerr.New(publicerr.Forbidden, "Only the creator or an administrator can enable verification.", "Ask the issue creator or an administrator to set verify_live.", nil)
 }
 
+// CheckIssueHead compares Git's observation with the current receive in the
+// write transaction. Only ordinary links can safely skip the release lookup.
+func (a Action) CheckIssueHead(issue model.Issue, head string) (bool, error) {
+	ref := a.IssueHead
+	if ref == nil && !issue.VerifyLive {
+		return head != "", nil
+	}
+	matched := head != "" && ref != nil && ref.Repo == issue.Repo && ref.Ref == issue.Branch && ref.ObjectSHA == head
+	if issue.VerifyLive && !matched {
+		return false, publicerr.New(publicerr.InvalidTransition, "Cannot verify the branch head.", "Check the branch in Oberth and retry the link when Git and the received head agree.", nil)
+	}
+	return matched, nil
+}
+
 // CheckIssueClose allows an audited administrative disposition, never an
 // assertion of verification. Delete and update have no such exception.
 func (a Action) CheckIssueClose(v model.Issue) error {

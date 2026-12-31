@@ -15,6 +15,26 @@ func liveActor(id string) stateport.Action {
 	return stateport.Action{Actor: id, Caller: actor.Actor{Identity: id, AuthMethod: "cert"}}
 }
 
+func TestLiveFixRequiresObservation(t *testing.T) {
+	s := testStore(t)
+	repo := atomicRepository(t, s)
+	sha := strings.Repeat("a", 40)
+	parkFix(t, s, repo.Canonical, sha)
+	a := liveActor("independent")
+	v, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "verify", Upstream: "origin", Repo: repo.Canonical, VerifyLive: true})
+	requireOK(t, err)
+	branch := "refs/heads/parked"
+	q := model.IssuePatch{ID: v.ID, Branch: &branch}
+	_, err = s.UpdateIssue(t.Context(), a, q)
+	requireCode(t, err, publicerr.InvalidTransition)
+	a.IssueHead = &stateport.ReceivedRef{Repo: v.Repo, Ref: branch, ObjectSHA: sha}
+	linked, err := s.UpdateIssue(t.Context(), a, q)
+	requireOK(t, err)
+	if linked.Branch != branch || linked.AwaitingVerification != nil {
+		t.Fatal("expected an unreleased link after observing the parked head", linked)
+	}
+}
+
 func TestLiveFixRejectsStaleFirstLink(t *testing.T) {
 	s, released := liveFix(t, true)
 	later := s.options.Clock().Add(time.Hour)
@@ -22,6 +42,7 @@ func TestLiveFixRejectsStaleFirstLink(t *testing.T) {
 	a := liveActor("independent")
 	v, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "verify mine", Upstream: "origin", VerifyLive: true})
 	requireOK(t, err)
+	a.IssueHead = &stateport.ReceivedRef{Repo: released.Repo, Ref: released.Branch, ObjectSHA: released.AwaitingVerification.SHA}
 	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Repo: &released.Repo, Branch: &released.Branch})
 	if err == nil {
 		got, confirmErr := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Body: new("tested"), Verification: "confirm"})

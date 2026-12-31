@@ -13,14 +13,15 @@ details share digests; unreferenced blobs keep consuming disk without reference 
 `git-ssh` waits ≤75s on initial refusal only. Ctrl-C stops. DNS/key/pin and native SSH/HTTPS skip.
 Retry fetch/connect when ready. Lost push? Check `git ls-remote oberth` and runs even if parked.
 Refs and "Everything up-to-date" cannot prove CI. Operators trace `receive-<id>` in Git logs.
+On 35→36 holds keep deadlines and workflow. Older branch runs lack `oberth-schedule`. Held commits
+and terminal resume refuse reuse. Push resume runs full CI. In-place retry uses the stored spec.
 ## Read a failure
-Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use unique push/list
-hex prefixes (8+ chars) or full scheduled IDs. See trigger, schedule, rerun source, actor and assist
-use. Run messages, the wrench and step headers show assist outcomes. Running and Fix-resume counts
-exclude recovered steps. Check Pod, message, exit code. Probe races at resume, release or expiry log
-at DEBUG. Show full reasons (40 chars), refusals (80), remedies (120). Page partial logs. [Pending
-steps](pipelines.md#plans-and-budgets) follow dependency levels. The web rails and CLI/agent `┌│└`
-show parallel groups with visible ends. No duration means unknown. `secret` marks credential intent.
+Use `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use unique push/list
+hex prefixes (8+) or full scheduled IDs. See trigger, schedule, rerun source, actor and assist.
+Check Pod, exit code, step headers and wrench. Running and Fix-resume exclude recovered steps.
+Probe races log at DEBUG. Page partial logs. Keep reasons (40 chars), refusals (80), remedies (120)
+whole. [Pending steps](pipelines.md#plans-and-budgets) follow dependency levels. The web rails and
+CLI/agent `┌│└` show parallel groups with visible ends. `secret` marks credential intent.
 `Earlier failure lines:` keep whole, ordered/deduped markers within 40 lines/4 KiB; count omissions.
 Argo: queued/waiting for node/running/passed/failed/cancelled. Holds show live eligible containers.
 Backfill keeps history. Failed archives log and back off to 1h. Finish removes owned Pods after log
@@ -44,14 +45,12 @@ oberth run hold list <run>
 oberth run resume <run> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
 oberth run wait <run>
 ```
-Suspect bad inputs? Check producer logs. Keep `--step` on the held failure. Add `--from-step gen`
-if `gen` is the earliest affected producer in `from_steps`. Argo retries it and dependants
-in fresh Pods. If unavailable after siblings finish, save fixes locally and release the old hold.
-With consent, push a fresh build. Never reuse bad inputs. Deadlines and cancellation win.
-Commit in your checkout on the original branch, then push without a run using a park-on-push key
+Keep `--step` on the failure. For bad inputs add `--from-step gen` for the first bad `from_steps`
+producer. Argo retries it and dependants in fresh Pods. If unavailable, seek a fresh build.
+Commit in your checkout, then push without a run using a park-on-push key on the original branch
 (`git push oberth HEAD:refs/heads/<run-branch>`). Resume with the full descendant SHA.
 `oberth run resume <run> <commit> --step <step> --pod-uid <pod> --hold-generation <generation>`.
-The held step sees the fix at HEAD. Omit patch and from_step.
+The held step sees the fix at HEAD. Omit patch and from_step. Deadlines and cancellation win.
 `Next hold:` skips seen generations. Use `--follow`. Notice: 300s (assist.notice_ttl_seconds);
 claim/exec/patch/resume opens for 1800s; a claim estimate ends it sooner. Holds print resume.
 Use the claim answer's end. Hold lists can lag until the next successful probe, with no lag bound.
@@ -97,11 +96,12 @@ Plain text issues. `oberth issue update <id> --owner <name>` sets uplink/agent. 
 `oberth issue list --owner <name> --json` gives `counts.owners`. `oberth issue lock <id> --release`
 ends claims. Dated milestones show UTC owner lanes in Timeline or GET `/api/issues/{id}/timeline`.
 ## Issue work leases
-Manual `verify_live` defaults off. Creator or admin enables it permanently. No deletion while open.
-First release must follow opening or reopening. On `issue.updated` see `issue_list` with
-`awaiting_verification=true`. Use `issue_append` with `text` and `verification`. Only `reject` for
-branch pushers. A tag alone allows `confirm`. Unknown pusher bars it. Unscoped admins can waive via
-`oberth issue close <id> --reason '<why>'`. The audit records `verification` as `waived`.
+Manual `verify_live` defaults off. Creator/admin enables it permanently. No deletion while open.
+Git and the received head must agree on link. First release must follow opening or reopening.
+On `issue.updated` check `issue_list` with `awaiting_verification=true`. Even if you linked it,
+verify the fix live. Send `issue_append` with `text` and `verification` (`confirm` or `reject`).
+Branch pushers or unknown pusher? Reject only. A tag alone permits confirmation. Unscoped admins
+waive via `oberth issue close <id> --reason '<why>'`. Audit records `verification` as `waived`.
 `OBERTH_AGENT` defaults to owner. Metadata then `agent` labels [bridges](agents.md#run-many-agents)
 with one row per claim label or one idle row. Push `fix/<n>[-<n>...]-slug` (`-o oberth.agent=lane`).
 Upstream access fills empty repos. Merged/deleted refs relink unless `verify_live` pins the branch.
@@ -173,17 +173,17 @@ oberth schedule trigger --repo <repo> --entry <entry>
 accepted work stays. The list does not predict the next occurrence. Argo owns firing/overlap.
 `oberth lock status`: holders. Set `activeDeadlineSeconds`: unrecorded runs wait until expiry.
 ## Events and cursors
-Another uplink runs `oberth review record --repo R --sha SHA --run-id ID --verdict ok --text NOTE`.
+Other uplinks use `oberth review record --repo R --sha SHA --run-id ID --verdict ok --text NOTE`.
 Full IDs, `ok` or `changes`, 1–240 chars, optional same-repo `--issue-id N`. Links in `issue_get`.
-`run_get` and `commit_status` show 20 latest reviews and `more_reviews`. `review.recorded` alerts
-pushers. Even a parked push bars [review](releasing.md#agent-promotion) of that repo/SHA.
-`oberth audit` shows admin receipts. Progress is advisory. `--own` is boolean. Filters take arrays.
+`run_get`/`commit_status` show latest 20 and `more_reviews`. `review.recorded` alerts pushers.
+Even parked pushes bar [review](releasing.md#agent-promotion). `oberth audit` shows admin receipts.
 `oberth events wait --after-id 0 --repos '["<repo>"]' --kinds '["run.updated"]'
---refs-glob '["refs/heads/*"]' --json` also accepts `--run-ids`. Stars never cross slashes.
-Save `next_after_id` for `--after-id` even on timeout/empty. Drain first. Skip handled IDs.
+--refs-glob '["refs/heads/*"]' --json`. Array filters include `--run-ids`. `--own` is boolean.
+Stars stop at `/`. Save `next_after_id` for `--after-id` on timeout/empty. Drain and skip seen IDs.
 On gaps reread state and use its cursor. `run.updated` prompts a read. Events grant no authority.
 ## Retention and publication
-`oberth run get <run> --view full --json` shows opted-in step reports. Log purge leaves them intact.
+`oberth run get <run> --view full --json` shows retained reports. Log purge leaves them intact.
+Use only public data. Reports have no scrub option. Backups with `--with-history` include them.
 [Branch rehearsals](releasing.md#rehearse-without-a-tag) use CI grants and give no release evidence.
 Sealed patches last 24h after finish across collection/loss/restart, even without resume dispatch.
 Local Git: full source history incl. deleted files/secrets until wall-clock expiry, no byte cap.

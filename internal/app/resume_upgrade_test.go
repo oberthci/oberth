@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,55 @@ import (
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 	core "k8s.io/api/core/v1"
 )
+
+// Non-scheduled admissions before #100 omitted oberth-schedule entirely.
+// Exercise the same comparison used by a held commit and both terminal paths.
+func TestUpgradeAcrossScheduleStamp(t *testing.T) {
+	f, s, native, old, r := pushResumeFixture(t)
+	prior := old.Admission.Clone()
+	params := prior.Workflow.Spec.Arguments.Parameters
+	for i, param := range params {
+		if param.Name == "oberth-schedule" {
+			prior.Workflow.Spec.Arguments.Parameters = slices.Delete(params, i, i+1)
+			break
+		}
+	}
+	seal, err := admissioncontract.Seal(prior)
+	landedOK(t, err)
+	if seal.MatchesDigests(old.Admission) {
+		t.Fatal("missing schedule parameter did not change admission")
+	}
+	old.Admission = seal.View()
+	q := service.ResumeRequest{Run: old, Actor: request().Actor, ID: "resume", Commit: r.Updates[0].Request.Ref.CommitSHA}
+	_, err = s.PrepareHeldCommit(t.Context(), q)
+	requireScheduleDifference(t, err)
+	_, err = s.ResumeRun(t.Context(), q)
+	requireScheduleDifference(t, err)
+	if _, err := f.runs.Run(t.Context(), "r2"); err == nil {
+		t.Fatal("explicit resume inserted a successor")
+	}
+	f.runs.DecideFunc = func(_ context.Context, u service.RefUpdate) (service.Decision, error) {
+		d := decision(u, "")
+		d.Resume = &old
+		return d, nil
+	}
+	out, err := s.Deliver(t.Context(), r)
+	landedOK(t, err)
+	if native.plans != 0 || native.applies != 0 || f.creates.Load() != 2 {
+		t.Fatal("expected a full run without native reuse")
+	}
+	f.checkPushFallbackReceipt(t, s, r, "pipeline changed; full run")
+	if !strings.Contains(strings.Join(out.Lines(), "\n"), "spec.arguments.parameters") {
+		t.Fatal("missing schedule difference", out.Lines())
+	}
+}
+
+func requireScheduleDifference(t *testing.T, err error) {
+	t.Helper()
+	if err == nil || !strings.Contains(publicerr.Classify(err).Detail, "spec.arguments.parameters") {
+		t.Fatal("expected a parameter difference before dispatch", err)
+	}
+}
 
 // A fresh submitter models the new server reading a previously admitted run.
 // Tightening image policy exercises real admission, not a synthetic refusal.

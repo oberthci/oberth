@@ -139,8 +139,8 @@ func validateIssueBranch(v model.Issue) error {
 	return problem
 }
 
-// Resolve at execution, after code-link authorization. Missing Git evidence
-// still permits the association, but cannot accept an earlier release.
+// Resolve after authorization. Pass missing evidence to the transaction so
+// it can distinguish an ordinary link from one that pins a live check.
 func (s *Service) issueLinkHead(ctx context.Context, issue model.Issue, patch model.IssuePatch) *stateport.ReceivedRef {
 	if patch.Repo == nil && patch.Branch == nil {
 		return nil

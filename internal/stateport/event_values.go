@@ -96,8 +96,8 @@ func (f EventFilter) selectsNotice(e model.AgentEvent) bool {
 type Action struct {
 	// RequireReview applies only when preparing a new promotion.
 	RequireReview bool
-	// IssueHead is the live ref observed for an explicit link. Nil is an
-	// internal write; an empty observation cannot accept historical delivery.
+	// IssueHead is the live ref observed for an explicit link. Only internal
+	// writes to ordinary issues may rely on the received head alone.
 	IssueHead    *ReceivedRef
 	Actor        string
 	IssueSession model.IssueSession
@@ -108,10 +108,6 @@ type Action struct {
 	Caller actor.Actor
 	Reason string
 	Events []EventWrite
-}
-
-func (a Action) MatchesIssueHead(issue model.Issue, head string) bool {
-	return a.IssueHead == nil || a.IssueHead.Repo == issue.Repo && a.IssueHead.Ref == issue.Branch && a.IssueHead.ObjectSHA == head
 }
 
 func (a Action) AllowsIssueUpstream(upstream string) bool {

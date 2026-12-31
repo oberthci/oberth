@@ -18,18 +18,17 @@ Blocking waits: default 240 s, max 600 s. On timeout, follow the tool answer.
 run_wait: after_holds, hold_end_cursor. Tasks pass after_task instead.
 Held Tasks also accept hold_end_cursor from run_hold_list.
 issue.assigned on assign/note.
-run_rerun review_only=true isn't evidence.
+Non-pushers can run_rerun clean passed branches. review_only=true isn't evidence.
 Schedules take CI `file`. Else oberth-schedule is empty.
 Push fix/<id>-slug claims editable issues, fills scoped blank repos.
 Writes/fix pushes renew 1h. Live runs keep it. Close/release/delete/merge ends it.
 events_wait issue.updated? refresh issue_list or issue_get.
 Keep next_after_id/filters. Reread/report gaps.
-Creator/admin sets permanent verify_live. Pin fresh link. No open delete.
+Creator/admin sets permanent verify_live. Pin a fresh resolved head. No open delete.
 issue_list awaiting_verification. issue_append text + verification confirm/reject.
 Branch pusher or unknown? Reject only. Unscoped admin issue_close needs reason.
 `issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`.
-short_title max 60. Dated owner lanes via `issue_timeline {"id":2}`.
+short_title max 60. Owner lanes via `issue_timeline {"id":2}`.
 `issue_update {"id":2,"milestones":[1]}`; [] clears, due empty clears. kind is create-only.
-issue_lock then issue_get for expected_revision.
-No self-review, even parked.
-review_record repo sha run_id verdict (ok/changes) text [issue_id].
+issue_lock, issue_get, issue_update repo branch expected_revision, push, promote,
+release, issue_close.

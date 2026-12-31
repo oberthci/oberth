@@ -324,12 +324,12 @@ func (m *runMemory) closeExplicitlyLinkedIssue(v model.Issue, action stateport.A
 		return nil
 	}
 	key := v.Repo + "\x00" + v.Branch
-	if m.deletedBranches[key] {
-		return nil
-	}
 	head := m.receivedHeads[key].ObjectSHA
-	if head == "" || !action.MatchesIssueHead(v, head) {
-		return nil
+	if m.deletedBranches[key] {
+		head = ""
+	}
+	if ok, err := action.CheckIssueHead(v, head); !ok {
+		return err
 	}
 	found, err := v.LinkRelease(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)), head)
 	if err != nil || !found {

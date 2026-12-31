@@ -19,8 +19,8 @@ func (s *Store) closeExplicitlyLinkedIssue(ctx context.Context, tx *sql.Tx, issu
 	if err != nil {
 		return databaseError(err)
 	}
-	if head == "" || !action.MatchesIssueHead(*issue, head) {
-		return nil
+	if ok, err := action.CheckIssueHead(*issue, head); !ok {
+		return err
 	}
 	evidence := evidenceState{}
 	if err := evidence.load(ctx, tx, nil, []string{issue.Repo}); err != nil {
