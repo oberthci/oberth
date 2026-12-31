@@ -27,7 +27,7 @@ issue_list awaiting_verification. issue_append text and verification confirm/rej
 Branch pushers only reject. Unknown bars confirm. Unscoped admin issue_close needs reason.
 `issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`.
 short_title max 60.
-`issue_update {"id":2,"milestones":[1]}`. [] or empty due clears. kind is create-only. Issue
+`issue_update {"id":2,"milestones":[1]}`; [] clears, due empty clears. kind is create-only. Issue
 work: issue_lock, issue_get, issue_update repo branch expected_revision, push, promote,
 release, issue_close.
 
