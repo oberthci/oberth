@@ -312,7 +312,7 @@ English words with current meanings are allowed.
 | R05 | Remote execution targets: routing, placement, credentials, journal and custody tables | One configured native execution namespace |
 | R06 | The Oberth-owned Go module proxy | Authored module access |
 | R07 | Server source PVC and claim seeding, seed Pods, source storage class, source annotations and the top-level source shorthand | Native source input artifact (C6) |
-| R08 | Durable artifact and output collection for new runs, collector Pods | no artifact tools, routes, CLI, retention/budget flags or artifact purge option; `run_purge` removes logs only |
+| R08 | Artifact collection and collector Pods | #104 option B keeps one declared file parameter per opted-in step in run history. No artifact tools, routes, CLI, retention/budget flags or artifact purge option. `run_purge` removes logs only. |
 | R09 | Repository and tag fragments and their resolver | Native shared templates. Source bindings record admitted inputs |
 | R10 | Controller-profile attestation, the nonroot annotation, old executor scratch defaults | Native controller settings plus identity verification |
 | R11 | Technology-specific VM and device execution, launcher and node bridge, guest harness injection, `.oberth/tests.yaml` | Operator-owned native capability grants |

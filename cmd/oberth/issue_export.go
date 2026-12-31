@@ -48,13 +48,21 @@ func exportIssues(s *flowSession, args []string) error {
 	if files.summary.Count == 0 {
 		return s.fact("No matching issues. No files written.")
 	}
-	return s.fact("Exported %d issues in %d plaintext files starting at %s.", files.summary.Count, files.summary.Files, path)
+	return s.fact("Exported %d issues in %d plaintext files starting at %s.%s", files.summary.Count, files.summary.Files, path, files.summary.notice())
 }
 
 type issueExportSummary struct {
-	Count int    `json:"count"`
-	Files int    `json:"files"`
-	First string `json:"first,omitempty"`
+	Count        int    `json:"count"`
+	Files        int    `json:"files"`
+	First        string `json:"first,omitempty"`
+	ImportNotice string `json:"import_notice,omitempty"`
+}
+
+func (v issueExportSummary) notice() string {
+	if v.ImportNotice == "" {
+		return ""
+	}
+	return "\n" + v.ImportNotice
 }
 
 func (s *installationSession) prepareIssueExport() error {

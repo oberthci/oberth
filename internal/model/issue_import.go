@@ -49,6 +49,7 @@ type IssueImportRecord struct {
 
 	Occurrences int64 `json:"occurrences"`
 	// Omitted fields keep the semantic digest of earlier import files unchanged.
+	VerifyLive     bool          `json:"verify_live,omitempty"`
 	Priority       IssuePriority `json:"priority,omitempty"`
 	Labels         []string      `json:"labels,omitempty"`
 	Milestones     []int64       `json:"milestones,omitempty"`
@@ -59,7 +60,7 @@ type IssueImportRecord struct {
 }
 
 func (v IssueImportRecord) Issue(source IssueImportSource) Issue {
-	return Issue{Priority: v.Priority.Default(), Labels: slices.Clone(v.Labels), Milestones: slices.Clone(v.Milestones), Due: v.Due,
+	return Issue{VerifyLive: v.VerifyLive, Priority: v.Priority.Default(), Labels: slices.Clone(v.Labels), Milestones: slices.Clone(v.Milestones), Due: v.Due,
 		ID: v.ID, Revision: 1, Upstream: v.Upstream, Title: v.Title, ShortTitle: v.ShortTitle, Body: v.Body,
 		State: v.State, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, ClosedAt: copyPointer(v.ClosedAt),
 		ReopenedAt: copyPointer(v.ReopenedAt), SourceClosedAt: copyPointer(cmp.Or(v.SourceClosedAt, v.ClosedAt)),
@@ -79,7 +80,8 @@ func (v Issue) ExportRecord() IssueImportRecord {
 		closer = v.ClosedBy
 	}
 	return IssueImportRecord{
-		ID: v.ID, Upstream: v.Upstream, Global: v.Upstream == "" || v.Upstream == "global", Title: v.Title, ShortTitle: v.ShortTitle, Body: v.Body, State: v.State,
+		VerifyLive: v.VerifyLive,
+		ID:         v.ID, Upstream: v.Upstream, Global: v.Upstream == "" || v.Upstream == "global", Title: v.Title, ShortTitle: v.ShortTitle, Body: v.Body, State: v.State,
 		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, ClosedAt: copyPointer(v.ClosedAt),
 		ReopenedAt: copyPointer(v.ReopenedAt), SourceClosedAt: copyPointer(cmp.Or(v.SourceClosedAt, v.ClosedAt)),
 		Author: v.Author, Closer: closer, History: slices.Clone(v.History), Kind: kind, Repo: v.Repo, Branch: v.Branch, Occurrences: v.Occurrences,

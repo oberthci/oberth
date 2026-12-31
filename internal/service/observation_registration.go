@@ -25,12 +25,14 @@ func observationTimeout(seconds, maximum int) (time.Duration, error) {
 	return time.Duration(seconds) * time.Second, nil
 }
 
-func (s *Service) registerEventObservation(ctx context.Context, a actor.Actor, raw json.RawMessage) (observationState, time.Duration, error) {
+func (s *Service) registerEventObservation(ctx context.Context, c apicontract.Caller, raw json.RawMessage) (observationState, time.Duration, error) {
+	a := c.Actor
 	state := initialObservationState(a)
 	if err := json.Unmarshal(raw, &state.Events); err != nil {
 		return state, 0, err
 	}
 	q := eventsInput(state.Events)
+	q.agent = c.Agent
 	q.RunIDs = state.Events.RunIDs
 	_, q, err := s.prepareEvents(ctx, a, q, "events_wait")
 	if err != nil {

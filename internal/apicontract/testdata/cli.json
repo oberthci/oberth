@@ -1,5 +1,44 @@
 [
   {
+    "Name": "review_record",
+    "Summary": "Record a review for another uplink's commit.",
+    "Command": "review record",
+    "CommandFlow": false,
+    "Arguments": [
+      {
+        "Name": "repo",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "sha",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "run_id",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "verdict",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "text",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "issue_id",
+        "Sensitive": false,
+        "Position": 0
+      }
+    ],
+    "SensitiveResult": null
+  },
+  {
     "Name": "run_next",
     "Summary": "Decide whether to request a fresh full run.",
     "Command": "run next",
@@ -607,6 +646,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "review_only",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "assist",
         "Sensitive": false,
         "Position": 0
@@ -757,6 +801,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "verification",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "agent",
         "Sensitive": false,
         "Position": 0
@@ -822,6 +871,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "verify_live",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "priority",
         "Sensitive": false,
         "Position": 0
@@ -878,6 +932,11 @@
       },
       {
         "Name": "reason",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "owner",
         "Sensitive": false,
         "Position": 0
       }
@@ -954,6 +1013,11 @@
     "Command": "issue list",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "awaiting_verification",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "matching_milestones",
         "Sensitive": false,
@@ -1068,6 +1132,11 @@
         "Name": "state",
         "Sensitive": false,
         "Position": 0
+      },
+      {
+        "Name": "owner",
+        "Sensitive": false,
+        "Position": 0
       }
     ],
     "SensitiveResult": null
@@ -1158,6 +1227,11 @@
     "Command": "issue update",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "verify_live",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "priority",
         "Sensitive": false,
@@ -1251,6 +1325,11 @@
       },
       {
         "Name": "reason",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "owner",
         "Sensitive": false,
         "Position": 0
       }

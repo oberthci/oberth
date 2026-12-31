@@ -102,7 +102,7 @@ func (m *runMemory) scannableEvent(e model.AgentEvent, q stateport.EventFilter, 
 	if q.Dedupe != "" && m.dedupe[q.Dedupe].ID != e.ID {
 		return false
 	}
-	return eventRange(e, q, upper) && m.actorEvent(q.Actor, e) && q.Selects(e)
+	return eventRange(e, q, upper) && m.actorEvent(q, e) && q.Selects(e)
 }
 
 // RecordAction supplies administrative facts with events to shared fixtures.
@@ -113,7 +113,11 @@ func (f *Runs) RecordAction(ctx context.Context, a model.AuditAction, events ...
 	return f.movingChange(ctx, "RecordAction", events, func(m *runMemory) error { m.appendAudit(a); return nil })
 }
 
-func (m *runMemory) actorEvent(actor string, e model.AgentEvent) bool {
+func (m *runMemory) actorEvent(q stateport.EventFilter, e model.AgentEvent) bool {
+	if e.Kind == string(model.EventIssueAssigned) {
+		return e.Owner != "" && (e.Owner == q.Recipient || e.Owner == q.Agent)
+	}
+	actor := q.Actor
 	if actor == "" {
 		return true
 	}

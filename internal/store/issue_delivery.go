@@ -163,6 +163,7 @@ func deliveryRows(rows *sql.Rows, err error, scan func(*sql.Rows) error) error {
 const issueDeliveryBudget = 250 * time.Millisecond
 
 type deliveryDate struct {
+	releasedSHA                 string
 	landed, released, mentioned float64
 	anyLanded, anyReleased      bool
 	landings                    []deliveryLanding
@@ -197,8 +198,7 @@ func deliveryDates(promotions map[string]*deliveryPromotion, receipts map[string
 				d.landings = append(d.landings, deliveryLanding{source: p.created.Float64, at: at})
 			}
 			if p.releasedRef(ref, released, batchReleased) {
-				d.anyReleased = true
-				d.released = max(d.released, p.created.Float64)
+				d.recordRelease(p)
 			}
 			newest[p.repo][ref] = d
 		}
@@ -210,6 +210,13 @@ func deliveryDates(promotions map[string]*deliveryPromotion, receipts map[string
 		}
 	}
 	return newest
+}
+
+func (d *deliveryDate) recordRelease(p *deliveryPromotion) {
+	d.anyReleased = true
+	if p.created.Float64 > d.released || p.created.Float64 == d.released && p.source > d.releasedSHA {
+		d.released, d.releasedSHA = p.created.Float64, p.source
+	}
 }
 
 func firstLandingAfter(floor float64, branch, batch deliveryDate) time.Time {

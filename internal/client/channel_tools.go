@@ -35,7 +35,7 @@ func channelReplyTool() any {
 
 func channelCatchUpTool() any {
 	return map[string]any{
-		"name": "channel_catch_up", "description": "Recover retained CI facts after the last received event_id. Pushes are hints; this event list is the record.",
+		"name": "channel_catch_up", "description": "Recover retained channel facts after the last received event_id. Pushes are hints; this event list is the record.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"event_id": map[string]any{"type": "integer", "minimum": 0}}, "required": []string{"event_id"}, "additionalProperties": false},
 		"annotations": map[string]bool{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
 	}
@@ -113,7 +113,7 @@ func (b *bridge) channelCatchUp(ctx context.Context, after int64) (channelHistor
 	out := channelHistory{Facts: []channelNotice{}, NextEventID: after}
 	size := 0
 	for {
-		args := apicontract.EventsWaitArgs{Own: true, Kinds: model.CIFactKinds(), AfterID: new(out.NextEventID), Snapshot: true, Limit: 200}
+		args := apicontract.EventsWaitArgs{Own: true, AfterID: new(out.NextEventID), Snapshot: true, Limit: 200}
 		page, err := b.client.ReadEvents(ctx, args)
 		if err != nil {
 			return out, err

@@ -71,7 +71,7 @@ func (s installationSession) backupResult(out io.Writer, archive installer.Archi
 
 func printBackupResult(out io.Writer, archive installer.Archive, issues *issueExportSummary) error {
 	if issues != nil {
-		if _, err := fmt.Fprintf(out, "Plaintext issues: %d issues in %d files %s\n", issues.Count, issues.Files, issues.First); err != nil {
+		if _, err := fmt.Fprintf(out, "Plaintext issues: %d issues in %d files %s%s\n", issues.Count, issues.Files, issues.First, issues.notice()); err != nil {
 			return err
 		}
 	}

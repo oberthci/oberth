@@ -82,6 +82,7 @@ func (g *graph) artifacts(n *node) {
 		if parentPath(a.Path) {
 			g.refuse(n.path+".outputs.artifacts["+a.Name+"].path", "path")
 		}
+		g.outputLocation(n, a)
 		g.clusterReads(a.ArtifactLocation, n, n.path+".outputs.artifacts["+a.Name+"]")
 	}
 }

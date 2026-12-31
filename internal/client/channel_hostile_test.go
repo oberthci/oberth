@@ -30,9 +30,10 @@ func TestChannelNoticeRejectsHostileTextForEveryEventKind(t *testing.T) {
 	for _, kind := range append(all, "unknown") {
 		t.Run(kind, func(t *testing.T) {
 			event := source
+			event.IssueID = 12
 			event.Kind, event.RunID, event.PromotionID = kind, "invented-run", "invented-promotion"
 			fact := channelFact(event)
-			if (fact.Content != "") != slices.Contains(model.CIFactKinds(), kind) {
+			if (fact.Content != "") != slices.Contains(append(model.CIFactKinds(), string(model.EventIssueAssigned)), kind) {
 				t.Fatal("wrong fact coverage", fact)
 			}
 			raw, err := json.Marshal(fact)
@@ -40,6 +41,7 @@ func TestChannelNoticeRejectsHostileTextForEveryEventKind(t *testing.T) {
 				t.Fatal("hostile data entered channel content or metadata", string(raw), err)
 			}
 			event.RunID, event.PromotionID = source.RunID, source.PromotionID
+			event.IssueID = -1
 			if fact := channelFact(event); fact.Content != "" || len(fact.Meta) != 0 {
 				t.Fatal("hostile identity was pushed", fact)
 			}

@@ -19,10 +19,7 @@ func (s *Store) PreparePromotion(ctx context.Context, a stateport.Action, p mode
 	p.Status = model.PromotionPending
 	p.RequestedAt = new(s.options.Clock().UTC())
 	return s.change(ctx, mutation{a.Actor, "promotion.prepare", "promotion", p.ID, map[string]string{"reason": a.Reason}}, func(tx *sql.Tx) error {
-		if err := archiveAvailable(ctx, tx, p.SourceRunID, false); err != nil {
-			return err
-		}
-		if err := archiveAvailable(ctx, tx, p.RunID, false); err != nil {
+		if err := promotionEvidence(ctx, tx, a, p); err != nil {
 			return err
 		}
 		id, err := repositoryNumber(ctx, tx, p.Repo)
@@ -45,6 +42,19 @@ func (s *Store) PreparePromotion(ctx context.Context, a stateport.Action, p mode
 		return nil
 	}, a.Events...)
 }
+func promotionEvidence(ctx context.Context, tx *sql.Tx, a stateport.Action, p model.Promotion) error {
+	if err := archiveAvailable(ctx, tx, p.SourceRunID, false); err != nil {
+		return err
+	}
+	if err := archiveAvailable(ctx, tx, p.RunID, false); err != nil {
+		return err
+	}
+	if a.RequireReview {
+		return requireReview(ctx, tx, p.Repo, p.SourceSHA)
+	}
+	return nil
+}
+
 func readPromotion(ctx context.Context, tx *sql.Tx, id string) (model.Promotion, error) {
 	var p model.Promotion
 	var body, caller string

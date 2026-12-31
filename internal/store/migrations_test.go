@@ -107,7 +107,11 @@ func TestForwardMigrationRollsBackWholeChain(t *testing.T) {
 				requireOK(t, s.Close())
 				t.Fatal("incomplete migration committed")
 			}
-			unchanged := pool(path, "ro", testOptions(), 1)
+			// Cancellation can leave database/sql finishing the rollback.
+			// Give this reader the same bounded lock wait as Open.
+			_, options, err := configuration(path, testOptions())
+			requireOK(t, err)
+			unchanged := pool(path, "ro", options, 1)
 			requireOK(t, checkLayout(t.Context(), unchanged, baseline22))
 			var previous int
 			requireOK(t, unchanged.QueryRowContext(t.Context(), `SELECT schema_number FROM protocol`).Scan(&previous))

@@ -67,6 +67,7 @@ type PlanEntry struct {
 	CredentialIntent bool        `json:"credential_intent"`
 	CredentialReason string      `json:"credential_reason,omitempty"`
 	SecretRoute      bool        `json:"secret_route,omitempty"`
+	ReportParameter  string      `json:"report_parameter,omitempty"`
 	OutputParameters bool        `json:"output_parameters,omitempty"`
 	ResultConsumed   bool        `json:"result_consumed,omitempty"`
 	HoldPatchOnly    HoldRefusal `json:"hold_patch_only,omitempty"`

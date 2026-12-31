@@ -154,21 +154,22 @@ func PublicationLandsPromotion(p Promotion, d Publication) bool {
 	return p.Status == PromotionPassed && d.Repo == p.Repo && d.PromotionID == p.ID && d.Status == PublicationDelivered && d.Ref == p.TargetRef && d.ObjectSHA == p.ResultSHA && d.CommitSHA != nil && *d.CommitSHA == p.ResultSHA
 }
 
-// IssueReleaseTag names the first delivered release containing the recorded branch
+// FirstIssueRelease finds the first delivered release containing the recorded branch
 // head. It shares receipt and ancestry checks with delivery history.
-func IssueReleaseTag(promotions []Promotion, publications []Publication, issue Issue, head string) (string, bool) {
+func FirstIssueRelease(promotions []Promotion, publications []Publication, issue Issue, head string) (IssueActivity, bool) {
 	if head == "" {
-		return "", false
+		return IssueActivity{}, false
 	}
 	landed := map[issueDeliveryCommit]map[string]bool{{issue.Repo, head}: {issue.Branch: true}}
-	tag, found := "", false
+	var first IssueActivity
+	found := false
 	_, parents := promotionHistoryGraph(promotions)
 	releaseHistory(orderedPublications(publications, true), promotionHistory{promotions, parents}, landed, func(_ string, _ string, row IssueActivity) {
 		if !found {
-			tag, found = row.ReleaseTag, true
+			first, found = row, true
 		}
 	})
-	return tag, found
+	return first, found
 }
 
 func (x *promotionReleaseIndex) refs(c issueDeliveryCommit, release int) map[string]bool {

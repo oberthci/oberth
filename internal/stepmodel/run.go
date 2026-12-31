@@ -11,6 +11,14 @@ type LogSelector struct {
 	Container string `json:"container"`
 }
 
+// StepReport preserves the selected Argo parameter as text. A reason replaces
+// oversized values so readers never mistake a partial report for the original.
+type StepReport struct {
+	Parameter string `json:"parameter"`
+	Value     string `json:"value"`
+	Reason    string `json:"reason,omitempty"`
+}
+
 // RunStep is one logical step. DisplayReason is empty or a complete phrase of
 // at most 40 characters, without ellipsis or free-form native text. Detail holds
 // the full diagnostic message for on-demand display; views never truncate reasons.
@@ -36,6 +44,7 @@ type RunStep struct {
 	AttemptCount            int               `json:"attempt_count"`
 	Attempts                []StepAttempt     `json:"attempts,omitzero"`
 	Logs                    []LogSelector     `json:"logs,omitzero"`
+	Report                  *StepReport       `json:"report,omitempty"`
 }
 
 // FailedStepStarts preserves missing times so retry advice can require every failure's start.
@@ -112,6 +121,7 @@ type AssistPatch struct {
 // phrase of at most 40 characters, without ellipsis or free-form native text.
 // Detail holds full diagnostics for on-demand display; views never truncate reasons.
 type RunSummary struct {
+	ReviewPage
 	ID            string            `json:"id"`
 	Repo          string            `json:"repo"`
 	Ref           string            `json:"ref"`

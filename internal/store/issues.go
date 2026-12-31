@@ -46,7 +46,7 @@ func (s *Store) CreateIssue(ctx context.Context, action stateport.Action, issue 
 			return err
 		}
 		action.ObserveIssue(issue)
-		return nil
+		return s.writeEvents(ctx, tx, action.IssueAssignment("", issue))
 	}, action.Events...)
 	return issue, err
 }
@@ -117,7 +117,7 @@ func (s *Store) UpdateIssue(ctx context.Context, action stateport.Action, patch 
 		return model.Issue{}, err
 	}
 	var issue model.Issue
-	err := s.change(ctx, mutation{action.Actor, "issue.update", "issue", formatID(patch.ID), map[string]string{"reason": action.Reason}}, func(tx *sql.Tx) error {
+	err := s.change(ctx, mutation{action.Actor, patch.EditAction(), "issue", formatID(patch.ID), map[string]string{"reason": action.Reason}}, func(tx *sql.Tx) error {
 		var err error
 		issue, err = s.updateIssue(ctx, tx, issueEdit{action, patch})
 		return err
@@ -139,32 +139,44 @@ func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (mo
 		return issue, err
 	}
 	before := encode(issue)
-	graphChanged := patch.ChangesMilestone(issue)
-	if err := requireMilestoneAccess(ctx, tx, action, patch.AddedMilestones()); err != nil {
-		return issue, err
-	}
-	issue, err = patch.ApplyWorkspace(applyIssuePatch(issue, patch))
+	issue, err = edit.applyWorkspace(ctx, tx, issue)
 	if err != nil {
 		return issue, err
-	}
-	if graphChanged {
-		if err := checkIssueMilestone(ctx, tx, issue); err != nil {
-			return issue, err
-		}
 	}
 	if encode(issue) == before {
 		return s.saveUnchangedIssue(ctx, tx, issue, edit)
 	}
-	issue, err = finishIssueEdit(issue, now)
+	issue, err = edit.finish(ctx, tx, issue, now)
 	if err != nil {
 		return issue, err
+	}
+	if patch.Verification == "confirm" {
+		if err := s.releaseIssueLease(ctx, tx, &issue, action); err != nil {
+			return issue, err
+		}
 	}
 	action.RenewLease(&issue, now)
 	if err := s.renewEditedIssue(ctx, tx, issue, action); err != nil {
 		return issue, err
 	}
 	action.ObserveIssueChange(previous, issue)
+	if err := s.writeEvents(ctx, tx, action.IssueAssignment(previous.Owner, issue)); err != nil {
+		return issue, err
+	}
 	return s.saveEditedIssue(ctx, tx, issue, edit)
+}
+
+func (edit issueEdit) applyWorkspace(ctx context.Context, tx *sql.Tx, issue model.Issue) (model.Issue, error) {
+	patch := edit.patch
+	graphChanged := patch.ChangesMilestone(issue)
+	if err := requireMilestoneAccess(ctx, tx, edit.action, patch.AddedMilestones()); err != nil {
+		return issue, err
+	}
+	issue, err := patch.ApplyWorkspace(applyIssuePatch(issue, patch))
+	if err != nil || !graphChanged {
+		return issue, err
+	}
+	return issue, checkIssueMilestone(ctx, tx, issue)
 }
 
 func (s *Store) saveEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) (model.Issue, error) {
@@ -180,12 +192,12 @@ func (s *Store) saveEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Iss
 }
 
 func (s *Store) saveUnchangedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) (model.Issue, error) {
-	state := issue.State
+	revision := issue.Revision
 	if edit.patch.Repo != nil || edit.patch.Branch != nil {
 		if err := s.closeExplicitlyLinkedIssue(ctx, tx, &issue, edit.action); err != nil {
 			return issue, err
 		}
-		if issue.State != state {
+		if issue.Revision != revision {
 			return issue, nil
 		}
 	}
@@ -245,7 +257,8 @@ func (s *Store) ChangeIssueLock(ctx context.Context, action stateport.Action, re
 
 func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request stateport.IssueClose) error {
 	action.Events = slices.Clone(action.Events)
-	return s.change(ctx, mutation{action.Actor, "issue.close", "issue", formatID(request.ID), map[string]string{"reason": action.Reason}}, func(tx *sql.Tx) error {
+	var details map[string]string
+	return s.change(ctx, mutation{action.Actor, "issue.close", "issue", formatID(request.ID), &details}, func(tx *sql.Tx) error {
 		issue, err := readIssue(ctx, tx, request.ID)
 		if err != nil {
 			return err
@@ -255,6 +268,9 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		}
 		previous := issue.Clone()
 		now := s.options.Clock().UTC()
+		if err := action.CheckIssueClose(issue); err != nil {
+			return err
+		}
 		if issue.State != model.IssueClosed {
 			work, err := s.issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
 			if err != nil {
@@ -271,6 +287,8 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		if err := s.releaseIssueLease(ctx, tx, &issue, action); err != nil {
 			return err
 		}
+		details = action.IssueCloseDetails(issue)
+		issue.AwaitingVerification = nil
 		issue.State = model.IssueClosed
 		issue.ClosedAt = &now
 		issue.ClosedBy = action.Actor
@@ -289,6 +307,9 @@ type issueEdit struct {
 func (s *Store) checkIssueEdit(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) error {
 	if !edit.patch.Matches(issue) {
 		return refuse(issueChanged, nil)
+	}
+	if err := edit.action.CheckVerificationOptIn(issue, edit.patch); err != nil {
+		return err
 	}
 	if !edit.action.Caller.PushOnly() {
 		return nil
@@ -395,7 +416,18 @@ func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, reques
 	}, action.Events...)
 }
 
-func finishIssueEdit(issue model.Issue, now time.Time) (model.Issue, error) {
+func (edit issueEdit) finish(ctx context.Context, tx *sql.Tx, issue model.Issue, now time.Time) (model.Issue, error) {
+	var pushed bool
+	if fix := issue.AwaitingVerification; fix != nil && edit.patch.Verification == "confirm" {
+		var err error
+		pushed, err = (commitActor{issue.Repo, fix.SHA, edit.action.Actor}).pushed(ctx, tx, false)
+		if err != nil {
+			return issue, err
+		}
+	}
+	if err := issue.VerifyRelease(edit.patch.Verification, edit.action.Actor, now, pushed); err != nil {
+		return issue, err
+	}
 	if issue.Title == "" {
 		return issue, refuse(invalid, nil)
 	}

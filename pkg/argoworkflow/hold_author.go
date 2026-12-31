@@ -5,6 +5,8 @@ import "maps"
 // RepairAnnotation declares a template that needs a committed fix.
 const RepairAnnotation = "oberth.ci/repair"
 
+const reportAnnotation = "oberth.ci/report"
+
 func (g *graph) templateMetadata(n *node) {
 	metadata := n.template.Metadata
 	metadata.Annotations = maps.Clone(metadata.Annotations)
@@ -19,6 +21,12 @@ func (g *graph) templateMetadata(n *node) {
 			g.refuse(n.path+".metadata.annotations["+RepairAnnotation+"]", "repair")
 		}
 		delete(metadata.Annotations, RepairAnnotation)
+	}
+	if name, ok := metadata.Annotations[reportAnnotation]; ok {
+		if n.isDefault || !leaf(n.template) || !fileParameter(n, name) {
+			g.refuse(n.path+".metadata.annotations["+reportAnnotation+"]", "report_parameter")
+		}
+		delete(metadata.Annotations, reportAnnotation)
 	}
 	g.podMetadata(&metadata, n.path+".metadata")
 }

@@ -1,18 +1,18 @@
 package apicontract
 
 type RunCheckArgsFilesItem struct {
-	Path    string `json:"path,omitempty" desc:"Name the repository-relative authored file or exact approved resource path." required:"true" sensitive:"false" position:"0"`
-	Content string `json:"content,omitempty" desc:"Supply the complete UTF-8 authored file contents for this inspection overlay." required:"true" sensitive:"false" position:"0"`
+	Path    string `json:"path,omitempty" desc:"Repo-relative file or approved resource path." required:"true" sensitive:"false" position:"0"`
+	Content string `json:"content,omitempty" desc:"Complete UTF-8 overlay file contents." required:"true" sensitive:"false" position:"0"`
 }
 
 type WorkflowCapabilityGrantArgsCapabilityResourceKindsItem struct {
-	Actions    []string `json:"actions,omitempty" desc:"List the native API operations permitted for this resource kind." required:"true" maxItems:"4" minItems:"1" sensitive:"false" position:"0"`
-	ApiVersion string   `json:"api_version,omitempty" desc:"Name the exact native API version, including its group when required." required:"true" sensitive:"false" position:"0"`
+	Actions    []string `json:"actions,omitempty" desc:"Allowed native operations for this kind." required:"true" maxItems:"4" minItems:"1" sensitive:"false" position:"0"`
+	ApiVersion string   `json:"api_version,omitempty" desc:"Native API version including required group." required:"true" sensitive:"false" position:"0"`
 	Kind       string   `json:"kind,omitempty" desc:"Resource category to read or change." required:"true" sensitive:"false" position:"0"`
 }
 
 type WorkflowCapabilityGrantArgsCapability struct {
-	Namespace      string                                                   `json:"namespace,omitempty" desc:"Name the configured execution namespace owned by the operator." required:"true" sensitive:"false" position:"0"`
-	ResourceKinds  []WorkflowCapabilityGrantArgsCapabilityResourceKindsItem `json:"resource_kinds,omitempty" desc:"List the exact native API resource kinds and operations the capability permits." maxItems:"32" sensitive:"false" position:"0"`
-	ServiceAccount string                                                   `json:"service_account,omitempty" desc:"Name the operator-provided service account used for this capability." required:"true" sensitive:"false" position:"0"`
+	Namespace      string                                                   `json:"namespace,omitempty" desc:"Operator namespace for this execution." required:"true" sensitive:"false" position:"0"`
+	ResourceKinds  []WorkflowCapabilityGrantArgsCapabilityResourceKindsItem `json:"resource_kinds,omitempty" desc:"Permitted native resource kinds and operations." maxItems:"32" sensitive:"false" position:"0"`
+	ServiceAccount string                                                   `json:"service_account,omitempty" desc:"Service account the operator provides." required:"true" sensitive:"false" position:"0"`
 }
