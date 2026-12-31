@@ -99,10 +99,8 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	if err := v.validateWorkspace(); err != nil {
 		return issue, err
 	}
-	if v.changesVerification(issue) {
-		if err := issue.CheckManualClosure(); err != nil {
-			return issue, err
-		}
+	if err := v.checkVerificationChange(issue); err != nil {
+		return issue, err
 	}
 	issue, err := v.applyCode(issue)
 	if err != nil {
@@ -126,9 +124,15 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	return issue.NormalizeWorkspace()
 }
 
-func (v IssuePatch) changesVerification(issue Issue) bool {
+func (v IssuePatch) checkVerificationChange(issue Issue) error {
 	relinks := v.Repo != nil || v.Branch != nil || v.Upstream != nil
-	return v.VerifyLive != nil && !*v.VerifyLive || issue.AwaitingVerification != nil && relinks
+	if relinks && issue.VerificationLinkPinned() {
+		return publicerr.New(publicerr.InvalidTransition, "Live verification pins the code link.", "Omit repo, branch and upstream to keep the original link.", nil)
+	}
+	if v.VerifyLive != nil && !*v.VerifyLive || relinks && issue.AwaitingVerification != nil {
+		return issue.CheckManualClosure()
+	}
+	return nil
 }
 
 func (v IssuePatch) applyFields(issue Issue) Issue {

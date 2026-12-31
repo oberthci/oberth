@@ -45,6 +45,25 @@ func TestLiveFixCannotRelink(t *testing.T) {
 	})
 }
 
+func TestLiveFixClaimCannotRelink(t *testing.T) {
+	s := testStore(t)
+	repo := atomicRepository(t, s)
+	v, err := s.CreateIssue(t.Context(), liveActor("creator"), model.Issue{Kind: model.IssueManual, Title: "live", Upstream: "origin", Repo: repo.Canonical, VerifyLive: true})
+	requireOK(t, err)
+	first := claimBatch(v, "first", "lane")
+	_, err = s.AcceptBatch(t.Context(), first)
+	requireOK(t, err)
+	deleteRelinkBranch(t, s, first, "deleted")
+	second := claimBatch(v, "second", "lane")
+	second.Received[0].Ref += "-other"
+	acceptClaim(t, s, second, publicerr.IssueClaimLine(v.ID, "branch differs"))
+	got, err := s.Issue(t.Context(), v.ID)
+	requireOK(t, err)
+	if got.Branch != first.Received[0].Ref {
+		t.Fatal("automatic claim replaced the verified link", got.Branch)
+	}
+}
+
 func TestLiveFixOptInAuthority(t *testing.T) {
 	s := testStore(t)
 	a := liveActor("author")
@@ -70,33 +89,38 @@ func TestLiveFixAdminDisposition(t *testing.T) {
 				_, err = s.UpdateIssue(t.Context(), liveActor("verifier"), model.IssuePatch{ID: v.ID, Body: new("checked"), Verification: "confirm"})
 				requireCode(t, err, publicerr.Forbidden)
 			}
-			req := stateport.IssueClose{ID: v.ID, Revision: v.Revision}
-			a := liveActor("admin")
-			a.Reason = "duplicate"
-			if s.CloseIssue(t.Context(), a, req) == nil {
-				t.Fatal("reason alone authorized close")
-			}
-			a.Caller.Admin, a.Caller.Scope = true, []string{"origin"}
-			if s.CloseIssue(t.Context(), a, req) == nil {
-				t.Fatal("scoped admin closed without verification")
-			}
-			a.Caller.Scope, a.Reason = nil, "   "
-			if s.CloseIssue(t.Context(), a, req) == nil {
-				t.Fatal("admin closed without a reason")
-			}
-			a.Reason = "duplicate"
-			requireOK(t, s.CloseIssue(t.Context(), a, req))
-			closed, err := s.Issue(t.Context(), v.ID)
-			requireOK(t, err)
-			if closed.State != model.IssueClosed || closed.ClosedBy != a.Actor || closed.AwaitingVerification != nil || !closed.VerifyLive {
-				t.Fatal("wrong administrative closure", closed)
-			}
-			var reasons int
-			err = s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit WHERE actor=? AND action='issue.close' AND resource_id=? AND json_extract(details,'$.reason')=?`, a.Actor, formatID(v.ID), a.Reason).Scan(&reasons)
-			if err != nil || reasons != 1 {
-				t.Fatal("expected one audited override", reasons, err)
-			}
+			checkAdministrativeClose(t, s, v)
 		})
+	}
+}
+
+func checkAdministrativeClose(t *testing.T, s *Store, v model.Issue) {
+	t.Helper()
+	req := stateport.IssueClose{ID: v.ID, Revision: v.Revision}
+	a := liveActor("admin")
+	a.Reason = "duplicate"
+	if s.CloseIssue(t.Context(), a, req) == nil {
+		t.Fatal("reason alone authorized close")
+	}
+	a.Caller.Admin, a.Caller.Scope = true, []string{"origin"}
+	if s.CloseIssue(t.Context(), a, req) == nil {
+		t.Fatal("scoped admin closed without verification")
+	}
+	a.Caller.Scope, a.Reason = nil, "   "
+	if s.CloseIssue(t.Context(), a, req) == nil {
+		t.Fatal("admin closed without a reason")
+	}
+	a.Reason = "duplicate"
+	requireOK(t, s.CloseIssue(t.Context(), a, req))
+	closed, err := s.ScopedIssue(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, v.ID)
+	requireOK(t, err)
+	if closed.State != model.IssueClosed || closed.ClosedBy != a.Actor || closed.AwaitingVerification != nil || !closed.VerifyLive {
+		t.Fatal("wrong administrative closure", closed)
+	}
+	var reasons int
+	err = s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit WHERE actor=? AND action='issue.close' AND resource_id=? AND json_extract(details,'$.reason')=?`, a.Actor, formatID(v.ID), a.Reason).Scan(&reasons)
+	if err != nil || reasons != 1 {
+		t.Fatal("expected one audited override", reasons, err)
 	}
 }
 
@@ -104,6 +128,22 @@ func receiveLiveRef(t *testing.T, s *Store, who actor.Actor, q model.CIRequest) 
 	t.Helper()
 	q.Actor, q.ReceiveID = who, who.Identity+"-"+q.Ref
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: q.ReceiveID, Repository: q.Repo, Actor: who, Received: []model.CIRequest{q}})
+	requireOK(t, err)
+}
+
+func TestLiveFixTagRunDoesNotDisqualify(t *testing.T) {
+	s, v := liveFix(t, true)
+	r, _ := accepted(t, s, "tag-run")
+	r.Ref, r.CommitSHA = "refs/tags/v1.0.0", &v.AwaitingVerification.SHA
+	r.Origin.Actor, r.Origin.Trigger = "tagger", model.TriggerTag
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET ref=?,summary=?,origin=? WHERE id=?`, r.Ref, encode(r.RunSummary), encode(r.Origin), r.ID)
+	requireOK(t, err)
+	a := liveActor("tagger")
+	pushed, err := s.PushedCommit(t.Context(), v.Repo, *r.CommitSHA, a.Actor)
+	if err != nil || !pushed {
+		t.Fatal("unrecorded tag actor", err)
+	}
+	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Body: new("tested live"), Verification: "confirm"})
 	requireOK(t, err)
 }
 

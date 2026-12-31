@@ -41,3 +41,28 @@ func TestLiveFixBackfillDamagedReceipts(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveFixMigratedTagger(t *testing.T) {
+	path, fixture := migrationFixturePath(t, 35)
+	db := pool(path, "rw", testOptions(), 1)
+	repo, sha := fixture.Repository.Canonical, strings.Repeat("c", 40)
+	tag := model.CIRequest{ObjectSHA: strings.Repeat("b", 40), CommitSHA: &sha, Ref: "refs/tags/demo"}
+	branch := model.CIRequest{ObjectSHA: sha, Ref: "refs/heads/topic"}
+	for id, refs := range map[string][]model.CIRequest{"both": {tag, branch}, "tagger": {tag}} {
+		b := receiveBinding{Repository: repo, Actor: actor.Actor{Identity: id}, Received: refs}
+		_, err := db.ExecContext(t.Context(), "INSERT INTO receives VALUES(?,?,?)", id, fixture.Repository.ID, []byte(encode(b)))
+		requireOK(t, err)
+	}
+	requireOK(t, db.Close())
+	s, err := Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, s.Close()) })
+	for _, name := range []string{"both", "tagger"} {
+		all, err := s.PushedCommit(t.Context(), repo, sha, name)
+		requireOK(t, err)
+		disqualified, err := (commitActor{repo, sha, name}).pushed(t.Context(), s.readers, false)
+		if err != nil || !all || disqualified != (name == "both") {
+			t.Fatal("wrong pusher after migration", name, all, disqualified, err)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -85,7 +86,8 @@ func (m *runMemory) recordReceived(b stateport.BatchAcceptance) (map[string][]st
 		}
 		key := r.Repo + "\x00" + r.Ref
 		if r.ObjectSHA != "" {
-			m.pushers[commitActor{b.Repository, r.PushedSHA(), b.Actor.Identity}] = true
+			pusher := commitActor{b.Repository, r.PushedSHA(), b.Actor.Identity}
+			m.pushers[pusher] = m.pushers[pusher] || !strings.HasPrefix(r.Ref, "refs/tags/")
 			delete(m.deletedBranches, key)
 		} else {
 			m.deletedBranches[key] = true

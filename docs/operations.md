@@ -92,23 +92,22 @@ Bearer files refuse overwrite. Transfer privately, keeping bearer/key out of Git
 chat. Paste only in this Sign in form, never a URL or argument. Storage/auth stay on this origin.
 Use trusted profiles and sign out. The public shell has no runs. Read scope and action checks apply.
 TTL 1h. `oberth uplink revoke browser-reader --reason 'End browser access'`. Copied data stays.
-Issue bodies are plain text. Admins close with `oberth issue close <id> --reason '<why>'`.
-Views use claims, live runs and priority. End claims with `oberth issue lock <id> --release`.
-`oberth issue update <id> --owner <name>` assigns an uplink or agent label. Clear with `--owner=`.
-`oberth issue list --owner <name> --json` returns the exact matches and `counts.owners` facet.
+Plain text issues. End claims with `oberth issue lock <id> --release`. Set an uplink or agent via
+`oberth issue update <id> --owner <name>`. Clear via `--owner=`. For `counts.owners` use
+`oberth issue list --owner <name> --json`. Views use claims, live runs and priority.
 ## Issue work leases
-`verify_live` on a manual issue (default off) bars close, delete and disabling it while open.
-On delivery `issue.updated` signals the fix in `issue_list awaiting_verification=true`.
-Use `issue_append` with `text` and `verification`. Only a non-pusher may `confirm` to close.
-`reject` keeps the check for the next fix. `OBERTH_AGENT` defaults to owner. Metadata then `agent`
-sets the label, never authority. [Bridges](agents.md#run-many-agents) show one row per claim label
-or one idle row. Push `fix/<n>[-<n>...]-slug` to claim editable issues (`-o oberth.agent=lane`).
-Merged/deleted refs relink. Upstream access fills a manual issue’s empty repo on push.
-Holder writes/fix pushes renew 1h. Queued/running/held/lock-waiting runs keep claims live.
-8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew. No heartbeat.
-Close, release, deletion or proven `fix/` merge by leading ID ends a claim. Reclaim for new work.
-Sessions survive restarts, expire after 60–61m idle and request close on EOF/INT/TERM/HUP.
-Only holders close or delete claimed issues. [Notes](dev/LANES.md#notes) label authors. Admins use
+Manual `verify_live` defaults off. Creator or admin enables it. Open issues then bar delete/unset.
+`issue.updated` signals delivery. See `issue_list awaiting_verification=true`. Use `issue_append`
+with `text` and `verification`. Branch pushers can only `reject`. A tag alone allows `confirm`.
+`reject` keeps the check. Unknown pusher bars `confirm`. To abandon, an unscoped admin may use
+`oberth issue close <id> --reason '<why>'` for audited closure without confirmation.
+`OBERTH_AGENT` defaults to owner. Metadata then `agent` labels [bridges](agents.md#run-many-agents)
+with one row per claim label or one idle row. Push `fix/<n>[-<n>...]-slug` (`-o oberth.agent=lane`).
+Upstream access fills empty repos. Merged/deleted refs relink unless `verify_live` pins the branch.
+Holder writes/fix pushes renew 1h. Active runs keep claims. 8 scoped `--repos`/`--branches` mappings
+(`repo:branch` elsewhere). Close/release/delete or proven `fix/` merge by leading ID ends a claim.
+Reads never renew. Sessions survive restart, expire at 60–61m idle, request close on EOF/signals.
+Holders close/delete claimed issues. [Notes](dev/LANES.md#notes) label authors. Admins can use
 `oberth issue lock <id> --takeover --release --reason '<why>'`. Omit `--release` to claim.
 Claims/refusals get receipts. Warnings at ≤15m or ended. See `issue.leased` and `issue.released`.
 Ended claims are Idle. Untouched issues show Not started. Backlog is explicit. Issue views/filters

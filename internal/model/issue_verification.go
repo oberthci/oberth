@@ -7,10 +7,16 @@ import (
 )
 
 // IssueVerification pins the delivered fix and its original branch pusher
-// for display. Confirmation also checks every push of this SHA.
+// for display. Confirmation checks all non-tag pushes of this SHA.
 type IssueVerification struct {
 	SHA    string `json:"sha"`
 	Pusher string `json:"pusher,omitempty"`
+}
+
+// VerificationLinkPinned prevents a different branch or historical delivery
+// from replacing the original work, including after a rejection.
+func (v Issue) VerificationLinkPinned() bool {
+	return v.VerifyLive && v.Branch != ""
 }
 
 // CheckManualClosure also guards deletion and clearing the opt-in. Reject
@@ -37,7 +43,7 @@ func (v *Issue) VerifyRelease(verdict, actor string, now time.Time, pushed bool)
 	switch verdict {
 	case "confirm":
 		if pending.Pusher == "" {
-			return publicerr.New(publicerr.Forbidden, "The fix pusher is unknown.", "Reject with a note and submit a new fix from an identified uplink.", nil)
+			return publicerr.New(publicerr.Forbidden, "The fix pusher is unknown.", "Reject and submit an identified fix, or ask an installation admin to close with a reason.", nil)
 		}
 		if pending.Pusher == actor || pushed {
 			return publicerr.New(publicerr.Forbidden, "Confirmation needs a different uplink.", "Ask another uplink to confirm the fix or reject it with a note.", nil)

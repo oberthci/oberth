@@ -72,6 +72,9 @@ func (m *runMemory) editIssue(ctx context.Context, v model.Issue, p model.IssueP
 	if !p.Matches(v) {
 		return v, runProblem(publicerr.Conflict)
 	}
+	if err := a.CheckVerificationOptIn(v, p); err != nil {
+		return v, err
+	}
 	observed := m.withIssueWork(ctx, v, stateport.IssueScope{Global: true}, now)
 	if err := a.CheckIssueClaim(observed, now); err != nil {
 		return v, err
@@ -92,21 +95,22 @@ func (m *runMemory) editIssue(ctx context.Context, v model.Issue, p model.IssueP
 	if v.Title == "" {
 		return v, runProblem(publicerr.InvalidInput)
 	}
-	if err := m.verifyRelease(&v, p.Verification, a.Actor); err != nil {
+	if err := m.verifyRelease(&v, p.Verification, a); err != nil {
 		return v, err
-	}
-	if p.Verification == "confirm" && v.Release(now) {
-		if err := m.appendEvents(a.LeaseEvent(v, model.EventIssueReleased)); err != nil {
-			return v, err
-		}
 	}
 	return m.finishIssueEdit(v, p, a)
 }
 
-func (m *runMemory) verifyRelease(v *model.Issue, verdict, actor string) error {
+func (m *runMemory) verifyRelease(v *model.Issue, verdict string, a stateport.Action) error {
 	fix := v.AwaitingVerification
-	pushed := verdict == "confirm" && fix != nil && m.pushed(v.Repo, fix.SHA, actor)
-	return v.VerifyRelease(verdict, actor, m.now, pushed)
+	pushed := verdict == "confirm" && fix != nil && m.pushed(v.Repo, fix.SHA, a.Actor, false)
+	if err := v.VerifyRelease(verdict, a.Actor, m.now, pushed); err != nil {
+		return err
+	}
+	if verdict == "confirm" && v.Release(m.now) {
+		return m.appendEvents(a.LeaseEvent(*v, model.EventIssueReleased))
+	}
+	return nil
 }
 
 func (m *runMemory) finishIssueEdit(v model.Issue, p model.IssuePatch, a stateport.Action) (model.Issue, error) {

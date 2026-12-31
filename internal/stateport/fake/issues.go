@@ -317,7 +317,7 @@ func (m *runMemory) saveIssue(v model.Issue) error {
 
 func (m *runMemory) checkIssueTransition(ctx context.Context, v model.Issue, a stateport.Action, action string) error {
 	if action == "CloseIssue" {
-		if err := v.CheckManualClosure(); err != nil {
+		if err := a.CheckIssueClose(v); err != nil {
 			return err
 		}
 	}
@@ -339,6 +339,7 @@ func (m *runMemory) transitionIssue(v model.Issue, a stateport.Action, action st
 			return err
 		}
 	}
+	v.AwaitingVerification = nil
 	v.State = model.IssueClosed
 	v.ClosedAt = new(m.now)
 	v.ClosedBy = a.Actor

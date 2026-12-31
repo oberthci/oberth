@@ -15,7 +15,7 @@ type IssueCloseArgs struct {
 	Agent  string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
 	Host   string `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	Reason string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
+	Reason string `json:"reason,omitempty" desc:"Audit reason. Required to override verification." sensitive:"false" position:"0"`
 }
 
 type IssueCreateArgs struct {
@@ -103,7 +103,7 @@ type IssueReopenArgs struct {
 }
 
 type IssueUpdateArgs struct {
-	VerifyLive *bool `json:"verify_live,omitempty" desc:"Verify the fix after release." sensitive:"false" position:"0"`
+	VerifyLive *bool `json:"verify_live,omitempty" desc:"Only creator/admin can enable." sensitive:"false" position:"0"`
 
 	Priority *string `json:"priority,omitempty" desc:"high, medium, low or backlog; omitted preserves." sensitive:"false" position:"0"`
 	Vendor   string  `json:"vendor,omitempty" desc:"claude chatgpt gemini or other" sensitive:"false" position:"0"`
@@ -111,8 +111,8 @@ type IssueUpdateArgs struct {
 	Agent string `json:"agent,omitempty" desc:"Unverified tag; 24 ASCII max" sensitive:"false" position:"0"`
 	Host  string `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 
-	Repo             *string  `json:"repo,omitempty" desc:"Repo; blank will clear it." format:"repo" sensitive:"false" position:"0"`
-	Branch           *string  `json:"branch,omitempty" desc:"Branch; blank will clear it." sensitive:"false" position:"0"`
+	Repo             *string  `json:"repo,omitempty" desc:"Repo. Blank clears." format:"repo" sensitive:"false" position:"0"`
+	Branch           *string  `json:"branch,omitempty" desc:"Branch. Blank clears." sensitive:"false" position:"0"`
 	Labels           []string `json:"labels,omitempty" desc:"Labels max six; 20 chars." maxItems:"6" sensitive:"false" position:"0"`
 	Milestones       []int64  `json:"milestones,omitzero" nullable:"true" desc:"IDs; [] clears and null preserves." maxItems:"4096" sensitive:"false" position:"0"`
 	AddMilestones    []int64  `json:"add_milestones,omitempty" desc:"Add these IDs to memberships." maxItems:"4096" sensitive:"false" position:"0"`

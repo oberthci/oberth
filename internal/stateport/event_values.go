@@ -127,8 +127,12 @@ func (a Action) AllowsIssueUpstream(upstream string) bool {
 	return len(a.Caller.Scope) == 0 || slices.Contains(a.Caller.Scope, upstream)
 }
 
+func (a Action) installationAdmin() bool {
+	return a.Actor != "" && a.Actor == a.Caller.Identity && a.Caller.Admin && len(a.Caller.Scope) == 0
+}
+
 func (a Action) AllowsIssueMove() bool {
-	return a.Caller.Identity == "" || a.Actor == a.Caller.Identity && a.Caller.Admin && len(a.Caller.Scope) == 0
+	return a.Caller.Identity == "" || a.installationAdmin()
 }
 
 const (
