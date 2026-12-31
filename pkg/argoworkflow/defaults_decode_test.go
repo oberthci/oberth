@@ -132,9 +132,10 @@ func TestDefaultsDecodeChecksEveryTemplateList(t *testing.T) {
 				return
 			}
 			key := "cache"
-			if kind == "ports" {
+			switch kind {
+			case "ports":
 				key = "80"
-			} else if kind == "script" {
+			case "script":
 				key = "BASE"
 			}
 			if len(g.findings) != 1 || g.findings[0].Code != "defaults_decode" || g.findings[0].Path != path || !strings.Contains(g.findings[0].Remedy, key) {
