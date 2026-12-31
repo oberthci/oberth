@@ -138,7 +138,8 @@ func checkFirstBatchRelease(t *testing.T, p []Promotion, pubs []Publication) {
 				want, found = row.ReleaseTag, true
 			}
 		})
-		got, ok := IssueReleaseTag(p, pubs, Issue{Repo: v.Repo, Branch: v.SourceRef}, v.ResultSHA)
+		first, ok := FirstIssueRelease(p, pubs, Issue{Repo: v.Repo, Branch: v.SourceRef}, v.ResultSHA)
+		got := first.ReleaseTag
 		if got != want || ok != found {
 			t.Fatalf("first release: got %s/%t want %s/%t", got, ok, want, found)
 		}

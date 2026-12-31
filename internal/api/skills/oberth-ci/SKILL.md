@@ -8,8 +8,7 @@ An assisted push is consent for exec and resume in that run.
 Consent does not bind a previously displayed Pod UID.
 Ask again before commit, push or promote; release needs exact consent.
 Reuse that action's consent.
-Stdio books a 15m lease. OBERTH_ISSUE links an issue.
-Calls renew it or rebook after expiry.
+15m stdio leases renew/rebook on calls. OBERTH_ISSUE links an issue.
 Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.
@@ -53,8 +52,9 @@ wait (with after), retry_publication, or an unknown hint: show reason/hint; stop
 do not take an automatic action.
 With exact-SHA/destination consent:
 `promote {"repo":"origin/team/widget","sha":"1111111111111111111111111111111111111111"}`.
-Uplinks: uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
-Refused: administrator promotes or enables policy.
+Uplinks need uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
+Refused? Ask an administrator.
+Review gates need a non-pusher's ok on this SHA.
 Never bypass it through a direct default-branch push.
 Use a passed unassisted run for the exact commit. Observe promote_status;
 keep run observers independent. Check publication_list delivery;
@@ -63,7 +63,7 @@ a passed test alone is not delivery. object_sha accepted; commit_sha tested.
 ## Fix-resume
 Open in time with run_hold_claim; diagnose, patch, test there, then resume.
 Operators fix pods/exec refusals. Exec skips sibling waits.
-Bad inputs? See run_hold_list for from_step choices.
+Bad inputs? run_hold_list gives from_step.
 Claim/exec/resume: omit agent to use the lease label, or match it.
 Files from earlier steps can be fixed here.
 Capture/resume stops held processes, exec too, restores the Git index and clears

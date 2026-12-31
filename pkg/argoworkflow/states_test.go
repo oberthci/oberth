@@ -168,12 +168,22 @@ func TestRefusalsNameTheSelectedFile(t *testing.T) {
 func TestSharedTemplateAbsenceAndPermissionExplainTheirFix(t *testing.T) {
 	t.Parallel()
 	wf := sharedConsumer("shared", "work")
+	resource := schema.GroupResource{Resource: "workflowtemplates"}
+	const install = "Check the templateRef name or ask an administrator to install the WorkflowTemplate in the pipeline namespace."
 	for _, tc := range []struct {
-		code  string
-		cause error
-	}{{"template_missing", apierrors.NewNotFound(schema.GroupResource{Resource: "workflowtemplates"}, "shared")}, {"template_permission", apierrors.NewForbidden(schema.GroupResource{Resource: "workflowtemplates"}, "shared", errors.New("not allowed"))}} {
+		code   string
+		cause  error
+		remedy string
+	}{
+		{"template_missing", apierrors.NewNotFound(resource, "shared"), install},
+		{"template_missing", nil, install},
+		{"template_permission", apierrors.NewForbidden(resource, "shared", errors.New("not allowed")), "Ask the operator to allow template reads in the configured namespace."},
+	} {
 		p := admissionFixture{Policy: Policy{TemplateGetter: func(context.Context, string) (*wfv1.WorkflowTemplate, error) { return nil, tc.cause }}, PrepareRequest: admissioncontract.PrepareRequest{IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci"}}}
-		requireCode(t, admitFixture(t.Context(), wf, p), tc.code)
+		findings := admissionFindings(t, admitFixture(t.Context(), wf, p))
+		if len(findings) != 1 || findings[0].Code != tc.code || findings[0].Remedy != tc.remedy {
+			t.Errorf("template read %v: got %+v", tc.cause, findings)
+		}
 	}
 }
 func TestSharedTemplateYAMLErrorDoesNotSuggestRetryingTheNetwork(t *testing.T) {

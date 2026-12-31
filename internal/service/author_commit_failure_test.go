@@ -45,4 +45,8 @@ func TestAuthorCommitInfrastructureNextUsesRerun(t *testing.T) {
 	if next.Name != "run_rerun" || failedRunAdvice(r, nil, next) != "No hold recorded. Rerun for a full unassisted run." {
 		t.Fatalf("root infrastructure failure lost its rerun advice: %+v", next)
 	}
+	r.Origin.ReviewOnly = true
+	if next := runNext(r, r.RunSummary, holdSnapshot{}, nextPermissions{push: true, rerun: true}); next.Name != "run_logs" {
+		t.Fatal("review-only failure should not suggest an ordinary rerun", next)
+	}
 }

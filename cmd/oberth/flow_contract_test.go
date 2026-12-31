@@ -65,7 +65,7 @@ func TestAuditNonAdvancingCursorStops(t *testing.T) {
 func TestPromoteReportsRunMainAndCI(t *testing.T) {
 	b := fake.Bindings()
 	mainSHA := strings.Repeat("a", 40)
-	b.Promote.Handler = &fake.Handler[apicontract.PromoteArgs, apicontract.PromoteResult]{Value: apicontract.PromoteResult{ID: "promotion", TestedRunID: "tested-run"}}
+	b.Promote.Handler = &fake.Handler[apicontract.PromoteArgs, apicontract.PromoteResult]{Value: apicontract.PromoteResult{ID: "promotion", TestedRunID: "tested-run", Warning: apicontract.InvalidPromotionPolicyWarning}}
 	b.PromoteStatus.Handler = &fake.Handler[apicontract.PromoteStatusArgs, apicontract.PromotionWaitResult]{Value: apicontract.PromotionWaitResult{Promotion: &model.Promotion{ID: "promotion", Status: model.PromotionPassed, ResultSHA: mainSHA}, Publication: &model.Publication{ID: "publication:promotion", Status: model.PublicationDelivered}}}
 	wait := &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "ci-run", Status: stepmodel.RunPassed, Next: nextFixture("oberth log ci-run")}}}
 	b.CommitWait.Handler = wait
@@ -73,6 +73,9 @@ func TestPromoteReportsRunMainAndCI(t *testing.T) {
 	app.git = func(context.Context, []string) (string, error) { return strings.Repeat("b", 40), nil }
 	if code := app.run(context.Background(), []string{"promote", strings.Repeat("b", 40), "--repo", "project"}); code != 0 {
 		t.Fatalf("promote %d: %s", code, diagnostic.String())
+	}
+	if !strings.Contains(strings.Join(strings.Fields(diagnostic.String()), " "), apicontract.InvalidPromotionPolicyWarning) {
+		t.Fatal("missing policy warning", diagnostic.String())
 	}
 	for _, fact := range []string{"tested-run", mainSHA, "ci-run", "passed", "next:"} {
 		if !strings.Contains(out.String(), fact) {

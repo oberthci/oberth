@@ -3,20 +3,16 @@ A pipeline is an Argo Workflow: `.oberth/build.yaml` runs CI; `.oberth/release.y
 See the [admission boundary](security.md#the-six-things-oberth-protects) and
 [source delivery](#source-is-explicit-and-private-to-each-step).
 ## Start with a complete file
-Prepare a starter before connecting:
 ```sh
 oberth init
 oberth validate .oberth/build.yaml
 ```
-Replace the starter's success message with tests. It fetches no source. `init` needs `--force` to
-overwrite. `--release` selects `.oberth/release.yaml` without publishing.
-Offline `validate` uses placeholders. `-o json` lists `refusals` (exit 1) and `needs` (live checks,
-alone exit 0). After [connecting](../README.md#first-green-build), check edits with live grants.
-```sh
-oberth check --local .oberth/build.yaml
-```
-Bare `oberth check` uses the server revision. Neither starts work or proves images or source
-fetchable. See [release selection](releasing.md#release-your-project).
+The starter fetches no source. Replace its message with tests. `init --force` allows overwrites.
+`--release` selects `.oberth/release.yaml` without publishing. Offline `validate` uses placeholders.
+`-o json` lists `refusals` (exit 1) and `needs` (live checks, alone exit 0). Check local edits with
+`oberth check --local .oberth/build.yaml` [once connected](../README.md#first-green-build).
+`oberth check` uses the server revision. Both check grants without running or testing fetches.
+See [release selection](releasing.md#release-your-project).
 Run an optional committed workflow explicitly:
 ```sh
 git push oberth HEAD:refs/heads/walk -o oberth.run=1 -o oberth.file=.oberth/walk-vm.yaml
@@ -36,6 +32,10 @@ issues. Offline `validate` treats only `.oberth/release.yaml` as a release; othe
 
 Supply images, pins, claims, credentials and grants. Build images need `sh`, `git`, `tar` and file
 tools. Release also needs `oberth`. Replace the archive command with your tests or publisher.
+## Share a template
+An administrator installs the `WorkflowTemplate` in the pipeline namespace. Oberth only reads it.
+Use literal names in `templateRef: {name: checks, template: lint}`. On "shared template is missing",
+check the name and namespace. Keep steps that need grants in the repository workflow.
 ## Source is explicit and private to each step
 Declare an input artifact with plugin `oberth`, key `{{workflow.parameters.oberth-source}}`,
 configuration `{"version":1,"kind":"main"}`, path `/work/src`, mode `0755`. Oberth supplies reserved

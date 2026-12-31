@@ -131,7 +131,8 @@ func (s *Store) closeImportedRepoIssues(ctx context.Context, tx *sql.Tx, repo st
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
+	for _, fix := range ids {
+		id := fix.id
 		if !imported[id] {
 			continue
 		}
@@ -139,7 +140,7 @@ func (s *Store) closeImportedRepoIssues(ctx context.Context, tx *sql.Tx, repo st
 		if err != nil {
 			return err
 		}
-		if err := s.closeReleasedIssue(ctx, tx, issue, "system"); err != nil {
+		if err := s.closeReleasedIssue(ctx, tx, issue, issueRelease{"system", fix.sha}); err != nil {
 			return err
 		}
 	}

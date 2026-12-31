@@ -321,14 +321,15 @@ func evidenceReason(v *stepmodel.RunSummary, o model.RunOrigin) {
 	}
 }
 
-// notEvidence is the reason that replaces a run's own when it can never be
-// evidence: always for a resumed run, and on a pass for an assisted one.
+// Explain ineligible passes without hiding the cause of an unsuccessful build.
 func notEvidence(o model.RunOrigin, status stepmodel.RunStatus) string {
 	switch {
 	case o.Resumed():
 		return reasonResumed
 	case o.HasAssistance() && status == stepmodel.RunPassed:
 		return reasonAssistedRun
+	case o.ReviewOnly && status == stepmodel.RunPassed:
+		return "review only"
 	}
 	return ""
 }

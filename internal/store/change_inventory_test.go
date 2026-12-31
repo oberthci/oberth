@@ -15,7 +15,7 @@ import (
 func TestScopedChangeWriteInventory(t *testing.T) {
 	t.Parallel()
 	public := strings.Fields(`RegisterUpstream RemoveUpstream RegisterRepository ArchiveRepository RemoveRepository
-RecordEvents BindPublication RegisterIdentity ReplaceKey RegisterKey SetKeyScope RevokeKey AddCredential SecretGrant Capability GrantClaim PauseSchedule
+RecordEvents RecordReview BindPublication RegisterIdentity ReplaceKey RegisterKey SetKeyScope RevokeKey AddCredential SecretGrant Capability GrantClaim PauseSchedule
 BindWorkflow Finish CreateIssue UpdateIssue ChangeIssueLock CloseIssue ReopenIssue DeleteIssue AcceptBatch
 ChangeGrant InstallAdmin PreparePublication StartPublicationAttempt SettlePublication AbandonPublication RetryPublication SaveProgress AdvanceNative PreparePromotion FinishPromotion Invite Enroll
 AddCertificatePin ReserveInvitation Assist RefuseHold RecordHoldLoss RecordAction UnarchiveRepository FailUnbound PutNodes CompleteEvidence ProjectCI ImportIssues

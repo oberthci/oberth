@@ -31,11 +31,16 @@ func (v IssueState) Valid() bool { return v == IssueOpen || v == IssueClosed }
 // Issue is the public issue record. View, Lock, Delivery and Activity are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
+	stepmodel.ReviewPage
 	Priority IssuePriority       `json:"priority"`
 	RunAgent string              `json:"-"`
 	RunID    string              `json:"-"`
 	RunLive  bool                `json:"-"`
 	Next     *stepmodel.NextStep `json:"next,omitempty"`
+
+	VerifyLive           bool               `json:"verify_live,omitempty"`
+	AwaitingVerification *IssueVerification `json:"awaiting_verification,omitempty"`
+
 	// ReleasedIn records the release accepted by an explicit code link.
 	ReleasedIn     string     `json:"released_in,omitempty"`
 	Agent          string     `json:"agent,omitempty"`
@@ -51,6 +56,8 @@ type Issue struct {
 	Delivery   string          `json:"delivery,omitempty"`
 	Activity   []IssueActivity `json:"activity,omitempty"`
 	Agents     *AgentsOnline   `json:"agents,omitempty"`
+	// Owner routes notifications independently of the current worker.
+	Owner string `json:"owner,omitempty"`
 	// Author is the native creator or immutable source attribution on imported issues.
 	// Closer and SourceClosedAt are immutable source attribution.
 	SourceClosedAt         *time.Time             `json:"source_closed_at,omitempty"`
@@ -85,7 +92,9 @@ type Issue struct {
 }
 
 func (v Issue) Clone() Issue {
+	v.Reviews = slices.Clone(v.Reviews)
 	v.Next = v.Next.Clone()
+	v.AwaitingVerification = copyPointer(v.AwaitingVerification)
 	v.LeaseExpiresAt = copyPointer(v.LeaseExpiresAt)
 	v.IdleSince = copyPointer(v.IdleSince)
 	v.MilestoneSummary = copyPointer(v.MilestoneSummary)
@@ -94,6 +103,7 @@ func (v Issue) Clone() Issue {
 		if c := v.MilestoneSummary.Counts; c != nil {
 			c.Views = maps.Clone(c.Views)
 			c.Priorities = maps.Clone(c.Priorities)
+			c.Owners = maps.Clone(c.Owners)
 			c.LeaseAgents = slices.Clone(c.LeaseAgents)
 		}
 	}
@@ -152,6 +162,7 @@ type IssueLock struct {
 // IssueCounts are a list's totals: open and closed issues and, among the
 // open ones, each derived view.
 type IssueCounts struct {
+	Owners      map[string]int `json:"owners,omitempty"`
 	Priorities  map[string]int `json:"priorities"`
 	High        int            `json:"-"`
 	Medium      int            `json:"-"`
@@ -163,6 +174,16 @@ type IssueCounts struct {
 	Closed      int            `json:"-"`
 	Idle        int            `json:"-"`
 	Backlog     int            `json:"-"`
+}
+
+func (c *IssueCounts) CountOwner(owner string) {
+	if owner == "" {
+		return
+	}
+	if c.Owners == nil {
+		c.Owners = map[string]int{}
+	}
+	c.Owners[owner]++
 }
 
 func (l *IssueLock) Clone() *IssueLock {

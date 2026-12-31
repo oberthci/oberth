@@ -104,10 +104,10 @@ func (s buildEvidence) eligibleBuild(ctx context.Context, row stateport.Run, new
 	return &row, nil
 }
 
-// Release and resumed runs never supply or block build evidence. A rejected
-// non-branch admission does not establish that build.yaml was selected.
+// Skip explicit reproductions regardless of outcome, even after later
+// pushes change the set of pushers. Ordinary reruns retain their effect.
 func irrelevantBuild(row stateport.Run) bool {
-	return row.Release || row.Origin.Resumed() ||
+	return row.Release || row.Origin.Resumed() || row.Origin.ReviewOnly ||
 		!row.HasAdmission && row.Origin.Trigger != model.TriggerBranch ||
 		requestedOptionalWorkflow(row.Origin.RequestedFile)
 }

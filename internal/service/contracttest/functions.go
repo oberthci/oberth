@@ -44,9 +44,14 @@ func (p GitFuncs) ReleaseTag(ctx context.Context, repo stateport.Repository, ref
 }
 
 type MovingGitFuncs struct {
+	SourceChangesFunc    func(context.Context, gitport.Revision, string, int) (map[string]bool, error)
 	RemoteRefFunc        func(context.Context, string, string) (gitport.Ref, error)
 	PreparePromotionFunc func(context.Context, gitport.PromotionRequest) (gitport.Promotion, error)
 	PublishFunc          func(context.Context, model.Publication) (gitport.PublicationReceipt, error)
+}
+
+func (p MovingGitFuncs) SourceChanges(ctx context.Context, base gitport.Revision, result string, limit int) (map[string]bool, error) {
+	return p.SourceChangesFunc(ctx, base, result, limit)
 }
 
 func (p MovingGitFuncs) RemoteRef(ctx context.Context, repo, ref string) (gitport.Ref, error) {

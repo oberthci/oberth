@@ -34,6 +34,9 @@ type TimingStore interface {
 }
 
 type RunStore interface {
+	PushedCommit(context.Context, string, string, string) (bool, error)
+	RecordReview(context.Context, stateport.Action, stepmodel.Review) error
+	Reviews(context.Context, string, string, int64) (stepmodel.ReviewPage, error)
 	ReceivedHeads(context.Context, stateport.ReceivedRef) ([]string, error)
 	ReadRunList(context.Context, stateport.RunListFilter, *time.Time, func(stateport.Run) bool) (stateport.RunListPage, error)
 	RunCountGroups(context.Context, stateport.RunFilter) ([]stateport.RunCountGroup, error)
@@ -124,6 +127,7 @@ type Logs interface {
 	Purge(context.Context, stateport.Run) error
 }
 type eventQuery struct {
+	agent                   string
 	After                   int64
 	Limit                   int
 	Repos, RunIDs, RefsGlob []string

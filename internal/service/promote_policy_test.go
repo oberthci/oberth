@@ -35,14 +35,14 @@ func preparePromotion(t *testing.T, f *fixture, a actor.Actor, sha string) (apic
 
 func TestInvalidPolicyLetsAdministratorPromoteTestedFix(t *testing.T) {
 	t.Parallel()
-	for _, body := range []string{legacyPolicy, "uplinks_may_promote: true\n---\nallow_without_branch_ci: true\n"} {
+	for _, body := range []string{legacyPolicy, "require_review: 2", "uplinks_may_promote: true\n---\nallow_without_branch_ci: true\n"} {
 		f := legacyPolicyFixture(t, body)
 		call, err := preparePromotion(t, f, admin(), head)
 		if err != nil {
 			t.Fatal("administrator could not promote the tested fix", err)
 		}
 		out, err := call(t.Context())
-		if err != nil || out.TestedRunID != runID || out.CommitSHA != head {
+		if err != nil || out.TestedRunID != runID || out.CommitSHA != head || out.Warning != apicontract.InvalidPromotionPolicyWarning {
 			t.Fatal("tested fix did not promote on its branch evidence", out, err)
 		}
 	}

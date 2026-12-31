@@ -22,7 +22,16 @@ type CIRequest struct {
 	AssistDefault        bool        `json:"assist_default,omitempty"`
 	ResumeFallback       string      `json:"resume_fallback,omitempty"`
 	ResumeFallbackDetail string      `json:"resume_fallback_detail,omitempty"`
+	ReviewOnly           bool        `json:"review_only,omitempty"`
 	RequestedFile        string      `json:"requested_file,omitempty"`
+}
+
+// PushedSHA prefers the peeled commit. A parked ref may only have its object ID.
+func (v CIRequest) PushedSHA() string {
+	if v.CommitSHA != nil && *v.CommitSHA != "" {
+		return *v.CommitSHA
+	}
+	return v.ObjectSHA
 }
 
 func (v CIRequest) Clone() CIRequest {

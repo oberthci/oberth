@@ -11,6 +11,7 @@ import (
 type RunTrigger string
 
 type AgentEvent struct {
+	Owner       string              `json:"owner,omitempty"`
 	ID          int64               `json:"id"`
 	Kind        string              `json:"kind"`
 	At          time.Time           `json:"at"`
@@ -29,7 +30,7 @@ type AgentEvent struct {
 
 // CIFactKinds selects the owned CI facts used by CLI, channel and event policy.
 func CIFactKinds() []string {
-	return []string{string(EventRunHeld), string(EventRunHoldEnded), string(EventRunFinished), string(EventPromotionFinished), string(EventPublicationFailed), string(EventReleasePublished)}
+	return []string{string(EventRunHeld), string(EventRunHoldEnded), string(EventRunFinished), string(EventPromotionFinished), string(EventPublicationFailed), string(EventReleasePublished), string(EventReviewRecorded)}
 }
 
 // CIFactIdentifier bounds display identifiers in CI fact text and metadata.

@@ -90,6 +90,9 @@ func (s *Store) pushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatch, at
 		return v, "", nil
 	}
 	if v.Branch != at.Ref {
+		if v.VerificationLinkPinned() {
+			return v, "branch differs", nil
+		}
 		ended, err := s.pushedLinkEnded(ctx, tx, b, v)
 		if err != nil {
 			return v, "", err
@@ -137,6 +140,9 @@ func (s *Store) pushedLinkEnded(ctx context.Context, tx *sql.Tx, b preparedBatch
 }
 
 func pushIssueRefusal(v model.Issue) string {
+	if v.AwaitingVerification != nil {
+		return "awaiting verification"
+	}
 	if v.State != model.IssueOpen {
 		return "closed"
 	}
