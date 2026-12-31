@@ -3,10 +3,13 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
 func TestComposedPushSelectsManualWorkflow(t *testing.T) {
@@ -36,5 +39,28 @@ func TestComposedPushSelectsManualWorkflow(t *testing.T) {
 		if path == ".oberth/release.yaml" && !strings.Contains(output, "release files require an admin tag") {
 			t.Fatal("release refusal lost its reason", output)
 		}
+	}
+}
+
+func TestDocumentedBranchRehearsal(t *testing.T) {
+	t.Parallel()
+	doc, err := os.ReadFile("../../docs/releasing.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ref = "refs/heads/rehearse"
+	_, rest, _ := strings.Cut(string(doc), "`git push oberth HEAD:"+ref+" ")
+	line, _, end := strings.Cut(rest, "`")
+	args := strings.Fields(line)
+	if !end || len(args) != 4 || args[0] != "-o" || args[2] != "-o" {
+		t.Fatal("missing branch rehearsal push recipe")
+	}
+	opts, err := gitcache.ParsePushOptions([]string{args[1], args[3]})
+	if err != nil || !opts.Run {
+		t.Fatal(opts, err)
+	}
+	file, release, err := workflowpolicy.Select(nil, workflowpolicy.SelectionRequest{Ref: ref, File: opts.File, Manual: true})
+	if err != nil || release || file != ".oberth/rehearse.yaml" {
+		t.Fatal("rehearsal must select the documented CI file", file, release, err)
 	}
 }

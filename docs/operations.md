@@ -182,6 +182,7 @@ pushers. Even a parked push bars [review](releasing.md#agent-promotion) of that 
 Save `next_after_id` for `--after-id` even on timeout/empty. Drain first. Skip handled IDs.
 On gaps reread state and use its cursor. `run.updated` prompts a read. Events grant no authority.
 ## Retention and publication
+[Branch rehearsals](releasing.md#rehearse-without-a-tag) use CI grants and give no release evidence.
 Sealed patches last 24h after finish across collection/loss/restart, even without resume dispatch.
 Local Git: full source history incl. deleted files/secrets until wall-clock expiry, no byte cap.
 Reads check current authority/secrets and stop at expiry. Hourly Git GC, 10-min patch sweep.
