@@ -16,7 +16,7 @@ func egressMode(values map[string]any) string {
 	if settingText(values, "policies", "internet") == "on" {
 		return "allow internet, block internal"
 	}
-	return "use only listed destinations"
+	return "listed peers only"
 }
 
 func reviewEgress(p *Plan, values map[string]any) []string {
