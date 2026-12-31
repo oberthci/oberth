@@ -87,6 +87,15 @@ func (s *Service) prepareCancel(ctx context.Context, a actor.Actor, q runAction)
 		if releaseLike(r) {
 			out.Warning = reasonPartial
 		}
+		if ns := r.Admission.ResourceNamespace; o.Value == stateport.ObligationTerminate && ns != "" {
+			if out.Warning != "" {
+				out.Warning += "\n"
+			}
+			out.Warning += "Check for leftover resources in namespace " + ns + "."
+			if r.Origin.WorkflowName != "" {
+				out.Warning += "\nWorkflow: " + r.Origin.WorkflowName
+			}
+		}
 		return out, errors.Join(effectErr, readErr)
 	}), nil
 }

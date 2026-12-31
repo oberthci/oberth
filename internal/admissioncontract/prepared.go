@@ -41,6 +41,8 @@ type PreparedView struct {
 
 	// The entry can explicitly request the default build file.
 	ScheduleFileSet bool `json:"schedule_file_set,omitempty"`
+	// ResourceNamespace freezes the admitted target for cleanup after Terminate.
+	ResourceNamespace string `json:"resource_namespace,omitempty"`
 }
 
 // ScheduleFile returns the entry's explicit file choice for run history.

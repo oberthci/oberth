@@ -16,7 +16,7 @@ func egressMode(values map[string]any) string {
 	if settingText(values, "policies", "internet") == "on" {
 		return "allow internet, block internal"
 	}
-	return "use only listed IPs"
+	return "use only listed destinations"
 }
 
 func reviewEgress(p *Plan, values map[string]any) []string {
@@ -40,7 +40,11 @@ func reviewEgress(p *Plan, values map[string]any) []string {
 	}
 	for _, entry := range entries {
 		value, _ := entry.(map[string]any)
-		lines = append(lines, fmt.Sprintf("Egress allow: %v %v/%v", value["cidr"], value["protocol"], value["port"]))
+		target := value["cidr"]
+		if ns, ok := value["namespace"].(string); ok {
+			target = "namespace " + ns
+		}
+		lines = append(lines, fmt.Sprintf("Egress allow: %v %v/%v", target, value["protocol"], value["port"]))
 	}
 	return lines
 }

@@ -57,6 +57,7 @@ type graph struct {
 	holdOrigins       map[slot]admissioncontract.HoldRefusal
 	offlineValidation bool
 	loginAudience     string
+	resourceNamespace string
 	secretGrants      map[string][]admissioncontract.GrantEvidence
 	holdPlan          admissioncontract.Plan
 	bindings          []sourcecontract.Binding

@@ -153,6 +153,7 @@ func (g *graph) finish(wf *wfv1.Workflow, r admissioncontract.PrepareRequest, id
 		return nil, err
 	}
 	view := preparedView(r, wf, identity, g)
+	view.ResourceNamespace = g.resourceNamespace
 	view.Plan = frozenHoldPlan(final.plan(), g.holdPlan)
 	return admissioncontract.Seal(view)
 }

@@ -80,7 +80,7 @@ func installationFlags(name string) *flag.FlagSet {
 		f.Int("service-port", 0, "In-cluster HTTPS Service port (default 8443).")
 		f.Bool("no-egress", false, "Disable the run Pod egress policy entirely.")
 		f.Bool("egress-internet", true, "Allow public internet egress; false keeps only explicit destinations and required cluster services.")
-		f.Var(&egressDestinations{}, "egress-allow", "Extra CIDR, port and TCP/UDP protocol entries as JSON; [] clears the list.")
+		f.Var(&egressDestinations{}, "egress-allow", "JSON list of CIDR or namespace, port and TCP/UDP protocol. [] clears the list.")
 		f.Var(&clusterCIDRs{}, "cluster-cidrs", "Cluster Pod and Service CIDRs as JSON, in addition to discovered ranges.")
 		f.Var(&sourcePinFlag{}, "source-pin", "Allow CONSUMER=PRODUCER source pins; repeatable, kept by later upgrades.")
 		f.Bool("no-source-pins", false, "Drop the saved source pins before adding --source-pin pairs.")

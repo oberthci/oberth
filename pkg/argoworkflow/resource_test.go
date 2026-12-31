@@ -19,6 +19,31 @@ func resourceWorkflow(manifest string) (*wfv1.Workflow, admissionFixture) {
 	return wf, p
 }
 
+func TestResourceNamespaceSealedOnlyForResourceWorkflows(t *testing.T) {
+	w, p := resourceWorkflow("apiVersion: example.test/v1\nkind: Widget\nmetadata: {name: job, namespace: resources}")
+	for _, tc := range []struct {
+		w    *wfv1.Workflow
+		want string
+	}{{w, "resources"}, {simpleWorkflow(), ""}} {
+		r := requestFor(t, tc.w)
+		r.IdentityRequest.ResourceAccount = "resources"
+		prepared, err := Prepare(t.Context(), r, p.Policy, identityHooks())
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(prepared)
+		var view struct {
+			Namespace *string `json:"resource_namespace"`
+		}
+		if err != nil || json.Unmarshal(raw, &view) != nil {
+			t.Fatal("cannot read sealed admission", err)
+		}
+		if tc.want == "" && view.Namespace != nil || tc.want != "" && (view.Namespace == nil || *view.Namespace != tc.want) {
+			t.Fatalf("wrong stored resource namespace, want %q", tc.want)
+		}
+	}
+}
+
 // Covers: REQ-C4-003
 func TestExactNativeCapabilitiesContract(t *testing.T) {
 	t.Parallel()

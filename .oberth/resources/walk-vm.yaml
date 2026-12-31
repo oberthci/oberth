@@ -19,15 +19,14 @@
 # grantee's Pod could mount the claim between verification and boot.
 # Before dispatching the walk, install its HOST installation with this explicit
 # operator exception, or add it through upgrade on an existing installation:
-# oberth install --egress-allow '[{"cidr":"REPLACE_WITH_CLUSTER_POD_CIDR","port":22,"protocol":"TCP"}]'
-# oberth upgrade --egress-allow '[{"cidr":"REPLACE_WITH_CLUSTER_POD_CIDR","port":22,"protocol":"TCP"}]'
-# Supply the usual context/profile and release options. Replace the CIDR with
-# the host cluster Pod range containing the VM; include further ranges as JSON
-# entries if needed. Keep any other operator exceptions in the same list:
-# --egress-allow replaces the saved list. Review must show:
-# Egress allow: REPLACE_WITH_CLUSTER_POD_CIDR TCP/22
-# Check with --dry-run before confirming. This permits SSH to every Pod in the
-# chosen range, including oberth-walk; it grants no other port or protocol.
+# oberth install --egress-allow '[{"namespace":"oberth-walk","port":22,"protocol":"TCP"}]'
+# oberth upgrade --egress-allow '[{"namespace":"oberth-walk","port":22,"protocol":"TCP"}]'
+# Supply the usual context/profile and release options. Keep other required
+# exceptions in the same list. --egress-allow replaces the saved list.
+# Check with --dry-run before confirming. Review must show the following line.
+# Egress allow: namespace oberth-walk TCP/22
+# Every pipeline can reach TCP 22 on Pods in oberth-walk. The guest's ingress
+# policy below restricts the source namespace.
 # The install INSIDE the guest cannot grant this host-to-VM access. The VMI and
 # its disk stay in oberth-walk, under the normal resource capability rules.
 # The walk also needs the VM API, an executor account in the pipeline namespace

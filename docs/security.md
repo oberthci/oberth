@@ -32,7 +32,7 @@ An agent's local checkout stays readable after its lease ends. Revocation cannot
 Pod defaults are on: no privilege escalation, dropped capabilities and RuntimeDefault seccomp.
 Internet egress is open; link-local, RFC1918, CGNAT, IPv6 ULA, cluster and node IPs are closed.
 Exceptions: DNS UDP/TCP 53, kube API, server Service ports (SSH too), store and run-namespace Pods.
-Use `--egress-allow` for JSON CIDR/port/protocol (`TCP` or `UDP`) exceptions, including LAN mirrors.
+Each `--egress-allow` JSON entry selects a CIDR or namespace, a port and `TCP` or `UDP` for all runs.
 `--egress-internet=false` limits internet to that list; `--cluster-cidrs` adds hidden ranges.
 Install/upgrade review old -> new rules; `--no-egress` removes run egress. Review network changes.
 A NetworkPolicy-capable plugin must enforce it. Pod defaults use `--no-pod-defaults`.

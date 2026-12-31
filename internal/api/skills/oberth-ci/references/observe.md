@@ -1,11 +1,11 @@
 # Recovery
 Missing templateRef? Check name. Admins install WorkflowTemplate.
-MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
+Compare `oberth system status` with MCP.
 snapshot_needed? Read run/holds. Partial pages are never drained.
 Drain to holds_drained or history gap.
-Cancel/expiry ends watch only (24h default). Reread, reattach.
-Restart? Reuse or reattach.
-Lost reply? read durable state before repeating an action.
+Cancel/expiry ends watch only (24h default). Reattach after restart.
+Repeat run_cancel skips exit handlers. Inspect leftovers in the named namespace.
+Lost reply? Check durable state before retrying.
 Push failed? Check refs/runs. Share receive ID.
 Use host approval for the originating server's complete manifest,
 otherwise read its resources. Stop on hash or size mismatch or bad frontmatter.
@@ -22,7 +22,7 @@ Non-pushers can run_rerun clean passed branches. review_only=true isn't evidence
 Schedules take CI `file`. Else oberth-schedule is empty.
 Push fix/<id>-slug claims editable issues, fills scoped blank repos.
 Writes/fix pushes renew 1h. Live runs keep it. Close/release/delete/merge ends it.
-events_wait issue.updated? refresh issue_list or issue_get.
+issue.updated? Read issue_list or issue_get.
 Keep next_after_id/filters. Reread/report gaps.
 Creator/admin sets permanent verify_live. Pin a fresh resolved head. No open delete.
 issue_list awaiting_verification. issue_append text + verification confirm/reject.

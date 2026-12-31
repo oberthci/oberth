@@ -72,6 +72,8 @@ rerun dispatch count zero. Binary files use the same path and size checks. Never
 credential files or the environment during assistance. Passed before patch is stale; changed
 artifact inputs refuse resume. [Stats](dev/fix-resume-stats.md).
 `oberth run cancel <run>`; `oberth run purge --id <run> --what logs --reason <reason>`.
+A repeated cancel skips exit handlers. Check the receipt for the resource namespace and workflow.
+Inspect [cross-namespace leftovers](pipelines.md#vm-network-and-cleanup) before deleting anything.
 Patches: 2,200 MiB incl. prior file; reserve 8 MiB + one inode. Evict oldest ended patches with no
 pending work. For v0.30.51 rollback, export patches and copy state. Drops >16 MiB; blocks >64 MiB.
 ## Browser access

@@ -159,6 +159,25 @@ administrator deletes the generated `build-note-` ConfigMap. Owner references ca
 namespaces; use exit handlers there. A capability over a Pod-creating kind (Pod, Job, virtual
 machine) runs any Pod in that namespace, bounded only by its Pod Security and the account's RBAC;
 Oberth's own namespaces are never a target. Never bypass refusals with branch infrastructure keys.
+## VM network and cleanup
+To reach VM Pods across namespaces, ask the installation administrator for an egress rule.
+The [VM walk](../.oberth/resources/walk-vm.yaml) uses
+`--egress-allow '[{"namespace":"oberth-walk","port":22,"protocol":"TCP"}]'`.
+This replaces the saved list. Keep required entries. Every pipeline can reach that port on
+all Pods in the named namespace, subject to ingress policy. Use a dedicated namespace.
+A branch cancel asks Argo to stop and run exit handlers. Repeating `oberth run cancel <run>`
+requests Terminate and skips them. Tag and promotion cancellations terminate immediately.
+`--force` confirms the request. Cross-namespace objects can survive. For a terminated resource
+workflow, read the namespace and workflow name in the warning. Ask the operator to compare
+objects with the admitted manifests and check ownership before deleting individual leftovers.
+The walk gives the VMI, Job and claim the workflow name. Use the host cluster and set
+`WF` to that exact name. Inspect first, then delete only confirmed leftovers in this order.
+```sh
+kubectl -n oberth-walk get vmi,job,pvc -o wide
+kubectl -n oberth-walk delete vmi "${WF:?}"
+kubectl -n oberth-walk delete job "${WF:?}"
+kubectl -n oberth-walk delete pvc "${WF:?}"
+```
 ## Build tags and release tags
 Ordinary tags select `.oberth/build.yaml`; semantic versions such as `v0.1.0` select
 `.oberth/release.yaml` from default history. Ambiguity refuses. Follow the

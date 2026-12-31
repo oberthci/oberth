@@ -77,6 +77,9 @@ func (g *graph) resource(n *node) {
 		g.refuse(where, "capability")
 	} else if c := g.policy.Capability; c == nil || namespace != c.Namespace || !g.resourceMatch(obj, n) {
 		g.missingCapability(where, namespace, kind)
+	} else {
+		// All resource templates must match this one capability.
+		g.resourceNamespace = namespace
 	}
 }
 func (g *graph) resourceShape(n *node) bool {

@@ -85,11 +85,19 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "cidr",
               "port",
               "protocol"
             ],
+            "oneOf": [
+              {"required": ["cidr"]},
+              {"required": ["namespace"]}
+            ],
             "properties": {
+              "namespace": {
+                "type": "string",
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+              },
               "cidr": {
                 "type": "string",
                 "minLength": 3
