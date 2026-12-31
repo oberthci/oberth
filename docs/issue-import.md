@@ -42,9 +42,9 @@ Keep the mapping on replay. Map empty or global sources unless marked `global: t
 Omitted `kind` and `occurrences` default to `manual` and 1. `updated_at` defaults to the latest
 supplied time. Offsets survive. History entries have `kind` (`comment`, `append`, `state`),
 nonzero `at`, author, optional text and a state only for state entries.
-Manual issues and milestones keep priority, sorted labels, milestone IDs and milestone due dates.
-CI issues become manual copies with original text, repository and branch. Future failures create
-separate CI issues. Operational leases, run links and credentials stay out of the copy.
+Issues keep priority, labels, milestone IDs and due dates. Schema 35 rejects `verify_live`.
+Keep those exports for schema 36 or newer. CI copies keep text, repo and branch as manual issues.
+New failures create separate issues. Leases, run links and credentials stay out of the copy.
 ## Conversions, loss and limits
 Files and encoded requests each fit **1048576 bytes**. Lines and complete issues including
 history and provenance each fit **131072 bytes**. Escaping can enlarge requests. Oberth never

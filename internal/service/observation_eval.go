@@ -116,10 +116,8 @@ func (s *Service) evaluateEventObservation(ctx context.Context, a actor.Actor, v
 	if err != nil {
 		return nil, false, err
 	}
-	f := stateport.EventFilter{Repositories: q.repositories, Upstreams: issueEventUpstreams(a, q), After: state.Cursor, Limit: pageLimit(q.Limit, model.MaxEventPage), Kinds: q.Kinds, RunIDs: q.RunIDs, RefsGlob: q.RefsGlob}
-	if q.Own {
-		f.Actor = a.Identity
-	}
+	q.agent = state.Watcher.Agent
+	f := q.filter(a)
 	page, err := s.c.Events.Events(ctx, f)
 	if err != nil {
 		return nil, false, err

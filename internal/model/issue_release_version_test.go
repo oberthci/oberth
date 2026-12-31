@@ -70,7 +70,8 @@ func TestIssueReleaseTagStartsAtLinkedCommit(t *testing.T) {
 		t.Run(ref, func(t *testing.T) {
 			issue := Issue{Repo: repo, Branch: ref}
 			release := Publication{Repo: repo, Status: PublicationDelivered, Release: &ReleaseReceipt{Tag: "refs/tags/v1", CommitSHA: "released"}}
-			tag, ok := IssueReleaseTag(nil, []Publication{release}, issue, "released")
+			first, ok := FirstIssueRelease(nil, []Publication{release}, issue, "released")
+			tag := first.ReleaseTag
 			if !ok || tag != release.Release.Tag {
 				t.Fatal("exact delivered commit ignored", tag, ok)
 			}
@@ -90,7 +91,8 @@ func TestIssueReleaseTagNamesFirstContainingRelease(t *testing.T) {
 			// An older receipt updated later is a later delivery.
 			publications[0].CreatedAt = time.Unix(0, 0)
 			publications[0].UpdatedAt = time.Unix(int64(count), 0)
-			tag, ok := IssueReleaseTag([]Promotion{p}, publications, Issue{Repo: repo, Branch: "refs/heads/topic"}, p.SourceSHA)
+			first, ok := FirstIssueRelease([]Promotion{p}, publications, Issue{Repo: repo, Branch: "refs/heads/topic"}, p.SourceSHA)
+			tag := first.ReleaseTag
 			if !ok || tag != "v1" {
 				t.Fatalf("first containing release = %q, %v; want v1, true", tag, ok)
 			}
@@ -122,7 +124,8 @@ func TestIssueReleaseTagRequiresDeliveredContainment(t *testing.T) {
 				promotions = append(promotions, *tc.promotion)
 			}
 			release := Publication{Repo: tc.repo, Status: tc.status, Release: &ReleaseReceipt{Tag: "refs/tags/v1", CommitSHA: "released"}}
-			tag, ok := IssueReleaseTag(promotions, []Publication{release}, Issue{Repo: repo, Branch: "refs/heads/main"}, tc.head)
+			first, ok := FirstIssueRelease(promotions, []Publication{release}, Issue{Repo: repo, Branch: "refs/heads/main"}, tc.head)
+			tag := first.ReleaseTag
 			if ok != tc.want || ok && tag != release.Release.Tag {
 				t.Fatal("wrong containment", tag, ok)
 			}
@@ -165,7 +168,8 @@ func checkIssueReleaseTagPermutations(t *testing.T, stamps string, tags []string
 	random := rand.New(rand.NewPCG(2319, 2))
 	for permutation := range 128 {
 		random.Shuffle(len(publications), func(i, j int) { publications[i], publications[j] = publications[j], publications[i] })
-		tag, ok := IssueReleaseTag([]Promotion{p}, publications, Issue{Repo: repo, Branch: "refs/heads/topic"}, p.SourceSHA)
+		first, ok := FirstIssueRelease([]Promotion{p}, publications, Issue{Repo: repo, Branch: "refs/heads/topic"}, p.SourceSHA)
+		tag := first.ReleaseTag
 		if !ok || tag != tags[0] {
 			t.Fatalf("shuffle %d: first release = %q, %v; want %q, true", permutation, tag, ok, tags[0])
 		}

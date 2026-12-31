@@ -17,7 +17,7 @@
       "note": "authored",
       "oberth.ci/ref": "refs/heads/topic",
       "oberth.ci/run-id": "run-0000000000000001",
-      "oberth.ci/spec-identity": "d8f941aec04715c1b41f77972c9150561ba622bee75071cfac66845754602bed"
+      "oberth.ci/spec-identity": "fd6ad6a4d20932f2940a368c679a4504dd6088c82a3fb9a94a03a5be1d32c00a"
     },
     "finalizers": [
       "oberth.ci/run-record"
@@ -49,6 +49,10 @@
     "entrypoint": "build",
     "arguments": {
       "parameters": [
+        {
+          "name": "oberth-schedule",
+          "value": ""
+        },
         {
           "name": "oberth-trigger",
           "value": "branch"

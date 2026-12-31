@@ -53,7 +53,8 @@ func (s *Service) CreateTask(ctx context.Context, c apicontract.Caller, name str
 	}
 	now := s.c.Now().UTC()
 	v := stateport.ObservationRecord{ID: s.c.NewID(), Owner: a.Identity, Tool: name, Status: "working", Revision: 1, Created: now, Updated: now, Expires: now.Add(25 * time.Hour)}
-	state, timeout, err := s.registerObservation(ctx, a, &v, raw)
+	c.Actor = a
+	state, timeout, err := s.registerObservation(ctx, c, &v, raw)
 	if err != nil {
 		return apicontract.Task{}, err
 	}
@@ -100,14 +101,14 @@ func (s *Service) settleOverdueObservations(ctx context.Context, c apicontract.C
 	return nil
 }
 
-func (s *Service) registerObservation(ctx context.Context, a actor.Actor, v *stateport.ObservationRecord, raw json.RawMessage) (observationState, time.Duration, error) {
+func (s *Service) registerObservation(ctx context.Context, c apicontract.Caller, v *stateport.ObservationRecord, raw json.RawMessage) (observationState, time.Duration, error) {
 	switch v.Tool {
 	case "events_wait":
-		return s.registerEventObservation(ctx, a, raw)
+		return s.registerEventObservation(ctx, c, raw)
 	case "promote_status":
-		return s.registerPromotionObservation(ctx, a, v, raw)
+		return s.registerPromotionObservation(ctx, c.Actor, v, raw)
 	default:
-		return s.registerRunObservation(ctx, a, v, raw)
+		return s.registerRunObservation(ctx, c.Actor, v, raw)
 	}
 }
 

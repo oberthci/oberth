@@ -16,7 +16,7 @@ repository catalogue and audited pause intent. All dependencies are required.
 
 | Contract | Behavior |
 | --- | --- |
-| Declaration | Read `.oberth/schedule.yaml` at the default head: `schedules: [{name,cron,branch?,timezone?,concurrencyPolicy?}]`. Default branch/UTC fill omissions. Freeze `.oberth/build.yaml` at each selected branch head until sync. Conditioned children are re-admitted at that pinned revision using fresh server authority before execution. Collect entry/field/value refusals and valid siblings together. Numeric five-field cron supports lists/ranges/steps, Sunday 0/7 and native day-of-month/day-of-week OR. Descriptors, seconds, named months/weekdays and Local timezone refuse. |
+| Declaration | Read `.oberth/schedule.yaml` at the default head: `schedules: [{name,cron,branch?,file?,timezone?,concurrencyPolicy?}]`. Default branch, `.oberth/build.yaml` and UTC fill omissions. Freeze the selected file at its branch head until sync. Explicit paths follow `oberth.file` admission. Release files refuse. Optional files never move CI issues. Seal the explicit selection with the parent so `selected_file` survives child admission. Keep variants in committed files without per-run parameter overrides. Stamp `oberth-schedule` with the entry name or empty on other runs. Conditioned children are re-admitted at that pinned revision using fresh server authority before execution. Collect entry/field/value refusals and valid siblings together. Numeric five-field cron supports lists/ranges/steps, Sunday 0/7 and native day-of-month/day-of-week OR. Descriptors, seconds, named months/weekdays and Local timezone refuse. |
 | Parent | One name `oberth-cron-<base36-repository-id>-<first-12-SHA256-bytes-of-entry-as-hex>`, ≤52 characters. Ownership requires exact name, literal entry parameter and managed-by label. Copy the sealed spec, validate natively, and update in place, retaining UID/status/active children. Ignore authored controller-instance selectors and use the installation label below. Parent metadata is literal. The sealed Workflow spec's `workflowMetadata` gains only the run label from `workflow.name`. Frozen labels, the ref annotation and C5's run-record finalizer go in the CronWorkflow's `spec.workflowMetadata`, not in the sealed spec. |
 | **Delta:** Operations | SyncAll, SyncRepository, RefsChanged, AuthorityChanged, SetPause, Status and Snapshot each finish their work synchronously under one cancelable lock. Callbacks must not reenter. The supplied context bounds lock and I/O; there is no component timer, pending queue, coalescing, retained caller failure or retained publisher. |
 | Ref relevance | Unrelated refs return before locking/native LIST after a bounded declaration read. Default-head moves, entry branch moves and unreadable declarations are relevant; a relevant event syncs the whole repository. |
@@ -35,7 +35,7 @@ unproven orphans gain no authority. Preserve schedule_entry through rerun and
 observation. A schedule consumes its own repository's source as a push of its branch;
 tag changes re-admit it. Children load via locator `scheduled`, Keep on acceptance and
 fail with the push reason if refused. Pins refuse: `scheduled source is not supported`.
-Manual triggers use ordinary admission; force skips only explicit user pause.
+Manual triggers recheck the selected file at branch head. Force bypasses only user pause.
 
 **Delta:** C1/C2/C11 expose scoped schedule_list and /api/schedules with collection envelopes;
 admin pause/resume commit intent before projection; trigger replies retain the

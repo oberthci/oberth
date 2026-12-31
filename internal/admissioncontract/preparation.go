@@ -24,6 +24,7 @@ type PrepareRequest struct {
 	Trigger         model.RunTrigger                       `json:"trigger"`
 	ScheduleEntry   string                                 `json:"schedule_entry"`
 	ScheduledChild  bool                                   `json:"scheduled_child,omitempty"`
+	ScheduleFileSet bool                                   `json:"schedule_file_set,omitempty"`
 	SelectedFile    string                                 `json:"selected_file"`
 	FileBlob        string                                 `json:"file_blob"`
 	Document        []byte                                 `json:"document"`

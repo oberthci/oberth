@@ -241,7 +241,7 @@ func (c *Cache) receiveTransport(ctx context.Context, p string, r ReceiveRequest
 	}()
 	result.gate, result.err = c.startGate(ctx, gateSession{store: p, owner: owner, progress: activity})
 	if result.err == nil {
-		result.err = c.runReceive(ctx, r, command{
+		result.err = c.runReceive(ctx, r, owner, command{
 			dir: p, args: []string{"-c", "receive.advertisePushOptions=true", "receive-pack", "."},
 			client: r.Input, output: r.Output, diagnostics: r.Diagnostics,
 			hooks: true, progress: progress,
@@ -274,10 +274,10 @@ func (c *Cache) finishTransport(ctx context.Context, p string, r ReceiveRequest,
 	if err == nil || result.accepted {
 		err = errors.Join(err, c.reportReceiveFailure(r.Diagnostics, c.deliverPush(ctx, p, r, &delivery)))
 	}
-	return err
+	return c.explainReceive(result, err)
 }
 
-func (c *Cache) runReceive(ctx context.Context, r ReceiveRequest, transport command) error {
+func (c *Cache) runReceive(ctx context.Context, r ReceiveRequest, owner string, transport command) error {
 	stop := context.AfterFunc(ctx, func() { _ = r.Input.Close() })
 	defer stop()
 	defer func() {
@@ -291,7 +291,7 @@ func (c *Cache) runReceive(ctx context.Context, r ReceiveRequest, transport comm
 	if r.Begin != nil {
 		r.Begin()
 	}
-	return c.runBoundedReceive(ctx, r, transport)
+	return c.runBoundedReceive(ctx, r, owner, transport)
 }
 
 func writeFeedback(w io.Writer, lines []string) error {

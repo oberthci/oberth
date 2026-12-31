@@ -9,6 +9,35 @@ import (
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
+func TestPushedWorkflowHasEmptyScheduleName(t *testing.T) {
+	for _, offline := range []bool{false, true} {
+		w := simpleWorkflow()
+		w.Spec.Templates[0].Container.Args = []string{"{{workflow.parameters.oberth-schedule}}"}
+		r := requestFor(t, w)
+		hooks := identityHooks()
+		if offline {
+			r.Mode, r.IdentityRequest.Mode = admissioncontract.ModeInspect, admissioncontract.ModeInspect
+			hooks.OfflineValidation = true
+		}
+		prepared, err := Prepare(t.Context(), r, Policy{}, hooks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := 0
+		for _, p := range prepared.View().Workflow.Spec.Arguments.Parameters {
+			if p.Name == "oberth-schedule" {
+				count++
+				if p.Value == nil || p.Value.String() != "" {
+					t.Fatal("non-schedule acquired a schedule name", p)
+				}
+			}
+		}
+		if count != 1 {
+			t.Fatal("schedule parameter count", count)
+		}
+	}
+}
+
 func TestInspectionPlaceholdersRequireOfflineValidation(t *testing.T) {
 	for _, offline := range []bool{false, true} {
 		for _, address := range []string{"", "https://configured.invalid"} {

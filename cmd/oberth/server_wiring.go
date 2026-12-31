@@ -80,7 +80,7 @@ func (o *serverOwners) ResolveStart(ctx context.Context, q service.StartRequest)
 			trigger = model.TriggerTag
 		}
 	}
-	request := app.Request{RepositoryID: r.ID, Repository: r.Canonical, RunID: sourcecontract.Digest([]byte(q.Request.ReceiveID))[:32], Ref: ref, Trigger: trigger, ScheduleEntry: q.Request.ScheduleEntry, Assist: q.Request.Assist, Actor: q.Request.Actor.Clone()}
+	request := app.Request{RepositoryID: r.ID, Repository: r.Canonical, RunID: sourcecontract.Digest([]byte(q.Request.ReceiveID))[:32], Ref: ref, Trigger: trigger, ScheduleEntry: q.Request.ScheduleEntry, File: q.Request.RequestedFile, Assist: q.Request.Assist, Actor: q.Request.Actor.Clone()}
 	if err := o.resolveRelease(ctx, r, &request, q.RerunOf); err != nil {
 		return app.Request{}, err
 	}

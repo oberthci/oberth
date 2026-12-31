@@ -3,32 +3,25 @@ A pipeline is an Argo Workflow: `.oberth/build.yaml` runs CI; `.oberth/release.y
 See the [admission boundary](security.md#the-six-things-oberth-protects) and
 [source delivery](#source-is-explicit-and-private-to-each-step).
 ## Start with a complete file
-Prepare a starter before connecting:
 ```sh
 oberth init
 oberth validate .oberth/build.yaml
 ```
-Replace the starter's success message with tests; it fetches no source. `init` refuses overwrites.
-`--force` allows overwrites; `--release` only selects `.oberth/release.yaml`, adding no publication.
-`validate` connects to no server: it runs push admission with placeholders, reporting refusals in
-file/field order. “Not checked offline:” lists unverified live facts and check commands;
-needs alone exit 0, refusals exit 1. `-o json` returns `refusals` and `needs`. Never define reserved
-parameters. After [connecting](../README.md#first-green-build), use `check` for live verification:
-```sh
-oberth check --local .oberth/build.yaml
-```
-This uses server repository context and grants. Bare `oberth check` checks the server-resolved
-revision, ignoring local edits. Neither starts a run or proves images/source are fetchable. See
-[releasing](releasing.md#release-your-project) for release selection.
+The starter fetches no source. Replace its message with tests. `init --force` allows overwrites.
+`--release` selects `.oberth/release.yaml` without publishing. Offline `validate` uses placeholders.
+`-o json` lists `refusals` (exit 1) and `needs` (live checks, alone exit 0). Check local edits with
+`oberth check --local .oberth/build.yaml` [once connected](../README.md#first-green-build).
+`oberth check` uses the server revision. Both check grants without running or testing fetches.
+See [release selection](releasing.md#release-your-project).
 Run an optional committed workflow explicitly:
 ```sh
 git push oberth HEAD:refs/heads/walk -o oberth.run=1 -o oberth.file=.oberth/walk-vm.yaml
 ```
-Clean repo-relative paths use CI admission, exact file/step grants, source retention and capability
-checks. Missing files refuse the push. Reruns retain the file; nothing selects it automatically.
-Tags and release route files refuse this option: releases require admin tags. Selected-file runs
-never publish their branch to the forge, replace `build.yaml` promotion evidence or clear its CI
-issues. Offline `validate` treats only `.oberth/release.yaml` as a release; other files are CI.
+A schedule entry can also set `file: .oberth/walk-vm.yaml`. Reruns keep the file. Use a clean
+repo-relative path. CI checks file and step grants, checks capabilities and retains source. Missing
+files, tags and release files refuse selection. Offline `validate` recognizes only
+`.oberth/release.yaml` as a release. Optional workflows never publish a branch, replace build
+evidence for promotion or change build issues.
 
 | File | Copy to | Shows |
 | --- | --- | --- |
@@ -37,28 +30,34 @@ issues. Offline `validate` treats only `.oberth/release.yaml` as a release; othe
 | [Pinned source](examples/pin.yaml) | `.oberth/build.yaml` | Another repository's exact commit |
 | [Release](examples/release.yaml) | `.oberth/release.yaml` | Named secret delivery |
 
-Replace fixture images and pinned repository/commit values with your own, and configure required
-grants before pushing. The examples supply no images, repositories, claims or credentials. Build
-images need `sh`, `git`, `tar` and standard file tools; the release image also needs `oberth`.
-Replace the archive command with your tests or publisher. Scratch archives are not uploaded.
+Supply images, pins, claims, credentials and grants. Build images need `sh`, `git`, `tar` and file
+tools. Release also needs `oberth`. Replace the archive command with your tests or publisher.
+## Share a template
+An administrator installs the `WorkflowTemplate` in the pipeline namespace. Oberth only reads it.
+Use literal names in `templateRef: {name: checks, template: lint}`. On "shared template is missing",
+check the name and namespace. Keep steps that need grants in the repository workflow.
 ## Source is explicit and private to each step
-A source-consuming step declares an input artifact (`source` in the examples): plugin `oberth`,
-key `{{workflow.parameters.oberth-source}}`, configuration `{"version":1,"kind":"main"}`,
-path `/work/src`, mode `0755`. Oberth supplies the key; never define reserved `oberth-*` parameters.
-`main` is the primary repo at its admitted commit, not the default branch.
-`/work/src` working directories need this input unless an authored volume supplies it.
-Symbolic links and submodule entries are not delivered. Later branch changes cannot alter source.
-Each step has a private copy, pins included. Committed files are read-only; writes stay in that Pod.
-Undeclared outputs disappear. The build archive uses temporary `emptyDir` storage. Git's
-`safe.directory=/work/src` trusts the owner without changing permissions. Oberth adds it for
-main-source steps, retaining your settings. Pins receive no hook.
-Explicit per-command configuration is portable. Pins (kind `pin`, full producer repo and commit on
-its default history) arrive under `/work/sources/<name>` without `.git`. Admins allow each pair,
-including a repo's own older commits, with
-`oberth access allow --kind source-pin <consumer> <producer>`; refused pushes print the exact pair.
+Declare an input artifact with plugin `oberth`, key `{{workflow.parameters.oberth-source}}`,
+configuration `{"version":1,"kind":"main"}`, path `/work/src`, mode `0755`. Oberth supplies reserved
+`oberth-*` parameters. Working in `/work/src` requires this input or an authored volume.
+Each step gets a private copy of the admitted commit. Writes stay in the Pod.
+Symbolic links and submodule entries are not delivered.
+Oberth adds Git's `safe.directory=/work/src` for main source, preserving settings. Pins get no hook.
+Pins (kind `pin`, full repo and commit on its default history) arrive under `/work/sources/<name>`
+without `.git`. Admins allow each pair, even within a repo. Refusals name the pair.
+`oberth access allow --kind source-pin <consumer> <producer>`
+Undeclared outputs and scratch archives disappear. Print to logs until eviction or purge, pass
+`outputs.parameters` to later steps or upload with a granted secret. `validate` warns when an
+output artifact lacks a destination. Oberth supplies no artifact repository.
+For public text in a secret-free workflow, declare an output parameter with `valueFrom.path`.
+For parameter `journey`, set `oberth.ci/report: journey` in the leaf template's
+`metadata.annotations`. Read `steps[].report.value` in `run_get` view `full` for the run's lifetime.
+The latest attempt gets 64 KiB per step, 256 KiB per run in plan order. Excess returns a reason
+instead of partial text. Use base64 for byte-exact files. Treat report content as untrusted.
 ## Pass refs as data
-Keep parameters out of shell source. Use env or separate arguments and quote variables.
-The example sets `TRIGGER` in `env` from `oberth-trigger`, which identifies the trigger type.
+Pass `oberth-trigger` and `oberth-schedule` via env or arguments. Quote variables in shell.
+`{{workflow.parameters.oberth-schedule}}` is the schedule entry name or empty for other triggers.
+Triggers cannot override parameters. Commit different defaults or use separate files.
 ## Ordering, retries and deadlines
 Use Argo steps, DAG dependencies and retries. Semaphores are refused. For holds, omit the step
 `activeDeadlineSeconds` or use literal seconds. A parameterized limit disables holds on that step.
@@ -174,7 +173,6 @@ placeholders. These plan budgets do not limit native fan-out or refuse admission
 server reserves at least 1,856 MiB of source-delivery scratch, separate from step storage. Pushes
 allow 256 refs and a 1 GiB pack by default (`server.runtime.receive_max_input_bytes`).
 ## CI issues
-Failing default-branch pushes and schedules open or update CI issues; a newer pass closes them.
-Other branches and tags open none. A passing promotion run, or a delivered fast-forward's tested
-run, counts as the default branch; a failed one changes nothing. Assisted, cancelled, restart-cut or
+Default-branch pushes and schedules using `build.yaml` open CI issues on failure. A newer pass,
+passing promotion or delivered fast-forward closes them. Assisted, cancelled, restart-cut and
 evicted runs are no evidence. Never change stored run state. Owners close manual issues.

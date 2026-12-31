@@ -25,7 +25,11 @@ type leaseMCP struct {
 
 func newLeaseMCP(t *testing.T, p *peopleFixture) *leaseMCP {
 	t.Helper()
-	holder := workerCaller()
+	return leaseMCPFor(t, p, workerCaller())
+}
+
+func leaseMCPFor(t *testing.T, p *peopleFixture, holder apicontract.Caller) *leaseMCP {
+	t.Helper()
 	holder.CredentialID = "lease-credential"
 	registry, err := api.Builtin(p.f.s.Bindings())
 	if err != nil {

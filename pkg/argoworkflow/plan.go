@@ -174,7 +174,7 @@ func (p *planner) visit(n *node, path, name string) bool {
 		if name == "" {
 			name = n.template.Name
 		}
-		return p.append(admissioncontract.PlanEntry{Path: path, Name: name, Template: n.key, SourceScope: p.graph.planSourceScope(n), CredentialIntent: p.credentials[n], CredentialReason: p.credentialReasons[n]}, true)
+		return p.append(admissioncontract.PlanEntry{Path: path, Name: name, Template: n.key, ReportParameter: n.template.Metadata.Annotations[reportAnnotation], SourceScope: p.graph.planSourceScope(n), CredentialIntent: p.credentials[n], CredentialReason: p.credentialReasons[n]}, true)
 	}
 	start, size := len(p.plan.Entries), p.bytes
 	p.active[n] = true
@@ -212,18 +212,19 @@ func (p *planner) placeholder(path, name string, n *node) bool {
 }
 func (p *planner) dynamicEntry(path, name string, n *node) admissioncontract.PlanEntry {
 	p.plan.Exact = false
-	template := ""
+	template, report := "", ""
 	credentialReason := p.credentialReason
 	if n != nil {
 		template = n.key
 		if leaf(n.template) {
 			credentialReason = p.credentialReasons[n]
+			report = n.template.Metadata.Annotations[reportAnnotation]
 		}
 		if name == "" {
 			name = n.template.Name
 		}
 	}
-	return admissioncontract.PlanEntry{Path: path, Name: name, Template: template, Dynamic: true, CredentialIntent: p.credentialIntent, CredentialReason: credentialReason}
+	return admissioncontract.PlanEntry{Path: path, Name: name, Template: template, ReportParameter: report, Dynamic: true, CredentialIntent: p.credentialIntent, CredentialReason: credentialReason}
 }
 func (p *planner) append(entry admissioncontract.PlanEntry, parallel bool) bool {
 	raw, err := json.Marshal(entry)

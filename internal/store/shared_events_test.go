@@ -72,6 +72,8 @@ func TestEventQuerySharingIncludesEveryFilter(t *testing.T) {
 		{"empty scope", func(f *stateport.EventFilter) { f.Repositories = []string{} }},
 		{"repository", func(f *stateport.EventFilter) { f.Repositories = []string{"private/team/repo"} }},
 		{"upstream", func(f *stateport.EventFilter) { f.Upstreams = []string{"private"} }},
+		{"recipient", func(f *stateport.EventFilter) { f.Recipient = "other" }},
+		{"agent", func(f *stateport.EventFilter) { f.Agent = "other" }},
 		{"actor", func(f *stateport.EventFilter) { f.Actor = "other" }},
 		{"run", func(f *stateport.EventFilter) { f.RunIDs = []string{"other"} }},
 		{"kind", func(f *stateport.EventFilter) { f.Kinds = []model.EventKind{model.EventRunFinished} }},

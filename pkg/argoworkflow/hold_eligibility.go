@@ -305,6 +305,7 @@ func frozenHoldPlan(observed, authored admissioncontract.Plan) admissioncontract
 			observed.Entries[i].CredentialIntent = frozen.CredentialIntent
 		}
 		observed.Entries[i].SecretRoute, observed.Entries[i].OutputParameters = frozen.SecretRoute, frozen.OutputParameters
+		observed.Entries[i].ReportParameter = frozen.ReportParameter
 		observed.Entries[i].ResultConsumed = frozen.ResultConsumed
 		observed.Entries[i].HoldArmed = frozen.HoldArmed
 		observed.Entries[i].HoldPatchOnly = frozen.HoldPatchOnly

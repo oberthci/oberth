@@ -22,7 +22,7 @@ import (
 
 func (o *serverOwners) scheduleConfig() {
 	o.c.scheduleConfig = cronsync.Config{InstanceID: o.c.config.Namespace, Client: o.cluster.Argo.ArgoprojV1alpha1().CronWorkflows(o.c.config.PipelineNamespace), Git: scheduleSource{cacheSource{o}}, PauseIntent: o.c.store.SchedulePaused, Repositories: o.scheduleRepositories, Repository: o.scheduleRepository, RepositoryAttempt: repositoryAttempt, Admit: func(ctx context.Context, p cronsync.Preparation) (*admissioncontract.PreparedAdmission, error) {
-		return o.wiring.PrepareSchedule(ctx, app.Request{RepositoryID: p.Repository.ID, Repository: p.Repository.Qualified, Ref: p.Revision, Trigger: model.TriggerSchedule, ScheduleEntry: p.Entry.Name, Actor: actor.Actor{Identity: "schedule", AuthMethod: "system"}})
+		return o.wiring.PrepareSchedule(ctx, app.Request{RepositoryID: p.Repository.ID, Repository: p.Repository.Qualified, Ref: p.Revision, Trigger: model.TriggerSchedule, ScheduleEntry: p.Entry.Name, File: p.Entry.File, Actor: actor.Actor{Identity: "schedule", AuthMethod: "system"}})
 	}}
 }
 
@@ -181,6 +181,19 @@ func (s serverSchedules) Trigger(ctx context.Context, a stateport.Action, c serv
 	if status.Error != "" || status.SyncSuspended {
 		return apicontract.Receipt{}, cronsync.NotAdmitted(status)
 	}
+	return s.triggerAdmitted(ctx, a, c, status)
+}
+
+// Reuse the parent's admitted file selection at the current branch head.
+func (s serverSchedules) triggerAdmitted(ctx context.Context, a stateport.Action, c service.ScheduleControl, status cronsync.Status) (apicontract.Receipt, error) {
+	parent, err := s.owner.c.store.ScheduleAdmission(ctx, c.Repository.ID, c.Entry, status.AdmissionDigest)
+	if err != nil {
+		return apicontract.Receipt{}, err
+	}
+	file, err := status.AdmittedFile(c.Repository.Canonical, parent)
+	if err != nil {
+		return apicontract.Receipt{}, err
+	}
 	ref, err := cacheSource(s).ResolveRef(ctx, c.Repository.Canonical, status.Branch)
 	if err != nil {
 		return apicontract.Receipt{}, err
@@ -188,5 +201,5 @@ func (s serverSchedules) Trigger(ctx context.Context, a stateport.Action, c serv
 	if err = s.owner.c.store.RecordAdministration(ctx, a, model.AuditAction{Actor: a.Actor, Action: "schedule.trigger", ResourceType: "schedule", ResourceID: c.Entry}); err != nil {
 		return apicontract.Receipt{}, err
 	}
-	return s.owner.wiring.StartRun(ctx, service.StartRequest{Request: model.CIRequest{ReceiveID: rand.Text(), Repo: c.Repository.Canonical, Ref: ref.Name, ObjectSHA: ref.ObjectSHA, CommitSHA: &ref.CommitSHA, Actor: actor.Actor{Identity: a.Actor, AuthMethod: "system"}, Trigger: model.TriggerSchedule, ScheduleEntry: c.Entry}, Reason: a.Reason})
+	return s.owner.wiring.StartRun(ctx, service.StartRequest{Request: model.CIRequest{ReceiveID: rand.Text(), Repo: c.Repository.Canonical, Ref: ref.Name, ObjectSHA: ref.ObjectSHA, CommitSHA: &ref.CommitSHA, Actor: actor.Actor{Identity: a.Actor, AuthMethod: "system"}, Trigger: model.TriggerSchedule, ScheduleEntry: c.Entry, RequestedFile: file}, Reason: a.Reason})
 }

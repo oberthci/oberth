@@ -128,7 +128,7 @@ func (e *Executor) acceptChild(ctx context.Context, p *admissioncontract.Prepare
 		return childError(publicerr.Forbidden, childNotRecorded, nil)
 	}
 	id := "schedule/" + proof.Run.Workflow.UID
-	request := model.CIRequest{ReceiveID: id, Repo: v.Repository, Ref: v.Ref, ObjectSHA: v.ObjectSHA, CommitSHA: &v.CommitSHA, Trigger: model.TriggerSchedule, ScheduleEntry: v.ScheduleEntry}
+	request := model.CIRequest{ReceiveID: id, Repo: v.Repository, Ref: v.Ref, ObjectSHA: v.ObjectSHA, CommitSHA: &v.CommitSHA, Trigger: model.TriggerSchedule, ScheduleEntry: v.ScheduleEntry, RequestedFile: v.ScheduleFile()}
 	request.Actor.Identity, request.Actor.AuthMethod = "oberth:scheduler", "internal"
 	event := stateport.EventWrite{Dedupe: id, Event: model.AgentEvent{Kind: string(model.EventRunUpdated), At: e.config.Now(), Repo: v.Repository, RunID: v.RunID, Ref: v.Ref, ObjectSHA: v.ObjectSHA, CommitSHA: &v.CommitSHA, Summary: childObserved}}
 	result, err := e.config.ChildRuns.AcceptBatch(ctx, stateport.BatchAcceptance{ReceiveID: id, Repository: v.Repository, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p, Child: &proof, Events: []stateport.EventWrite{event}}}})

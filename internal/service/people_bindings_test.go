@@ -37,7 +37,7 @@ func TestAdministrativeScopeTable(t *testing.T) {
 			}
 		}
 	}
-	if n != 82 {
+	if n != 83 {
 		t.Fatal("handler count", n)
 	}
 }

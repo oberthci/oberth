@@ -139,7 +139,7 @@ func (f *Runs) CreateIssue(ctx context.Context, a stateport.Action, v model.Issu
 			return err
 		}
 		m.record(a.Actor, "issue.create", v.Repo, a.Reason)
-		return nil
+		return m.appendEvents(a.IssueAssignment("", v))
 	})
 	return v, err
 }
@@ -175,8 +175,8 @@ func (f *Runs) UpdateIssue(ctx context.Context, a stateport.Action, p model.Issu
 			v = m.issues[v.ID]
 		}
 		out = v.Clone()
-		m.record(a.Actor, "issue.update", v.Repo, a.Reason)
-		return nil
+		m.record(a.Actor, p.EditAction(), v.Repo, a.Reason)
+		return m.appendEvents(a.IssueAssignment(previous.Owner, v))
 	})
 	return out, err
 }
@@ -243,10 +243,12 @@ func (f *Runs) issueState(ctx context.Context, a stateport.Action, q stateport.I
 			}
 			a.ObserveIssueChange(previous, v)
 			delete(m.issues, v.ID)
-		} else {
-			if err := m.transitionIssue(v, a, action); err != nil {
-				return err
-			}
+		} else if err := m.transitionIssue(v, a, action); err != nil {
+			return err
+		}
+		if action == "CloseIssue" {
+			m.recordDetails(a.Actor, action, v.Repo, a.IssueCloseDetails(v))
+			return nil
 		}
 		m.record(a.Actor, action, v.Repo, a.Reason)
 		return nil
@@ -280,7 +282,7 @@ func (m *runMemory) issueInSet(v model.Issue, q model.IssueFilter) bool {
 	if lock == nil {
 		lock = v.LastWorker
 	}
-	return m.inWorkspace(v, q) && q.MatchesLabels(v.Labels) && q.MatchesAgent(lock, v.RunAgent, q.LiveAgents[v.ID]...) &&
+	return (!q.AwaitingVerification || v.AwaitingVerification != nil) && q.MatchesOwner(v.Owner) && m.inWorkspace(v, q) && q.MatchesLabels(v.Labels) && q.MatchesAgent(lock, v.RunAgent, q.LiveAgents[v.ID]...) &&
 		(q.Repo == "" || q.Repo == v.Repo) && q.IncludesKind(v.Kind) &&
 		model.ListWordsMatch(q.Query, fmt.Sprintf("#%d", v.ID), v.Title, v.ShortTitle, v.Body, v.Repo, strings.Join(v.Labels, " "))
 }
@@ -316,6 +318,11 @@ func (m *runMemory) saveIssue(v model.Issue) error {
 }
 
 func (m *runMemory) checkIssueTransition(ctx context.Context, v model.Issue, a stateport.Action, action string) error {
+	if action == "CloseIssue" {
+		if err := a.CheckIssueClose(v); err != nil {
+			return err
+		}
+	}
 	if (action == "CloseIssue" || action == "DeleteIssue") && v.State != model.IssueClosed {
 		observed := m.withIssueWork(ctx, v, stateport.IssueScope{Global: true}, m.now)
 		if err := a.CheckWorkHolder(observed.Lock, m.now); err != nil {
@@ -334,6 +341,7 @@ func (m *runMemory) transitionIssue(v model.Issue, a stateport.Action, action st
 			return err
 		}
 	}
+	v.AwaitingVerification = nil
 	v.State = model.IssueClosed
 	v.ClosedAt = new(m.now)
 	v.ClosedBy = a.Actor

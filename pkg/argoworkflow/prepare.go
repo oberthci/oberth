@@ -50,16 +50,23 @@ func Prepare(ctx context.Context, request admissioncontract.PrepareRequest, poli
 	if err := g.checkResourceIdentity(identity); err != nil {
 		return nil, err
 	}
-	if err := g.bindSources(hooks); err != nil {
+	if err := g.preparePlan(hooks); err != nil {
 		return nil, err
 	}
-	g.holdPlan = g.eligibleHoldPlan(admissioncontract.AssistEnabled)
-	g.repairTimeWarning(hooks)
 	if err := g.transform(wf, r, identity, hooks); err != nil {
 		return nil, err
 	}
 	return g.finish(wf, r, identity, hooks)
 }
+func (g *graph) preparePlan(hooks admissioncontract.PrepareHooks) error {
+	if err := g.bindSources(hooks); err != nil {
+		return err
+	}
+	g.holdPlan = g.eligibleHoldPlan(admissioncontract.AssistEnabled)
+	g.repairTimeWarning(hooks)
+	return g.reportScope()
+}
+
 func prepareDocument(r admissioncontract.PrepareRequest) (*wfv1.Workflow, error) {
 	if err := validateRequest(r); err != nil {
 		return nil, err
@@ -235,7 +242,7 @@ func (g *graph) finalGraph(wf *wfv1.Workflow) *graph {
 	return final
 }
 func preparedView(r admissioncontract.PrepareRequest, wf *wfv1.Workflow, e admissioncontract.IdentityEvidence, g *graph) admissioncontract.PreparedView {
-	return admissioncontract.PreparedView{Workflow: wf, Repository: r.Repository, RunID: r.RunID, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Trigger: r.Trigger, ScheduleEntry: r.ScheduleEntry, SelectedFile: r.SelectedFile, FileBlob: r.FileBlob, SourceReceipt: r.SourceReceipt, SourceBindings: g.bindings, Defaults: r.Defaults, Templates: g.snapshots, Identity: e, Grants: r.Grants, Findings: g.findings}
+	return admissioncontract.PreparedView{Workflow: wf, Repository: r.Repository, RunID: r.RunID, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Trigger: r.Trigger, ScheduleEntry: r.ScheduleEntry, ScheduleFileSet: r.ScheduleFileSet, SelectedFile: r.SelectedFile, FileBlob: r.FileBlob, SourceReceipt: r.SourceReceipt, SourceBindings: g.bindings, Defaults: r.Defaults, Templates: g.snapshots, Identity: e, Grants: r.Grants, Findings: g.findings}
 }
 func (g *graph) validateBindings(r admissioncontract.PrepareRequest) error {
 	declarations := g.inventory.boundInputs()

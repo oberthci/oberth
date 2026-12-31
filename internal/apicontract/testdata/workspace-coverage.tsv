@@ -1,9 +1,12 @@
 Entity	Model	Fields	MCP read	MCP write	CLI read	CLI write	Ownership
 issue	Issue	id revision created_at updated_at closed_at reopened_at	issue_get	-	issue get	-	service timestamps and revision; import can preserve source timestamps
+issue	Issue	verify_live	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored manual issue verification switch
+verification	IssueVerification	sha pusher	issue_get	-	issue get	-	source commit and authenticated pusher
+issue	Issue	awaiting_verification	issue_get	-	issue get	-	delivered fix awaiting a verification note
 issue	Issue	priority kind title short_title body upstream repo	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored; kind is create-only
-owner	Issue	owner	issue_get	-	issue get	-	intended recipient when present, independent of claims
 milestone	Issue	due	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored milestone date, no scheduling
 nesting	Issue	milestones	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored member/parent link; one level of milestone nesting
+owner	Issue	owner	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored notification recipient, independent of claims
 label	Issue	labels	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored complete set, per occasion
 branch	Issue	branch	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored branch association; code arrives through Git push
 issue	Issue	state	issue_get	issue_close,issue_reopen	issue get	issue close,issue reopen	authored through transitions
@@ -19,7 +22,7 @@ online agent	OnlineAgent	agent host vendor issues last_seen started_at run_id ru
 agent action	AgentAction	operation at	issue_list	-	issue list	-	web booking rows carry the stored operation name and time; no arguments or target identifiers
 workspace	IssuePage	milestones milestones_offset milestones_total milestone_next_before milestone_next_after unassigned_count suggestions counts issues total offset next_before next_after agents	issue_list	-	issue list	-	workspace=true includes milestone progress
 workspace	IssuePage	milestones_omitted	issue_list	-	issue list	-	matching_milestones=true counts panel milestones with no list matches
-counts	IssueCounts	priorities views	issue_list	-	issue list	-	derived view and priority facets
+counts	IssueCounts	priorities views owners	issue_list	-	issue list	-	derived view, priority and owner facets
 delivery	Issue	delivery	issue_get	-	issue get	-	observed none/merged/released; unknown when incomplete; promote/publication receipts own evidence
 activity	Issue	activity	issue_get	-	issue get	-	observed with activity=6h, no authored activity
 presence	Issue	agents	issue_get	-	issue get	-	count and vendor totals for visible live bridge bookings linked to the issue; web reads also carry their rows
@@ -40,3 +43,6 @@ work facts	Issue	agent host lease_expires_at lease_seconds worked_seconds idle_s
 suggestions	IssueSuggestions	labels agents repos	issue_list	-	issue list	-	authorized list suggestions
 milestone	IssueMilestoneRow	id title short_title parent state due	issue_list	-	issue list	-	visible milestone metadata
 milestone	IssueMilestoneCount	count done total	issue_list	-	issue list	-	filtered count and unfiltered progress
+review	ReviewPage	reviews more_reviews	issue_get	-	issue get	-	linked reviews
+review	Review	repo sha run_id verdict text issue_id	issue_get	review_record	issue get	review record	authored review
+review	Review	reviewer recorded_at	issue_get	-	issue get	-	authenticated identity and server clock

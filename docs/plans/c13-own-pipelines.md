@@ -42,10 +42,10 @@ those definitions; they do not define rival DTOs.
   environment and resource declarations with native defaults and parameterized
   templates. Remove only unused mappings `OBERTH_REPO`, `OBERTH_REF`, `OBERTH_SHA`,
   `OBERTH_TRIGGER`, `OBERTH_RUN_ID` and `OBERTH_STEP`; preserve consumed environment and
-  commands. Existing namespaced `templateRef` may share ungranted work only after its
-  template is installed and admitted. Granted leaves remain inline under their exact
-  workflow-file/step grant. Do not add a fragment loader, YAML generator language or
-  private dependency expansion.
+  commands. An administrator installs each shared `WorkflowTemplate` in the pipeline
+  namespace. Oberth only reads it. Use `templateRef` for admitted work without grants.
+  Keep granted leaves inline under their exact workflow-file/step grant. Do not add
+  a fragment loader, YAML generator language or private dependency expansion.
 - **Source and storage.** Every known source consumer declares its own input: `name:
   source`, `path: /work/src`, `mode: 0755`, `plugin: {name: oberth, key:
   '{{workflow.parameters.oberth-source}}', configuration:

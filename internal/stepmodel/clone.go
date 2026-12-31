@@ -33,10 +33,12 @@ func (s RunStep) Clone() RunStep {
 	s.FinishedAt = clonePointer(s.FinishedAt)
 	s.Attempts = slices.Clone(s.Attempts)
 	s.Logs = slices.Clone(s.Logs)
+	s.Report = clonePointer(s.Report)
 	return s
 }
 
 func (r RunSummary) Clone() RunSummary {
+	r.Reviews = slices.Clone(r.Reviews)
 	r.Next = r.Next.Clone()
 	r.Diagnostic = r.Diagnostic.Clone()
 	r.AssistSteps = slices.Clone(r.AssistSteps)
