@@ -1,0 +1,43 @@
+package store
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/model"
+)
+
+func TestLiveFixBackfillDamagedReceipts(t *testing.T) {
+	for name, damaged := range map[string]string{
+		"broken JSON":   `{"Received":[`,
+		"missing actor": `{"Received":[{"ref":"refs/heads/topic","object_sha":"bad"}]}`,
+		"null actor":    `{"Actor":{"identity":null},"Received":[{"object_sha":"bad"}]}`,
+		"empty actor":   `{"Actor":{"identity":""},"Received":[{"object_sha":"bad"}]}`,
+		"wrong shape":   `{"Actor":{"identity":"nobody"},"Received":["broken",null,{"object_sha":false}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path, fixture := migrationFixturePath(t, 35)
+			db := pool(path, "rw", testOptions(), 1)
+			sha := strings.Repeat("c", 40)
+			valid := receiveBinding{Repository: fixture.Repository.Canonical, Actor: actor.Actor{Identity: "kept"}, Received: []model.CIRequest{{Ref: "refs/heads/topic", ObjectSHA: sha}}}
+			for id, raw := range map[string]string{"damaged": damaged, "normal": encode(valid)} {
+				_, err := db.ExecContext(t.Context(), "INSERT INTO receives VALUES(?,?,?)", id, fixture.Repository.ID, []byte(raw))
+				requireOK(t, err)
+			}
+			requireOK(t, db.Close())
+			s, err := Open(t.Context(), path, testOptions())
+			requireOK(t, err)
+			t.Cleanup(func() { requireOK(t, s.Close()) })
+			pushed, err := s.PushedCommit(t.Context(), valid.Repository, sha, "kept")
+			if err != nil || !pushed {
+				t.Fatal("valid parked receipt missing", err)
+			}
+			var rows int
+			err = s.readers.QueryRowContext(t.Context(), "SELECT count(*) FROM commit_pushers WHERE actor IN ('','nobody')").Scan(&rows)
+			if err != nil || rows != 0 {
+				t.Fatal("malformed evidence in pusher table", rows, err)
+			}
+		})
+	}
+}
