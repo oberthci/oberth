@@ -114,6 +114,7 @@ Claims/refusals get receipts. Warnings at ≤15m or ended. See `issue.leased` an
 Ended claims are Idle. Untouched issues show Not started. Backlog is explicit. Issue views/filters
 read `host-agy`, `host-claude` and `host-codex` as `agent@host` unless labels and hosts are set.
 ## Grants and secrets
+`run_check` accepts a branch CI `file`. Match its overlay path. Check `selected_file` before grants.
 An administrator installs each `WorkflowTemplate` in the pipeline namespace. Oberth only reads it.
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.

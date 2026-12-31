@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -20,6 +21,7 @@ func TestCheckRefusesUnselectedOverlays(t *testing.T) {
 	f.checkStarting(t, done)
 	f.waitStarted(t, done)
 	caller := apicontract.Caller{Actor: f.joinedActor(t)}
+	testCheckFileLimits(t, f, caller)
 	for _, tc := range []struct {
 		name    string
 		files   []apicontract.RunCheckArgsFilesItem
@@ -99,5 +101,49 @@ func TestReviewCheckRefusalPushRecipe(t *testing.T) {
 	}
 	if !parsed.Run || parsed.File != ".oberth/walk-vm.yaml" {
 		t.Fatalf("printed remedy did not select the local file: %+v", parsed)
+	}
+}
+
+func TestComposedCheckOptionalFileHasOwnGrants(t *testing.T) {
+	f := composeFixture(t, composeBinary(t))
+	f.prepareCommit(t)
+	f.prepareAdministrator(t)
+	cancel, done := f.run(t)
+	defer cancel()
+	f.checkStarting(t, done)
+	f.waitStarted(t, done)
+	const path = ".oberth/demo.yaml"
+	document := strings.Replace(string(validationGrantDocument(t)), "example.test/team/build:1", "oberth.ci/build:1", 1)
+	f.git.Write(t, path, []byte(document))
+	app, out, diag := f.revokeApplication(t)
+	app.directory = f.git.Work
+	actions := len(f.kube.Actions())
+	code := app.run(t.Context(), []string{"check", "--repo", gittest.Repository, "--local", path, "--json"})
+	var result apicontract.RunCheckResult
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil || code != 0 || result.OK || result.SelectedFile == nil || *result.SelectedFile != path {
+		t.Fatal("wrong optional file inspection", code, err, out.String(), diag.String())
+	}
+	requireReadActions(t, f.kube.Actions()[actions:])
+	for _, finding := range result.Findings {
+		if finding.Code == "grant" && strings.Contains(finding.Command, path) && strings.Contains(finding.Command, "source-archive-written") {
+			return
+		}
+	}
+	t.Fatal("missing grant advice scoped to the selected file and step", result.Findings)
+}
+
+func testCheckFileLimits(t *testing.T, f *composedFixture, caller apicontract.Caller) {
+	t.Helper()
+	for _, tc := range []struct{ file, tag string }{
+		{".oberth/release.yaml", ""}, {"../demo.yaml", ""}, {".oberth/demo.yaml", "v1.0.0"},
+	} {
+		q := apicontract.RunCheckArgs{Repo: gittest.Repository, Ref: "main", File: tc.file, ReleaseTag: tc.tag, Files: []apicontract.RunCheckArgsFilesItem{{Path: tc.file, Content: composedWorkflow}}}
+		call, err := f.owners.service.PrepareRunCheck(t.Context(), caller, q)
+		if err == nil {
+			_, err = call(t.Context())
+		}
+		if err == nil {
+			t.Fatal("optional selection bypassed branch or release limits", tc)
+		}
 	}
 }
