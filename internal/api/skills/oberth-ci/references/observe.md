@@ -1,17 +1,17 @@
 # Recovery
-Check templateRef. Admins install WorkflowTemplate.
+Admins install WorkflowTemplate for templateRef.
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 snapshot_needed? Read run/holds. Partial pages are never drained.
-Drain to holds_drained or history gap.
-Cancel/expiry ends watch only (24h default). Reattach after restart.
+Drain to holds_drained or gap.
+Cancel/expiry ends watch only (24h default). Restart? Reattach.
 Repeat run_cancel skips exits. Check named namespace.
-Lost reply? Read state before retry.
-Failed push? Read refs/runs. Give receive ID.
+Lost reply? read durable state before repeating an action.
+Push failed? Check refs/runs. Share receive ID.
 Use host approval for the originating server's complete manifest,
 otherwise read its resources. Stop on hash or size mismatch or bad frontmatter.
 Load the skill once per session and again when the server version changes;
 valid calls cannot detect stale prose. Zero discovery TTL retains it.
-Keep origins. Protocol/header mismatch? End Task watch.
+Keep origins. Protocol/header mismatch? End watch.
 Show update remedy once. Only on "Observation Tasks are required.", use
 verified joined CLI references/cli.md.
 Blocking waits: default 240 s, max 600 s. On timeout, follow the tool answer.
@@ -22,7 +22,7 @@ Non-pushers can run_rerun clean passed branches. review_only=true isn't evidence
 Schedules take CI `file`. Else oberth-schedule is empty.
 Push fix/<id>-slug claims editable issues, fills scoped blank repos.
 Writes/fix pushes renew 1h. Live runs keep it. Close/release/delete/merge ends it.
-events_wait issue.updated? Read issue_list or issue_get.
+events_wait issue.updated? refresh issue_list or issue_get.
 Keep next_after_id/filters. Reread/report gaps.
 Creator/admin sets permanent verify_live. Pin a fresh resolved head. No open delete.
 issue_list awaiting_verification. issue_append text + verification confirm/reject.
