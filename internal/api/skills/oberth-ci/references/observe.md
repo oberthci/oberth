@@ -2,9 +2,9 @@
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 On snapshot_needed read run/hold state. Partial pages are never drained.
 At terminal drain until holds_drained or incomplete history. At the 24h default,
-read state and reattach. Expiry/cancellation ends only that watch.
+read state and reattach. Expiry/cancel ends only that watch.
 Restart? Reuse handle or reattach.
-Lost reply? read durable state before repeating an action.
+Lost reply? Read durable state before retrying.
 
 Approve the originating server's complete manifest with host skill approval;
 otherwise read its resources. On hash or size mismatch or bad frontmatter stop and recheck.
@@ -16,18 +16,19 @@ verified joined CLI references/cli.md.
 Blocking waits: default 240 s, max 600 s. On timeout, follow the tool answer.
 run_wait: pass back after_holds and hold_end_cursor. Tasks pass after_task instead.
 Held Tasks also accept hold_end_cursor from run_hold_list.
-issue.assigned alerts owners on assignment or note.
-Only non-pushers can run_rerun clean branch passes. review_only=true excludes evidence.
+issue.assigned on assign/note.
+run_rerun review_only=true adds no build evidence.
 Push fix/<id>-slug claims editable issues, sets blank repos in scope.
 Writes/fix pushes renew 1h. Live runs keep it. Close/release/delete/merge ends it.
 events_wait issue.updated? refresh issue_list or issue_get.
 Keep filters and next_after_id on timeout. Gaps? Reread, report gaps.
-Open verify_live bars close/delete/unset. issue_list awaiting_verification.
-issue_append text and verification confirm/reject. Pushers only reject.
+Creator/admin sets verify_live. Pins link. No delete/unset on open.
+issue_list awaiting_verification. issue_append text and verification confirm/reject.
+Branch pushers only reject. Unknown bars confirm. Unscoped admin issue_close needs reason.
 `issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`.
-short_title holds 60 chars.
+short_title max 60.
 `issue_update {"id":2,"milestones":[1]}`; [] clears, due empty clears. kind is create-only. Issue
-work: issue_lock, issue_get, issue_update repo, branch and expected_revision, push, promote,
+work: issue_lock, issue_get, issue_update repo branch expected_revision, push, promote,
 release, issue_close.
 
 No self-review, even parked.

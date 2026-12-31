@@ -126,7 +126,11 @@ func checkRejectedRelease(t *testing.T, name string) {
 		p.f.restart(t)
 	}
 	v := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Verify release", Repo: repository, Branch: "verify"})
-	call, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, VerifyLive: new(true)})
+	enable := apicontract.IssueUpdateArgs{ID: v.ID, VerifyLive: new(true)}
+	call, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), enable)
+	_, err = execute(t.Context(), call, err)
+	requireCode(t, err, publicerr.Forbidden)
+	call, err = p.f.s.PrepareIssueUpdate(t.Context(), adminCaller(), enable)
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
@@ -153,6 +157,19 @@ func checkRejectedRelease(t *testing.T, name string) {
 	stale, err := p.f.s.PrepareIssueAppend(t.Context(), adminCaller(), apicontract.IssueAppendArgs{ID: v.ID, Verification: "confirm", Text: "Stale"})
 	if _, err = execute(t.Context(), stale, err); err == nil {
 		t.Fatal("confirmed rejected fix")
+	}
+	checkAdminDisposition(t, p, v.ID)
+}
+
+func checkAdminDisposition(t *testing.T, p *peopleFixture, id int64) {
+	t.Helper()
+	override, err := p.f.s.PrepareIssueClose(t.Context(), adminCaller(), apicontract.IssueCloseArgs{ID: id, Reason: "  "})
+	_, err = execute(t.Context(), override, err)
+	requireCode(t, err, publicerr.InvalidInput)
+	override, err = p.f.s.PrepareIssueClose(t.Context(), adminCaller(), apicontract.IssueCloseArgs{ID: id, Reason: "Abandoned duplicate"})
+	result, err := execute(t.Context(), override, err)
+	if err != nil || result.Issue.State != model.IssueClosed || result.Issue.ClosedBy != admin().Identity {
+		t.Fatal("administrative closure failed", result, err)
 	}
 }
 

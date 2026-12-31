@@ -15,7 +15,7 @@ type IssueCloseArgs struct {
 	Agent  string `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
 	Host   string `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	Reason string `json:"reason,omitempty" desc:"Why, for the audit log." sensitive:"false" position:"0"`
+	Reason string `json:"reason,omitempty" desc:"Audit reason. Required to override verification." sensitive:"false" position:"0"`
 }
 
 type IssueCreateArgs struct {
@@ -103,7 +103,7 @@ type IssueReopenArgs struct {
 }
 
 type IssueUpdateArgs struct {
-	VerifyLive *bool `json:"verify_live,omitempty" desc:"Verify the fix after release." sensitive:"false" position:"0"`
+	VerifyLive *bool `json:"verify_live,omitempty" desc:"Only creators or admins can enable verification." sensitive:"false" position:"0"`
 
 	Priority *string `json:"priority,omitempty" desc:"high, medium, low or backlog; omitted preserves." sensitive:"false" position:"0"`
 	Vendor   string  `json:"vendor,omitempty" desc:"claude chatgpt gemini or other" sensitive:"false" position:"0"`

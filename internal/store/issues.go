@@ -267,7 +267,7 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		}
 		previous := issue.Clone()
 		now := s.options.Clock().UTC()
-		if err := issue.CheckManualClosure(); err != nil {
+		if err := action.CheckIssueClose(issue); err != nil {
 			return err
 		}
 		if issue.State != model.IssueClosed {
@@ -286,6 +286,7 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		if err := s.releaseIssueLease(ctx, tx, &issue, action); err != nil {
 			return err
 		}
+		issue.AwaitingVerification = nil
 		issue.State = model.IssueClosed
 		issue.ClosedAt = &now
 		issue.ClosedBy = action.Actor
@@ -304,6 +305,9 @@ type issueEdit struct {
 func (s *Store) checkIssueEdit(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) error {
 	if !edit.patch.Matches(issue) {
 		return refuse(issueChanged, nil)
+	}
+	if err := edit.action.CheckVerificationOptIn(issue, edit.patch); err != nil {
+		return err
 	}
 	if !edit.action.Caller.PushOnly() {
 		return nil
@@ -414,7 +418,7 @@ func (edit issueEdit) finish(ctx context.Context, tx *sql.Tx, issue model.Issue,
 	var pushed bool
 	if fix := issue.AwaitingVerification; fix != nil && edit.patch.Verification == "confirm" {
 		var err error
-		pushed, err = (commitActor{issue.Repo, fix.SHA, edit.action.Actor}).pushed(ctx, tx)
+		pushed, err = (commitActor{issue.Repo, fix.SHA, edit.action.Actor}).pushed(ctx, tx, false)
 		if err != nil {
 			return issue, err
 		}

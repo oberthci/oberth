@@ -34,7 +34,7 @@ type runReceipt struct {
 }
 type commitActor struct{ repo, sha, actor string }
 type runMemory struct {
-	pushers         map[commitActor]bool
+	pushers         map[commitActor]bool // Present for any push, true for a non-tag push.
 	reviews         []stepmodel.Review
 	now             time.Time
 	upstreams       map[string]stateport.Upstream

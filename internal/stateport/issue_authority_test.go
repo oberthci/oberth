@@ -22,6 +22,19 @@ func TestImportedAuthorDoesNotGrantIssueDeletion(t *testing.T) {
 	}
 }
 
+func TestVerificationOptInUsesLocalAuthorship(t *testing.T) {
+	a := stateport.Action{Actor: "worker", Caller: actor.Actor{Identity: "worker"}}
+	v := model.Issue{Author: "worker", Owner: "worker", Imported: &model.IssueImportSource{}}
+	q := model.IssuePatch{VerifyLive: new(true)}
+	if err := a.CheckVerificationOptIn(v, q); err == nil {
+		t.Fatal("imported author or editable owner enabled verification")
+	}
+	a.Caller.Admin = true
+	if err := a.CheckVerificationOptIn(v, q); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLiveVerificationPreventsIssueDeletion(t *testing.T) {
 	issue := model.Issue{Kind: model.IssueManual, Author: "worker", State: model.IssueOpen, VerifyLive: true}
 	for _, caller := range []actor.Actor{{Identity: "worker"}, {Identity: "admin", Admin: true}} {
