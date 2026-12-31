@@ -1,8 +1,7 @@
-# Receive CI facts and reply to holds
+# Receive CI and issue notices and reply to holds
 
 Keep `oberth mcp --profile <uplink-profile>` for inspections and repairs. Register a separate
 channel using the same verified executable and joined uplink profile.
-
 ```sh
 claude mcp add oberth-channel -- /absolute/path/to/oberth channel --profile work
 claude --dangerously-load-development-channels server:oberth-channel
@@ -15,9 +14,10 @@ For a plugin wrapping the same executable and profile, use this launch command.
 claude --dangerously-load-development-channels plugin:<name>@<marketplace>
 ```
 See the [channel reference](https://code.claude.com/docs/en/channels-reference) for limits.
-
 One watch follows your own identity. Discovery starts it on tool listing or subscription.
-The initialize handshake starts it on the initialized notification.
+Assignment and new notes send `issue.assigned` for your uplink or agent label within your scope.
+Use `issue_get` to read it. Labels grant no access and do not claim work.
+The initialize handshake starts the watch on the initialized notification.
 Every start begins at the current end and sends only open holds on your runs.
 A diagnostic names skipped history. A saved cursor adds one summary
 of older facts with a channel_catch_up command. Ended holds and finished runs stay in history.

@@ -13,7 +13,7 @@ func (b *bridge) startChannelAtEnd() error {
 	var page apicontract.EventResult
 	err := b.channelRead(func() error {
 		var err error
-		page, err = b.client.ReadEvents(b.backgroundCtx, apicontract.EventsWaitArgs{Own: true, Snapshot: true, Kinds: model.CIFactKinds()})
+		page, err = b.client.ReadEvents(b.backgroundCtx, apicontract.EventsWaitArgs{Own: true, Snapshot: true})
 		return err
 	})
 	if err != nil {
@@ -77,7 +77,7 @@ func (b *bridge) channelOlderFacts(after, end int64) (int, int64, error) {
 		var page apicontract.EventResult
 		err := b.channelRead(func() error {
 			var err error
-			page, err = b.client.ReadEvents(b.backgroundCtx, apicontract.EventsWaitArgs{Own: true, Snapshot: true, Kinds: model.CIFactKinds(), AfterID: new(after), Limit: 200})
+			page, err = b.client.ReadEvents(b.backgroundCtx, apicontract.EventsWaitArgs{Own: true, Snapshot: true, AfterID: new(after), Limit: 200})
 			return err
 		})
 		if err != nil {

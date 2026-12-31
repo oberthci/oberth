@@ -137,6 +137,7 @@ path "auth/token/revoke-self" { capabilities = ["update"] }
 GET to verify, run Check, then POST `/v1/auth/token/revoke-self` to revoke the session:
 `oberth secretstore check --config <config> --ca-file <ca> --token-file <operator-session>`.
 ## Roll back
+To roll back schema 36 to 35, restore the pre-upgrade backup with the schema 35 server.
 Live holds refuse; server away about a minute. Unreadable holds are reported; rollback continues.
 Rollback to v0.30.51+ keeps archive finalizers, saving evidence/logs before Pod GC; artifact
 locations stay until native Workflow TTL. Without offer support, this release's unopened holds

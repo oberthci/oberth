@@ -3,7 +3,7 @@ package fake
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+
 	"maps"
 	"slices"
 	"strings"
@@ -271,40 +271,56 @@ func (m *runMemory) closeReleasedIssues(repo, actor string) error {
 }
 
 func (m *runMemory) closeLinkedReleasedIssue(v model.Issue, actor string) error {
-	if v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo == "" || v.Branch == "" {
+	if v.AwaitingVerification != nil || v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo == "" || v.Branch == "" {
 		return nil
 	}
 	if m.issueDeliveryFor(stateport.IssueBranch{IssueID: v.ID, Repo: v.Repo, Ref: v.Branch}, 0) != "released" {
 		return nil
 	}
-	return m.closeReleasedIssue(v, actor)
+	return m.closeReleasedIssue(v, actor, m.releasedIssueSource(v))
+}
+func (m *runMemory) releasedIssueSource(v model.Issue) string {
+	var sha string
+	if v.VerifyLive {
+		b := stateport.IssueBranch{IssueID: v.ID, Repo: v.Repo, Ref: v.Branch}
+		var latest time.Time
+		for _, p := range m.promotions {
+			if _, ok := m.issuePromotionLanding(b, 0, p); !ok {
+				continue
+			}
+			at := m.firstIssueSource(m.runs[p.SourceRunID]).CreatedAt
+			if at.Before(latest) || at.Equal(latest) && p.SourceSHA <= sha {
+				continue
+			}
+			_, found := model.IssueReleaseTag(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)), v, p.ResultSHA)
+			if found {
+				latest, sha = at, p.SourceSHA
+			}
+		}
+	}
+	return sha
 }
 
-func (m *runMemory) closeReleasedIssue(v model.Issue, actor string) error {
-	previous := v.Clone()
-	v.State = model.IssueClosed
-	v.ClosedAt = new(m.now)
-	v.UpdatedAt = m.now
-	v.Revision++
-	released := v.Release(m.now)
+func (m *runMemory) closeReleasedIssue(v model.Issue, actor, sha string) error {
+	fix := model.IssueVerification{SHA: sha}
+	if v.VerifyLive {
+		var first int64
+		for _, r := range m.runs {
+			if r.Repo == v.Repo && r.Ref == v.Branch && r.CommitSHA != nil && *r.CommitSHA == sha &&
+				r.Origin.Trigger == model.TriggerBranch && r.Origin.RerunOf == "" && (first == 0 || r.Sequence < first) {
+				first, fix.Pusher = r.Sequence, r.Origin.Actor
+			}
+		}
+	}
+	events := stateport.ReleaseIssue(&v, fix, actor, m.now)
 	if err := m.saveIssue(v); err != nil {
 		return err
 	}
-	data, _ := json.Marshal([]model.IssueActivity{{Time: m.now, Kind: "delivery", Summary: "Released; issue closed", Status: "released", Actor: actor, ReleaseTag: v.ReleasedIn}})
-	events := []stateport.EventWrite{{Dedupe: fmt.Sprintf("issue-release:%d:%d", v.ID, v.Revision), Event: model.AgentEvent{Kind: string(model.EventIssueUpdated), At: m.now, IssueID: v.ID, Repo: v.Repo, Upstream: v.Upstream, Summary: "Released; issue closed", Data: data}}}
-	if released {
-		lease := stateport.Action{Actor: actor, Events: (stateport.Action{Events: events}).LeaseEvent(v, model.EventIssueReleased)}
-		lease.ObserveIssueChange(previous, v)
-		events = append(events, lease.Events...)
-	}
-	if err := m.appendEvents(events); err != nil {
-		return err
-	}
-	return nil
+	return m.appendEvents(events)
 }
 
 func (m *runMemory) closeExplicitlyLinkedIssue(v model.Issue, action stateport.Action) error {
-	if v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo == "" || v.Branch == "" {
+	if v.AwaitingVerification != nil || v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo == "" || v.Branch == "" {
 		return nil
 	}
 	key := v.Repo + "\x00" + v.Branch
@@ -320,7 +336,7 @@ func (m *runMemory) closeExplicitlyLinkedIssue(v model.Issue, action stateport.A
 		return nil
 	}
 	v.ReleasedIn = tag
-	return m.closeReleasedIssue(v, "system")
+	return m.closeReleasedIssue(v, "system", head)
 }
 
 func (m *runMemory) closeUnchangedIssueLink(v model.Issue, p model.IssuePatch, action stateport.Action) (model.Issue, error) {
@@ -328,7 +344,7 @@ func (m *runMemory) closeUnchangedIssueLink(v model.Issue, p model.IssuePatch, a
 		if err := m.closeExplicitlyLinkedIssue(v, action); err != nil {
 			return v, err
 		}
-		if closed := m.issues[v.ID]; closed.State != v.State {
+		if closed := m.issues[v.ID]; closed.Revision != v.Revision {
 			return closed.Clone(), nil
 		}
 	}

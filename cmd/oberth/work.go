@@ -35,7 +35,16 @@ func promote(s *flowSession, args []string) error {
 	if err = s.invoke("promote", apicontract.PromoteArgs{Repo: *repo, SHA: sha}, &result); err != nil {
 		return err
 	}
-	if err = s.fact("tested run: %s", result.TestedRunID); err != nil {
+	return s.followPromotion(*repo, result)
+}
+
+func (s *flowSession) followPromotion(repo string, result apicontract.PromoteResult) error {
+	if result.Warning == apicontract.InvalidPromotionPolicyWarning {
+		if err := writeWrapped(s.app.diagnostic, "Warning: "+result.Warning); err != nil {
+			return err
+		}
+	}
+	if err := s.fact("tested run: %s", result.TestedRunID); err != nil {
 		return err
 	}
 	status, err := s.promotionStatus(result.ID)
@@ -53,7 +62,7 @@ func promote(s *flowSession, args []string) error {
 	if err = s.fact("main commit: %s", status.Promotion.ResultSHA); err != nil {
 		return err
 	}
-	return s.promotionCI(*repo, status)
+	return s.promotionCI(repo, status)
 }
 
 func (s *flowSession) promotionCI(repo string, status apicontract.PromotionWaitResult) error {

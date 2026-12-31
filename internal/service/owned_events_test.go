@@ -251,7 +251,7 @@ func TestOwnedEventsAllFactsSurviveRestart(t *testing.T) {
 	q.AfterID = new(first.NextAfterID)
 	next := createObservation(t, f, "events_wait", q)
 	second := observationPayload[apicontract.EventResult](t, readObservation(t, f, next.TaskID))
-	if len(second.Events) != 4 || second.NextAfterID != second.Events[3].ID {
+	if len(second.Events) != len(model.CIFactKinds())-2 || second.NextAfterID != second.Events[len(second.Events)-1].ID {
 		t.Fatal(second)
 	}
 	checkRemainingWatchFacts(t, second, first.NextAfterID)

@@ -78,6 +78,6 @@ Refusals without rerun dispatch count zero. Binary files use the same path and s
 Use a passed unassisted run for the exact commit.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence.
 Resumed runs never promote; zero assist_count alone is insufficient.
-Uplink promotion requires uplinks_may_promote: true in default-branch
-.oberth/promotion.yaml. Ask an administrator to promote the refused commit or enable that policy.
-Use printed command; never bypass policy. Confirm publication.
+Uplinks need uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
+Review gates need a non-pusher's ok on this SHA.
+On refusal ask an administrator. Never bypass policy. Confirm publication.

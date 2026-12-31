@@ -114,8 +114,11 @@ type ContainerPage struct {
 	Containers []Container `json:"containers"`
 }
 
+const InvalidPromotionPolicyWarning = "Invalid .oberth/promotion.yaml. No review gate. Branch CI required."
+
 // PromoteResult identifies the source evidence and the tested result of one promotion.
 type PromoteResult struct {
+	Warning     string `json:"warning,omitempty"`
 	ID          string `json:"id"`
 	TestedRunID string `json:"tested_run_id"`
 	CommitSHA   string `json:"commit_sha"`

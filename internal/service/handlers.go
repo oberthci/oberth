@@ -122,6 +122,7 @@ func (s *Service) PrepareEventsWait(ctx context.Context, c apicontract.Caller, q
 	timeout := time.Duration(seconds) * time.Second
 
 	input := eventsInput(q)
+	input.agent = c.Agent
 	input.RunIDs = q.RunIDs
 	input.Timeout = timeout
 	call, err := s.prepareEventsWait(ctx, c.Actor, input)

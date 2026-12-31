@@ -112,6 +112,7 @@ type AssistPatch struct {
 // phrase of at most 40 characters, without ellipsis or free-form native text.
 // Detail holds full diagnostics for on-demand display; views never truncate reasons.
 type RunSummary struct {
+	ReviewPage
 	ID            string            `json:"id"`
 	Repo          string            `json:"repo"`
 	Ref           string            `json:"ref"`

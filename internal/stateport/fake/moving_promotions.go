@@ -14,6 +14,9 @@ func (f *Runs) PreparePromotion(ctx context.Context, a stateport.Action, p model
 		if p.ID == "" || p.Repo == "" || p.Actor != a.Actor || p.Caller.Identity != a.Actor || p.ResultSHA == "" {
 			return runProblem(publicerr.InvalidInput)
 		}
+		if a.RequireReview && !m.approved(p.Repo, p.SourceSHA) {
+			return stateport.MissingReviewError()
+		}
 		if _, ok := m.promotions[p.ID]; ok {
 			return runProblem(publicerr.Conflict)
 		}

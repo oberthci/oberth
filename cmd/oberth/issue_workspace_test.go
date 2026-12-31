@@ -14,13 +14,13 @@ func TestIssueWorkspaceCreateFlags(t *testing.T) {
 	h := &fake.Handler[apicontract.IssueCreateArgs, apicontract.IssueResult]{}
 	b.IssueCreate.Handler = h
 	app, _, diagnostic := fixture(t, b)
-	args := []string{"issue", "create", "release", "description", "--kind", "milestone", "--upstream", "global", "--milestones", "[7]", "--due", "2026-12-31", "--labels", `["ready"]`}
+	args := []string{"issue", "create", "release", "description", "--kind", "milestone", "--owner", "lane", "--upstream", "global", "--milestones", "[7]", "--due", "2026-12-31", "--labels", `["ready"]`}
 	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
 	inputs, _, _ := h.Observed()
 	q := inputs[0]
-	if q.Kind != "milestone" || q.Upstream != "global" || len(q.Milestones) == 0 || q.Milestones[0] != 7 || q.Due == nil || *q.Due != "2026-12-31" {
+	if q.Owner != "lane" || q.Kind != "milestone" || q.Upstream != "global" || len(q.Milestones) == 0 || q.Milestones[0] != 7 || q.Due == nil || *q.Due != "2026-12-31" {
 		t.Fatal(q)
 	}
 	if !slices.Equal(q.Labels, []string{"ready"}) {
@@ -33,7 +33,7 @@ func TestIssueWorkspaceUpdateFlags(t *testing.T) {
 	update := &fake.Handler[apicontract.IssueUpdateArgs, apicontract.IssueResult]{}
 	b.IssueUpdate.Handler = update
 	app, _, diagnostic := fixture(t, b)
-	args := []string{"issue", "update", "8", "--expected-revision", "2", "--expected-body-sha256", strings.Repeat("a", 64), "--labels", "[]", "--milestones", "[]", "--due="}
+	args := []string{"issue", "update", "8", "--expected-revision", "2", "--expected-body-sha256", strings.Repeat("a", 64), "--labels", "[]", "--milestones", "[]", "--due=", "--owner="}
 	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
@@ -42,20 +42,28 @@ func TestIssueWorkspaceUpdateFlags(t *testing.T) {
 	if q.ExpectedBodySHA256 == nil || *q.ExpectedBodySHA256 != strings.Repeat("a", 64) {
 		t.Fatal("body precondition lost", q)
 	}
+	checkClearedOwner(t, q.Owner)
 	if q.ID != 8 || q.ExpectedRevision == nil || *q.ExpectedRevision != 2 || q.Labels == nil || q.Milestones == nil || len(q.Milestones) != 0 || q.Due == nil || *q.Due != "" {
 		t.Fatal(q)
 	}
 }
+func checkClearedOwner(t *testing.T, owner *string) {
+	t.Helper()
+	if owner == nil || *owner != "" {
+		t.Fatal("owner was not cleared")
+	}
+}
+
 func TestIssueWorkspaceListFlags(t *testing.T) {
 	b := fake.Bindings()
 	list := &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{}
 	b.IssueList.Handler = list
 	app, _, diagnostic := fixture(t, b)
-	if code := app.run(t.Context(), []string{"issue", "list", "--milestone", "7", "--label", `["verified in walk","ready"]`, "--kind", "manual", "--workspace", "--workspace-milestone", "7", "--unassigned", "--upstreams", `["origin"]`}); code != 0 {
+	if code := app.run(t.Context(), []string{"issue", "list", "--owner", "lane", "--milestone", "7", "--label", `["verified in walk","ready"]`, "--kind", "manual", "--workspace", "--workspace-milestone", "7", "--unassigned", "--upstreams", `["origin"]`}); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
 	lists, _, _ := list.Observed()
-	if lists[0].Milestone != 7 || !slices.Equal(lists[0].Labels, []string{"verified in walk", "ready"}) || !lists[0].Workspace || !lists[0].Unassigned || lists[0].WorkspaceMilestone != 7 || !slices.Equal(lists[0].Upstreams, []string{"origin"}) {
+	if lists[0].Owner != "lane" || lists[0].Milestone != 7 || !slices.Equal(lists[0].Labels, []string{"verified in walk", "ready"}) || !lists[0].Workspace || !lists[0].Unassigned || lists[0].WorkspaceMilestone != 7 || !slices.Equal(lists[0].Upstreams, []string{"origin"}) {
 		t.Fatal(lists)
 	}
 }
