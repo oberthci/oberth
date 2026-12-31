@@ -42,6 +42,32 @@ func TestLiveFixBackfillDamagedReceipts(t *testing.T) {
 	}
 }
 
+func TestLiveFixBackfillMissingRepository(t *testing.T) {
+	path, fixture := migrationFixturePath(t, 35)
+	db := pool(path, "rw", testOptions(), 1)
+	repo, sha := fixture.Repository, strings.Repeat("c", 40)
+	receipt := receiveBinding{Repository: repo.Canonical, Actor: actor.Actor{Identity: "worker"}, Received: []model.CIRequest{{Ref: "refs/heads/topic", ObjectSHA: sha}}}
+	_, err := db.ExecContext(t.Context(), "PRAGMA foreign_keys=OFF")
+	requireOK(t, err)
+	for id, key := range map[string]int64{"orphan": -1, "kept": repo.ID} {
+		_, err = db.ExecContext(t.Context(), "INSERT INTO receives VALUES(?,?,?)", id, key, []byte(encode(receipt)))
+		requireOK(t, err)
+	}
+	_, err = db.ExecContext(t.Context(), "PRAGMA foreign_keys=ON")
+	requireOK(t, err)
+	requireOK(t, db.Close())
+	s, err := Open(t.Context(), path, testOptions())
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, s.Close()) })
+	var rows int
+	err = s.readers.QueryRowContext(t.Context(), "SELECT count(*) FROM commit_pushers WHERE actor='worker' AND sha=?", sha).Scan(&rows)
+	requireOK(t, err)
+	pushed, err := s.PushedCommit(t.Context(), repo.Canonical, sha, "worker")
+	if err != nil || !pushed || rows != 1 {
+		t.Fatal("backfill must project only the valid receipt", pushed, rows, err)
+	}
+}
+
 func TestLiveFixMigratedTagger(t *testing.T) {
 	path, fixture := migrationFixturePath(t, 35)
 	db := pool(path, "rw", testOptions(), 1)

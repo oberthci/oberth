@@ -3,6 +3,7 @@ package store
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
@@ -12,6 +13,40 @@ import (
 
 func liveActor(id string) stateport.Action {
 	return stateport.Action{Actor: id, Caller: actor.Actor{Identity: id, AuthMethod: "cert"}}
+}
+
+func TestLiveFixRejectsStaleFirstLink(t *testing.T) {
+	s, released := liveFix(t, true)
+	later := s.options.Clock().Add(time.Hour)
+	s.options.Clock = func() time.Time { return later }
+	a := liveActor("operator")
+	v, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "verify mine", Upstream: "origin", VerifyLive: true})
+	requireOK(t, err)
+	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Repo: &released.Repo, Branch: &released.Branch})
+	if err == nil {
+		got, confirmErr := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Body: new("tested"), Verification: "confirm"})
+		t.Fatalf("accepted old release, confirmation state %s, error %v", got.State, confirmErr)
+	}
+	requireCode(t, err, publicerr.InvalidTransition)
+	still, err := s.Issue(t.Context(), v.ID)
+	requireOK(t, err)
+	if still.Revision != v.Revision || still.Repo != "" || still.Branch != "" || still.AwaitingVerification != nil {
+		t.Fatal("stale link persisted", still)
+	}
+}
+
+func TestLiveFixCannotClearWhileClosed(t *testing.T) {
+	s, v := liveFix(t, false)
+	admin := liveActor("admin")
+	admin.Caller.Admin, admin.Reason = true, "abandoned"
+	requireOK(t, s.CloseIssue(t.Context(), admin, stateport.IssueClose{ID: v.ID, Revision: v.Revision}))
+	for _, a := range []stateport.Action{liveActor("other"), admin} {
+		_, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, VerifyLive: new(false)})
+		requireCode(t, err, publicerr.InvalidTransition)
+	}
+	requireOK(t, s.ReopenIssue(t.Context(), admin, stateport.IssueClose{ID: v.ID, Revision: v.Revision + 1}))
+	err := s.CloseIssue(t.Context(), liveActor("other"), stateport.IssueClose{ID: v.ID, Revision: v.Revision + 2})
+	requireCode(t, err, publicerr.InvalidTransition)
 }
 
 func TestLiveFixCannotRelink(t *testing.T) {
@@ -118,7 +153,7 @@ func checkAdministrativeClose(t *testing.T, s *Store, v model.Issue) {
 		t.Fatal("wrong administrative closure", closed)
 	}
 	var reasons int
-	err = s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit WHERE actor=? AND action='issue.close' AND resource_id=? AND json_extract(details,'$.reason')=?`, a.Actor, formatID(v.ID), a.Reason).Scan(&reasons)
+	err = s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit WHERE actor=? AND action='issue.close' AND resource_id=? AND json_extract(details,'$.reason')=? AND json_extract(details,'$.verification')='waived' `, a.Actor, formatID(v.ID), a.Reason).Scan(&reasons)
 	if err != nil || reasons != 1 {
 		t.Fatal("expected one audited override", reasons, err)
 	}

@@ -89,7 +89,21 @@ func reopenVerificationStore(t *testing.T, p *peopleFixture) {
 }
 
 func TestVerificationOnExplicitLink(t *testing.T) {
-	p := people(t)
+	for _, name := range []string{"store", "fake"} {
+		t.Run(name, func(t *testing.T) {
+			p := people(t)
+			if name == "fake" {
+				p.f.c.People.Issues = p.f.store.native
+				p.f.restart(t)
+			}
+			checkLiveFirstLink(t, p)
+		})
+	}
+}
+
+func checkLiveFirstLink(t *testing.T, p *peopleFixture) {
+	t.Helper()
+	early := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Check new tag", Repo: repository, VerifyLive: true})
 	seedWorkspacePromotion(t, p, "released", true)
 	p.f.offset.Add(int64(time.Hour))
 	p.f.git.Resolve = func(_ context.Context, _ string, ref string) (gitport.Ref, error) {
@@ -97,8 +111,18 @@ func TestVerificationOnExplicitLink(t *testing.T) {
 		return gitport.Ref{Name: ref, ObjectSHA: sha, CommitSHA: sha}, nil
 	}
 	v := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Check old tag", Repo: repository, VerifyLive: true})
-	c, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, Branch: new("released")})
-	result, err := execute(t.Context(), c, err)
+	link := func(id int64) (apicontract.IssueResult, error) {
+		c, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: id, Branch: new("released")})
+		return execute(t.Context(), c, err)
+	}
+	_, err := link(v.ID)
+	requireCode(t, err, publicerr.InvalidTransition)
+	get, err := p.f.s.PrepareIssueGet(t.Context(), adminCaller(), apicontract.IssueGetArgs{ID: v.ID})
+	stored, err := execute(t.Context(), get, err)
+	if err != nil || stored.Branch != "" || stored.AwaitingVerification != nil || stored.Revision != v.Revision {
+		t.Fatal("refusal must not pin the old branch", stored, err)
+	}
+	result, err := link(early.ID)
 	if err != nil || result.Issue.State != model.IssueOpen || result.Issue.ReleasedIn == "" || result.Issue.AwaitingVerification == nil || result.Issue.AwaitingVerification.Pusher != caller().Identity {
 		t.Fatal(result, err)
 	}
@@ -171,6 +195,9 @@ func checkAdminDisposition(t *testing.T, p *peopleFixture, id int64) {
 	if err != nil || result.Issue.State != model.IssueClosed || result.Issue.ClosedBy != admin().Identity {
 		t.Fatal("administrative closure failed", result, err)
 	}
+	clearFlag, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: id, VerifyLive: new(false)})
+	_, err = execute(t.Context(), clearFlag, err)
+	requireCode(t, err, publicerr.InvalidTransition)
 }
 
 func checkInvalidDecisions(t *testing.T, p *peopleFixture, v model.Issue) {
