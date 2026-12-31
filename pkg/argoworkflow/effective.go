@@ -1,23 +1,13 @@
 package argoworkflow
 
-import (
-	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
-)
+import "github.com/oberthci/oberth/internal/admissioncontract"
 
-// EffectiveTemplates expands the local declarations of a validated document.
-// Read the authored file so inspection identities and issued values stay out.
-func EffectiveTemplates(document []byte) ([]wf.Template, error) {
-	w, err := Decode(document)
-	if err != nil {
-		return nil, err
+// The initial local scope holds the defaults merge before delivery transforms.
+func (g *graph) inspectTemplates(hooks admissioncontract.PrepareHooks) {
+	if !g.offline() || !g.offlineValidation || hooks.InspectTemplate == nil {
+		return
 	}
-	for i := range w.Spec.Templates {
-		t, err := defaults.Template(w.Spec.TemplateDefaults, &w.Spec.Templates[i])
-		if err != nil {
-			return nil, err
-		}
-		w.Spec.Templates[i] = *t
+	for _, n := range g.scopes[""].nodes {
+		hooks.InspectTemplate(*n.template.DeepCopy())
 	}
-	return w.Spec.Templates, nil
 }

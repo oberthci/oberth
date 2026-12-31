@@ -38,12 +38,18 @@ func (s *flowSession) validateDocument(path string, document []byte, effective b
 	if release {
 		r.Trigger = model.TriggerTag
 	}
+	result := validationResult{File: path, Refusals: []admissioncontract.Finding{}, Needs: []admissioncontract.Finding{}}
 	hooks := admissioncontract.PrepareHooks{OfflineValidation: true}
+	if effective {
+		hooks.InspectTemplate = func(t wf.Template) {
+			result.Effective = append(result.Effective, t)
+		}
+	}
 	if !release {
 		hooks.HoldTTL, hooks.HoldNoticeTTL = admissioncontract.DefaultHoldTTL, admissioncontract.DefaultHoldNoticeTTL
 	}
 	prepared, err := argoworkflow.Prepare(s.ctx, r, argoworkflow.Policy{Release: release}, hooks)
-	result := validationResult{OK: err == nil, File: path, Refusals: []admissioncontract.Finding{}, Needs: []admissioncontract.Finding{}}
+	result.OK = err == nil
 	if err != nil {
 		var refused *argoworkflow.AdmissionError
 		if !errors.As(err, &refused) {
@@ -53,12 +59,6 @@ func (s *flowSession) validateDocument(path string, document []byte, effective b
 		result.Needs = append(result.Needs, refused.Needs...)
 		result.Detail = refused.Detail
 	} else {
-		if effective {
-			result.Effective, err = argoworkflow.EffectiveTemplates(document)
-			if err != nil {
-				return err
-			}
-		}
 		view := prepared.View()
 		result.Plan = &view.Plan
 		for _, f := range view.Findings {

@@ -26,6 +26,7 @@ func TestHookSignatures(t *testing.T) {
 		{"PlacementNodes", reflect.TypeFor[func() []*core.Node]()},
 		{"BoundVolume", reflect.TypeFor[func(context.Context, string) (*core.PersistentVolume, error)]()},
 		{"OfflineValidation", reflect.TypeFor[bool]()},
+		{"InspectTemplate", reflect.TypeFor[func(wfv1.Template)]()},
 		{"LoginAudience", reflect.TypeFor[string]()},
 		{"ReleaseFacts", reflect.TypeFor[func(context.Context) (ReleaseFacts, error)]()},
 		{"PrepareSources", reflect.TypeFor[func(context.Context, []sourcecontract.Descriptor)]()},

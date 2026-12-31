@@ -63,6 +63,8 @@ type PrepareHooks struct {
 	BoundVolume func(context.Context, string) (*core.PersistentVolume, error)
 	// OfflineValidation defers installation-dependent checks for the local CLI.
 	OfflineValidation bool
+	// InspectTemplate observes detached local templates after successful offline validation.
+	InspectTemplate func(wfv1.Template)
 	// LoginAudience is supplied by native delivery when configured.
 	LoginAudience string
 	// ReleaseFacts reads server evidence after authored admission checks.

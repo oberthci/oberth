@@ -154,8 +154,13 @@ func (g *graph) finish(wf *wfv1.Workflow, r admissioncontract.PrepareRequest, id
 	}
 	view := preparedView(r, wf, identity, g)
 	view.Plan = frozenHoldPlan(final.plan(), g.holdPlan)
-	return admissioncontract.Seal(view)
+	prepared, err := admissioncontract.Seal(view)
+	if err == nil {
+		g.inspectTemplates(hooks)
+	}
+	return prepared, err
 }
+
 func validateRequest(r admissioncontract.PrepareRequest) error {
 	if !requestModeValid(r) {
 		return refusal("request", "binding")
