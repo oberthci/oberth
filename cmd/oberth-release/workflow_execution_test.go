@@ -27,7 +27,7 @@ func workflowFixture(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"Makefile", "hack/check.sh", "hack/steps.sh", "hack/check-group.sh", "hack/gate-tools.sh", "hack/lint-tool.sh", "hack/gate-pins", "hack/release.sh", "hack/static.sh", "hack/policy-names.sh", "hack/registry-push.sh"} {
+	for _, name := range []string{"Makefile", "hack/check.sh", "hack/steps.sh", "hack/check-group.sh", "hack/gate-tools.sh", "hack/ci-go.sh", "hack/ci-release.sh", "hack/lint-tool.sh", "hack/gate-pins", "hack/release.sh", "hack/static.sh", "hack/policy-names.sh", "hack/registry-push.sh"} {
 		copyFile(t, "../../"+name, filepath.Join(dir, name))
 	}
 	writeFixtureCommand(t, filepath.Join(dir, "bin/python3"), `if [ "$1" = -c ]; then exec "`+fixtureExecutable(t, "python3")+`" "$@"; fi
@@ -227,7 +227,7 @@ func TestReleaseWorkflowExecutesTestedHeadGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	template := wf.GetTemplateByName("release-bytes-build")
-	if !strings.HasPrefix(template.Container.Args[0], "bash hack/release.sh check\n") {
+	if !strings.HasPrefix(releaseBuildProgram(t, template), "#!/usr/bin/env bash\nset -Eeuo pipefail\nbash hack/release.sh check\n") {
 		t.Fatal("tested-head check is not first")
 	}
 	assertEmptyReleaseFacts(t, wf)

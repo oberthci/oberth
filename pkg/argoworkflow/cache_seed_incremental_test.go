@@ -288,8 +288,12 @@ func TestBuildCacheWarmsOnceAndLintUsesRunGoCache(t *testing.T) {
 	if warm.Resources.Requests.Cpu().String() != "500m" || warm.Resources.Limits.Cpu().String() != "2" {
 		t.Fatal("cache warm CPU request or limit changed", warm.Resources)
 	}
-	if strings.Count(strings.Join(warm.Args, " "), "hack/cache-seed.py --build /cache-seed/build /cache/build") != 1 {
-		t.Fatal("warm must copy the public build cache once", warm.Args)
+	if !slices.Equal(warm.Command, []string{"bash", "hack/cache-warm.sh"}) || len(warm.Args) != 0 {
+		t.Fatal("wrong build cache command", warm.Command, warm.Args)
+	}
+	body, err := os.ReadFile("../../hack/cache-warm.sh")
+	if err != nil || strings.Count(string(body), `hack/cache-seed.py --build "$seed/build" "$cache/build"`) != 1 {
+		t.Fatal("warm must copy the public build cache once", err)
 	}
 	lint, err := defaults.Template(w.Spec.TemplateDefaults, w.GetTemplateByName("lint-and-guards-pass"))
 	if err != nil {

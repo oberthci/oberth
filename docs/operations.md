@@ -65,7 +65,7 @@ resume to verify, then commit the fix and push unassisted. At the last hold befo
 use run_patch for the complete combined patch. Check sha256 against the final run_get patch_digest.
 Show the complete patch to the person for review before committing. Verify at base_commit.
 Make ONE fix commit. Use -o oberth.run=1 -o oberth.assist=0 for fresh CI.
-An assisted run is never promotion evidence.
+An assisted run is never promotion evidence. Use named shard tasks and `hack/` scripts for holds.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence. assist_count
 counts attempted interventions, including no-exec resume and unknown dispatch. Refusals without
 rerun dispatch count zero. Binary files use the same path and size checks. Never print secrets,

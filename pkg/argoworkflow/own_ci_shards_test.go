@@ -213,7 +213,7 @@ func assertCIShardEnvironment(t *testing.T, leaf *wf.Template) {
 	for _, v := range leaf.Container.Env {
 		env[v.Name] = v.Value
 	}
-	if env["CI_SHARD"] != "{{inputs.parameters.shard}}" || !strings.Contains(strings.Join(leaf.Container.Args, "\n"), `bash hack/check.sh ci-shard "$CI_SHARD"`) {
+	if env["CI_SHARD"] != "{{inputs.parameters.shard}}" || !slices.Equal(leaf.Container.Command, []string{"bash", "hack/ci-go.sh", "shard"}) || len(leaf.Container.Args) != 0 {
 		t.Fatal("shard does not run its selected suite")
 	}
 	if env["GOMAXPROCS"] != "4" || env["CHECK_P"] != "1" || env["CHECK_PARALLEL"] != "8" || env["GOMEMLIMIT"] != "2GiB" {

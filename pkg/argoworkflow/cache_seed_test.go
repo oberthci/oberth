@@ -412,16 +412,22 @@ func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) string 
 	if step == nil {
 		t.Fatal("missing seed lifecycle", name)
 	}
-	replace := strings.NewReplacer("/cache-seed/", filepath.Join(dir, "seed")+"/", "/cache/", filepath.Join(dir, "cache")+"/", "{{workflow.name}}", "test-run", ".oberth/cold-cache", filepath.Join(dir, "cold-cache"))
-	args := append([]string{}, step.Container.Command[1:]...)
-	for _, arg := range step.Container.Args {
-		args = append(args, replace.Replace(arg))
-	}
+	args := append(slices.Clone(step.Container.Command[1:]), step.Container.Args...)
 	command := exec.CommandContext(t.Context(), step.Container.Command[0], args...)
 	command.Dir = "../.."
-	command.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "DOWNLOAD_LOG="+filepath.Join(dir, "downloads"), "NATIVE_MODULE="+filepath.Join(dir, "native"))
+	command.Env = append(os.Environ(),
+		"PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"),
+		"DOWNLOAD_LOG="+filepath.Join(dir, "downloads"),
+		"NATIVE_MODULE="+filepath.Join(dir, "native"),
+		"CI_CACHE_DIR="+filepath.Join(dir, "cache"),
+		"CI_SEED_DIR="+filepath.Join(dir, "seed"),
+		"CI_COLD_FILE="+filepath.Join(dir, "cold-cache"))
 	for _, entry := range step.Container.Env {
-		command.Env = append(command.Env, entry.Name+"="+replace.Replace(entry.Value))
+		value := strings.ReplaceAll(entry.Value, "{{workflow.name}}", "test-run")
+		if entry.Name == "GOMODCACHE" {
+			value = filepath.Join(dir, "seed", "modules")
+		}
+		command.Env = append(command.Env, entry.Name+"="+value)
 	}
 	output, err := command.CombinedOutput()
 	if err != nil {
