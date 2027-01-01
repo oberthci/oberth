@@ -201,7 +201,8 @@ func envelopeNames(object, meta map[string]any) bool {
 	return stringField(object, "apiVersion") != "" && stringField(object, "kind") != "" && (stringField(meta, "name") != "" || stringField(meta, "generateName") != "")
 }
 func inlineManifest(r *wfv1.ResourceTemplate) bool {
-	return r.ManifestFrom == nil && len(r.Flags) == 0 && r.MergeStrategy == "" && len(r.Manifest) > 0
+	allowedFlags := len(r.Flags) == 0 || r.Action == "get" && slices.Equal(r.Flags, []string{"--ignore-not-found"})
+	return r.ManifestFrom == nil && allowedFlags && r.MergeStrategy == "" && len(r.Manifest) > 0
 }
 
 func (g *graph) resourceMatch(obj map[string]any, n *node) bool {

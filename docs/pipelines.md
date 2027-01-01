@@ -129,7 +129,6 @@ oberth secret put --repo <repo> --file .oberth/release.yaml --step release-secre
   release/signing-key < <value-file>
 ```
 Use the administrator profile for that command. The command prints:
-
 - Success: `Secret access granted.` then `Secret stored for the approved step.`
 - Storage refused: `Secret access granted.` then `Secret not stored.`
   The error gives the reason and remedy. Storage failure does not revoke the grant.

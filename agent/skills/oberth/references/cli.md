@@ -1,5 +1,6 @@
 # CI without MCP Tasks
 JSON refusals: stdout.
+Only resource `get` allows ignore-not-found.
 
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
@@ -51,15 +52,15 @@ Release never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
 Holds use Pod/run capacity until TTL expiry.
 -o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds).
-Default offers use assist.default_ttl_seconds (shipped as 1800 seconds).
-Read expiry; remaining_seconds is time left; seconds_after_open is set.
-Running/pending siblings permit resume; old checkouts do not validate the final patch.
-Only server waits pause idle time, capped at 4h from first failure.
-Under 60s left skips the offer. Resume needs command duration +1s.
-Lists cap time by earliest native deadline. Short holds refuse "native deadline too soon".
-Reruns honor native deadlines; expiry ends assist.
-Wait for native receipts; fixes/restarts keep TTL and cap.
-Resolve uncertain resume by generation and receipt.
+Default offers use assist.default_ttl_seconds (default 1800s).
+Check expiry. remaining_seconds is time left. See seconds_after_open.
+Siblings allow resume but old checkouts do not validate the final patch.
+Only server waits pause idle time, up to 4h from first failure.
+Under 60s skips offers. Resume needs command time +1s.
+Earliest native deadline caps lists. Short holds refuse "native deadline too soon".
+Reruns honor native deadlines. Expiry ends assist.
+Wait for receipts. Fixes/restarts keep TTL and cap.
+Verify uncertain resume by generation and receipt.
 
 At the last hold before final resume, keep the complete combined patch inline:
 `oberth run patch <run> --json`.

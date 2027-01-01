@@ -143,7 +143,7 @@ func literalMessages() map[string]message {
 		"token":                 {"credential projection must be read-only in the main container", "Use one granted audience, 600–3600 seconds, and one read-only main mount; keep helpers separate."},
 		"resource_namespace":    {"resource manifest has no namespace", "Set metadata.namespace explicitly to the granted deployment namespace."},
 		"capability":            {"resource object, namespace or action is not granted", "Grant the exact namespace, action and account; use at most 32 kinds with names of at most 63 bytes."},
-		"resource":              {"resource manifest envelope is invalid", "Use one inline object with exact envelope keys and only Workflow identity substitutions."},
+		"resource":              {"resource manifest envelope is invalid", `Use one inline object with exact keys. Use Workflow identity or "{{=sprig.b64enc(inputs.parameters['x'])}}" as a value.`},
 		"schedule":              {"schedule entry must match the exact run trigger", "Use a literal entry of at most 64 bytes only for a schedule trigger."},
 	}
 }
