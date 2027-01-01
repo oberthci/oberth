@@ -42,13 +42,13 @@ An administrator installs the `WorkflowTemplate` in the pipeline namespace. Ober
 Use literal names in `templateRef: {name: checks, template: lint}`. On "shared template is missing",
 check the name and namespace. Keep steps that need grants in the repository workflow.
 ## Source is explicit and private to each step
-Use plugin `oberth`, key `{{workflow.parameters.oberth-source}}`, configuration
-`{"version":1,"kind":"main"}`, path `/work/src`, mode `0755`. Oberth reserves `oberth-*` values.
-Working in `/work/src` needs this input or a volume. Each Pod gets the admitted commit without
-symlinks or submodules. Writes stay local. Oberth adds Git's `safe.directory=/work/src` to existing
-settings for main source only. Pins (`pin`, full repo and commit on its default history) arrive at
-`/work/sources/<name>` without `.git`. Refusals name the pair, even within a repo. Admins run
-`oberth access allow --kind source-pin <consumer> <producer>`.
+For an input artifact, use plugin `oberth`, key `{{workflow.parameters.oberth-source}}`,
+configuration `{"version":1,"kind":"main"}`, path `/work/src`, mode `0755`. `oberth-*` is reserved.
+`/work/src` needs this input or a volume. Pods get the admitted commit. Writes stay local.
+Symbolic links and submodule entries are not delivered. For main source only, Oberth adds
+`safe.directory=/work/src` to Git settings. Pins (`pin`, full repo and commit on its default
+history) go to `/work/sources/<name>` without `.git`. Admins grant each pair, even within a repo.
+`oberth access allow --kind source-pin <consumer> <producer>`. Refusals name the pair.
 Scratch files disappear. Log until eviction or purge, pass `outputs.parameters` or upload with a
 granted secret. Oberth has no artifact repository. `validate` warns about missing destinations.
 For public text in a secret-free workflow, declare output parameter `journey` with `valueFrom.path`

@@ -42,11 +42,17 @@ func initialize(s *flowSession, args []string) error {
 	if err = writeStarter(dir, name, *force); err != nil {
 		return err
 	}
+	return s.starterHints(name, !*force && !*release)
+}
+
+func (s *flowSession) starterHints(name string, showExample bool) error {
 	if err := s.fact("wrote .oberth/%s (1 step)", name); err != nil {
 		return err
 	}
-	if err := s.fact("See https://github.com/oberthci/oberth/blob/main/docs/examples/multi-step.yaml"); err != nil {
-		return err
+	if showExample {
+		if err := s.fact("See https://github.com/oberthci/oberth/blob/main/docs/examples/multi-step.yaml"); err != nil {
+			return err
+		}
 	}
 	return s.authorNext(".oberth/" + name)
 }
