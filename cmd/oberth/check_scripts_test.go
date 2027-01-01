@@ -40,19 +40,24 @@ func TestCheckScriptAdviceUsesCommittedTree(t *testing.T) {
 			if err := json.Unmarshal(out.Bytes(), &result); err != nil || code != 0 || !result.OK || result.CommitSHA == nil || *result.CommitSHA != sha {
 				t.Fatal("wrong inspection", code, err, out.String(), diag.String())
 			}
-			var seen []string
-			for _, finding := range result.Findings {
-				if strings.HasPrefix(finding.Code, "script_") {
-					if !finding.Advisory || !strings.Contains(finding.Remedy, tc.path) {
-						t.Fatal(finding)
-					}
-					seen = append(seen, finding.Code)
-				}
-			}
-			if strings.Join(seen, ",") != tc.code {
-				t.Fatalf("want %q, got %+v", tc.code, result.Findings)
-			}
+			assertScriptAdvice(t, result, tc.code, tc.path)
 		})
+	}
+}
+
+func assertScriptAdvice(t *testing.T, result apicontract.RunCheckResult, want, path string) {
+	t.Helper()
+	var seen []string
+	for _, finding := range result.Findings {
+		if strings.HasPrefix(finding.Code, "script_") {
+			if !finding.Advisory || !strings.Contains(finding.Remedy, path) {
+				t.Fatal(finding)
+			}
+			seen = append(seen, finding.Code)
+		}
+	}
+	if strings.Join(seen, ",") != want {
+		t.Fatalf("want %q, got %+v", want, result.Findings)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	core "k8s.io/api/core/v1"
 )
@@ -59,12 +60,9 @@ func TestScriptWarningNeedsModeEvidenceAndMainSource(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			found := false
-			for _, f := range result.View().Findings {
-				if f.Advisory && f.Code == "script_missing" {
-					found = true
-				}
-			}
+			found := slices.ContainsFunc(result.View().Findings, func(f admissioncontract.Finding) bool {
+				return f.Advisory && f.Code == "script_missing"
+			})
 			if found != tc.warn {
 				t.Fatal(result.View().Findings)
 			}

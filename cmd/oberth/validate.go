@@ -98,7 +98,7 @@ func (s *flowSession) inspectWorkflow(result *validationResult, r admissioncontr
 			result.Needs = append(result.Needs, f)
 		}
 	}
-	if admissioncontract.ScheduleParent(r.Mode, r.Trigger) {
+	if r.Trigger == model.TriggerSchedule {
 		if err := result.validateScheduleSpec(view.Workflow.Spec); err != nil {
 			return err
 		}

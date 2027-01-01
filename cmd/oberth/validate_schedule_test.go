@@ -47,6 +47,10 @@ func TestOfflineScheduleFile(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOfflineScheduleCronDetail(t *testing.T) {
+	const good = "schedules:\n- name: daily\n  cron: '0 1 * * *'\n"
 	code, _, diag := offlineResult(t, schedule.FileName, good+"- name: bad\n  cron: 'oops'\n")
 	if code != 1 || !strings.Contains(diag, "cron") || !strings.Contains(diag, "bad") {
 		t.Fatal(code, diag)
