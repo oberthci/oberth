@@ -8,7 +8,7 @@ oberth init
 oberth validate .oberth/build.yaml
 ```
 The starter fetches no source. `init --force` overwrites. `--release` writes the
-[release file](releasing.md#release-your-project) without publishing. Offline `validate -o json`
+[release file](releasing.md#release-your-project) without publishing. `oberth validate -o json`
 lists `refusals` (exit 1) and `needs` (alone exit 0). `validate --effective` shows local templates
 after merging `templateDefaults` (`effective` in JSON). [Connect](../README.md#first-green-build),
 then use `oberth check --local .oberth/demo.yaml` for that file's grants on the selected branch.
