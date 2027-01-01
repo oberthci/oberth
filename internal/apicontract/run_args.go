@@ -1,11 +1,11 @@
 package apicontract
 
 type RunCheckArgs struct {
-	ReleaseTag string                  `json:"release_tag,omitempty" desc:"Preflight this proposed release tag at ref, including live release grants, without creating a tag or run." sensitive:"false" position:"0"`
+	ReleaseTag string                  `json:"release_tag,omitempty" desc:"Check live grants for a proposed tag at ref. No tag or run." sensitive:"false" position:"0"`
 	Repo       string                  `json:"repo,omitempty" desc:"Visible repo: name or upstream/org/name." required:"true" format:"repo" sensitive:"false" position:"1"`
 	Ref        string                  `json:"ref,omitempty" desc:"Authorized branch, tag or exact revision." sensitive:"false" position:"0"`
-	File       string                  `json:"file,omitempty" desc:"Select this CI workflow on a branch, as with oberth.file." sensitive:"false" position:"0"`
-	Files      []RunCheckArgsFilesItem `json:"files,omitempty" desc:"Overlay regular authored files for inspection only; nothing is admitted or persisted." maxItems:"32" sensitive:"false" position:"0"`
+	File       string                  `json:"file,omitempty" desc:"Branch CI file as in oberth.file." sensitive:"false" position:"0"`
+	Files      []RunCheckArgsFilesItem `json:"files,omitempty" desc:"Read-only overlays of regular files." maxItems:"32" sensitive:"false" position:"0"`
 }
 
 type RunGetArgs struct {
