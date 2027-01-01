@@ -92,9 +92,9 @@ Bearer files refuse overwrite. Transfer privately, keeping bearer/key out of Git
 chat. Paste only in this Sign in form, never a URL or argument. Storage/auth stay on this origin.
 Use trusted profiles and sign out. The public shell has no runs. Read scope and action checks apply.
 TTL 1h. `oberth uplink revoke browser-reader --reason 'End browser access'`. Copied data stays.
-Plain text issues. `oberth issue update <id> --owner <name>` sets uplink/agent. `--owner=` clears.
-`oberth issue list --owner <name> --json` gives `counts.owners`. `oberth issue lock <id> --release`
-ends claims. Dated milestones show UTC owner lanes in Timeline or GET `/api/issues/{id}/timeline`.
+`oberth issue update <id> --owner <name>` sets uplink/agent. `--owner=` clears. End a claim with
+`oberth issue lock <id> --release`. `oberth issue list --owner <name> --json` gives `counts.owners`.
+GET `/api/issues/{id}/timeline` (UTC lanes). Put `READY: <sha> <run>` first or last in latest note.
 ## Issue work leases
 Manual `verify_live` defaults off. Creator/admin enables it permanently. No deletion while open.
 Git and the received head must agree on link. First release must follow opening or reopening.
