@@ -284,6 +284,21 @@ func assertBuildSeedEntries(t *testing.T, root string, present bool, names ...st
 
 func TestBuildCacheWarmsOnceAndLintUsesRunGoCache(t *testing.T) {
 	w := cacheSeedWorkflow(t, "build")
+	assertBuildWarmsOnce(t, w)
+	lint, err := defaults.Template(w.Spec.TemplateDefaults, w.GetTemplateByName("lint-and-guards-pass"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mount := range lint.Container.VolumeMounts {
+		if mount.MountPath == "/cache" && mount.Name == "cache" && mount.SubPath == "" && !mount.ReadOnly {
+			return
+		}
+	}
+	t.Fatal("lint must use the run's public Go cache", lint.Container.VolumeMounts)
+}
+
+func assertBuildWarmsOnce(t *testing.T, w *wf.Workflow) {
+	t.Helper()
 	warm := w.GetTemplateByName("cache-warm").Container
 	if warm.Resources.Requests.Cpu().String() != "500m" || warm.Resources.Limits.Cpu().String() != "2" {
 		t.Fatal("cache warm CPU request or limit changed", warm.Resources)
@@ -295,16 +310,6 @@ func TestBuildCacheWarmsOnceAndLintUsesRunGoCache(t *testing.T) {
 	if err != nil || strings.Count(string(body), `hack/cache-seed.py --build "$seed/build" "$cache/build"`) != 1 {
 		t.Fatal("warm must copy the public build cache once", err)
 	}
-	lint, err := defaults.Template(w.Spec.TemplateDefaults, w.GetTemplateByName("lint-and-guards-pass"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, mount := range lint.Container.VolumeMounts {
-		if mount.MountPath == "/cache" && mount.Name == "cache" && mount.SubPath == "" && !mount.ReadOnly {
-			return
-		}
-	}
-	t.Fatal("lint must use the run's public Go cache", lint.Container.VolumeMounts)
 }
 
 func incrementalSeedFixture(t *testing.T) string {
