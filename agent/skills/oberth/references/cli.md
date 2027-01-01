@@ -9,17 +9,18 @@ Reuse setup's verified CLI/profile.
 An assisted push is consent for exec and resume in that run.
 Ask again before commit, push or promote; reuse consent for the same action.
 
-For oberth.file, use `oberth validate --effective` and `oberth check --local <file>`.
+`oberth validate --effective`, `oberth validate --schedule <entry> <file>`.
+`oberth check --local <file>` checks committed scripts.
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 -o oberth.assist=1`.
 Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep claims.
 OBERTH_AGENT sets oberth.agent; close, release, deletion or merge ends claims.
-Eligible branch runs default to assistance. -o oberth.assist=0 opts out.
-Pushes park without oberth.run/oberth.resume. Follow `next:` with the receipt run ID.
-Without Tasks or channels, background one wait for the next hold or run end:
+Eligible branches default to assist. -o oberth.assist=0 opts out.
+Without oberth.run/oberth.resume pushes park. Follow `next:` with the run ID.
+No Tasks/channels? Start one background wait for the next hold or run end.
 `oberth run wait <run> --until held --after-holds '[]'`.
-Host pushes completion. Then immediately background the next wait with its keys.
+Host pushes completion. Reattach immediately with its keys.
 Reattach on timeout. Never poll or sleep. Exit 1: failed/cancelled run.
-Claim, fix, test and resume each hold inside its window:
+Claim, fix, test and resume inside its window.
 `oberth run hold claim <run> <step> --pod-uid <pod> --hold-generation <generation>`.
 `oberth run hold list <run>` shows actionable, detail and remedy even if blocked.
 Use steps exactly as listed.

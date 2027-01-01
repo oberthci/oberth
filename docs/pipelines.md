@@ -7,19 +7,19 @@ See the [admission boundary](security.md#the-six-things-oberth-protects) and
 oberth init
 oberth validate .oberth/build.yaml
 ```
-The starter fetches no source. `init --force` overwrites. `--release` writes the
-[release file](releasing.md#release-your-project) without publishing. `oberth validate -o json`
+Only `.oberth/release.yaml` validates as a release. `init --force` overwrites. `--release` writes
+[the release file](releasing.md#release-your-project) without publishing. `oberth validate -o json`
 lists `refusals` (exit 1) and `needs` (alone exit 0). `validate --effective` shows local templates
-after merging `templateDefaults` (`effective` in JSON). [Connect](../README.md#first-green-build),
-then use `oberth check --local .oberth/demo.yaml` for that file's grants on the selected branch.
-Omit `--local` to check the server revision. Checks submit no work. Run a committed file with
+after merging `templateDefaults` (`effective` in JSON). [Connect](../README.md#first-green-build)
+and run `oberth check --local .oberth/demo.yaml` for live grants. Omit `--local` for committed YAML.
+Push runs and checks warn on missing scripts or missing execute bits for direct source commands.
 ```sh
 git push oberth HEAD:refs/heads/walk -o oberth.run=1 -o oberth.file=.oberth/walk-vm.yaml
 ```
-A schedule entry can also set `file: .oberth/walk-vm.yaml`. Reruns keep the file. Use a clean
-repo-relative path. CI checks file and step grants, checks capabilities and retains source. Missing
-files, tags and release files refuse selection. Offline `validate` recognizes only
-`.oberth/release.yaml` as a release. Optional workflows never publish a branch, replace build
+In `.oberth/schedule.yaml` set `file: .oberth/demo.yaml`. Keep `templateDefaults` literal. Use
+`{{...}}` only in `spec.templates`. Check with `oberth validate --schedule daily .oberth/demo.yaml`.
+Reruns keep the repo path. CI retains source and checks capabilities and file/step grants.
+Missing files, tags and releases refuse selection. Optional files never publish refs, replace build
 evidence for promotion or change build issues.
 
 | File | Copy to | Shows |

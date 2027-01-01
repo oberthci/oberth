@@ -101,7 +101,7 @@ func validate(s *flowSession, args []string) error {
 	if err != nil {
 		return err
 	}
-	return s.validateDocument(path, data, *flagValue[bool](flags, "effective"))
+	return s.validateDocument(path, data, flags)
 }
 
 func check(s *flowSession, args []string) error {

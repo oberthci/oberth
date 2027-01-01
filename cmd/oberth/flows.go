@@ -50,7 +50,7 @@ func flowCommands() []flowCommand {
 		{"whoami", "whoami [--profile name]", "Show local saved profile identity, scope and repository; reads only installation.json, with no live scope or revocation check.", 0, 0, whoami},
 		{"promote", "promote [sha] [--repo repo]", "Promote a tested commit and follow its CI run.", 0, 1, promote}, {"release", "release <tag>", "Check, tag, push and follow a release.", 1, 1, release},
 		{"audit", "audit", "Read complete ordered audit history.", 0, 0, audit}, {"log", "log <run> [step] [--pattern expression] [--follow]", "Follow retained logs for a run.", 1, 2, logRun},
-		{"init", "init [--release] [--force]", "Write a starter pipeline for review.", 0, 0, initialize}, {"validate", "validate [file] [--effective]", "Validate an authored pipeline file.", 0, 1, validate},
+		{"init", "init [--release] [--force]", "Write a starter pipeline for review.", 0, 0, initialize}, {"validate", "validate [file] [--effective] [--schedule <entry>]", "Check an authored pipeline or schedule file offline.", 0, 1, validate},
 		{"check", "check [ref] [--local file] [--repo repo]", "Inspect a repository revision or local file.", 0, 1, check},
 	}
 	return commands

@@ -1,6 +1,7 @@
 package gitcache
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"github.com/oberthci/oberth/internal/boundedio"
@@ -38,6 +39,49 @@ func (c *Cache) ReadFile(ctx context.Context, r gitport.Revision, path string) (
 	}
 	return c.readBlobEntry(ctx, p, path, data)
 }
+
+// FileModes looks up only literal paths, without loading script contents.
+// An unreadable tree cannot establish a missing file.
+func (c *Cache) FileModes(ctx context.Context, r gitport.Revision, paths []string) map[string]uint32 {
+	if len(paths) == 0 || len(paths) > 128 || r.Validate() != nil {
+		return nil
+	}
+	for _, path := range paths {
+		if sourcecontract.ValidateFilePath(path) != nil {
+			return nil
+		}
+	}
+	p, err := c.path(r.Repository)
+	if err != nil || c.lockRead(ctx, p) != nil {
+		return nil
+	}
+	defer c.unlock(p)
+	if c.commit(ctx, p, r.Commit) != nil {
+		return nil
+	}
+	args := append([]string{"ls-tree", "-z", r.Commit, "--"}, paths...)
+	data, err := c.capture(ctx, command{dir: p, args: args}, 1<<20)
+	if err != nil {
+		return nil
+	}
+	return treeModes(data)
+}
+func treeModes(data []byte) map[string]uint32 {
+	modes := make(map[string]uint32)
+	for len(data) > 0 {
+		entry, rest, ok := bytes.Cut(data, []byte{0})
+		header, name, tab := strings.Cut(string(entry), "\t")
+		mode, _, space := strings.Cut(header, " ")
+		value, err := strconv.ParseUint(mode, 8, 32)
+		if !ok || !tab || !space || err != nil {
+			return nil
+		}
+		modes[name] = uint32(value)
+		data = rest
+	}
+	return modes
+}
+
 func (c *Cache) readBlobEntry(ctx context.Context, p, path string, data []byte) (gitport.File, error) {
 	header, name, ok := strings.Cut(strings.TrimSuffix(string(data), "\x00"), "\t")
 	fields := strings.Fields(header)

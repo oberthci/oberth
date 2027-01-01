@@ -109,6 +109,14 @@ func TestReadFileRefusesSymlinkAndTreatsPathspecLiterally(t *testing.T) {
 	if _, err := c.ReadFile(t.Context(), revision, "link"); err == nil {
 		t.Fatal("symlink read accepted")
 	}
+	paths := []string{":(glob)*", "absent"}
+	modes := c.FileModes(t.Context(), revision, paths)
+	if len(modes) != 1 || modes[paths[0]] != 0o100644 {
+		t.Fatalf("literal modes: %v", modes)
+	}
+	if c.FileModes(t.Context(), revision, []string{"../file.txt"}) != nil {
+		t.Fatal("invalid paths established absence")
+	}
 	file, err := c.ReadFile(t.Context(), revision, ":(glob)*")
 	if err != nil || string(file.Bytes) != "literal" {
 		t.Fatal("pathspec was interpreted", err)

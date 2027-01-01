@@ -21,6 +21,7 @@ func TestHookSignatures(t *testing.T) {
 		{"HoldTTL", reflect.TypeFor[time.Duration]()},
 		{"HoldNoticeTTL", reflect.TypeFor[time.Duration]()},
 		{"CheckReference", reflect.TypeFor[func(context.Context, ClusterReference) error]()},
+		{"SourceModes", reflect.TypeFor[func(context.Context, []string) map[string]uint32]()},
 		{"TypicalCPU", reflect.TypeFor[func(context.Context, []string) map[string]float64]()},
 		{"NodeAllocatable", reflect.TypeFor[func() core.ResourceList]()},
 		{"PlacementNodes", reflect.TypeFor[func() []*core.Node]()},

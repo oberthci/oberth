@@ -3,15 +3,20 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/app"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/reponame"
+	"github.com/oberthci/oberth/internal/schedule"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
@@ -27,18 +32,41 @@ type validationResult struct {
 	Detail    string                      `json:"detail,omitempty"`
 }
 
-func (s *flowSession) validateDocument(path string, document []byte, effective bool) error {
+func (s *flowSession) validateDocument(path string, document []byte, flags *flag.FlagSet) error {
 	selected := validationSelectedFile(path)
+	effective := *flagValue[bool](flags, "effective")
+	if selected == schedule.FileName {
+		if effective || flagProvided(flags, "schedule") {
+			return usageProblems{"Use --effective and --schedule with a workflow file."}
+		}
+		return s.validateScheduleFile(path, document)
+	}
 	_, release, err := workflowpolicy.Select(nil, workflowpolicy.SelectionRequest{File: selected})
 	if err != nil {
 		return err
 	}
 	r := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeInspect, SelectedFile: selected, Document: document, Trigger: model.TriggerBranch}
 	r.Repository = s.validationRepository()
-	if release {
+	if flagProvided(flags, "schedule") {
+		r.ScheduleEntry = *flagValue[string](flags, "schedule")
+		if release || !schedule.ValidName(r.ScheduleEntry) {
+			return usageProblems{"Use --schedule <entry> with a CI file and a valid entry name."}
+		}
+		r.Trigger = model.TriggerSchedule
+		r.ScheduleFileSet = selected != workflowpolicy.BuildFile
+	} else if release {
 		r.Trigger = model.TriggerTag
 	}
-	result := validationResult{File: path, Refusals: []admissioncontract.Finding{}, Needs: []admissioncontract.Finding{}}
+	result := newValidationResult(path)
+	err = s.inspectWorkflow(&result, r, release, effective)
+	return s.finishValidation(result, err)
+}
+
+func newValidationResult(path string) validationResult {
+	return validationResult{File: path, Refusals: []admissioncontract.Finding{}, Needs: []admissioncontract.Finding{}}
+}
+
+func (s *flowSession) inspectWorkflow(result *validationResult, r admissioncontract.PrepareRequest, release, effective bool) error {
 	hooks := admissioncontract.PrepareHooks{OfflineValidation: true}
 	if effective {
 		hooks.InspectTemplate = func(t wf.Template) {
@@ -49,7 +77,6 @@ func (s *flowSession) validateDocument(path string, document []byte, effective b
 		hooks.HoldTTL, hooks.HoldNoticeTTL = admissioncontract.DefaultHoldTTL, admissioncontract.DefaultHoldNoticeTTL
 	}
 	prepared, err := argoworkflow.Prepare(s.ctx, r, argoworkflow.Policy{Release: release}, hooks)
-	result.OK = err == nil
 	if err != nil {
 		var refused *argoworkflow.AdmissionError
 		if !errors.As(err, &refused) {
@@ -58,21 +85,78 @@ func (s *flowSession) validateDocument(path string, document []byte, effective b
 		result.Refusals = refused.Findings
 		result.Needs = append(result.Needs, refused.Needs...)
 		result.Detail = refused.Detail
-	} else {
-		view := prepared.View()
-		result.Plan = &view.Plan
-		for _, f := range view.Findings {
-			if f.Advisory {
-				result.Findings = append(result.Findings, f)
-			} else {
-				result.Needs = append(result.Needs, f)
-			}
+		if !s.options.json && slices.ContainsFunc(refused.Findings, func(f admissioncontract.Finding) bool { return f.Code == "native" }) {
+			s.options.detail = true
+		}
+		return err
+	}
+	view := prepared.View()
+	for _, f := range view.Findings {
+		if f.Advisory {
+			result.Findings = append(result.Findings, f)
+		} else {
+			result.Needs = append(result.Needs, f)
 		}
 	}
+	if admissioncontract.ScheduleParent(r.Mode, r.Trigger) {
+		if err := result.validateScheduleSpec(view.Workflow.Spec); err != nil {
+			return err
+		}
+	}
+	result.Plan = &view.Plan
+	return nil
+}
+
+func (result *validationResult) validateScheduleSpec(spec wf.WorkflowSpec) error {
+	err := app.ValidateScheduleExpressions(spec)
+	var refused *app.Refusal
+	if errors.As(err, &refused) {
+		result.Refusals = refused.Problems
+		result.Detail = errorRefusal(err).Detail
+		result.Effective = nil
+	}
+	return err
+}
+
+func (s *flowSession) finishValidation(result validationResult, err error) error {
+	result.OK = err == nil
 	if outputErr := s.validationOutput(result); outputErr != nil {
 		return outputErr
 	}
 	return err
+}
+
+func (s *flowSession) validateScheduleFile(path string, document []byte) error {
+	result := newValidationResult(path)
+	file, err := schedule.Parse(document, schedule.Limits{}, s.app.config.Time())
+	if err != nil {
+		file.Refused = []schedule.Refusal{{Error: err}}
+	}
+	var details []string
+	for _, r := range file.Refused {
+		problem := errorRefusal(r.Error)
+		where := "schedules"
+		if r.Name != "" {
+			where += "[" + r.Name + "]"
+		}
+		result.Refusals = append(result.Refusals, admissioncontract.Finding{
+			Path: where, Code: "schedule", Reason: problem.Reason, Remedy: problem.Remedy,
+		})
+		details = append(details, problem.Detail)
+	}
+	if len(details) > 0 {
+		result.Detail = strings.Join(details, "\n")
+		err = file.Refused[0].Error
+		if len(details) > 1 {
+			problem := publicerr.New(publicerr.InvalidInput, "Several schedules are invalid", result.Refusals[0].Remedy, nil)
+			problem.Detail = result.Detail
+			err = problem
+		}
+		if !s.options.json {
+			s.options.detail = true
+		}
+	}
+	return s.finishValidation(result, err)
 }
 
 func (s *flowSession) validationRepository() string {

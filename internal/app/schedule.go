@@ -33,7 +33,7 @@ func (s *Submitter) PrepareSchedule(ctx context.Context, r Request) (*admissionc
 	if len(failures) > 0 {
 		return nil, &Refusal{Code: "prepare", Problems: failures}
 	}
-	if err := scheduleExpressions(view.Workflow.Spec); err != nil {
+	if err := ValidateScheduleExpressions(view.Workflow.Spec); err != nil {
 		return nil, err
 	}
 	return run.Prepared, nil

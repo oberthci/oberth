@@ -52,6 +52,8 @@ type PrepareHooks struct {
 	HoldNoticeTTL time.Duration
 	// CheckReference performs a caller-visible read only; it never creates objects.
 	CheckReference func(context.Context, ClusterReference) error
+	// SourceModes reads committed main-source modes in one batch. Nil omits advice.
+	SourceModes func(context.Context, []string) map[string]uint32
 	// TypicalCPU supplies median observed cores by step name; absence omits advice.
 	TypicalCPU func(context.Context, []string) map[string]float64
 	// NodeAllocatable reads cached maxima, without native I/O. Missing evidence omits resource advisories.

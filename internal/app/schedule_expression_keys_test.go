@@ -10,7 +10,7 @@ import (
 
 func TestScheduleExpressionMapKeys(t *testing.T) {
 	t.Parallel()
-	err := scheduleExpressions(wf.WorkflowSpec{PodMetadata: &wf.Metadata{Annotations: map[string]string{"{{workflow.name}}": "literal"}}})
+	err := ValidateScheduleExpressions(wf.WorkflowSpec{PodMetadata: &wf.Metadata{Annotations: map[string]string{"{{workflow.name}}": "literal"}}})
 	var refusal *Refusal
 	if !errors.As(err, &refusal) || !publicerr.Permanent(err) || len(refusal.Problems) != 1 || refusal.Problems[0].Path != "spec.podMetadata.annotations.{{workflow.name}}" {
 		t.Fatal("schedule substitution in a map key was not named", err)

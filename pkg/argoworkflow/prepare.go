@@ -64,6 +64,7 @@ func (g *graph) preparePlan(hooks admissioncontract.PrepareHooks) error {
 	}
 	g.holdPlan = g.eligibleHoldPlan(admissioncontract.AssistEnabled)
 	g.repairTimeWarning(hooks)
+	g.scriptWarnings(hooks.SourceModes)
 	return g.reportScope()
 }
 

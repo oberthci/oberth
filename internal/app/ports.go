@@ -46,6 +46,8 @@ type Deps struct {
 // Checkout with an exact ref reads stored state only; an empty ref reads the forge.
 type Source interface {
 	ReadFile(context.Context, gitport.Revision, string) (gitport.File, error)
+	// FileModes returns nil when the exact tree cannot be inspected.
+	FileModes(context.Context, gitport.Revision, []string) map[string]uint32
 	Checkout(context.Context, string, sourcecontract.Ref) (sourcecontract.Export, error)
 	Pin(context.Context, sourcecontract.Revision) (repositoryID int64, reachable bool, err error)
 }

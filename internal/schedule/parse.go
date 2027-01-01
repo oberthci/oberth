@@ -120,7 +120,7 @@ func decode(raw []byte, limits Limits) (document, error) {
 }
 func (entry Entry) validate(label string, seen map[string]bool) []*publicerr.Error {
 	var issues []*publicerr.Error
-	if !validFact(entry.Name) || len(entry.Name) > 64 {
+	if !ValidName(entry.Name) {
 		issues = append(issues, entryName.fieldError(label, "name", entry.Name, "use 1 to 64 safe run-fact characters, starting with a letter or digit"))
 	}
 	if seen[entry.Name] {
@@ -173,8 +173,10 @@ func unknownFields(label string, fields map[string]yaml.Node) []*publicerr.Error
 func validPolicy(value string) bool {
 	return value == "" || value == "Allow" || value == "Forbid" || value == "Replace"
 }
-func validFact(value string) bool {
-	if value == "" {
+
+// ValidName checks the entry name passed to a scheduled workflow.
+func ValidName(value string) bool {
+	if value == "" || len(value) > 64 {
 		return false
 	}
 	for i, char := range value {
