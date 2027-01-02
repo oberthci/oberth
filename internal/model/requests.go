@@ -6,6 +6,13 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 )
 
+// ScheduleNotify is bound to the admitted schedule, independent of the run's source ref.
+type ScheduleNotify struct {
+	IssueOnFailure bool   `json:"issue_on_failure,omitempty"`
+	Step           string `json:"step,omitempty"`
+	Parameter      string `json:"parameter,omitempty"`
+}
+
 // CIRequest carries an attributed ref update; release authority is decided by admission.
 type CIRequest struct {
 	CommitIssueIDs       []int64     `json:"-"`

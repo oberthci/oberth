@@ -42,7 +42,7 @@ func (s *Submitter) PrepareSchedule(ctx context.Context, r Request) (*admissionc
 // PrepareScheduledChild decides authority from fresh server facts for the exact
 // scheduled commit. Its native parent carries no conditioned principal.
 func (s *Submitter) PrepareScheduledChild(ctx context.Context, v admissioncontract.PreparedView, repositoryID int64) (*admissioncontract.PreparedAdmission, error) {
-	r := Request{RepositoryID: repositoryID, Repository: v.Repository, RunID: v.RunID, Ref: sourcecontract.Ref{Name: v.Ref, ObjectSHA: v.ObjectSHA, CommitSHA: v.CommitSHA}, File: v.ScheduleFile(), Trigger: model.TriggerSchedule, ScheduleEntry: v.ScheduleEntry, Actor: actor.Actor{Identity: "schedule", AuthMethod: "system"}}
+	r := Request{RepositoryID: repositoryID, Repository: v.Repository, RunID: v.RunID, Ref: sourcecontract.Ref{Name: v.Ref, ObjectSHA: v.ObjectSHA, CommitSHA: v.CommitSHA}, File: v.ScheduleFile(), Trigger: model.TriggerSchedule, ScheduleEntry: v.ScheduleEntry, Notify: v.Plan.Notify, Actor: actor.Actor{Identity: "schedule", AuthMethod: "system"}}
 	run, err := s.admit(ctx, r, s.d.Source, admitOptions{mode: admissioncontract.ModeSubmit, scheduledChild: true})
 	return run.Prepared, err
 }

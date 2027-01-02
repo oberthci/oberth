@@ -398,3 +398,14 @@ func TestBridgeFooterPollOmitsLeaseSession(t *testing.T) {
 		}
 	}
 }
+
+func TestSkippedScheduleStatusLine(t *testing.T) {
+	run := apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "nightly-1", Status: stepmodel.RunPassed, ScheduleSkipped: true, DisplayReason: "Skipped by workflow"}}
+	now := time.Unix(100, 0)
+	page := apicontract.RunPage{Runs: []apicontract.RunRecord{run}}
+	for _, text := range []string{RunStatusLine(page, now), string(footerRows(page, nil, now))} {
+		if !strings.Contains(text, "Skipped by workflow") || strings.Contains(text, "green") || strings.Contains(text, "✓") {
+			t.Fatal(text)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 )
 
 type PrepareRequest struct {
+	Notify          model.ScheduleNotify                   `json:"schedule_notify,omitzero"`
 	Mode            Mode                                   `json:"mode"`
 	Repository      string                                 `json:"repo"`
 	RunID           string                                 `json:"run_id"`

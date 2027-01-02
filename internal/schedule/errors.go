@@ -23,6 +23,7 @@ const (
 	calendarOccurrence
 	cronSyntax
 	unknownField
+	outcomeFields
 	fileProblems
 )
 
@@ -41,6 +42,7 @@ func reasons() []string {
 		"schedule has no future occurrence",
 		"schedule cron expression is invalid",
 		"schedule field is unknown",
+		"schedule outcome is incomplete",
 		"%d problems in .oberth/schedule.yaml",
 	}
 }

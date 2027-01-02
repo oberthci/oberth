@@ -46,7 +46,8 @@ func (s *Service) issueSessionAction(a actor.Actor, session model.IssueSession, 
 // issue.
 func (s *Service) ciIssueEvidence(ctx context.Context, r stateport.Run, o FinishedRun) (bool, error) {
 	if optionalWorkflow(r) {
-		return false, nil
+		notify := r.ScheduleNotify()
+		return notify.IssueOnFailure && !r.Origin.HasAssistance() && !r.ScheduleSkipped && (o.Status == stepmodel.RunFailed || o.Status == stepmodel.RunPassed), nil
 	}
 	if !ciVerdict(r, o) {
 		return false, nil

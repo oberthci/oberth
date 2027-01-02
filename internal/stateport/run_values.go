@@ -60,17 +60,18 @@ type RunFilter struct {
 // RunUpdate carries a verdict and its originating catalogue reason.
 // Detail retains full native diagnostics; storage never classifies that prose.
 type RunUpdate struct {
-	ProjectCI      bool
-	ID             string
-	Revision       int64
-	Status         stepmodel.RunStatus
-	Failure        *stepmodel.FailureRecord
-	Restart        bool
-	Publication    *PublicationIntent
-	Promotion      *PromotionUpdate
-	Reason, Detail string
-	NativePhase    *stepmodel.NativePhase
-	Diagnostic     *stepmodel.NativeDiagnostic
+	ScheduleSkipped bool
+	ProjectCI       bool
+	ID              string
+	Revision        int64
+	Status          stepmodel.RunStatus
+	Failure         *stepmodel.FailureRecord
+	Restart         bool
+	Publication     *PublicationIntent
+	Promotion       *PromotionUpdate
+	Reason, Detail  string
+	NativePhase     *stepmodel.NativePhase
+	Diagnostic      *stepmodel.NativeDiagnostic
 }
 
 const (

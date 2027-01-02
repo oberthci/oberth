@@ -208,6 +208,7 @@ function state(status, reason) {
 }
 function plainReason(reason) { return reason === "passed before patch; not predictive" ? "assisted; not checked by every step" : reason; }
 const qualifiedPassMeanings = {
+ "Skipped by workflow": "Skipped by workflow",
  "resumed; not evidence": "fixed",
  "assisted; not evidence": "assisted",
  "credential withheld: not default branch": "credential withheld: not default branch",

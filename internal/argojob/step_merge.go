@@ -63,6 +63,9 @@ func mergeStep(row projected, old stepmodel.RunStep, raw map[string]stateport.No
 		row.step = old
 	} else if sameLatestAttempt(attempts, old.Attempts) {
 		retainNativeDetail(current, old, raw)
+		if row.step.ScheduleOutcome == "" {
+			row.step.ScheduleOutcome = old.ScheduleOutcome
+		}
 		if row.step.Report == nil {
 			row.step.Report = old.Report
 		}
@@ -75,6 +78,7 @@ func mergeStep(row projected, old stepmodel.RunStep, raw map[string]stateport.No
 	if unobservedFreshAttempt(attempts, current, old) {
 		row.step.Detail, row.step.DisplayReason, row.step.FailureClass = "", "", ""
 		row.step.Diagnostic, row.step.FinishedAt, row.step.Report = nil, nil, nil
+		row.step.ScheduleOutcome = ""
 	}
 	if len(attempts) > 0 {
 		row.step.Status = attempts[len(attempts)-1].Status

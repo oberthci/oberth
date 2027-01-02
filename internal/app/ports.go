@@ -82,6 +82,7 @@ type Request struct {
 	Ref               sourcecontract.Ref
 	Trigger           model.RunTrigger
 	ScheduleEntry     string
+	Notify            model.ScheduleNotify
 	File              string // Explicit CI file selected by this push or retained rerun.
 	Release           bool
 	Assist            *bool

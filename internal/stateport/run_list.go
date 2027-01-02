@@ -51,12 +51,13 @@ type RunListPage struct {
 
 // RunListMetadata is the durable part of a run summary needed for faceting.
 type RunListMetadata struct {
-	ID         string              `json:"id"`
-	Repo       string              `json:"repo"`
-	Ref        string              `json:"ref"`
-	CommitSHA  string              `json:"commit_sha"`
-	Status     stepmodel.RunStatus `json:"status"`
-	FinishedAt *time.Time          `json:"finished_at"`
+	ScheduleSkipped bool                `json:"schedule_skipped,omitempty"`
+	ID              string              `json:"id"`
+	Repo            string              `json:"repo"`
+	Ref             string              `json:"ref"`
+	CommitSHA       string              `json:"commit_sha"`
+	Status          stepmodel.RunStatus `json:"status"`
+	FinishedAt      *time.Time          `json:"finished_at"`
 }
 
 // RunListOrigin retains the actor and the native hold identity.
@@ -123,7 +124,9 @@ func (f RunListFilter) runView(r RunListCandidate, held bool) string {
 		case stepmodel.RunFailed:
 			return "failed-today"
 		case stepmodel.RunPassed:
-			return "passed-today"
+			if !r.ScheduleSkipped {
+				return "passed-today"
+			}
 		}
 	}
 	return ""

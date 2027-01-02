@@ -64,7 +64,7 @@ func (f *Runs) runListCandidates(ctx context.Context, q stateport.RunListFilter)
 	slices.SortFunc(rows, func(a, b stateport.Run) int { return cmp.Compare(b.Sequence, a.Sequence) })
 	out := make([]stateport.RunListCandidate, 0, len(rows))
 	for _, r := range rows {
-		meta := stateport.RunListMetadata{ID: r.ID, Repo: r.Repo, Ref: r.Ref, Status: r.Status, FinishedAt: r.FinishedAt}
+		meta := stateport.RunListMetadata{ScheduleSkipped: r.ScheduleSkipped, ID: r.ID, Repo: r.Repo, Ref: r.Ref, Status: r.Status, FinishedAt: r.FinishedAt}
 		if r.CommitSHA != nil {
 			meta.CommitSHA = *r.CommitSHA
 		}

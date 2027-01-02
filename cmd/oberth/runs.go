@@ -50,7 +50,11 @@ func runTableRows(out io.Writer, runs []any) ([][]string, error) {
 		ref := strings.TrimPrefix(publicText(run["ref"]), "refs/heads/")
 		reason := displayReason(out, publicText(run["display_reason"]))
 		if file := publicText(run["selected_file"]); file != "" {
-			reason = strings.TrimSuffix(file+" selected · "+reason, " · ")
+			if run["schedule_skipped"] == true {
+				reason += " · " + file + " selected"
+			} else {
+				reason = strings.TrimSuffix(file+" selected · "+reason, " · ")
+			}
 		}
 		rows = append(rows, []string{id, publicText(run["status"]), ref, reason})
 
@@ -103,7 +107,11 @@ func renderRunAdvisory(out io.Writer, run map[string]any) error {
 }
 
 func renderRunHeading(out io.Writer, run map[string]any) error {
-	if err := writeWrapped(out, "Run "+publicText(run["id"])+"  "+publicText(run["status"])); err != nil {
+	heading := "Run " + publicText(run["id"]) + "  " + publicText(run["status"])
+	if run["schedule_skipped"] == true {
+		heading += " · " + displayReason(out, publicText(run["display_reason"]))
+	}
+	if err := writeWrapped(out, heading); err != nil {
 		return err
 	}
 	return renderNext(out, nextStepText(run["next"]))
@@ -172,6 +180,9 @@ func renderRunFacts(out io.Writer, run map[string]any, detail bool) error {
 		return err
 	}
 	for _, key := range []string{"repo", "ref", "selected_file", "commit_sha", "trigger", "schedule_entry", "rerun_of", "actor", "display_reason", "next_step_offset"} {
+		if key == "display_reason" && run["schedule_skipped"] == true {
+			continue
+		}
 		if err := renderFacts(out, key, run[key], detail); err != nil {
 			return err
 		}

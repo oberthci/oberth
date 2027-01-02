@@ -8,6 +8,26 @@ import (
 const stepReportBytes = 64 << 10
 const runReportBytes = 256 << 10
 
+// A schedule may use secrets. Only the two public outcomes can leave the node.
+func scheduleOutcome(name string, n wf.NodeStatus) string {
+	if name == "" || n.Phase != wf.NodeSucceeded || n.Outputs == nil {
+		return ""
+	}
+	for _, p := range n.Outputs.Parameters {
+		if p.Name == name && p.Value != nil {
+			switch p.Value.String() {
+			case "ran":
+				return "ran"
+			case "skipped":
+				return "skipped"
+			default:
+				return "invalid"
+			}
+		}
+	}
+	return ""
+}
+
 func stepReport(name string, n wf.NodeStatus) *stepmodel.StepReport {
 	if name == "" || n.Outputs == nil || !n.Fulfilled() {
 		return nil

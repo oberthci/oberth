@@ -172,6 +172,27 @@ oberth schedule trigger --repo <repo> --entry <entry>
 `oberth schedule list`: repository, pause state and any refusal. Pause stops future admission;
 accepted work stays. The list does not predict the next occurrence. Argo owns firing/overlap.
 `oberth lock status`: holders. Set `activeDeadlineSeconds`: unrecorded runs wait until expiry.
+### Schedule notifications
+A schedule selecting a non-build file can opt into either or both options. For example,
+```yaml
+schedules:
+- name: demo-nightly
+  file: .oberth/demo-nightly.yaml
+  cron: "0 2 * * *"
+  notify:
+    issueOnFailure: true
+    outcome: {step: drive, parameter: night}
+```
+`issueOnFailure` opens or updates one issue per repository, entry, branch and file on final
+failure. Watch `issue.updated`. A later automatic unassisted success closes it. A skip, cancellation,
+manual trigger, rerun or main build leaves it alone. Argo can suppress a night without creating a run.
+For `outcome`, declare the named output on one static step, for example
+`outputs: {parameters: [{name: night, valueFrom: {path: /tmp/night}}]}`.
+Write exactly `ran` on completion or `skipped` for an intentional skip and exit zero. The final
+successful attempt supplies the value. Failure wins. Missing or invalid output fails reporting.
+A skip keeps native status `passed` with “Skipped by workflow” and `schedule_skipped: true` in
+run results and `run.finished` data. It is excluded from Passed today. The marker works with
+secrets, carries no free text and grants no report access. Keep durable reports outside logs.
 ## Events and cursors
 Other uplinks use `oberth review record --repo R --sha SHA --run-id ID --verdict ok --text NOTE`.
 Full IDs, `ok` or `changes`, 1–240 chars, optional same-repo `--issue-id N`. Links in `issue_get`.

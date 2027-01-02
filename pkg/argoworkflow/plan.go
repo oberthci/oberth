@@ -32,7 +32,7 @@ type planner struct {
 func (g *graph) plan() admissioncontract.Plan { return g.planWithOmissions(nil) }
 
 func (g *graph) planWithOmissions(omitted map[*call]bool) admissioncontract.Plan {
-	p := planner{graph: g, credentials: map[*node]bool{}, credentialReasons: map[*node]string{}, omitted: omitted, plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{}, Exact: true}, active: map[*node]bool{}, emptyBytes: emptyPlanBytes()}
+	p := planner{graph: g, credentials: map[*node]bool{}, credentialReasons: map[*node]string{}, omitted: omitted, plan: admissioncontract.Plan{Notify: g.request.Notify, Entries: []admissioncontract.PlanEntry{}, Exact: true}, active: map[*node]bool{}, emptyBytes: emptyPlanBytes()}
 	for _, n := range g.nodes {
 		p.credentials[n] = g.nodeUsesCredentials(n)
 		p.credentialReasons[n] = g.credentialReason(n)

@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+const ScheduleSkippedReason = "Skipped by workflow"
+
 type LogSelector struct {
 	NodeID    string `json:"node_id"`
 	PodName   string `json:"pod_name"`
@@ -23,6 +25,7 @@ type StepReport struct {
 // at most 40 characters, without ellipsis or free-form native text. Detail holds
 // the full diagnostic message for on-demand display; views never truncate reasons.
 type RunStep struct {
+	ScheduleOutcome         string            `json:"schedule_outcome,omitempty"`
 	Path                    string            `json:"plan_path"`
 	Name                    string            `json:"name"`
 	ParallelGroup           int               `json:"parallel_group,omitempty"`
@@ -122,21 +125,22 @@ type AssistPatch struct {
 // Detail holds full diagnostics for on-demand display; views never truncate reasons.
 type RunSummary struct {
 	ReviewPage
-	ID            string            `json:"id"`
-	Repo          string            `json:"repo"`
-	Ref           string            `json:"ref"`
-	ObjectSHA     string            `json:"object_sha"`
-	CommitSHA     *string           `json:"commit_sha"`
-	Status        RunStatus         `json:"status"` // queued|running|passed|failed|cancelled
-	DisplayReason string            `json:"display_reason"`
-	Detail        string            `json:"detail,omitempty"`
-	Next          *NextStep         `json:"next,omitempty"` // Server advice; never execution authority.
-	Timing        *NativeTiming     `json:"native_timing,omitempty"`
-	Diagnostic    *NativeDiagnostic `json:"native_diagnostic,omitempty"`
-	NativePhase   *NativePhase      `json:"native_phase,omitempty"`
-	CreatedAt     time.Time         `json:"created_at"`
-	StartedAt     *time.Time        `json:"started_at"`
-	FinishedAt    *time.Time        `json:"finished_at"`
+	ScheduleSkipped bool              `json:"schedule_skipped,omitempty"`
+	ID              string            `json:"id"`
+	Repo            string            `json:"repo"`
+	Ref             string            `json:"ref"`
+	ObjectSHA       string            `json:"object_sha"`
+	CommitSHA       *string           `json:"commit_sha"`
+	Status          RunStatus         `json:"status"` // queued|running|passed|failed|cancelled
+	DisplayReason   string            `json:"display_reason"`
+	Detail          string            `json:"detail,omitempty"`
+	Next            *NextStep         `json:"next,omitempty"` // Server advice; never execution authority.
+	Timing          *NativeTiming     `json:"native_timing,omitempty"`
+	Diagnostic      *NativeDiagnostic `json:"native_diagnostic,omitempty"`
+	NativePhase     *NativePhase      `json:"native_phase,omitempty"`
+	CreatedAt       time.Time         `json:"created_at"`
+	StartedAt       *time.Time        `json:"started_at"`
+	FinishedAt      *time.Time        `json:"finished_at"`
 	LogicalStepCounts
 	Steps             []RunStep      `json:"steps,omitzero"`
 	NextStepOffset    *int           `json:"next_step_offset,omitempty"`

@@ -1,6 +1,10 @@
 package admissioncontract
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/oberthci/oberth/internal/model"
+)
 
 // AssistEnabled is the single release gate for admission, resume and installer RBAC.
 const AssistEnabled = true
@@ -17,8 +21,9 @@ const (
 )
 
 type Plan struct {
-	Entries []PlanEntry `json:"entries"`
-	Exact   bool        `json:"exact"`
+	Notify  model.ScheduleNotify `json:"schedule_notify,omitzero"`
+	Entries []PlanEntry          `json:"entries"`
+	Exact   bool                 `json:"exact"`
 }
 
 // StepSelector keeps native paths for nested calls and names an executable root

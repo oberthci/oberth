@@ -131,6 +131,9 @@ func footerRows(page apicontract.RunPage, err error, now time.Time) json.RawMess
 
 func footerRun(run apicontract.RunRecord, runs []apicontract.RunRecord, now time.Time) (string, string) {
 	status, color := footerStatus(string(run.Status))
+	if run.ScheduleSkipped {
+		status, color = run.DisplayReason, "status-metadata"
+	}
 	done := run.Passed + run.Failed + run.Skipped
 	steps := fmt.Sprintf("%d/%d", done, run.Total)
 	if !run.Exact {

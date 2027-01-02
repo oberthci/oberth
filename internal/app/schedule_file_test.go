@@ -14,6 +14,7 @@ func TestScheduleFileAdmission(t *testing.T) {
 		s := f.new(t)
 		r := request()
 		r.ScheduleEntry, r.File = "nightly", file
+		r.Notify.IssueOnFailure = file == ".oberth/nightly.yaml"
 		p, err := s.PrepareSchedule(t.Context(), r)
 		if err != nil {
 			t.Fatal(file, err)
@@ -29,6 +30,9 @@ func TestScheduleFileAdmission(t *testing.T) {
 			want = workflowpolicy.BuildFile
 		}
 		for _, observed := range []admissioncontract.PreparedView{v, child.View()} {
+			if observed.Plan.Notify != r.Notify {
+				t.Fatal("notification policy changed on child admission")
+			}
 			if observed.ScheduleFile() != file || observed.SelectedFile != want || observed.SourceReceipt.File != want {
 				t.Fatal(file, observed.ScheduleFile(), observed.SelectedFile, observed.SourceReceipt.File)
 			}

@@ -63,6 +63,9 @@ func (g *graph) preparePlan(hooks admissioncontract.PrepareHooks) error {
 		return err
 	}
 	g.holdPlan = g.eligibleHoldPlan(admissioncontract.AssistEnabled)
+	if err := g.checkNotification(); err != nil {
+		return err
+	}
 	g.repairTimeWarning(hooks)
 	return g.reportScope()
 }
@@ -370,4 +373,34 @@ func (g *graph) prepareSources(declarations []SourceInput, hooks admissioncontra
 		descriptors[i] = d.Descriptor
 	}
 	hooks.PrepareSources(g.ctx, descriptors)
+}
+
+// Only a CronWorkflow and its bound children carry notification policy.
+func (g *graph) checkNotification() error {
+	r := g.request
+	if r.Notify == (model.ScheduleNotify{}) {
+		return nil
+	}
+	if !admissioncontract.ScheduleParent(r.Mode, r.Trigger) && !r.ScheduledChild || !r.ScheduleFileSet || r.SelectedFile == workflowpolicy.BuildFile {
+		return refusal("notify", "schedule_notify")
+	}
+	if r.Notify.Step == "" && r.Notify.Parameter == "" {
+		return nil
+	}
+	return g.checkScheduleOutput()
+}
+
+// Resolve the selector against the authored leaf before native injections.
+func (g *graph) checkScheduleOutput() error {
+	plan := g.holdPlan
+	for _, entry := range plan.Entries {
+		if entry.Dynamic || entry.FanOut || plan.StepSelector(entry.Path) != plan.Notify.Step {
+			continue
+		}
+		n := g.byKey[entry.Template]
+		if n != nil && leaf(n.template) && fileParameter(n, plan.Notify.Parameter) {
+			return nil
+		}
+	}
+	return refusal("notify.outcome", "schedule_outcome")
 }

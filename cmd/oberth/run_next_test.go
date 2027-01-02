@@ -78,3 +78,22 @@ func TestRunNextManualTerminalRouteUsesParkedPushAndExistingCLI(t *testing.T) {
 		t.Fatal("terminal command lost pushed fix", inputs, calls)
 	}
 }
+
+func TestSkippedScheduleAcrossCLIAndMCP(t *testing.T) {
+	const reason = "Skipped by workflow"
+	r := map[string]any{"id": "nightly-1", "repo": "forge/org/app", "ref": "refs/heads/main", "selected_file": ".oberth/demo-nightly.yaml", "status": "passed", "display_reason": reason, "schedule_skipped": true}
+	var cli bytes.Buffer
+	if err := renderRun(&cli, r, false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Split(cli.String(), "\n")[0], reason) {
+		t.Fatal("bare CLI pass", cli.String())
+	}
+	for tool, v := range map[string]any{"run_get": r, "run_list": map[string]any{"runs": []any{r}}} {
+		raw, _ := json.Marshal(v)
+		text, ok := Display(tool, raw)
+		if !ok || !strings.Contains(text, reason) {
+			t.Fatal(tool, text)
+		}
+	}
+}
