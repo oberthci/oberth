@@ -12,9 +12,9 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-// Native initialization persists substitution everywhere except templates.
-// Check the final sealed spec before a reusable parent can be published.
-func scheduleExpressions(spec wf.WorkflowSpec) error {
+// ValidateScheduleExpressions checks the prepared spec before a reusable parent
+// can be published. Native initialization persists substitution outside templates.
+func ValidateScheduleExpressions(spec wf.WorkflowSpec) error {
 	spec.Templates = nil
 	raw, err := json.Marshal(spec)
 	if err != nil {

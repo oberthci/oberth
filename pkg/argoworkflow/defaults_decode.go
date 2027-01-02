@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
+	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/argoproj/argo-workflows/v4/util/logging"
@@ -46,7 +49,11 @@ func (g *graph) checkDefaultsDecode(authored, effective *wf.Template, path strin
 		return
 	}
 	if list := defaultsDecodeDifference(want, got, ""); list != "" {
-		g.refuse(path+list, "defaults_decode")
+		f := finding(path+list, "defaults_decode")
+		if key := missingListKey(authored, want, list); key != "" {
+			f.Remedy = "Name all inherited entries, including " + key + ", or move this list out of templateDefaults."
+		}
+		g.findings = append(g.findings, f)
 	}
 }
 
@@ -91,4 +98,42 @@ func defaultsDecodeDifference(want, got any, path string) string {
 		}
 	}
 	return path
+}
+
+var safeListKey = regexp.MustCompile(`^[a-zA-Z0-9_./-]{1,36}$`)
+
+// Only show a short literal list identity, never an entry's value or source.
+func missingListKey(authored *wf.Template, merged any, path string) string {
+	raw, err := json.Marshal(authored)
+	var own any
+	if err != nil || json.Unmarshal(raw, &own) != nil {
+		return ""
+	}
+	key := "name"
+	for field := range strings.SplitSeq(strings.TrimPrefix(path, "."), ".") {
+		a, _ := own.(map[string]any)
+		b, _ := merged.(map[string]any)
+		own, merged = a[field], b[field]
+		switch field {
+		case "volumeMounts":
+			key = "mountPath"
+		case "ports":
+			key = "containerPort"
+		}
+	}
+	entries, _ := own.([]any)
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		item, _ := entry.(map[string]any)
+		seen[fmt.Sprint(item[key])] = true
+	}
+	effective, _ := merged.([]any)
+	for _, entry := range effective {
+		item, _ := entry.(map[string]any)
+		name := fmt.Sprint(item[key])
+		if !seen[name] && safeListKey.MatchString(name) {
+			return name
+		}
+	}
+	return ""
 }

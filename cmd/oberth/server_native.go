@@ -96,7 +96,7 @@ func (p nativePods) Exec(ctx context.Context, r argojob.ExecRequest) error {
 type nativeReporter struct{ owner *serverOwners }
 
 func (r nativeReporter) Finished(ctx context.Context, id string, o argojob.Observation) error {
-	return r.owner.service.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure, Diagnostic: o.Diagnostic})
+	return r.owner.service.Finished(ctx, service.FinishedRun{RunID: id, Steps: o.Steps, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure, Diagnostic: o.Diagnostic})
 }
 func (r nativeReporter) Held(ctx context.Context, h model.HeldNotice) error {
 	return r.owner.service.Held(ctx, h)

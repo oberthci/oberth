@@ -15,6 +15,7 @@ import (
 )
 
 type PrepareRequest struct {
+	Notify          model.ScheduleNotify                   `json:"schedule_notify,omitzero"`
 	Mode            Mode                                   `json:"mode"`
 	Repository      string                                 `json:"repo"`
 	RunID           string                                 `json:"run_id"`
@@ -52,6 +53,8 @@ type PrepareHooks struct {
 	HoldNoticeTTL time.Duration
 	// CheckReference performs a caller-visible read only; it never creates objects.
 	CheckReference func(context.Context, ClusterReference) error
+	// SourceModes reads committed main-source modes in one batch. Nil omits advice.
+	SourceModes func(context.Context, []string) map[string]uint32
 	// TypicalCPU supplies median observed cores by step name; absence omits advice.
 	TypicalCPU func(context.Context, []string) map[string]float64
 	// NodeAllocatable reads cached maxima, without native I/O. Missing evidence omits resource advisories.
@@ -63,6 +66,8 @@ type PrepareHooks struct {
 	BoundVolume func(context.Context, string) (*core.PersistentVolume, error)
 	// OfflineValidation defers installation-dependent checks for the local CLI.
 	OfflineValidation bool
+	// InspectTemplate observes detached local templates after successful offline validation.
+	InspectTemplate func(wfv1.Template)
 	// LoginAudience is supplied by native delivery when configured.
 	LoginAudience string
 	// ReleaseFacts reads server evidence after authored admission checks.

@@ -7,10 +7,17 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 )
 
-func fileParameter(n *node, name string) bool {
-	return name != "" && len(name) <= 128 && slices.ContainsFunc(n.template.Outputs.Parameters, func(p wf.Parameter) bool {
-		return p.Name == name && p.ValueFrom != nil && p.ValueFrom.Path != ""
-	})
+func fileParameter(n *node, name string) *wf.Parameter {
+	if name == "" || len(name) > 128 {
+		return nil
+	}
+	for i := range n.template.Outputs.Parameters {
+		p := &n.template.Outputs.Parameters[i]
+		if p.Name == name && p.ValueFrom != nil && p.ValueFrom.Path != "" {
+			return p
+		}
+	}
+	return nil
 }
 
 // A sibling can pass credentials through a shared volume. The server cannot

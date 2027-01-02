@@ -67,3 +67,34 @@ func checkTimelineBars(t *testing.T, web apicontract.IssueTimeline, weeks []int6
 		t.Fatal("wrong bars", bars)
 	}
 }
+
+func TestTimelineReadsLatestHandoffNote(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "January", Kind: "milestone", Due: new("2027-01-31"), Upstream: "origin"})
+			task := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Task", Upstream: "origin", Milestones: []int64{root.ID}})
+			marker := "READY: " + strings.Repeat("a", 40) + " " + strings.Repeat("b", 32)
+			for _, tc := range []struct{ agent, note, want string }{
+				{"worker", marker + "\nAll checks passed.\n\nIndependent branch.\n\n[Details](url)", "ready"},
+				{"", "Please rework this.", "open"},
+				{"", marker + "\r\nStacked on the API change.", "ready"},
+				{"reviewer", "Quoted example:\n" + marker + "\nStill investigating.", "open"},
+				{"worker", "Summary\n" + marker, "ready"},
+			} {
+				appendNote, err := p.f.s.PrepareIssueAppend(t.Context(), workerCaller(), apicontract.IssueAppendArgs{ID: task.ID, Agent: tc.agent, Text: tc.note})
+				if _, err := execute(t.Context(), appendNote, err); err != nil {
+					t.Fatal(err)
+				}
+				read, err := p.f.s.PrepareIssueTimeline(t.Context(), workerCaller(), apicontract.IssueTimelineArgs{ID: root.ID})
+				plan, err := execute(t.Context(), read, err)
+				if err != nil || len(plan.Lanes) != 1 || len(plan.Lanes[0].Issues) != 1 {
+					t.Fatal(plan, err)
+				}
+				if got := plan.Lanes[0].Issues[0].State; got != tc.want {
+					t.Errorf("after %q got %s, want %s", tc.note, got, tc.want)
+				}
+			}
+		})
+	}
+}

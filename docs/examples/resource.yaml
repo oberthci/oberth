@@ -1,7 +1,6 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Workflow
-metadata:
-  generateName: build-note-
+metadata: {generateName: build-note-}
 spec:
   entrypoint: create-note
   templates:
@@ -11,8 +10,5 @@ spec:
         manifest: |
           apiVersion: v1
           kind: ConfigMap
-          metadata:
-            generateName: build-note-
-            namespace: build-resources
-          data:
-            result: created
+          metadata: {generateName: build-note-, namespace: build-resources}
+          data: {result: created}

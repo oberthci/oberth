@@ -71,10 +71,14 @@ func (s *Submitter) admit(ctx context.Context, r Request, source Source, opts ad
 	q.Ref, q.CommitSHA, q.ObjectSHA = r.Ref.Name, r.Ref.CommitSHA, r.Ref.ObjectSHA
 	q.Trigger, q.ScheduleEntry = r.Trigger, r.ScheduleEntry
 	q.ScheduledChild = opts.scheduledChild
+	q.Notify = r.Notify
 	q.ScheduleFileSet = r.Trigger == model.TriggerSchedule && manual
 	q.SelectedFile, q.FileBlob, q.Document = selected, f.Blob, f.Bytes
 	q.SourceReceipt = sourcecontract.Receipt{Version: 1, Revision: revision, ObjectSHA: r.Ref.ObjectSHA, File: selected, Blob: f.Blob, DocumentDigest: sourcecontract.Digest(f.Bytes)}
 	hooks := s.admissionHooks(r, source, scope)
+	hooks.SourceModes = func(ctx context.Context, paths []string) map[string]uint32 {
+		return source.FileModes(ctx, revision, paths)
+	}
 	p, err := argoworkflow.Prepare(ctx, q, policy, hooks)
 	if err != nil {
 		return stateport.Acceptance{}, admissionFailure(err, r.Ref.Name, selected)

@@ -6,6 +6,7 @@ import (
 	"github.com/argoproj/argo-workflows/v4/util/logging"
 	argotemplate "github.com/argoproj/argo-workflows/v4/util/template"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,31 @@ func resourceWorkflow(manifest string) (*wfv1.Workflow, admissionFixture) {
 	wf.Spec.Templates[0] = wfv1.Template{Name: "main", Resource: &wfv1.ResourceTemplate{Action: "create", Manifest: manifest}}
 	p := admissionFixture{Policy: Policy{ServerNamespace: "oberth", ArgoNamespace: "argo", Capability: &Capability{Namespace: "resources", ServiceAccount: "resources", ResourceKinds: []ResourceKind{{APIVersion: "example.test/v1", Kind: "Widget", Actions: []string{"create"}}}}}, PrepareRequest: admissioncontract.PrepareRequest{IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci"}}}
 	return wf, p
+}
+
+func TestResourceNamespaceSealedOnlyForResourceWorkflows(t *testing.T) {
+	w, p := resourceWorkflow("apiVersion: example.test/v1\nkind: Widget\nmetadata: {name: job, namespace: resources}")
+	for _, tc := range []struct {
+		w    *wfv1.Workflow
+		want string
+	}{{w, "resources"}, {simpleWorkflow(), ""}} {
+		r := requestFor(t, tc.w)
+		r.IdentityRequest.ResourceAccount = "resources"
+		prepared, err := Prepare(t.Context(), r, p.Policy, identityHooks())
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(prepared)
+		var view struct {
+			Namespace *string `json:"resource_namespace"`
+		}
+		if err != nil || json.Unmarshal(raw, &view) != nil {
+			t.Fatal("cannot read sealed admission", err)
+		}
+		if tc.want == "" && view.Namespace != nil || tc.want != "" && (view.Namespace == nil || *view.Namespace != tc.want) {
+			t.Fatalf("wrong stored resource namespace, want %q", tc.want)
+		}
+	}
 }
 
 // Covers: REQ-C4-003
@@ -60,6 +86,73 @@ func TestExactNativeCapabilitiesContract(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+const widgetManifest = "apiVersion: example.test/v1\nkind: Widget\nmetadata: {name: test, namespace: resources}"
+
+func TestResourceGetAbsent(t *testing.T) {
+	t.Parallel()
+	wf, policy := resourceWorkflow(widgetManifest)
+	step := &wf.Spec.Templates[0]
+	step.Resource.Action = "get"
+	step.Resource.Flags = []string{"--ignore-not-found"}
+	step.Outputs.Parameters = []wfv1.Parameter{{Name: "uid", ValueFrom: &wfv1.ValueFrom{JSONPath: "{.metadata.uid}", Default: wfv1.AnyStringPtr("")}}}
+	requireCode(t, admitFixture(t.Context(), wf, policy), "capability")
+	policy.Capability.ResourceKinds[0].Actions = []string{"get"}
+	req := requestFor(t, wf)
+	req.IdentityRequest.ResourceAccount = policy.Capability.ServiceAccount
+	result, err := prepareFixture(t.Context(), req, policy, identityHooks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := result.View().Workflow.Spec.Templates[0]
+	if got.Resource.Action != "get" || !slices.Equal(got.Resource.Flags, step.Resource.Flags) || got.ServiceAccountName != "resources" {
+		t.Fatal("granted get or its flag changed", got.Resource)
+	}
+	out := got.Outputs.Parameters[0].ValueFrom
+	if out.JSONPath != "{.metadata.uid}" || out.Default == nil || out.Default.String() != "" {
+		t.Fatal("missing-object default changed", out)
+	}
+}
+
+func TestResourceFlagsStayNarrow(t *testing.T) {
+	t.Parallel()
+	const flag = "--ignore-not-found"
+	wf, policy := resourceWorkflow(widgetManifest)
+	r := wf.Spec.Templates[0].Resource
+	for _, action := range []string{"create", "apply", "delete"} {
+		r.Action, r.Flags = action, nil
+		policy.Capability.ResourceKinds[0].Actions = []string{action}
+		if err := admitFixture(t.Context(), wf, policy); err != nil {
+			t.Fatal(action, err)
+		}
+		r.Flags = []string{flag}
+		requireCode(t, admitFixture(t.Context(), wf, policy), "resource")
+	}
+	r.Action, r.Flags = "get", nil
+	policy.Capability.ResourceKinds[0].Actions = []string{"get"}
+	if err := admitFixture(t.Context(), wf, policy); err != nil {
+		t.Fatal(err)
+	}
+	for _, flags := range [][]string{{flag + "=true"}, {flag, flag}, {"--namespace=other", flag}, {flag, "-A"}, {"{{inputs.parameters.flag}}"}} {
+		r.Flags = flags
+		requireCode(t, admitFixture(t.Context(), wf, policy), "resource")
+	}
+	r.Flags = []string{flag}
+	r.ManifestFrom = &wfv1.ManifestFrom{}
+	requireCode(t, admitFixture(t.Context(), wf, policy), "resource")
+}
+
+func TestManifestRemedyNamesBothForms(t *testing.T) {
+	t.Parallel()
+	wf, policy := resourceWorkflow(widgetManifest + "\nspec: {image: \"{{inputs.parameters.image}}\"}")
+	for _, f := range admissionFindings(t, admitFixture(t.Context(), wf, policy)) {
+		if f.Code == "resource" && strings.Contains(f.Remedy, "Workflow identity") && strings.Contains(f.Remedy, `"{{=sprig.b64enc(inputs.parameters['x'])}}"`) {
+			return
+		}
+	}
+	t.Fatal("missing identity or encoded input remedy")
+}
+
 func TestResourceAccountDistinctAndNoCredentialCombination(t *testing.T) {
 	t.Parallel()
 	wf, p := resourceWorkflow(`apiVersion: example.test/v1

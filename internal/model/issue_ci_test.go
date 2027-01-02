@@ -86,3 +86,20 @@ func TestCIOutcomePreservesReleasedWorker(t *testing.T) {
 		}
 	}
 }
+
+func TestSchedulePreservesOwnerAndNotes(t *testing.T) {
+	p := CIIssueOutcome{Repo: "forge/org/app", Ref: "refs/heads/main", RunID: "first", Schedule: "nightly", Origin: "schedule:nightly:.oberth/demo.yaml", At: time.Unix(1, 0), Body: "[Run first](/runs/first) failed"}
+	issue := Issue{}.WithCIOutcome(p)
+	const notes = "\n\n[reviewer]\nKeep this note.\nOne more line."
+	issue.Owner, issue.Body = "operator", issue.Body+notes
+	p.RunID, p.Passed, p.Body = "green", true, "[Run green](/runs/green) recovered"
+	issue = issue.WithCIOutcome(p)
+	if issue.Owner != "operator" || issue.Body != p.Body+notes || issue.State != IssueClosed {
+		t.Fatalf("recovery lost human edits: %+v", issue)
+	}
+	p.RunID, p.Passed, p.Body = "again", false, "[Run again](/runs/again) failed"
+	issue = issue.WithCIOutcome(p)
+	if issue.Owner != "operator" || issue.Body != p.Body+notes || issue.Occurrences != 2 {
+		t.Fatalf("recurrence lost human edits: %+v", issue)
+	}
+}

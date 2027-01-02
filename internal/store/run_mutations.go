@@ -191,6 +191,7 @@ func (s *Store) saveVerdict(ctx context.Context, tx *sql.Tx, r *stateport.Run, u
 	r.Status = update.Status
 	r.Failure = update.Failure
 	r.DisplayReason = update.Reason
+	r.ScheduleSkipped = update.ScheduleSkipped
 	r.Detail = update.Detail
 	r.Diagnostic = update.Diagnostic.Clone()
 	r.NativePhase = update.NativePhase

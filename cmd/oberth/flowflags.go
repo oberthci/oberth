@@ -31,6 +31,9 @@ func flowFlags(name string) *flag.FlagSet {
 	case "init":
 		f.Bool("force", false, "Replace only the selected pipeline.")
 		f.Bool("release", false, "Write the release pipeline.")
+	case "validate":
+		f.String("schedule", "", "Validate a workflow as a schedule parent for this entry name.")
+		f.Bool("effective", false, "Show local templates with their templateDefaults applied.")
 	case "check":
 		f.String("repo", "", "Bound repository.")
 		f.String("local", "", "Authored file to inspect.")

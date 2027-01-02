@@ -492,7 +492,7 @@ func TestSigningUsesTheBuiltCLI(t *testing.T) {
 	}
 	t.Run("native-login", func(t *testing.T) { assertNoAuthoredStoreLogin(t, workflow.GetTemplateByName("release-files-signed")) })
 	t.Run("arguments", func(t *testing.T) { assertSigningCLI(t, workflow.GetTemplateByName("release-files-signed").Container) })
-	if !strings.Contains(workflow.GetTemplateByName("release-bytes-build").Container.Args[0], `cp "$RELEASE_DIR/oberth-linux-amd64" "$RELEASE_SHARED/oberth"`) {
+	if !strings.Contains(releaseBuildProgram(t, workflow.GetTemplateByName("release-bytes-build")), `cp "$RELEASE_DIR/oberth-linux-amd64" "$RELEASE_SHARED/oberth"`) {
 		t.Fatal("built CLI was not handed to signing")
 	}
 }

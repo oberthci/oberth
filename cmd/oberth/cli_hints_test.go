@@ -116,6 +116,9 @@ func checkHintNewBranchPush(t *testing.T, name string) {
 	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal(code, diag.String())
 	}
+	if name == "init" && !strings.Contains(out.String(), "docs/examples/multi-step.yaml") {
+		t.Fatalf("missing multi-step example: %q", out.String())
+	}
 	want := "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1"
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("missing safe push recipe: %q", out.String())

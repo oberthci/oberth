@@ -21,8 +21,12 @@ func facetToday(f stateport.RunListFilter, status string) string {
 	if f.TodaySince.IsZero() {
 		return "0"
 	}
+	qualifier := ""
+	if status == "passed" {
+		qualifier = ` AND coalesce(json_extract(runs.summary,'$.schedule_skipped'),0)=0`
+	}
 	// The formatted UTC timestamp contains no SQL metacharacters.
-	return `(runs.status='` + status + `' AND ` + facetFinish + `>='` + strings.TrimSuffix(f.TodaySince.UTC().Format(time.RFC3339Nano), "Z") + `')`
+	return `(runs.status='` + status + `' AND ` + facetFinish + `>='` + strings.TrimSuffix(f.TodaySince.UTC().Format(time.RFC3339Nano), "Z") + `'` + qualifier + `)`
 }
 
 func facetView(f stateport.RunListFilter) string {

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/containerimage"
+	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
 func initialize(s *flowSession, args []string) error {
@@ -42,8 +43,17 @@ func initialize(s *flowSession, args []string) error {
 	if err = writeStarter(dir, name, *force); err != nil {
 		return err
 	}
+	return s.starterHints(name, !*force && !*release)
+}
+
+func (s *flowSession) starterHints(name string, showExample bool) error {
 	if err := s.fact("wrote .oberth/%s (1 step)", name); err != nil {
 		return err
+	}
+	if showExample {
+		if err := s.fact("See https://github.com/oberthci/oberth/blob/main/docs/examples/multi-step.yaml"); err != nil {
+			return err
+		}
 	}
 	return s.authorNext(".oberth/" + name)
 }
@@ -80,8 +90,10 @@ func readAuthored(root, path string) ([]byte, error) {
 	return data, nil
 }
 func validate(s *flowSession, args []string) error {
-	if !validFlowArgs("validate", args) {
-		return usageProblems{"validate accepts one pipeline path"}
+	flags := flowFlags("validate")
+	args, err := parseFlow(flags, args)
+	if err != nil {
+		return err
 	}
 	path := ".oberth/build.yaml"
 	if len(args) == 1 {
@@ -89,7 +101,6 @@ func validate(s *flowSession, args []string) error {
 	}
 	root := s.app.directory
 	if root == "" {
-		var err error
 		root, err = os.Getwd()
 		if err != nil {
 			return err
@@ -99,7 +110,7 @@ func validate(s *flowSession, args []string) error {
 	if err != nil {
 		return err
 	}
-	return s.validateDocument(path, data)
+	return s.validateDocument(path, data, flags)
 }
 
 func check(s *flowSession, args []string) error {
@@ -124,15 +135,9 @@ func check(s *flowSession, args []string) error {
 		request.Ref = rest[0]
 	}
 	if *local != "" {
-		root, err := s.git("rev-parse", "--show-toplevel")
-		if err != nil {
+		if err := s.overlayCheck(&request, *local); err != nil {
 			return err
 		}
-		data, err := readAuthored(root, *local)
-		if err != nil {
-			return err
-		}
-		request.Files = []apicontract.RunCheckArgsFilesItem{{Path: *local, Content: string(data)}}
 	}
 	var result apicontract.RunCheckResult
 	if err = s.invoke("run_check", request, &result); err != nil {
@@ -144,6 +149,22 @@ func check(s *flowSession, args []string) error {
 		}
 	}
 	return s.authorNext("")
+}
+
+func (s *flowSession) overlayCheck(request *apicontract.RunCheckArgs, path string) error {
+	root, err := s.git("rev-parse", "--show-toplevel")
+	if err != nil {
+		return err
+	}
+	data, err := readAuthored(root, path)
+	if err != nil {
+		return err
+	}
+	if path != workflowpolicy.BuildFile && path != workflowpolicy.ReleaseFile {
+		request.File = path
+	}
+	request.Files = []apicontract.RunCheckArgsFilesItem{{Path: path, Content: string(data)}}
+	return nil
 }
 
 func writeStarter(dir, name string, force bool) error {

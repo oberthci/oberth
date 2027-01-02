@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"os"
 	"testing"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -49,4 +50,25 @@ func TestOberthNativePriorityAndSerialPods(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestOberthDefaultPodDeadline(t *testing.T) {
+	t.Setenv("INFORMER_WRITE_BACK", "true")
+	var w wfv1.Workflow
+	readCase(t, os.Getenv("OBERTH_DEADLINE_CASE"), &w)
+	w.Name, w.Namespace = "deadlines", "default"
+	ctx := logging.TestContext(t.Context())
+	cancel, c := newController(ctx, &w, defaultServiceAccount)
+	defer cancel()
+	woc := newWorkflowOperationCtx(ctx, &w, c)
+	woc.operate(ctx)
+	pods, err := c.kubeclientset.CoreV1().Pods(w.Namespace).List(ctx, metav1.ListOptions{})
+	if err != nil || len(pods.Items) != 1 {
+		t.Fatal("expected one leaf Pod", err, woc.wf.Status)
+	}
+	deadline := pods.Items[0].Spec.ActiveDeadlineSeconds
+	if deadline == nil || *deadline != 73 {
+		t.Fatal("the leaf Pod lost the default 73 second deadline")
+	}
+	t.Logf("DAG to steps to Pod %s activeDeadlineSeconds=%d", pods.Items[0].Name, *deadline)
 }

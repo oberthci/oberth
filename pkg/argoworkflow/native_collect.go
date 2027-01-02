@@ -55,7 +55,7 @@ func (c *nativeCollector) scope(ctx context.Context, candidate *wf.Workflow, obj
 			continue
 		}
 		location := c.diagnostics.location(group[0].scope, err.Error())
-		c.add(finding(location, "native"), err.Error())
+		c.add(nativeTemplateFinding(group, location, err.Error()), err.Error())
 		if maskNativeArgument(candidate, location) {
 			continue
 		}

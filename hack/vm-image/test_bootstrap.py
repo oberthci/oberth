@@ -71,7 +71,9 @@ class GuestProvisioningTest(unittest.TestCase):
         self.assertEqual(doc["runcmd"], [["python3", "/etc/oberth-walk/bootstrap.py"]])
         self.assertEqual(doc["users"][0]["groups"], ["docker"])
         workflow = (ROOT / ".oberth/walk-vm.yaml").read_text()
-        self.assertIn("python3 /work/src/hack/vm-image/cloud_init.py --public id_ed25519.pub > cloud-init", workflow)
+        self.assertIn("command: [bash, /work/src/hack/vm-image/walk-key.sh]", workflow)
+        key_script = (HERE / "walk-key.sh").read_text()
+        self.assertIn('python3 "$(dirname "$0")/cloud_init.py" --public walk-key/id_ed25519.pub > walk-key/cloud-init', key_script)
         self.assertIn("cloud-init status --wait && python3 /etc/oberth-walk/bootstrap.py --check", (ROOT / "hack/walk-vm.sh").read_text())
 
     def test_every_download_and_container_has_a_fixed_digest(self):

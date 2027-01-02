@@ -279,3 +279,9 @@ test('an unknown issue repository uses the same empty sentence on Open and Close
  assert.deepEqual(pages.map(page => [page.issues.length, page.total, page.emptyText]),
   [[0, 0, 'No issues match repo:missing.'], [0, 0, 'No issues match repo:missing.']]);
 });
+
+test('the nightly skip is visible ahead of the selected file', () => {
+ const run = {status:'passed',schedule_skipped:true,display_reason:'Skipped by workflow',selected_file:'.oberth/demo-nightly.yaml'};
+ assert.equal(box.runListBadge(run).attrs.class,'badge t-muted');
+ assert.ok(box.runListMessage(run).startsWith(run.display_reason));
+});

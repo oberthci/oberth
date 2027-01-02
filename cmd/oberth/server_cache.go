@@ -232,6 +232,9 @@ type cacheSource struct{ owner *serverOwners }
 func (s cacheSource) ReadFile(ctx context.Context, r gitport.Revision, path string) (gitport.File, error) {
 	return s.owner.cache.ReadFile(ctx, r, path)
 }
+func (s cacheSource) FileModes(ctx context.Context, r gitport.Revision, paths []string) map[string]uint32 {
+	return s.owner.cache.FileModes(ctx, r, paths)
+}
 func (s cacheSource) Checkout(ctx context.Context, repo string, ref sourcecontract.Ref) (sourcecontract.Export, error) {
 	if ref == (sourcecontract.Ref{}) {
 		if err := s.owner.cache.Init(ctx, repo); err != nil {

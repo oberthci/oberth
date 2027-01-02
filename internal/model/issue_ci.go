@@ -10,6 +10,7 @@ import (
 // Failure detail stays in the run; the issue carries a bounded summary.
 type CIIssueOutcome struct {
 	Repo, Ref, RunID, Body string
+	Origin, Schedule       string
 	Passed                 bool
 	At                     time.Time
 }
@@ -48,5 +49,27 @@ func (v Issue) WithCIOutcome(p CIIssueOutcome) Issue {
 	} else {
 		out.Occurrences++
 	}
+	if p.Schedule != "" {
+		out.CIOrigin, out.Owner = p.Origin, v.Owner
+		if v.Title == "" {
+			out.Title = "Schedule failed: " + p.Schedule
+		}
+		out.Body = v.scheduleBody(p)
+	}
 	return out
+}
+
+// Keep one machine-written line. Everything appended by people stays verbatim.
+func (v Issue) scheduleBody(p CIIssueOutcome) string {
+	notes := v.Body
+	if v.CIWorkID != "" && strings.HasPrefix(notes, "[Run "+v.CIWorkID+"]") {
+		_, tail, found := strings.Cut(notes, "\n")
+		notes = ""
+		if found {
+			notes = "\n" + tail
+		}
+	} else if notes != "" {
+		notes = "\n\n" + notes
+	}
+	return p.Body + notes
 }

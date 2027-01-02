@@ -91,11 +91,18 @@ func (s *ReceiveSource) Pin(ctx context.Context, at sourcecontract.Revision) (in
 func (s *ReceiveSource) ReadFile(ctx context.Context, at gitport.Revision, path string) (gitport.File, error) {
 	ctx, cancel := s.scope(ctx)
 	defer cancel()
-	cache := s.base
+	return s.sourceCache(at).ReadFile(ctx, at, path)
+}
+func (s *ReceiveSource) FileModes(ctx context.Context, at gitport.Revision, paths []string) map[string]uint32 {
+	ctx, cancel := s.scope(ctx)
+	defer cancel()
+	return s.sourceCache(at).FileModes(ctx, at, paths)
+}
+func (s *ReceiveSource) sourceCache(at gitport.Revision) *Cache {
 	if at.Repository == s.event.Repository {
-		cache = s.pushed
+		return s.pushed
 	}
-	return cache.ReadFile(ctx, at, path)
+	return s.base
 }
 func (
 	s *ReceiveSource,

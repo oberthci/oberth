@@ -90,5 +90,5 @@ func render(namespace, instanceID string, request Preparation, prepared *admissi
 }
 
 func preparedMatches(view admissioncontract.PreparedView, request Preparation) bool {
-	return view.Repository == request.Repository.Qualified && view.RunID == "" && view.Trigger == model.TriggerSchedule && view.ScheduleEntry == request.Entry.Name && view.ScheduleFile() == request.Entry.File && view.Ref == request.Revision.Name && view.CommitSHA == request.Revision.CommitSHA && view.ObjectSHA == request.Revision.ObjectSHA
+	return view.Repository == request.Repository.Qualified && view.RunID == "" && view.Trigger == model.TriggerSchedule && view.ScheduleEntry == request.Entry.Name && view.ScheduleFile() == request.Entry.File && view.Plan.Notify == request.Entry.Notify && view.Ref == request.Revision.Name && view.CommitSHA == request.Revision.CommitSHA && view.ObjectSHA == request.Revision.ObjectSHA
 }

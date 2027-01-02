@@ -11,6 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
@@ -20,12 +21,13 @@ const maxSourceBytes = 1 << 20
 
 type Limits struct{ MaxEntries int }
 type Entry struct {
-	Name              string `yaml:"name"`
-	Cron              string `yaml:"cron"`
-	Branch            string `yaml:"branch,omitempty"`
-	File              string `yaml:"file,omitempty"`
-	Timezone          string `yaml:"timezone,omitempty"`
-	ConcurrencyPolicy string `yaml:"concurrencyPolicy,omitempty"`
+	Notify            model.ScheduleNotify `yaml:"-"`
+	Name              string               `yaml:"name"`
+	Cron              string               `yaml:"cron"`
+	Branch            string               `yaml:"branch,omitempty"`
+	File              string               `yaml:"file,omitempty"`
+	Timezone          string               `yaml:"timezone,omitempty"`
+	ConcurrencyPolicy string               `yaml:"concurrencyPolicy,omitempty"`
 	expression        string
 }
 type Refusal struct {
@@ -36,9 +38,19 @@ type File struct {
 	Entries []Entry
 	Refused []Refusal
 }
-type declaration struct {
-	Entry   `yaml:",inline"`
+type notification struct {
+	IssueOnFailure bool `yaml:"issueOnFailure"`
+	Outcome        *struct {
+		Step      string               `yaml:"step"`
+		Parameter string               `yaml:"parameter"`
+		Unknown   map[string]yaml.Node `yaml:",inline"`
+	} `yaml:"outcome"`
 	Unknown map[string]yaml.Node `yaml:",inline"`
+}
+type declaration struct {
+	Notification notification `yaml:"notify"`
+	Entry        `yaml:",inline"`
+	Unknown      map[string]yaml.Node `yaml:",inline"`
 }
 type document struct {
 	Schedules []declaration        `yaml:"schedules"`
@@ -86,6 +98,7 @@ func Parse(raw []byte, limits Limits, now time.Time) (File, error) {
 			issues = append(issues, zoneError)
 		}
 		issues = append(issues, unknownFields(label, item.Unknown)...)
+		issues = append(issues, entry.notification(label, item.Notification)...)
 		fatal = append(fatal, issues...)
 		all = append(all, issues...)
 		parsed, issues := entry.compile(label, zone, now)
@@ -118,9 +131,21 @@ func decode(raw []byte, limits Limits) (document, error) {
 	}
 	return doc, nil
 }
+func (entry *Entry) notification(label string, n notification) []*publicerr.Error {
+	issues := unknownFields(label+" notify", n.Unknown)
+	entry.Notify.IssueOnFailure = n.IssueOnFailure
+	if out := n.Outcome; out != nil {
+		issues = append(issues, unknownFields(label+" notify.outcome", out.Unknown)...)
+		if strings.TrimSpace(out.Step) == "" || strings.TrimSpace(out.Parameter) == "" {
+			issues = append(issues, invalid(outcomeFields, label+": notify.outcome needs a step and an output parameter."))
+		}
+		entry.Notify.Step, entry.Notify.Parameter = out.Step, out.Parameter
+	}
+	return issues
+}
 func (entry Entry) validate(label string, seen map[string]bool) []*publicerr.Error {
 	var issues []*publicerr.Error
-	if !validFact(entry.Name) || len(entry.Name) > 64 {
+	if !ValidName(entry.Name) {
 		issues = append(issues, entryName.fieldError(label, "name", entry.Name, "use 1 to 64 safe run-fact characters, starting with a letter or digit"))
 	}
 	if seen[entry.Name] {
@@ -173,8 +198,10 @@ func unknownFields(label string, fields map[string]yaml.Node) []*publicerr.Error
 func validPolicy(value string) bool {
 	return value == "" || value == "Allow" || value == "Forbid" || value == "Replace"
 }
-func validFact(value string) bool {
-	if value == "" {
+
+// ValidName checks the entry name passed to a scheduled workflow.
+func ValidName(value string) bool {
+	if value == "" || len(value) > 64 {
 		return false
 	}
 	for i, char := range value {

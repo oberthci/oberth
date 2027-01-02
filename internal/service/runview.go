@@ -364,7 +364,7 @@ func repositoryMarks(marks []stateport.RunMark, latest stateport.RunMark) []stat
 		if latest.ID != "" && marks[i].ID == latest.ID {
 			marks[i] = latest
 		}
-		if reason := marks[i].DisplayReason; reason != admissioncontract.CredentialWithheldReason && reason != admissioncontract.CredentialUnverifiedReason {
+		if reason := marks[i].DisplayReason; reason != stepmodel.ScheduleSkippedReason && reason != admissioncontract.CredentialWithheldReason && reason != admissioncontract.CredentialUnverifiedReason {
 			marks[i].DisplayReason = ""
 		}
 		if reason := notEvidence(marks[i].Origin, marks[i].Status); reason != "" {

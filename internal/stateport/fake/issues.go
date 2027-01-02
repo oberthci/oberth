@@ -17,7 +17,10 @@ func (m *runMemory) projectCI(r stateport.Run, now time.Time) error {
 	if r.Origin.HasAssistance() || !runTerminal(r) {
 		return runProblem(publicerr.Conflict)
 	}
-	if seq, ok := m.ciSequences[r.Repo+"\x00"+r.Ref]; ok && seq >= r.Sequence {
+	if r.ScheduleSkipped || r.Status == stepmodel.RunCancelled && r.ScheduleNotify().IssueOnFailure {
+		return nil
+	}
+	if seq, ok := m.ciSequences[r.Repo+"\x00"+r.CIProjectionKey()]; ok && seq >= r.Sequence {
 		return nil
 	}
 	return m.recordProjection(r, now)
@@ -44,15 +47,14 @@ func (m *runMemory) projectPublished(p model.Publication, now time.Time) error {
 	return m.recordProjection(r, now)
 }
 func (m *runMemory) recordProjection(r stateport.Run, now time.Time) error {
-	key := r.Repo + "\x00" + r.Ref
+	key := r.Repo + "\x00" + r.CIProjectionKey()
 	m.ciCounted[r.ID] = true
 	issue := m.ciIssue(r)
-	if r.Status == stepmodel.RunPassed && issue.ID == 0 {
+	if r.Status == stepmodel.RunPassed && (issue.ID == 0 || r.ScheduleNotify().IssueOnFailure && issue.State == model.IssueClosed) {
 		m.ciSequences[key] = r.Sequence
 		return nil
 	}
-	issue = issue.WithCIOutcome(model.CIIssueOutcome{Repo: r.Repo, Ref: r.Ref, RunID: r.ID,
-		Body: jsonValue(r.Failure), Passed: r.Status == stepmodel.RunPassed, At: now})
+	issue = issue.WithCIOutcome(r.CIOutcome(now))
 	if issue.ID == 0 {
 		m.issueID++
 		issue.ID = m.issueID
@@ -61,6 +63,9 @@ func (m *runMemory) recordProjection(r stateport.Run, now time.Time) error {
 		return err
 	}
 	m.ciSequences[key] = r.Sequence
+	if r.ScheduleNotify().IssueOnFailure {
+		return m.appendEvents([]stateport.EventWrite{r.ScheduleIssueEvent(issue)})
+	}
 	return nil
 }
 func (f *Runs) Issue(ctx context.Context, id int64) (model.Issue, error) {
@@ -267,7 +272,7 @@ func (f *Runs) DeleteIssue(ctx context.Context, a stateport.Action, q stateport.
 func (m *runMemory) ciIssue(r stateport.Run) model.Issue {
 	var issue model.Issue
 	for _, v := range m.issues {
-		if v.Kind == model.IssueCI && v.Repo == r.Repo && v.Branch == r.Ref {
+		if v.Kind == model.IssueCI && v.Repo == r.Repo && v.Branch == r.Ref && v.CIOrigin == r.CIOrigin() {
 			issue = v.Clone()
 			break
 		}

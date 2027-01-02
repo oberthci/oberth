@@ -46,10 +46,16 @@ func nativeMessages() map[string]message {
 	return map[string]message{
 		"workspace_volumes":  {"bound volumes have no fitting node", "Use bound volumes on a common node that fits every step, or ask an administrator to correct their bindings."},
 		"workspace_capacity": {"no node fits workspace steps", "Lower step requests or ask an administrator for a node that fits all steps."},
-		"defaults_decode":    {"template defaults change a list during native decode", "Name every inherited entry of this list in the template, or move templateDefaults into each template."},
+		"defaults_timeout":   {"templateDefaults timeout on %s", "Set timeout on individual leaf templates."},
+		"defaults_path":      {"templateDefaults source path on %s", "Set the source path and mode only on steps that mount the source."},
+		"defaults_resource":  {"templateDefaults source on resource", "Move the source input to the templates that mount it. Resource templates cannot take artifacts."},
+		"defaults_decode":    {"templateDefaults list changes on decode", "Name every inherited entry of this list in the template, or move templateDefaults into each template."},
 		"native_more":        {"more native faults remain", "The 20 faults listed are a sample; fix them and validate again to see the rest."},
 		"native_work":        {"native validation exceeds its work limit", "Reduce independent validation scopes and references to at most 65,536 inspection operations."},
 		"native":             {"native Workflow schema validation failed", "Correct the native template, input or invocation described in the detail."},
+		"duplicate_key":      {"duplicate YAML key", "Define the key once. A YAML merge (<<) can only add keys."},
+		"document":           {"one strict native Workflow is required", "Correct the YAML fields and provide exactly one argoproj.io/v1alpha1 Workflow."},
+		"depth":              {"document or template nesting exceeds 64 levels", "Reduce document, inline and shared template nesting to at most 64 levels."},
 	}
 }
 
@@ -66,6 +72,8 @@ func grantMessages() map[string]message {
 		"capability_unverified": {"workflow capability is unverified", "Verify this workflow's resource capability with oberth check."},
 		"pvc":                   {"PVC has no repository grant", "Use an allowed repository PVC, or ask the operator for its exact CI or release grant."},
 		"device":                {"device resource has no step grant", "Remove the request, or ask the operator to grant this resource to this step."},
+		"schedule_notify":       {"notify needs a non-build schedule", "Set notify only on a schedule entry selecting a non-build workflow file."},
+		"schedule_outcome":      {"invalid schedule outcome", "Choose one static step and an output with valueFrom.path and no default."},
 		"report_parameter":      {"invalid report parameter", "Set oberth.ci/report on a leaf template to the name of an output parameter with valueFrom.path."},
 		"report_secret":         {"reports require a secret-free workflow", "Use a separate workflow without secret access or upload the report to an authorized destination."},
 		"repair_placement":      {"repair annotation needs a container step", "Move oberth.ci/repair from this template to a container (leaf) step, or remove it."},
@@ -122,8 +130,6 @@ func literalMessages() map[string]message {
 		"workload_kind":         {"resource grant includes an Argo workload kind", "Remove Argo API kinds from this resource grant."},
 		"namespace_policy":      {"protected namespaces are not configured", "Configure the server, Argo and pipeline namespaces before granting resource access."},
 		"protected_namespace":   {"resource grant targets a protected namespace", "Grant a deployment namespace outside the server, Argo and pipeline namespaces."},
-		"document":              {"one strict native Workflow is required", "Correct the YAML fields and provide exactly one argoproj.io/v1alpha1 Workflow."},
-		"depth":                 {"document or template nesting exceeds 64 levels", "Reduce document, inline and shared template nesting to at most 64 levels."},
 		"release_parameter":     {"release parameter belongs to the server", "Remove this argument or global output; a verified release supplies its value."},
 		"reserved":              {"field belongs to Oberth or the native executor", "Remove this field or rename it outside the reserved names."},
 		"host":                  {"field grants access to the node", "Remove host access and use Pod-local storage, networking and containers."},
@@ -143,7 +149,7 @@ func literalMessages() map[string]message {
 		"token":                 {"credential projection must be read-only in the main container", "Use one granted audience, 600–3600 seconds, and one read-only main mount; keep helpers separate."},
 		"resource_namespace":    {"resource manifest has no namespace", "Set metadata.namespace explicitly to the granted deployment namespace."},
 		"capability":            {"resource object, namespace or action is not granted", "Grant the exact namespace, action and account; use at most 32 kinds with names of at most 63 bytes."},
-		"resource":              {"resource manifest envelope is invalid", "Use one inline object with exact envelope keys and only Workflow identity substitutions."},
+		"resource":              {"resource manifest envelope is invalid", `Use one inline object with exact keys. Use Workflow identity or "{{=sprig.b64enc(inputs.parameters['x'])}}" as a value.`},
 		"schedule":              {"schedule entry must match the exact run trigger", "Use a literal entry of at most 64 bytes only for a schedule trigger."},
 	}
 }

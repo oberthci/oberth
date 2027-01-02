@@ -3,6 +3,7 @@ package argoworkflow
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -114,7 +115,7 @@ func nativeScopeWorkflow(wf *wfv1.Workflow, group []*node) (*wfv1.Workflow, bool
 	names := map[string]bool{}
 	for _, n := range group {
 		if n.inlineDepth == 0 {
-			candidate.Spec.Templates = append(candidate.Spec.Templates, *n.template.DeepCopy())
+			candidate.Spec.Templates = append(candidate.Spec.Templates, validationTemplate(n))
 			names[n.template.Name] = true
 		}
 	}
@@ -125,6 +126,16 @@ func nativeScopeWorkflow(wf *wfv1.Workflow, group []*node) (*wfv1.Workflow, bool
 		candidate.Spec.Entrypoint = ""
 	}
 	return &candidate, ignore
+}
+
+// Argo applies a default deadline when creating a Pod. Its validator rejects
+// that field on orchestration templates. Keep explicit limits visible to it.
+func validationTemplate(n *node) wfv1.Template {
+	t := n.template.DeepCopy()
+	if n.authored != nil && n.authored.ActiveDeadlineSeconds == nil && (t.DAG != nil || t.Steps != nil) {
+		t.ActiveDeadlineSeconds = nil
+	}
+	return *t
 }
 
 func nativeWorkAllowed(groups [][]*node, wf *wfv1.Workflow) bool {
@@ -178,17 +189,29 @@ func indexNativeCalls(g *graph) nativeDiagnostics {
 	}
 	return d
 }
+
+// Argo prefixes a callee error with the call site too. Only a missing input
+// or a resolution failure at the call itself belongs to that caller.
+var nativeCallFault = regexp.MustCompile(`(?:^| )(templates\.[\w-]+\.(?:steps\[\d+\]|tasks)\.[\w-]+) (?:failed to resolve |templates\.[\w-]+ inputs\.(?:parameters|artifacts)\.[\w-]+ was not supplied)`)
+
 func (d nativeDiagnostics) location(scope, detail string) string {
+	call := nativeCallFault.FindStringSubmatch(detail)
+	if call != nil {
+		detail = call[1]
+	}
 	location := nativeErrorPath(detail)
 	if scope != "" {
 		location = "templates[" + scope + "]." + strings.TrimPrefix(location, "spec.")
 	}
-	if target := d.targets[location]; target != nil {
+	if target := d.targets[location]; target != nil && call == nil {
 		return target.path
 	}
 	return location
 }
 func (d nativeDiagnostics) callersFor(location string) string {
+	if d.targets[location] != nil {
+		return ""
+	}
 	for location != "" {
 		if callers := d.callers[location]; len(callers) > 0 {
 			return "; called from " + strings.Join(callers, ", ")

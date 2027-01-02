@@ -23,6 +23,9 @@ type Source struct {
 func (s Source) ReadFile(ctx context.Context, r gitport.Revision, path string) (gitport.File, error) {
 	return s.Read(ctx, r, path)
 }
+func (s Source) FileModes(context.Context, gitport.Revision, []string) map[string]uint32 {
+	return nil
+}
 func (s Source) Checkout(ctx context.Context, repo string, ref sourcecontract.Ref) (sourcecontract.Export, error) {
 	return s.Export(ctx, repo, ref)
 }

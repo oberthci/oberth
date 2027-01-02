@@ -1,6 +1,7 @@
 "use strict";
 const listRunResumed = run => run.status === "passed" && (run.patched || run.display_reason === "resumed; not evidence");
 function runListBadge(run) {
+ if (run.schedule_skipped) return badge("muted", run.status, null, run.display_reason);
  if (run.held || run.status === "held") return badge("run", "held", "solid");
  if (run.status === "running") return badge("run", "running", "live");
  if (run.status === "failed") return badge("fail", "failed", "solid");
@@ -11,6 +12,7 @@ function runListBadge(run) {
  return run.status === "passed" ? badge("pass", "passed", "solid") : badge("muted", run.status);
 }
 function runListMessage(run) {
+ if (run.schedule_skipped) return [run.display_reason, run.selected_file].filter(Boolean).join(" · ");
  if (listRunResumed(run)) return (run.patched ? "patched and resumed" : "resumed") + ", passed · not evidence";
  return runMessage(run);
 }

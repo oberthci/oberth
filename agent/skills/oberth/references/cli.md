@@ -1,26 +1,26 @@
 # CI without MCP Tasks
 JSON refusals: stdout.
+Only resource `get` allows ignore-not-found.
 
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
 Old CLI? `sh fetch-oberth --force`.
-
-Reuse setup's verified CLI/profile.
+Reuse verified CLI/profile. `init` links YAML.
 An assisted push is consent for exec and resume in that run.
 Ask again before commit, push or promote; reuse consent for the same action.
 
-Rehearse CI-only scripts on a branch via oberth.file.
-Live repair:
+`oberth validate --effective`, `oberth validate --schedule <entry> <file>`.
+`oberth check --local <file>` checks committed scripts.
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 -o oberth.assist=1`.
 Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep claims.
 OBERTH_AGENT sets oberth.agent; close, release, deletion or merge ends claims.
-Eligible branch runs default to assistance. -o oberth.assist=0 opts out.
-Pushes park without oberth.run/oberth.resume. Follow `next:` with the receipt run ID.
-Without Tasks or channels, background one wait for the next hold or run end:
+Eligible branches default to assist. -o oberth.assist=0 opts out.
+Without oberth.run/oberth.resume pushes park. Follow `next:` with the run ID.
+No Tasks/channels? Start one background wait for the next hold or run end.
 `oberth run wait <run> --until held --after-holds '[]'`.
-Host pushes completion. Then immediately background the next wait with its keys.
+Host pushes completion. Reattach immediately with its keys.
 Reattach on timeout. Never poll or sleep. Exit 1: failed/cancelled run.
-Claim, fix, test and resume each hold inside its window:
+Claim, fix, test and resume inside its window.
 `oberth run hold claim <run> <step> --pod-uid <pod> --hold-generation <generation>`.
 `oberth run hold list <run>` shows actionable, detail and remedy even if blocked.
 Use steps exactly as listed.
@@ -51,15 +51,15 @@ Release never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
 Holds use Pod/run capacity until TTL expiry.
 -o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds).
-Default offers use assist.default_ttl_seconds (shipped as 1800 seconds).
-Read expiry; remaining_seconds is time left; seconds_after_open is set.
-Running/pending siblings permit resume; old checkouts do not validate the final patch.
-Only server waits pause idle time, capped at 4h from first failure.
-Under 60s left skips the offer. Resume needs command duration +1s.
-Lists cap time by earliest native deadline. Short holds refuse "native deadline too soon".
-Reruns honor native deadlines; expiry ends assist.
-Wait for native receipts; fixes/restarts keep TTL and cap.
-Resolve uncertain resume by generation and receipt.
+Default offers use assist.default_ttl_seconds (default 1800s).
+Check expiry. remaining_seconds is time left. See seconds_after_open.
+Siblings allow resume but old checkouts do not validate the final patch.
+Only server waits pause idle time, up to 4h from first failure.
+Under 60s skips offers. Resume needs command time +1s.
+Earliest native deadline caps lists. Short holds refuse "native deadline too soon".
+Reruns honor native deadlines. Expiry ends assist.
+Wait for receipts. Fixes/restarts keep TTL and cap.
+Verify uncertain resume by generation and receipt.
 
 At the last hold before final resume, keep the complete combined patch inline:
 `oberth run patch <run> --json`.

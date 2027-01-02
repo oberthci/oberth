@@ -72,25 +72,14 @@ spec:
         volumeMounts:
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
         resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
-        command: [bash, -ec]
-        args:
-          - |
-            mkdir -p "$GOTMPDIR"
-            candidate=$(git rev-parse HEAD | python3 -c 'import sys; print("v0.0." + str(int(sys.stdin.read().strip()[:15], 16)))')
-            make build-bytes VERSION="$candidate"
+        command: [bash, hack/ci-go.sh, walk]
     # Only these two unarmed Pods write the shared, nonsecret seed.
     - name: cache-warm
       inputs:
         artifacts: *source-artifacts
       container:
         env: [{name: GOMODCACHE, value: /cache-seed/modules}]
-        command: [bash, -ec]
-        args:
-          - |
-            mkdir -p /cache/build /cache/tmp /cache-seed/modules /cache-seed/build
-            python3 -I hack/cache-seed.py /cache-seed/build /cache/build
-            go mod download
-            go mod download -modfile=hack/tools/crane.mod
+        command: [bash, hack/cache-warm.sh, walk]
         volumeMounts:
           - {name: seed, mountPath: /cache-seed}
         resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
@@ -98,8 +87,7 @@ spec:
       inputs:
         artifacts: *source-artifacts
       container:
-        command: [python3, -I, hack/cache-seed.py]
-        args: [/cache/build, /cache-seed/build]
+        command: [bash, hack/cache-save.sh, walk]
         volumeMounts:
           - {name: cache, mountPath: /cache, readOnly: true}
           - {name: seed, mountPath: /cache-seed}
@@ -169,14 +157,7 @@ spec:
           - {name: cloud-init, valueFrom: {path: /work/shared/walk-key/cloud-init}}
       container:
         workingDir: /work/shared
-        command: [bash, -ec]
-        args:
-          - |
-            umask 077
-            mkdir -p walk-key
-            cd walk-key
-            ssh-keygen -q -t ed25519 -N "" -f id_ed25519
-            python3 /work/src/hack/vm-image/cloud_init.py --public id_ed25519.pub > cloud-init
+        command: [bash, /work/src/hack/vm-image/walk-key.sh]
         volumeMounts:
           - {name: seed, mountPath: /cache-seed, readOnly: true}
           - {name: work, mountPath: /work/shared}

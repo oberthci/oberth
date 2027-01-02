@@ -55,6 +55,7 @@ func (m *runMemory) finishRun(ctx context.Context, a stateport.Action, u statepo
 	finishRemainders(&r)
 	r.Failure = u.Failure
 	r.DisplayReason = u.Reason
+	r.ScheduleSkipped = u.ScheduleSkipped
 	if u.Restart {
 		r.DisplayReason = stateport.ReasonRestart
 	}

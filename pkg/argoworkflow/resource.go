@@ -44,6 +44,8 @@ func (g *graph) resourceStops(n *node) bool {
 	case g.policy.Release:
 		g.refuse(n.path+".resource", "release_resource")
 		return true
+	case n.inheritedSource(""):
+		g.refuse(n.path+".resource", "defaults_resource")
 	case !g.resourceShape(n):
 		g.refuse(n.path+".resource", "capability")
 	}
@@ -77,6 +79,9 @@ func (g *graph) resource(n *node) {
 		g.refuse(where, "capability")
 	} else if c := g.policy.Capability; c == nil || namespace != c.Namespace || !g.resourceMatch(obj, n) {
 		g.missingCapability(where, namespace, kind)
+	} else {
+		// All resource templates must match this one capability.
+		g.resourceNamespace = namespace
 	}
 }
 func (g *graph) resourceShape(n *node) bool {
@@ -201,7 +206,8 @@ func envelopeNames(object, meta map[string]any) bool {
 	return stringField(object, "apiVersion") != "" && stringField(object, "kind") != "" && (stringField(meta, "name") != "" || stringField(meta, "generateName") != "")
 }
 func inlineManifest(r *wfv1.ResourceTemplate) bool {
-	return r.ManifestFrom == nil && len(r.Flags) == 0 && r.MergeStrategy == "" && len(r.Manifest) > 0
+	allowedFlags := len(r.Flags) == 0 || r.Action == "get" && slices.Equal(r.Flags, []string{"--ignore-not-found"})
+	return r.ManifestFrom == nil && allowedFlags && r.MergeStrategy == "" && len(r.Manifest) > 0
 }
 
 func (g *graph) resourceMatch(obj map[string]any, n *node) bool {

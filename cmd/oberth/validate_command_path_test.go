@@ -40,6 +40,7 @@ func TestValidateCommandsUseRepositoryFile(t *testing.T) {
 	document := validationGrantDocument(t)
 	for _, tc := range []struct{ local, selected string }{
 		{"repo-a/.oberth/build.yaml", ".oberth/build.yaml"},
+		{"repo-a/.oberth/demo.yaml", ".oberth/demo.yaml"},
 		{"my repo/.oberth/build.yaml", ".oberth/build.yaml"},
 		{"docs/examples/build.yaml", "<file>"},
 	} {

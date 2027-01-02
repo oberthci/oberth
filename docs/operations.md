@@ -16,6 +16,7 @@ Refs and "Everything up-to-date" cannot prove CI. Operators trace `receive-<id>`
 On 35→36 holds keep deadlines and workflow. Older branch runs lack `oberth-schedule`. Held commits
 and terminal resume refuse reuse. Push resume runs full CI. In-place retry uses the stored spec.
 ## Read a failure
+For duplicate keys check [YAML merges](pipelines.md#structure-a-multi-step-pipeline) first.
 Use `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use unique push/list
 hex prefixes (8+) or full scheduled IDs. See trigger, schedule, rerun source, actor and assist.
 Check Pod, exit code, step headers and wrench. Running and Fix-resume exclude recovered steps.
@@ -65,13 +66,14 @@ resume to verify, then commit the fix and push unassisted. At the last hold befo
 use run_patch for the complete combined patch. Check sha256 against the final run_get patch_digest.
 Show the complete patch to the person for review before committing. Verify at base_commit.
 Make ONE fix commit. Use -o oberth.run=1 -o oberth.assist=0 for fresh CI.
-An assisted run is never promotion evidence.
+An assisted run is never promotion evidence. Oberth runs named Go shards via `hack/ci-go.sh`.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence. assist_count
 counts attempted interventions, including no-exec resume and unknown dispatch. Refusals without
 rerun dispatch count zero. Binary files use the same path and size checks. Never print secrets,
 credential files or the environment during assistance. Passed before patch is stale; changed
 artifact inputs refuse resume. [Stats](dev/fix-resume-stats.md).
 `oberth run cancel <run>`; `oberth run purge --id <run> --what logs --reason <reason>`.
+Repeat cancel skips exit handlers. [Check the namespace](pipelines.md#vm-network-and-cleanup).
 Patches: 2,200 MiB incl. prior file; reserve 8 MiB + one inode. Evict oldest ended patches with no
 pending work. For v0.30.51 rollback, export patches and copy state. Drops >16 MiB; blocks >64 MiB.
 ## Browser access
@@ -92,9 +94,9 @@ Bearer files refuse overwrite. Transfer privately, keeping bearer/key out of Git
 chat. Paste only in this Sign in form, never a URL or argument. Storage/auth stay on this origin.
 Use trusted profiles and sign out. The public shell has no runs. Read scope and action checks apply.
 TTL 1h. `oberth uplink revoke browser-reader --reason 'End browser access'`. Copied data stays.
-Plain text issues. `oberth issue update <id> --owner <name>` sets uplink/agent. `--owner=` clears.
-`oberth issue list --owner <name> --json` gives `counts.owners`. `oberth issue lock <id> --release`
-ends claims. Dated milestones show UTC owner lanes in Timeline or GET `/api/issues/{id}/timeline`.
+`oberth issue update <id> --owner <name>` sets uplink/agent. `--owner=` clears it. End a claim with
+`oberth issue lock <id> --release`. `oberth issue list --owner NAME --json` shows `counts.owners`.
+GET `/api/issues/{id}/timeline` (UTC). Put `READY: <sha> <run>` first or last in the latest note.
 ## Issue work leases
 Manual `verify_live` defaults off. Creator/admin enables it permanently. No deletion while open.
 Git and the received head must agree on link. First release must follow opening or reopening.
@@ -114,6 +116,7 @@ Claims/refusals get receipts. Warnings at ≤15m or ended. See `issue.leased` an
 Ended claims are Idle. Untouched issues show Not started. Backlog is explicit. Issue views/filters
 read `host-agy`, `host-claude` and `host-codex` as `agent@host` unless labels and hosts are set.
 ## Grants and secrets
+Match the `run_check` branch CI `file` to its overlay path. Check `selected_file` before grants.
 An administrator installs each `WorkflowTemplate` in the pipeline namespace. Oberth only reads it.
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.
@@ -129,6 +132,7 @@ put that approval prints. Revoke invalid grants: `access revoke --repo <repo> --
 `access dismiss` handles pending requests. Declarations grant nothing; audit records requests.
 A `device` grant hands out a device; see [secret writes](pipelines.md#secrets-and-identity).
 Approve resource grants with the [recipe](pipelines.md#kubernetes-resources-and-virtual-machines).
+For `get`, `flags: ["--ignore-not-found"]` accepts absence with default or empty output. 403 fails.
 Admins delegate `release-rerun`/`release-identity`: `oberth access allow --kind <kind> --repo <repo>
 --identity <uplink>`; list/revoke same tuple (live scope). Only exact repositories are supported;
 upstream-scoped delegations are unavailable. Latest failed release only; non-infra failures get one
@@ -153,25 +157,25 @@ oberth secretstore setup --config <server-config> \
 The administrator profile lacks them; a projected Kubernetes login token is not an operator token.
 `check` reads rules; `setup` writes static roles/policies only for reviewed repair.
 ## Schedules and the one run cap
-Each entry in the `schedules` list of the default branch's `.oberth/schedule.yaml` needs a unique
-`name` and numeric five-field `cron`. Options include `branch`, `file`, `timezone` (UTC) and Argo
-`concurrencyPolicy`. Set `file: .oberth/demo.yaml` to replace `.oberth/build.yaml` on that branch.
-Release files refuse. Push grants apply. Argo uses the last admitted source. A manual trigger uses
-that file at branch head. Push branches absent from the forge with `git push oberth <branch>`.
-Use `{{...}}` only in `spec.templates`. Keep other fields and `templateDefaults` literal. A branch
-cannot contain `{{`. Pushed runs have neither restriction. Preparation refuses before publishing and
-names the field. Literal-field refusal: `"schedule field must be literal"`: "Move the expression
+Run `oberth validate .oberth/schedule.yaml` offline (default limit 8). On the default branch,
+each item in `schedules` needs a unique `name` and numeric five-field `cron`. Options include
+`branch`, `file`, `timezone` (UTC) and Argo `concurrencyPolicy`. Set `file: .oberth/demo.yaml` to
+replace `.oberth/build.yaml`. Release files refuse. Push grants apply. Argo uses the last admitted
+source. Manual triggers use branch head. Push missing branches with `git push oberth <branch>`.
+Use `{{...}}` only in `spec.templates`. Keep `templateDefaults` literal. Refs cannot contain `{{`.
+Literal-field refusal: `"schedule field must be literal"`: "Move the expression
 into a template; schedules need literal spec-level fields." Dynamic-branch refusal: `"schedule ref
 contains template syntax"`: "Rename the branch without '{{'."
-```sh
-oberth schedule list --repo <repo>
-oberth schedule pause --repo <repo> --entry <entry>
-oberth schedule resume --repo <repo> --entry <entry>
-oberth schedule trigger --repo <repo> --entry <entry>
-```
-`oberth schedule list`: repository, pause state and any refusal. Pause stops future admission;
-accepted work stays. The list does not predict the next occurrence. Argo owns firing/overlap.
-`oberth lock status`: holders. Set `activeDeadlineSeconds`: unrecorded runs wait until expiry.
+`oberth schedule list --repo R` shows the repository, pause state and any refusal.
+Argo owns firing and overlap. `oberth schedule pause --repo R --entry E` stops new admissions.
+Use `resume` or `trigger` in place of `pause`. The list does not predict the next occurrence.
+`oberth lock status` shows holders. Set `activeDeadlineSeconds` so unrecorded runs expire.
+`templateDefaults.activeDeadlineSeconds` limits Pods. Set `timeout` only on leaves.
+Non-build entries can opt into either key or both, as in
+`notify: {issueOnFailure: true, outcome: {step: drive, parameter: night}}`.
+Failure opens one issue per entry, ref and file. A later unassisted automatic success closes it.
+Write `ran` or `skipped` to the step's `valueFrom.path` output without a default. Bad values fail.
+`schedule_skipped: true` in runs and `run.finished` leaves the issue open. Watch `issue.updated`.
 ## Events and cursors
 Other uplinks use `oberth review record --repo R --sha SHA --run-id ID --verdict ok --text NOTE`.
 Full IDs, `ok` or `changes`, 1–240 chars, optional same-repo `--issue-id N`. Links in `issue_get`.

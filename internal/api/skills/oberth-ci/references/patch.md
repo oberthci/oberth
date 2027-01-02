@@ -16,6 +16,7 @@ all parts; read the rest by step.
 Sealed patches stay in private, bounded checkpoints for 24 hours after finish, across collection,
 native loss and restart. Reads verify digests and authority. Missing or corrupt bytes refuse.
 Keep the local copy before resuming; stop if unavailable. Historical metadata promises no bytes.
+For Oberth shards, check `hack/ci-go.sh`.
 Binary files use the same path and size checks.
 Unsupported files or bounds refuse whole patches.
 Never truncate or bypass a refusal. Apply and verify at base_commit C in a clean checkout.

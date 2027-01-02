@@ -81,8 +81,14 @@ spec:
     {{- end }}
     {{- range .Values.policies.allow }}
     - to:
+        {{- if .namespace }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace | quote }}
+        {{- else }}
         - ipBlock:
             cidr: {{ required "egress destination requires cidr" .cidr | quote }}
+        {{- end }}
       ports:
         - protocol: {{ required "egress destination requires TCP or UDP protocol" .protocol }}
           port: {{ required "egress destination requires port" .port }}

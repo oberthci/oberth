@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+spec:
+  entrypoint: docs
+  onExit: report
+  templateDefaults:
+    container: {image: example.test/team/build:1, workingDir: /work/src}
+  templates:
+    - name: docs
+      steps:
+        - - name: check
+            template: check-file
+            withItems: [README.md, docs/pipelines.md]
+            arguments: {parameters: [{name: file, value: '{{item}}'}]}
+    - name: check-file
+      inputs:
+        parameters: [{name: file}]
+        artifacts: &source
+          - {name: source, path: /work/src, mode: 0755,
+             plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}',
+                      configuration: '{"version":1,"kind":"main"}'}}
+      container: {command: [docs/examples/check-file.sh], args: ['{{inputs.parameters.file}}']}
+    - name: report
+      inputs: {artifacts: *source}
+      container: {command: [docs/examples/report.sh], args: ['{{workflow.status}}']}

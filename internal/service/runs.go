@@ -14,6 +14,7 @@ import (
 
 // FinishedRun is a trusted final native verdict; prose stays in Detail.
 type FinishedRun struct {
+	Steps          []stepmodel.RunStep
 	RunID          string
 	Status         stepmodel.RunStatus
 	NativePhase    *stepmodel.NativePhase
@@ -90,6 +91,7 @@ func (s *Service) recordFinished(ctx context.Context, f finishedRecord) error {
 	if err := s.cancellationReason(ctx, r, &o); err != nil {
 		return err
 	}
+	scheduleOutcome(&r, &o)
 	if o.Status == stepmodel.RunPassed {
 		origin, err := s.patchPasses(ctx, r)
 		if err != nil {
@@ -109,7 +111,7 @@ func (s *Service) recordFinished(ctx context.Context, f finishedRecord) error {
 	if err != nil {
 		return err
 	}
-	update := stateport.RunUpdate{ProjectCI: projectCI, ID: r.ID, Revision: r.Revision, Status: o.Status, Failure: o.Failure, Publication: intent, Promotion: promotion, Reason: reason, Detail: o.Detail, NativePhase: o.NativePhase, Diagnostic: o.Diagnostic}
+	update := stateport.RunUpdate{ProjectCI: projectCI, ScheduleSkipped: r.ScheduleSkipped, ID: r.ID, Revision: r.Revision, Status: o.Status, Failure: o.Failure, Publication: intent, Promotion: promotion, Reason: reason, Detail: o.Detail, NativePhase: o.NativePhase, Diagnostic: o.Diagnostic}
 	action := stateport.Action{Actor: r.Origin.Actor, Events: []stateport.EventWrite{s.event(r, model.EventRunFinished, reason, fmt.Sprint(r.Revision))}}
 
 	if promotion != nil {
@@ -125,6 +127,9 @@ func (s *Service) recordFinished(ctx context.Context, f finishedRecord) error {
 }
 
 func finishedReason(r stateport.Run, o FinishedRun) string {
+	if r.ScheduleSkipped {
+		return stepmodel.ScheduleSkippedReason
+	}
 	if o.Status == stepmodel.RunPassed && len(r.Origin.PassedBeforePatch) > 0 {
 		return reasonPassedBeforePatch
 	}
@@ -144,8 +149,8 @@ func finishedReason(r stateport.Run, o FinishedRun) string {
 
 func (s *Service) event(r stateport.Run, kind model.EventKind, reason, key string) stateport.EventWrite {
 	data := json.RawMessage(nil)
-	if kind == model.EventRunFinished && r.Origin.Resumed() {
-		data, _ = json.Marshal(map[string]string{"resumed_from": r.Origin.ResumedFrom})
+	if kind == model.EventRunFinished {
+		data = r.FinishedEventData()
 	}
 	return stateport.EventWrite{Event: model.AgentEvent{Data: data, Kind: string(kind), At: s.c.Now(), Repo: r.Repo, RunID: r.ID, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: r.CommitSHA, Summary: reason}, Dedupe: string(kind) + ":" + r.ID + ":" + key}
 }

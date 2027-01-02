@@ -48,6 +48,7 @@ function runHeader(run, actions) {
 function runNotice(run) {
  const cause = replacementCause(run.assistance_header);
  const notice = reason => summaryLine(cause ? [reason, cause].filter(Boolean).join(" · ") : reason, "run-notice");
+ if (run.schedule_skipped) return notice(run.display_reason);
  if (run.status === "passed" && runAssistanceExcluded(run)) return notice("Cannot promote: needs an unassisted pass");
  const detail = (run.detail || "").split("\n");
  // A cancellation names who stopped the run, also when it killed a step. The detail keeps a name too long for the reason.

@@ -86,7 +86,10 @@ func (s *Service) PrepareRunCheck(ctx context.Context, c apicontract.Caller, q a
 	if q.ReleaseTag != "" && !IsReleaseTag("refs/tags/"+q.ReleaseTag) {
 		return nil, bad("release_tag")
 	}
-	call, err := s.prepareCheck(ctx, c.Actor, CheckRequest{ReleaseTag: q.ReleaseTag, Request: model.CIRequest{Repo: q.Repo, Ref: q.Ref}, Files: q.Files})
+	if q.File != "" && q.ReleaseTag != "" {
+		return nil, bad("file")
+	}
+	call, err := s.prepareCheck(ctx, c.Actor, CheckRequest{ReleaseTag: q.ReleaseTag, Request: model.CIRequest{Repo: q.Repo, Ref: q.Ref, RequestedFile: q.File}, Files: q.Files})
 	return call, err
 }
 func (s *Service) PrepareRunWait(ctx context.Context, c apicontract.Caller, q apicontract.RunWaitArgs) (apicontract.Call[apicontract.WaitResult], error) {

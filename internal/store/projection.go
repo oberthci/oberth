@@ -25,7 +25,8 @@ func (s *Store) ProjectCI(ctx context.Context, action stateport.Action, runID st
 func (s *Store) applyCIOutcome(ctx context.Context, tx *sql.Tx, r stateport.Run) (int64, error) {
 	var id int64
 	err := tx.QueryRowContext(ctx, `SELECT id FROM issues WHERE repo=? AND json_extract(value,'$.kind')='ci' AND json_extract(value,'$.branch')=?
-ORDER BY id DESC LIMIT 1`, r.Repo, r.Ref).Scan(&id)
+ AND json_extract(value,'$.ci_origin')=?
+ORDER BY id DESC LIMIT 1`, r.Repo, r.Ref, r.CIOrigin()).Scan(&id)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, databaseError(err)
 	}
@@ -38,17 +39,28 @@ ORDER BY id DESC LIMIT 1`, r.Repo, r.Ref).Scan(&id)
 	} else if r.Status == stepmodel.RunPassed {
 		return 0, nil
 	}
-	issue = issue.WithCIOutcome(model.CIIssueOutcome{Repo: r.Repo, Ref: r.Ref, RunID: r.ID,
-		Body: encode(r.Failure), Passed: r.Status == stepmodel.RunPassed, At: s.options.Clock().UTC()})
-	err = s.saveAuthoredIssue(ctx, tx, &issue, id == 0)
-	return issue.ID, err
+	outcome := r.CIOutcome(s.options.Clock().UTC())
+	if outcome.Schedule != "" && outcome.Passed && issue.State == model.IssueClosed {
+		return 0, nil
+	}
+	issue = issue.WithCIOutcome(outcome)
+	if err := s.saveAuthoredIssue(ctx, tx, &issue, id == 0); err != nil {
+		return 0, err
+	}
+	if outcome.Schedule != "" {
+		return issue.ID, s.writeEvents(ctx, tx, []stateport.EventWrite{r.ScheduleIssueEvent(issue)})
+	}
+	return issue.ID, nil
 }
 
 func (s *Store) projectCI(ctx context.Context, tx *sql.Tx, r stateport.Run) error {
 	if !terminal(r.Status) || r.Origin.HasAssistance() {
 		return refuse(conflict, nil)
 	}
-	previous, err := projectedSequence(ctx, tx, r.Repo, r.Ref)
+	if r.ScheduleSkipped || r.Status == stepmodel.RunCancelled && r.ScheduleNotify().IssueOnFailure {
+		return unchanged{}
+	}
+	previous, err := projectedSequence(ctx, tx, r.Repo, r.CIProjectionKey())
 	if err != nil {
 		return err
 	}
@@ -108,6 +120,6 @@ func (s *Store) recordProjection(ctx context.Context, tx *sql.Tx, r stateport.Ru
 		return databaseError(err)
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO ci_projection VALUES(?,?,?,?) ON CONFLICT(repo,ref) DO UPDATE SET sequence=excluded.sequence,
-run_id=excluded.run_id`, r.Repo, r.Ref, r.Sequence, r.ID)
+run_id=excluded.run_id`, r.Repo, r.CIProjectionKey(), r.Sequence, r.ID)
 	return databaseError(err)
 }

@@ -150,13 +150,34 @@ func timelineOwner(v model.Issue) string {
 // A handoff note is a display hint only. It never grants review or promotion.
 var timelineReady = regexp.MustCompile(`(^|\n)READY: [0-9a-f]{40}([0-9a-f]{24})? [0-9a-f]{32}$`)
 
+// PrepareIssueAppend separates notes with a blank line and a bracketed
+// author. A handoff can lead the latest note or finish the issue body.
+// Searching every line would keep an old handoff after a rework request.
+func timelineHandoff(body string) bool {
+	body = strings.TrimSpace(body)
+	if timelineReady.MatchString(body) {
+		return true
+	}
+	var first string
+	for part := range strings.SplitSeq(body, "\n\n") {
+		if !strings.HasPrefix(part, "[") {
+			continue
+		}
+		header, text, _ := strings.Cut(part, "\n")
+		if strings.HasSuffix(header, "]") || strings.Contains(header, " verification ") {
+			first, _, _ = strings.Cut(text, "\n")
+		}
+	}
+	return timelineReady.MatchString(strings.TrimSpace(first))
+}
+
 func timelineState(v model.Issue, now time.Time) string {
 	switch {
 	case v.State == model.IssueClosed:
 		return "closed"
 	case v.Delivery == "released":
 		return "released"
-	case timelineReady.MatchString(strings.TrimSpace(v.Body)):
+	case timelineHandoff(v.Body):
 		return "ready"
 	case v.WorkspaceView(now) == model.IssueViewInProgress:
 		return "claimed"

@@ -35,7 +35,7 @@ func checkWalkInstallSSHAllowance(t *testing.T, cidr, format string) {
 		t.Fatal(err)
 	}
 	flags := installationFlags("install")
-	args := append(walkInstallEgress(t, cidr), "--context=chosen", "--chart=../../charts/oberth", "--dry-run", "--output="+format)
+	args := append(walkInstallEgress(t), "--context=chosen", "--chart=../../charts/oberth", "--dry-run", "--output="+format)
 	if err := flags.Parse(args); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func checkWalkInstallSSHAllowance(t *testing.T, cidr, format string) {
 		t.Fatal(err)
 	}
 	visible := strings.Join(strings.Fields(out.String()), " ")
-	for _, want := range []string{"Egress allow: " + cidr + " TCP/22", "Run egress: allow internet, block internal"} {
+	for _, want := range []string{"Egress allow: namespace oberth-walk TCP/22", "Run egress: allow internet, block internal"} {
 		if !strings.Contains(visible, want) {
 			t.Fatal("walk install hid its operator exception from Review", out.String())
 		}
@@ -59,7 +59,7 @@ func checkWalkInstallSSHAllowance(t *testing.T, cidr, format string) {
 
 // Exercise the operator commands beside the walk's VM resources, so omitting
 // the install exception cannot pass merely because the product supports it.
-func walkInstallEgress(t *testing.T, cidr string) []string {
+func walkInstallEgress(t *testing.T) []string {
 	t.Helper()
 	body, err := os.ReadFile("../../.oberth/resources/walk-vm.yaml")
 	if err != nil {
@@ -74,7 +74,7 @@ func walkInstallEgress(t *testing.T, cidr string) []string {
 				if !quoted || allowances[command] != "" {
 					t.Fatal("walk egress command is ambiguous", command)
 				}
-				allowances[command] = strings.ReplaceAll(raw, "REPLACE_WITH_CLUSTER_POD_CIDR", cidr)
+				allowances[command] = raw
 			}
 		}
 		if allowances[command] == "" {
@@ -114,19 +114,29 @@ func assertWalkSSHPeers(t *testing.T, policy networkingv1.NetworkPolicy, cidr st
 	count := 0
 	for _, rule := range policy.Spec.Egress {
 		for _, peer := range rule.To {
-			if peer.IPBlock == nil || peer.IPBlock.CIDR != cidr {
+			if peer.IPBlock != nil && peer.IPBlock.CIDR == cidr {
+				t.Fatal("walk still allows the full Pod range")
+			}
+			ns := peer.NamespaceSelector
+			if ns == nil || ns.MatchLabels["kubernetes.io/metadata.name"] != "oberth-walk" {
 				continue
 			}
 			count++
-			if len(rule.To) != 1 || len(peer.IPBlock.Except) != 0 || len(rule.Ports) != 1 {
-				t.Fatal("walk SSH exception changed its destination or ports", rule)
-			}
-			assertWalkSSHPort(t, rule.Ports[0])
+			assertWalkSSHDestination(t, rule, peer)
 		}
 	}
 	if count != 1 {
-		t.Fatal("walk Pod CIDR has no unique explicit SSH rule", count)
+		t.Fatal("walk namespace has no unique explicit SSH rule", count)
 	}
+}
+
+func assertWalkSSHDestination(t *testing.T, rule networkingv1.NetworkPolicyEgressRule, peer networkingv1.NetworkPolicyPeer) {
+	t.Helper()
+	ns := peer.NamespaceSelector
+	if len(rule.To) != 1 || peer.IPBlock != nil || peer.PodSelector != nil || len(ns.MatchLabels) != 1 || len(ns.MatchExpressions) != 0 || len(rule.Ports) != 1 {
+		t.Fatal("walk SSH exception changed its destination or ports", rule)
+	}
+	assertWalkSSHPort(t, rule.Ports[0])
 }
 
 func assertWalkSSHPort(t *testing.T, port networkingv1.NetworkPolicyPort) {

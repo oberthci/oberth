@@ -62,9 +62,14 @@ spec:
     # All browser leaves are offered before the bulk can occupy their CPU requests.
     # Browser compilation failure still permits the independent Go checks.
     # Offer workflow and installer shards first so they overlap the rest of the bulk.
+    # Keep one named task per shard. Loop iterations cannot be held for repair.
     - name: go-tests
       dag:
-        target: compile-go compile-browser browser-ui-0 browser-go browser-ui-1 gitcache-0 plans workflow-0 installer-0 installer-1 installer-2 installer-3 support-0 argojob-0 argojob-1 core-0 python cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 store-0 store-1 store-2 store-3 store-4 store-5 service-0 service-1 service-2 release-0
+        target: >-
+          compile-go compile-browser browser-ui-0 browser-go browser-ui-1 gitcache-0 plans
+          workflow-0 installer-0 installer-1 installer-2 installer-3 support-0 argojob-0
+          argojob-1 core-0 python cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 store-0
+          store-1 store-2 store-3 store-4 store-5 service-0 service-1 service-2 release-0
         failFast: false
         tasks:
           - {name: compile-go, template: go-prepare}
@@ -133,13 +138,7 @@ spec:
           - {name: CI_SHARD, value: '{{inputs.parameters.shard}}'}
           - {name: CI_PREPARED, value: /work/shared/ci/go}
           - {name: CI_EXECUTOR, value: go}
-        command: &go-shard-command [bash, -ec]
-        args: &go-shard-args
-          - |
-            source hack/gate-tools.sh
-            gate_tools go
-            mkdir -p "$GOTMPDIR"
-            bash hack/check.sh ci-shard "$CI_SHARD"
+        command: &go-shard-command [bash, hack/ci-go.sh, shard]
     # The measured store shard uses about half a core; keep its full burst limit.
     - name: store-shard
       activeDeadlineSeconds: 2700
@@ -150,7 +149,6 @@ spec:
         resources: {requests: {cpu: 500m, memory: 6Gi, ephemeral-storage: 8Gi}, limits: *test-limits}
         env: *go-shard-env
         command: *go-shard-command
-        args: *go-shard-args
     # Tool-dependent race tests execute only with the pinned Node and Chromium.
     - name: browser
       activeDeadlineSeconds: 2700
@@ -215,18 +213,7 @@ spec:
         volumeMounts:
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
         resources: {requests: {cpu: 950m, memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
-        command: [bash, -ec]
-        args:
-          - |
-            source hack/gate-tools.sh
-            gate_tools go
-            mkdir -p "$GOTMPDIR"
-            candidate=$(git rev-parse HEAD | python3 -c 'import sys; print("v0.0." + str(int(sys.stdin.read().strip()[:15], 16)))')
-            make "$TARGET" VERSION="$candidate"
-            if [ "$TARGET" = build-bytes ]; then
-              cp "$RELEASE_DIR/oberth-linux-$(go env GOARCH)" "$RELEASE_SHARED/oberth"
-              chmod 755 "$RELEASE_SHARED/oberth"
-            fi
+        command: [bash, hack/ci-go.sh, build]
         env:
           - {name: TARGET, value: '{{inputs.parameters.target}}'}
     - name: store-check
@@ -248,17 +235,7 @@ spec:
         volumeMounts:
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
         resources: {requests: {cpu: 950m, memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
-        command: [bash, -ec]
-        args:
-          - |
-            source hack/gate-tools.sh
-            gate_tools go
-            mkdir -p "$GOTMPDIR"
-            private=$(mktemp -d "$RELEASE_SHARED/store-git.XXXXXX")
-            bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$private/git"
-            export OBERTH_TEST_GIT="$private/git/git"
-            export PATH="$RELEASE_SHARED/store-tools:$PATH"
-            make store-check
+        command: [bash, hack/ci-go.sh, store-check]
     - name: policy-names-pass
       metadata:
         annotations: {oberth.ci/secret-paths: 'oberth/policy/names,oberth/policy/identity'}
@@ -314,37 +291,7 @@ spec:
         artifacts: *source-artifacts
       container:
         env: [{name: GOMODCACHE, value: /cache-seed/modules}]
-        command: [bash, -ec]
-        args:
-          - |
-            mkdir -p /cache/build /cache/tmp /cache-seed/modules /cache-seed/build
-            mkdir -p /cache/golangci-lint /cache-seed/golangci-lint
-            mkdir -p /cache/git-fixtures /cache-seed/git-fixtures
-            seed_age=unknown
-            if [ ! -f .oberth/cold-cache ]; then
-              python3 -I hack/cache-seed.py --verify /cache-seed/git-fixtures /cache/git-fixtures
-              python3 -I hack/cache-seed.py --build /cache-seed/build /cache/build
-              python3 -I hack/cache-seed.py --build /cache-seed/golangci-lint /cache/golangci-lint
-              if read -r revision run 2>/dev/null </cache-seed/build.revision &&
-                 [ -n "$revision" ] && [ -n "$run" ] &&
-                 behind=$(git rev-list --count --end-of-options "$revision..HEAD" -- 2>/dev/null); then
-                seed_age="Go seed from $revision ($run), $behind commits behind"
-                if [ "$behind" -eq 0 ] && [ "$revision" != "$(git rev-parse HEAD)" ]; then
-                  seed_age="Go seed from $revision ($run), newer than this commit"
-                fi
-              fi
-            fi
-            printf '%s\n' "$seed_age"
-            go mod download
-            go -C test/ordering mod download
-            go -C test/walk/fixture mod download
-            native=$(go list -m -json github.com/argoproj/argo-workflows/v4 | python3 -c 'import json,sys; print(json.load(sys.stdin)["Dir"])')
-            cp "$native/go.mod" /cache/tmp/argo.mod
-            cp "$native/go.sum" /cache/tmp/argo.sum
-            go mod download -modfile=/cache/tmp/argo.mod
-            for modfile in hack/tools/go.mod hack/tools/crane.mod hack/tools/deadcode.mod; do
-              go mod download -modfile="$modfile"
-            done
+        command: [bash, hack/cache-warm.sh]
         volumeMounts:
           - {name: seed, mountPath: /cache-seed}
         resources: {requests: {cpu: 500m, memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
@@ -353,19 +300,7 @@ spec:
         artifacts: *source-artifacts
       container:
         env: [{name: SEED_WORKFLOW, value: '{{workflow.name}}'}]
-        command: [bash, -ec]
-        args:
-          - |
-            if [ ! -f .oberth/cold-cache ]; then
-              python3 -I hack/cache-seed.py --build /cache/build /cache-seed/build
-              revision=$(git rev-parse HEAD)
-              staging=$(mktemp /cache-seed/build.revision.XXXXXX)
-              trap 'rm -f -- "$staging"' EXIT
-              printf '%s %s\n' "$revision" "$SEED_WORKFLOW" >"$staging"
-              mv -f -- "$staging" /cache-seed/build.revision
-              python3 -I hack/cache-seed.py --build /cache/golangci-lint /cache-seed/golangci-lint
-            fi
-            python3 -I hack/cache-seed.py --verify /cache/git-fixtures /cache-seed/git-fixtures
+        command: [bash, hack/cache-save.sh]
         volumeMounts:
           - {name: cache, mountPath: /cache, readOnly: true}
           - {name: seed, mountPath: /cache-seed}

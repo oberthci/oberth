@@ -63,7 +63,11 @@ func (g *graph) preparePlan(hooks admissioncontract.PrepareHooks) error {
 		return err
 	}
 	g.holdPlan = g.eligibleHoldPlan(admissioncontract.AssistEnabled)
+	if err := g.checkNotification(); err != nil {
+		return err
+	}
 	g.repairTimeWarning(hooks)
+	g.scriptWarnings(hooks.SourceModes)
 	return g.reportScope()
 }
 
@@ -153,9 +157,15 @@ func (g *graph) finish(wf *wfv1.Workflow, r admissioncontract.PrepareRequest, id
 		return nil, err
 	}
 	view := preparedView(r, wf, identity, g)
+	view.ResourceNamespace = g.resourceNamespace
 	view.Plan = frozenHoldPlan(final.plan(), g.holdPlan)
-	return admissioncontract.Seal(view)
+	prepared, err := admissioncontract.Seal(view)
+	if err == nil {
+		g.inspectTemplates(hooks)
+	}
+	return prepared, err
 }
+
 func validateRequest(r admissioncontract.PrepareRequest) error {
 	if !requestModeValid(r) {
 		return refusal("request", "binding")
@@ -370,4 +380,40 @@ func (g *graph) prepareSources(declarations []SourceInput, hooks admissioncontra
 		descriptors[i] = d.Descriptor
 	}
 	hooks.PrepareSources(g.ctx, descriptors)
+}
+
+// Only a CronWorkflow and its bound children carry notification policy.
+func (g *graph) checkNotification() error {
+	r := g.request
+	if r.Notify == (model.ScheduleNotify{}) {
+		return nil
+	}
+	if !admissioncontract.ScheduleParent(r.Mode, r.Trigger) && !r.ScheduledChild || !r.ScheduleFileSet || r.SelectedFile == workflowpolicy.BuildFile {
+		return refusal("notify", "schedule_notify")
+	}
+	if r.Notify.Step == "" && r.Notify.Parameter == "" {
+		return nil
+	}
+	return g.checkScheduleOutput()
+}
+
+// Resolve the selector against the authored leaf before native injections.
+func (g *graph) checkScheduleOutput() error {
+	plan := g.holdPlan
+	for _, entry := range plan.Entries {
+		parameter := plan.OutcomeParameter(entry.Path)
+		if entry.Dynamic || entry.FanOut || parameter == "" {
+			continue
+		}
+		n := g.byKey[entry.Template]
+		if n == nil || !leaf(n.template) {
+			continue
+		}
+		// A fallback would turn a missing file into a successful night.
+		p := fileParameter(n, parameter)
+		if p != nil && p.ValueFrom.Default == nil && p.Default == nil && p.Value == nil {
+			return nil
+		}
+	}
+	return refusal("notify.outcome", "schedule_outcome")
 }

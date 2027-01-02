@@ -251,6 +251,8 @@ The installer discovers API Service/backend addresses, node addresses and alloca
 ranges into `egressNetwork`; direct chart renders must supply those cluster facts.
 `policies.clusterCIDRs` adds hidden allocation ranges. Network changes require review.
 `policies.allow` adds `{cidr: 192.168.1.10/32, port: 53, protocol: UDP}` exceptions.
+For Pods in one namespace use `{namespace: oberth-walk, port: 22, protocol: TCP}`.
+Choose exactly one of `cidr` and `namespace` per entry. Every pipeline shares this list.
 Set `policies.internet: false` to keep only those and required cluster destinations.
 Install/upgrade accept `--egress-allow`, `--egress-internet=false`, `--cluster-cidrs`
 and `--no-egress`. Saved `egress: true` gets the new rules, with an upgrade review arrow.

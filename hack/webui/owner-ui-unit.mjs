@@ -23,6 +23,7 @@ test('run notice leaves failure and assistance at their step and omits CPU advic
  assert.equal(box.runNotice({status:'failed',display_reason:'',detail:'',steps:[]}).textContent,undefined);
  assert.equal(box.runNotice({status:'running',display_reason:'waiting for CPU'}),null);
  assert.equal(box.runNotice({status:'passed',display_reason:'resumed; not evidence'}),null);
+ assert.equal(box.runNotice({status:'passed',schedule_skipped:true,display_reason:'Skipped by workflow'}).textContent,'Skipped by workflow');
  assert.equal(box.runNotice({status:'failed',failure:{failed_step:'outside-page'},display_reason:'failed',steps:[]}),null);
  assert.equal(box.runNotice({status:'failed',failed:1,display_reason:'failed outside the first page',steps:[{status:'passed'}]}),null);
  assert.equal(box.runNotice({status:'failed',held:true,display_reason:'held for a fix',steps:[]}),null);
