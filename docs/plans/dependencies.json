@@ -275,6 +275,7 @@
       "internal/schedule",
       "internal/sourcecontract",
       "internal/stepmodel",
+      "internal/workflowpolicy",
       "pkg/argoworkflow"
     ],
     "C11": [
@@ -926,6 +927,7 @@
         "C6",
         "C7",
         "C9",
+        "C10",
         "C11",
         "C13"
       ]
@@ -1400,7 +1402,8 @@
       "internal/reponame",
       "internal/runtimeconfig",
       "internal/sourcecontract",
-      "internal/stepmodel"
+      "internal/stepmodel",
+      "internal/workflowpolicy"
     ],
     "C11": [
       "internal/actor",
