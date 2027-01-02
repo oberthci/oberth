@@ -163,13 +163,13 @@ cannot contain `{{`. Pushed runs have neither restriction. Preparation refuses b
 names the field. Literal-field refusal: `"schedule field must be literal"`: "Move the expression
 into a template; schedules need literal spec-level fields." Dynamic-branch refusal: `"schedule ref
 contains template syntax"`: "Rename the branch without '{{'."
-`oberth schedule list --repo R` shows pause state and refusals. Argo owns firing and overlap.
-`oberth schedule pause --repo R --entry E` blocks future admissions. Accepted work stays.
+`oberth schedule list --repo R` shows the repository, pause state and any refusal.
+Argo owns firing and overlap. `oberth schedule pause --repo R --entry E` stops new admissions only.
 Use `resume` or `trigger` in place of `pause`. The list does not predict the next occurrence.
 `oberth lock status` shows holders. Set `activeDeadlineSeconds` so unrecorded runs expire.
 Non-build entries can opt into either key or both, as in
 `notify: {issueOnFailure: true, outcome: {step: drive, parameter: night}}`.
-Failure opens one issue per entry, ref and file. Only a later automatic unassisted run can close it.
+Failure opens one issue per entry, ref and file. A later unassisted automatic success closes it.
 Write `ran` or `skipped` to the step's `valueFrom.path` output without a default. Bad values fail.
 `schedule_skipped: true` in runs and `run.finished` leaves the issue open. Watch `issue.updated`.
 ## Events and cursors
