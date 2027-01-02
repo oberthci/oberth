@@ -3,6 +3,7 @@ package installer
 import (
 	"fmt"
 	"reflect"
+	"slices"
 )
 
 func egressMode(values map[string]any) string {
@@ -43,6 +44,10 @@ func reviewEgress(p *Plan, values map[string]any) []string {
 		target := value["cidr"]
 		if ns, ok := value["namespace"].(string); ok {
 			target = "namespace " + ns
+			if reservedNamespace(ns) || slices.Contains([]string{p.choices.Namespace, p.choices.PipelineNamespace}, ns) {
+				lines = append(lines, "WARNING: protected namespace; this network exception applies to every run.",
+					"Resource capability restrictions do not block network access.")
+			}
 		}
 		lines = append(lines, fmt.Sprintf("Egress allow: %v %v/%v", target, value["protocol"], value["port"]))
 	}
