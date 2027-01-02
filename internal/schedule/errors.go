@@ -24,6 +24,7 @@ const (
 	cronSyntax
 	unknownField
 	outcomeFields
+	notifyFile
 	fileProblems
 )
 
@@ -43,6 +44,7 @@ func reasons() []string {
 		"schedule cron expression is invalid",
 		"schedule field is unknown",
 		"schedule outcome is incomplete",
+		"notify needs a non-build schedule",
 		"%d problems in .oberth/schedule.yaml",
 	}
 }

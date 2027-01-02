@@ -33,6 +33,8 @@ func TestOfflineScheduleFile(t *testing.T) {
 		ok        bool
 	}{
 		{"valid", good, true},
+		{"notify without file", "schedules:\n- name: nightly\n  cron: '0 2 * * *'\n  notify: {issueOnFailure: true}\n", false},
+		{"notify build file", good + "  notify: {issueOnFailure: true}\n" + "- name: nightly\n  cron: '0 2 * * *'\n  file: .oberth/build.yaml\n  notify: {issueOnFailure: true}\n", false},
 		{"cron", good + "- name: bad\n  cron: 'oops'\n", false},
 		{"unknown", good + "  what: field\n", false},
 	} {
@@ -112,6 +114,35 @@ spec:
 		diag = strings.Join(strings.Fields(diag), " ")
 		if code != 1 || !strings.Contains(diag, `steps[0]["demo-vs"]`) || strings.Count(diag, "inputs.parameters.plan was not supplied") != 1 {
 			t.Fatal(code, diag)
+		}
+	}
+}
+
+func TestOfflineScheduleNotificationLimits(t *testing.T) {
+	for _, tc := range []struct {
+		path, doc string
+		flags     []string
+	}{
+		{schedule.FileName, "schedules:\n- name: nightly\n  cron: '0 2 * * *'\n  file: .oberth/nightly.yaml\n  notify: {outcome: {step: missing, parameter: missing}}\n", nil},
+		{".oberth/nightly.yaml", starterWorkflow(), []string{"--schedule", "nightly"}},
+	} {
+		code, out, diag := offlineResult(t, tc.path, tc.doc, append(tc.flags, "-o", "json")...)
+		var result validationResult
+		if err := json.Unmarshal([]byte(out), &result); err != nil || code != 0 {
+			t.Fatal(code, out, diag, err)
+		}
+		found := false
+		for _, need := range result.Needs {
+			if strings.Contains(need.Path, "notify") {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("notification check silently omitted", out)
+		}
+		code, out, diag = offlineResult(t, tc.path, tc.doc, tc.flags...)
+		if code != 0 || !strings.Contains(out, "Not checked offline:") || !strings.Contains(out, "notify") {
+			t.Fatal(code, out, diag)
 		}
 	}
 }

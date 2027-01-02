@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
 const FileName = ".oberth/schedule.yaml"
@@ -140,6 +141,9 @@ func (entry *Entry) notification(label string, n notification) []*publicerr.Erro
 			issues = append(issues, invalid(outcomeFields, label+": notify.outcome needs a step and an output parameter."))
 		}
 		entry.Notify.Step, entry.Notify.Parameter = out.Step, out.Parameter
+	}
+	if entry.Notify != (model.ScheduleNotify{}) && (entry.File == "" || entry.File == workflowpolicy.BuildFile) {
+		issues = append(issues, invalid(notifyFile, label+": notify needs an explicit non-build workflow file."))
 	}
 	return issues
 }

@@ -1549,7 +1549,8 @@
     "internal/schedule": [
       "internal/model",
       "internal/publicerr",
-      "internal/sourcecontract"
+      "internal/sourcecontract",
+      "internal/workflowpolicy"
     ],
     "internal/releaseverify": [
       "internal/boundedio",

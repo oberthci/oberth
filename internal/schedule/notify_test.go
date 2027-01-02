@@ -27,3 +27,22 @@ func TestScheduleNotify(t *testing.T) {
 		}
 	}
 }
+
+func TestScheduleNotifyRequiresNonBuildFile(t *testing.T) {
+	for _, file := range []string{"", ".oberth/build.yaml", ".oberth/nightly.yaml"} {
+		for _, notify := range []string{"issueOnFailure: true", "outcome: {step: drive, parameter: night}"} {
+			doc := "schedules:\n- name: nightly\n  cron: '0 2 * * *'\n  notify: {" + notify + "}\n"
+			if file != "" {
+				doc += "  file: " + file + "\n"
+			}
+			_, err := Parse([]byte(doc), Limits{}, instant())
+			if (err == nil) != (file == ".oberth/nightly.yaml") {
+				t.Errorf("file %q notify %q: %v", file, notify, err)
+			}
+		}
+	}
+	// An explicitly disabled notification carries no policy, as on the server.
+	if _, err := Parse([]byte("schedules:\n- name: nightly\n  cron: '0 2 * * *'\n  notify: {issueOnFailure: false}\n"), Limits{}, instant()); err != nil {
+		t.Fatal(err)
+	}
+}

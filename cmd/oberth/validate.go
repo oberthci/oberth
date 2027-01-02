@@ -58,6 +58,13 @@ func (s *flowSession) validateDocument(path string, document []byte, flags *flag
 		r.Trigger = model.TriggerTag
 	}
 	result := newValidationResult(path)
+	if r.Trigger == model.TriggerSchedule {
+		result.Needs = append(result.Needs, admissioncontract.Finding{
+			Path: "schedules[" + r.ScheduleEntry + "].notify", Code: "live", Installation: true,
+			Reason: "schedule notify is unverified",
+			Remedy: "Validate .oberth/schedule.yaml, then check the schedule on the server for notify bindings.",
+		})
+	}
 	err = s.inspectWorkflow(&result, r, release, effective)
 	return s.finishValidation(result, err)
 }
@@ -132,6 +139,11 @@ func (s *flowSession) validateScheduleFile(path string, document []byte) error {
 	if err != nil {
 		file.Refused = []schedule.Refusal{{Error: err}}
 	}
+	result.Needs = append(result.Needs, admissioncontract.Finding{
+		Path: "schedules[].file/notify", Code: "live", Installation: true,
+		Reason: "schedule admission is unverified",
+		Remedy: "Check schedules on the server to verify workflow files, notify outputs, accounts and grants.",
+	})
 	var details []string
 	for _, r := range file.Refused {
 		problem := errorRefusal(r.Error)
