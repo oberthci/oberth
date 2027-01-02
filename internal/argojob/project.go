@@ -77,11 +77,7 @@ func Project(ctx context.Context, in Projection) (Observation, error) {
 		if err := ctx.Err(); err != nil {
 			return Observation{}, err
 		}
-		var outcome string
-		if plan.Notify.Step != "" && plan.StepSelector(entry.Path) == plan.Notify.Step {
-			outcome = plan.Notify.Parameter
-		}
-		rows = appendPlan(rows, projectionInput{outcome: outcome, assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, attempts: attempts, w: w, pods: pods, nodes: in.Nodes, workspaceVolumes: in.WorkspaceVolumes, volumeNodePods: in.VolumeNodePods, volumePodsUnknown: in.VolumePodsUnknown, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
+		rows = appendPlan(rows, projectionInput{outcome: plan.OutcomeParameter(entry.Path), assistArmed: armed, runID: in.RunID, infrastructure: in.Infrastructure, deliveryEvidenceUnavailable: in.DeliveryEvidenceUnavailable, entry: entry, attempts: attempts, w: w, pods: pods, nodes: in.Nodes, workspaceVolumes: in.WorkspaceVolumes, volumeNodePods: in.VolumeNodePods, volumePodsUnknown: in.VolumePodsUnknown, groups: groups, out: &out, paths: paths, waits: waits, previous: prev, previousNodes: in.PreviousNodes})
 	}
 	seen := 0
 	for _, nodes := range groups {

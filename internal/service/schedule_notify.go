@@ -1,36 +1,29 @@
 package service
 
 import (
-	"context"
-
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-// Native failures and cancellations always win. On success, use the saved
-// final attempt even if the workflow has already disappeared.
-func (s *Service) scheduleOutcome(ctx context.Context, r *stateport.Run, o *FinishedRun) error {
+// Progress and terminal delivery can succeed independently. Read the
+// final attempt from this verdict, never from an older progress write.
+func scheduleOutcome(r *stateport.Run, o *FinishedRun) {
 	notify := r.ScheduleNotify()
 	if o.Status != stepmodel.RunPassed || notify.Step == "" {
-		return nil
-	}
-	steps, err := s.c.Runs.Steps(ctx, r.ID)
-	if err != nil {
-		return err
+		return
 	}
 	path := r.Admission.Plan.StepPath(notify.Step)
-	for _, step := range steps {
+	for _, step := range o.Steps {
 		if step.Path != path || step.Status != stepmodel.StepPassed {
 			continue
 		}
 		switch step.ScheduleOutcome {
 		case "ran":
-			return nil
+			return
 		case "skipped":
 			r.ScheduleSkipped = true
-			return nil
+			return
 		}
 	}
 	o.Status, o.Reason = stepmodel.RunFailed, "Schedule outcome missing or invalid"
-	return nil
 }

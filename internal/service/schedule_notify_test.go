@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -30,9 +31,18 @@ func nightlyFixture(t *testing.T, f *fixture) func(int, string, string, stepmode
 		}
 		f.store.native.SeedRun(r)
 		step := stepmodel.RunStep{Name: "build", Path: "build", Status: stepmodel.StepPassed}
-		step.ScheduleOutcome = marker
+		// A progress write may fail before the terminal callback. Its stale
+		// marker must never count as recovery.
+		step.ScheduleOutcome = "ran"
 		f.store.native.SeedSteps(id, []stepmodel.RunStep{step})
-		finishCI(t, f, id, status)
+		step.ScheduleOutcome = marker
+		o := service.FinishedRun{RunID: id, Status: status, Steps: []stepmodel.RunStep{step}}
+		if status == stepmodel.RunFailed {
+			o.Failure = authorFailure()
+		}
+		if err := f.s.Finished(t.Context(), o); err != nil {
+			t.Fatal(err)
+		}
 		got, err := f.store.native.Run(t.Context(), id)
 		if err != nil {
 			t.Fatal(err)

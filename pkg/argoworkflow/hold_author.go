@@ -23,7 +23,7 @@ func (g *graph) templateMetadata(n *node) {
 		delete(metadata.Annotations, RepairAnnotation)
 	}
 	if name, ok := metadata.Annotations[reportAnnotation]; ok {
-		if n.isDefault || !leaf(n.template) || !fileParameter(n, name) {
+		if n.isDefault || !leaf(n.template) || fileParameter(n, name) == nil {
 			g.refuse(n.path+".metadata.annotations["+reportAnnotation+"]", "report_parameter")
 		}
 		delete(metadata.Annotations, reportAnnotation)

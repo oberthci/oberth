@@ -14,6 +14,7 @@ import (
 
 // FinishedRun is a trusted final native verdict; prose stays in Detail.
 type FinishedRun struct {
+	Steps          []stepmodel.RunStep
 	RunID          string
 	Status         stepmodel.RunStatus
 	NativePhase    *stepmodel.NativePhase
@@ -90,9 +91,7 @@ func (s *Service) recordFinished(ctx context.Context, f finishedRecord) error {
 	if err := s.cancellationReason(ctx, r, &o); err != nil {
 		return err
 	}
-	if err := s.scheduleOutcome(ctx, &r, &o); err != nil {
-		return err
-	}
+	scheduleOutcome(&r, &o)
 	if o.Status == stepmodel.RunPassed {
 		origin, err := s.patchPasses(ctx, r)
 		if err != nil {

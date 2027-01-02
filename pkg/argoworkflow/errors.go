@@ -67,7 +67,7 @@ func grantMessages() map[string]message {
 		"pvc":                   {"PVC has no repository grant", "Use an allowed repository PVC, or ask the operator for its exact CI or release grant."},
 		"device":                {"device resource has no step grant", "Remove the request, or ask the operator to grant this resource to this step."},
 		"schedule_notify":       {"notify needs a non-build schedule", "Set notify only on a schedule entry selecting a non-build workflow file."},
-		"schedule_outcome":      {"invalid schedule outcome", "Choose a single static step and an output parameter with valueFrom.path."},
+		"schedule_outcome":      {"invalid schedule outcome", "Choose one static step and an output with valueFrom.path and no default."},
 		"report_parameter":      {"invalid report parameter", "Set oberth.ci/report on a leaf template to the name of an output parameter with valueFrom.path."},
 		"report_secret":         {"reports require a secret-free workflow", "Use a separate workflow without secret access or upload the report to an authorized destination."},
 		"repair_placement":      {"repair annotation needs a container step", "Move oberth.ci/repair from this template to a container (leaf) step, or remove it."},

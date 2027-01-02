@@ -40,6 +40,14 @@ func (p Plan) StepSelector(path string) string {
 	return path
 }
 
+// OutcomeParameter names the only output selected for the schedule.
+func (p Plan) OutcomeParameter(path string) string {
+	if p.Notify.Step != "" && p.StepSelector(path) == p.Notify.Step {
+		return p.Notify.Parameter
+	}
+	return ""
+}
+
 // StepPath resolves a public selector without changing the admitted identity.
 func (p Plan) StepPath(selector string) string {
 	for _, entry := range p.Entries {

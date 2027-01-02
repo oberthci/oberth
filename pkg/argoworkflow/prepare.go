@@ -394,11 +394,17 @@ func (g *graph) checkNotification() error {
 func (g *graph) checkScheduleOutput() error {
 	plan := g.holdPlan
 	for _, entry := range plan.Entries {
-		if entry.Dynamic || entry.FanOut || plan.StepSelector(entry.Path) != plan.Notify.Step {
+		parameter := plan.OutcomeParameter(entry.Path)
+		if entry.Dynamic || entry.FanOut || parameter == "" {
 			continue
 		}
 		n := g.byKey[entry.Template]
-		if n != nil && leaf(n.template) && fileParameter(n, plan.Notify.Parameter) {
+		if n == nil || !leaf(n.template) {
+			continue
+		}
+		// A fallback would turn a missing file into a successful night.
+		p := fileParameter(n, parameter)
+		if p != nil && p.ValueFrom.Default == nil && p.Default == nil && p.Value == nil {
 			return nil
 		}
 	}

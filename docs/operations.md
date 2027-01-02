@@ -186,7 +186,7 @@ schedules:
 `issueOnFailure` opens or updates one issue per repository, entry, branch and file on final
 failure. Watch `issue.updated`. A later automatic unassisted success closes it. A skip, cancellation,
 manual trigger, rerun or main build leaves it alone. Argo can suppress a night without creating a run.
-For `outcome`, declare the named output on one static step, for example
+For `outcome`, declare the named output on one static step without a default, for example
 `outputs: {parameters: [{name: night, valueFrom: {path: /tmp/night}}]}`.
 Write exactly `ran` on completion or `skipped` for an intentional skip and exit zero. The final
 successful attempt supplies the value. Failure wins. Missing or invalid output fails reporting.
